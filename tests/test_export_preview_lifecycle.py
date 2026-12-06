@@ -33,6 +33,9 @@ def ui(tmp_path, monkeypatch):
     layout.addWidget(preview, 0, 0)
     project = SubtitleProject(media=StudioMedia(path=str(tmp_path/'media.mp4'), duration_ms=2000))
     workspace = StudioExportWorkspace(project, '', parent=parent, preview_widget=preview)
+    assert preview.parentWidget() is parent
+    workspace.attach_preview()
+    assert preview.parentWidget() is workspace.preview_host
     yield workspace, parent, preview
     if isValid(workspace):
         workspace.release_preview()

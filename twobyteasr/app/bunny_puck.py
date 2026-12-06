@@ -28,7 +28,7 @@ from __future__ import annotations
 import math
 import time
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtCore import QEvent, QEasingCurve, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
@@ -68,6 +68,9 @@ class _Carrier(QWidget):
     # mask is a roomy box that always holds both where she was and where she is, and is changed
     # only when she leaves it; once she rests it shrinks back to her rectangle.
     MOVE_ROOM = 64
+    _GEOMETRY_EVENTS = frozenset((QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show,
+        QEvent.Type.WinIdChange, QEvent.Type.DevicePixelRatioChange, QEvent.Type.WindowStateChange,
+        QEvent.Type.ScreenChangeInternal, QEvent.Type.ParentChange))
 
     def __init__(self, window, floating: bool):
         super().__init__(window, _tool_flags(True) | Qt.WindowType.WindowDoesNotAcceptFocus if floating
@@ -75,6 +78,7 @@ class _Carrier(QWidget):
         self.setObjectName('bunnyCarrier')
         self.window_ = window
         self.floating = floating
+        self._cover_dirty = True
         self._held = QRect()
         self._mask_rect = QRect()
         self._mascot = None              # whose drawn body the resting mask follows
@@ -84,16 +88,26 @@ class _Carrier(QWidget):
         self._resting = False            # the mask is her resting rectangle (rest()), not a moving box
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         if floating:
+            window.installEventFilter(self)
+            self.installEventFilter(self)
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.hide()
+
+    def eventFilter(self, watched, event):
+        if event.type() in self._GEOMETRY_EVENTS:
+            self._cover_dirty = True
+        return super().eventFilter(watched, event)
 
     def cover(self):
         """Lie exactly over the main window's inside."""
         window = self.window_
         if self.floating:
+            if not self._cover_dirty:
+                return
             from . import floating_anchor
             floating_anchor.cover_window(self, window)      # in physical pixels (2026-11-19)
+            self._cover_dirty = False
         elif self.geometry() != window.rect():
             self.setGeometry(window.rect())
 

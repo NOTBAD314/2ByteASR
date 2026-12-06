@@ -55,6 +55,8 @@ def fingerprint(settings: dict, stage: str = 'polish') -> str:
     protocol = str(endpoint.get('protocol') or '')
     if protocol not in ('', 'auto', 'openai_compatible_chat'):
         parts.append(protocol)
+    if endpoint.get('relay_stream') == 'off':
+        parts.append('relay_nonstream')
     if endpoint.get("reasoning_profile"):
         from .reasoning_adapter import wire_identity
         try:
@@ -73,7 +75,7 @@ def _load() -> dict:
     return dict(checks) if isinstance(checks, dict) else {}
 
 
-def remember(settings: dict, stage: str, ok: bool) -> str:
+def remember(settings: dict, stage: str, ok: bool, *, reasoning=None) -> str:
     """Store the result of a connection test of ``settings`` for ``stage``; returns the fingerprint."""
     mark = fingerprint(settings, stage)
     if not mark:
@@ -81,6 +83,10 @@ def remember(settings: dict, stage: str, ok: bool) -> str:
     checks = _load()
     checks.pop(mark, None)
     checks[mark] = {'ok': bool(ok), 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
+    if reasoning and reasoning.get('thinking_compatibility') == 'disable_not_configured':
+        count = reasoning.get('reasoning_tokens')
+        if isinstance(count, int) and count > 0:
+            checks[mark]['disable_unconfigured_tokens'] = count
     checks = dict(list(checks.items())[-KEEP:])
     path = record_path()
     try:
@@ -92,6 +98,11 @@ def remember(settings: dict, stage: str, ok: bool) -> str:
     except OSError:
         pass
     return mark
+
+
+def probe_reasoning_tokens(settings, stage):
+    entry = _load().get(fingerprint(settings, stage)) or {}
+    return entry.get('disable_unconfigured_tokens') if isinstance(entry, dict) else None
 
 
 def result_for(settings: dict, stage: str = 'polish') -> bool | None:

@@ -197,11 +197,11 @@ LANGUAGE_SUPPORT: dict[str, dict] = {
         "tiers": _tiers("zh:strong yue:usable en:strong ja:strong ko:strong" + _EU_STRONG),
         "source": "https://platform.openai.com/docs/guides/speech-to-text",
     },
-    # The MAI-Transcribe family's newest published list (MAI-Transcribe-2):
-    # 60 languages, zh / yue / en / ja / ko each listed. Dialects not named.
+    # The MAI-Transcribe family's newest published list (MAI-Transcribe-2.5,
+    # 2026-12-04): 65 languages, zh / yue / en / ja / ko each listed.
     "mai_latest": {
         "tiers": _tiers("zh:strong yue:strong en:strong ja:strong ko:strong" + _EU_STRONG),
-        "more": 55, "summary": "60 种语言",
+        "more": 60, "summary": "65 种语言",
         "source": "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe",
     },
     # Whatever service the user connects: nothing can be said in advance.
@@ -225,7 +225,7 @@ def language_support(key: str, codes: tuple[str, ...] = BADGE_LANGUAGES) -> dict
         capability = CLOUD.get({'qwen31_filetrans': 'qwen-audio-3.1-asr-flash-filetrans',
                                 'qwen_cloud_filetrans': 'qwen-audio-3.1-asr-flash-filetrans',
                                 'groq_api': 'whisper-large-v3-turbo', 'openai_api': 'gpt-transcribe',
-                                'mai_latest': 'microsoft/mai-transcribe-2',
+                                'mai_latest': 'microsoft/mai-transcribe-2.5',
                                 'mosi_moss_pro': 'moss-transcribe-diarize-pro'}.get(key, key))
     record = LANGUAGE_SUPPORT.get(key)
     if record is None:

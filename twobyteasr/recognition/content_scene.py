@@ -112,14 +112,17 @@ def _resolve_content_scene(context, snapshot=None) -> ContentScene:
     snapshot = snapshot if snapshot is not None else getattr(context, "glossary_snapshot", None)
     libraries = tuple(getattr(snapshot, "libraries", ())) if getattr(context, "enable_domain_terms", False) else ()
     versions = tuple((library.id, library.revision) for library in libraries)
-    domains = tuple(dict.fromkeys(library_domain(library) for library in libraries if library_domain(library)[0]))
+    domains = tuple(dict.fromkeys(domain for domain in map(library_domain, libraries) if domain[0]))
     by_name = {}
     for identity, label in domains:
         by_name.setdefault(label.casefold(), []).append((identity, label))
     explicit = str(getattr(context, "game_name", "") or "").strip()
     if explicit:
-        # Matching metadata supplies a stable ID without changing the user's label.
-        ids = tuple(key for key, label in domains if _names_domain(explicit, key, label))
+        # Preserve the single-library mismatch guard. In a combination, the
+        # free-text label ranks domains within the selected snapshot.
+        matched = [key for key, label in domains if _names_domain(explicit, key, label)]
+        enabled = [key for key, _label in domains] if len(libraries) > 1 else []
+        ids = tuple(dict.fromkeys([*matched, *enabled]))
         return ContentScene(explicit, ids or (explicit,), "user_selected", content_type="game_commentary", glossary_versions=versions)
     if len(by_name) == 1:
         matching = next(iter(by_name.values()))

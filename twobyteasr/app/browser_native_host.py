@@ -70,7 +70,7 @@ def run(root, argv):
         app = QCoreApplication.instance() or QCoreApplication([sys.argv[0]])
         guard = SingleInstanceGuard(SingleInstanceGuard.application_name(directory), parent=app)
         request_id = message.get("request_id") or uuid.uuid4().hex
-        if guard.forward_browser(message, timeout_ms=900, request_id=request_id):
+        if guard.forward_browser(message, timeout_ms=2800, request_id=request_id):
             return {"ok": True, "code": "queued"}
         if guard._live_owner_responds(250):
             return {"ok": False, "code": "desktop_busy"}

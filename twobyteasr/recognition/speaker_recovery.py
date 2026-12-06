@@ -96,11 +96,11 @@ def candidate_snapshot(rows, retained=(), expected=0, *, source=None):
         start, end = float(row["start"]), float(row["end"])
         if not math.isfinite(start + end) or start < 0 or end <= start:
             raise ValueError("MOSS 候选时间区间无效")
-    labels = {item["label"] for item in candidate_statistics(raw)}
+    statistics = candidate_statistics(raw)
+    labels = {item["label"] for item in statistics}
     retained = set(retained) & labels
-    from ..projects.speaker_organization import utterance_counts
-    counts=utterance_counts(raw)
-    sustained = {item["label"] for item in candidate_statistics(raw) if item["sustained"]}
+    counts = {item["label"]: item["utterances"] for item in statistics}
+    sustained = {item["label"] for item in statistics if item["sustained"]}
     pending = len(labels)>1 or bool(sustained - retained) or (expected > 0 and len(retained) != expected)
     anonymous = source in {'moss','nemotron','native','filetrans','diarizen'} or any(
         row.get('speaker_evidence',{}).get('source')=='nemotron' for row in raw)
@@ -108,7 +108,7 @@ def candidate_snapshot(rows, retained=(), expected=0, *, source=None):
         "version": 1, "raw_segments": raw, "source": source or 'moss',
         "roles": {label:('unconfirmed' if anonymous else 'main' if counts.get(label,0)>10 else 'game') for label in labels},
         "reasons": {item['label']:'语音样本不足，身份待复核；原文保留可恢复'
-                    for item in candidate_statistics(raw) if len(labels)>1 and item['needs_identity_review']},
+                    for item in statistics if len(labels)>1 and item['needs_identity_review']},
         "auto_policy": "background-utterance-v2", "utterance_counts":counts, "main_threshold":10,
         "expected_speakers": int(expected), "needs_confirmation": pending or anonymous,
         "confirmed_by": "", "retained_at_recognition": sorted(retained),

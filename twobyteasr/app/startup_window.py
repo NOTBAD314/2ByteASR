@@ -73,12 +73,12 @@ class StartupWindow(QObject):
         window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
         window.show()
         mark("FIRST_SHOW", **window_state(window))
+        QTimer.singleShot(0, self, self._validate_native_visibility)
         # An occluded desktop can suppress paint. Release the cover in that
         # case without reactivating or changing the main window state.
         QTimer.singleShot(400, self, self._cover_timeout)
         for delay in (1000, 3000, 5000):
             QTimer.singleShot(delay, self, lambda delay=delay: self._sample(delay))
-        QTimer.singleShot(5000, self, self._end_startup_validation)
 
     def _end_startup_validation(self):
         self.recovery_available = False
@@ -87,20 +87,31 @@ class StartupWindow(QObject):
         if not self.recovery_available or self.phase is StartupPhase.SHUTTING_DOWN:
             return
         state = window_state(self.window)
-        if (not state.get("hwnd") or not state["visible"] or state["minimized"]
-                or state.get("native_minimized") or state.get("native_cloaked") != 0
-                or state.get("native_owner") or state.get("native_visible") is not False):
+        cloak = state.get("native_cloaked")
+        # Only repair this application's own visible top-level window.
+        # IsIconic can precede Qt's state event. Shell/inherited DWM cloaks
+        # also belong to the desktop (e.g. a virtual desktop switch).
+        if (not state.get("hwnd") or "native_visible" not in state or not state["visible"]
+                or state["minimized"] or state.get("native_minimized") or state.get("native_owner")
+                or cloak not in (None, 0, 1) or (state["native_visible"] and cloak != 1)):
             return
-        # Qt still expects the owner to be visible. Restore the native flag
-        # once while respecting present focus, position and Z ordering.
-        self.recovery_available = False
         hwnd = wintypes.HWND(state["hwnd"])
-        ok = bool(ctypes.windll.user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x57))
+        user = ctypes.windll.user32
+        if cloak == 1:  # DWM_CLOAKED_APP
+            try:
+                uncloaked = wintypes.DWORD(0)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, 13, ctypes.byref(uncloaked), ctypes.sizeof(uncloaked))
+            except (AttributeError, OSError):
+                pass
+        # SHOWWINDOW | NOACTIVATE | NOZORDER | NOMOVE | NOSIZE.
+        ok = bool(user.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x57))
         trace("MAIN_WINDOW_LIFECYCLE", event="native_visibility_recovery", before=state, succeeded=ok,
               **window_state(self.window))
 
     def _sample(self, delay):
         if self.phase is not StartupPhase.SHUTTING_DOWN:
+            self._validate_native_visibility()
             trace("MAIN_WINDOW_LIFECYCLE", event="sample", sample_ms=delay,
                   phase=self.phase.value, **window_state(self.window))
 
@@ -112,9 +123,16 @@ class StartupWindow(QObject):
         trace("MAIN_WINDOW_LIFECYCLE", event="cover_release", reason=reason,
               **window_state(self.window))
         dismiss(fade=animate)
+        # Validate after the cover's native HWND starts and finishes retiring.
+        # Warmup can run longer than the original five-second startup window.
+        if not self.recovery_available:
+            return
+        for delay in (0, 250, 1000):
+            QTimer.singleShot(delay, self, self._validate_native_visibility)
+        QTimer.singleShot(1500, self, self._end_startup_validation)
 
     def _cover_timeout(self):
-        if self.phase is StartupPhase.PRESENTING:
+        if self.phase is StartupPhase.PRESENTING and not self.first_paint:
             self._release_cover(animate=False, reason='paint_timeout')
 
     def _presented(self):
@@ -131,7 +149,34 @@ class StartupWindow(QObject):
         self.phase = StartupPhase.RUNNING
         self._release_cover(animate=True, reason='first_frame')
         mark("INTERACTIVE", **state)
+        for delay in (0, 450):     # once now, once after the launch picture has gone
+            QTimer.singleShot(delay, self, self._lift_if_behind)
         self.after_first_frame()
+
+    def _lift_if_behind(self):
+        """2026-12-04 (user, again: after starting, the window looked minimized and needed a click).
+        Not reproduced on the build machine; the likely cause is focus moving to another window
+        during the few seconds of loading, after which Windows shows the new window behind it.
+        The user asked for this window, so lift it above the others once (topmost on and off,
+        never activating against the system's rules) and ask for the foreground. A window the
+        user minimized or hid stays as it is."""
+        if self.phase is not StartupPhase.RUNNING or getattr(self, '_lifted', False):
+            return
+        if os.name != "nt" or QGuiApplication.platformName() != 'windows':
+            return
+        state = window_state(self.window)
+        if (not state.get("hwnd") or state.get("native_foreground", True) or not state["visible"]
+                or state["minimized"] or state.get("native_minimized") or state.get("native_owner")):
+            return
+        self._lifted = True
+        hwnd = wintypes.HWND(state["hwnd"])
+        user = ctypes.windll.user32
+        flags = 0x0001 | 0x0002 | 0x0010 | 0x0040        # NOSIZE | NOMOVE | NOACTIVATE | SHOWWINDOW
+        user.SetWindowPos(hwnd, wintypes.HWND(-1), 0, 0, 0, 0, flags)   # HWND_TOPMOST
+        user.SetWindowPos(hwnd, wintypes.HWND(-2), 0, 0, 0, 0, flags)   # HWND_NOTOPMOST
+        foreground = bool(user.SetForegroundWindow(hwnd))
+        trace("MAIN_WINDOW_LIFECYCLE", event="lifted_above_others", foreground_granted=foreground,
+              before=state, **window_state(self.window))
 
     def eventFilter(self, window, event):
         event_type = event.type()
@@ -146,11 +191,12 @@ class StartupWindow(QObject):
                       for frame in traceback.extract_stack(limit=16)[:-1]]
             trace("MAIN_WINDOW_LIFECYCLE", event=event_type.name, spontaneous=event.spontaneous(),
                   phase=self.phase.value, source=source, **window_state(window))
+        minimized = event_type == QEvent.Type.WindowStateChange and window.isMinimized()
         if self.phase is StartupPhase.PRESENTING and (
-                event_type == QEvent.Type.Hide or
-                event_type == QEvent.Type.WindowStateChange and window.isMinimized()):
+                event_type == QEvent.Type.Hide or minimized):
             QTimer.singleShot(0, self, self._window_withdrawn)
-        if event_type == QEvent.Type.Close:
+        if (event_type == QEvent.Type.Close or minimized
+                or event_type == QEvent.Type.Hide and not event.spontaneous()):
             self._end_startup_validation()
         elif self.recovery_available and event_type in {QEvent.Type.Show, QEvent.Type.Hide, QEvent.Type.WinIdChange}:
             QTimer.singleShot(0, self, self._validate_native_visibility)

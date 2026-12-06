@@ -194,3 +194,41 @@ def observe_response_policy(diagnostics):
             and isinstance(diagnostics.get("completion_tokens"), (int, float))
             and diagnostics["completion_tokens"] < diagnostics.get("max_tokens", 0)):
         diagnostics["output_budget_observation"] = "length_before_requested_maximum; server_limit_unconfirmed"
+
+
+def remote_subtitle_batch_limits(snapshot, operation, *, language="zh", known_limits=None):
+    """Outer row and text caps; the serialized request still has to pass pack_items."""
+    from ipaddress import ip_address
+    from .provider_input_budget import POLICIES
+
+    if operation not in {"polish", "group"} or getattr(snapshot, "kind", None) != "http":
+        return None
+    url = urlsplit(str(getattr(snapshot, "endpoint_identity", "")))
+    host = (url.hostname or "").lower().rstrip(".")
+    if url.scheme != "https" or not host or host.endswith((".localhost", ".local", ".lan", ".internal")):
+        return None
+    try:
+        if not ip_address(host).is_global:
+            return None
+    except ValueError:
+        if "." not in host:
+            return None
+    if language.split("-")[0].lower() == "ja":
+        return None
+    if known_limits is None:
+        from .model_discovery import model_limits
+        endpoint = snapshot.endpoint()
+        known_limits = model_limits(snapshot.provider, endpoint.get("base_url") or snapshot.endpoint_identity,
+                                    endpoint.get("api_key", ""), snapshot.model)
+    policy = POLICIES[operation]
+    def cap(name, ceiling):
+        value = known_limits.get(name)
+        return min(ceiling, value) if type(value) is int and value > 0 else ceiling
+
+    output = cap("output_tokens", snapshot.max_output_tokens)
+    available = min(cap("input_tokens", policy.input_tokens), cap("context_tokens", policy.context_tokens) - output)
+    reasoning = getattr(snapshot, "enable_thinking", False) not in (False, None, "disabled", "off")
+    reply_per_row = (56 if operation == "polish" else 64) * (2 if reasoning else 1)
+    rows = max(1, min(40, (output - 384) // reply_per_row, (available - 2048) // 96))
+    chars = max(1, min(16384, (available - 2048) * 3 // 5, rows * 160))
+    return rows, chars

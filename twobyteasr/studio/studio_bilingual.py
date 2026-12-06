@@ -276,7 +276,8 @@ def build_menu(page, menu) -> None:
     build_chinese_script_menu(page, script_menu)
     menu.aboutToShow.connect(lambda: (sync_controls(page), translate_action.setEnabled(bool(page.project))))
     if not getattr(page, "_bilingual_history_connected", False):
-        page.undo_stack.indexChanged.connect(lambda _index: sync_controls(page))
+        from .published_caption_edit import after_stack
+        getattr(page.undo_stack, 'captionsIndexChanged', page.undo_stack.indexChanged).connect(lambda _index: after_stack(page,'bilingual',lambda:sync_controls(page)))
         page._bilingual_history_connected = True
     sync_controls(page)
 
@@ -440,6 +441,8 @@ class ManualTranslationCommand(QUndoCommand):
         self.before = copy.deepcopy(st.records_of(project).get(cue.id))
         self.after = st._record(value, cue.text, origin=st.ORIGIN_MANUAL, target=self.target,
                                previous=st._pushed_previous(self.before), cleared=True if not value else None)
+        from ..subtitle_rules.punctuation_style import punctuation_epoch
+        self.after['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
         self.history = {'at': st._now(), 'kind': 'manual', 'cue_id': cue.id,
                         'target': self.target, 'cleared': not bool(value)}
         self.had_container = st._valid_container(meta.get(st.RECORDS_KEY))
@@ -506,7 +509,7 @@ def set_manual_translation(page, cue_id, text, changed=None, *, target=None) -> 
     override = translation_text_override(cue, old, value)
     command = ManualTranslationCommand(project, cue, value, changed, target=target)
     style_changed = override != cue.appearance_override
-    if old == value and not style_changed and (command.before is None or command.before.get('origin') == 'manual' and command.before.get('status') != 'failed' and command.before.get('source_sha') == source_sha(cue.text) and not command.before.get('legacy')):
+    if old == value and not style_changed and (command.before or {}).get('manual_punctuation_epoch',0)==command.after['manual_punctuation_epoch'] and (command.before is None or command.before.get('origin') == 'manual' and command.before.get('status') != 'failed' and command.before.get('source_sha') == source_sha(cue.text) and not command.before.get('legacy')):
         return False
     stack = page.session.undo_stack
     if style_changed:

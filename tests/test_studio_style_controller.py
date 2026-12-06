@@ -90,6 +90,50 @@ def _style_for_cue(page, cue_id):
     return next(style for style in page.session.project.styles if style.id == cue.style_id)
 
 
+def test_manager_moves_persist_and_refresh_picker_without_applying_style(tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    monkeypatch.setattr('twobyteasr.caption_style.style_presets.studio_data_root',
+                        lambda base=None: tmp_path / 'preset-store')
+    app, page = _page(tmp_path, monkeypatch)
+    try:
+        store = StylePresetStore()
+        store.upsert(SubtitleStyle('order-z', 'Zulu'))
+        store.upsert(SubtitleStyle('order-a', 'Alpha'))
+        page._refresh_style_presets('game')
+        selected = page.style_preset.currentData()
+        before = copy.deepcopy(page.project.styles)
+        page._open_style_preset_manager()
+        tree = page._style_preset_manager_tree
+        last = tree.topLevelItem(tree.topLevelItemCount() - 1)
+        assert last.data(0, Qt.ItemDataRole.UserRole) == 'order-a'
+        tree.setCurrentItem(last)
+        up = page._style_preset_manager.findChild(QPushButton, 'stylePresetMoveUp')
+        down = page._style_preset_manager.findChild(QPushButton, 'stylePresetMoveDown')
+        assert up.isEnabled() and not down.isEnabled()
+        up.click()
+        app.processEvents()
+        expected = list(StylePresetStore().all())
+        assert expected[-2:] == ['order-a', 'order-z']
+        assert tree.currentItem().data(0, Qt.ItemDataRole.UserRole) == 'order-a'
+        assert [page.style_preset.itemData(i) for i in range(page.style_preset.count())] == expected
+        assert page.style_preset.currentData() == selected
+        assert page.project.styles == before and page.undo_stack.isClean()
+        page.style_preset.blockSignals(True)
+        down.click()
+        assert page.style_preset.signalsBlocked()
+        page.style_preset.blockSignals(False)
+        assert list(store.all())[-2:] == ['order-z', 'order-a']
+        assert tree.currentItem().data(0, Qt.ItemDataRole.UserRole) == 'order-a'
+        up.click()
+        page._open_style_preset_manager()
+        tree = page._style_preset_manager_tree
+        assert [tree.topLevelItem(i).data(0, Qt.ItemDataRole.UserRole)
+                for i in range(tree.topLevelItemCount())] == expected
+    finally:
+        _finish(page)
+
+
 def test_style_controller_is_plain_session_first_collaborator():
     assert not issubclass(StudioStyleController, QObject)
     assert {"page", "session"}.issubset(StudioStyleController.__slots__)
@@ -185,7 +229,7 @@ def test_panel_build_and_selected_cue_control_resync(tmp_path, monkeypatch):
     app, page = _page(tmp_path, monkeypatch)
     assert page.style_controller.page is page
     assert page.style_controller.session is page.session
-    assert page.context_drawer.count() == 6
+    assert page.context_drawer.count() == 9  # + 蒙版 / 调色 / 关键帧 (2026-12-03)
     # Narrow drawers use icons; the complete navigation label remains in the
     # tooltip. Creating the final parent tree earlier also lays this out earlier.
     assert page.context_drawer.tabText(5) in ("", "素材")

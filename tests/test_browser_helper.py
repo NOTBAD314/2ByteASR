@@ -37,9 +37,11 @@ def test_manifest_pins_the_packaged_extension_public_key():
     host = json.loads((ROOT / "assets/browser-helper-host.json").read_bytes())
     letter_id = "".join(chr(97 + int(n, 16)) for n in hashlib.sha256(base64.b64decode(extension["key"])).hexdigest()[:32])
     assert host["allowed_origins"] == [f"chrome-extension://{letter_id}/"]
+    assert letter_id == "gnhdebdclianhhghhomcankgbbapkkom"
     assert host["path"] == "../2ByteASR.exe"
+    assert extension["version"] == "0.3.1"
     assert set(extension["optional_host_permissions"]) == {
-        "https://www.youtube.com/*", "https://www.bilibili.com/*"}
+        "*://*.youtube.com/*", "*://*.bilibili.com/*"}
     assert "cookies" not in extension["permissions"]
 
 
@@ -94,6 +96,9 @@ def test_firefox_native_registration_is_bound_to_the_installed_manifest():
 
     chromium = json.loads((ROOT / "assets/browser-helper-host.json").read_bytes())
     gecko = json.loads((ROOT / "assets/browser-helper/manifest.json").read_bytes())["browser_specific_settings"]["gecko"]
+    firefox = json.loads((ROOT / "assets/browser-helper-host-firefox.json").read_bytes())
+    assert firefox["name"] == chromium["name"] == "org.twobyteasr.helper"
+    assert firefox["allowed_extensions"] == [gecko["id"]] == ["helper@twobyteasr.local"]
     assert gecko["data_collection_permissions"] == {
         "required": ["browsingActivity"],
         "optional": ["authenticationInfo", "websiteContent"],
@@ -179,6 +184,57 @@ def test_native_reply_omits_payload_and_window_scope_can_be_revoked():
     assert not auth.netscape(URL)
 
 
+@pytest.mark.parametrize("value", ['quoted,"cookie"', "one,two", '"quoted"'])
+def test_browser_cookie_keeps_comma_and_quote_in_one_netscape_field(value):
+    cookies = [dict(COOKIE, value=value, secure=False)]
+    auth = from_browser(URL, cookies)
+    line = auth.netscape(URL).decode("ascii").splitlines()[1]
+    assert line.split("\t") == ["#HttpOnly_.youtube.com", "TRUE", "/", "FALSE", "0", "YSC", value]
+    assert auth.jar(URL)
+
+
+@pytest.mark.parametrize("value", ["x\ty", "x\ry", "x\ny", "x\x00y", "x\x1fy", "x\x7fy"])
+def test_browser_cookie_rejects_control_characters(value):
+    cookies = [dict(COOKIE, value=value)]
+    with pytest.raises(ValueError):
+        from_browser(URL, cookies)
+    sink = io.BytesIO()
+    serve(frame(dict(version=1, action="download", url=URL, mode="both", cookies=cookies)),
+          sink, lambda _: pytest.fail("Unsafe request delivered"))
+    assert json.loads(sink.getvalue()[4:]) == {"ok": False, "code": "invalid_message"}
+
+
+@pytest.mark.parametrize("code", ["desktop_busy", "desktop_unavailable"])
+def test_native_reply_passes_through_desktop_failure(code):
+    sink = io.BytesIO()
+    serve(frame(dict(version=1, action="download", url=URL, mode="both")),
+          sink, lambda _: {"ok": False, "code": code})
+    assert json.loads(sink.getvalue()[4:]) == {"ok": False, "code": code}
+
+
+@pytest.mark.parametrize("accepted, code", [(True, "queued"), (False, "desktop_busy")])
+def test_native_host_gives_running_desktop_time_to_ack(monkeypatch, accepted, code):
+    import sys
+    from unittest.mock import Mock
+    from PySide6 import QtCore
+    from twobyteasr.app import browser_native_host, single_instance
+
+    request = dict(version=1, action="download", url=URL, mode="both")
+    source, sink = frame(request), io.BytesIO()
+    origin = "chrome-extension://gnhdebdclianhhghhomcankgbbapkkom/"
+    guard = Mock()
+    guard.forward_browser.return_value = accepted
+    guard._live_owner_responds.return_value = True
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(QtCore, "QCoreApplication", Mock())
+    monkeypatch.setattr(single_instance, "SingleInstanceGuard", Mock(return_value=guard))
+    monkeypatch.setattr(browser_native_host, "_std_binary", lambda index, *_: {-10: source, -11: sink}[index])
+    assert browser_native_host.run(ROOT, [origin]) == 0
+    assert guard.forward_browser.call_args.args == (request,)
+    assert 2500 <= guard.forward_browser.call_args.kwargs["timeout_ms"] <= 3000
+    assert json.loads(sink.getvalue()[4:]) == {"ok": accepted, "code": code}
+
+
 def test_netscape_discards_unrelated_domains_and_private_temp_cleans_up():
     raw = (b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tYSC\tordinary_test\n"
            b".other.test\tTRUE\t/\tTRUE\t0\tsecret\tunrelated_test\n")
@@ -221,5 +277,34 @@ def test_browser_download_asks_before_guessing_between_author_tracks(monkeypatch
     choices = []
     controller = SimpleNamespace(dialog=SimpleNamespace(preferences={}),
                                  offer_browser_choices=lambda *parts: choices.append(parts))
-    assert enqueue(controller, (catalog, "both", None, {})) is None
+    assert enqueue(controller, (catalog, "both", None, {}, "")) is None
     assert choices == [(catalog, "both", None)]
+
+
+def test_browser_intake_uses_the_same_proxy_for_analysis_and_enqueue(tmp_path):
+    import threading
+    from collections import deque
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from twobyteasr.app.browser_link_intake import enqueue, receive
+    from twobyteasr.media.link_catalog import video_catalog
+
+    catalog = video_catalog(dict(id="zC88fer6JCA", subtitles={}, automatic_captions={},
+        formats=[dict(format_id="mp4", vcodec="avc1", acodec="aac", height=720, ext="mp4")]))
+    engine = Mock()
+    engine.analyze.return_value = catalog
+    network = Mock(return_value={"proxy": "http://127.0.0.1:7890", "cookie_file": "unrelated.txt"})
+    started = Mock()
+    schedule = Mock()
+    controller = SimpleNamespace(_closed=False, _browser_active=False, _browser_pending=deque(),
+        _browser_cancel=threading.Event(), _background=started, network=network, engine=engine,
+        dialog=SimpleNamespace(preferences={}), context=lambda: {"project_id": "open-project"},
+        directory=lambda: str(tmp_path), enqueue=schedule)
+
+    assert receive(controller, dict(url=URL, mode="video", cookies=[COOKIE]))
+    work = started.call_args.args[2]
+    network.return_value = {"proxy": "http://127.0.0.1:9999"}
+    enqueue(controller, work())
+    assert engine.analyze.call_args.kwargs["proxy"] == schedule.call_args.kwargs["proxy"] == "http://127.0.0.1:7890"
+    assert engine.analyze.call_args.kwargs["cookie_file"] is schedule.call_args.kwargs["cookie_file"]
+    assert not schedule.call_args.args[2]["auto_import"]

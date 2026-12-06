@@ -595,8 +595,13 @@ def edit_file(value, *, find=None, replace=None, text=None, append=None, every: 
             raise _error('replace 必须明确给出字符串')
         new = plain.replace(needle, replace.replace('\r\n', '\n'))
         what = f'换了 {count if every else 1} 处'
-    if len(new) > WRITE_LIMIT:
-        raise _error(f'改完太长（{len(new)} 字），最多 {WRITE_LIMIT} 字')
+    # 2026-12-01: the limit is on what she writes, not on the file: one passage changed in a long
+    # subtitle JSON (word timing makes them megabytes) used to be refused as 「改完太长」.
+    written = append if append is not None else text if text is not None else replace
+    if len(str(written or '')) > WRITE_LIMIT:
+        raise _error(f'要写的内容太长（{len(str(written))} 字），一次最多 {WRITE_LIMIT} 字')
+    if len(new) > 20 * 1024 * 1024:
+        raise _error('改完超过 20 MB，兔白不改')
     if new == plain:
         raise _error('改完和原来一模一样，没有写')
     _verified_content(path, new)
@@ -616,5 +621,82 @@ def edit_file(value, *, find=None, replace=None, text=None, append=None, every: 
     return (f'改好了{write_receipt(path)}（{what}，原文留有备份，可以撤销）', undo)
 
 
-__all__ = ['READ_LIMIT', 'anywhere', 'backup_root', 'clean_text', 'edit_file', 'folders', 'free_name', 'list_folder',
-           'name_key', 'read_docx', 'read_file', 'read_text', 'resolve', 'show', 'write_file', 'write_new']
+# ------------------------------------------------------------------ files the user handed her (2026-12-01)
+# User (2026-12-01): she was asked to fix a subtitle JSON and could not. A file dropped into her chat
+# was read as text and its path forgotten, so nothing could be written back; with no folder in
+# 「兔白权限」 she could not even open it. A file the user drops into the chat is now remembered for
+# this session: she may read it, check it and write a repaired copy beside it (never over it).
+_HANDED: dict[str, Path] = {}
+HANDED_KEEP = 40
+SETTINGS_NAMES = ('2byteasr_settings.json', 'secrets.dat', 'runtime_paths.json', 'profiles.json', 'actions.jsonl')
+
+
+def hand(path) -> Path | None:
+    """Remember a file the user dropped into the chat (resolved); None for anything not a file."""
+    try:
+        resolved = Path(path).resolve()
+    except (OSError, RuntimeError, TypeError):
+        return None
+    if not resolved.is_file():
+        return None
+    _HANDED.pop(str(resolved).casefold(), None)
+    _HANDED[str(resolved).casefold()] = resolved
+    while len(_HANDED) > HANDED_KEEP:
+        _HANDED.pop(next(iter(_HANDED)))
+    return resolved
+
+
+def handed_files() -> list[Path]:
+    return list(_HANDED.values())
+
+
+def handed(value) -> Path | None:
+    """The handed file ``value`` names (its full path, or its name when only one has it), or None."""
+    text = clean_text(value)
+    if not text or not _HANDED:
+        return None
+    try:
+        exact = _HANDED.get(str(Path(text).resolve()).casefold())
+    except (OSError, RuntimeError):
+        exact = None
+    if exact is not None:
+        return exact
+    key = name_key(Path(text).name)
+    named = [path for path in _HANDED.values() if name_key(path.name) == key]
+    return named[-1] if len(named) == 1 else None
+
+
+def check_handed(path: Path, *, write: bool = False) -> None:
+    """What a handed file (or a new file beside it) may never be."""
+    lowered = path.name.casefold()
+    if any(word in lowered for word in SECRET_NAMES) or lowered in SETTINGS_NAMES:
+        raise _error(f'「{path.name}」看起来是密钥、密码或设置文件，兔白不碰')
+    if write:
+        if any(_within(path, root) for root in _no_write_roots()):
+            raise _error('这里是 Windows 或程序自己的文件夹，兔白不往这里写')
+        projects = []
+        try:
+            from ..runtime_paths import _project_root, user_data_root
+            projects.append(Path(_project_root(user_data_root())).resolve())
+        except Exception:  # noqa: BLE001
+            pass
+        if any(_within(path, app) for app in _app_data_roots()) and not any(_within(path, root) for root in projects):
+            raise _error('这是 2ByteASR 自己的资料文件夹，兔白不往这里写；把文件复制到别的文件夹再拖给兔白')
+
+
+def locate_json(value, values: dict | None = None) -> tuple[Path, str, bool]:
+    """(path, how she shows it, handed) for a JSON she was asked to check or repair: a file the user
+    dropped into the chat, else one in the allowed folders."""
+    path = handed(value)
+    if path is not None:
+        check_handed(path)
+        return path, str(path), True
+    path, root = resolve(value, values)
+    if path.is_dir():
+        raise _error(f'「{show(path, root)}」是文件夹，要给一个 JSON 文件')
+    return path, show(path, root), False
+
+
+__all__ = ['READ_LIMIT', 'anywhere', 'backup_root', 'check_handed', 'clean_text', 'edit_file', 'folders', 'free_name',
+           'hand', 'handed', 'handed_files', 'list_folder', 'locate_json', 'name_key', 'read_docx', 'read_file',
+           'read_text', 'resolve', 'show', 'write_file', 'write_new']

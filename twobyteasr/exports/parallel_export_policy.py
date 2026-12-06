@@ -26,8 +26,11 @@ def parallel_decision(job, ffmpeg_path=None):
     from .parallel_video_export import requested_segments
     requested = requested_segments(job)
     automatic=requested==0
-    result = dict(mode='auto' if automatic else 'single' if requested==1 else 'dual',
+    result = dict(mode='auto' if automatic else 'single' if requested==1 else 'dual' if requested==2 else 'parallel',
         requested_segments=requested, segments=1, preview='live', reason='explicit single-session export' if requested==1 else 'standard single-session export')
+    if job.export_context.get('effect_stream'):
+        result['reason'] = 'effect windows stream once into the final encode'
+        return result
     if requested == 1 and not ffmpeg_path: return result
     if not job.settings.encoder.endswith('_nvenc'):
         result['reason'] = 'two sessions require an available NVENC encoder'; return result
@@ -59,6 +62,51 @@ def parallel_decision(job, ffmpeg_path=None):
             try:result['history_key']=history_key(job,device,ffmpeg_path)
             except (OSError,ValueError):pass
     if requested==1:return result
+    native = job.export_context.get('native_windows')
+    if native:
+        device = result.get('device_observation') or {}
+        pixels = native['width'] * native['height']
+        frames = float(job.duration_seconds) * float(job.settings.fps)
+        per_session = max(384*1024**2, pixels*180)
+        capacity = min(4, int(device.get('free_vram_bytes',0))//per_session,
+                       int(result['available_memory_bytes'])//max(512*1024**2,pixels*100))
+        if (capacity < 2 or device.get('encoder_percent',100) >= 75
+                or device.get('decoder_percent',100)>=85 or device.get('gpu_percent',100)>=90):
+            result['reason'] = 'insufficient device headroom for additional sessions'
+            return result
+        from .export_acceleration import read_history
+        history = read_history(result['history_key']) if result.get('history_key') else {}
+        if automatic and history.get('session_failure_until',0) > __import__('time').time():
+            result['reason'] = 'recent concurrent session failure'
+            return result
+        if native.get('windows'):
+            suggested = min(4, len(native['windows']))
+        elif native.get('shader_gpu'):
+            runs = native.get('runs', ())
+            suggested = min(4,len(runs)) if len(runs)>1 else (2 if frames>=3600 else 1)
+        elif native.get('geometry'):
+            suggested = 2 if frames>=1200 else 1
+        elif frames>=900 and not native.get('mask') and not job.ass_path:
+            suggested = 3 if frames<2400 else 4
+        elif native.get('caption_guard') and frames>=2400:
+            suggested = 3
+        elif frames >= 2400:
+            suggested = 4
+        elif native.get('mask') and frames >= 450:
+            suggested = 3
+        else:
+            suggested = 2 if frames >= 900 else 1
+        sessions = min(capacity, requested or suggested)
+        if automatic and suggested>1 and not native.get('geometry'):
+            from statistics import median
+            samples = history.get('samples',{})
+            costs = {i:median(samples[str(i)]) for i in range(1,capacity+1) if samples.get(str(i))}
+            if 1 in costs and sessions in costs:
+                sessions = min(costs, key=costs.get)
+                result['observed_seconds'] = costs
+        result.update(segments=sessions, preview='first segment live' if sessions>1 else 'live',
+                      reason='native effect windows; selected by frame workload and available NVENC resources')
+        return result
     if automatic:
         device=result.get('device_observation') or {}
         if device.get('unavailable') or not device:

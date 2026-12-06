@@ -11,7 +11,7 @@ Styling lives in ``design/cover_qss.py``; widgets here only set object names.
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton,
                                QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget)
 
@@ -19,6 +19,33 @@ from ..i18n import bind_text
 from .cover_document import valid_size
 from .cover_jobs import CoverJob
 from .cover_render import CoverRenderer
+
+
+def style_tool_dialog(dialog, name):
+    from ..design.cover_qss import build_cover_common_qss
+    from ..design.ui_theme import theme_definition
+    theme = getattr(dialog.parentWidget(), 'theme', None) or theme_definition()
+    dialog.setObjectName(name)
+    root = 'QDialog#' + name
+    palette = dialog.palette()
+    for role, color in ((QPalette.Window, theme.surface), (QPalette.WindowText, theme.text),
+                        (QPalette.Base, theme.input_surface), (QPalette.AlternateBase, theme.panel),
+                        (QPalette.Text, theme.text), (QPalette.Button, theme.surface_elevated),
+                        (QPalette.ButtonText, theme.text), (QPalette.Highlight, theme.selected),
+                        (QPalette.HighlightedText, theme.text), (QPalette.PlaceholderText, theme.text_muted)):
+        palette.setColor(role, QColor(color))
+    dialog.setPalette(palette)
+    dialog.setStyleSheet(build_cover_common_qss(root, theme) + f'''
+{root} {{background: {theme.surface}; color: {theme.text};}}
+{root} QTabWidget::pane, {root} QWidget#coverFieldsPage, {root} QScrollArea {{background: {theme.surface_elevated}; border: 0;}}
+{root} QTabBar::tab {{background: {theme.surface}; color: {theme.text_secondary}; padding: 6px 9px; border-bottom: 2px solid {theme.border};}}
+{root} QTabBar::tab:selected {{background: {theme.surface_elevated}; color: {theme.text}; border-bottom-color: {theme.accent};}}
+{root} QAbstractItemView {{background: {theme.input_surface}; color: {theme.text}; selection-background-color: {theme.selected}; selection-color: {theme.text}; border: 1px solid {theme.border};}}
+{root} QAbstractItemView::item:selected {{background: {theme.selected}; color: {theme.text};}}
+{root} QPushButton {{background: {theme.surface_elevated}; color: {theme.text}; border: 1px solid {theme.border_strong}; border-radius: 7px; padding: 5px 12px;}}
+{root} QPushButton:hover, {root} QPushButton:focus {{border-color: {theme.accent};}}
+{root} QPushButton:default {{background: {theme.accent}; color: {theme.text_on_accent};}}
+''')
 
 
 def icon_button(icon: str, tip: str, *, role: str = 'secondary', size: int = 32, icon_size: int = 16,

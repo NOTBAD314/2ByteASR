@@ -17,13 +17,14 @@ DIGITS = dict(zip('零〇一二两三四五六七八九', (0,0,1,2,2,3,4,5,6,7,8
 UNITS = {'十':10,'百':100,'千':1000,'万':10000,'亿':100000000}
 CN = '零〇一二两三四五六七八九十百千万亿'
 TOKEN = re.compile(rf'(?:百分之)?(?:\d+(?:\.\d+)*(?:[万亿])?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)*)(?:[%％])?')
-FIXED = re.compile(r'一会儿?|一点(?:也|都|不)|死路一条|一丝不苟|一心一意|三心二意|七上八下|乱七八糟|说一不二|万一|万物|统一|一起|一切|一般|一定|一下|一直|一试|一样|两位数|三国|七日杀|最终幻想十四|十有八九|十全十美|十拿九稳|十恶不赦|十年树木|十面埋伏|三十六计|三十年河东|三十年河西|七十二变|十二生肖|十二星座|二十四节气|十八般武艺|百发百中|百战百胜|千方百计|千奇百怪|千军万马|千言万语')
+LEXICAL_NUMERALS = re.compile(r'二游|二次元|一边|一般|一定|一下|一直')
+FIXED = re.compile(r'一会儿?|一点(?:也|都|不)|死路一条|一丝不苟|一心一意|三心二意|七上八下|乱七八糟|说一不二|万一|万物|统一|一起|一切|一试|一样|两位数|三国|七日杀|最终幻想十四|十有八九|十全十美|十拿九稳|十恶不赦|十年树木|十面埋伏|三十六计|三十年河东|三十年河西|七十二变|十二生肖|十二星座|二十四节气|十八般武艺|百发百中|百战百胜|千方百计|千奇百怪|千军万马|千言万语')
 CLOCK = re.compile(rf'[{CN}0-9]+点(?:半|[{CN}0-9]+分(?:[{CN}0-9]+秒)?)')
 COUNTERS = '个张卡局颗刀抽层次只套发星年月日号分秒块元岁级把轮种位件台条枚份瓶杯米段小时倍'
 APPROXIMATE = re.compile(rf'[{CN}]+(?:几|多|来|余)|(?:两三|二三|三四|四五|五六|六七|七八|八九)[十百千万亿]?')
 RATIO = re.compile(rf'(?:\d+(?:\.\d+)?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)?)\s*(?:比|[:：])\s*(?:\d+(?:\.\d+)?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)?)')
 IDENTIFIER_PREFIX = re.compile(r'(?:编号|号码|版本|序号|型号|ID|id)\s*$')
-NUMBER_PREFIX = re.compile(r'(?:第|只有|一共|还剩|仅有|编号|号码|版本|序号|概率|伤害|威力|生命值|能量|攻击|防御|回复|恢复|加|减|乘|除|等于|到|至)\s*$')
+NUMBER_PREFIX = re.compile(r'(?:第|只有|一共|还剩|仅有|编号|号码|版本|序号|概率|伤害|威力|生命值|能量|攻击|防御|回复|恢复|加|减|乘|除|等于)\s*$')
 NUMBER_SUFFIX = re.compile(rf'(?:[{COUNTERS}]|伤害|威力|生命值|血量|能量|攻击|防御|金币|连|届|成|%|％)')
 # 2026-10-16 (found with a Japanese user's log; Chinese since 0.7.1): a lone
 # 十 before 分 was always ten points, so 十分感谢 became 10分感谢. Usually it is
@@ -53,7 +54,7 @@ def _adverb_shifen_spans(text):
 def _protected_spans(text, terms=()):
     # Adverb 十分 is protected like a fixed phrase, so formatting, the AI-edit
     # restore, safe cuts and the final check all read it the same way.
-    spans = [m.span() for pattern in (FIXED, CLOCK) for m in pattern.finditer(text)]
+    spans = [m.span() for pattern in (FIXED, LEXICAL_NUMERALS, CLOCK) for m in pattern.finditer(text)]
     spans.extend(_adverb_shifen_spans(text))
     for match in APPROXIMATE.finditer(text):
         # Digits following 点 or an explicit code are not approximate speech.
@@ -141,6 +142,10 @@ def numeric_events(text, *, protected_terms=()):
         boundary_after = not after or after.isspace() or after in '，,、!?？!'
         clear = (bool(re.search(r'\d', body)) or percent or decimal or ratio
                  or bool(NUMBER_PREFIX.search(text[:start]))
+                 or bool(re.search(rf'[{CN}0-9]\s*[到至]\s*$', text[:start]))
+                 or bool(re.search(r'(?:增[加长]?|降低|升高|减[少低]?|降|升|调)[到至]\s*$', text[:start]))
+                    and (boundary_after or bool(NUMBER_SUFFIX.match(text[end:])))
+                 or before in ('到', '至') and text[end:end+1] in {'题', '课', '章', '节', '页', '集'}
                  or bool(NUMBER_SUFFIX.match(text[end:]))
                  or (boundary_before and boundary_after)
                  or (before.isspace() and bool(re.search(r'[十百千万亿]', body)))
@@ -256,8 +261,11 @@ def numeric_unsafe_cut_offsets(text, window=NUMERIC_CUT_WINDOW):
     # unchanged, so the value comparison below cannot detect these cuts.
     ordinal = re.compile(rf'第\s*(?:\d+(?:\.\d+)?|[{CN}]+)')
     counter = re.compile(rf'(?:\d+(?:\.\d+)?|[{CN}]+)\s*(?:[{COUNTERS}]|厘米|公里|分钟|公斤)')
-    for pattern in (ordinal, counter):
+    adverbs = _adverb_shifen_spans(text)
+    for pattern in (ordinal, counter, LEXICAL_NUMERALS):
         for match in pattern.finditer(text):
+            if pattern is counter and _overlaps(*match.span(), adverbs):
+                continue
             unsafe.update(offset for offset, raw in enumerate(positions)
                           if match.start() < raw < match.end())
     for offset in range(1, len(positions)):
@@ -395,8 +403,15 @@ def format_segment(segment, *, source_text=None, protected_terms=None):
         from ..glossary.terminology import runtime_snapshot
         protected_terms = runtime_snapshot().canonical_terms
     formatted,events=format_numbers(original,enabled=preference(),protected_terms=protected_terms,source_text=source_text)
+    apply_number_format(segment, formatted, events)
+
+
+def apply_number_format(segment, formatted, events):
+    """Apply formatter events to the segment's own word timeline."""
+    original = segment.text
     segment.final_text = formatted
-    if formatted==original:return
+    if formatted == original:
+        return
     words=getattr(segment,'words',())
     compact=lambda s: re.sub(r'\s','',s)
     aligned=compact(''.join(w.text for w in words))==compact(original)

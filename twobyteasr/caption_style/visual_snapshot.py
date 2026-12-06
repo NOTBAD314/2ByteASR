@@ -7,6 +7,10 @@ and final export cannot independently reinterpret the same subtitle.
 
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_fields
+
+from twobyteasr.projects.document_read import read_cues, lookup_for_runtime
+
 import copy
 import hashlib
 import json
@@ -77,6 +81,9 @@ class VisualCueSnapshot:
     caption_role: str = "original"
     continuity_break: bool = False
 
+    caption_keys: dict | None = None
+    caption_opacity: float = 1.
+
     def to_dict(self) -> dict[str, Any]:
         # dataclasses.asdict already recursively copies every mutable field.
         return asdict(self)
@@ -89,6 +96,10 @@ class VisualCueSnapshot:
         # compared independently by AdvancedPreviewIdentity so undo can return
         # to a byte-identical visual snapshot without accepting an older job.
         payload.pop("appearance_generation", None)
+        if not self.caption_keys:
+            payload.pop('caption_keys')
+        if self.caption_opacity == 1.:
+            payload.pop('caption_opacity')
         if not payload.get("theme_marks"):
             payload.pop("theme_marks", None)
         encoded = json.dumps(
@@ -305,7 +316,7 @@ def _anchor(style: SubtitleStyle, playres_x: int, playres_y: int) -> tuple[float
 
 def _cue_translation(project: SubtitleProject, cue_id: str) -> str:
     """Second-language text for the cue (bilingual video layer)."""
-    metadata = getattr(project, "generation_metadata", None)
+    metadata = read_fields(project, 'generation_metadata')
     if not isinstance(metadata, Mapping):
         return ""
     translations = metadata.get("translations")
@@ -321,7 +332,7 @@ def _display_translation(project, cue):
     if '_theme_translation' in cue.appearance_override:
         return str(cue.appearance_override['_theme_translation'])
     from .bilingual_layout import settings_from_state
-    if not cue.appearance_override.get('_translation_display') and settings_from_state(project.studio_state).mode == 'bilingual':
+    if not cue.appearance_override.get('_translation_display') and settings_from_state(read_fields(project, 'studio_state')).mode == 'bilingual':
         return _cue_translation(project, cue.id)
     return ''
 
@@ -359,19 +370,19 @@ def build_visual_cue_snapshot(
     # not scan the entire project again for each row in a frozen batch.
     if resolved_cue is not None and resolved_cue.id != cue_id:
         raise ValueError('Resolved cue identity does not match the snapshot request')
-    cue = resolved_cue if resolved_cue is not None else (runtime.cue_by_id.get(cue_id) if runtime is not None else None)
+    cue = resolved_cue if resolved_cue is not None else (lookup_for_runtime(runtime).get(cue_id) if runtime is not None else None)
     if cue is None:
         # 2026-09-19 P0：剪辑视图的派生 id（"源id#段id"）解析回源 cue；
         # 视图重建间隙里已消失的陈旧 id 返回 None（预热器跳过即可）。
         from ..timeline.studio_edit_sequence import source_cue_id_of
         resolved_id = source_cue_id_of(str(cue_id))
-        cue = next((item for item in project.cues if item.id == cue_id), None)
+        cue = next((item for item in read_cues(project) if item.id == cue_id), None)
         if cue is None:
-            cue = next((item for item in project.cues if item.id == resolved_id), None)
+            cue = next((item for item in read_cues(project) if item.id == resolved_id), None)
     if cue is None:
         return None
     if ((cue.transform.get('language_layers') and not cue.transform.get('_language_materialized'))
-            or (project.studio_state.get('caption_group_transform') and not cue.transform.get('_group_materialized'))):
+            or (read_fields(project, 'studio_state').get('caption_group_transform') and not cue.transform.get('_group_materialized'))):
         from .caption_layer_transform import displayed_layer
         cue = displayed_layer(project, cue, 'original') or cue
     from .bilingual_layout import motion_layout_cue
@@ -524,6 +535,8 @@ def build_visual_cue_snapshot(
         glow=glow,
         playres_x=playres_x, playres_y=playres_y,
         position_x=position_x, position_y=position_y, alignment=int(style.alignment),
+        caption_keys=cue.transform.get('caption_keys'),
+        caption_opacity=cue.transform.get('caption_opacity', 1.),
         anchor_x=anchor_x, anchor_y=anchor_y,
         scale_x=float(style.scale_x) / 100.0, scale_y=float(style.scale_y) / 100.0,
         rotation=float(cue.transform.get("rotation", recipe.layout.get("rotation", 0)) or 0),
@@ -542,6 +555,6 @@ def build_visual_cue_snapshot(
         continuity_track=str(cue.transform.get('track_id',cue.speaker_id)),
         caption_role=str(cue.transform.get('subtitle_role','original')),
         continuity_break=bool(getattr(cue,'continuity_break',False) or cue.transform.get('display_break') or cue.transform.get('protected_start')
-            or cue.transform.get('protected_end') or project.studio_state.get('caption_timeline',{}).get(
+            or cue.transform.get('protected_end') or read_fields(project, 'studio_state').get('caption_timeline',{}).get(
                 'instances',{}).get(cue.id,{}).get('protected_end')),
     )

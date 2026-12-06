@@ -50,8 +50,40 @@ def _project_to_input(project, state, start, end):
                        (original.timeline_in_ms+(d-original.source_in_ms)*scale-offset)/1000)
 
 
+def overlapping_cues(cues, start, end):
+    return sorted((cue for cue in cues if cue.start_ms < end and start < cue.end_ms),
+                  key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+
+
+def captioned_text_loss(gap, overlaps, start, end):
+    from .speech_coverage import _content, subtract
+    if gap.get('reason') != 'downstream_text_loss':
+        return False
+    evidence = gap.get('text_evidence') or ()
+    wanted = ''.join(_content(row.get('raw_text') or row.get('text')) for row in evidence)
+    if not wanted or not overlaps:
+        return False
+    # Several cues can jointly contain the original sentence. Never join
+    # different speakers to manufacture a match.
+    by_speaker = {}
+    for cue in overlaps:
+        by_speaker.setdefault(cue.speaker_id, []).append(cue)
+    owners = {str(row['speaker']) for row in evidence if row.get('speaker')}
+    for speaker, cues in by_speaker.items():
+        if owners and owners != {speaker}:
+            continue
+        visible = ''.join(_content(cue.text) for cue in cues)
+        if wanted == visible:
+            return True
+        missing = subtract([(start, end)], [(cue.start_ms, cue.end_ms) for cue in cues])
+        if (sum(b-a for a, b in missing) <= max(100, .2 * (end-start))
+                and wanted in visible):
+            return True
+    return False
+
+
 def project_ranges(project, *, include_timing=False):
-    from ..timeline.studio_edit_sequence import sequence_of
+    from ..timeline.studio_edit_sequence import projected_cues, sequence_of
     if project is None:
         return []
     state = classify_state(project.generation_metadata.get(KEY))
@@ -65,6 +97,7 @@ def project_ranges(project, *, include_timing=False):
                          reason='text_retained_timing_contracted')
                     for gap in state.get('gaps',[]) if gap.get('status')=='excluded'
                     and gap.get('text_reconciliation',{}).get('reason')=='text_retained_timing_contracted')
+    visible = projected_cues(project) if any(g.get('reason') == 'downstream_text_loss' for g in gaps) else []
     for gap in gaps:
         if any(d.get('status') == 'non_speech' and d.get('audio_version') == version
                and float(d.get('start', gap['start'])) <= gap['start']
@@ -87,8 +120,12 @@ def project_ranges(project, *, include_timing=False):
                     if end <= start or not current.source_duration_ms:
                         continue
                     scale = current.duration_ms/current.source_duration_ms
-                    result.append(dict(gap, timeline_start_ms=current.timeline_in_ms+round((start-current.source_in_ms)*scale),
-                                       timeline_end_ms=current.timeline_in_ms+round((end-current.source_in_ms)*scale)))
+                    low_ms = current.timeline_in_ms + round((start-current.source_in_ms)*scale)
+                    high_ms = current.timeline_in_ms + round((end-current.source_in_ms)*scale)
+                    if (gap.get('reason') == 'downstream_text_loss' and captioned_text_loss(
+                            gap, overlapping_cues(visible, low_ms, high_ms), low_ms, high_ms)):
+                        continue
+                    result.append(dict(gap, timeline_start_ms=low_ms, timeline_end_ms=high_ms))
     return result
 
 

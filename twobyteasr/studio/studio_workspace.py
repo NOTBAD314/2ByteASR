@@ -53,7 +53,8 @@ from ..providers.llm_config import (
     service_model_catalog,
 )
 from ..cover.cover_label import CoverPreviewLabel
-from ..design.themed_icons import install_themed_tabs, install_themed_icon
+from ..design.themed_icons import install_themed_tabs, install_themed_icon, themed_icon
+from ..design.tool_menu import MenuPushButton, set_click_menu
 from .studio_widgets import ScrubDoubleSpinBox
 from ..design.components import StatusBadge
 
@@ -256,6 +257,8 @@ class StudioWorkspaceBuilder:
         from ..design.gui_slices import GuiSlice, GUI_YIELD
         _gui_slice = GuiSlice()
         page = self.page
+        from .effects_library_ui import bind_render_routes
+        bind_render_routes(page)
         _icon = self._icon
         _icon_label = self._icon_label
         yield from _gui_slice.checkpoint()
@@ -355,8 +358,10 @@ class StudioWorkspaceBuilder:
         page.studio_import_media_button = import_media
         yield from _gui_slice.checkpoint()
         nav_track.add(import_media)
-        from ..app.link_download_controller import show_link_download
-        page.studio_link_download_button = page._tool_button("fa5s.download", "链接下载", lambda: show_link_download(page))
+        def open_link_download():
+            from ..app.link_download_controller import show_link_download
+            show_link_download(page)
+        page.studio_link_download_button = page._tool_button("fa5s.download", "链接下载", open_link_download)
         nav_track.add(page.studio_link_download_button)
         yield from _gui_slice.checkpoint()
         # 2026-10-26 (user's design B): running link downloads show here; the
@@ -427,6 +432,11 @@ class StudioWorkspaceBuilder:
         page.context_expand_button.pressed.connect(page.context_expand_button.repaint)
         page.context_expand_button.clicked.connect(page._toggle_context_panel)
         view_track.add(page.context_expand_button)
+        page.object_mask_button = QPushButton('对象蒙版与追踪')
+        page.object_mask_button.setObjectName('studioButton')
+        page.object_mask_button.setCheckable(True)
+        page.object_mask_button.setToolTip('直接绘制、智能选取和追踪画面中的对象')
+        view_track.add(page.object_mask_button)
         page.review_mode_button = QPushButton("进入审核模式")
         yield from _gui_slice.checkpoint()
         page.review_mode_button.setObjectName("studioButton")
@@ -478,7 +488,7 @@ class StudioWorkspaceBuilder:
         page.speaker_manager_button.clicked.connect(page._open_speaker_manager)
         yield from _gui_slice.checkpoint()
         tool_track.add(page.speaker_manager_button)
-        page.bilingual_toggle_button = QPushButton("双语 / 翻译")
+        page.bilingual_toggle_button = MenuPushButton("双语 / 翻译")
         page.bilingual_toggle_button.setObjectName("studioButton")
         page.bilingual_toggle_button.setIcon(_icon("fa5s.language", GREEN))
         yield from _gui_slice.checkpoint()
@@ -486,7 +496,7 @@ class StudioWorkspaceBuilder:
         bind_text(page.bilingual_toggle_button, '翻译选取字幕或整个工程；切换原文、译文、双语与排版', property='toolTip')
         from PySide6.QtWidgets import QMenu
 
-        bilingual_menu = create_studio_menu(page)
+        bilingual_menu = create_studio_menu(page, theme_on_show=True)
         yield from _gui_slice.checkpoint()
         # Original / translation / bilingual display, order, fonts, translation.
         from .studio_bilingual import build_menu as build_bilingual_menu
@@ -502,13 +512,21 @@ class StudioWorkspaceBuilder:
         # 2026-10-21 (user): only in ⋯, not on the bar; same window as before.
         page.studio_usage_button.setParent(page)
         page.studio_usage_button.hide()
+        # 2026-12-05 (user): 画布背景 left the 视频 page for 「•••」→ 设置 (a small window of its own).
+        page.canvas_background_button = QPushButton(tr('画布背景…'))
+        page.canvas_background_button.setObjectName('studioButton')
+        bind_text(page.canvas_background_button, '画面没铺满画布时，空出来的地方显示什么', property='toolTip')
+        from .canvas_background_ui import open_canvas_background
+        page.canvas_background_button.clicked.connect(lambda: open_canvas_background(page))
+        page.canvas_background_button.setParent(page)
+        page.canvas_background_button.hide()
         # 2026-10-13: punctuation style (添加标点 / 不加标点 / 保留原文) for preview
         # and every export; the manuscript is never rewritten by the choice.
-        page.punctuation_button = QPushButton("标点")
+        page.punctuation_button = MenuPushButton("标点")
         page.punctuation_button.setObjectName("studioButton")
         yield from _gui_slice.checkpoint()
         page.punctuation_button.setIcon(_icon("fa5s.paragraph", GREEN))
-        punctuation_menu = create_studio_menu(page)
+        punctuation_menu = create_studio_menu(page, theme_on_show=True)
         from .studio_punctuation import build_menu as build_punctuation_menu
         build_punctuation_menu(page, punctuation_menu)
         yield from _gui_slice.checkpoint()
@@ -546,6 +564,7 @@ class StudioWorkspaceBuilder:
         page._find_replace_shortcut = find_replace_shortcut
         # Ctrl+F is the usual "find"; it opens the same find/replace tools.
         find_shortcut = QShortcut(QKeySequence(page._shortcut_values.get("find", "Ctrl+F")), page)
+        find_shortcut.setAutoRepeat(False)
         find_shortcut.activated.connect(page._open_find_replace)
         yield from _gui_slice.checkpoint()
         page._find_shortcut = find_shortcut
@@ -561,6 +580,8 @@ class StudioWorkspaceBuilder:
         render = QPushButton("导出音视频")
         page.studio_render_button = render
         render.setObjectName("studioButton")
+        from .color_grading_ui import bind_color_routes
+        bind_color_routes(page)
         render.clicked.connect(page._open_render_dialog)
         yield from _gui_slice.checkpoint()
         export_track.add(render)
@@ -582,12 +603,12 @@ class StudioWorkspaceBuilder:
         # signal/shortcut ownership and are used by the menu actions.
         # 2026-11-10 (user): 打开已有工程 (folder button on the left) and
         # 进入审核模式 (「▶ 开始审核」in the subtitle list) left this menu.
-        page._studio_toolbar_overflow_widgets = (clip_assistant, page.studio_usage_button)
+        page._studio_toolbar_overflow_widgets = (clip_assistant, page.canvas_background_button, page.studio_usage_button)
         # Menu groups, in this order; anything not listed goes under 视图.
         page._studio_overflow_groups = (
             ('工具', (find_replace, script_match, page.speaker_manager_button, clip_assistant,
                       page.report_problem_button)),
-            ('设置', (page.punctuation_button, shortcut_entry, page.studio_usage_button)),
+            ('设置', (page.punctuation_button, shortcut_entry, page.canvas_background_button, page.studio_usage_button)),
         )
         page._studio_compact_commands = (page.speaker_manager_button, shortcut_entry, find_replace, script_match)
         yield from _gui_slice.checkpoint()
@@ -600,9 +621,10 @@ class StudioWorkspaceBuilder:
         # and back on the bar whenever the commands that had to go left room for it.
         page._studio_hub_commands = (page.report_problem_button,)
         page._studio_toolbar_return_commands = (page.report_problem_button,)
-        overflow=page._tool_button('fa5s.ellipsis-h', '更多工作区操作', lambda: None)
+        overflow = page._tool_button('fa5s.ellipsis-h', '更多工作区操作', None)
+        page.workspace_more_button = overflow
         yield from _gui_slice.checkpoint()
-        overflow_menu=create_studio_menu(overflow)
+        overflow_menu=create_studio_menu(overflow, theme_on_show=True)
         def update_workspace_menu():
             overflow_menu.clear()
             sources = page._studio_toolbar_overflow_widgets
@@ -637,8 +659,14 @@ class StudioWorkspaceBuilder:
                 action.setCheckable(source.isCheckable())
                 action.setChecked(source.isChecked())
                 action.triggered.connect(lambda _checked=False, button=source: button.click())
-        overflow_menu.aboutToShow.connect(update_workspace_menu)
-        overflow.setMenu(overflow_menu);overflow.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            from .quick_command_palette import add_tools_menu
+            add_tools_menu(page, overflow_menu)
+            # 2026-12-03 (user, design ③): 插件 left the tool-panel header.
+            from .plugin_manager_ui import open_plugins
+            overflow_menu.addSeparator()
+            overflow_menu.addAction(themed_icon('fa5s.puzzle-piece', 'secondary'), tr('插件中心…'),
+                                    lambda: open_plugins(page))
+        set_click_menu(overflow, overflow_menu, update_workspace_menu)
         yield from _gui_slice.checkpoint()
         overflow.setProperty('hideMenuIndicator', True)  # "•••" already says "more"
         # Ends the middle commands, so 压制成片 stays rightmost (2026-10-21, user).
@@ -651,6 +679,7 @@ class StudioWorkspaceBuilder:
             (page.speaker_manager_button,'ghost','fa5s.users'),
             (page.bilingual_toggle_button,'secondary','fa5s.language'),
             (page.studio_usage_button,'secondary','fa5s.chart-bar'),
+            (page.canvas_background_button,'secondary','fa5s.fill-drip'),
             (page.review_mode_button,'secondary','fa5s.glasses'),
             (find_replace,'secondary','fa5s.exchange-alt'),
             (script_match,'secondary','fa5s.align-left'),
@@ -695,7 +724,7 @@ class StudioWorkspaceBuilder:
         outer.addWidget(toolbar)
         page._hub_toolbar_hidden = [
             page.studio_save_button if hasattr(page, "studio_save_button") else page.save_button,
-            undo_button, redo_button, page.cue_list_toggle_button, page.context_expand_button,
+            undo_button, redo_button, page.cue_list_toggle_button, page.context_expand_button, page.object_mask_button,
             page.speaker_manager_button, find_replace, shortcut_entry, export, render,
             import_media,
             # A per-project display choice; nothing to set in the library (2026-10-14).
@@ -763,7 +792,7 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         page.upper_splitter.setOpaqueResize(True)
 
-        page.cue_list_panel = self._cue_list_panel()
+        page.cue_list_panel = yield from self._cue_list_panel_steps()
         page.upper_splitter.addWidget(page.cue_list_panel)
 
         yield '字幕列表'
@@ -801,11 +830,11 @@ class StudioWorkspaceBuilder:
             overlay_host.set_canvas(page.video)
         else:
             video_stack.addWidget(page.video, 0, 0)
-        from ..playback.video_compositor import VideoCompositionScene
+        from .object_mask_ui import MaskCompositionScene
         yield from _gui_slice.checkpoint()
         from ..playback.audio_engine import StudioAudioEngine
 
-        page.video_compositor = VideoCompositionScene(page.video)
+        page.video_compositor = MaskCompositionScene(page.video)
         page.audio_engine = StudioAudioEngine(page)
         page.video.playback_prepare = lambda: page._sync_video_compositor(int(page.timeline.playhead_ms))
         yield from _gui_slice.checkpoint()
@@ -816,6 +845,11 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         page.video_compositor.transform_preview.connect(page._video_transform_previewed)
         page.video_compositor.transform_committed.connect(page._video_transform_committed)
+        from .canvas_fit_menu import install as install_fit_menu
+        install_fit_menu(page)  # 2026-12-05: 适应画布 / 铺满画布 on a right-click of the selected clip
+        # 2026-12-05: corner drags on the canvas follow the 视频 page's 等比 link (built later; on until then).
+        page.video_compositor.scale_linked = lambda: (
+            getattr(page, "video_scale_link", None) is None or page.video_scale_link.isChecked())
         empty_host = QWidget(overlay_host)
         empty_host.setObjectName("studioVideoEmptyHost")
         yield from _gui_slice.checkpoint()
@@ -925,18 +959,25 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         page.source_tabs.setMinimumWidth(275)
         page.source_tabs.addTab(page.cue_list_panel, '字幕列表')
+        # 2026-12-03 (user approved 合并版 ③): the AI actions get their own left page —
+        # scope first, then 文字 / 时间与识别 / 画面 (studio/ai_actions_page).
+        from .ai_actions_page import AiActionsPage
+        page.ai_actions_page = AiActionsPage(page, page.source_tabs)
+        page.ai_actions_tab_index = page.source_tabs.addTab(page.ai_actions_page, 'AI')
+        page.source_tabs.setTabToolTip(page.ai_actions_tab_index, '所有 AI 功能：先选范围，再选要做的事')
+        yield from _gui_slice.checkpoint()
         from .studio_source_monitor import StudioSourceMonitor
         page.source_monitor = StudioSourceMonitor(page, parent=page, deferred_build=True)
-        yield from page.source_monitor.build_steps()
         yield from _gui_slice.checkpoint()
         page.source_tabs.addTab(page.source_monitor, '源素材')
         from .mission_strip_ui import FinishChecklistPanel, MicroUpgradePill
-        page.finish_checklist_panel = FinishChecklistPanel(page.source_tabs)
+        page.finish_checklist_panel = FinishChecklistPanel(page.source_tabs, deferred=True)
         page.finish_checklist_tab_index = page.source_tabs.addTab(page.finish_checklist_panel, '专名与方案')
         # Each transport keeps its own intent. The source's hideEvent pauses
         # that source; opening its tab never pauses or rebinds the sequence.
         page.upper_splitter.insertWidget(0, page.source_tabs)
         video_layout.addWidget(overlay_host, 1)
+        page.video.install_object_masks(page, video_layout)
         page.micro_upgrade_pill = MicroUpgradePill(video_host)
         page.micro_upgrade_pill.hide()
         video_layout.addWidget(page.micro_upgrade_pill, 0)
@@ -1209,6 +1250,8 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         context_header.addWidget(context_title)
         context_header.addStretch(1)
+        # 2026-12-03 (user, design ③): 效果与过渡 moved into the 动效 page,
+        # 调色 became its own page and 插件 went to the top bar's 「•••」.
         # 2026-10-21 (user): 保存 / 撤销 / 重做 moved here from the top bar, one
         # row next to the panel title; same buttons, states and tooltips.
         for button in (page.save_button, page.studio_undo_button, page.studio_redo_button):
@@ -1250,20 +1293,27 @@ class StudioWorkspaceBuilder:
         style_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         page.context_drawer.addTab(style_scroll, QIcon(), "样式")
         yield '字幕样式'
-        page.motion_tab_index = page.context_drawer.addTab(
-            self._self_scrolling_context_panel(page.motion_panel, page.motion_inspector.cards_scroll), QIcon(), "动效"
-        )
+        from .tool_panel_pages import MotionPage
+        page.motion_page = MotionPage(
+            page, self._self_scrolling_context_panel(page.motion_panel, page.motion_inspector.cards_scroll))
+        page.motion_tab_index = page.context_drawer.addTab(page.motion_page, QIcon(), "动效")
         yield '动效面板'
         page.video_transform_tab_index = page.context_drawer.addTab(
             self._scroll_context_panel((yield from self._video_transform_panel_steps())), QIcon(), "视频"
         )
         yield '视频面板'
         from .studio_highlight_ui import HighlightAssistantPanel
-        page.highlight_panel = HighlightAssistantPanel()
-        page.highlight_tab_index = page.context_drawer.addTab(
-            self._self_scrolling_context_panel(page.highlight_panel, page.highlight_panel.settings_area),
-            QIcon(), "剪辑助手"
-        )
+        highlight = page._highlight_surface = HighlightAssistantPanel(deferred=True)
+        highlight.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        highlight.setMinimumWidth(0)
+        def prepare_highlight(panel):
+            self._self_scrolling_context_panel(panel, panel.settings_area)
+            from ..design.theme_scopes import prepare_steps
+            from ..i18n import current_language
+            for _ in prepare_steps(page,branch=panel,language=current_language()):
+                pass
+        highlight.controls_created = prepare_highlight
+        page.highlight_tab_index = page.context_drawer.addTab(highlight, QIcon(), "剪辑助手")
         yield '剪辑助手面板'
         from .studio_media_pool_ui import StudioMediaPoolPanel
 
@@ -1272,17 +1322,22 @@ class StudioWorkspaceBuilder:
             self._scroll_context_panel(page.media_pool_panel), QIcon(), "素材"
         )
         yield '素材面板'
-        for index, tip in enumerate(("AI设计", "样式", "动效", "视频", "剪辑助手", "素材")):
+        from .tool_panel_pages import append_pages
+        append_pages(page, self._scroll_context_panel)
+        for index, tip in enumerate(("AI设计", "样式", "动效", "视频", "剪辑助手", "素材", "蒙版", "调色", "关键帧")):
             page.context_drawer.setTabToolTip(index, tip)
         install_themed_tabs(page.context_drawer, [
             ("fa5s.magic", "secondary"), ("fa5s.palette", "secondary"),
             ("fa5s.play-circle", "secondary"), ("fa5s.expand-arrows-alt", "secondary"), ("fa5s.cut", "secondary"),
-            ("fa5s.photo-video", "secondary"),
+            ("fa5s.photo-video", "secondary"), ("fa5s.mask", "secondary"), ("fa5s.adjust", "secondary"),
+            ("fa5s.key", "secondary"),
         ])
         page.context_drawer.currentChanged.connect(page._remember_context_tab)
         from .tool_tab_bar import ToolTabSelector
         yield from _gui_slice.checkpoint()
-        page.context_tools = ToolTabSelector(page.context_drawer, page.context_panel)
+        page.context_tools = ToolTabSelector(page.context_drawer, page.context_panel, manage=True)
+        from .tool_panel_pages import install_tab_management
+        install_tab_management(page, page.context_tools)
         context_layout.addWidget(page.context_tools)
         page.context_stack.currentChanged.connect(lambda _index:page.context_tools.setVisible(page.context_stack.currentWidget() is page.context_drawer))
         page.context_stack.addWidget(page.context_drawer)
@@ -1308,7 +1363,8 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
 
         yield '工具面板'
-        timeline_host = QFrame()
+        timeline_host = QFrame(page.workspace_splitter)
+        page.workspace_splitter.addWidget(timeline_host)
         timeline_host.setObjectName("timelineHost")
         timeline_layout = QVBoxLayout(timeline_host)
         yield from _gui_slice.checkpoint()
@@ -1427,7 +1483,13 @@ class StudioWorkspaceBuilder:
         # 2026-09-03（用户需求重做）：合并工具点选字幕后按住向左/右拖动即定向
         # 合并；再点击另一条字幕则两点配对。不再拿播放头处的旧选中当合并对象。
         page.merge_tool_button = page._tool_button("fa5s.link", "合并工具 ({key})——点选字幕后拖动方向合并", lambda: page._set_timeline_tool("merge"), shortcut="merge_tool")
-        for button in (page.selection_tool_button, page.track_forward_tool_button, page.razor_tool_button, page.merge_tool_button):
+        # 2026-12-06 (user): the object mask tool sits with the timeline tools. Chosen, a drag on the
+        # picture selects at once; Alt switches AI 框选 / 矩形 / 椭圆 / 钢笔 (studio/object_mask_tool.py).
+        page.object_mask_tool_button = page._tool_button(
+            "fa5s.vector-square", "对象蒙版工具 ({key}) · 在画面上直接框选 · Alt 换形状",
+            lambda: page._set_timeline_tool("object_mask"), shortcut="object_mask_tool")
+        for button in (page.selection_tool_button, page.track_forward_tool_button, page.razor_tool_button, page.merge_tool_button,
+                       page.object_mask_tool_button):
             button.setCheckable(True)
             timeline_toolbar.addWidget(button)
         yield from _gui_slice.checkpoint()
@@ -1435,9 +1497,8 @@ class StudioWorkspaceBuilder:
         from .studio_transition_ui import menu as transition_menu
         transition_button=page._tool_button('fa5s.adjust','转场 · {video} 视频 / {audio} 音频',lambda:None,
                                             shortcut={'video':'video_transition','audio':'audio_transition'})
-        transition_button.setPopupMode(QToolButton.InstantPopup)
         yield from _gui_slice.checkpoint()
-        transition_button.setMenu(transition_menu(page))
+        set_click_menu(transition_button, transition_menu(page))
         transition_button.setParent(page)
         transition_button.hide()
         page.transition_button = transition_button
@@ -1465,7 +1526,7 @@ class StudioWorkspaceBuilder:
         page.ai_optimize_button = page._tool_button("fa5s.magic", "AI 优化当前字幕", lambda: page._toggle_drawer(0))
         yield from _gui_slice.checkpoint()
         page.reasr_button = page._tool_button("fa5s.microphone", "重新识别当前字幕", page._reasr_current)
-        page.cue_more_button = page._tool_button("fa5s.ellipsis-h", "更多操作 · 编辑当前字幕、排版、媒体池与转场", page._show_cue_more_menu)
+        page.cue_more_button = page._tool_button("fa5s.ellipsis-h", "更多操作 · 编辑当前字幕、排版、媒体池与转场", None)
         for button in (page.ai_optimize_button, page.reasr_button, page.cue_more_button):
             timeline_toolbar.addWidget(button)
         timeline_toolbar.addWidget(page._toolbar_divider())
@@ -1567,20 +1628,30 @@ class StudioWorkspaceBuilder:
         timeline_toolbar.addStretch(1)
         timeline_toolbar.addWidget(page._toolbar_divider())
         yield from _gui_slice.checkpoint()
-        view_start = page._tool_button("fa5s.search-minus", "缩小时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(1.25))
+        from .timeline_zoom_slider import TimelineZoomSlider, wheel_modifier_label
+        view_start = page._tool_button("fa5s.search-minus", "缩小时间轴", lambda: page._zoom_timeline(1.25))
+        page.timeline_zoom_out_button = view_start
+        bind_text(view_start, '缩放 −')
         timeline_toolbar.addWidget(view_start)
         # 2026-10-30 (user, draft B): a zoom slider between 缩小 and 放大.
-        from .timeline_zoom_slider import TimelineZoomSlider
         page.timeline_zoom_slider = TimelineZoomSlider(page)
         yield from _gui_slice.checkpoint()
         timeline_toolbar.addWidget(page.timeline_zoom_slider)
-        zoom_in = page._tool_button("fa5s.search-plus", "放大时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(0.8))
+        zoom_in = page._tool_button("fa5s.search-plus", "放大时间轴", lambda: page._zoom_timeline(0.8))
+        page.timeline_zoom_in_button = zoom_in
+        zoom_in.setText("+")
+        for button, title, shortcut in ((view_start, '缩小时间轴', 'timeline_zoom_out'),
+                                         (zoom_in, '放大时间轴', 'timeline_zoom_in')):
+            bind_text(button, title, property='accessibleName')
+            page._shortcut_tooltip(button, title + '（{key} / ' + wheel_modifier_label() + '+滚轮）', shortcut)
         timeline_toolbar.addWidget(zoom_in)
         fit_button = page._tool_button("fa5s.compress-arrows-alt", "时间轴适应窗口", page._fit_timeline)
         yield from _gui_slice.checkpoint()
         page.timeline_fit_button = fit_button
+        bind_text(fit_button, '适应窗口')
+        for button in (view_start, zoom_in, fit_button):
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         timeline_toolbar.addWidget(fit_button)
-        zoom_buttons = (view_start, zoom_in, fit_button)
         page.waveform_toggle = QCheckBox("显示波形")
         yield from _gui_slice.checkpoint()
         page.waveform_toggle.setObjectName("timelineToggleChip")
@@ -1604,7 +1675,7 @@ class StudioWorkspaceBuilder:
         page.sound_event_toggle.setCheckable(True)
         bind_text(page.sound_event_toggle, "声音事件")
         bind_text(page.sound_event_toggle, "显示或隐藏独立声音事件", property="toolTip")
-        event_menu = create_studio_menu(page.sound_event_toggle)
+        event_menu = create_studio_menu(page.sound_event_toggle, theme_on_show=True)
         from .studio_sound_events import show as show_sound_events
         event_menu.addAction(tr("编辑声音事件…"), lambda: show_sound_events(page))
         page.sound_event_toggle.setMenu(event_menu)
@@ -1663,7 +1734,8 @@ class StudioWorkspaceBuilder:
         from .toolbar_audio_buttons import SecondaryRolesButton
         page.secondary_group_button = SecondaryRolesButton(page)
         page.secondary_group_button.setAccessibleName(tr('次要角色：展开、收起或隐藏'))
-        secondary_menu = create_studio_menu(page.secondary_group_button)
+        secondary_menu = create_studio_menu(page.secondary_group_button, theme_on_show=True)
+        roles_menu = create_studio_menu(secondary_menu, theme_on_show=True)
         def update_secondary_menu():
             secondary_menu.clear()
             timeline = getattr(page, 'timeline', None)
@@ -1677,9 +1749,8 @@ class StudioWorkspaceBuilder:
             hidden = timeline._group_header_state()[0]
             secondary_menu.addAction(tr('恢复显示次要角色') if hidden else tr('一键隐藏次要角色'),
                                     lambda: page._subtitle_visibility_changed(GROUP_KEY, hidden))
-            roles_menu = create_studio_menu(secondary_menu)
+            roles_menu.clear()
             roles_menu.setTitle(tr('角色显示（原文和译文）'))
-            secondary_menu._role_menu = roles_menu
             secondary_menu.addMenu(roles_menu)
             from .studio_cue_table import _speaker_name
             visible = page.project.studio_state.get('subtitle_track_visibility', {})
@@ -1689,9 +1760,8 @@ class StudioWorkspaceBuilder:
                 action.setChecked(visible.get('speaker:'+speaker,True))
                 action.toggled.connect(lambda shown,speaker=speaker:
                     page._subtitle_visibility_changed('speaker:'+speaker,shown))
-        secondary_menu.aboutToShow.connect(update_secondary_menu)
         secondary_menu.aboutToHide.connect(lambda: QTimer.singleShot(0, page.secondary_group_button.refresh))
-        page.secondary_group_button.setMenu(secondary_menu)
+        set_click_menu(page.secondary_group_button, secondary_menu, update_secondary_menu)
         timeline_toolbar.addWidget(page.secondary_group_button)
         page.snap_toggle = QCheckBox("吸附")
         page.snap_toggle.setObjectName("timelineToggleChip")
@@ -1721,23 +1791,21 @@ class StudioWorkspaceBuilder:
         install_frame_button(page, timeline_toolbar)
         from ..cover.cover_studio import install_cover_button
         install_cover_button(page, timeline_toolbar)
+        if getattr(page, 'ruler_button', None) is not None:
+            timeline_toolbar.addWidget(page.ruler_button)  # 2026-12-03: rulers' switches (design B)
         yield from _gui_slice.checkpoint()
         for button in (page.save_frame_button, page.make_cover_button):
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
             button.setIconSize(QSize(18, 18))
         bind_text(page.make_cover_button, '制作封面：当前截图、新建封面或选择模板', property='toolTip')
         yield '时间轴工具栏'
-        page.timeline_options_button = page._tool_button('fa5s.sliders-h', '时间轴显示选项', lambda: None)
+        page.timeline_options_button = page._tool_button('fa5s.sliders-h', '时间轴显示选项', None)
         yield from _gui_slice.checkpoint()
-        page.timeline_options_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        options_menu = create_studio_menu(page.timeline_options_button)
+        options_menu = create_studio_menu(page.timeline_options_button, theme_on_show=True)
 
         def update_options_menu():
             options_menu.clear()
             # 2026-11-10 (user): this menu only says how the timeline looks.
-            # Subtitle layout (自动避让 / 重新排版 / 衔接间隙) moved to the cue
-            # ••• menu; the zoom commands appear only while their buttons are
-            # folded off a narrow bar (Ctrl+wheel zooms as well).
             options_menu.addAction(page.selection_center_toggle.accessibleName(), page.selection_center_toggle.click)
             from .studio_speaker_roles import group_actions
             if page.project is not None:
@@ -1748,16 +1816,10 @@ class StudioWorkspaceBuilder:
                 shown.setChecked(toggle.isChecked())
                 shown.setToolTip(toggle.toolTip())
                 shown.toggled.connect(toggle.setChecked)
-            folded = [button for button in zoom_buttons if button.isHidden()]
-            if folded:
-                options_menu.addSeparator()
-                for button in folded:
-                    options_menu.addAction(button.icon(), button.toolTip(), button.click)
 
-        options_menu.aboutToShow.connect(update_options_menu)
         yield from _gui_slice.checkpoint()
         options_menu.setToolTipsVisible(True)
-        page.timeline_options_button.setMenu(options_menu)
+        set_click_menu(page.timeline_options_button, options_menu, update_options_menu)
         timeline_toolbar.addWidget(page.timeline_options_button)
         # Keep the functional command groups stable. Single-cue
         # commands move into a menu without changing their callbacks.
@@ -1782,7 +1844,7 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         # The AI ones (修轴 / 优化 / 重识别) are reached from the「AI 工具」menu.
         ai_cue_buttons = {page.smart_align_button, page.ai_optimize_button, page.reasr_button}
-        cue_menu=create_studio_menu(page.cue_more_button)
+        cue_menu=create_studio_menu(page.cue_more_button, theme_on_show=True)
         def update_cue_menu():
             cue_menu.clear()
             # 2026-11-10 (user): three groups — editing the current subtitle,
@@ -1814,11 +1876,8 @@ class StudioWorkspaceBuilder:
             transitions.setTitle(page.transition_button.toolTip())
             transitions.setIcon(_icon('fa5s.adjust'))
             cue_menu.addMenu(transitions)
-        cue_menu.aboutToShow.connect(update_cue_menu)
         yield from _gui_slice.checkpoint()
-        page.cue_more_button.clicked.disconnect()
-        page.cue_more_button.setMenu(cue_menu)
-        page.cue_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        set_click_menu(page.cue_more_button, cue_menu, update_cue_menu)
         timeline_toolbar.removeWidget(page.position_label);page.position_label.hide()
         yield from _gui_slice.checkpoint()
         # Stripped groups leave empty dividers; one delimiter at each side of
@@ -1860,8 +1919,7 @@ class StudioWorkspaceBuilder:
             bind_text(toggle, name, property='accessibleName')
         from .studio_toolbar_layout import install_command_groups
         yield from _gui_slice.checkpoint()
-        # Display switches and zoom fold into 时间轴选项 (which lists both)
-        # before the bar would take a second row.
+        # Keep the complete zoom group visible, wrapping together when needed.
         navigation = (page.selection_center_toggle, page.cue_start_button, page.cue_end_button,
                       page.secondary_group_button)
         for widget in navigation:
@@ -1872,16 +1930,20 @@ class StudioWorkspaceBuilder:
         install_command_groups(page,timeline_layout,timeline_toolbar,transport_start,view_start,
                                toggles_start=page.waveform_toggle, output_start=page.save_frame_button,
                                navigation_start=page.selection_center_toggle, cue_start=page.cue_capsule_badge,
-                               fold=("display", "view", "cue"))
+                               fold=("display", "cue"))
         page.clip_selection_count.hide()  # grouped while visible; shown with a count
         # The transport pill sits under the video, not the bar's middle.
         from .studio_toolbar_layout import centre_on
         centre_on(page, page.video)
         page.timeline = WaveformTimeline()
+        page.timeline._fx_page = page
+        page.timeline.setAcceptDrops(True)
         page.timeline.set_center_playhead_mode(page._playhead_centered())
         yield from _gui_slice.checkpoint()
         from .source_timeline_drop import SourceTimelineDrop
         page.source_timeline_drop = SourceTimelineDrop(page)
+        from .quick_command_palette import install_editor_tools
+        install_editor_tools(page)
         page.timeline.interaction_changed.connect(
             page._resource_governor.set_dragging
         )
@@ -1964,33 +2026,33 @@ class StudioWorkspaceBuilder:
         page.timeline.video_clip_trim_committed.connect(page._video_clip_trim_committed)
         page.timeline.candidate_clicked.connect(page._on_candidate_clicked)
         yield from _gui_slice.checkpoint()
-        page.highlight_panel.preview_requested.connect(lambda flag: page._on_candidate_clicked(page.highlight_panel.current_id(), bool(flag)))
-        page.highlight_panel.context_requested.connect(page._highlight_context)
-        page.highlight_panel.edit_requested.connect(page._edit_highlight_range)
-        page.highlight_panel.source_changed.connect(page._change_highlight_source)
+        highlight.preview_requested.connect(lambda flag: page._on_candidate_clicked(highlight.current_id(), bool(flag)))
+        highlight.context_requested.connect(page._highlight_context)
+        highlight.edit_requested.connect(page._edit_highlight_range)
+        highlight.source_changed.connect(page._change_highlight_source)
         yield from _gui_slice.checkpoint()
-        page.highlight_panel.add_to_bin_requested.connect(lambda cue_id: page._set_candidate_status(cue_id, "accepted"))
-        page.highlight_panel.ignore_requested.connect(lambda cue_id: page._set_candidate_status(cue_id, "ignored"))
-        page.highlight_panel.remove_from_bin_requested.connect(page._remove_candidate_from_bin)
-        page.highlight_panel.candidate_move_requested.connect(page._move_candidate_in_bin)
+        highlight.add_to_bin_requested.connect(lambda cue_id: page._set_candidate_status(cue_id, "accepted"))
+        highlight.ignore_requested.connect(lambda cue_id: page._set_candidate_status(cue_id, "ignored"))
+        highlight.remove_from_bin_requested.connect(page._remove_candidate_from_bin)
+        highlight.candidate_move_requested.connect(page._move_candidate_in_bin)
         yield from _gui_slice.checkpoint()
-        page.highlight_panel.clear_bin_requested.connect(page._clear_candidate_bin)
-        page.highlight_panel.generate_requested.connect(page._generate_highlight_edit)
-        page.highlight_panel.restore_requested.connect(page._restore_full_sequence)
-        page.highlight_panel.analyze_requested.connect(page._analyze_highlights)
+        highlight.clear_bin_requested.connect(page._clear_candidate_bin)
+        highlight.generate_requested.connect(page._generate_highlight_edit)
+        highlight.restore_requested.connect(page._restore_full_sequence)
+        highlight.analyze_requested.connect(page._analyze_highlights)
         yield from _gui_slice.checkpoint()
-        page.highlight_panel.cancel_requested.connect(page._cancel_highlight_analysis)
-        page.highlight_panel.xml_selected.connect(page._import_danmaku_xml)
-        page.highlight_panel.xml_unbind_requested.connect(page._unbind_danmaku_xml)
-        page.highlight_panel.add_mark_in_out_requested.connect(page._add_io_candidate)
+        highlight.cancel_requested.connect(page._cancel_highlight_analysis)
+        highlight.xml_selected.connect(page._import_danmaku_xml)
+        highlight.xml_unbind_requested.connect(page._unbind_danmaku_xml)
+        highlight.add_mark_in_out_requested.connect(page._add_io_candidate)
         yield from _gui_slice.checkpoint()
         # 四十四轮：自动剪口播气口。
-        page.highlight_panel.autocut_detect_requested.connect(page._detect_autocut_silence)
-        page.highlight_panel.autocut_apply_requested.connect(page._apply_autocut)
-        page.highlight_panel.autocut_cancel_requested.connect(page._cancel_autocut)
-        page.highlight_panel.autocut_preview_requested.connect(page._preview_autocut_seam)
+        highlight.autocut_detect_requested.connect(page._detect_autocut_silence)
+        highlight.autocut_apply_requested.connect(page._apply_autocut)
+        highlight.autocut_cancel_requested.connect(page._cancel_autocut)
+        highlight.autocut_preview_requested.connect(page._preview_autocut_seam)
         # 任务包 4：AI 文稿粗剪控制栏接通。
-        rc_bar = page.highlight_panel.rough_cut_bar
+        rc_bar = highlight.rough_cut_bar
         rc_bar.linked_cut_toggled.connect(page._on_rough_cut_linked_toggled)
         rc_bar.ai_analyze_requested.connect(page._run_ai_rough_cut)
         rc_bar.keep_highlights_requested.connect(page._rough_cut_keep_highlights)
@@ -2020,7 +2082,6 @@ class StudioWorkspaceBuilder:
         install_add_track_button(page)
         # The toolbar layout (SetMinimumSize) derives the host minimum from
         # the toolbar and the timeline; no fixed floor (2026-10-22).
-        page.workspace_splitter.addWidget(timeline_host)
         # 2026-11-09 (user: tracks squeezed): height changes above the
         # timeline (window resize, notice bars) go to the video area; the
         # timeline keeps the height it was given or the user dragged.
@@ -2084,11 +2145,13 @@ class StudioWorkspaceBuilder:
         brand_text = QVBoxLayout()
         yield from _gui_slice.checkpoint()
         brand_text.setSpacing(1)
-        page.project_library_brand = QLabel("工程库")
+        page.project_library_brand = QLabel()
+        bind_text(page.project_library_brand, "工程库")
         page.project_library_brand.setObjectName("projectLibraryBrand")
         brand_text.addWidget(page.project_library_brand)
         yield from _gui_slice.checkpoint()
-        page.project_library_brand_meta = QLabel("继续编辑，或开始新的字幕创作。")
+        page.project_library_brand_meta = QLabel()
+        bind_text(page.project_library_brand_meta, "继续编辑，或开始新的字幕创作。")
         page.project_library_brand_meta.setObjectName("projectLibraryBrandMeta")
         brand_text.addWidget(page.project_library_brand_meta)
         brand_row.addLayout(brand_text, 0)
@@ -2131,12 +2194,14 @@ class StudioWorkspaceBuilder:
         page.project_library_eyebrow.setObjectName("projectLibraryEyebrow")
         page.project_library_eyebrow.setParent(page.project_library_header)
         page.project_library_eyebrow.hide()
-        page.project_library_title = QLabel("继续字幕编辑")
+        page.project_library_title = QLabel()
+        bind_text(page.project_library_title, "继续字幕编辑")
         yield from _gui_slice.checkpoint()
         page.project_library_title.setObjectName("projectLibraryTitle")
         page.project_library_title.setParent(page.project_library_header)
         page.project_library_title.hide()
-        page.project_library_subtitle = QLabel("打开已有工程，继续编辑字幕。")
+        page.project_library_subtitle = QLabel()
+        bind_text(page.project_library_subtitle, "打开已有工程，继续编辑字幕。")
         yield from _gui_slice.checkpoint()
         page.project_library_subtitle.setObjectName("projectLibrarySubtitle")
         page.project_library_subtitle.setParent(page.project_library_header)
@@ -2436,13 +2501,22 @@ class StudioWorkspaceBuilder:
         if page.parentWidget() is not None:
             page.resize(page.parentWidget().size())
         from ..design.theme_scopes import prepare_steps
-        yield from prepare_steps(page, all_branches=True)
-        from ..i18n_widgets import apply_steps
+        from ..i18n_widgets import install_language_events
         from ..i18n import current_language
-        yield from apply_steps(page, current_language())
-        yield from prepare_steps(page, all_branches=True)
+        language = getattr(page.window(), "_ui_language", None) or current_language()
+        install_language_events()
+        destination = getattr(page, "_initial_workspace_destination", None) or "library"
+        deferred_layout = {"editor": page.studio_empty, "library": page.workspace_splitter}.get(destination)
+        yield from prepare_steps(page, language=language, deferred_layout=deferred_layout)
+        page.setProperty("_2b_language_applied", language)
 
     def _cue_list_panel(self) -> QFrame:
+        from ..design.gui_slices import finish
+        return finish(self._cue_list_panel_steps())
+
+    def _cue_list_panel_steps(self):
+        from ..design.gui_slices import GuiSlice
+        budget = GuiSlice()
         page = self.page
         CueBadgeDelegate = self._cue_badge_delegate_type
         CueIndexDelegate = self._cue_index_delegate_type
@@ -2497,17 +2571,21 @@ class StudioWorkspaceBuilder:
         page.cue_ai_button.setObjectName("cueAiButton")
         page.cue_ai_button.setText("AI 工具")
         bind_text(page.cue_ai_button, 'AI 工具')
-        bind_text(page.cue_ai_button, '所有 AI 功能：校对、清理、断句、翻译、优化、修轴、重新识别', property='toolTip')
+        bind_text(page.cue_ai_button, '打开左侧 AI 页：校对、清理、断句、翻译、修轴、重新识别', property='toolTip')
         install_themed_icon(page.cue_ai_button, "fa5s.magic", "accent")
         page.cue_ai_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        page.cue_ai_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         page.cue_ai_button.setCursor(Qt.CursorShape.PointingHandCursor)
         page.cue_ai_button.setIconSize(QSize(15, 15))
-        ai_menu = create_studio_menu(page.cue_ai_button)
+        # 2026-12-03 (user: the long menu was too crowded): the button opens the left AI
+        # page. The old menu is still built, unattached, so its actions keep their names
+        # for automation; nothing shows it.
+        ai_menu = create_studio_menu(page.cue_ai_button, theme_on_show=True)
         ai_menu.setObjectName("cueAiMenu")
         from .studio_ai_menu import build_ai_menu
         build_ai_menu(page, ai_menu)
-        page.cue_ai_button.setMenu(ai_menu)
+        page.cue_ai_menu = ai_menu
+        from .ai_actions_page import show_ai_actions_page
+        page.cue_ai_button.clicked.connect(lambda _checked=False: show_ai_actions_page(page))
         title_row.addWidget(page.cue_ai_button)
         layout.addLayout(title_row)
         # Task progress and failures belong to the existing task panel. Do not
@@ -2551,6 +2629,7 @@ class StudioWorkspaceBuilder:
         layout.addWidget(self._bulk_review_strip())
         search_row = QHBoxLayout()
         search_row.setSpacing(6)
+        yield from budget.checkpoint()
         page.cue_search = QLineEdit()
         page.cue_search.setObjectName("cueSearch")
         bind_text(page.cue_search, '搜索文本、说话人...', property='placeholderText')
@@ -2575,9 +2654,13 @@ class StudioWorkspaceBuilder:
         filter_button.setIconSize(QSize(14, 14))  # 2026-11-12 (user): the 24 px funnel was too big
         search_row.addWidget(page.review_entry_button)
         layout.addLayout(search_row)
+        # 2026-12-03: the loudness meter toggle joins this row
+        # (live_audio_meter.install_cue_list_meter).
+        page.cue_search_row = search_row
         from .studio_bilingual import build_cue_layer_switcher, sync_cue_list_layer_controls
         layout.addWidget(build_cue_layer_switcher(page))
 
+        yield from budget.checkpoint()
         page.cue_table = ResponsiveCueTableView()
         page.cue_table.setObjectName("cueTable")
         page.cue_model = CueTableModel(parent=page.cue_table)
@@ -2630,6 +2713,7 @@ class StudioWorkspaceBuilder:
         from .studio_cue_table import CueReadingDelegate
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QStyledItemDelegate
+        yield from budget.checkpoint()
         page.cue_reading_delegate = CueReadingDelegate(page.cue_table)
         page.cue_reading_delegate.review_confirm_requested.connect(page._confirm_review_cue)
         page.cue_reading_delegate.retranslate_requested.connect(page._retranslate_single_cue)
@@ -2665,7 +2749,14 @@ class StudioWorkspaceBuilder:
         page.cue_table.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        layout.addWidget(page.cue_table, 1)
+        # 2026-12-03 (user, 合并版 ③): the rows share their line with a slim,
+        # hideable loudness strip (live_audio_meter.install_cue_list_meter).
+        page.cue_table_row = QHBoxLayout()
+        page.cue_table_row.setContentsMargins(0, 0, 0, 0)
+        page.cue_table_row.setSpacing(4)
+        page.cue_table_row.addWidget(page.cue_table, 1)
+        layout.addLayout(page.cue_table_row, 1)
+        yield from budget.checkpoint()
         page.cue_zero_state = QFrame()
         page.cue_zero_state.setObjectName("studioCueZeroState")
         zero_layout = QVBoxLayout(page.cue_zero_state)
@@ -2732,6 +2823,7 @@ class StudioWorkspaceBuilder:
         footer = QHBoxLayout()
         footer.setSpacing(6)
         footer.addWidget(page.continuous_review_toggle)
+        yield from budget.checkpoint()
         page.jump_spin = QSpinBox()
         page.jump_spin.setObjectName("cueStepPosition")
         page.jump_spin.setRange(1, 1)
@@ -2769,7 +2861,10 @@ class StudioWorkspaceBuilder:
                 steps.addWidget(page.cue_total_label)
                 steps.addSpacing(4)
         footer.addWidget(stepper)
-        more = page._tool_button("fa5s.ellipsis-h", "更多字幕列表操作", page._show_cue_more_menu)
+        more = page._tool_button("fa5s.ellipsis-h", "更多字幕列表操作", None)
+        page.cue_list_more_button = more
+        list_menu = create_studio_menu(more)
+        set_click_menu(more, list_menu, lambda: page._fill_cue_list_menu(list_menu))
         footer.addWidget(more)
         layout.addLayout(footer)
         self._compact_review_labels(panel)
@@ -2969,36 +3064,40 @@ class StudioWorkspaceBuilder:
                 row.addWidget(widget, stretch)
             return row
 
-        motion_card = FoldCard("运动", expanded=True)
+        # 2026-12-05 (user, draft version 4): no small preview picture and no value shown twice.
+        # 位置 / 缩放 / 旋转 / 不透明度 are one list with their keyframes (video_motion_list), the
+        # Motion-style easing editor and the anchor grid below; 适配 moved to the canvas's right-click.
+        page.video_transform_reset = QPushButton('重置')
+        page.video_transform_reset.setObjectName('studioButton')
+        page.video_transform_reset.setProperty('softRole', 'ghost')
+        page.video_transform_reset.setProperty('softSize', 'sm')
+        page.video_transform_reset.setProperty('flexibleWidth', True)
+        bind_text(page.video_transform_reset, '重设位置、缩放、旋转、不透明度和锚点', property='toolTip')
+
+        def reset_transform():
+            track, clip = page._selected_video_clip()
+            if track is not None and clip is not None:
+                from ..projects.studio_project import VideoTransform
+                page._video_transform_committed(track.id, clip.id, vars(VideoTransform()))
+        page.video_transform_reset.clicked.connect(reset_transform)
+        motion_card = FoldCard("变换", expanded=True, trailing=page.video_transform_reset)
         yield from _gui_slice.checkpoint()
         motion_card.setProperty("summaryWhenOpen", True)
         motion_card.set_expanded(True, notify=False)
         page.video_motion_card = motion_card
         body = motion_card.body_layout
-        yield from _gui_slice.checkpoint()
-
-        def canvas_aspect():
-            media = getattr(page.project, "media", None) if page.project else None
-            width, height = getattr(media, "width", 0) or 0, getattr(media, "height", 0) or 0
-            return width / height if width and height else 16 / 9
-
-        page.video_position_pad = VideoPositionPad(page.video_position_x, page.video_position_y,
-                                                   page._video_transform_control_committed, aspect=canvas_aspect)
-        body.addWidget(page.video_position_pad)
-        page.video_canvas_hint = QLabel("拖动小画面里的圆点改位置；数值可左右拖动调节，也可以在画面里直接拖动、缩放片段。")
-        yield from _gui_slice.checkpoint()
-        page.video_canvas_hint.setObjectName("softMeta")
-        page.video_canvas_hint.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        page.video_canvas_hint.setWordWrap(True)
-        body.addWidget(page.video_canvas_hint)
+        body.setSpacing(8)
         yield from _gui_slice.checkpoint()
         # 五十轮（用户反馈）：缩放默认等比（链锁 ON），改 X 自动带 Y；按钮可关闭。
         page.video_scale_link = QToolButton()
         page.video_scale_link.setObjectName("videoScaleLink")
         page.video_scale_link.setCheckable(True)
         page.video_scale_link.setChecked(True)
+        page.video_scale_link.setFixedSize(22, 22)
+        page.video_scale_link.setAutoRaise(True)
         yield from _gui_slice.checkpoint()
-        bind_text(page.video_scale_link, '等比缩放：锁定时修改 X/Y 任一值，另一值同步', property='toolTip')
+        bind_text(page.video_scale_link, '等比缩放：开着时改 X 或 Y 另一个跟着变，主画面拖角也保持比例（按住 Shift 反过来）',
+                  property='toolTip')
         install_themed_icon(page.video_scale_link, "fa5s.link", "accent")
 
         def _scale_link_toggled(checked: bool) -> None:
@@ -3007,70 +3106,30 @@ class StudioWorkspaceBuilder:
 
         page.video_scale_link.toggled.connect(_scale_link_toggled)
         yield from _gui_slice.checkpoint()
-        link_room = QWidget()
-        link_room.setFixedWidth(34)
-        body.addLayout(field_row("位置", (UnitField(page.video_position_x, axis="X"), 1),
-                                 (UnitField(page.video_position_y, axis="Y"), 1), (link_room, 0)))
-        body.addLayout(field_row("缩放", (UnitField(page.video_scale_x, axis="X"), 1),
-                                 (UnitField(page.video_scale_y, axis="Y"), 1), (page.video_scale_link, 0)))
-        yield from _gui_slice.checkpoint()
+        # The position reads as canvas pixels (960 540); the percent boxes stay as the values the rest
+        # of Studio reads, hidden, like the anchor boxes (the grid and the canvas set the anchor).
+        from .video_property_keys import PixelPosition, PropertyKeys
+        for hidden in (page.video_position_x, page.video_position_y, page.video_anchor_x, page.video_anchor_y):
+            hidden.setParent(motion_card)
+            hidden.hide()
 
-        # 旋转 and 锚点 share a line; with longer words (Russian) 锚点 moves
-        # under 旋转 instead of squeezing the boxes.
-        rotation_group, anchor_group = QWidget(), QWidget()
-        rotation_box = UnitField(page.video_rotation, sample="-360.00")
-        anchor_boxes = (UnitField(page.video_anchor_x, axis="X", sample="100.00"),
-                        UnitField(page.video_anchor_y, axis="Y", sample="100.00"))
-        rotation_row = field_row("旋转", (rotation_box, 1))
+        def pixel_spin(name):
+            control = ScrubDoubleSpinBox()
+            control.setObjectName(name)
+            return control
+        page.video_pixel_position = PixelPosition(page, page.video_position_x, page.video_position_y, pixel_spin)
+        pixel_x, pixel_y = page.video_pixel_position.pixels
+        page.video_property_keys = {
+            'position': PropertyKeys(page, ('position_x', 'position_y'), '位置'),
+            'scale': PropertyKeys(page, ('scale_x', 'scale_y'), '缩放'),
+            'rotation': PropertyKeys(page, ('rotation',), '旋转'),
+            'opacity': PropertyKeys(page, ('opacity',), '不透明度'),
+        }
         yield from _gui_slice.checkpoint()
-        rotation_row.setContentsMargins(0, 0, 0, 0)
-        rotation_group.setLayout(rotation_row)
-        anchor_row = field_row("锚点", (anchor_boxes[0], 1), (anchor_boxes[1], 1))
-        anchor_row.setContentsMargins(0, 0, 0, 0)
-        yield from _gui_slice.checkpoint()
-        anchor_group.setLayout(anchor_row)
-        rotation_line = WrapLayout(spacing=10, fill=True, by_minimum=True)
-        rotation_line.addWidget(rotation_group)
-        rotation_line.addWidget(anchor_group)
-        yield from _gui_slice.checkpoint()
-        body.addLayout(rotation_line)
-        # No more stacking of X under Y (fields shrink with the drawer).
-        page._video_axis_pairs = []
-        page.video_fit_mode = QComboBox(panel)
-        page.video_fit_mode.addItem("完整显示", "contain")
-        yield from _gui_slice.checkpoint()
-        page.video_fit_mode.addItem("填满画布", "cover")
-        page.video_fit_mode.addItem("拉伸", "stretch")
-        bind_text(page.video_fit_mode, '按所选方式适配整个画布，并重置位置、缩放与旋转；可撤销。', property='toolTip')
-        page.video_fit_mode.activated.connect(page._video_fit_mode_committed)
-        yield from _gui_slice.checkpoint()
-        page.video_fit_mode.hide()
-        page.video_fit_segments = SegmentedControl(page.video_fit_mode)
-        bind_text(page.video_fit_segments, '按所选方式适配整个画布，并重置位置、缩放与旋转；可撤销。', property='toolTip')
-        body.addLayout(field_row("适配", (page.video_fit_segments, 1)))
-        yield from _gui_slice.checkpoint()
-        page.video_transform_reset = QPushButton('重设变换')
-        page.video_transform_reset.setObjectName('studioButton')
-        page.video_transform_reset.setProperty('softRole', 'ghost')
-        page.video_transform_reset.setProperty('softSize', 'sm')
-        yield from _gui_slice.checkpoint()
-        page.video_transform_reset.setProperty('flexibleWidth', True)
-
-        def reset_transform():
-            track, clip = page._selected_video_clip()
-            if track is not None and clip is not None:
-                from ..projects.studio_project import VideoTransform
-                page._video_transform_committed(track.id, clip.id, vars(VideoTransform()))
-        page.video_transform_reset.clicked.connect(reset_transform)
-        reset_row = QHBoxLayout()
-        yield from _gui_slice.checkpoint()
-        reset_row.addStretch(1)
-        reset_row.addWidget(page.video_transform_reset)
-        body.addLayout(reset_row)
-        clip_layout.addWidget(motion_card)
-        yield from _gui_slice.checkpoint()
-
-        page.video_blend_mode = QComboBox()
+        page.video_opacity = spin('video_opacity', 0., 100., '%')
+        page.video_transform_controls.append(page.video_opacity)
+        page._video_slider_rows = []
+        page.video_blend_mode = QComboBox(motion_card)
         for blend_label, blend_value in (
             ("正常", "normal"),
             ("屏幕", "screen"),
@@ -3081,18 +3140,60 @@ class StudioWorkspaceBuilder:
         ):
             page.video_blend_mode.addItem(blend_label, blend_value)
         page.video_blend_mode.activated.connect(page._video_effects_control_committed)
-        blend_card = FoldCard("透明度与叠加", expanded=False)
+        page.video_blend_mode.hide()
         yield from _gui_slice.checkpoint()
-        page.video_blend_card = blend_card
-        page.video_opacity = spin('video_opacity', 0., 100., '%')
-        page.video_transform_controls.append(page.video_opacity)
-        page._video_slider_rows = [SliderValueRow("不透明度", page.video_opacity,
-                                                  page._video_transform_control_committed)]
+        from .video_motion_list import EaseEditor, MotionList, blend_chip, style_number
+        page.video_motion_list = MotionList(page)
+        for name, boxes in (('position', (pixel_x, pixel_y)), ('scale', (page.video_scale_x, page.video_scale_y)),
+                            ('rotation', (page.video_rotation,)), ('opacity', (page.video_opacity,))):
+            for box in boxes:
+                style_number(box, name)
+        for box, suffix in ((pixel_x, ''), (pixel_y, ''), (page.video_scale_x, ''), (page.video_scale_y, '')):
+            box.setSuffix(suffix)
+        page.video_scale_x.setDecimals(1)
+        page.video_scale_y.setDecimals(1)
+        page.video_rotation.setDecimals(1)
+        page.video_opacity.setDecimals(0)
+        page.video_blend_chip = blend_chip(page)
+        page.video_motion_list.add_row('position', '位置', (pixel_x, pixel_y), page.video_property_keys['position'])
+        page.video_motion_list.add_row('scale', '缩放', (page.video_scale_x, page.video_scale_y, page.video_scale_link),
+                                       page.video_property_keys['scale'])
+        page.video_motion_list.add_row('rotation', '旋转', (page.video_rotation,), page.video_property_keys['rotation'])
+        page.video_motion_list.add_row('opacity', '不透明度', (page.video_opacity, page.video_blend_chip),
+                                       page.video_property_keys['opacity'])
+        body.addWidget(page.video_motion_list)
         yield from _gui_slice.checkpoint()
-        blend_card.body_layout.addWidget(page._video_slider_rows[0])
-        flexible_combo(page.video_blend_mode)
-        blend_card.body_layout.addLayout(field_row("混合模式", (page.video_blend_mode, 1)))
-        clip_layout.addWidget(blend_card)
+        from .keyframe_tools import AnchorGrid
+        from .anchor_compensation import apply_anchor
+        page.video_anchor_grid = AnchorGrid(side=78)
+        page.video_anchor_grid.reader = lambda: (page.video_anchor_x.value() / 100., page.video_anchor_y.value() / 100.)
+        page.video_anchor_grid.picked.connect(lambda ax, ay: apply_anchor(page, ax, ay))
+        page.video_anchor_label = QLabel()
+        page.video_anchor_label.setObjectName('softMeta')
+
+        page.video_ease_editor = EaseEditor(page, page.video_motion_list, page.video_anchor_grid, page.video_anchor_label)
+        for box in (page.video_anchor_x, page.video_anchor_y):
+            box.valueChanged.connect(lambda *_: page.video_ease_editor.refresh())
+        body.addWidget(page.video_ease_editor)
+        yield from _gui_slice.checkpoint()
+        # No more stacking of X under Y (fields shrink with the drawer).
+        page._video_axis_pairs = []
+        # 适配 stays as a hidden combo: the canvas's right-click menu drives it.
+        page.video_fit_mode = QComboBox(panel)
+        page.video_fit_mode.addItem("完整显示", "contain")
+        page.video_fit_mode.addItem("填满画布", "cover")
+        page.video_fit_mode.addItem("拉伸", "stretch")
+        page.video_fit_mode.activated.connect(page._video_fit_mode_committed)
+        page.video_fit_mode.hide()
+        clip_layout.addWidget(motion_card)
+        yield from _gui_slice.checkpoint()
+        # 2026-12-04: what shows where the picture leaves the canvas open (one setting per project).
+        # 2026-12-05: the card opens from 「•••」→ 设置 → 画布背景…; until then it waits off the page.
+        from .canvas_background_ui import build_canvas_background_card
+        page._canvas_background_holder = QWidget(page)
+        page._canvas_background_holder.hide()
+        build_canvas_background_card(page, QVBoxLayout(page._canvas_background_holder), FoldCard, SegmentedControl,
+                                     SliderValueRow, field_row)
         yield from _gui_slice.checkpoint()
 
         # ADR-0005（四十五轮）：绿幕抠像（Ultra Key）。开关在卡片标题右边。
@@ -3159,15 +3260,17 @@ class StudioWorkspaceBuilder:
         chroma.addWidget(page.video_key_hint)
         clip_layout.addWidget(chroma_card)
         yield from _gui_slice.checkpoint()
+        # 2026-11-30：打码（马赛克 / 模糊 / 色块，自动跟踪）。
+        from .studio_redaction import build_redaction_card
+        build_redaction_card(page, FoldCard, SegmentedControl, SliderValueRow, field_row)
+        yield from _gui_slice.checkpoint()
 
         def refresh_video_summaries(*_args) -> None:
             def number(control):
                 return "—" if control.specialValueText() else f"{round(control.value(), 1):g}"
             scale = (number(page.video_scale_x) if page.video_scale_x.value() == page.video_scale_y.value()
                      else f"{number(page.video_scale_x)}×{number(page.video_scale_y)}")
-            motion_card.set_summary(f"{number(page.video_position_x)}%, {number(page.video_position_y)}% · "
-                                    f"{scale}% · {number(page.video_rotation)}°")
-            blend_card.set_summary(f"{number(page.video_opacity)}% · {page.video_blend_mode.currentText() or '—'}")
+            motion_card.set_summary(f"{scale}% · {number(page.video_rotation)}° · {number(page.video_opacity)}%")
             chroma_card.set_summary('已启用' if page.video_key_enabled.isChecked() else '未启用')
             for row in page._video_slider_rows:
                 row.sync()

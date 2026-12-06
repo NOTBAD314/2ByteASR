@@ -32,8 +32,23 @@ def capture_captions(project, cue_ids, *, layer='original'):
     from .studio_caption_timeline import KEY
     from ..recognition.cue_word_alignment import cue_words
     wanted = set(cue_ids)
-    cues = sorted((c for c in project.cues if c.id in wanted), key=lambda c: (c.start_ms, c.end_ms, c.id))
-    records = (st._migrated_container(project.generation_metadata, project.cues)[0] or {}).get('records', {})
+    from ..projects.document_read import read_cues,read_fields,root_of
+    root=root_of(project)
+    if root is not None:
+        from .caption_revision import editable
+        selected=(editable(row) for key in wanted if (row:=root.tree.get_by_id(key)) is not None)
+    else:
+        selected=(c for c in read_cues(project) if c.id in wanted)
+    cues=sorted(selected,key=lambda c:(c.start_ms,c.end_ms,c.id))
+    meta=read_fields(project,'generation_metadata')
+    # Reconcile only the clipboard rows, including pre-record legacy projects.
+    container=meta.get(st.RECORDS_KEY) or {}
+    visible=meta.get(st.RENDER_KEY) or {}
+    narrow={st.RENDER_KEY:{k:visible[k] for k in wanted if k in visible}}
+    if st._valid_container(container):
+        narrow[st.RECORDS_KEY]=dict(container,records={k:container['records'][k] for k in wanted if k in container['records']},history=[])
+    if 'language' in meta:narrow['language']=meta['language']
+    records=(st._migrated_container(narrow,cues)[0] or {}).get('records',{})
     if layer == 'translation':
         from ..caption_style.bilingual_layout import display_cues, settings_from_state
         values = project.generation_metadata.get('translations', {})
@@ -177,8 +192,17 @@ class PasteCaptionsCommand(QUndoCommand):
         def mutate():
             p.cues = [c for c in p.cues if c.id not in self.ids]
             if forward:
-                p.cues.extend(copy.deepcopy(self.cues))
-                p.cues.sort(key=lambda c: (c.start_ms, c.end_ms, c.id))
+                key=lambda c:(c.start_ms,c.end_ms,c.id)
+                added=iter(sorted(copy.deepcopy(self.cues),key=key))
+                item=next(added,None)
+                merged=[]
+                for original in p.cues:
+                    while item is not None and key(item)<key(original):
+                        merged.append(item)
+                        item=next(added,None)
+                    merged.append(original)
+                if item is not None: merged.append(item);merged.extend(added)
+                p.cues=merged
             for attr, additions in (('speakers', self.speakers), ('styles', self.styles)):
                 keys = {s.id for s in additions}
                 setattr(p, attr, [s for s in getattr(p, attr) if s.id not in keys] + (copy.deepcopy(additions) if forward else []))
@@ -208,7 +232,9 @@ class PasteCaptionsCommand(QUndoCommand):
                 for key, existed in self.state_presence.items():
                     if not existed and not p.studio_state.get(key, {}).get('instances', p.studio_state.get(key, {})):
                         p.studio_state.pop(key, None)
-            runtime = state_for(p)
+            # _commit_mutation already opened this runtime's transaction. The
+            # new cue IDs are published and indexed once when it commits.
+            runtime = p._studio_state_runtime
             runtime.entity_epoch_sequence += 1
             for key in self.ids:
                 if forward: runtime.entity_epochs[key] = runtime.entity_epoch_sequence
@@ -220,7 +246,7 @@ class PasteCaptionsCommand(QUndoCommand):
                     D.TIMELINE_INDEX | D.TIMELINE_PIXELS | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW | D.QC | D.AUTOSAVE,
                 selection_after=self.cues[0].id if forward else self.selection_before,
                 snapshot_cues=False, sync_caption_words=False,
-                studio_state_keys=('caption_timeline', 'term_word_overrides'),
+                identified_splice=True, local_caption_state=True, studio_state_keys=('caption_timeline', 'term_word_overrides'),
                 generation_metadata_keys=('translations', 'translation_records', 'subtitle_imports'))
         except Exception:
             p.cues, p.speakers = before_cues, before_speakers

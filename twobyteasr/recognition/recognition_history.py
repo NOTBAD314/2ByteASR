@@ -8,7 +8,7 @@ import os
 import re
 import threading
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -55,6 +55,7 @@ from twobyteasr.design.ui_theme import (
 )
 
 from ..i18n import bind_text, tr
+from ..glossary.selection_feedback import recorded_glossary_counts, recorded_glossary_label, recorded_term_count
 from .recognition_outcome import (
     OUTCOME_VERSION, RecognitionOutcome, normalize_recognition_outcome, review_severity,
 )
@@ -243,6 +244,7 @@ class RecognitionRecord(_RecordFacts):
     outcome: RecognitionOutcome
     report_pages: ReportPages | None = None
     prepared_diagnosis: tuple | None = None
+    glossary_effective_terms: int | None = None
 
     @property
     def cue_count(self) -> int:
@@ -258,11 +260,13 @@ def _outcome_event(value):
     if not isinstance(value, dict):
         return False
     name = str(value.get("event") or "")
-    return name in {"polishing_summary", "cloud_correction_applied", "terminology_polish_final", "studio_project_saved",
+    return name in {"polishing_summary", "cloud_correction_applied", "terminology_polish_final", "terminology_snapshot_loaded", "studio_project_saved",
                     "studio_project_save_failed", "project_save_failed"} or name.startswith("domain_term_")
 
 
 def _compact_outcome_event(value):
+    if value.get('event') == 'terminology_snapshot_loaded':
+        return {key: value[key] for key in ('event', 'effective_terms', 'libraries', 'snapshot_digest') if key in value}
     if value.get("event") != "terminology_polish_final":
         return value
     details = _dict(value.get("details"))
@@ -339,10 +343,7 @@ def _recognition_record(path, payload, pages=None):
 
     ai_enabled = switches.get("use_ai_grouping") is not False
     ai_model = str(models.get("group_model") or models.get("polish_model") or "") if ai_enabled else ""
-    enabled_ids = _list(profile.get("enabled_glossary_ids"))
-    glossary_count = len({str(item) for item in enabled_ids if str(item).strip()})
-    if not glossary_count and profile.get("domain_terms") and str(profile.get("game") or "").strip():
-        glossary_count = 1
+    glossary_count, glossary_effective_terms = recorded_glossary_counts(profile, _list(payload.get('events')))
 
     outcome = normalize_recognition_outcome(payload)
     if payload.get('journal_version') == 1:
@@ -384,6 +385,7 @@ def _recognition_record(path, payload, pages=None):
         review_model=review or "未知",
         ai_model=ai_model,
         glossary_count=glossary_count,
+        glossary_effective_terms=glossary_effective_terms,
         status=status,
         status_label=status_label,
         problems=problems,
@@ -582,7 +584,7 @@ def repair_recognition_history(
 # persisted in the cache folder (never inside the reports folder), so a later
 # start only stats the report files. The index is rebuildable: losing it
 # costs one background re-read of the reports.
-HISTORY_INDEX_SCHEMA = 2
+HISTORY_INDEX_SCHEMA = 3
 HISTORY_INDEX_NAME = "recognition-history-index.json"
 REPORT_GLOB = "*_字幕任务报告.json"
 # Changed reports this small are read at once (a just-finished task shows up
@@ -592,7 +594,6 @@ _INLINE_PARSE_BUDGET_S = 0.04
 _INLINE_DETAIL_BYTES = 256 * 1024
 # A summary index up to this size is read when the page is built (a few ms), so its first
 # picture already shows the records (2026-11-22).
-_SEED_INDEX_BYTES = 512 * 1024
 
 
 @dataclass(frozen=True)
@@ -616,6 +617,7 @@ class RecognitionSummary(_RecordFacts):
     problems: tuple[str, ...]
     severity_counts: tuple[tuple[str, int], ...]
     identity: tuple[str, str, str]
+    glossary_effective_terms: int | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -625,6 +627,7 @@ class RecognitionSummary(_RecordFacts):
             "primary_model": self.primary_model, "timeline_model": self.timeline_model,
             "review_model": self.review_model, "ai_model": self.ai_model,
             "glossary_count": self.glossary_count, "status": self.status, "status_label": self.status_label,
+            "glossary_effective_terms": self.glossary_effective_terms,
             "problems": list(self.problems), "severity_counts": [list(item) for item in self.severity_counts],
             "identity": list(self.identity),
         }
@@ -638,6 +641,7 @@ class RecognitionSummary(_RecordFacts):
             cue_count=int(data["cue_count"]), primary_model=str(data["primary_model"]),
             timeline_model=str(data["timeline_model"]), review_model=str(data["review_model"]),
             ai_model=str(data["ai_model"]), glossary_count=int(data["glossary_count"]),
+            glossary_effective_terms=recorded_term_count(data.get("glossary_effective_terms")),
             status=str(data["status"]), status_label=str(data["status_label"]),
             problems=tuple(str(item) for item in data["problems"]),
             severity_counts=tuple((str(key), int(value)) for key, value in data["severity_counts"]),
@@ -652,6 +656,7 @@ def summarize_record(record: RecognitionRecord) -> RecognitionSummary:
         media_seconds=record.media_seconds, cue_count=record.cue_count, primary_model=record.primary_model,
         timeline_model=record.timeline_model, review_model=record.review_model, ai_model=record.ai_model,
         glossary_count=record.glossary_count, status=record.status, status_label=record.status_label,
+        glossary_effective_terms=record.glossary_effective_terms,
         problems=tuple(record.problems), severity_counts=tuple(record.severity_counts),
         identity=_record_identity(record),
     )
@@ -712,6 +717,22 @@ def parse_listed_report(path: Path, mtime_ns: int, size: int):
 class RecognitionHistoryIndex:
     """Persisted list summaries keyed by path + mtime_ns + size + OUTCOME_VERSION."""
 
+    _warm = OrderedDict()
+    _warm_lock = threading.Lock()
+
+    @classmethod
+    def _remember(cls, path, entries):
+        with cls._warm_lock:
+            cls._warm.pop(path, None)
+            if len(entries) <= 256:
+                cls._warm[path] = entries.copy()
+                if len(cls._warm) > 4:
+                    cls._warm.popitem(last=False)
+
+    def seed(self):
+        with self._warm_lock:
+            self.entries.update(self._warm.get(self.path, {}))
+
     def __init__(self, path: Path | None):
         self.path = Path(path) if path is not None else None
         self.entries: dict[str, tuple[int, int, RecognitionSummary | None, str | None]] = {}
@@ -731,6 +752,10 @@ class RecognitionHistoryIndex:
         if (not isinstance(payload, dict) or payload.get("schema") != HISTORY_INDEX_SCHEMA
                 or payload.get("outcome_version") != OUTCOME_VERSION):
             return
+        self._decode(payload)
+        self._remember(self.path, self.entries)
+
+    def _decode(self, payload):
         rows = payload.get("entries")
         for key, row in (rows.items() if isinstance(rows, dict) else ()):
             try:
@@ -770,6 +795,10 @@ class RecognitionHistoryIndex:
         try:
             temporary.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             os.replace(temporary, path)
+            snapshot = RecognitionHistoryIndex(path)
+            if len(payload.get('entries', {})) <= 256:
+                snapshot._decode(payload)
+            snapshot._remember(path, snapshot.entries)
         finally:
             try:
                 temporary.unlink()
@@ -1101,7 +1130,11 @@ def _chain_text(record) -> str:
     parts = [f"{record.primary_model} → {record.timeline_model} → {record.review_model}"]
     if record.ai_model:
         parts.append(f"AI {record.ai_model}")
-    parts.append(f"{record.glossary_count} " + ("term libraries" if language == "en" else ui_literal("个词库", language)))
+    glossary = recorded_glossary_label(record.glossary_count, record.glossary_effective_terms)
+    if record.glossary_count and record.glossary_effective_terms == 0:
+        parts.insert(0, glossary)  # Keep the warning visible when the model chain is elided.
+    else:
+        parts.append(glossary)
     cues = int(getattr(record, "cue_count", 0) or 0)
     if cues:
         parts.append(f"{cues} " + ui_literal("条字幕", language))
@@ -1251,7 +1284,8 @@ class HistoryCard(QFrame):
         duration.setObjectName("historyAttemptDuration")
         duration.setMinimumWidth(duration.fontMetrics().horizontalAdvance("000.0 秒") + 8)
         layout.addWidget(duration)
-        self.chain_label = _ElideLabel(_chain_text(record), "historyMuted")
+        empty = record.glossary_count and record.glossary_effective_terms == 0
+        self.chain_label = _ElideLabel(_chain_text(record), "historyStatusWarn" if empty else "historyMuted")
         layout.addWidget(self.chain_label, 6)
         problems = []
         if record.anomaly_count:
@@ -1741,7 +1775,7 @@ def _history_table_pill(text: str, object_name: str, tooltip: str = "") -> QWidg
     return host
 
 
-def _history_config_row(label: str, value: str, *, translate_value=False) -> QWidget:
+def _history_config_row(label: str, value: str, *, translate_value=False, warning=False) -> QWidget:
     row = QWidget()
     box = QHBoxLayout(row)
     box.setContentsMargins(0, 0, 0, 0)
@@ -1754,7 +1788,7 @@ def _history_config_row(label: str, value: str, *, translate_value=False) -> QWi
     content = QLabel(value)
     if translate_value or hasattr(value, "source"):
         bind_text(content, value)
-    content.setObjectName("historyConfigValue")
+    content.setObjectName("historyStatusWarn" if warning else "historyConfigValue")
     content.setWordWrap(True)
     content.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     box.addWidget(key)
@@ -2162,8 +2196,8 @@ class RecognitionHistoryDetail(QWidget):
             base_url = str(models.get("polish_base_url") or models.get("group_base_url") or "").lower()
             provider_label = "DeepSeek" if "deepseek" in provider.lower() or "deepseek" in base_url else provider
             config_values.append(("AI", f"{provider_label} · {record.ai_model}" if provider_label else record.ai_model))
-        if "enabled_glossary_ids" in profile or profile.get("domain_terms"):
-            config_values.append(("词库", f"{record.glossary_count} 个"))
+        if "enabled_glossary_ids" in profile or record.glossary_count:
+            config_values.append(("词库", recorded_glossary_label(record.glossary_count, record.glossary_effective_terms)))
         coverage = switches.get("dialogue_coverage_mode")
         if coverage:
             config_values.append(("对白覆盖", {
@@ -2171,7 +2205,8 @@ class RecognitionHistoryDetail(QWidget):
             }.get(str(coverage), str(coverage))))
         for key, value in config_values:
             if str(value).strip() and str(value) not in {"未知", "未启用"}:
-                config_box.addWidget(_history_config_row(key, str(value)))
+                config_box.addWidget(_history_config_row(key, value, warning=(
+                    key == "词库" and record.glossary_count > 0 and record.glossary_effective_terms == 0)))
 
         # ── outputs and review items
         outputs = _dict(result.get("outputs"))
@@ -2667,6 +2702,10 @@ class RecognitionHistoryPage(QWidget):
         self._job_counter = 0
         self._more_scheduled = False
         self._render_pending = False
+        self._card_timer = QTimer(self)
+        self._card_timer.setSingleShot(True)
+        self._card_timer.setInterval(8)
+        self._card_timer.timeout.connect(self._paint_filtered_cards)
         self._shown_once = False
         self._initial_page_size = 4 if async_scan else self.PAGE_SIZE
         self._built_limit = self._initial_page_size
@@ -3046,18 +3085,8 @@ class RecognitionHistoryPage(QWidget):
         return self._async_scan and not self._index._loaded and any(job[0] == "entry" for job in self._jobs)
 
     def _seed_from_index(self) -> None:
-        """2026-11-22 (user: the history page "all changed and got uglier"): a first visit drew
-        the page before its reports were read - an empty 「还没有识别记录」 page, zero counts and a
-        narrower overview - and the records popped in about a second later, after the page switch
-        had already shown that empty page. A small summary index is read here, at once, and the
-        list is drawn from it; the entry check in the background still confirms every file."""
-        path = self._index.path
-        try:
-            if path is None or not path.is_file() or path.stat().st_size > _SEED_INDEX_BYTES:
-                return
-        except OSError:
-            return
-        self._index.load()
+        """Seed from memory only; the entry worker reads and validates the persisted summaries."""
+        self._index.seed()
         self._listing = [(Path(key), row[0], row[1]) for key, row in self._index.entries.items()]
 
     def _check_on_entry(self) -> None:
@@ -3085,9 +3114,14 @@ class RecognitionHistoryPage(QWidget):
             try:
                 if initial:
                     index = RecognitionHistoryIndex(index_path)
-                    index.load()  # this worker owns its connection-free JSON index
+                    index.load()
                     initial_entries = index.entries
                     known.update(completed_entries(index.entries))
+                    if initial_entries:
+                        signal.emit(generation, {'job': job, 'rows': [], 'final': False,
+                            'listing': [(Path(key), row[0], row[1]) for key, row in initial_entries.items()],
+                            'list_errors': [], 'initial_entries': initial_entries})
+                        initial_entries = None
                 listing, errors = list_report_files(roots)
                 # Newest filesystem summaries first; the visible list keeps
                 # its existing completed-time sort as each batch arrives.
@@ -3135,10 +3169,15 @@ class RecognitionHistoryPage(QWidget):
             if generation != self._generation:
                 return  # a newer reload owns the listing; its rows were kept
             if payload["listing"] == self._listing and payload["list_errors"] == self._list_errors \
-                    and not payload.get("rows"):
+                    and not payload.get("rows") and (self._listing or not payload.get("final")):
                 return
             self._listing, self._list_errors = payload["listing"], payload["list_errors"]
         elif not payload.get("rows") and not payload.get("final"):
+            return
+        if self._shown_once and self._async_scan and self.isVisible():
+            if not self._render_pending:
+                self._render_pending = True
+                self._after_entry_motion(self._render_if_pending)
             return
         if self._shown_once and not self.isVisible():
             # The user left the page: keep the data, build cards when shown.
@@ -3172,13 +3211,27 @@ class RecognitionHistoryPage(QWidget):
         threading.Thread(target=work, daemon=True, name="history-index-writer").start()
 
     # ------------------------------------------------------------- display
+    def _after_entry_motion(self, callback):
+        def dispatch():
+            if self.isVisible():
+                after = getattr(self.window(), '_after_page_motion', None)
+                if after is None:
+                    callback()
+                else:
+                    after(self, callback)
+        QTimer.singleShot(0, self, dispatch)
+
+    def _render_if_pending(self):
+        if self._render_pending:
+            self._render()
+
     def showEvent(self, event):
         super().showEvent(event)
         if self._shown_once:
-            QTimer.singleShot(0, self._check_on_entry)
+            self._after_entry_motion(self._check_on_entry)
         self._shown_once = True
         if self._render_pending:
-            QTimer.singleShot(0, self._render)
+            self._after_entry_motion(self._render_if_pending)
 
     def _render(self) -> None:
         self._render_pending = False
@@ -3294,8 +3347,13 @@ class RecognitionHistoryPage(QWidget):
 
     def _apply_filter(self, _text=""):
         query = self.search.text().strip().casefold()
-        display = [record for record in self.records if not query or query in self._haystack(record)]
-        self._display = display
+        self._display = [record for record in self.records if query in self._haystack(record)] if query else self.records
+        self._paint_filtered_cards()
+
+    def _paint_filtered_cards(self):
+        self._card_timer.stop()
+        query = self.search.text().strip()
+        display = self._display
         wanted = display[:self._built_limit]
         by_media = self._view == "media"
         # 按素材: one group per media file, attempts newest first. 按时间: a
@@ -3304,6 +3362,7 @@ class RecognitionHistoryPage(QWidget):
         for record in wanted:
             ordered.setdefault(_group_key(record) if by_media else "\0time", []).append(record)
         cards: list[HistoryCard] = []
+        created = False
         for index, (key, records) in enumerate(ordered.items()):
             group = self._group(key)
             group.set_header_visible(by_media)
@@ -3316,7 +3375,12 @@ class RecognitionHistoryPage(QWidget):
                     self._detach_card(card)
                     card = None
                 if card is None:
+                    if self._async_scan and created:
+                        if not self._card_timer.isActive():
+                            self._card_timer.start()
+                        continue
                     card = self._make_card(record)
+                    created = True
                 if group.rows.indexOf(card) != position:
                     group.rows.insertWidget(position, card)
                 card.set_attempt(len(records) - position if by_media and len(records) > 1 else None,

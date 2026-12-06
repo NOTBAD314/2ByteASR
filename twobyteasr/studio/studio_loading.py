@@ -326,7 +326,6 @@ class StudioLoadingView(QFrame):
             self.library_steps.set_state((), LIBRARY_TASKS[0])
         else:
             self._fill_poster(path, entries)
-        self._ambient = None
         self.fit_card()
         self.update()
 
@@ -343,6 +342,7 @@ class StudioLoadingView(QFrame):
         pixmap = QPixmap(cover) if cover and Path(cover).is_file() else QPixmap()
         self.cover.set_cover(pixmap)
         self.cover_pixmap = pixmap
+        self._ambient = None
         if entry.get('name'):
             self.project_name.setText(str(entry['name']))
         duration = int(entry.get('duration_ms') or 0)
@@ -391,6 +391,11 @@ class StudioLoadingView(QFrame):
                 (READY_LINE if not stage_for_line else STAGE_LINES.get(stage_for_line, DEFAULT_LINE)))
         mascot = self.library_bunny if self.library_mode else self.perch
         mascot.set_mood('sad' if failed else 'idle')
+        # 2026-12-03 (user: opening a project was choppy while the bunny moved): the card's own
+        # bunny is one still picture while the project loads on the same thread; it moves again
+        # only to be sad with a failure.
+        for each in (self.perch, self.library_bunny):
+            each.hold_still(not failed, 'loading')
         if line != self._line_key:
             self._line_key = line
             if not failed:
@@ -417,7 +422,6 @@ class StudioLoadingView(QFrame):
     def eventFilter(self, watched, event):
         if watched is self.card and event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
             self._place_perch()
-            self._ambient = None
         if (self.page_stack and watched is self.parentWidget()
                 and event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest)):
             # The owner commits hidden-page geometry after the stack has
@@ -492,38 +496,34 @@ class StudioLoadingView(QFrame):
             complete_paint=complete, opaque_background=self._surface_background.alpha() == 255)
 
     def _ambient_pixmap(self):
-        """The poster's cover, blurred, as a soft glow behind the card.
-
-        2026-11-27 (user: the cover behind the card looked very blurry and low-resolution): it was
-        a 32×18 thumbnail stretched over the window. Now a real Gaussian blur (design.soft_blur)."""
+        """Reuse the decoded poster and cache its soft-focus raster independently of layout."""
         pixmap = getattr(self, 'cover_pixmap', None)
-        if self.library_mode or pixmap is None or pixmap.isNull() or self.width() <= 0:
+        if self.library_mode or pixmap is None or pixmap.isNull() or self.size().isEmpty():
             return None
-        key = (pixmap.cacheKey(), self.width(), self.height())
-        if self._ambient is None or self._ambient[0] != key:
-            from ..design.soft_blur import gaussian_backdrop
-            glow = gaussian_backdrop(pixmap, self.size())
-            self._ambient = (key, glow)
-        return self._ambient[1]
+        background = QColor(self._surface_background).name()
+        if self._ambient is None or getattr(self, '_ambient_background', None) != background:
+            # 2026-12-04 (user): the blurred cover looked muddy; its colours as soft light instead.
+            from ..design.soft_blur import ambient_glow
+            self._ambient = ambient_glow(pixmap, background)
+            self._ambient_background = background
+        return self._ambient
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.fillRect(self.rect(), self._surface_background)
-        glow = self._ambient_pixmap()
-        if glow is not None:
+        backdrop = self._ambient_pixmap()
+        if backdrop is not None:
             from .loading_faces import active_theme
             theme = active_theme()
-            painter.setOpacity(.36 if theme.is_light else .5)
-            painter.drawPixmap(QPoint((self.width() - glow.width()) // 2, (self.height() - glow.height()) // 2), glow)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.drawPixmap(QRectF(self.rect()), backdrop, QRectF(backdrop.rect()))
+            grain = getattr(type(self), '_grain', None)
+            if grain is None:
+                from ..design.soft_blur import grain_tile
+                grain = type(self)._grain = grain_tile()
+            painter.setOpacity(.028 if theme.is_light else .04)
+            painter.drawTiledPixmap(self.rect(), grain)
             painter.setOpacity(1.0)
-            from PySide6.QtGui import QRadialGradient
-            vignette = QRadialGradient(QRectF(self.rect()).center(), max(self.width(), self.height()) * .62)
-            clear = QColor(self._surface_background)
-            clear.setAlpha(0)
-            vignette.setColorAt(.35, clear)
-            vignette.setColorAt(1, QColor(self._surface_background.red(), self._surface_background.green(),
-                                          self._surface_background.blue(), 255))
-            painter.fillRect(self.rect(), vignette)
         painter.end()
         super().paintEvent(event)
         if self.uses_native_cover:
@@ -571,7 +571,6 @@ class StudioLoadingView(QFrame):
             self._surface_background.setAlpha(255)
         background = self._surface_background.name() if self.uses_native_cover else theme.app_background
         self._invalidate_native_paint()
-        self._ambient = None
         self.setStyleSheet(
             emphasis_qss(f'QFrame#studioLoadingSurface {{background:{background};}}'
             'QFrame#studioLoadingCard, QFrame#studioLoadingLibrary {background:transparent;border:0;}'
@@ -895,6 +894,7 @@ class StudioLoadingSession(QObject):
 
     def present(self):
         """Paint the complete cover before withdrawing native video pixels."""
+        self._one_bunny()
         self.view.ensurePolished()
         self.view.sync_geometry()
         self.view.fit_card()
@@ -921,6 +921,7 @@ class StudioLoadingSession(QObject):
                     self._recover_native_cover(error)
                 raise
             self._sync_surface()
+            self._still_the_bunny()
             return presented
         if callable(self.on_present):
             self.on_present()
@@ -929,7 +930,36 @@ class StudioLoadingSession(QObject):
         self.view.raise_()
         self.view.repaint()
         self._sync_surface()
+        self._still_the_bunny()
         return True
+
+    def _bunny_errands(self):
+        owner = self.parent()
+        for each in (owner, owner.window() if isinstance(owner, QWidget) else None):
+            errands = getattr(getattr(each, '__dict__', {}).get('_bunny_chat'), 'errands', None)
+            if errands is not None:
+                return errands
+        return None
+
+    def _one_bunny(self):
+        """2026-12-04 (user: the bunny on the card showed, then vanished): which bunny the card
+        shows is settled before its first frame. The card used to paint its own picture of her and
+        drop it a moment later, when the living 兔白 was noticed standing in the window."""
+        mascot = getattr(self._bunny_errands(), 'mascot', None)
+        try:
+            self.view.set_live_bunny(bool(mascot is not None and mascot.isVisible()))
+        except RuntimeError:  # her widget is already gone
+            pass
+
+    def _still_the_bunny(self):
+        """2026-12-03 (user: loading speed first; 兔白 may simply stop where she is): she stops the
+        moment the card shows, not at her next look round. Nothing waits for her."""
+        errands = self._bunny_errands()
+        if errands is not None:
+            try:
+                errands._consider()
+            except Exception:  # noqa: BLE001 - she never holds a project back
+                pass
 
     def _retire_view(self):
         if self.uses_native_cover:

@@ -370,3 +370,63 @@ def test_rejected_current_text_and_partial_glossary_match_do_not_count(saved, tm
     assert result.categories['rejected'].fixed == 0
     assert result.categories['rejected'].left == 2
     assert next(c.text for c in result.project.cues if c.id == 'seg') == '接破命运的少雨天'
+
+
+def test_covered_speech_and_partial_holes_never_overlay_captions(saved, monkeypatch):
+    path, report = saved
+    project = load_project(path)
+    state = project.generation_metadata[coverage.KEY]
+    state['gaps'] = [dict(state['gaps'][0], id='covered', start=14, end=16, remaining_ranges=[[14, 16]],
+                          reason='downstream_text_loss', text_evidence=[dict(raw_text='我们去打 末影龙')]),
+                     dict(state['gaps'][1], start=13, end=17, remaining_ranges=[[13, 17]])]
+    save_project(project, path)
+    plan = _plan(path, report)
+    ranges = plan.category('speech').rows
+    assert [(r['timeline_start_ms'], r['timeline_end_ms']) for r in ranges] == [(13000, 14000), (16000, 17000)]
+    # A stale overlapping request can coexist with the current plan.
+    ranges.append(dict(ranges[0], id='stale'))
+    monkeypatch.setattr(repair, '_clip', lambda *args: None)
+    ask = _ask({'speech': lambda row: dict(verdict='speech', text=row['heard'])})
+    result = repair.run_repair(plan, {'speech'}, ask=ask,
+                               transcribe=lambda clip, regions, backend: [dict(text='补充台词') for _ in regions])
+    added = [c for c in result.project.cues if c.id.startswith('ai-')]
+    assert len(added) == 2
+    assert all(all(c is other or c.end_ms <= other.start_ms or other.end_ms <= c.start_ms
+                   for other in result.project.cues) for c in added)
+    assert all(row['overlapping'] == ['我们去打末影龙'] for call in ask.calls for row in call['items'])
+    changes = result.categories['speech'].changes
+    assert len(changes) == 1 and len(changes[0].after) == 2
+    repair.commit_repair(plan, result, approved_text_ids=repair.text_change_ids(result))
+    assert repair.set_change_undone(repair.read_record(path), changes[0].change_id, True)
+    assert not any(c.id.startswith('ai-') for c in load_project(path).cues)
+    assert _plan(path, report).category('speech').count == 2
+    assert repair._speech_local_verdict('一起出发', None, None, [
+        StudioCue('a', 0, 500, '我们一起'), StudioCue('b', 700, 1100, '出发吧')])[0] == 'covered'
+
+
+def test_repair_rechecks_a_now_occupied_projected_range(saved, monkeypatch):
+    from twobyteasr.timeline.studio_edit_sequence import EditSequence, VideoSegment, store_sequence
+    path, report = saved
+    project = load_project(path)
+    # Trim ten seconds at the head. The caption at source 14s is now at 4s.
+    media = project.media.path
+    store_sequence(project, EditSequence(source_path=media, source_duration_ms=60000,
+        segments=[VideoSegment('trim', media, 10000, 60000, 0, 50000)]))
+    state = project.generation_metadata[coverage.KEY]
+    state['gaps'] = [dict(state['gaps'][0], start=14, end=16, remaining_ranges=[[14, 16]],
+                          reason='downstream_text_loss', text_evidence=[dict(text='我们去打末影龙')])]
+    save_project(project, path)
+    assert not project_ranges(project)
+    plan = _plan(path, report)
+    assert all(c.key != 'speech' for c in plan.categories)
+    # Even a free 450ms tail must not trigger listening once the full
+    # upstream sentence is already displayed during the parent interval.
+    stale = repair.Category('speech', rows=[dict(state['gaps'][0], timeline_start_ms=6000, timeline_end_ms=6450,
+                                                 context_start_ms=4000, context_end_ms=6450)])
+    plan.categories.append(stale)
+    def unexpected(*args, **kwargs):
+        pytest.fail('a fully covered interval must never be sent for recognition')
+    monkeypatch.setattr(repair, '_clip', unexpected)
+    result = repair.run_repair(plan, {'speech'}, transcribe=unexpected, ask=unexpected)
+    assert not result.categories['speech'].changes and not result.categories['speech'].error
+    assert not any(c.id.startswith('ai-') for c in result.project.cues)

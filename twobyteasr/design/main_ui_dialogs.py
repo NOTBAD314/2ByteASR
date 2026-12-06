@@ -191,7 +191,7 @@ class _FadingBackdrop(QFrame):
         self.deleteLater()
 
     def paint_shade(self, target):
-        if self.alpha > 0:
+        if self.alpha > 0 and not self._grabbing:   # a dialog's picture of the window: no dim
             painter = QPainter(target)
             fill = QColor(self.color)
             fill.setAlpha(max(0, min(255, round(self.alpha))))

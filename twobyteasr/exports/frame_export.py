@@ -73,6 +73,8 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
     image=QImage(width,height,QImage.Format_ARGB32_Premultiplied);image.fill(Qt.black)
     assets={a['asset_id']:a for a in graph['media_pool']};receipts=[]
     painter=QPainter(image);painter.setRenderHint(QPainter.SmoothPixmapTransform)
+    from ..playback.canvas_background import for_graph
+    backdrop=for_graph(graph);under=backdrop.frame() if backdrop else None
     try:
         for track in sorted(graph['video_tracks'],key=lambda t:(t.get('z_index',0),t['id'])):
             if not track.get('enabled',True):continue
@@ -86,7 +88,7 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
                 sampled=dict(clip,transform=dict(clip.get('transform') or {}))
                 fx=transition_effect(clip.get('envelopes',[]),ms)
                 sampled['transform']['opacity']=float(sampled['transform'].get('opacity',1.))*fx['opacity']
-                paint_layer(painter,width,height,layer,sampled,fx if transition_fx_active(fx) else None)
+                paint_layer(painter,width,height,layer,sampled,fx if transition_fx_active(fx) else None,under=under)
     finally:painter.end()
     if require_video_frame and not receipts:
         raise ValueError('当前时间位于空轨或已停用的视频片段，没有可用视频帧')

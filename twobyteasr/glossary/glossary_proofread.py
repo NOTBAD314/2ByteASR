@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox
 
 import bisect
 
-from ..i18n import bind_text, tr
+from ..i18n import bind_text, join_text, tr
 from ..design.typography import MONO_FONT_STACK
 from ..studio.studio_find_replace import PreviewBinding
 from ..design.theme_manager import theme_key
@@ -684,7 +684,8 @@ def issue_groups(row, terms=None, stutter=True):
     stay separate. Each group says whether it needs a decision (pending):
     a name the library already knows is never "recommended" away, and the
     partial agreements inside a group are never presented as the whole."""
-    terms = terms or TermIndex()
+    if terms is None:
+        terms = TermIndex()
     key = (row["base"], terms.version, bool(stutter),
            tuple((i["kind"], i["span"], i["original"], i["replacement"], i["checked"], i["stale"], i["reviewed"],
                   i.get("default"), i.get("cleanup"), i.get("lexical"), i.get('_allow_punctuation'),
@@ -1149,7 +1150,12 @@ class CaptionReviewList(QWidget):
 
     def set_visible(self, visible, gaps=None, changed_ids=None):
         if changed_ids is not None and self.visible == list(visible) and getattr(self, '_raw_gaps', None) == dict(gaps or {}):
-            for cue_id in changed_ids:self.refresh_row(cue_id)
+            if len(changed_ids) == 1:
+                self.refresh_row(next(iter(changed_ids)))
+            elif changed_ids:
+                self._measure_viewport_rows()
+                self._serial += 1
+                self.update()
             return
         self._raw_gaps = dict(gaps or {})
         self.visible = list(visible)
@@ -2985,15 +2991,26 @@ class _ReviewThread(QThread):
             project, cue_ids, snapshot, settings = self.inputs
             if not self.use_ai and len(cue_ids) > self.LOCAL_CHUNK:
                 self.chunked = True
+                from uuid import uuid4
+                from .studio_glossary_service import save_review_diagnostic
+                diagnostic = dict(job_id=uuid4().hex, kind='local_chunked_review',
+                                  project_id=project.project_id, chunks=[], requested_cues=len(cue_ids))
                 suggestions = 0
                 for start in range(0, len(cue_ids), self.LOCAL_CHUNK):
                     chunk = list(cue_ids[start:start+self.LOCAL_CHUNK])
                     result = preview_glossary_correction(project, chunk, snapshot, settings,
-                                                         cancel_token=self.token, use_ai=False)
+                                                         cancel_token=self.token, use_ai=False, write_diagnostic=False)
                     self.token.raise_if_cancelled()
                     suggestions += len(result.hits)
+                    receipt = dict(result.receipt)
+                    snapshot_data = receipt.pop('snapshot', None)
+                    if 'snapshot' not in diagnostic:
+                        diagnostic['snapshot'] = snapshot_data
+                    diagnostic['chunks'].append(receipt)
                     self.partial.emit(result, chunk)
                     self.progress.emit(min(len(cue_ids), start+len(chunk)), len(cue_ids))
+                self.token.raise_if_cancelled()
+                save_review_diagnostic(diagnostic)
                 record_stage(getattr(project, "project_id", ""), "proofread",
                              "suggestion" if suggestions else "unchanged", suggested=suggestions, checked=len(cue_ids))
                 self.ready.emit(None)
@@ -3889,6 +3906,7 @@ class GlossaryProofreadPage(QWidget):
         self._writing = False
         self._binding = None
         self._snapshot = None
+        self._empty_source_notice = ''
         self._snapshot_digest = None
         self._library_ids = ()
         self._inherit_origin = ""
@@ -4233,7 +4251,7 @@ class GlossaryProofreadPage(QWidget):
         self.term_input.setObjectName("proofreadInput")
         self.term_input.setFixedHeight(36)
         self.term_input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        bind_text(self.term_input, '添加：风丹 → 枫丹', property='placeholderText')
+        bind_text(self.term_input, '风丹→枫丹', property='placeholderText')
         self.term_input.setToolTip(tr("只想改一句字幕，在右侧双击修改即可；这里把写法存进词库。每行一个：左边写常被听错的写法，"
                                       "右边写正确写法，用空格、“-”或 Tab 隔开（可直接从表格粘贴）；只写一个词就是标准写法。"))
         self.term_input.textChanged.connect(self._preview_terms)
@@ -4295,6 +4313,9 @@ class GlossaryProofreadPage(QWidget):
         self.library_summary.setObjectName("proofreadTiny")
         self.library_summary.hide()
         source.addWidget(self.library_summary)
+        self.variant_review = QPushButton(tr('同音 / 近形变体…'))
+        self.variant_review.clicked.connect(self._open_variant_review)
+        source.addWidget(self.variant_review)
         self.rail_pages.addWidget(source_page)
         # 译文 tab: the translation libraries (was a full-width row above the page).
         translation_page = QWidget()
@@ -4565,6 +4586,12 @@ class GlossaryProofreadPage(QWidget):
         self.scope_use_home.setObjectName("proofreadScopeUseHome")
         self.scope_use_home.clicked.connect(self._use_home_libraries)
         scope_row.addWidget(self.scope_use_home)
+        self.scope_add = QPushButton()
+        bind_text(self.scope_add, '添加词条')
+        self.scope_add.setObjectName("proofreadScopeUseHome")
+        self.scope_add.clicked.connect(self._focus_term_input)
+        scope_row.addWidget(self.scope_add)
+        self.scope_add.hide()
         self.scope_dismiss = QPushButton(tr("知道了"))
         self.scope_dismiss.setObjectName("proofreadGhost")
         self.scope_dismiss.clicked.connect(self._dismiss_scope_banner)
@@ -4903,6 +4930,8 @@ QPushButton#proofreadGhost:disabled, QPushButton#proofreadMini:disabled {{ backg
 QLabel#proofreadHint {{ background: {info_fill}; color: {t.text}; border: 0; border-radius: 12px; font-size: 14px;
     padding: 8px 12px; }}
 QFrame#proofreadScope {{ background: {fill}; border: 0; border-radius: 12px; }}
+QFrame#proofreadScope[empty="true"] {{ background: {warn_fill}; border: 1px solid {t.warning}; }}
+QFrame#proofreadScope[empty="true"] QLabel {{ color: {legible(t.warning, warn_fill, t)}; font-weight: 700; }}
 QLabel#proofreadScopeText {{ color: {t.text_secondary}; font-size: 13px; background: transparent; }}
 QPushButton#proofreadScopeUseHome {{ background: {chip}; color: {t.accent_text}; border: 0; border-radius: 9px;
     font-size: 13px; font-family: {heavy_stack}; font-weight: 800; padding: 4px 12px; }}
@@ -5163,6 +5192,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         self._hidden_speakers = self._load_hidden_speakers(live)
         inherited, origin = inherited_library_ids(live) if live is not None else ((), "")
         self._inherit_origin = origin
+        self._scope_dismissed = False
         self._search_selected_term = ""
         self._search_aliases = {}
         self._snapshot = None
@@ -5171,7 +5201,6 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         self.term_filter.clear()
         self._fill_terms()
         self._fill_libraries(live, keep=inherited)
-        self._show_scope_banner(inherited, origin)
         self.term_input.clear()
         self.add_status.hide()
         self._build_rows(live, start_checks=False, populate=False)
@@ -5193,7 +5222,9 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         generation = self._generation
         self._checks_pending = True
         QTimer.singleShot(150, lambda: self._start_checks(generation))
-        if self._selected_ids():
+        if self._empty_source_notice:
+            self._set_status(tr('已载入 {count} 条字幕', count=len(self._rows)))
+        elif self._selected_ids():
             self._set_status(tr("已显示保存的校对结果 · 正在后台检查 {count} 条字幕（本地）…", count=len(self._rows)))
         else:
             self._set_status(tr("未选择术语库，仍可进行 AI 校对；选择术语库可额外检查专名和固定译法。"))
@@ -5255,7 +5286,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                     pass
         self._stack = stack
         if stack is not None:
-            stack.indexChanged.connect(self._stack_changed)
+            getattr(stack, 'captionsIndexChanged', stack.indexChanged).connect(self._stack_changed)
             stack.canUndoChanged.connect(self._update_undo_buttons)
             stack.canRedoChanged.connect(self._update_undo_buttons)
         self._update_undo_buttons()
@@ -5722,7 +5753,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         self._filter_context = None
         self._apply_filter()
 
-    def _apply_filter(self, *_args, cue_ids=None):
+    def _apply_filter(self, *_args, cue_ids=None, committed_rows=()):
         self._filter_timer.stop()
         order = tuple(row['cue_id'] for row in self._rows) if cue_ids is None else None
         if order is not None and order != getattr(self, '_row_order', order):
@@ -5756,13 +5787,15 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         indices = [self._row_indexes[c] for c in cue_ids if c in self._row_indexes] if incremental else range(len(self._rows))
         records = {}
         from .proofread_retention import review_state, row_record, put_records
+        from .proofread_constraints import issue_allowed
         saved_rows = review_state(project)['rows']
         for index in indices:
             row = self._rows[index]
             row['_edit_policy'] = edit_policy
             for issue in row['issues']:
                 issue['_allow_punctuation'] = edit_policy['punctuation']
-            from .proofread_constraints import issue_allowed
+                if 'proposal_id' not in issue:
+                    issue['proposal_id'] = uuid4().hex
             row['issues'][:] = [issue for issue in row['issues'] if issue_allowed(issue, row['base'], edit_policy)
                                or not edit_policy['cleanup'] and repetition_cleanup(issue, row['base'])]
             identity = row["cue_id"]
@@ -5778,7 +5811,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._row_states[identity] = self._row_state(row, groups)
             self._search_documents[identity] = (row["base"] + " " + row["origin"] + " " + " ".join(
                 f"{issue['original']} {issue['replacement']}" for issue in row["issues"] if not issue["stale"])).casefold()
-            if row.get('review_retained') or row.get('review_dismissed') or identity in saved_rows:
+            if identity not in committed_rows and (row.get('review_retained') or row.get('review_dismissed') or identity in saved_rows):
                 record = row_record(row)
                 if record != saved_rows.get(identity):
                     records[identity] = record
@@ -6086,10 +6119,10 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._sync_from_project()
             self._set_status(tr("{count} 条字幕已在别处改变，已按工程里的文字刷新；本次没有修改", count=len(stale)))
             return 0
-        from ..timeline.studio_commands import BatchReplaceTextCommand
         kinds = kinds or {}
+        target_dicts = {cue_id: targets[cue_id].target.to_dict() for cue_id in values}
         changes = [{"cue_id": cue_id, "from": self._by_id[cue_id]["base"], "to": text, "manual": bool(manual),
-                    "target": targets[cue_id].target.to_dict(), "kinds": sorted(kinds.get(cue_id, ()))} for cue_id, text in values.items()]
+                    "target": target_dicts[cue_id], "kinds": sorted(kinds.get(cue_id, ()))} for cue_id, text in values.items()]
         # Keep the review's lineage; do not copy the entire 1600-cue pending
         # report into every one-cue edit. The full report has diagnostic_path.
         lineage = {key: value for key, value in (self._receipt or {}).items() if key in
@@ -6107,18 +6140,27 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._standalone = page = _StandalonePage(project)
             self._bind_stack(page.session.undo_stack)
         from .proofread_retention import row_record
-        records = {}
+        stutter_checked = self.stutter_toggle.isChecked()
+        records, prepared = {}, {}
         for cue_id, text in values.items():
-            row_record(self._by_id[cue_id])  # allocate stable identities before copying
-            future = dict(self._by_id[cue_id], issues=copy.deepcopy(self._by_id[cue_id]['issues']))
-            future_parts=list(future['issues'])
-            self._rebase_row(future, text)
-            indices = (adopted or {}).get(cue_id, ())
             source = self._by_id[cue_id]
+            for issue in source['issues']:
+                if 'proposal_id' not in issue:
+                    issue['proposal_id'] = uuid4().hex
+            future_parts = [issue.copy() for issue in source['issues']]
+            future = dict(source, issues=future_parts)
+            indices = (adopted or {}).get(cue_id, ())
+            if indices and len(indices) == len(future_parts):
+                future.update(base=text, applied=text != source['origin'])
+                if future.get('remembered') is not None and single_replacement(future['origin'], text) != future['remembered']:
+                    future['remembered'] = None
+            else:
+                self._rebase_row(future, text)
             edits = [source['issues'][i] for i in indices]
             if edits and rewrite_text(source['base'], edits, adopted=True) != text:
                 self._set_status(tr('建议内容已变更 · 请重新核对'))
                 return 0
+            single_simple = len(source['issues']) == 1 and not source['issues'][0].get('options')
             for index in indices:
                 old = source['issues'][index]
                 a,b = old['span']
@@ -6127,18 +6169,22 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 start = a + sum(len(other['replacement'])-(other['span'][1]-other['span'][0])
                                 for other in edits if other['span'][1]<=a and other is not old)
                 issue=future_parts[index]
-                issue.update(span=(start,start+len(old['replacement'])),checked=True,stale=False,reviewed=False,
+                issue.update(span=(start,start+len(old['replacement'])),checked=True,stale=False,reviewed=False,ignored=False,
                              context=_context(text,start,start+len(old['replacement'])))
-                group = group_of(source, index, self._terms, self.stutter_toggle.isChecked())
-                peers = group['parts'] if group and not group['options'] else [index]
+                if single_simple:
+                    peers = [index]
+                else:
+                    group = group_of(source, index, self._terms, stutter_checked)
+                    peers = group['parts'] if group and not group['options'] else [index]
                 issue['application_parts'] = [source['issues'][i]['proposal_id'] for i in peers if i in indices]
                 issue.pop('anchor',None)
             records[cue_id] = row_record(future)
+            prepared[cue_id] = future
         if adopted:
             from .proofread_rules import text_version
             from .source_review_policy import VERSION
             receipt['approval'] = {'actor': 'user', 'policy': VERSION, 'operation': operation,
-                'patches': [dict(cue_id=cue_id, target=targets[cue_id].target.to_dict(),
+                'patches': [dict(cue_id=cue_id, target=target_dicts[cue_id],
                                  base_text_revision=text_version(current[cue_id]),
                                  proposal_id=self._by_id[cue_id]['issues'][index]['proposal_id'],
                                  span=list(self._by_id[cue_id]['issues'][index]['span']),
@@ -6153,7 +6199,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._last_text_edit_result = result
         finally:
             self._writing = False
-        if not result.changed:
+        changed = result.changed
+        if not changed:
             self._sync_from_project(set(values))
             self._set_status(tr('没有写入修改：{reason}', reason=result.error or '目标内容未改变或建议已过期'))
             return 0
@@ -6161,22 +6208,22 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if needle:
             previous_needle, previous = self._sticky
             self._sticky = (needle, set(values) | (previous if previous_needle == needle else set()))
-        self._sync_from_project(set(values))
+        self._sync_from_project(set(values), prepared={key: prepared[key] for key in changed})
         self._persist_soon(project, studio)
         if studio is not None and adopted:
             from ..studio.studio_realign import schedule_proofread_alignment
 
             schedule_proofread_alignment(studio, project, [
-                targets[key].target.cue_id for key in result.changed
+                targets[key].target.cue_id for key in changed
                 if key in adopted and targets[key].target.storage == "cue"])
         if focus:
             self.list.ensure_visible(focus)
         from ..diagnostics.event_log import emit
         emit('text_edit.views', module=__name__, operation_id=result.operation_id,
-             project_id=project.project_id, changed_count=len(result.changed),
-             row_text_matches=all(self._by_id[key]['base'] == values[key] for key in result.changed),
+             project_id=project.project_id, changed_count=len(changed),
+             row_text_matches=all(self._by_id[key]['base'] == values[key] for key in changed),
              counts=dict(self._proposal_totals), search_hits=len(getattr(self, '_find_hits', ())))
-        return len(result.changed)
+        return len(changed)
 
     def _stack_changed(self, *_args):
         if self._live_stack() is None:
@@ -6188,16 +6235,13 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             project, _ = self._live_project()
             if project is not None and review_state(project)['round_id'] != getattr(self, '_review_round_id', ''):
                 self._build_rows(project, start_checks=False)
-            self._sync_from_project()
-            for row in self._rows:
-                self._apply_decisions(row, {})
-            self._apply_filter()
+            self._sync_from_project(refresh_unchanged=True)
             project, studio = self._live_project()
             if project is not None:
                 self._persist_soon(project, studio)
         self._update_undo_buttons()
 
-    def _sync_from_project(self, cue_ids=None):
+    def _sync_from_project(self, cue_ids=None, *, prepared=None, refresh_unchanged=False):
         """Follow the project's text: rows, proposals and their state."""
         project, _studio = self._live_project()
         if project is None:
@@ -6207,6 +6251,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         previous = getattr(self, '_term_setting_refs', refs)
         self._term_setting_refs = refs
         if refs != previous:
+            prepared = None
             source_changed = refs[1:] != previous[1:]
             translation_changed = refs[0] != previous[0]
             layers = (None if source_changed and (translation_changed or 'translation_terminology' not in project.generation_metadata)
@@ -6226,15 +6271,40 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 self._run(False)
             self._apply_filter()
             return
-        changed = []
+        changed, committed = set(), set()
+        from .proofread_retention import review_state
+        saved_rows = review_state(project)['rows']
+        policy = self._effective_edit_policy()
         for cue_id in (cue_ids if cue_ids is not None else texts):
             row = self._by_id.get(cue_id)
             if row is None or texts.get(cue_id) is None or texts[cue_id] == row["base"]:
                 continue
-            self._rebase_row(row, texts[cue_id])
-            changed.append(cue_id)
+            future = prepared.get(cue_id) if prepared else None
+            saved = saved_rows.get(cue_id)
+            if future is not None and texts[cue_id] == future['base'] and targets[cue_id].target == future['target']:
+                original = {issue.get('proposal_id'): issue for issue in row['issues']}
+                parts = []
+                for part in future['issues']:
+                    issue = original.get(part.get('proposal_id'))
+                    if issue is not None:
+                        issue.clear()
+                        issue.update(part)
+                    parts.append(part if issue is None else issue)
+                row.update(future, issues=parts)
+                if saved and saved['base'] == future['base'] and saved.get('edit_policy') == policy:
+                    committed.add(cue_id)
+            else:
+                if self._rebase_row(row, texts[cue_id]) and saved.get('edit_policy') == policy:
+                    committed.add(cue_id)
+            changed.add(cue_id)
             self._cue_versions[cue_id] = self._cue_versions.get(cue_id, 0) + 1
+        if refresh_unchanged:
+            for row in self._rows:
+                if row['cue_id'] not in changed:
+                    self._apply_decisions(row, {})
         if not changed:
+            if refresh_unchanged:
+                self._apply_filter()
             return
         # Excluded search hits were positions in the old text.
         self._excluded = {key for key in self._excluded if key[0] not in changed}
@@ -6246,24 +6316,26 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             thread.requestInterruption()
         for cue_id in changed:
             self._apply_decisions(self._by_id[cue_id], {})
-        self._apply_filter(cue_ids=set(changed))
+        self._apply_filter(cue_ids=None if refresh_unchanged and len(changed) < len(targets) else changed,
+                           committed_rows=committed)
 
     def _rebase_row(self, row, text):
-        checked = {id(issue): issue['checked'] for issue in row['issues']}
-        rebase_issues(row["issues"], row["base"], text)
-        for issue in row['issues']:
-            if checked.get(id(issue)) != issue['checked'] and not issue.get('ignored'):
-                issue['reviewed'] = False
-        row["issues"] = [issue for issue in row["issues"] if not (issue["kind"] == "suspect" and issue["stale"])]
-        row["base"] = text
         from .proofread_retention import review_state, restore_row
         project,_ = self._live_project()
         saved = review_state(project)['rows'].get(row['cue_id'])
-        if saved is not None and saved.get('base') == text:
-            restore_row(project,row)
+        restored = saved is not None and saved.get('base') == text and restore_row(project, row) is not False
+        if not restored:
+            checked = {id(issue): issue['checked'] for issue in row['issues']}
+            rebase_issues(row['issues'], row['base'], text)
+            for issue in row['issues']:
+                if checked.get(id(issue)) != issue['checked'] and not issue.get('ignored'):
+                    issue['reviewed'] = False
+            row['issues'] = [issue for issue in row['issues'] if not (issue['kind'] == 'suspect' and issue['stale'])]
+        row['base'] = text
         row["applied"] = text != row["origin"]
         if row.get("remembered") is not None and single_replacement(row["origin"], text) != row["remembered"]:
             row["remembered"] = None
+        return restored
 
     def _rematch_changed(self):
         ids, self._rematch_ids = self._rematch_ids, set()
@@ -7205,6 +7277,58 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             return str(self.target_combo.itemData(index) or "")
         return text
 
+    def _open_variant_review(self):
+        from ..studio.subtitle_text_targets import text_entries
+        from ..studio.variant_evidence_ui import VariantEvidenceDialog
+        from ..subtitle_rules.variant_unifier import discover, project_evidence, replacements
+        self.list.commit_pending_edit()
+        project, studio = self._live_project()
+        if project is None:
+            self._set_status(tr('请先打开一个工程'))
+            return
+        entries = text_entries(project, mode='original')
+        panel = getattr(studio, '_visual_context_panel', None)
+        index = panel.index if panel is not None and panel.project is project and panel._valid(panel.evidence_scope) else None
+        known = {term.canonical for lib in getattr(self._snapshot, 'libraries', ()) for term in lib.terms}
+        groups = discover(entries, project_evidence(project, entries, index), known)
+        identity = self._target_id()
+
+        def guard():
+            if self._live_project()[0] is not project:
+                raise ValueError(tr('工程已切换，请重新打开证据卡'))
+
+        def jump(hit):
+            guard()
+            if hit.key not in self._by_id:
+                return
+            self.filter_buttons['all'].click()
+            self.list.ensure_visible(hit.key)
+            self.list.select_text(hit.key, hit.offset, hit.offset+len(hit.term))
+            self._play(hit.key)
+
+        def apply(group, canonical):
+            guard()
+            current = {entry.key: entry.text for entry in self._text_entries(project) if entry.target.layer == 'original'}
+            values = replacements(group, canonical, current)
+            count = self._write(values, label=tr('统一同音 / 近形变体'), manual=True, operation='variant_unify')
+            if count != len(values):
+                raise ValueError(tr('正文已变更或未能写入；请重新核对'))
+            return tr('已统一 {count} 句；可以一次撤销。', count=count)
+
+        def remember(group, canonical):
+            guard()
+            if not identity or self._target_id() != identity:
+                raise ValueError(tr('目标词库已变化，请重新选择'))
+            saved = sum(bool(self._remember_pair(form, canonical)) for form in group.forms if form != canonical)
+            return tr('已向所选词库写入 {count} 条别名；未修改字幕。', count=saved)
+
+        dialog = VariantEvidenceDialog(groups, jump=jump, apply=apply, remember=remember,
+                                       library=self._target_name() or identity, parent=self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.open()
+        return dialog
+
     def _remember(self, cue_id):
         row = self._by_id.get(cue_id)
         if row is None:
@@ -7547,6 +7671,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._snapshot = snapshot_glossaries(legacy, self._selected_ids() if self.source_terms_enabled.isChecked() else ())
         except (OSError, ValueError) as exc:
             self._snapshot = None
+            self._empty_source_notice = ''
+            self.scope_banner.hide()
             self._terms = self.list.terms = TermIndex()
             getattr(self.library_summary, "_i18n_bindings", {}).pop("text", None)  # not re-rendered later
             self.library_summary.setText("")
@@ -7570,15 +7696,23 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         texts = [cue.text for cue in getattr(live, "cues", ())]
         self._conflict_rows = spelling_conflicts(self._snapshot, texts, script=script)
         self.conflicts.set_conflicts(self._conflict_rows, self._active_choices(), self._session_added)
-        self._refresh_library_summary()
         self._fill_terms()
+        self._refresh_library_summary()
 
     def _refresh_library_summary(self):
         if self._snapshot is None:
             return
         summary = self._snapshot.summary()
-        from .term_editing import library_terms
-        actual_count = len(library_terms(self._snapshot))
+        actual_count = self.term_list.count()  # one item for each library_terms() record, including references
+        selected = self._selected_ids()
+        self._empty_source_notice = ''
+        if selected and self.source_terms_enabled.isChecked() and not actual_count:
+            from .selection_feedback import SelectionFeedback
+            import subtitle_core as legacy
+            info = SelectionFeedback.from_summary(summary, legacy=legacy)
+            self._empty_source_notice = (tr('所选原文词库是空的（0 词），本地匹配不会命中。添加词条后可重新匹配。')
+                                         if info.empty == info.selected else info.description())
+        self._show_scope_banner(selected, self._inherit_origin)
         if not self._selected_ids():
             bind_text(self.library_summary, '未选择词库')
             bind_text(self.library_summary, '未选择术语库，仍可进行 AI 校对；选择术语库可额外检查专名和固定译法。',
@@ -7600,7 +7734,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         bind_text(self.library_summary, '已选 {count} · {terms} 个真实条目', count=len(self._selected_ids()),
                   terms=actual_count)
         bind_text(self.library_summary, '已选 {count} 个词库 · 有效 {terms} 个规范词{origin}{conflicts}{missing}',
-                  count=len(self._selected_ids()), terms=actual_count, origin=origin,
+                  count=len(self._selected_ids()), terms=summary['effective_terms'], origin=origin,
                   conflicts=tr(' · {count} 项词条冲突待处理（见右侧）', count=unresolved) if unresolved else '',
                   missing=tr(' · 找不到词库：{names}', names='、'.join(missing)) if missing else '', property='toolTip')
         notes = []
@@ -7701,6 +7835,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         wanted = None if layers is None else [row['cue_id'] for row in self._rows
             if getattr(row.get('target'), 'layer', 'original') in layers]
         if wanted == []:
+            self._read_snapshot()  # Even with no original captions, the selection banner changes.
             return
         self._cancel_worker()
         self._generation += 1
@@ -7725,8 +7860,20 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         seen = QSettings("2ByteASR", "2ByteASR").value("onboarding/proofread_scope_seen", False) in (True, "true")
         names = "、".join(self._catalog.get(identity, identity) for identity in inherited)
         home = self._home_library_ids() if not inherited else ()
-        self.scope_use_home.setVisible(bool(home))
-        if inherited:
+        empty = bool(self._empty_source_notice)
+        self.scope_add.setVisible(empty)
+        self.scope_dismiss.setVisible(not empty)
+        self.scope_use_home.setVisible(bool(home) and not empty)
+        if self.scope_banner.property('empty') != empty:
+            self.scope_banner.setProperty('empty', empty)
+            for widget in (self.scope_banner, self.scope_text):
+                widget.style().unpolish(widget)
+                widget.style().polish(widget)
+        if empty:
+            text = self._empty_source_notice
+        elif inherited and not self.source_terms_enabled.isChecked():
+            text = tr('原文词库校对已关闭。')
+        elif inherited:
             where = tr("本次识别") if origin == "recognition" else tr("本工程")
             text = tr("正在用{where}的词库检查：{names}", where=where, names=names)
             if not seen:
@@ -7736,8 +7883,17 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                       names="、".join(self._catalog.get(identity, identity) for identity in home))
         else:
             text = tr("未选择术语库，仍可进行 AI 校对；选择术语库可额外检查专名和固定译法。")
-        self.scope_text.setText(text)
-        self.scope_banner.setVisible(True)
+        bind_text(self.scope_text, text)
+        self.scope_banner.setVisible(empty or not getattr(self, '_scope_dismissed', False))
+
+    def _focus_term_input(self):
+        self.rail_tabs[0].click()
+        if self.left_panel.isHidden():
+            QTimer.singleShot(0, self.term_input, self.term_input.setFocus)
+            self._open_sidebar()
+        else:
+            self.term_input.setFocus()
+            self.page_scroll.ensureWidgetVisible(self.term_input)
 
     def _use_home_libraries(self):
         home = self._home_library_ids()
@@ -7748,12 +7904,11 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         self._fill_libraries(live, keep=home)
         self._libraries_changed()
         self.scope_use_home.hide()
-        self.scope_text.setText(tr("正在用首页的词库检查：{names}",
-                                   names="、".join(self._catalog.get(identity, identity) for identity in home)))
 
     def _dismiss_scope_banner(self):
         from PySide6.QtCore import QSettings
         QSettings("2ByteASR", "2ByteASR").setValue("onboarding/proofread_scope_seen", True)
+        self._scope_dismissed = True
         self.scope_banner.hide()
 
     def _fill_terms(self, *_args):
@@ -8165,12 +8320,41 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if wanted:
             self._run(True, wanted)  # retain all successful rows and decisions
 
+    def _local_match_status(self, message):
+        if self._ai_status:
+            return join_text((message, tr('上次 AI 结果：{result}', result=self._ai_status)), '\n')
+        return message
+
+    @staticmethod
+    def _has_translation_terms(project, entries):
+        """An empty source glossary must not suppress a separate translation glossary."""
+        from .translation_terms import effective_policy, freeze, policy_of
+        from ..subtitle_rules.subtitle_translation import _translation_language, normalize_glossary
+        directions = {(entry.source_language or _translation_language(project), entry.target.language)
+                      for entry in entries if entry.target.layer == 'translation' and entry.source_cue_id}
+        if not directions:
+            return False
+        policy = freeze(policy_of(project))
+        pairs = normalize_glossary(project.generation_metadata.get('translation_glossary', ()))
+        return any(effective_policy(policy, pairs, source, target).index(source, target)[0]
+                   for source, target in directions)
+
     def _restart_review(self, use_ai, cue_ids=None):
         """Only an explicit user request starts a new review round."""
         self.list.commit_pending_edit()
         project, studio = self._live_project()
         if project is None:
             return
+        if not use_ai and self._empty_source_notice:
+            # A click with no matching rules must not reset decisions or save a new round.
+            prepare = getattr(self._window, '_prepare_glossary_for_task', None)
+            if callable(prepare) and not prepare():
+                self._set_status(tr("术语库里有尚未提交的编辑，请先保存或放弃后再生成建议"))
+                return
+            self._read_snapshot()
+            if self._empty_source_notice and not self._has_translation_terms(project, self._text_entries(project)):
+                self._set_status(self._local_match_status(tr('没有可匹配的词条（0 词），已跳过本地匹配。')))
+                return
         from .proofread_decisions import StartProofreadRoundCommand
         page = studio or self._standalone
         if page is None:
@@ -8228,10 +8412,15 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if live is None:
             return
         from .translation_terms import policy_of
-        has_translation_terms = policy_of(live)['enabled'] and any(e.target.layer == 'translation' for e in self._text_entries(live))
-        if not use_ai and (self._snapshot is None or (not self._selected_ids() and not has_translation_terms)):
+        entries = self._text_entries(live)
+        no_source_terms = bool(self._empty_source_notice) or not getattr(self._snapshot, 'libraries', ())
+        has_translation_terms = no_source_terms and self._has_translation_terms(live, entries)
+        if not use_ai and (self._snapshot is None or (no_source_terms and not has_translation_terms)):
             self._clear_term_issues(cue_ids)
-            self._set_status(tr('可直接进行 AI 校对'))
+            if self._empty_source_notice:
+                self._set_status(self._local_match_status(tr('没有可匹配的词条（0 词），已跳过本地匹配。')))
+            else:
+                self._set_status(tr('可直接进行 AI 校对'))
             self._apply_filter()
             return
         if self._snapshot is None:
@@ -8241,7 +8430,6 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         generation = self._generation
         self._library_ids = self._selected_ids()
         self._snapshot_digest = self._snapshot.digest
-        entries = self._text_entries(live)
         texts_at_run = {entry.key: entry.text for entry in entries}
         from .translation_review import review_context_versions
         context_versions_at_run = review_context_versions(live, entries)
@@ -8268,16 +8456,26 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self.ai_review_outcome = ''
             self.ai_progress_bar.setRange(0, 0)
         self._set_busy(True)
-        self._set_status(tr("正在请求 AI 校对…") if use_ai else tr("正在按词库匹配（本地）…"))
+        ai_source_note = ''
+        if use_ai and self._empty_source_notice:
+            ai_source_note = (tr('原文建议仅来自 AI 上下文推测，没有原文词库规则命中。') if has_translation_terms
+                              else tr('本轮 AI 建议仅来自上下文推测，没有词库规则命中。'))
+        local_progress = (tr('正在匹配译文词库…') if self._empty_source_notice and has_translation_terms
+                          else tr("正在按词库匹配（本地）…"))
+
+        def ai_status(message):
+            return join_text((message, ai_source_note)) if ai_source_note else message
+
+        self._set_status(ai_status(tr("正在请求 AI 校对…")) if use_ai else local_progress)
 
         def progress(done, total):
             if generation == self._generation and use_ai and total:
                 self.ai_progress_bar.setRange(0, total)
                 self.ai_progress_bar.setValue(done)
-                self._set_status(tr("AI 校对中：第 {done}/{total} 批…（可取消；已有建议和修改会保留）",
-                                    done=done, total=total))
+                self._set_status(ai_status(tr("AI 校对中：第 {done}/{total} 批…（可取消；已有建议和修改会保留）",
+                                              done=done, total=total)))
             elif generation == self._generation and total and done < total:
-                self._set_status(tr("正在按词库匹配（本地）…"))
+                self._set_status(local_progress)
 
         def partial(result, chunk):
             if generation != self._generation:
@@ -8290,14 +8488,13 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 return
             chunk_scope = set(chunk) if scope is None else set(chunk) & scope
             self._show_result(result, current, use_ai, texts_at_run, chunk_scope, versions_at_run,
-                              revisions_at_run, context_versions_at_run)
+                              revisions_at_run, context_versions_at_run, ai_source_note=ai_source_note)
 
         def ready(result):
             if generation != self._generation:
                 return
             if result is None:  # a chunked local match: every chunk was shown as it arrived
-                self._set_status(tr("已按词库匹配 {checked} 条字幕（本地，未使用 AI）", checked=len(wanted))
-                                 + ("\n" + self._ai_status if self._ai_status else ""))
+                self._set_status(self._local_match_status(tr("已按词库匹配 {checked} 条字幕（本地，未使用 AI）", checked=len(wanted))))
                 return
             current, _studio_now = self._live_project()
             if current is None or (id(current), str(current.project_id)) != project_identity:
@@ -8319,7 +8516,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 self._set_status(tr('术语库已修改，旧校对结果未应用；请重新检查'))
                 return
             self._show_result(result, current, use_ai, texts_at_run, scope, versions_at_run, revisions_at_run,
-                              context_versions_at_run)
+                              context_versions_at_run, ai_source_note=ai_source_note)
             if use_ai:
                 state = (result.receipt or {}).get('run_state')
                 self.ai_review_outcome = state if state in {'partial', 'failed'} else 'complete'
@@ -8373,7 +8570,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                              or issue["checked"] or issue.get('application_parts')]
 
     def _show_result(self, result, project, use_ai, texts_at_run, scope=None, versions_at_run=None, revisions_at_run=None,
-                     context_versions_at_run=None):
+                     context_versions_at_run=None, *, ai_source_note=''):
         """Merge term/AI proposals; keep answers, written proposals and local rows.
 
         Late results never touch a caption that changed after the run began
@@ -8563,23 +8760,24 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._failed_review_targets = ((previous_failures-set(scope)) if scope is not None else set()) | failed
             self.retry_ai_button.setVisible(bool(self._failed_review_targets))
             if errors and not ok:
-                status = tr("AI 校对没有成功（{reason}）；下面只有本地匹配和口吃整理的结果",
-                            reason="；".join(errors)[:160])
+                status = (tr('AI 校对没有成功（{reason}），本轮没有 AI 建议。', reason="；".join(errors)[:160])
+                          if ai_source_note else tr("AI 校对没有成功（{reason}）；下面只有本地匹配和口吃整理的结果",
+                                                   reason="；".join(errors)[:160]))
             elif fallback:
                 status = tr('AI 校对部分完成：{ok} 段文本已核对 · {fallback} 段可局部重试', ok=ok, fallback=fallback)
             else:
                 status = tr("AI 校对完成：{ok} 段文本已核对 · {fallback} 段未完成（保留当前文本）", ok=ok, fallback=fallback)
             if scope is not None and self._hidden_speakers:
                 status += tr(" · 隐藏的说话人没有送去校对")
+            if ai_source_note and not (errors and not ok):
+                status = join_text((status, ai_source_note))
             self._ai_status = status
         elif scope is not None:
             status = tr("已重新匹配改过的 {checked} 条字幕（本地，未使用 AI）", checked=receipt.get("checked_cues", 0))
-            if self._ai_status:
-                status += "\n" + self._ai_status
         else:
             status = tr("已按词库匹配 {checked} 条字幕（本地，未使用 AI）", checked=receipt.get("checked_cues", 0))
-            if self._ai_status:
-                status += "\n" + self._ai_status
+        if not use_ai:
+            status = self._local_match_status(status)
         if dropped:
             status += tr(" · {count} 条结果因字幕已改动而丢弃", count=dropped)
         flash, self._flash = self._flash, ""
@@ -8659,7 +8857,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
 
     # misc -------------------------------------------------------------
     def _set_status(self, text):
-        self.status_label.setText(str(text or ""))
+        bind_text(self.status_label, text or "")
 
     def _back(self):
         self._player.stop()

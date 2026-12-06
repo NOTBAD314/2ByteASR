@@ -43,6 +43,14 @@ class IdlePreparation(QObject):
             self._timer.start(STEP_GAP_MS)
 
     def _idle(self) -> bool:
+        from .startup_warmup import warming
+        owner = self.parent()
+        if owner is not None and warming(owner):
+            # 2026-12-01: under the launch screen the user sees nothing and cannot click: back to back.
+            try:
+                return QApplication.activeModalWidget() is None and bool(self._allowed())
+            except Exception:  # noqa: BLE001
+                return False
         if (QApplication.mouseButtons() != Qt.MouseButton.NoButton or QApplication.activePopupWidget()
                 or QApplication.activeModalWidget() or _dialog_or_motion()):
             return False
@@ -77,7 +85,10 @@ class IdlePreparation(QObject):
             return
         finally:
             self.timings.append((time.perf_counter() - began) * 1000)
-        self._timer.start(STEP_GAP_MS)
+        from .startup_warmup import warming
+        # Under the launch cover, yield to Qt after each completed step.
+        # The extra frame gap is only needed when the user can interact.
+        self._timer.start(0 if warming(self.parent()) else STEP_GAP_MS)
 
 
 def _dialog_or_motion() -> bool:
@@ -108,11 +119,11 @@ def _dialog_or_motion() -> bool:
 
 
 def window_steps(window):
-    """Studio's sheet, the settings window, then whatever ``page_steps`` has not done yet."""
+    """Studio's sheet, then whatever the home-page idle preparation has not done yet."""
     yield from _studio_sheet_steps()
-    from .application_settings import prepare_application_settings_steps
-    yield from prepare_application_settings_steps(window)
-    yield from page_steps(window)
+    # The earlier Home runner owns these pages (including their real first
+    # layout/paint). Reuse it even if settings finished building first.
+    start_pages(window)
 
 
 def page_steps(window):
@@ -124,9 +135,19 @@ def page_steps(window):
     visit finds a finished page. A visit before this is done waits behind the old page's picture
     (``design.transitions.PageHold``) instead of showing the stages.
     """
+    from .application_settings import prepare_application_settings_steps
+    yield from _history_steps(window)
+    if not window._recognition_page_deferred and window.__dict__.get('_ai_form_window') is None:
+        form = window._prepare_ai_form_window()
+        form.ensurePolished()
+        yield
+    if not window._recognition_page_deferred and not window._modal_host.isVisible():
+        picker, _created = window._prepare_model_picker('primary')
+        picker.ensurePolished()
+        yield
+    yield from prepare_application_settings_steps(window)
     yield from _workshop_steps(window)
     yield from _term_library_steps(window)
-    yield from _history_steps(window)
 
 
 def _studio_sheet_steps():

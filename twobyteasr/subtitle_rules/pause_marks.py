@@ -26,14 +26,14 @@ from __future__ import annotations
 import json
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from ..recognition.run_context import ContextExecutor as ThreadPoolExecutor
 
-PROMPT_VERSION = 'zh-pause-spaces-v4-punctuate-split-long'
+PROMPT_VERSION = 'zh-pause-spaces-v5-clause-attachment'
 MAX_STRETCH = 14     # the line limit: a longer unpunctuated stretch gets a second request
 MIN_CHARS = 6          # shorter sentences are read in one breath
 MIN_SIDE = 1
 BATCH_ROWS = 40
-WORKERS = 6
+
 _CJK = re.compile(r'[㐀-鿿]')
 # A comma never goes before these (的确/得靠 start with the same characters but are
 # whole words, so the word check decides those).
@@ -67,6 +67,16 @@ def candidate_marks(text):
     inside = set(lexical_forbidden_boundary_offsets(text))
     for left, right, _word in boundary_word_spans(content_exact(text)):
         inside.update(range(left+1, right))
+    from .grouping_syntax import PRONOUN_GOVERNORS, PERSONAL_PRONOUNS
+    from .word_tags import pos_tags
+    tokens = pos_tags(content)
+    edge = 0
+    for left, right in zip(tokens, tokens[1:]):
+        edge += len(left.word)
+        if (left.word in {'因为', '如果', '但是', '所以', '是', '也是', '而是', '就是'}
+                or left.word == '的' and right.flag.startswith(('n', 'a', 'v', 'm', 'b', 'eng'))
+                or left.word in PRONOUN_GOVERNORS and right.word in PERSONAL_PRONOUNS):
+            inside.add(edge)
     marks = []
     for offset in range(MIN_SIDE, len(content)-MIN_SIDE+1):
         if offset in inside or content[offset] in _PARTICLES and content[offset:offset+2] not in _WORD_STARTS:
@@ -97,8 +107,8 @@ def apply_pauses(text, pauses, marks=None):
 
 SPLIT_SYSTEM = (
     "下面每段口语超过14个字，字幕一条放不下。在最自然、读起来最顺的位置插入逗号，把它分成每段不超过14个字的几段。"
-    "好的位置：小句之间、句首状语或连词之后、较长的主语之后、应答或语气词之后。"
-    "不能放在动词和宾语、介词和宾语、修饰语和中心语、数量和名词、主语和紧跟的单字谓语之间。"
+    "好的位置：完整小句之间、完整句首状语之后、较长的主语之后、应答或语气词之后。"
+    "不要让的、系词是或因为悬在前半句末尾。没有自然气口就保持整句。不能放在动词和宾语、介词和宾语、修饰语和中心语、数量和名词、主语和紧跟的单字谓语之间。"
     "一字不改：不得增删、替换或调换任何字、数字、字母和空格，只插入逗号。"
     '只输出JSON对象{"lines":[{"id":整数,"text":"插好逗号的整段"}]}，每段一项；无Markdown或解释。')
 
@@ -162,6 +172,10 @@ def mark_pause_spaces(segments, snapshot, *, record=None, cancel_check=lambda: F
         if marks:
             marks_of[index] = marks
             jobs.append(dict(id=index, text=segment.text))
+    from ..system.task_resources import cloud_request_workers
+    from ..recognition.run_context import get_runtime_context
+    from ..system.task_resources import task_budget
+    workers = cloud_request_workers(snapshot, (get_runtime_context().execution_budget or task_budget()).ai_requests)
     batches = [jobs[i:i+BATCH_ROWS] for i in range(0, len(jobs), BATCH_ROWS)]
     answers, failures = {}, 0
     started = time.perf_counter()
@@ -175,7 +189,7 @@ def mark_pause_spaces(segments, snapshot, *, record=None, cancel_check=lambda: F
         except Exception as exc:  # the sentences of this batch stay as they were
             return {}, str(exc)[:200]
 
-    with ThreadPoolExecutor(max_workers=min(WORKERS, max(1, len(batches)))) as pool:
+    with ThreadPoolExecutor(max_workers=min(workers, max(1, len(batches)))) as pool:
         for found, error in pool.map(run, batches):
             answers.update(found)
             failures += bool(error)
@@ -209,7 +223,7 @@ def mark_pause_spaces(segments, snapshot, *, record=None, cancel_check=lambda: F
 
     split_answers = {}
     if split_batches:
-        with ThreadPoolExecutor(max_workers=min(WORKERS, len(split_batches))) as pool:
+        with ThreadPoolExecutor(max_workers=min(workers, len(split_batches))) as pool:
             for found, error in pool.map(run_split, split_batches):
                 split_answers.update(found)
                 failures += bool(error)

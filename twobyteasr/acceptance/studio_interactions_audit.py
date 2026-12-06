@@ -321,7 +321,7 @@ def source_suite(a,window,output):
     for cycle in range(count):
         before=graph()
         p._set_major_panel_visible('cue_list',True)
-        p.source_tabs.setCurrentIndex(1)
+        p.source_tabs.setCurrentWidget(p.source_monitor)
         m.open_asset(assets[cycle%len(assets)].asset_id)
         yield a.wait(lambda:m.controller is not None and not m.loading,'source loaded',25)
         m.clear_range();m.seek(2000);yield .5
@@ -352,7 +352,7 @@ def source_suite(a,window,output):
         p.video.set_paused(True)
 
     # An explicit insertion owns the entire newly created AV graph and undo.
-    p.source_tabs.setCurrentIndex(1);m.open_asset(assets[0].asset_id)
+    p.source_tabs.setCurrentWidget(p.source_monitor);m.open_asset(assets[0].asset_id)
     yield a.wait(lambda:m.controller is not None and not m.loading,'insert source ready',25)
     m.clear_range();m.set_boundary('in_ms',2000);m.set_boundary('out_ms',6000)
     for mode in ('av','video','audio'):
@@ -384,7 +384,7 @@ def source_suite(a,window,output):
     QTest.mouseClick(p.play_button,Qt.LeftButton)
     yield a.wait(lambda:not p.video._paused,'sequence playing before source entry',10)
     position=t.playhead_ms
-    p.source_tabs.setCurrentIndex(1);m.open_asset(assets[0].asset_id)
+    p.source_tabs.setCurrentWidget(p.source_monitor);m.open_asset(assets[0].asset_id)
     yield a.wait(lambda:m.controller is not None and not m.loading,'source alongside playing sequence',25)
     m.toggle_play();yield .4
     a.check('source-does-not-pause-playing-sequence',not p.video._paused and t.playhead_ms>position)

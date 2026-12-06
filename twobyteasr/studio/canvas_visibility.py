@@ -1,4 +1,8 @@
 """Preview-only eligibility. Timeline/list selection deliberately does not use it."""
+
+from twobyteasr.projects.document_read import read_fields
+
+from twobyteasr.projects.document_read import lookup_for_runtime
 from ..caption_style.bilingual_layout import settings_from_state, translations_of
 
 
@@ -7,7 +11,7 @@ def layer_is_shown(page, cue, language="original"):
     if project is None or cue is None:
         return False
     runtime = getattr(getattr(page, "session", None), "runtime", None)
-    if runtime is not None and cue.id not in runtime.cue_by_id:
+    if runtime is not None and cue.id not in lookup_for_runtime(runtime):
         return False
     sample = getattr(page, "_caption_sample_ms", None)
     milliseconds = sample() if callable(sample) else page.timeline.playhead_ms
@@ -16,10 +20,10 @@ def layer_is_shown(page, cue, language="original"):
     from ..caption_style.subtitle_visibility import layer_visible
     if not layer_visible(project,cue,language):
         return False
-    mode = settings_from_state(project.studio_state).mode
+    mode = settings_from_state(read_fields(project, 'studio_state')).mode
     if language == "translation":
-        return mode in {"translation", "bilingual"} and bool(translations_of(project.generation_metadata).get(cue.id, "").strip())
-    return mode in {"original", "bilingual"} or (mode == "translation" and not translations_of(project.generation_metadata).get(cue.id, "").strip())
+        return mode in {"translation", "bilingual"} and bool(translations_of(read_fields(project, 'generation_metadata')).get(cue.id, "").strip())
+    return mode in {"original", "bilingual"} or (mode == "translation" and not translations_of(read_fields(project, 'generation_metadata')).get(cue.id, "").strip())
 
 
 def visible_object_at(page, point):

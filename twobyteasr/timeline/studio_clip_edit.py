@@ -20,6 +20,12 @@ from ..projects.studio_project import AudioClip, VideoClip, sync_linked_av_contr
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for, _json_snapshot, encode_snapshot
 
 
+_MEDIA_EDIT_DIRTY = (D.VIDEO_TRACKS | D.AUDIO_TRACKS | D.MEDIA_TIMING | D.VIDEO_COMPOSITION |
+                     D.SEQUENCE_STRUCTURE | D.TIMELINE_INDEX | D.TIMELINE_PIXELS | D.QC | D.AUTOSAVE)
+_CAPTION_EDIT_DIRTY = (_MEDIA_EDIT_DIRTY | D.CUE_MODEL | D.CUE_CONTENT | D.CUE_TIMING |
+                       D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW | D.PROJECT_METADATA)
+
+
 def _rate(clip):
     return Fraction(str(clip.playback_rate or 1.0))
 
@@ -82,7 +88,12 @@ def _working_copy(project, *, independent=True, preserve_captions=False, ripple_
     # ~4x faster than deepcopy for thousands of caption receipts.
     from .studio_caption_timeline import KEY
     receipts = project.studio_state.get(KEY)
-    if ripple_receipts and isinstance(receipts,dict) and isinstance(receipts.get('instances'),dict):
+    if preserve_captions and not ripple_receipts:
+        working.studio_state = _json_snapshot({k:v for k,v in project.studio_state.items() if k != KEY})
+        if receipts is not None:
+            working.studio_state[KEY] = receipts
+        working._media_only_captions = True
+    elif ripple_receipts and isinstance(receipts,dict) and isinstance(receipts.get('instances'),dict):
         # Canonical ripple replaces every receipt it changes. The original
         # source archive and the untouched word lists remain read-only.
         working.studio_state = _json_snapshot({k:v for k,v in project.studio_state.items() if k!=KEY})
@@ -198,14 +209,27 @@ def _prepare_playhead_edit(project, action, time_ms, page, locked_speakers, targ
                    if c.timeline_in_ms < point < c.timeline_out_ms]
         if not targets:
             raise ValueError('播放头没有可切开的未锁定视频片段，或已在剪辑边界')
-        if len(targets) == 1 and len(tracks) == 1:
-            from .razor_splice import RazorSplice
-            source_track = tracks[0]
-            clip = next(c for c in source_track.clips if c.id == targets[0][1])
-            _editable(project, source_track.id, clip_ids=(clip.id,))
-            command = RazorSplice.prepare(project, source_track, clip, point, page)
-            if command is not None:
-                return command, None
+        from .razor_splice import RazorSplice
+        pairs = [(track, clip) for track in tracks for clip in track.clips if clip.timeline_in_ms < point < clip.timeline_out_ms]
+        for track, clip in pairs:
+            _editable(project, track.id, clip_ids=(clip.id,))
+        command = RazorSplice.prepare_many(project, pairs, point, page)
+        if command is not None:
+            return command, None
+        from .caption_revision import current
+        root=current(project)
+        if root is not None and getattr(vars(project).get('_formal_owner'),'studio_bound',False):
+            from ..projects.save_ownership import access
+            with access(project):
+                media=copy.copy(project)
+            vars(media).pop('_caption_revision',None)
+            vars(media).pop('_studio_state_runtime',None)
+            media.cues,media.studio_state,media.generation_metadata=[],marshal.loads(root.light),{}
+            media._caption_extent=root.tree.max_end_ms
+            command,draft=_prepare_playhead_edit(media,action,time_ms,page,locked_speakers,target_track_id)
+            command.project=project
+            command._preserved_caption_root=root
+            return command,draft
         working = _working_copy(project, independent=False, preserve_captions=_split_preserves_captions(project))
         for track_id, clip_id in targets:
             _editable(project, track_id, clip_ids=(clip_id,))
@@ -251,10 +275,42 @@ def ripple_ranges_command(project, ranges, *, page=None, locked_speakers=(), lab
     return command
 
 
+from ..projects.save_ownership import reads_owned_project
+
+
+@reads_owned_project
 def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), label, empty_project_gap=False):
     ranges = merge_ranges(ranges)
     if not ranges:
         raise ValueError('没有可删除的有效区间')
+    from .caption_revision import available
+    before = available(project)
+    if before is not None:
+        from .studio_caption_timeline import DISABLED_KEY
+        light = marshal.loads(before.light)
+        bank=getattr(vars(project).get('_formal_owner'),'banks',{}).get('studio_state')
+        if bank is not None:
+            for name in ('locked_speakers', DISABLED_KEY):
+                light[name]=bank.peek(name,())
+        locked = set(locked_speakers) | set(light.get('locked_speakers', ())) | set(light.get(DISABLED_KEY, ()))
+        if page is not None:
+            locked.update(getattr(page.timeline, 'locked_speakers', ()))
+        after = before
+        for a, b in reversed(ranges):
+            after = after.cut(a, b, locked)
+        after.bind_translations(before)
+        media = copy.copy(project)
+        vars(media).pop('_caption_revision', None)
+        media.cues, media.studio_state, media.generation_metadata = [], light, {}
+        media._caption_extent = after.tree.max_end_ms
+        command, draft = _prepare_ripple_ranges(media, ranges, page=page, locked_speakers=locked_speakers,
+                                               label=label, empty_project_gap=empty_project_gap)
+        command.project = project
+        command.caption_roots = before, after
+        command.before_cues, command.after_cues = before.tree, after.tree
+        command.root_ranges = tuple((a, max(b,before.tree.max_end_ms)) for a,b in ranges)
+        command.skipped_caption_speakers = frozenset(locked.intersection(before.tree.lanes))
+        return command, draft
     shared_cues = _split_preserves_captions(project)
     working = _working_copy(project, preserve_captions=shared_cues, ripple_receipts=shared_cues)
     track_ids = [t.id for t in project.video_tracks if not video_track_locked(project, t)]
@@ -481,7 +537,7 @@ def split_audio_command(project, track_id, clip_id, time_ms, *, page=None):
         (clip.source_out_ms - clip.source_in_ms), clip.timeline_out_ms - clip.timeline_in_ms))
     if not clip.source_in_ms < source < clip.source_out_ms:
         raise ValueError('切点过于贴近片段边界')
-    working = _working_copy(project, independent=False)
+    working = _working_copy(project, independent=False, preserve_captions=_split_preserves_captions(project))
     sound = next(t for t in working.audio_tracks if t.id == track_id)
     left = next(c for c in sound.clips if c.id == clip_id)
     right = copy.deepcopy(left)
@@ -608,7 +664,7 @@ class ClipEditCommand(QUndoCommand):
         self.cue_shifts = {} if rigid_shifts is None else rigid_shifts
         self.affected_cues = frozenset()
         self.caption_translations = None
-        if after.cues is not project.cues:
+        if not getattr(after, '_media_only_captions', False) and after.cues is not project.cues:
             from .caption_translation_splice import RemovedTranslations, TranslationSplice
             old = {cue.id: cue for cue in project.cues}
             new = {cue.id: cue for cue in after.cues}
@@ -662,6 +718,63 @@ class ClipEditCommand(QUndoCommand):
         self.playhead_before = int(page.timeline.playhead_ms) if page else None
         self.playhead_after = playhead_after
 
+    def journal_before(self, project):
+        # For a ripple that really edits captions, capture its caption inputs
+        # only. A pure media edit takes this branch without reading any cue.
+        if self.before_cues is None and self.receipt_patch is None:
+            return {}
+        from ..projects.document_read import read_cues, read_fields
+        from ..projects.studio_project import borrowed_record
+        from ..projects.save_ownership import access
+        fields = {}
+        with access(project):
+            if self.before_cues is not None:
+                fields['cues'] = [copy.deepcopy(borrowed_record(c)) for c in read_cues(project)]
+            for name, keys in (('studio_state', self.state_keys | {'intentional_empty_sources', 'caption_timeline',
+                                  'cue_statuses', 'term_word_overrides', 'review_confirmations'}),
+                               ('generation_metadata', {'translations', 'translation_records'})):
+                view = read_fields(project, name)
+                fields[name] = {k: copy.deepcopy(view[k]) for k in keys if k in view}
+        return fields
+
+    def journal_delta(self, project, changes):
+        from ..projects.studio_project import borrowed_record
+        result = []
+        for i, name in enumerate(('video_tracks', 'audio_tracks')):
+            left, right = self._before[i], self._after[i]
+            live = getattr(project, name)
+            for ti, ((old_track, old_ids), (new_track, new_ids)) in enumerate(zip(left.tracks, right.tracks)):
+                path = [name, ti]
+                changes(borrowed_record(old_track), borrowed_record(new_track), path, result)
+                # Shared clip objects never enter the diff. An insertion owns
+                # only its inserted records, even in a lane with many cuts.
+                from difflib import SequenceMatcher
+                unchanged = {c.id: c for c in live[ti].clips}
+                def row(side, key):
+                    return borrowed_record(side.rows.get((old_track.id, key), unchanged.get(key)))
+                for kind, a, b, c, d in SequenceMatcher(None, old_ids, new_ids, autojunk=False).get_opcodes():
+                    if kind == 'equal':
+                        for j in range(c, d):
+                            key = new_ids[j]
+                            if (new_track.id, key) in right.rows:
+                                changes(row(left, key), row(right, key), path + ['clips', j], result)
+                    else:
+                        result.append([path + ['clips'], [row(left, key) for key in old_ids[a:b]],
+                                       [row(right, key) for key in new_ids[c:d]], c])
+        changes(borrowed_record(self._before[2]), borrowed_record(self._after[2]), ['av_track_groups'], result)
+        changes(self._before[3].to_dict(), self._after[3].to_dict(), ['edit_sequence'], result)
+        if self.before_settings is not None:
+            changes(marshal.loads(self.before_settings), marshal.loads(self.after_settings), ['render_settings'], result)
+        if getattr(self, '_journal_inputs', None):
+            after = self.journal_before(project)
+            for name, previous in self._journal_inputs.items():
+                changes(previous, after[name], [name], result)
+            del self._journal_inputs
+        else:
+            changes({k: marshal.loads(v) for k, v in self.before_state.items()},
+                    {k: marshal.loads(v) for k, v in self.after_state.items()}, ['studio_state'], result)
+        return result
+
     def _materialize(self, snapshot):
         videos, audios, groups, sequence = snapshot
         return _copy_media_snapshot(videos.resolve(self.project.video_tracks),
@@ -679,15 +792,14 @@ class ClipEditCommand(QUndoCommand):
     def _apply(self, snapshot, playhead, cues, settings, edited_state):
         project = self.project
         state = state_for(project)
+        roots = getattr(self, 'caption_roots', None)
+        switch = (roots if snapshot is self._after else roots[::-1]) if roots else None
         draft = getattr(self, '_first_draft', None) if snapshot is self._after and state._active is None else None
         self._first_draft = None
         notify_legacy = self.changed and not state.has_subscribers
         before_sequence = copy.deepcopy(sequence_of(project)) if notify_legacy else None
-        dirty = (D.VIDEO_TRACKS | D.AUDIO_TRACKS | D.MEDIA_TIMING | D.VIDEO_COMPOSITION |
-                 D.SEQUENCE_STRUCTURE | D.TIMELINE_INDEX | D.TIMELINE_PIXELS | D.QC | D.AUTOSAVE)
-        if cues is not None:
-            dirty |= D.CUE_MODEL | D.CUE_CONTENT | D.CUE_TIMING | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW
-        if cues is not None or self.state_keys or self.before_settings != self.after_settings:
+        dirty = _CAPTION_EDIT_DIRTY if cues is not None else _MEDIA_EDIT_DIRTY
+        if cues is None and (self.state_keys or self.before_settings != self.after_settings):
             dirty |= D.PROJECT_METADATA
         page = self.page
         if page:
@@ -700,11 +812,13 @@ class ClipEditCommand(QUndoCommand):
             replace_translations = replacement and cues is not None and scoped_metadata is not None
             with state.transaction(project, action_id=self.text(), dirty=dirty, replace_media=replacement,
                                    replace_cues=replacement and cues is not None,
+                                   caption_switch=switch, affected_ranges=self.root_ranges if switch else (),
                                    affected_cue_ids=self.affected_cues,
                                    studio_state_keys=scoped_metadata if dirty & D.PROJECT_METADATA else None,
                                    replace_state_keys=self.state_keys if replacement and scoped_metadata is not None else (),
                                    generation_metadata_keys=generation_keys,
                                    replace_generation_keys=generation_keys if replace_translations else ()) as transaction:
+                transaction.preserved_captions=getattr(self,'_preserved_caption_root',None)
                 if replacement and self.cue_shifts:
                     transaction.timing_only_cue_ids = frozenset(self.cue_shifts)
                 if draft is None:
@@ -714,7 +828,9 @@ class ClipEditCommand(QUndoCommand):
                     # These two records are also held by the inverse operation.
                     groups, sequence = copy.deepcopy(draft.av_track_groups), copy.deepcopy(sequence_of(draft))
                 project.video_tracks, project.audio_tracks, project.av_track_groups = videos, audios, groups
-                if cues is not None and draft is not None:
+                if switch:
+                    switch[1].install(project, previous=switch[0])
+                elif cues is not None and draft is not None:
                     project.cues = draft.cues
                 elif cues is not None:
                     rows = self.after_cue_rows if snapshot is self._after else self.before_cue_rows
@@ -771,7 +887,11 @@ class ClipEditCommand(QUndoCommand):
             # graph/clock must be resubmitted even when the project time stays.
             resume_rolling = getattr(page, '_resume_after_rolling_edit', False)
             page._resume_after_rolling_edit = False
-            if self.text() != '拆分视频片段' or resume_rolling:
+            if switch and getattr(page,'_after_caption_paint',None) is not None:
+                if page._playhead_centered():
+                    page.timeline.center_playhead(target,force=True)
+                page._published_seek = (id(project),state.revision,target,resume_rolling)
+            elif self.text() != '拆分视频片段' or resume_rolling:
                 page._seek(target / 1000.0)
                 if resume_rolling:
                     page.video.set_paused(False)
@@ -795,6 +915,13 @@ def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=
                       time_ms=None, page=None, locked_speakers=(), changed=None, clip_ids=()):
     """Preflight all linked locks and collisions before publishing one change."""
     original_track = _editable(project, track_id, clip_ids=(clip_id,) if clip_id else clip_ids or None)
+    if action == 'split':
+        from .razor_splice import RazorSplice
+        target = next((c for c in original_track.clips if c.id == clip_id), None)
+        if target is not None:
+            command = RazorSplice.prepare(project, original_track, target, int(time_ms), page)
+            if command is not None:
+                return command
     if action in {'ripple_start', 'ripple_end', 'gap'}:
         if action == 'gap':
             gap = lane_gap(project, track_id, int(start))
@@ -830,7 +957,7 @@ def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=
                                      empty_project_gap=action == 'gap',
                                      label='删除轨道间隙' if action == 'gap' else ('Q 波纹裁切片段前部' if action == 'ripple_start' else 'W 波纹裁切片段后部'))
     working = _working_copy(project, independent=action != 'split',
-                            preserve_captions=action == 'split' and _split_preserves_captions(project))
+                            preserve_captions=_split_preserves_captions(project))
     sequence = sequence_of(working)
     track = track_by_id(working, track_id)
     clip = next((c for c in track.clips if c.id == clip_id), None)

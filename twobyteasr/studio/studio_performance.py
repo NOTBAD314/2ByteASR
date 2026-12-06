@@ -1,6 +1,8 @@
 """User-visible, bounded diagnostics over existing playback telemetry."""
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_records_only
+
 import json
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -149,7 +151,7 @@ def stall_context(page) -> dict:
         "playhead_ms": int(getattr(getattr(page, 'timeline', None), 'playhead_ms', 0) or 0),
         "clock_media_ms": round(float(snapshot.presentation_media_ms), 1) if snapshot else None,
         "clock_generation": int(snapshot.playback_generation) if snapshot else None,
-        "cue_count": len(getattr(project, 'cues', ()) or ()),
+        "cue_count": len(read_records_only(project) or ()),
         "playback_mode": str(getattr(page, '_playback_mode', '')),
         "pending": _pending_work(page),
     }

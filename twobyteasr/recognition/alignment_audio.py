@@ -35,6 +35,15 @@ def pcm_digest(audio, *, check=None):
     return digest.hexdigest()
 
 
+def _window_hashes(pcm, jobs, valid, check):
+    from .alignment_items import sample_bounds
+    result = {}
+    for job in jobs:
+        start, end = sample_bounds(job, valid)
+        result[str(job['id'])] = pcm_digest(pcm[start:end], check=check)
+    return result
+
+
 def prepare_audio(audio, temporary_dir, *, check=None, jobs=None):
     """Return a declared NPY input; full read-only memmaps need no rewrite.
 
@@ -71,8 +80,7 @@ def prepare_audio(audio, temporary_dir, *, check=None, jobs=None):
     if preparation is not None and preparation.owns(audio) and jobs:
         preparation.wait_ready(max(int(job['window_end_ms'])*16 for job in jobs))
         valid=preparation.valid_samples
-        windows={str(job['id']):pcm_digest(pcm[max(0,int(job['window_start_ms'])*16):
-            min(valid,int(job['window_end_ms'])*16)],check=check) for job in jobs}
+        windows = _window_hashes(pcm, jobs, valid, check)
         if borrowed is None:
             raise ValueError('流式对齐只接受已发布前缀的只读NPY映射。')
         return dict(path=str(borrowed),samples=int(pcm.size),sha256=None,
@@ -89,8 +97,7 @@ def prepare_audio(audio, temporary_dir, *, check=None, jobs=None):
     from .cache import record_run_event
     record_run_event('alignment_audio_prepared', samples=int(pcm.size), borrowed=key is not None,
                      digest_reused=bool(saved), elapsed_seconds=round(time.perf_counter() - started, 6))
-    windows = {str(job['id']):pcm_digest(pcm[max(0,int(job['window_start_ms'])*16):
-                    min(pcm.size,int(job['window_end_ms'])*16)],check=check) for job in jobs or []}
+    windows = _window_hashes(pcm, jobs or (), pcm.size, check)
     return {'path': os.fspath(borrowed), 'samples': int(pcm.size), 'sha256': digest, 'window_hashes':windows}
 
 

@@ -123,7 +123,9 @@ def show_properties(page,transition_id):
     page.timeline.selected_transition_id=transition_id if item else ''
     if not _fill_properties(page,item):return
     page._show_context_panel()
-    page.context_drawer.setCurrentIndex(page.video_transform_tab_index)
+    from .tool_panel_pages import library_in_front
+    if not library_in_front(page):      # 动效 › 过渡 already shows this cut point (2026-12-04)
+        page.context_drawer.setCurrentIndex(page.video_transform_tab_index)
     page.timeline.update()
 
 
@@ -418,7 +420,7 @@ def create_inspector(page,parent):
     outer.addLayout(buttons)
     stack=getattr(page,'undo_stack',None)
     if stack is not None:
-        stack.indexChanged.connect(lambda _index:refresh_properties(page))
+        getattr(stack, 'documentIndexChanged', stack.indexChanged).connect(lambda _index:refresh_properties(page))
     box.hide()
     parent.addWidget(box)
 

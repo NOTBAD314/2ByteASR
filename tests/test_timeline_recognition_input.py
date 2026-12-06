@@ -255,3 +255,14 @@ def test_full_replacement_fresh_translation_and_restore_undo_keep_their_own_sour
     assert tr.translation_view(result)['original']['text']=='新英语译文' and 'new-evidence' in result.asr_evidence
     stack.redo()
     assert tr.translation_view(result)['original']['text']=='旧译文'
+
+
+def test_audio_mix_accepts_a_plain_job_without_export_context():
+    # 2026-12-04: recognition, cue preview, loudness, the live meter and vocal
+    # separation build the mix from a start/duration job, not an export job.
+    from twobyteasr.exports.audio_export import compile_audio_mix
+    layer = dict(source_path='a.wav', timeline_in_ms=0, timeline_out_ms=1000, source_in_ms=500,
+                 playback_rate=1., gain_db=0.)
+    job = SimpleNamespace(start_seconds=0., duration_seconds=1., video_graph=None)
+    inputs, filters, label = compile_audio_mix('ffmpeg', job, [layer], audio_only=True, audio_verified=True)
+    assert label == '[audio]' and inputs[-1] == 'a.wav' and len(filters) == 2

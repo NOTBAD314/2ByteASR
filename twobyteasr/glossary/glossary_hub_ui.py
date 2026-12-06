@@ -357,6 +357,20 @@ class _AddCard(QFrame):
         lay.addStretch(1)
 
 
+class _HubGrid(QWidget):
+    """Let QScrollArea move existing card pixels without repainting its parent."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("termHubGrid")
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(event.rect(), self.palette().brush(self.backgroundRole()))
+        painter.end()
+
+
 class HubPanel(QWidget):
     """The online glossary as a page of the term library: search, cards,
     preview / install / update / remove, and the submit entry."""
@@ -408,8 +422,7 @@ class HubPanel(QWidget):
         self.scroll.setObjectName("termHubScroll")
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.grid_host = QWidget()
-        self.grid_host.setObjectName("termHubGrid")
+        self.grid_host = _HubGrid()
         self.grid = QGridLayout(self.grid_host)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setHorizontalSpacing(_CARD_GAP)

@@ -117,7 +117,7 @@ QLabel#termGuideText {{ color: {t.text_secondary}; font-size: 12px; }}
 QLabel#termGuideNumber {{
     background: {t.accent_soft}; color: {accent_text}; border-radius: 9px; font-size: 11px; font-weight: 700;
 }}
-QListView#termCardView {{ background: transparent; border: 0; outline: 0; }}
+QListView#termCardView {{ background: {t.surface}; border: 0; outline: 0; }}
 QListView#termCardView > QFrame#termNotice {{
     background: {t.surface_elevated}; border: 1px solid {t.border_strong}; border-radius: 18px;
 }}
@@ -359,7 +359,8 @@ QLabel#termStartPill {{
     background: {t.accent}; color: {on_accent}; border-radius: 9px; padding: 1px 8px; font-size: 12px; font-weight: 600;
 }}
 
-QWidget#termHubPanel, QWidget#termHubGrid, QScrollArea#termHubScroll {{ background: transparent; }}
+QWidget#termHubPanel {{ background: transparent; }}
+QWidget#termHubGrid, QScrollArea#termHubScroll {{ background: {t.app_background}; }}
 QFrame#termHubCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 12px; }}
 QFrame#termHubCard:hover {{ border-color: {t.border_strong}; }}
 QFrame#termHubAddCard {{ background: transparent; border: 1px dashed {t.border_strong}; border-radius: 12px; }}

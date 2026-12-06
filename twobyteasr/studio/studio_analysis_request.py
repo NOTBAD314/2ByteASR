@@ -79,8 +79,13 @@ def cancel_analysis(page):
     for worker in tuple(getattr(page, "_analysis_workers", ())):
         if worker.isRunning():
             worker.requestInterruption()
-    panel = getattr(page, "highlight_panel", None)
-    if panel is not None:
+    panel = highlight_surface(page)
+    if panel is not None and getattr(panel,"controls_ready",True):
         panel.analysis_finished()
         panel.set_autocut_busy(False)
         panel.show_autocut_result("检测已取消，请在当前工程重新检测。")
+
+def highlight_surface(page):
+    """A passive project update may bind the assistant without building its controls."""
+    panel = page.__dict__.get("_highlight_surface")
+    return panel if panel is not None else getattr(page, "highlight_panel", None)

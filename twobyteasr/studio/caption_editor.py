@@ -11,7 +11,7 @@ from PySide6.QtGui import QKeySequence, QTextCursor, QUndoCommand
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QHBoxLayout, QWidget, QVBoxLayout
 
 from .review_marked_text import ReviewMarkedText, MORE, BASE
-from ..subtitle_rules.current_issues import (DECISIONS, current_issue_view, digest, invalidate,
+from ..subtitle_rules.current_issues import (DECISIONS, published_issue_view, digest, invalidate,
     suggestion_identity, patch_identity, suggestion_handled)
 from ..subtitle_rules.review_suggestions import review_suggestions, PRONOUN
 from ..subtitle_rules.pronouns import pronoun_positions, toggle_pronoun, edit_pronoun_target
@@ -38,6 +38,11 @@ class CaptionEditTarget:
     def resolve(self, project):
         if project is None or project.project_id != self.project_id:
             return None
+        if project.render_settings.get('_cue_domain')=='timeline':
+            from ..projects.document_read import read_cue_by_id
+            try: cue=read_cue_by_id(project,self.cue_id)
+            except KeyError:return None
+            return cue if cue.id==self.cue_id else None
         from ..projects.studio_runtime_state import state_for
         return state_for(project).cue_by_id.get(self.cue_id)
 
@@ -237,7 +242,7 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
             if getattr(self.subtitle_edit_input, '_preediting', False):
                 self.caption_editor_hint.setText('请先完成输入法选字，再切换字幕')
                 return
-            if (self.subtitle_edit_input.toPlainText() != previous.before or previous.actions):
+            if (self.subtitle_edit_input.toPlainText() != getattr(previous,"opening_text",previous.before) or previous.actions):
                 if not self._submit_caption_draft(): return
         self._caption_following = True
         self.subtitle_edit_card.split_mode.setChecked(False)
@@ -310,7 +315,12 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         self._edit_preview_timer.stop()
         if previous is not None:
             self._live_edit_text_overrides.pop(previous.target.render_id, None)
-        draft = CaptionDraft(self.project, target, text, text=text)
+        manuscript = text
+        from ..subtitle_rules.punctuation_style import project_mode, MODE_ADD
+        if project_mode(self.project) != MODE_ADD:
+            text = self.cue_model.translation_text(cue) if target.layer == 'translation' else self.cue_model.original_text(cue)
+        draft = CaptionDraft(self.project, target, manuscript, text=text)
+        draft.opening_text = text
         from ..projects.studio_runtime_state import state_for
         runtime = state_for(self.project)
         draft.session_generation = self.session.generation
@@ -357,8 +367,11 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         self.caption_pronoun_button.setEnabled(True)
         self._caption_editor_opening = False
         self._update_split_controls()
-        self._set_subtitle_editor_visible(True)
         self._schedule_caption_suggestions(delay=0)
+        if not self.subtitle_edit_dock.isVisible():
+            self._caption_suggestion_timer.stop()
+            self._deliver_caption_suggestions()
+        self._set_subtitle_editor_visible(True)
         self._studio_trace('EDIT_CARD_OPEN', cue_id=target.cue_id, layer=target.layer,
                            editor_show_ms=(perf_counter()-started)*1000)
         from ..diagnostics.event_log import emit
@@ -673,7 +686,7 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
             rows.extend(draft.suggestions)
         # Stored candidates are valid only for the complete text they describe.
         if text == draft.target.read(self.project):
-            for issue in current_issue_view(self.project).for_cue(draft.target.cue_id, layer=draft.target.layer):
+            for issue in published_issue_view(self.project).for_cue(draft.target.cue_id, layer=draft.target.layer):
                 rows.extend(issue.suggestions)
             if draft.target.layer=='original':
                 from ..subtitle_rules.studio_qc import review_candidates
@@ -1311,7 +1324,7 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
                     IssueDecisionsCommand(self.project, changes), draft.target, value,
                     self.subtitle_edit_input.textCursor().position()))
             return self._finish_split_session()
-        changed = value != current
+        changed = value != getattr(draft,"opening_text",current) and (current == draft.before or current != value)
         if not changed and not changes:
             self._finish_caption_draft()
             self._refresh_ass_preview()

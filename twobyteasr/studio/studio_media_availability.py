@@ -177,11 +177,11 @@ class StudioMediaAvailability(QObject):
             warnings.append('无法确认所选文件与原素材的身份一致（即使同名）。请确认选择了正确素材；现有剪辑会保留。')
         duration = int(identity.get('duration_ms') or 0)
         if duration and duration < required_end:
-            warnings.append('所选素材比已编辑的源时间范围短，超出部分会显示空白或静音。')
+            warnings.append('所选素材比已编辑的源时间范围短，超出新片尾的部分会截断。')
         if duration and duration < int(asset.duration_ms or 0):
-            warnings.append('所选素材比原素材短；将保留原片段时间和源入出点。')
-        elif abs(duration - int(asset.duration_ms or 0)) > max(3000, asset.duration_ms * .02):
-            warnings.append('所选素材的时长与原素材不同。')
+            warnings.append('所选素材比原素材短；会截断超界片段，其他剪点保留。')
+        elif duration > int(asset.duration_ms or 0):
+            warnings.append('原本直达片尾的末段将延长到新片尾。')
         if asset.video_metadata.get('width') and not identity.get('has_video'):
             warnings.append('所选素材没有视频流。')
         if asset.audio_metadata.get('has_audio') is not False and any(
@@ -211,16 +211,52 @@ class StudioMediaAvailability(QObject):
         project._media_availability = {**getattr(project, '_media_availability', {}), path: result}
         for row in matches:project._media_availability[row['result']['path']]=row['result']
         page.undo_stack.push(command)
-        page._active_video_preview_key = ''
-        page._audio_contract_signature = None
-        from ..playback.playback_plan import invalidate_playback_plan
-        invalidate_playback_plan(project, 'media_relink')
-        page._sync_multitrack_preview_at(int(page.timeline.playhead_ms))
-        page.ensure_active_subtitle_renderer(reason='media_relink')
         page.media_pool_panel.refresh()
         page.relink_button.setVisible(not media_available(project, project.media.path))
         bind_text(page.save_state, '已定位 {count} 份素材 · 可撤销',count=1+len(matches))
         self.refresh()
+
+    @staticmethod
+    def reload_project_sources(page):
+        from ..media.media_service import GLOBAL_MEDIA_SERVICE
+        from ..media.indexed_media import GLOBAL_INDEXED_MEDIA
+        from ..playback.playback_plan import invalidate_playback_plan
+
+        project = page.project
+        for asset in project.media_pool:
+            GLOBAL_MEDIA_SERVICE.invalidate_metadata(asset.canonical_source)
+            GLOBAL_INDEXED_MEDIA.invalidate_source(asset.canonical_source)
+        invalidate_playback_plan(project, "media_relink")
+        page._cancel_waveform_jobs()
+        page._reset_av_sync_map()
+        timeline = page.timeline
+        timeline.set_cache(None)
+        timeline.waveform_caches.clear()
+        timeline.waveform_clip_keys.clear()
+        for name in ("_waveform_envelope_cache", "_waveform_tile_cache",
+                     "_waveform_partial_tiles", "_waveform_tile_shown"):
+            getattr(timeline, name, {}).clear()
+        cut = getattr(page, "_cut_preview", None)
+        if cut is not None:
+            cut.abandon()
+        page.audio_engine.unload()
+        page._silence_mix_audio_engines()
+        page._active_video_preview_key = ""
+        page._active_video_preview_source_path = ""
+        page._audio_contract_signature = None
+        timeline.refresh_media_graph()
+        from ..timeline.studio_sequence_mapper import open_preview_position
+        logical, sample, target, _tail = open_preview_position(
+            timeline.playhead_ms, timeline._project_duration_ms, page._multitrack_preview_target)
+        timeline.set_playhead(logical)
+        if target:
+            # Relinking can replace bytes at the same path. Force the next
+            # handoff to load the file, including at a half-open EOF cursor.
+            page.video._media_attached = False
+        page._refresh_edit_playback_state()
+        page._sync_multitrack_preview_at(sample)
+        page._generate_project_waveforms()
+        page.ensure_active_subtitle_renderer(reason="media_relink")
 
     def refresh(self, *, update_timeline=True):
         if getattr(self.page,'_close_requested',False) or getattr(self.page,'timeline',None) is None:

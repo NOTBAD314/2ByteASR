@@ -61,7 +61,7 @@ def take(path):
     project._prepared_open=(project.project_id,runtime.revision,consistency,0,store)
     return project
 
-def _freeze(payload):
+def _freeze(payload, *, cooperative=True):
     result={};deadline=time.perf_counter()+.006
     for field,value in payload.items():
         if isinstance(value,dict):items=value.items();kind='dict'
@@ -69,8 +69,8 @@ def _freeze(payload):
         else:result[field]=('value',marshal.dumps(value));continue
         rows=[]
         for key,row in items:
-            rows.append((key,marshal.dumps(row)))
-            if time.perf_counter()>=deadline:time.sleep(.001);deadline=time.perf_counter()+.006
+            rows.append((key,marshal.dumps(row, 2 if field == 'asr_evidence' else 4)))
+            if cooperative and time.perf_counter()>=deadline:time.sleep(.001);deadline=time.perf_counter()+.006
         result[field]=(kind,tuple(rows))
     return result
 
@@ -87,19 +87,29 @@ def _thaw(frozen):
         result[field]=value
     return result
 
+def parse_document(path):
+    started = time.perf_counter()
+    raw = Path(path).read_bytes()
+    try:
+        import orjson
+        import re
+        # orjson can coerce out-of-range integer literals to float. Preserve
+        # exact numeric metadata and legacy JSON through the standard reader.
+        if re.search(rb'[0-9]{19}', raw):
+            payload = json.loads(raw)
+        else:
+            payload = orjson.loads(raw)
+    except (ImportError, ValueError):
+        payload = json.loads(raw)
+    decoded = time.perf_counter()
+    frozen = _freeze(payload, cooperative=False)
+    return frozen, {'decode_ms': (decoded-started)*1000, 'encode_ms': (time.perf_counter()-decoded)*1000}
+
+
 def _parse_worker(connection,path):
     """Pure-data spawn target. Never import or receive GUI/runtime objects."""
     try:
-        import gc
-        # This child owns only acyclic JSON and exits after one document.
-        # Its collector need not repeatedly scan millions of temporary rows.
-        gc.disable()
-        started=time.perf_counter()
-        with open(path,'r',encoding='utf-8-sig') as stream:payload=json.load(stream)
-        decoded=time.perf_counter()
-        frozen=_freeze(payload)
-        connection.send((True,(frozen,{'decode_ms':(decoded-started)*1000,
-                                      'encode_ms':(time.perf_counter()-decoded)*1000})))
+        connection.send((True, parse_document(path)))
     except BaseException as exc:
         connection.send((False,(type(exc).__name__,str(exc))))
     finally:connection.close()
@@ -109,6 +119,12 @@ def _read_large(path):
     # cannot keep the animation moving while it decodes a 130 MB document.
     import multiprocessing
     with _read_slots:
+        from ..system.resident_worker import shared_worker
+        worker = shared_worker()
+        if worker is not None:
+            value = worker.call('twobyteasr.projects.project_read_cache:parse_document', str(path), wait=False)
+            if value is not None:
+                return value
         context=multiprocessing.get_context('spawn')
         receiver,sender=context.Pipe(duplex=False)
         process=context.Process(target=_parse_worker,args=(sender,str(path)),name='project-json-reader',daemon=True)
@@ -125,7 +141,15 @@ def _read_large(path):
                 if process.is_alive():process.terminate();process.join(2)
                 process.close()
 
-def read_payload(path):
+def read_payload(path, *, evidence_rows=None):
+    def deliver(payload, frozen):
+        if evidence_rows is not None:
+            kind, rows = frozen.get('asr_evidence', (None, ()))
+            if kind == 'dict':
+                evidence = payload['asr_evidence']
+                evidence_rows.update((key, (evidence[key], data)) for key, data in rows)
+        return payload
+
     key=identity(path)
     with _lock:
         entry=_entries.get(key)
@@ -135,8 +159,9 @@ def read_payload(path):
         owner=entry is None and future is None
         if owner:future=_flights[key]=Future();_stats['misses']+=1
         elif entry is None:_stats['joined']+=1
-    if entry is not None:return _thaw(entry[0])
-    if not owner:return _thaw(future.result())
+    if entry is not None or not owner:
+        frozen = entry[0] if entry is not None else future.result()
+        return deliver(_thaw(frozen), frozen)
     try:
         if key[3]>=4*1024*1024:
             frozen,phases=_read_large(path)
@@ -160,7 +185,7 @@ def read_payload(path):
             while _entries and _stats['bytes']>limit:
                 _,(_,released)=_entries.popitem(last=False);_stats['bytes']-=released;_stats['evictions']+=1
             future.set_result(frozen)
-        return payload
+        return deliver(payload, frozen)
     except BaseException as exc:
         future.set_exception(exc);raise
     finally:

@@ -15,6 +15,7 @@ from typing import Any, Callable
 from functools import wraps
 
 from .learning_review import storage_lock
+from .silent_term_harvester import project_tokens, selection_stamp, settle, sound_similarity
 
 
 SCHEMA_VERSION = 4
@@ -30,6 +31,7 @@ ORIGIN_LABELS = {
     "user_manual": "手动修改",
     "user_edit": "手动修改",
     "search_replace": "手动查找替换",
+    'visual_adopted': '采用画面证据',
 }
 
 
@@ -177,6 +179,7 @@ def extract_term_replacements(before: str, after: str, *, canonical_terms=()) ->
 def _locked(method):
     @wraps(method)
     def wrapped(self, *args, **kwargs):
+        settle(self.path)
         with storage_lock(self.path):
             return method(self, *args, **kwargs)
     return wrapped
@@ -189,6 +192,10 @@ class GlossaryLearningStore:
         self.threshold = max(1, int(threshold))
 
     def load(self, *, strict=False) -> dict[str, Any]:
+        settle(self.path)
+        return self._load(strict=strict)
+
+    def _load(self, *, strict=False) -> dict[str, Any]:
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8-sig"))
         except FileNotFoundError:
@@ -278,9 +285,10 @@ class GlossaryLearningStore:
         scope: str = "original",
         canonical_terms=(),
         existing_pairs=(),
+        evidence_details=None,
     ) -> list[dict[str, Any]]:
         origin = str(getattr(origin, "value", origin) or "")
-        if origin not in LEARNABLE_ORIGINS:
+        if origin not in LEARNABLE_ORIGINS and not (origin == 'visual_adopted' and (evidence_details or {}).get('visual')):
             return []
         # A translated-text correction does not prove a directional translation
         # pair. Keep its manual terminology editor as the explicit entry point.
@@ -291,7 +299,7 @@ class GlossaryLearningStore:
                  if pair not in set(existing_pairs)]
         if not pairs:
             return []
-        payload = self.load(strict=True)
+        payload = self._load(strict=True)
         candidates = payload["candidates"]
         now = _utc_now()
         evidence_token = str(token or new_evidence_token())
@@ -319,6 +327,8 @@ class GlossaryLearningStore:
                 source = str(compact_existing["original_term"])
                 target = str(compact_existing["corrected_term"])
             binding = glossary_id or (json.dumps(sorted(glossary_ids)) if glossary_ids else "")
+            if not glossary_id and (evidence_details or {}).get('project_id'):
+                binding += '\0project:' + evidence_details['project_id']
             identity = self._identity(source, target, binding, language, scope)
             entry = next((item for item in candidates if item.get("id") == identity
                           or identity in item.get("dedupe_keys", ())), None)
@@ -362,6 +372,13 @@ class GlossaryLearningStore:
                 "project": str(project or ""),
                 "after_text": str(after or "")[:120],
             }
+            if evidence_details:
+                evidences[evidence_token].update(evidence_details, source=source_label,
+                    phonetic=sound_similarity(source, target), known_canonical=target in canonical_terms,
+                    after_hash=hashlib.sha256(after.encode('utf-8')).hexdigest())
+                if origin in ('user_edit', 'visual_adopted'):
+                    evidences[evidence_token]['hits'] = max(1, after.casefold().count(target.casefold())
+                                                            - before.casefold().count(target.casefold()))
             if entry.get("status") in {"ignored"}:
                 pass  # keep ignored entries ignored; evidence still tracked
             entry["last_seen"] = now
@@ -408,7 +425,7 @@ class GlossaryLearningStore:
         wanted = {str(token) for token in tokens if str(token).strip()}
         if not wanted:
             return []
-        payload = self.load(strict=True)
+        payload = self._load(strict=True)
         reverted: list[str] = []
         survivors: list[dict[str, Any]] = []
         for entry in payload["candidates"]:
@@ -419,7 +436,8 @@ class GlossaryLearningStore:
                 if token in evidences
                 and (
                     cue_after_text is None
-                    or str(evidences[token].get("after_text") or "") != str(cue_after_text)
+                    or (evidences[token]['after_hash'] != hashlib.sha256(cue_after_text.encode('utf-8')).hexdigest()
+                        if 'after_hash' in evidences[token] else evidences[token].get('after_text') != cue_after_text)
                 )
             ]
             if not matched:
@@ -454,12 +472,20 @@ class GlossaryLearningStore:
         )
 
     @_locked
-    def ignore(self, candidate_ids: list[str]) -> int:
+    def ignore(self, candidate_ids: list[str], *, project_id='', expected=None) -> int:
         wanted = {str(item) for item in candidate_ids}
-        payload = self.load(strict=True)
+        payload = self._load(strict=True)
+        if expected is not None:
+            self._verify_selection(payload, wanted, project_id, expected)
         count = 0
         for entry in payload["candidates"]:
             if entry.get("id") in wanted and entry.get("status") in {"pending", "collecting"}:
+                if project_id:
+                    dismissed = entry.setdefault('dismissed_projects', [])
+                    if project_id not in dismissed:
+                        dismissed.append(project_id)
+                        count += 1
+                    continue
                 entry["status"] = "ignored"
                 entry["ignored_at"] = _utc_now()
                 entry["ignored"] = True
@@ -469,6 +495,15 @@ class GlossaryLearningStore:
             self._save(payload)
         return count
 
+    @staticmethod
+    def _verify_selection(payload, wanted, project_id, expected):
+        valid = {row['id'] for row in payload['candidates'] if row.get('status') == 'pending'
+                 and project_id not in row.get('dismissed_projects', ())
+                 and row['id'] in wanted and project_tokens(row, project_id)
+                 and selection_stamp(row, project_id) == expected.get(row['id'])}
+        if valid != wanted:
+            raise ValueError('本片候选证据已变化，请刷新后再确认。')
+
     @_locked
     def accept(
         self,
@@ -476,19 +511,35 @@ class GlossaryLearningStore:
         glossary_name: str,
         *,
         add_mapping: Callable[..., bool | str] | None = None,
+        add_mappings: Callable | None = None,
+        categories=None, definitions=None, project_id='', expected=None,
     ) -> int:
         glossary_name = str(glossary_name or "").strip()
         if not glossary_name:
             raise ValueError("glossary_name is required")
         if add_mapping is None:
-            from subtitle_core import confirm_learning_candidate
+            from subtitle_core import confirm_learning_candidate, confirm_learning_candidates
 
             add_mapping = confirm_learning_candidate
+            add_mappings = add_mappings or confirm_learning_candidates
         wanted = {str(item) for item in candidate_ids}
-        payload = self.load(strict=True)
+        payload = self._load(strict=True)
+        if expected is not None:
+            self._verify_selection(payload, wanted, project_id, expected)
+        categories = categories or {}
         count = 0
         self.errors = []
         self.added_count = 0
+        outcomes = None
+        if add_mappings is not None:
+            proposals = [{"from":row.get("original_term",""), "to":row.get("corrected_term",""), "category":categories.get(row['id'], '其他'),
+                          "origin":f"Studio {ORIGIN_LABELS.get(str(row.get('origin') or 'user_manual'), '手动修改')}（用户确认）"}
+                         for row in payload["candidates"] if row.get("id") in wanted and row.get("status")=="pending"
+                         and row.get("scope","original")=="original" and (row.get("glossary_id") or glossary_name)==glossary_name]
+            try:
+                outcomes = iter(add_mappings(glossary_name, proposals)) if proposals else iter(())
+            except (OSError,ValueError,TypeError) as exc:
+                outcomes = iter([exc] * len(proposals))
         for entry in payload["candidates"]:
             if entry.get("id") not in wanted or entry.get("status") != "pending":
                 continue
@@ -500,23 +551,35 @@ class GlossaryLearningStore:
                     raise ValueError("译文候选需要在对应语言方向的译名词库中确认")
                 if destination != glossary_name:
                     raise ValueError("所选候选的目标词库不同，请分别处理或先编辑目标词库")
-                added = add_mapping(
-                    destination,
-                    str(entry.get("original_term", "")),
-                    str(entry.get("corrected_term", "")),
-                    category="其他",
-                    origin=f"Studio {origin_label}（用户确认）",
-                )
+                if outcomes is not None:
+                    added = next(outcomes, None)
+                    if isinstance(added, Exception):
+                        raise added
+                else:
+                    added = add_mapping(
+                        destination,
+                        str(entry.get("original_term", "")),
+                        str(entry.get("corrected_term", "")),
+                        category=categories.get(entry['id'], '其他'),
+                        origin=f"Studio {origin_label}（用户确认）",
+                    )
                 if not added:
                     raise ValueError("未能核实正式映射写入成功，候选已保留")
             except (OSError, ValueError, TypeError) as exc:
                 entry["last_error"] = str(exc)
                 self.errors.append(str(exc))
-                self._save(payload)
+                if outcomes is None:
+                    self._save(payload)
                 continue
             entry["status"] = "accepted"
             entry["accepted_at"] = _utc_now()
             entry["accepted_glossary"] = glossary_name
+            if project_id:
+                entry['accepted_project_id'] = project_id
+            if entry['id'] in categories:
+                entry['accepted_category'] = categories[entry['id']]
+            if definitions and entry['id'] in definitions:
+                entry['accepted_definition'] = str(definitions[entry['id']])[:120]
             entry["mapping_added"] = added != "exists"
             self.added_count += int(entry["mapping_added"])
             entry["accepted"] = True
@@ -524,8 +587,10 @@ class GlossaryLearningStore:
             entry["confirmation_action"] = "learning_review"
             entry.pop("last_error", None)
             count += 1
-            # Save each completed item. Retry can verify an already-written rule
-            # if the following candidate-ledger write was interrupted.
+            if outcomes is None:
+                self._save(payload)
+        if outcomes is not None and (count or self.errors):
+            # JSON is already durable; an interrupted ledger save can reverify "exists".
             self._save(payload)
         return count
 
@@ -535,7 +600,7 @@ class GlossaryLearningStore:
         source = source or target
         if not target or not glossary_id:
             raise ValueError("请填写规范词、误识别写法和目标词库")
-        payload = self.load(strict=True)
+        payload = self._load(strict=True)
         entry = next((row for row in payload["candidates"] if row.get("id") == candidate_id
                       and row.get("status") == "pending"), None)
         if entry is None:
@@ -563,7 +628,7 @@ class GlossaryLearningStore:
         review screen has ever opened. A user's new explicit decision wins.
         """
         from .learning_review import requires_review
-        payload = self.load(strict=True)
+        payload = self._load(strict=True)
         changed = False
         for library_id, library in legacy.load_learned_term_payload(strict=True).get("games", {}).items():
             for row in library.get("mappings", ()):

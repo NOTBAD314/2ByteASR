@@ -2,6 +2,8 @@
 from __future__ import annotations
 import copy
 from contextlib import nullcontext
+from fnmatch import fnmatchcase
+from ipaddress import ip_address
 import json
 import os
 from pathlib import Path
@@ -11,6 +13,7 @@ import subprocess
 import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 
 from .link_catalog import public_track, video_catalog, youtube_url, media_url, safe_video_filename, YOUTUBE_HOSTS
 from .link_authorization import SiteAuthorization, from_netscape, private_request_directory
@@ -43,9 +46,10 @@ def classify_error(value: str) -> LinkDownloadError:
         (("429", "too many requests", "rate-limit"), "rate_limit", "访问过于频繁，请稍后重试。"),
         (("cookie has expired", "cookies have expired", "cookies are no longer valid"), "expired", "浏览器授权可能已过期。请在网站重新登录并授权。"),
         (("private video", "geo", "copyright", "members-only"), "restricted", "当前账号或地区无权观看，或视频已被移除。"),
+        (("proxyerror", "proxy error", "proxy connection", "unable to connect to proxy", "tunnel connection failed", "unsupported proxy"), "proxy", "无法使用代理。请检查下载设置中的代理地址，并确认代理或 TUN 已开启。"),
+        (("10054", "connectionreseterror", "connection reset"), "network", "连接被重置。请检查下载设置中的代理地址、代理或 TUN 是否开启，然后重试。"),
         (("sign in", "login", "cookies", "confirm you"), "login", "网站要求登录。请用浏览器助手授权，或选择此网站的 Cookie 文件。"),
         (("403", "forbidden"), "forbidden", "网站拒绝了请求（HTTP 403）。请在浏览器确认视频可访问，再重新获取。"),
-        (("proxyerror", "proxy connection", "unable to connect to proxy"), "proxy", "无法连接代理。请检查下载设置中的代理地址。"),
         (("no space left", "not enough space", "winerror 112"), "disk", "保存位置的磁盘空间不足。"),
         (("file name too long", "filename too long", "winerror 206"), "path_length", "保存路径太长，请选择较短的下载位置。"),
         (("permission denied", "access is denied", "winerror 5", "read-only file system"), "directory", "保存位置不可写入，请选择有写入权限的目录。"),
@@ -73,6 +77,91 @@ def base_arguments(tools: dict) -> list[str]:
         "--no-colors", "--newline", "--progress", "--progress-delta", "0.5", "--no-check-formats"]
 
 
+def normalize_proxy(value: str, default_scheme="http", *, allow_credentials=False) -> str:
+    """Accept a proxy endpoint and exclude credentials from persistent settings."""
+    if not isinstance(value, str):
+        return ""
+    value = value.strip()
+    if not value or re.search(r"[\s\x00-\x1f\x7f\\?#]", value):
+        return ""
+    try:
+        parsed = urlsplit(value if "://" in value else f"{default_scheme}://{value}")
+        if (parsed.scheme in {"http", "https", "socks4", "socks4a", "socks5", "socks5h"}
+                and parsed.hostname and re.fullmatch(r"[a-z0-9.:%_\-]+", parsed.hostname)
+                and 0 < (parsed.port or 0) <= 65535
+                and parsed.path in ("", "/") and (allow_credentials or "@" not in parsed.netloc)):
+            return f"{parsed.scheme}://{parsed.netloc}"
+    except ValueError:
+        pass
+    return ""
+
+
+def _windows_proxy_settings():
+    if os.name != "nt":
+        return "", ""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Internet Settings") as key:
+            if winreg.QueryValueEx(key, "ProxyEnable")[0] != 1:
+                return "", ""
+            server = winreg.QueryValueEx(key, "ProxyServer")[0]
+            try:
+                override = winreg.QueryValueEx(key, "ProxyOverride")[0]
+            except OSError:
+                override = ""
+    except OSError:
+        return "", ""
+    return server if isinstance(server, str) else "", override if isinstance(override, str) else ""
+
+
+def _proxy_bypass_hosts(override, url):
+    target = urlsplit(url)
+    host = (target.hostname or "").lower()
+    try:
+        local = ip_address(host).is_loopback
+    except ValueError:
+        local = bool(host) and "." not in host
+    bypass = []
+    for item in override.lower().split(";"):
+        item = item.strip()
+        if item == "*":
+            return "*"
+        if item == "<local>":
+            bypass.extend(("localhost", "127.0.0.1", "::1"))
+            if local:
+                bypass.append(host)
+        elif item:
+            if re.fullmatch(r"(?:\*\.)?[a-z0-9.\-]+(?::\d+)?", item):
+                bypass.append(item.removeprefix("*"))
+            if fnmatchcase(host, item) or fnmatchcase(target.netloc.lower(), item):
+                bypass.append(host)
+    return ",".join(dict.fromkeys(bypass))
+
+
+def _apply_windows_proxy(env, url):
+    if any(key.lower() in {"http_proxy", "https_proxy", "all_proxy"} and value
+           for key, value in env.items()):
+        return
+    server, override = _windows_proxy_settings()
+    if "=" in server:
+        keys = {"http": ("HTTP_PROXY", "http"), "https": ("HTTPS_PROXY", "http"),
+                "socks": ("ALL_PROXY", "socks5h")}
+        for item in server.split(";"):
+            protocol, _, address = item.strip().partition("=")
+            if protocol.lower() in keys:
+                name, scheme = keys[protocol.lower()]
+                endpoint = normalize_proxy(address, scheme)
+                if endpoint:
+                    env[name] = endpoint
+    elif endpoint := normalize_proxy(server):
+        env["HTTP_PROXY"] = env["HTTPS_PROXY"] = endpoint
+    bypass = _proxy_bypass_hosts(override, url)
+    if bypass:
+        existing = [env.pop(key) for key in list(env) if key.lower() == "no_proxy"]
+        env["NO_PROXY"] = "*" if "*" in [bypass, *existing] else ",".join(filter(None, [*existing, bypass]))
+
+
 def run_ytdlp(tools: dict, args: list[str], *, cancel=None, notify=None, proxy="", cookie_file="",
                timeout=3600) -> tuple[str, list[str]]:
     """Drain both pipes, cap output, poll cancellation even while stdout is silent."""
@@ -82,6 +171,8 @@ def run_ytdlp(tools: dict, args: list[str], *, cancel=None, notify=None, proxy="
         env.pop(key, None)
     env["PYTHONUTF8"] = "1"
     env["SSL_CERT_FILE"] = ca_bundle()[0]
+    if not proxy and args:
+        _apply_windows_proxy(env, args[-1])
     command = base_arguments(tools)
     # Pass opt-in credentials through a short-lived explicit config, never command logs.
     with (private_request_directory() if proxy or cookie_file else nullcontext()) as temporary:
@@ -306,10 +397,14 @@ class DownloadEngine:
             return self._analyze(url, **options)
         try:
             anonymous = self._analyze(url, **options)
-            if anonymous["subtitle_status"] != "incomplete":
+            bili_limited = (isinstance(cookie_file, SiteAuthorization) and cookie_file.origin == "browser"
+                and anonymous.get("platform", "").lower().startswith("bilibili")
+                and (anonymous["subtitle_status"] == "none"
+                     or 0 < max((fmt.get("height") or 0 for fmt in anonymous.get("formats", [])), default=0) <= 480))
+            if anonymous["subtitle_status"] != "incomplete" and not bili_limited:
                 return anonymous
         except LinkDownloadError as exc:
-            if exc.category not in {"login", "expired", "restricted"}:
+            if exc.category not in {"login", "expired", "restricted", "forbidden"}:
                 raise
         auth = _authorization(cookie_file, url)
         if not auth.valid_for(url):

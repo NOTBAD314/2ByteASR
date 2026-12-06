@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import bisect
 import copy
+import marshal
 import uuid
 from enum import Enum
 from typing import Callable, Iterable, Mapping
@@ -64,6 +65,8 @@ def _commit_mutation(
     studio_state_keys: Iterable[str] | None = None,
     generation_metadata_keys: Iterable[str] = (),
     prepared_geometry: dict | None = None,
+    local_caption_state: bool = False,
+    identified_splice: bool = False,
 ) -> None:
     if (mutate is None) == (prepared_geometry is None):
         raise ValueError("supply one mutation or one prepared geometry patch")
@@ -93,7 +96,27 @@ def _commit_mutation(
         snapshot_cues=snapshot_cues,
         studio_state_keys=(None if studio_state_keys is None else (*studio_state_keys,LEGACY_INPUTS)),
         generation_metadata_keys=generation_metadata_keys,
+        replace_state_keys=(("caption_timeline","term_word_overrides","manual_caption_text") if local_caption_state else ()),
     ) as transaction:
+        if identified_splice and getattr(transaction,"_parent",None) is None:
+            transaction.identified_splice=True
+        if local_caption_state and getattr(transaction,"_parent",None) is None:
+            transaction.local_caption_state = True
+        if local_caption_state and dirty & DirtyDomain.PROJECT_METADATA:
+            # The rollback snapshot owns the previous top-level values. Only
+            # touched word lists can be mutated in place by a timing edit.
+            for key in ("caption_timeline","term_word_overrides","manual_caption_text"):
+                if key not in (studio_state_keys or ()) or key not in project.studio_state: continue
+                old = project.studio_state[key]
+                if not isinstance(old,dict): continue
+                copy_map = dict(old)
+                if key=="caption_timeline":
+                    if "instances" in old: copy_map["instances"] = dict(old["instances"])
+                    entries = copy_map.get("instances",{})
+                else: entries=copy_map
+                for cid in target_id_set:
+                    if cid in entries: entries[cid] = copy.deepcopy(entries[cid])
+                project.studio_state[key] = copy_map
         if legacy_inputs and LEGACY_INPUTS not in project.studio_state:
             # Preserve what old confirmations actually reviewed, before any
             # edit updates the legacy manual-text map. History is not deleted.
@@ -199,10 +222,19 @@ class SetCueFieldsCommand(QUndoCommand):
                 and 'text' in changes):
             from ..subtitle_rules.machine_text_policy import machine_text_allowed
             if not machine_text_allowed(cue.text, changes['text']):
-                raise ValueError('机器建议不得删除原文代称与口语表达')
+                from ..subtitle_rules.studio_qc import selectable_firered_readings
+                if (origin != MutationOrigin.MODEL_ADOPTION or changes['text'] not in
+                        {text for _, text in selectable_firered_readings(project, cue)}):
+                    raise ValueError('机器建议不得删除原文代称与口语表达')
         self._coalesce_text = MutationOrigin(origin) != MutationOrigin.MODEL_ADOPTION and (
             set(changes) == {'text'} or ('text' in changes and text == '编辑字幕与局部格式'))
         self._alignment_marker_only = False
+        authored = 'text' in changes and MutationOrigin(origin) in LEARNABLE_TEXT_ORIGINS
+        if authored and str(changes['text']) == cue.text:
+            from ..subtitle_rules.punctuation_style import punctuation_epoch
+            if (cue.appearance_override or {}).get('manual_punctuation_epoch') != punctuation_epoch(project.studio_state):
+                changes = dict(changes,appearance_override=dict(cue.appearance_override or {},
+                                    manual_punctuation_epoch=punctuation_epoch(project.studio_state)))
         if 'text' in changes and str(changes['text']) != cue.text:
             from ..caption_style.text_marks import remapped_override
             plain_text = set(changes) == {'text'}
@@ -210,6 +242,9 @@ class SetCueFieldsCommand(QUndoCommand):
             override = copy.deepcopy(changes['appearance_override']) if 'appearance_override' in changes else remapped_override(cue, str(changes['text']))
             if plain_text:
                 self._alignment_marker_only = override == cue.appearance_override
+            if MutationOrigin(origin) in LEARNABLE_TEXT_ORIGINS:
+                from ..subtitle_rules.punctuation_style import punctuation_epoch
+                override['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
             override['text_alignment'] = {'text': str(changes['text']), 'status': 'needs_alignment'}
             changes['appearance_override'] = override
         self.before = {key: copy.deepcopy(getattr(cue, key)) for key in changes}
@@ -261,7 +296,7 @@ class SetCueFieldsCommand(QUndoCommand):
             dirty=dirty,
             cue_ids=(self.cue_id if self.project.render_settings.get('_cue_domain') == 'timeline' else self.source_cue_id,),
             mutate=mutate,
-            changed=self.changed,
+            changed=self.changed, local_caption_state=True, studio_state_keys=(("caption_timeline","manual_caption_text","term_word_overrides") if dirty & DirtyDomain.CUE_TIMING else ("manual_caption_text",)),
         )
         if (
             text_applied
@@ -593,6 +628,7 @@ class SpliceCuesCommand(QUndoCommand):
         origin: MutationOrigin = MutationOrigin.SYSTEM,
         selection_after: str | None = None,
         removed_positions: Iterable[int] | None = None,
+        translation_stamp=None,
     ) -> None:
         super().__init__(text)
         self.project = project
@@ -602,16 +638,17 @@ class SpliceCuesCommand(QUndoCommand):
         positions = set(self._sparse_positions) if self._sparse_positions is not None else set(
             range(self.index, self.index+self.removed_count))
         self._before_cues = [
-            copy.deepcopy(cue)
-            for i, cue in enumerate(project.cues) if i in positions
+            copy.deepcopy(project.cues[i]) for i in sorted(positions) if 0<=i<len(project.cues)
         ]
         self._after_cues = [copy.deepcopy(cue) for cue in inserted]
         runtime=state_for(project)
         self._entity_epochs_before={cue.id:runtime.entity_epochs.get(cue.id,0) for cue in self._before_cues}
         runtime.entity_epoch_sequence+=1
         self._entity_epoch_after=runtime.entity_epoch_sequence
-        from .caption_translation_splice import TranslationSplice
-        self._translations = TranslationSplice(project, self._before_cues, self._after_cues)
+        self._translations=None
+        if self._after_cues or project.generation_metadata.get('translations') or project.generation_metadata.get('translation_records'):
+            from .caption_translation_splice import TranslationSplice
+            self._translations=TranslationSplice(project,self._before_cues,self._after_cues,stamp=translation_stamp)
         from .studio_caption_timeline import caption_replacement_receipts
         self._caption_before, self._caption_after = caption_replacement_receipts(project, self._before_cues, self._after_cues)
         self.changed = changed
@@ -623,7 +660,7 @@ class SpliceCuesCommand(QUndoCommand):
         surviving_ids = {
             cue.id for position, cue in enumerate(project.cues)
             if position not in positions
-        }
+        } if self._after_cues else set()
         inserted_ids = [cue.id for cue in self._after_cues]
         duplicates = surviving_ids.intersection(inserted_ids)
         if len(inserted_ids) != len(set(inserted_ids)):
@@ -687,7 +724,7 @@ class SpliceCuesCommand(QUndoCommand):
             if states is not None:
                 from ..subtitle_rules.subtitle_translation import restore_snapshot
                 restore_snapshot(self.project, states[1 if inserted_source is self._after_cues else 0])
-            else:
+            elif self._translations is not None:
                 self._translations.apply(self.project, inserted_source is self._after_cues)
             if caption_receipts is not None:
                 from .studio_caption_timeline import KEY
@@ -714,7 +751,9 @@ class SpliceCuesCommand(QUndoCommand):
             changed=self.changed,
             selection_after=selection_after,
             snapshot_cues=False,
-            sync_caption_words=caption_receipts is None,
+            sync_caption_words=caption_receipts is None, identified_splice=True,
+            local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"),
+            generation_metadata_keys=("translations","translation_records"),
         )
 
     def redo(self) -> None:
@@ -732,6 +771,7 @@ def _splice_split(
     left_text: str,
     right_text: str,
     changed: ChangedCallback | None,
+    *, stamp=None,
 ) -> SpliceCuesCommand:
     from ..caption_style.text_marks import boundaries
     if str(left_text) + str(right_text) == cue.text and len(str(left_text)) not in boundaries(cue.text):
@@ -756,12 +796,12 @@ def _splice_split(
         position for position, item in enumerate(project.cues) if item.id == cue.id
     )
     command = SpliceCuesCommand(
-        project, index, 1, (left, right), "Split subtitle", changed
+        project, index, 1, (left, right), "Split subtitle", changed, translation_stamp=stamp
     )
     # 2026-10-22: the translation is divided between the halves with the cues
     # (local estimate, "needs update"); before, the right half had none.
     from ..subtitle_rules.subtitle_translation import split_snapshot
-    command._translation_states = split_snapshot(project, cue, left, right)
+    command._translation_states = split_snapshot(project, cue, left, right,stamp=stamp)
     # 2026-10-24 caption-marks port: the records stay the daily's; Codex's TranslationSplice
     # only carries the translation marks, moved onto the texts the records hold.
     command._translations.follow(command._after_cues, command._translation_states[1])
@@ -1507,6 +1547,9 @@ def split_cue_command(
     right_text: str,
     changed: ChangedCallback | None = None,
 ) -> QUndoCommand:
+    from .managed_caption_split import prepare_split
+    managed=prepare_split(project,cue_id,int(split_ms),left_text,right_text,changed)
+    if managed is not None:return managed
     cue = cue_by_id(project, cue_id)
     split_ms = int(split_ms)
     if split_ms <= cue.start_ms or split_ms >= cue.end_ms:
@@ -1520,6 +1563,10 @@ def merge_cues_command(
     changed: ChangedCallback | None = None,
 ) -> QUndoCommand:
     selected = set(str(item) for item in cue_ids)
+    from .managed_caption_splice import prepare
+    managed = prepare(project, 'merge', selected, None, changed)
+    if managed is not None:
+        return managed
     matches = [cue for cue in project.cues if cue.id in selected]
     if len(matches) < 2:
         raise ValueError("at least two cues are required for merge")
@@ -1574,6 +1621,10 @@ def delete_cues_command(
     changed: ChangedCallback | None = None,
 ) -> QUndoCommand:
     selected = set(str(item) for item in cue_ids)
+    from .managed_caption_splice import prepare
+    managed = prepare(project, 'delete', selected, None, changed)
+    if managed is not None:
+        return managed
     spliced = _splice_delete(project, selected, changed)
     if spliced is not None:
         return spliced
@@ -1589,6 +1640,13 @@ def add_cue_command(
     cue: StudioCue,
     changed: ChangedCallback | None = None,
 ) -> QUndoCommand:
+    from .managed_caption_splice import prepare
+    from ..subtitle_rules.punctuation_style import punctuation_epoch
+    cue = copy.copy(cue)
+    cue.appearance_override = dict(cue.appearance_override or {}, manual_punctuation_epoch=punctuation_epoch(project.studio_state))
+    managed = prepare(project, 'add', (), cue, changed)
+    if managed is not None:
+        return managed
     if any(item.id == cue.id for item in project.cues):
         raise ValueError(f"duplicate cue id {cue.id}")
     spliced = _splice_add(project, cue, changed)
@@ -1718,10 +1776,19 @@ class BatchReplaceTextCommand(QUndoCommand):
         if len(self.before) != len(self.after):
             raise KeyError("one or more cues were not found")
         from ..caption_style.text_marks import remapped_override
-        self.appearance_before = {c.id:copy.deepcopy(c.appearance_override) for c in project.cues if c.id in self.after}
-        self.appearance_after = {c.id:remapped_override(c,self.after[c.id]) for c in project.cues if c.id in self.after}
+        self.appearance_before = {
+            c.id: (copy.deepcopy(c.appearance_override) if c.appearance_override else {})
+            for c in project.cues if c.id in self.after
+        }
+        self.appearance_after = {
+            c.id: (remapped_override(c, self.after[c.id]) if c.appearance_override else {})
+            for c in project.cues if c.id in self.after
+        }
         for key,override in self.appearance_after.items():
             if self.before[key] != self.after[key]:
+                if MutationOrigin(origin) in LEARNABLE_TEXT_ORIGINS:
+                    from ..subtitle_rules.punctuation_style import punctuation_epoch
+                    override['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
                 override['text_alignment']={'text':self.after[key],'status':'needs_alignment'}
         self.changed = changed
         self.translation_values = dict(translation_values or {})
@@ -1746,20 +1813,22 @@ class BatchReplaceTextCommand(QUndoCommand):
         self.learning_meta = dict(learning_meta) if learning_meta else None
         self.glossary_before = list(project.glossary_ids)
         self.glossary_after = list(dict.fromkeys(glossary_ids)) if glossary_ids is not None else None
-        from ..projects.studio_runtime_state import _json_snapshot
-        self.review_before = _json_snapshot(project.generation_metadata.get('glossary_review_jobs')) if review_receipt is not None else None
-        self.review_after = None
+        from ..projects.studio_runtime_state import encode_snapshot
+        self.review_present = 'glossary_review_jobs' in project.generation_metadata
+        self.review_receipt = None
         self.proofread_before = self.proofread_after = None
         if proofread_records is not None:
             from ..glossary.proofread_retention import review_state
             saved = review_state(project)
             self.proofread_round = saved['round_id']
-            self.proofread_before = {key: copy.deepcopy(saved['rows'].get(key)) for key in proofread_records}
-            self.proofread_after = copy.deepcopy(dict(proofread_records))
-        self.manual_confirmations_before = copy.deepcopy(project.studio_state.get('manual_caption_text', {}))
+            self.proofread_before = encode_snapshot({key: saved['rows'].get(key) for key in proofread_records})
+            self.proofread_after = encode_snapshot(dict(proofread_records))
+        confirmations = project.studio_state.get('manual_caption_text', {})
+        self.confirmations_present = 'manual_caption_text' in project.studio_state
+        self.manual_confirmations_before = {key: confirmations[key] for key in self.after if key in confirmations}
         self.manual_confirmations_after = None
         if review_receipt is not None:
-            receipt = copy.deepcopy(dict(review_receipt))
+            receipt = dict(review_receipt)
             receipt['applied_cue_ids'] = list(self.after)
             receipt['applied_texts'] = dict(self.after)
             if self.translation_values:
@@ -1768,29 +1837,44 @@ class BatchReplaceTextCommand(QUndoCommand):
                                     for key, (text, language) in self.translation_values.items()}
                 receipt['applied_cue_ids'] = list(dict.fromkeys([*self.after, *self.translation_values]))
                 receipt['applied_texts'].update(translated_texts)
-            self.review_after = [*(self.review_before or []), receipt]
+            self.review_receipt = encode_snapshot(receipt)
+            self.review_position = len(project.generation_metadata.get('glossary_review_jobs') or ())
             if receipt.get('source') == 'user_confirmed':
-                self.manual_confirmations_after = {**self.manual_confirmations_before, **self.after}
+                self.manual_confirmations_after = self.after
         # The undo command owns only its edited cues. A long recognition
         # project can retain word evidence for thousands of other cues here.
         # Copying/replacing that whole map for one text edit stalled the GUI
         # and could overwrite unrelated later changes on undo.
         overrides = project.studio_state.get('term_word_overrides', {})
-        self.word_overrides_before = {key: copy.deepcopy(overrides[key]) for key in self.after if key in overrides}
-        self.word_overrides_after = copy.deepcopy(self.word_overrides_before)
+        self.overrides_present = 'term_word_overrides' in project.studio_state
+        self.word_overrides_before = encode_snapshot({key: overrides[key] for key in self.after if key in overrides}) if glossary_ids is not None else None
+        self.word_overrides_after = {}
         if self.glossary_after is not None:
             from ..glossary.terminology import remap_words
             from ..recognition.transcript_data import WordUnit
             from ..recognition.cue_word_alignment import cue_words
+            from .studio_caption_timeline import independent_captions
+            from .studio_edit_sequence import source_cue_id_of
+            indep_caps = independent_captions(project)
+            has_asr_evidence = bool(project.asr_evidence)
             for cue in project.cues:
                 if cue.id not in self.after:
                     continue
                 # A later case edit cannot turn previously derived or degraded
                 # spans into acoustic evidence. Check the current source before
                 # creating the next override, while its provenance is intact.
-                aligned_words, source_alignment = cue_words(project, cue)
-                previous = self.word_overrides_before.get(cue.id, {})
-                words = previous.get('words', []) if previous.get('text') == cue.text else []
+                if (
+                    not indep_caps
+                    and not has_asr_evidence
+                    and not cue.evidence_refs
+                    and cue.id not in overrides
+                    and not (isinstance(cue.appearance_override, Mapping) and cue.appearance_override.get('_translation_display'))
+                ):
+                    aligned_words, source_alignment = (), 'missing_word_timestamps'
+                else:
+                    aligned_words, source_alignment = cue_words(project, cue, source_cue=cue if source_cue_id_of(cue.id) == cue.id else None)
+                previous = overrides.get(cue.id, {})
+                words = list(previous.get('words') or ()) if previous.get('text') == cue.text else []
                 if not words and aligned_words:
                     # cue_words owns clip/independent-caption projection. Raw
                     # ASR rows use source time, which may differ after edits.
@@ -1846,43 +1930,72 @@ class BatchReplaceTextCommand(QUndoCommand):
                         'timing': 'segment-only-no-word-alignment',
                         'time_domain': 'cue',
                     }
+            self.word_overrides_after = encode_snapshot(self.word_overrides_after)
 
     def _apply(self, values: Mapping[str, str]) -> None:
         def mutate() -> None:
             if self.proofread_after is not None:
-                from ..glossary.proofread_retention import review_state, put_records
+                from ..glossary.proofread_retention import review_state
                 if review_state(self.project)['round_id'] == self.proofread_round:
-                    put_records(self.project, self.proofread_after if values is self.after else self.proofread_before)
+                    saved = review_state(self.project, create=True)
+                    self.proofread_round = saved['round_id']
+                    rows = saved['rows']
+                    for key, record in marshal.loads(self.proofread_after if values is self.after else self.proofread_before).items():
+                        if record is None:
+                            rows.pop(key, None)
+                        else:
+                            rows[key] = record
             if self.translation_after is not None:
                 from ..subtitle_rules.subtitle_translation import restore_snapshot
                 restore_snapshot(self.project, self.translation_after if values is self.after else self.translation_before)
             if self.manual_confirmations_after is not None:
-                self.project.studio_state['manual_caption_text'] = copy.deepcopy(
-                    self.manual_confirmations_after if values is self.after else self.manual_confirmations_before)
-            if self.review_after is not None:
-                receipt = self.review_after if values is self.after else self.review_before
-                if receipt is None:
-                    self.project.generation_metadata.pop('glossary_review_jobs', None)
+                confirmations = self.project.studio_state.setdefault('manual_caption_text', {})
+                if values is self.after:
+                    confirmations.update(self.manual_confirmations_after)
                 else:
-                    from ..projects.studio_runtime_state import _json_snapshot
-                    self.project.generation_metadata['glossary_review_jobs'] = _json_snapshot(receipt)
+                    for key in self.after:
+                        if key not in self.manual_confirmations_before:
+                            confirmations.pop(key, None)
+                    confirmations.update(self.manual_confirmations_before)
+                    if not confirmations and not self.confirmations_present:
+                        self.project.studio_state.pop('manual_caption_text', None)
+            if self.review_receipt is not None:
+                receipts = list(self.project.generation_metadata.get('glossary_review_jobs') or ())
+                receipt = marshal.loads(self.review_receipt)
+                if values is self.after:
+                    receipts.insert(self.review_position, receipt)
+                elif self.review_position < len(receipts) and receipts[self.review_position] == receipt:
+                    receipts.pop(self.review_position)
+                elif receipt in receipts:
+                    receipts.remove(receipt)
+                if receipts or self.review_present:
+                    self.project.generation_metadata['glossary_review_jobs'] = receipts
+                else:
+                    self.project.generation_metadata.pop('glossary_review_jobs', None)
             if self.glossary_after is not None:
                 forward = values is self.after
                 self.project.glossary_ids = list(self.glossary_after if forward else self.glossary_before)
-                overrides = self.word_overrides_after if forward else self.word_overrides_before
+                overrides = marshal.loads(self.word_overrides_after if forward else self.word_overrides_before)
                 current = self.project.studio_state.setdefault('term_word_overrides', {})
                 for cue_id in self.after:
                     if cue_id in overrides:
-                        current[cue_id] = copy.deepcopy(overrides[cue_id])
+                        current[cue_id] = overrides[cue_id]
                     else:
                         current.pop(cue_id, None)
-                if not current:
+                if not current and not self.overrides_present:
                     self.project.studio_state.pop('term_word_overrides', None)
+            appearance_map = self.appearance_after if values is self.after else self.appearance_before
             for cue in self.project.cues:
                 if cue.id in values:
                     cue.text = values[cue.id]
                 if cue.id in self.appearance_before:
-                    cue.appearance_override = copy.deepcopy((self.appearance_after if values is self.after else self.appearance_before)[cue.id])
+                    override = appearance_map[cue.id]
+                    if not override:
+                        cue.appearance_override = {}
+                    elif len(override) == 1 and 'text_alignment' in override:
+                        cue.appearance_override = {'text_alignment': dict(override['text_alignment'])}
+                    else:
+                        cue.appearance_override = copy.deepcopy(override)
 
         dirty = _field_domains(("text",))
         if self.translation_values:
@@ -1967,7 +2080,7 @@ class EditCueIntervalsCommand(QUndoCommand):
                     cue.start_ms, cue.end_ms, cue.speaker_id = values[cue.id]
         _commit_mutation(self.project, action_id=self.text(),
                          dirty=_field_domains(("start_ms", "end_ms", "speaker_id")) | DirtyDomain.ADVANCED_PREVIEW,
-                         cue_ids=values, mutate=mutate, changed=self.changed)
+                         cue_ids=values, mutate=mutate, changed=self.changed, local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"))
 
     def redo(self): self._apply(self.after)
 
@@ -2069,6 +2182,7 @@ class BatchTimingCommand(QUndoCommand):
         _commit_mutation(
             self.project,
             action_id=self.text(),
+            local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"),
             dirty=_field_domains(("start_ms", "end_ms")),
             cue_ids=values.keys(),
             mutate=mutate,

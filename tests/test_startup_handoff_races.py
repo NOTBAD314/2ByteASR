@@ -1,3 +1,4 @@
+import pytest
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -29,6 +30,19 @@ def _start(monkeypatch):
     owner = StartupWindow(window, lambda: events.append('interactive'))
     owner.present()
     return window, owner, events
+
+
+def test_visible_cover_releases_on_first_painted_event_loop_turn(monkeypatch):
+    window, owner, events = _start(monkeypatch)
+    monkeypatch.setattr(launch_picture, 'covering', lambda: True)
+    try:
+        owner.eventFilter(window, QEvent(QEvent.Type.Paint))
+        APP.processEvents()
+        assert owner.cover_released and owner.phase is StartupPhase.RUNNING
+        assert events == ['adopt', ('cover gone', True), 'interactive']
+    finally:
+        owner.shutdown()
+        window.close()
 
 
 def test_cover_timeout_before_first_paint_never_changes_main_visibility(monkeypatch):
@@ -76,3 +90,19 @@ def test_delayed_events_cannot_revive_shutdown(monkeypatch):
     owner.present()
     assert events == ['adopt', 'shutdown']
     assert not window.isVisible() and window.show_requests == 1
+
+
+@pytest.mark.parametrize('action', ['close', 'hide', 'showMinimized'])
+def test_withdrawal_survives_cover_release(monkeypatch, action):
+    window, owner, events = _start(monkeypatch)
+    try:
+        getattr(window, action)()
+        owner._release_cover(animate=False, reason='first_frame')
+        APP.processEvents()
+        owner._sample(1000)
+        assert not owner.recovery_available and owner.cover_released
+        assert window.show_requests == 1
+        assert window.isMinimized() if action == 'showMinimized' else not window.isVisible()
+    finally:
+        owner.shutdown()
+        window.close()

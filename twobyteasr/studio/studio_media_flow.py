@@ -184,15 +184,19 @@ class StudioMediaFlowMixin:
         self._media_ingest_project_token = ""
         self._pending_media_path = ""
         self._pending_media_mode = "primary"
+        self._cancel_waveform_jobs()
+        self._reset_av_sync_map()
+        if hasattr(self, "timeline"):
+            self.timeline.set_cache(None)
+
+    def _cancel_waveform_jobs(self):
         self._waveform_generation += 1
         self._waveform_cancel_event.set()
         self._waveform_cancel_event = threading.Event()
         self._waveform_pending_media.clear()
         with self._waveform_inflight_lock:
-            self._waveform_inflight.clear()
-        self._reset_av_sync_map()
-        if hasattr(self, "timeline"):
-            self.timeline.set_cache(None)
+            # Retired workers finish against their own generation's set.
+            self._waveform_inflight = set()
 
     def _schedule_project_media_probe(self, project: SubtitleProject, project_id: str) -> None:
         """Probe legacy project media off the GUI thread after first paint."""
@@ -280,7 +284,8 @@ class StudioMediaFlowMixin:
             from ..projects.studio_runtime_state import state_for
             # Capture before the pure media hydration. A pending caption edit
             # has a different token and must still force its normal rebuild.
-            caption_token = (id(self.project.cues), state_for(self.project).language_source_revision)
+            from ..projects.document_read import read_records_only
+            caption_token = (id(read_records_only(self.project)), state_for(self.project).language_source_revision)
             asset = hydrate_media_contract(
                 self.project,
                 identity,
@@ -704,7 +709,8 @@ class StudioMediaFlowMixin:
             self.save_state.setToolTip(str(exc))
             self._sync_video_empty_state()
             return
-        if hasattr(self, "highlight_panel"):
+        from .studio_analysis_request import highlight_surface
+        if highlight_surface(self) is not None:
             # Same discovery as drag-drop and reopening: beside the original file.
             self._schedule_danmaku_discovery()
         bind_text(self.save_state, '媒体可用 · 元数据 {value0:.0f} ms', value0=result.elapsed_ms)
@@ -1432,6 +1438,17 @@ class StudioMediaFlowMixin:
             height = max(320, min(area.height() - 24, need + chrome + 2))
             card.setGeometry((area.width() - width) // 2, max(12, (area.height() - height) // 2), width, height)
 
+        def fit_now() -> None:
+            # 2026-12-04 (user: dialogs flicker): the card took its fitted height one event-loop
+            # turn after it was shown, so its first frame had the wrong height. Lay it out and
+            # fit it before that frame; the queued fit stays as a second look.
+            modal_host = getattr(host, "_modal_host", None)
+            if modal_host is not None:
+                for owner in (modal_host.card, modal_host.body, sheet):
+                    if owner.layout() is not None:
+                        owner.layout().activate()
+            fit_card()
+
         def open_role_picker(role: str) -> None:
             open_fn = getattr(host, "_open_model_picker", None)
             if not callable(open_fn):
@@ -1450,6 +1467,7 @@ class StudioMediaFlowMixin:
                         min_size=(760, 420),
                         retain_content=True,
                     )
+                    fit_now()
                     QTimer.singleShot(0, fit_card)
 
             open_fn(role, on_closed=_restore)
@@ -1589,6 +1607,7 @@ class StudioMediaFlowMixin:
                 if host_modal is not None:
                     host_modal.show_content(sheet, title=sheet_title, size=sheet_size(),
                                             min_size=(760, 420), retain_content=True)
+                    fit_now()
                     QTimer.singleShot(0, fit_card)
 
             def start_with(lanes) -> None:
@@ -1707,6 +1726,7 @@ class StudioMediaFlowMixin:
                 min_size=(760, 420),
                 retain_content=True,
             )
+            fit_now()
             QTimer.singleShot(0, fit_card)
         else:
             self.recognition_requested.emit("configure", media_path, project_path)
@@ -2227,12 +2247,13 @@ class StudioMediaFlowMixin:
                     self.timeline.set_waveform_state("LOADING", "分析音频…")
                 self._studio_trace("WAVEFORM_JOB_REUSE", media_path=media_key)
                 return
-            self._waveform_inflight.add(media_key)
+            inflight = self._waveform_inflight
+            inflight.add(media_key)
             self._waveform_cancel_event.set()
             cancel_event = threading.Event()
             self._waveform_cancel_event = cancel_event
-        root = Path(__file__).resolve().parents[2]
-        ffmpeg = root / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
+        from ..system.platform_media import ffmpeg_tool
+        ffmpeg = ffmpeg_tool()
         self._waveform_generation += 1
         generation = self._waveform_generation
         if not current_cache:
@@ -2308,7 +2329,7 @@ class StudioMediaFlowMixin:
                 self.waveform_failed_signal.emit(generation, media_key, str(exc))
             finally:
                 with self._waveform_inflight_lock:
-                    self._waveform_inflight.discard(media_key)
+                    inflight.discard(media_key)
                     self._waveform_threads.discard(threading.current_thread())
 
         worker = threading.Thread(target=work, daemon=True, name="studio-waveform")

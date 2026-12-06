@@ -43,7 +43,7 @@ PICKER_COPY = {
     'mlx_qwen3_asr_1_7b': PickerCopy('Mac 本机识别，更准但更慢。', tags=('multilingual',)),
     'groq_api': PickerCopy('Whisper 云端加速。', tags=('multilingual',)),
     'openai_api': PickerCopy('通用多语言，可加提示词。', tags=('multilingual',)),
-    'mai_latest': PickerCopy('微软 MAI 云端转写，带字级时间。', tags=('multilingual',)),
+    'mai_latest': PickerCopy('微软 MAI 2.5，准又快，字级时间与说话人。', '$0.10 / 小时', ('speakers', 'multilingual')),
     'custom_asr_api': PickerCopy('接你自己的转写服务。'),
     'qwen_ultra_aligner': PickerCopy('给已有原文配时间；日语替换精度待人工标注验收。', tags=('multilingual',)),
     'qwen_ultra_head': PickerCopy('在 Ultra 边界附近精修；额外开销与效果独立评测。'),
@@ -60,7 +60,7 @@ ROLE_LINES = {
 }
 
 ROLE_RECOMMENDED = {
-    'primary': ('mosi_moss_pro',),
+    'primary': ('mai_latest', 'mosi_moss_pro'),
     'timeline': ('qwen_aligner', 'firered'),
     'review': ('qwen_local',),
 }

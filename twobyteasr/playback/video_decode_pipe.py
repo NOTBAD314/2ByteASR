@@ -106,6 +106,10 @@ class VideoDecodePipe:
             frame, self._frame = self._frame, None
             return frame
 
+    def failed(self):
+        with self._condition:
+            return self._stats['state'] == 'FAILED'
+
     def snapshot(self):
         with self._condition:
             process = self._process
@@ -147,10 +151,20 @@ class VideoDecodePipe:
                     self._condition.wait(.05)
                     continue
             process = None
+            ring = None
+            acknowledgements = deque()
             stopped = threading.Event()
             try:
                 command = ([sys.executable, '--studio-video-worker'] if getattr(sys, 'frozen', False)
                            else [sys.executable, '-m', 'twobyteasr.playback.video_decode_worker'])
+                if sys.platform == 'win32':
+                    from multiprocessing.shared_memory import SharedMemory
+                    stride = min(64*1024*1024, max(1,self.max_size[0]*self.max_size[1]*4))
+                    try:
+                        ring = SharedMemory(create=True, size=stride*2)
+                        command += ['--pixel-ring', ring.name, str(stride)]
+                    except OSError:
+                        pass
                 process = popen_hidden_subprocess(command, purpose='Studio follower video decoder',
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
                 with self._condition:
@@ -164,11 +178,15 @@ class VideoDecodePipe:
                     try:
                         while not stop.is_set():
                             with self._condition:
-                                self._condition.wait_for(lambda: self._version != version or self._closed or stop.is_set(), .1)
+                                self._condition.wait_for(lambda: self._version != version or acknowledgements or self._closed or stop.is_set(), .1)
                                 if self._closed or stop.is_set(): break
-                                if version == self._version: continue
-                                version = self._version
-                                value = self._request or dict(cancel=True, epoch=self._epoch)
+                                if acknowledgements:
+                                    value = {'release_slot': acknowledgements.popleft()}
+                                elif version != self._version:
+                                    version = self._version
+                                    value = self._request or dict(cancel=True, epoch=self._epoch)
+                                else:
+                                    continue
                             child.stdin.write((json.dumps(value)+'\n').encode('utf8'))
                             child.stdin.flush()
                     except (OSError, BrokenPipeError): pass
@@ -190,7 +208,18 @@ class VideoDecodePipe:
                     size = int(header.get('pixel_bytes', 0))
                     if not 0 <= size <= 64*1024*1024: raise ValueError('invalid video frame length')
                     started = time.perf_counter()
-                    pixels = memoryview(_read_exact(process.stdout,size)).toreadonly() if size else memoryview(b'')
+                    slot = header.get('pixel_slot')
+                    if slot is None:
+                        pixels = memoryview(_read_exact(process.stdout,size)).toreadonly() if size else memoryview(b'')
+                    else:
+                        if ring is None or slot not in (0, 1) or not 0 < size <= stride:
+                            raise ValueError('invalid shared pixel slot')
+                        # PipeFrame may outlive seek, close or restart. Copy once into
+                        # independent read-only storage before acknowledging reuse.
+                        pixels = memoryview(bytes(ring.buf[slot*stride:slot*stride+size]))
+                        with self._condition:
+                            acknowledgements.append(slot)
+                            self._condition.notify_all()
                     received = time.perf_counter()
                     with self._condition:
                         self._progress_at = time.monotonic()
@@ -229,5 +258,8 @@ class VideoDecodePipe:
                     for stream in (process.stdout, process.stderr, process.stdin):
                         try: stream.close()
                         except OSError: pass
+                if ring is not None:
+                    ring.close()
+                    ring.unlink()
                 with self._condition: self._process = None
         self._stats['state'] = 'RELEASED'

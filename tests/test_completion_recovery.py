@@ -42,7 +42,8 @@ def completion_shell(monkeypatch):
     monkeypatch.setattr(shell, '_refresh_media_summary', lambda: None)
     monkeypatch.setattr(shell, '_resolve_glossary_binding', lambda: None)
     page = shell._result_page()
-    page.setParent(shell)
+    from tests.completion_window_fixture import bind_completion
+    bind_completion(shell,page)
     yield shell
     shell.deleteLater()
 

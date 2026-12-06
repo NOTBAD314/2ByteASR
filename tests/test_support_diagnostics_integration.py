@@ -33,6 +33,35 @@ def project():
     return p
 
 
+def test_observer_reads_managed_rows_before_and_after_studio_binding(store,tmp_path):
+    from twobyteasr.diagnostics.studio_events import cue_summary, project_fields
+    from twobyteasr.projects.project_open_preparation import prepare
+    from twobyteasr.projects.save_ownership import bind_studio_reader
+    from twobyteasr.projects.studio_project import save_project
+    from twobyteasr.projects.studio_revisions import thaw_json
+    source=str(tmp_path/'source.mp4')
+    p=SubtitleProject(media=StudioMedia(path=source,duration_ms=7000),
+                      cues=[StudioCue(str(i),i*100,i*100+80,'字幕') for i in range(68)])
+    p.render_settings['_cue_domain']='timeline'
+    p.generation_metadata['recognition_result']={'job_id':'recorded-job'}
+    path=save_project(p,tmp_path/'managed.2byteproj')
+    loaded=load_project(path)
+    owner=vars(loaded)['_formal_owner']
+    event=next(r for r in store.recent if r['event_name']=='project.loaded')
+    assert event['cue_count']==68 and event['task_id']=='recorded-job'
+    assert not owner.legacy and owner.cue_borrows==0
+    bind_studio_reader(prepare(loaded,media_results={source:{"status":"missing"}}))
+    assert thaw_json(owner.pin(loaded).media_pool)[0]['relink_state']=='offline'
+    prepare(loaded,media_results={source:{"status":"available"}},retained=True)
+    assert thaw_json(owner.pin(loaded).media_pool)[0]['relink_state']=='linked'
+    assert project_fields(loaded)['cue_count']==68
+    assert cue_summary(loaded)['sampled']==32
+    assert cue_summary(loaded,['54'])['cues'][0]['subtitle_id']=='54'
+    assert not owner.legacy and owner.cue_borrows==0 and 'cues' not in vars(loaded)
+    loaded.cues[0].text='原位编辑'
+    assert owner.legacy and owner.cue_borrows==1
+
+
 def test_frozen_save_observation_cannot_fail_durable_write(store,tmp_path):
     p=project();snapshot=StudioRevisionStore(p).refresh_persistence(17)
     target=tmp_path/'saved.2byteproj'

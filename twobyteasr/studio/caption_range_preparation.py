@@ -1,6 +1,8 @@
 """Progressive preparation of an explicit range; current presentation wins."""
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import lookup_for_runtime
+
 from bisect import bisect_left, bisect_right
 import time
 
@@ -30,7 +32,7 @@ class CaptionRangePreparation(QObject):
         first=bisect_left(runtime._cue_starts,self.start_ms)
         last=bisect_right(runtime._cue_starts,self.end_ms)
         cues=[*runtime.cues_at(self.start_ms),
-              *(runtime.cue_by_id[key] for key in runtime._cue_order[first:last])]
+              *(lookup_for_runtime(runtime)[key] for key in runtime._cue_order[first:last])]
         self.times=preparation_times(cues,self.start_ms,self.end_ms)
         self.index=0
         self.active=True

@@ -34,7 +34,7 @@ class VideoPositionPad(QWidget):
         self.aspect = aspect or (lambda: 16 / 9)
         self._dragging = False
         self.setObjectName("videoPositionPad")
-        self.setFixedHeight(100)
+        self.setFixedHeight(132)
         self.setMinimumWidth(160)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)

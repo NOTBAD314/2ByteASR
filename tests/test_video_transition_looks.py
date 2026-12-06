@@ -17,7 +17,9 @@ from twobyteasr.timeline.studio_transitions import (
     IDENTITY_FX, LOOK_DIRECTIONS, VIDEO_LOOKS, DEFAULT_LOOK_KEY, default_look, normalize_look, set_transition,
     transition_effect, transition_fx_active, transition_gain, transition_windows, reconcile_transitions)
 
-FFMPEG = Path(__file__).resolve().parents[1] / "tools/ffmpeg/bin/ffmpeg.exe"
+from twobyteasr.system.platform_media import ffmpeg_tool
+
+FFMPEG = ffmpeg_tool()
 
 
 @pytest.fixture(scope='module', autouse=True)

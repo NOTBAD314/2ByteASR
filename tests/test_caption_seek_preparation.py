@@ -5,9 +5,28 @@ from types import SimpleNamespace as NS
 from PySide6.QtCore import QObject, QRect
 from PySide6.QtWidgets import QApplication, QLabel
 
-from twobyteasr.studio.caption_seek_preparation import CaptionSeekPreparation, COVER_ID
+from twobyteasr.studio.caption_seek_preparation import CaptionSeekPreparation, COVER_ID, coordinate_caption_seek
 
 APP=QApplication.instance() or QApplication([])
+
+
+def test_coarse_scrub_cancels_caption_cover_without_starting_another(monkeypatch):
+    page, owner, *_ = fixture(monkeypatch)
+    page._caption_seek_preparation = owner
+    assert owner.request(1.0, True)
+    assert not coordinate_caption_seek(page, 2.0, False)
+    assert owner.pending is None
+    assert page.calls == []
+
+
+def test_exact_seek_only_needs_cover_when_a_caption_changes(monkeypatch):
+    import twobyteasr.studio.caption_seek_preparation as module
+    page, owner, *_ = fixture(monkeypatch)
+    monkeypatch.setattr(module, 'active_cues', lambda page, target: [object()] if target == 2000 else ())
+    assert not owner.request(1.0, True)
+    assert owner.pending is None
+    assert owner.request(2.0, True)
+    owner.cancel()
 
 
 def fixture(monkeypatch):

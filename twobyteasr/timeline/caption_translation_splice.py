@@ -28,7 +28,7 @@ class RemovedTranslations:
 class TranslationSplice:
     fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
 
-    def __init__(self, project, before, after):
+    def __init__(self, project, before, after, *, stamp=None):
         self.ids = {cue.id for cue in before+after}
         metadata = project.generation_metadata
         stored = metadata.get(translation.RECORDS_KEY)
@@ -41,10 +41,10 @@ class TranslationSplice:
                 key:stored['records'][key] for key in self.ids if key in stored['records']})
             narrow[translation.RENDER_KEY] = {key:metadata.get(translation.RENDER_KEY,{}).get(key)
                                              for key in self.ids}
-            container, _ = translation._migrated_container(narrow, before)
+            container, _ = translation._migrated_container(narrow, before, stamp=stamp)
         else:
             # First migration needs the complete legacy bank as its template.
-            container, _ = translation._migrated_container(metadata, project.cues)
+            container, _ = translation._migrated_container(metadata, project.cues, stamp=stamp)
         records = (container or {}).get('records', {})
         self.before_container_present = 'translation_records' in metadata
         self.before_view_present = 'translations' in metadata

@@ -122,8 +122,10 @@ class StudioEditAssemblyMixin:
         )
         candidates = list(sequence.clip_candidates) + [candidate]
         self.undo_stack.push(replace_candidates_command(project, candidates, "加入剪辑候选", self._sequence_changed))
-        if hasattr(self, "highlight_panel"):
-            self.highlight_panel.set_project_status(project, sequence.danmaku_path)
+        from .studio_analysis_request import highlight_surface
+        panel = highlight_surface(self)
+        if panel is not None:
+            panel.set_project_status(project, sequence.danmaku_path)
 
     def _add_timeline_marker(self) -> None:
         project = self.project
@@ -302,9 +304,11 @@ class StudioEditAssemblyMixin:
             self._seek(int(playhead_ms) / 1000.0)
 
     def _refresh_danmaku_status(self) -> None:
-        if hasattr(self, "highlight_panel"):
+        from .studio_analysis_request import highlight_surface
+        panel = highlight_surface(self)
+        if panel is not None:
             from ..media.danmaku_binding import effective_path, primary_source, normalized_source
-            self.highlight_panel.set_project_status(self.project, effective_path(self.project) if self.project else "")
+            panel.set_project_status(self.project, effective_path(self.project) if self.project else "")
             source = normalized_source(primary_source(self.project))
             if source != getattr(self, '_highlight_bound_source', ''):
                 self._highlight_bound_source = source

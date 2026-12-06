@@ -138,9 +138,30 @@ def test_prepared_bulk_geometry_rolls_back_values_and_render_generation(monkeypa
     assert cue.appearance_generation == generation and state.revision == revision
 
 
+class ProgressWindows:
+    """Every progress window shown while installed (there must be none)."""
+
+    def __init__(self, app):
+        from PySide6.QtCore import QEvent, QObject
+        from PySide6.QtWidgets import QProgressDialog
+        shown = self.shown = []
+
+        class Watch(QObject):
+            def eventFilter(self, watched, event):
+                if event.type() == QEvent.Show and (isinstance(watched, QProgressDialog)
+                                                    or watched.objectName() == 'studioBulkTransformProgress'):
+                    shown.append(watched)
+                return False
+
+        self.app, self.watch = app, Watch()
+        app.installEventFilter(self.watch)
+
+    def remove(self):
+        self.app.removeEventFilter(self.watch)
+
+
 @pytest.mark.parametrize('replace_project', [False, True])
-def test_large_exact_position_paints_before_commit_and_preserves_project(tmp_path, monkeypatch, replace_project):
-    from PySide6.QtCore import QObject, QEvent
+def test_large_plan_is_prepared_without_a_window_and_preserves_project(tmp_path, monkeypatch, replace_project):
     from tests.test_motion_workflow_ui import make_page, close
     import twobyteasr.caption_style.bulk_transform_preparation as bulk
     app, page = make_page(tmp_path)
@@ -149,32 +170,32 @@ def test_large_exact_position_paints_before_commit_and_preserves_project(tmp_pat
     monkeypatch.setattr(bulk, 'BULK_THRESHOLD', 1)
     from twobyteasr.system import resident_worker
     monkeypatch.setattr(resident_worker, 'shared_worker', lambda: None)
-    painted = []
-    paint_ready = threading.Event()
+    started = threading.Event()
+    release = threading.Event()
     plan = bulk.prepare_plan
 
-    def after_paint(*args, **kwargs):
-        assert paint_ready.wait(4)
+    def held(*args, **kwargs):
+        started.set()
+        assert release.wait(4)
         return plan(*args, **kwargs)
 
-    monkeypatch.setattr(bulk, 'prepare_plan', after_paint)
-    class ObserveProgress(QObject):
-        def eventFilter(self, watched, event):
-            if watched.objectName() == 'studioBulkTransformProgress' and event.type() == QEvent.Paint:
-                painted.append(True)
-                assert initial.cues[0].transform == before and page.undo_stack.count() == 0
-                if replace_project:
-                    page.project = SubtitleProject(media=StudioMedia(''), cues=[StudioCue('new', 0, 1000, '新工程')])
-                paint_ready.set()
-            return False
-    observer = ObserveProgress()
-    app.installEventFilter(observer)
+    monkeypatch.setattr(bulk, 'prepare_plan', held)
+    windows = ProgressWindows(app)
     try:
         responses = []
         assert queue_command(page, ['a', 'b'], 'original', {'position_x': 980.}, completed=responses.append)
-        assert not responses
+        for _ in range(100):
+            if started.is_set():
+                break
+            QTest.qWait(10)
+        # The GUI keeps running while the plan is prepared; nothing is written yet.
+        assert started.is_set() and not responses and page._bulk_transform_busy
+        assert initial.cues[0].transform == before and page.undo_stack.count() == 0
+        if replace_project:
+            page.project = SubtitleProject(media=StudioMedia(''), cues=[StudioCue('new', 0, 1000, '新工程')])
+        release.set()
         command = wait_for_result(responses)
-        assert painted and not page._bulk_transform_busy
+        assert not windows.shown and not page._bulk_transform_busy
         if replace_project:
             assert command is None and page.project.cues[0].id == 'new'
             assert initial.cues[0].transform == before
@@ -185,7 +206,8 @@ def test_large_exact_position_paints_before_commit_and_preserves_project(tmp_pat
             page.undo_stack.undo()
             assert initial.cues[0].transform == before
     finally:
-        app.removeEventFilter(observer)
+        release.set()
+        windows.remove()
         close(page)
 
 
@@ -217,7 +239,6 @@ def test_changed_project_rejects_worker_result(tmp_path, monkeypatch):
 
 
 def test_cancelled_geometry_plan_does_not_publish(tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QProgressDialog
     from tests.test_motion_workflow_ui import make_page, close
     import twobyteasr.caption_style.bulk_transform_preparation as bulk
 
@@ -234,17 +255,17 @@ def test_cancelled_geometry_plan_does_not_publish(tmp_path, monkeypatch):
     monkeypatch.setattr(bulk, "prepare_plan", wait_then_plan)
     received = []
     try:
-        assert queue_command(page, ["a"], "original", {"rotation": 8.0}, completed=received.append)
+        preparation = queue_command(page, ["a"], "original", {"rotation": 8.0}, completed=received.append)
+        assert preparation
         for _ in range(20):
             if started.is_set():
                 break
             QTest.qWait(10)
-        progress = page.window().findChild(QProgressDialog, "studioBulkTransformProgress")
-        assert progress is not None and started.is_set()
-        progress.canceled.emit()
+        assert started.is_set()
+        preparation.cancel()
         release.set()
         assert wait_for_result(received) is None
-        assert page.undo_stack.count() == 0
+        assert page.undo_stack.count() == 0 and not page._bulk_transform_busy
     finally:
         release.set()
         close(page)
@@ -256,7 +277,7 @@ def test_apply_all_button_prepares_without_blocking(tmp_path, monkeypatch):
     from twobyteasr.timeline.studio_commands import SetCueFieldsCommand
     from twobyteasr.system import resident_worker
 
-    _app, page = make_page(tmp_path)
+    app, page = make_page(tmp_path)
     entered = threading.Event()
     release = threading.Event()
     original = bulk.prepare_plan
@@ -269,25 +290,90 @@ def test_apply_all_button_prepares_without_blocking(tmp_path, monkeypatch):
     monkeypatch.setattr(bulk, "BULK_THRESHOLD", 1)
     monkeypatch.setattr(bulk, "prepare_plan", prepare)
     monkeypatch.setattr(resident_worker, "shared_worker", lambda: None)
+    windows = ProgressWindows(app)
     try:
         cue = page.project.cues[0]
         page.undo_stack.push(SetCueFieldsCommand(
             page.project, cue.id, {"transform": {"position_x": 750.0}}, "Set reference position", page._changed))
         page.select_cue(cue.id)
+        page._cue_lookup = {item.id: item for item in page.project.cues}
         before = tuple(deepcopy(c.transform) for c in page.project.cues)
         stack_index = page.undo_stack.index()
-        page.caption_transform_panel.apply_to_all()
-        assert entered.wait(1) and page._bulk_transform_busy
+        panel = page.caption_transform_panel
+        panel._stop_warming()                                # these layouts were never measured
+        panel.apply_to_all()
+        assert panel._deferred is not None and page.undo_stack.index() == stack_index     # returned at once
+        for _ in range(100):
+            if entered.is_set():
+                break
+            QTest.qWait(10)
+        assert entered.is_set() and page._bulk_transform_busy
         assert page.undo_stack.index() == stack_index
         release.set()
         for _ in range(100):
-            if not page._bulk_transform_busy:
+            if not page._bulk_transform_busy and panel._deferred is None:
                 break
             QTest.qWait(20)
-        assert not page._bulk_transform_busy
-        assert page.undo_stack.index() == stack_index + 1
+        assert not page._bulk_transform_busy and panel._deferred is None
+        assert page.undo_stack.index() == stack_index + 1 and not windows.shown
+        after = tuple(deepcopy(c.transform) for c in page.project.cues)
+        # What was measured for that plan stays: the next edit of every caption is planned on the spot.
+        entered.clear()
+        panel._stop_warming()
+        panel.apply({'scale_x': 140.})
+        assert panel._deferred is not None
+        app.processEvents()
+        assert panel._deferred is None and not entered.is_set() and not page._bulk_transform_busy
+        assert page.undo_stack.index() == stack_index + 2
+        from twobyteasr.caption_style.caption_layer_transform import GeometryBatch
+        batch = GeometryBatch(page.project)
+        assert {batch.values(item, 'original')['scale_x'] for item in page.project.cues} == {140.}
+        page.undo_stack.undo()
+        assert tuple(c.transform for c in page.project.cues) == after
+        # Undo re-links what is known: still no measurement for the next edit.
+        panel._stop_warming()
+        panel.apply({'scale_x': 120.})
+        app.processEvents()
+        assert not entered.is_set() and page.undo_stack.index() == stack_index + 2
+        page.undo_stack.undo()
         page.undo_stack.undo()
         assert tuple(c.transform for c in page.project.cues) == before
     finally:
         release.set()
+        windows.remove()
+        close(page)
+
+
+def test_a_deferred_edit_is_published_before_saving_and_dropped_when_the_project_changed(tmp_path, monkeypatch):
+    from tests.test_motion_workflow_ui import make_page, close
+    from twobyteasr.caption_style import bulk_transform_preparation as bulk
+    from twobyteasr.caption_style.layer_geometry import geometry_of, measure
+    from twobyteasr.timeline.studio_commands import SetCueFieldsCommand
+
+    app, page = make_page(tmp_path)
+    monkeypatch.setattr(bulk, "BULK_THRESHOLD", 1)
+    try:
+        page._cue_lookup = {item.id: item for item in page.project.cues}
+        page.style_scope.setCurrentIndex(page.style_scope.findData('all'))
+        panel = page.caption_transform_panel
+        panel._stop_warming()
+        geometry_of(page).store(page.project, measure(page.project, page.project.cues))
+        index = page.undo_stack.index()
+        panel.apply({'position_x': 640.})
+        assert panel._deferred is not None and page.undo_stack.index() == index
+        assert page._caption_transform_preview                      # the canvas already shows it
+        panel.flush_commit()                                        # what saving and exporting call first
+        assert panel._deferred is None and page.undo_stack.index() == index + 1
+        assert not page._caption_transform_preview
+        assert all(cue.transform['language_layers']['original']['position_x'] == 640. for cue in page.project.cues)
+        app.processEvents()                                         # its turn comes: nothing is published twice
+        assert page.undo_stack.index() == index + 1
+        # Another edit lands in between: the deferred one is not written over it.
+        panel.apply({'position_x': 700.})
+        page.undo_stack.push(SetCueFieldsCommand(page.project, 'b', {'text': '改了'}, 'Edit text', page._changed))
+        app.processEvents()
+        assert panel._deferred is None and page.undo_stack.index() == index + 2
+        assert page.project.cues[0].transform['language_layers']['original']['position_x'] == 640.
+        assert not page._caption_transform_preview
+    finally:
         close(page)

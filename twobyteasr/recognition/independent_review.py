@@ -1,5 +1,6 @@
 """Original independent ASR results, distinct from the current caption."""
 
+import os
 from uuid import uuid4
 
 KEY = 'independent_asr_runs'
@@ -27,15 +28,36 @@ def reading_run(model, backend, role, rows, *, job_id, language, coverage=None, 
                 input_identity=input_identity or {}, windows=results)
 
 
+def firered_source_run(result, *, job_id, language, coverage, input_identity, status='completed', reason=''):
+    """Store the AED windows themselves, including sentences with no measured word times."""
+    rows = []
+    for segment in (result or {}).get('segments', ()):
+        if segment.get('timestamp_reliability') in {'estimated', 'unknown'}:
+            segment = dict(segment, tokens=[], words=[])
+        rows.append(segment)
+    return reading_run('firered', 'local', 'independent_text_and_timing', rows, job_id=job_id,
+                       language=language, coverage=coverage, input_identity=input_identity,
+                       status=status, reason=reason)
+
+
 def _cue_clock(project, cue, run):
     domain = project.render_settings.get('_cue_domain')
     if run.get('time_domain') == 'timeline' and domain != 'timeline':
         return None
     if (run.get('time_domain') == 'source' and domain == 'timeline'
             and not project.generation_metadata.get('timeline_recognition')):
-        from ..timeline.studio_edit_sequence import sequence_of, timeline_to_source_range
-        scope = timeline_to_source_range(sequence_of(project), cue.start_ms, cue.end_ms)
-        return scope[0] if len(scope) == 1 else None
+        from ..timeline.studio_edit_sequence import runtime_of
+        clips = runtime_of(project).visible_segments(cue.start_ms, cue.end_ms)
+        if len(clips) != 1:
+            return None
+        clip = clips[0]
+        if not clip.timeline_in_ms <= cue.start_ms < cue.end_ms <= clip.timeline_out_ms:
+            return None
+        path = (run.get('input_identity') or {}).get('path') or project.media.path
+        if os.path.normcase(clip.source_path) != os.path.normcase(path):
+            return None
+        offset = clip.source_in_ms - clip.timeline_in_ms
+        return cue.start_ms + offset, cue.end_ms + offset
     return cue.start_ms, cue.end_ms
 
 
@@ -70,8 +92,17 @@ def firered_readings(project, cue, hypotheses=(), *, mapped_models=()):
         coverage = run.get('coverage_ms')
         if coverage and (start >= coverage[1] or end <= coverage[0]):
             continue
-        windows = [window for window in run['windows']
-                   if window['start_ms'] < end and window['end_ms'] > start]
+        # Saved executions are immutable. QC visits every cue, so index long
+        # runs once and invalidate when the project replaces an execution.
+        from ..timeline.studio_edit_sequence import TemporalIntervalIndex
+        indexes = project.__dict__.setdefault('_independent_window_indexes', {})
+        key = run.get('execution_id') or id(run)
+        source_windows = run['windows']
+        cached = indexes.get(key)
+        if cached is None or cached[0] is not source_windows or cached[1] != len(source_windows):
+            cached = indexes[key] = (source_windows, len(source_windows), TemporalIntervalIndex(
+                (w['start_ms'], w['end_ms'], w) for w in source_windows))
+        windows = list(cached[2].query(start, end))
         status = run['status']
         if status == 'completed':
             if any(window['status'] == 'decoded' for window in windows):
@@ -198,45 +229,77 @@ def recognize_candidate_audio(snapshot, token, progress=lambda value: None, *, b
                        reason=reason, domain='timeline', input_identity={'fingerprint': snapshot.get('fingerprint')})
 
 
+def source_word_text(words, start, end, primary):
+    """Assign by midpoint. Keep a clipped edge word when the primary confirms that edge."""
+    inside, leading, trailing = [], '', ''
+    for word in words:
+        try:
+            left, right = float(word['start']), float(word['end'])
+        except (KeyError, TypeError, ValueError):
+            return ''  # A legacy segment without usable word times cannot be sliced.
+        text = str(word.get('text') or '')
+        if not text or right <= left or right <= start or left >= end:
+            continue
+        middle = (left + right) / 2
+        if middle < start:
+            leading = text
+        elif middle >= end:
+            trailing = text
+        else:
+            inside.append(text)
+    if not inside:
+        return ''
+    if leading and primary.startswith(leading + inside[0]):
+        inside.insert(0, leading)
+    if trailing and primary.endswith(inside[-1] + trailing):
+        inside.append(trailing)
+    return ''.join(inside).strip()
+
+
+def _window_reading(window, domain, start, end, primary, coverage):
+    words = window.get('words') or []
+    if not words:
+        if (start <= window['start_ms'] and window['end_ms'] <= end
+                or domain == 'timeline' and list(coverage) == [start, end]):
+            return window['text']
+        return None
+    if domain == 'source':
+        return source_word_text(words, start / 1000, end / 1000, primary)
+    parts = []
+    for word in words:
+        left = round(float(word['start']) * 1000)
+        right = round(float(word['end']) * 1000)
+        if right <= left or right <= start or left >= end:
+            continue
+        if left < start - 50 or right > end + 50:
+            return None
+        parts.append(word['text'])
+    return ''.join(parts)
+
+
 def supplemental_readings(project, cue):
     """A supplemental run owns its measured word times or its exact input range."""
     from .asr_source_evidence import _has_competing_speaker
     from ..subtitle_rules.language_rules import project_language
 
-    if (not any(run.get('time_domain') == 'timeline' for run in project.generation_metadata.get(KEY, ()))
-            or _has_competing_speaker(project, cue)):
+    runs = project.generation_metadata.get(KEY, ())
+    if not any(run.get('model_id') in FIRERED_MODELS for run in runs) or _has_competing_speaker(project, cue):
         return ()
     results = []
     for run, status, windows in firered_readings(project, cue):
-        if status != 'unmapped' or run.get('time_domain') != 'timeline' or run.get('language') != project_language(project):
+        if status != 'unmapped' or run.get('time_domain') not in ('source', 'timeline'):
             continue
-        coverage = run.get('coverage_ms', ())
-        if len(coverage) != 2 or coverage[0] > cue.start_ms or coverage[1] < cue.end_ms:
+        language = project_language(project)
+        if language and run.get('language') != language:
             continue
-        window_text = []
-        clipped_word = False
-        for window in windows:
-            if window['status'] != 'decoded':
-                continue
-            words = window.get('words') or []
-            if words:
-                inside = []
-                for word in words:
-                    start = round(float(word['start']) * 1000)
-                    end = round(float(word['end']) * 1000)
-                    if start >= cue.end_ms or end <= cue.start_ms:
-                        continue
-                    if start < cue.start_ms - 50 or end > cue.end_ms + 50:
-                        clipped_word = True
-                        break
-                    inside.append(word['text'])
-                text = ''.join(inside)
-            elif coverage == [cue.start_ms, cue.end_ms]:
-                text = window['text']
-            else:
-                continue
+        start, end = _cue_clock(project, cue, run)
+        coverage = run.get('coverage_ms') or ()
+        if coverage and (len(coverage) != 2 or coverage[0] > start or coverage[1] < end):
+            continue
+        parts = [_window_reading(window, run['time_domain'], start, end, cue.text, coverage)
+                 for window in windows if window['status'] == 'decoded']
+        if None not in parts:
+            text = ''.join(parts).strip()
             if text:
-                window_text.append(text)
-        if window_text and not clipped_word:
-            results.append((run['model_id'], ''.join(window_text)))
+                results.append((run['model_id'], text))
     return tuple(dict.fromkeys(results))

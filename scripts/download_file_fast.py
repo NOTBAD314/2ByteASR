@@ -166,12 +166,25 @@ def _session() -> requests.Session:
     return session
 
 
+_last_hash = None
+
+
+def _hash_identity(stat):
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
 def _sha256(path: Path) -> str:
+    global _last_hash
     digest = hashlib.sha256()
     with path.open("rb") as handle:
+        before = _hash_identity(os.fstat(handle.fileno()))
         for block in iter(lambda: handle.read(BLOCK_SIZE), b""):
             digest.update(block)
-    return digest.hexdigest()
+        if before != _hash_identity(os.fstat(handle.fileno())):
+            raise OSError('模型文件在校验中变化')
+    result = digest.hexdigest()
+    _last_hash = (before, result)
+    return result
 
 
 def _valid_file(path: Path, size: int, expected_sha256: str | None) -> bool:
@@ -971,6 +984,10 @@ def main() -> int:
             result=1
         _record_attempt('PASS' if result==0 else 'FAIL',detail='' if result==0 else str(_last_failure or 'See downloader stderr'))
         if result == 0:
+            if args.sha256 and _last_hash:
+                identity = _hash_identity(out_file.stat())
+                if identity[1] and _last_hash == (identity, args.sha256.lower()):
+                    print('[2BYTEASR_VERIFIED] ' + json.dumps(dict(identity=identity, sha256=_last_hash[1])), flush=True)
             _emit_source_line(url, source_mode or "AUTO", index, len(urls), "selected")
             return 0
         failure = _last_failure or RuntimeError('下载未完成')

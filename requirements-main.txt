@@ -12,6 +12,8 @@ QtAwesome==1.4.0
 # Caption layout and project delivery use PIL.ImageFont in the GUI/queue.
 # Pillow 12.3 supports Python >=3.10, including Windows x64 and macOS arm64.
 Pillow==12.3.0
+# 2026-11-30：工作台打码的自动跟踪（光流 + 模板匹配，OpenCV 主套件，headless 无 GUI 依赖）。
+opencv-python-headless==4.11.0.86
 # 四十轮：OSS 临时音频中转（Qwen filetrans provider 需要；已随主 venv 安装）。
 oss2==2.19.1
 # 2026-10-12：本机 MCP 服务（可选功能，默认关闭；官方 SDK）。

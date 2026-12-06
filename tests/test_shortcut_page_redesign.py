@@ -76,7 +76,8 @@ def _fake_page(**overrides):
     for name in ("_seek", "_nudge", "_apply_timing_offset", "_toggle_loop_current", "_smart_align_current",
                  "_reasr_current", "_zoom_timeline", "_fit_timeline", "_clear_range", "open_project_dialog",
                  "import_media_dialog", "export_subtitles", "_open_render_dialog", "_toggle_cue_list",
-                 "_toggle_context_panel", "_toggle_fullscreen", "_open_speaker_manager"):
+                 "_toggle_context_panel", "_toggle_fullscreen", "_open_speaker_manager",
+                 "_jump_current_subtitle_boundary"):
         setattr(page, name, record(name))
     page.__dict__.update(overrides)
     return page
@@ -137,7 +138,7 @@ def test_added_keys_dispatch_in_studio(qapp):
     from tests.test_shortcut_registry import _dispatch_page
     _page, dispatch, calls = _dispatch_page()
     for key, command in (("Home", "jump_start"), ("End", "jump_end"), ("=", "timeline_zoom_in"),
-                         ("-", "timeline_zoom_out"), ("Alt+Left", "nudge_earlier"), ("Shift+Right", "seek_forward"),
+                         ("-", "timeline_zoom_out"), ("Alt+Left", "nudge_earlier"), ("Ctrl+Right", "seek_forward"), ("Shift+Right", "frame_right_5"),
                          ("F11", "fullscreen"), ("Ctrl+E", "export_subtitles")):
         assert dispatch(key) and calls[-1] == command, key
 

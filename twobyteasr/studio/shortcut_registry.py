@@ -28,7 +28,7 @@ FORMAT = '2byteasr-shortcuts'
 FORMAT_VERSION = 1
 
 # Repetition is a command policy, shared by Qt and native Windows entry points.
-REPEATABLE_COMMANDS = frozenset({'frame_left', 'frame_right'})
+REPEATABLE_COMMANDS = frozenset({'frame_left', 'frame_right', 'frame_left_5', 'frame_right_5'})
 
 
 @dataclass(frozen=True)
@@ -61,8 +61,11 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     # live in studio_shortcut_actions. Rarely used ones start unbound.
     _a('jump_start', '跳到开头', 'Home', category='播放'),
     _a('jump_end', '跳到结尾', 'End', category='播放'),
-    _a('seek_back', '后退 1 秒', 'Shift+Left', category='播放'),
-    _a('seek_forward', '前进 1 秒', 'Shift+Right', category='播放'),
+    # 2026-12-05 (user, like Premiere): Shift+← / → steps 5 frames; the 1 s jump moved to Ctrl.
+    _a('frame_left_5', '后退 5 帧', 'Shift+Left', category='播放'),
+    _a('frame_right_5', '前进 5 帧', 'Shift+Right', category='播放'),
+    _a('seek_back', '后退 1 秒', 'Ctrl+Left', category='播放'),
+    _a('seek_forward', '前进 1 秒', 'Ctrl+Right', category='播放'),
     _a('loop_cue', '循环播放当前字幕', 'Ctrl+L', category='播放'),
     _a('audition_cue', '从句首完整试听当前字幕', 'F5', category='播放'),
     _a('audition_head', '试听当前字幕的开头', 'F6', category='播放'),
@@ -78,6 +81,7 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('track_forward_tool', '轨道向前选择', 'A', category='时间轴'),
     _a('razor_tool', '剃刀工具（移动预览切点，点击切开）', 'C', category='时间轴'),
     _a('merge_tool', '合并工具（点选字幕后拖动方向合并）', 'B', category='时间轴'),
+    _a('object_mask_tool', '对象蒙版工具（在画面上框选，Alt 换形状）', 'P', category='时间轴'),
     _a('toggle_snap', '切换时间轴吸附', 'S', category='时间轴'),
     _a('track_gain', '轨道音量（分贝）', 'G', category='时间轴'),
     _a('timeline_zoom_in', '放大时间轴', '=', category='时间轴'),
@@ -116,10 +120,29 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     # Studio — video edit
     _a('video_transition', '应用默认视频转场', 'Ctrl+D', category='剪辑'),
     _a('audio_transition', '应用默认音频转场', 'Ctrl+Shift+D', category='剪辑'),
+    # 2026-12-04 (user): Ctrl+K cuts at the playhead as in Premiere; the search moved to Ctrl+P.
     _a('split_at_playhead', '在播放头分割所有未锁视频轨', 'Ctrl+K', category='剪辑'),
+    _a('key_toggle', '在播放头给当前属性打 / 删关键帧', 'Alt+K', category='剪辑',
+       note='当前属性是视频页最后点过的那一行（位置 / 缩放 / 旋转 / 不透明度），默认位置'),
+    _a('key_all', '在播放头给位置、缩放、旋转、不透明度一起打关键帧', 'Ctrl+Alt+K', category='剪辑'),
+    _a('key_previous', '跳到上一个关键帧', '[', category='剪辑'),
+    _a('key_next', '跳到下一个关键帧', ']', category='剪辑'),
     _a('mark_in', '设置入点', 'I', category='剪辑'),
     _a('mark_out', '设置出点', 'O', category='剪辑'),
-    _a('add_marker', '添加时间轴标记', 'Shift+M', category='剪辑'),
+    _a('add_marker', '添加或编辑彩色标记', 'M', category='剪辑'),
+    _a('previous_marker', '上一个标记', '', category='剪辑'),
+    _a('next_marker', '下一个标记', '', category='剪辑'),
+    _a('quick_palette', '万能秒搜', 'Ctrl+P', category='工作台', note='窗口内双击 Ctrl 也能打开（剪辑与桌面工具菜单里开启）'),
+    _a('ai_palette', 'AI 指令框', 'Ctrl+/', category='工作台', note='搜 AI 功能并选范围运行；打字时也能用'),
+    _a('screen_pin', '框选屏幕并贴图', 'Ctrl+Shift+A', category='工作台'),
+    _a('pin_frame', '截取播放头画面并贴图', '', category='工作台'),
+    _a('pin_frame_region', '框选播放头画面并贴图', '', category='工作台'),
+    _a('restore_pins', '恢复贴图鼠标交互', '', category='工作台'),
+    _a('operation_history', '工程操作历史', 'Ctrl+Shift+H', category='工作台'),
+    _a('clipboard_history', '剪贴板历史', 'Alt+V', category='工作台'),
+    _a('copy_fragment', '复制时间轴片段', '', category='剪辑'),
+    _a('pip_keyframes', '编辑画中画关键帧', '', category='剪辑'),
+    _a('pip_pop', '应用画中画弹入动画', '', category='剪辑'),
     _a('add_io_candidate', '将 I/O 加入剪辑候选', 'Shift+I', category='剪辑'),
     _a('go_to_in', '跳到入点', '', category='剪辑'),
     _a('go_to_out', '跳到出点', '', category='剪辑'),
@@ -162,7 +185,7 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     # Home page
     _a('home.start_run', '开始生成字幕', 'Ctrl+Return', 'home', '首页'),
     _a('home.choose_media', '选择素材', 'Ctrl+O', 'home', '首页'),
-    _a('home.search', '搜索功能与设置', 'Ctrl+K', 'home', '首页'),
+    _a('home.search', '搜索功能与设置', 'Ctrl+P', 'home', '首页'),
     _a('home.open_studio', '打开字幕工作台', '', 'home', '首页'),
     # AI 词库校对 page
     _a('proofread.find', '查找', 'Ctrl+F', 'proofread', '词库校对页'),
@@ -181,11 +204,12 @@ ACTIONS: tuple[ShortcutAction, ...] = (
 BY_ID = {action.id: action for action in ACTIONS}
 SCOPE_LABELS = {'studio': '字幕工作台', 'studio.review': '审核模式（工作台内）', 'studio.editor': '独立字幕编辑框', 'home': '首页',
                 'proofread': 'AI 词库校对页', 'app': '全局'}
-CATEGORY_ORDER = ('播放', '编辑', '时间轴', '剪辑', '审核', '文件', '窗口', '首页', '词库校对页', '全局')
+CATEGORY_ORDER = ('播放', '编辑', '时间轴', '剪辑', '工作台', '审核', '文件', '窗口', '首页', '词库校对页', '全局')
 
 # Kept out of the editor on purpose; listed in settings so nobody guesses.
 FIXED_GESTURES = (
-    ('Ctrl + 滚轮（工作台）', '时间轴以鼠标为中心缩放；工作台以外是界面缩放'),
+    ('⌘ / Ctrl + 滚轮（工作台）' if sys.platform == 'darwin' else 'Ctrl + 滚轮（工作台）',
+     '时间轴以鼠标为中心缩放；工作台以外是界面缩放'),
     ('Ctrl + 拖动字幕相接处', '双边修剪（相邻两条一起改）'),
     ('Ctrl / Shift + 点击', '多选、范围选择'),
     ('Alt + 拖动', '复制拖动；拖动时按住 Alt 暂停吸附'),
@@ -255,6 +279,14 @@ def shadows(first: str, second: str) -> bool:
     return {first, second} == {'studio', 'studio.review'}
 
 
+CTRL_K_MIGRATION = '_migrated_ctrl_k_split'
+CTRL_K_PREVIOUS = (('split_at_playhead', 'Ctrl+Alt+K'), ('quick_palette', 'Ctrl+K'), ('home.search', 'Ctrl+K'))
+# 2026-12-05: Shift+← / → became 5 frames; stored copies of the old 1 s defaults move to Ctrl.
+FIVE_FRAME_MIGRATION = '_migrated_five_frame_step'
+FIVE_FRAME_PREVIOUS = (('seek_back', 'Shift+Left'), ('seek_forward', 'Shift+Right'))
+MIGRATION_MARKERS = (CTRL_K_MIGRATION, FIVE_FRAME_MIGRATION)
+
+
 def _migrate_review_pronoun(stored):
     legacy = stored.pop('review_flip_pronoun', '')
     old = normalize(legacy) if isinstance(legacy, str) else ''
@@ -277,6 +309,19 @@ def load_values(stored: dict | None, platform: str | None = None) -> tuple[dict[
     for retired in ('editor_pronoun_he', 'editor_pronoun_she', 'editor_pronoun_it'):
         stored.pop(retired, None)
     _migrate_review_pronoun(stored)
+    if 'quick_palette' not in stored and 'add_marker' in stored and normalize(stored['add_marker']) == 'Shift+M':
+        stored.pop('add_marker')
+    if CTRL_K_MIGRATION not in stored:
+        # 2026-12-04: Ctrl+K went back to the cut, the search to Ctrl+P. Stored copies of the
+        # previous defaults follow; keys the user chose stay. Once saved, the marker keeps a
+        # later deliberate choice of the old keys.
+        for action_id, previous in CTRL_K_PREVIOUS:
+            if action_id in stored and normalize(stored[action_id]) == previous:
+                stored.pop(action_id)
+    if FIVE_FRAME_MIGRATION not in stored:
+        for action_id, previous in FIVE_FRAME_PREVIOUS:
+            if action_id in stored and normalize(stored[action_id]) == previous:
+                stored.pop(action_id)
     values = {}
     for action_id, default in defaults.items():
         values[action_id] = normalize(stored[action_id]) if action_id in stored else default
@@ -444,6 +489,8 @@ def save_values(values: dict[str, str]) -> None:
     _migrate_review_pronoun(values)
     stored.update({key: normalize(value) for key, value in values.items() if key in BY_ID})
     stored.pop('edit_review', None)
+    for marker in MIGRATION_MARKERS:
+        stored[marker] = '1'
     payload['shortcuts'] = stored
     path.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2) + '\n')

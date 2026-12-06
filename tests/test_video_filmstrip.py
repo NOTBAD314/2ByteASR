@@ -18,7 +18,8 @@ def test_async_decode_disk_reuse_and_viewport_cancellation(tmp_path):
     app=QApplication.instance() or QApplication([])
     from twobyteasr.system.processes import run_hidden_subprocess
     source=tmp_path/'silent.mp4'
-    run_hidden_subprocess([str(Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'),'-v','error','-y',
+    from twobyteasr.system.platform_media import ffmpeg_tool
+    run_hidden_subprocess([str(ffmpeg_tool()),'-v','error','-y',
         '-f','lavfi','-i','testsrc2=s=320x180:r=30:d=4','-c:v','libx264','-preset','ultrafast',str(source)],
         purpose='small silent filmstrip test fixture',check=True,timeout=15)
     def wait(predicate):

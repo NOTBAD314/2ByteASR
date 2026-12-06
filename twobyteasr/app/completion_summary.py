@@ -158,11 +158,21 @@ def completion_summary(report, outcome, *, media_path='', project_path='', proje
         'mixed_enabled_glossaries': '多个领域词库', 'unknown': '来源未知'}.get(source, source), language)
     scene = line('场景：{domain}（{source}）', domain=domain, source=source) if domain and source else line('场景：{domain}', domain=domain) if domain else translate('场景未记录（本任务）', language)
     libraries = _rows(snapshot.get('libraries'))
+    from ..glossary.selection_feedback import recorded_glossary_counts
+    library_count, terms = recorded_glossary_counts(profile, events)
     versions = ' / '.join(str(row.get('name') or row.get('id')) + (' · r' + str(row['revision']) if row.get('revision') is not None else '') for row in libraries if row.get('found') is not False)
     if not versions:
-        versions = ' / '.join(str(value) for value in profile.get('enabled_glossary_ids', ()) or ()) or translate('未记录启用词库', language)
-    terms = _count(snapshot.get('effective_terms'))
-    glossary = line('词库：{libraries}', libraries=versions) + (line(' · {count} 个有效词条', count=terms) if terms is not None else '')
+        ids = profile.get('enabled_glossary_ids')
+        versions = ' / '.join(map(str, ids)) if isinstance(ids, (tuple, list)) else ''
+    empty_warning = line('{count} 个词库（0 词未生效）', count=library_count) if library_count and terms == 0 else ''
+    if empty_warning:
+        glossary_facts = ' · '.join(filter(None, (versions, empty_warning)))
+    else:
+        glossary_facts = versions or (line('{count} 个词库', count=library_count) if library_count
+                                     else translate('未记录启用词库', language))
+        if terms is not None:
+            glossary_facts += line(' · {count} 个有效词条', count=terms)
+    glossary = line('词库：{libraries}', libraries=glossary_facts)
     task_lines = (line('素材：{name} · {duration}', name=name, duration=duration),
                   (line('识别产出 {count} 条字幕 · 工程当前 {current} 条 · {saved}', count=outcome.final_cues,
                         current=project_cues, saved=saved)
@@ -172,7 +182,7 @@ def completion_summary(report, outcome, *, media_path='', project_path='', proje
                   scene + ' · ' + glossary,
                   line('工程：{path}', path=project_path) if project_path else translate('工程位置未记录；可在更多操作中恢复已有结果', language))
 
-    warnings = []
+    warnings = [empty_warning] if empty_warning else []
     rejected_line = rejected_reason = ''
     gaps = _count(context.get('unresolved_recall_gaps'))
     if gaps and context.get('recall_gaps_are_errors'):
@@ -270,7 +280,7 @@ def completion_summary(report, outcome, *, media_path='', project_path='', proje
     if not saved_is_routine or (project_cues is not None and project_cues != outcome.final_cues):
         facts.append((translate('字幕', language), task_lines[1]))
     facts.append((translate('场景', language), scene.split('：', 1)[-1] if domain else scene))
-    facts.append((translate('词库', language), versions + (line(' · {count} 个有效词条', count=terms) if terms is not None else '')))
+    facts.append((translate('词库', language), glossary_facts))
     if name:
         facts.append((translate('素材', language), name))
     facts.append((translate('工程', language), str(project_path) if project_path else task_lines[3]))

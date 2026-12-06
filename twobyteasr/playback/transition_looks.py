@@ -154,6 +154,16 @@ def compose_pair(look: dict | None, progress: float, outgoing: QImage, incoming:
     from ..timeline.studio_transitions import transition_effect, transition_fx_active
     from .video_compositor import layer_geometry
     width, height = size
+    if look:
+        from .video_effects_catalog import CATALOG
+        preset = CATALOG.get(look.get('id'))
+        if preset and preset.kind == 'transition':
+            from .video_effects_engine import from_qimage, render_transition, to_qimage
+            def scaled(frame):
+                return from_qimage(frame.scaled(width, height, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                                Qt.TransformationMode.SmoothTransformation))
+            return to_qimage(render_transition(preset.id, scaled(outgoing), scaled(incoming), progress,
+                                               look.get('params'), keyframes=look.get('keyframes')))
     canvas = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
     canvas.fill(Qt.GlobalColor.black)
     painter = QPainter(canvas)
@@ -185,6 +195,9 @@ def paint_with_effects(painter: QPainter, size: tuple[int, int], image: QImage, 
     if opacity <= 0 or image.isNull():
         return
     width, height = size
+    if 'catalog' in fx:
+        from .video_effects_engine import paint_source
+        image, local, matrix = paint_source(painter, size, image, local, matrix, fx['catalog'])
     if fx['rgb_split'] > 0 or fx['glitch'] > 0:
         image = pixel_effects(image, fx)
     full = matrix*effect_transform(local, matrix, fx, width, height)

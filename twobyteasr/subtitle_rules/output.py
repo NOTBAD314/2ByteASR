@@ -205,11 +205,20 @@ def validate_final_cues(cues, segments, audio_seconds, validate_text=True):
     # 三十四轮：短字幕继承长段时间（API/断句产物 2-7 字挂 5.05s）曾把整轮
     # 识别打成"硬性时长上限"失败。时长超限改为截断修复并告警；字数超限与
     # 空段仍是断句真坏了，保持硬失败。
+    from .segmentation_profiles import current_profile
+    is_zh = current_profile().code == 'zh'
+    if is_zh:
+        from .grouping_quality import BoundaryQuality, mixed_chinese_length_cost
+        def _effective_length(text):
+            return mixed_chinese_length_cost(text, max_chars)
+    else:
+        def _effective_length(text):
+            return display_length(text)
     clamped = []
     for cue in cues:
         if (
             cue.end > cue.start
-            and display_length(cue.text) <= max_chars
+            and _effective_length(cue.text) <= max_chars
             and cue.end - cue.start > max_seconds
         ):
             # 修复性截断用不带容差的阈值（比失败判定更宽松），避免 5.0501s
@@ -226,12 +235,10 @@ def validate_final_cues(cues, segments, audio_seconds, validate_text=True):
             f"已截断到上限（不影响文字内容）：{sample}"
         )
         durations = [cue.end - cue.start for cue in cues]
-    from .segmentation_profiles import current_profile
     indivisible_conflicts = set()
-    if current_profile().code == 'zh':
-        from .grouping_quality import BoundaryQuality
+    if is_zh:
         for cue in cues:
-            if display_length(cue.text) > max_chars:
+            if _effective_length(cue.text) > max_chars:
                 quality = BoundaryQuality(cue.text)
                 if not any(edge < quality.total for edge in quality.allowed):
                     indivisible_conflicts.add(id(cue))
@@ -245,7 +252,7 @@ def validate_final_cues(cues, segments, audio_seconds, validate_text=True):
     # an over-long line with no such receipt is still a real grouping bug.
     retained = []
     for cue in cues:
-        if display_length(cue.text) <= max_chars or id(cue) in indivisible_conflicts:
+        if _effective_length(cue.text) <= max_chars or id(cue) in indivisible_conflicts:
             continue
         origin = str(getattr(cue, 'grouping_origin', '') or '')
         receipt = getattr(cue, 'grouping_boundary_receipt', None) or {}
@@ -270,7 +277,7 @@ def validate_final_cues(cues, segments, audio_seconds, validate_text=True):
     invalid = [
         cue
         for cue in cues
-        if (display_length(cue.text) > max_chars and id(cue) not in indivisible_conflicts)
+        if (_effective_length(cue.text) > max_chars and id(cue) not in indivisible_conflicts)
         or cue.end <= cue.start
     ]
     if invalid:
@@ -306,14 +313,16 @@ def format_srt_time(seconds):
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{milliseconds:03d}"
 
 
-def render_txt(cues):
-    return "\n".join(format_subtitle_display_text(cue.text) for cue in cues) + "\n"
+def render_txt(cues, *, format_text=None):
+    format_text = format_text or format_subtitle_display_text
+    return "\n".join(format_text(cue.text) for cue in cues) + "\n"
 
 
-def render_srt(cues):
+def render_srt(cues, *, format_text=None):
+    format_text = format_text or format_subtitle_display_text
     blocks = []
     for index, cue in enumerate(cues, 1):
-        text = format_subtitle_display_text(cue.text)
+        text = format_text(cue.text)
         if SHOW_SPEAKER_LABELS_IN_SRT and cue.speaker:
             text = f"[{cue.speaker}] {text}"
         blocks.append(
@@ -484,6 +493,7 @@ def write_all_outputs_transactional(
     include_srt=True,
     include_txt=True,
     include_speaker_tracks=True,
+    *, punctuation_mode=None,
 ):
     """先完整生成所有文件，再统一替换；失败时恢复本批写入前版本。
 
@@ -491,6 +501,15 @@ def write_all_outputs_transactional(
     （剪映文稿 txt、分主播 SRT）；默认仅直接调用方保持旧行为，识别管线
     依据设置传入（用户默认：只写合并 SRT，同目录不再堆额外文件）。
     """
+    from .punctuation_style import MODES, style_text
+    context = get_runtime_context()
+    if punctuation_mode is None:
+        punctuation_mode = ((context.asr_settings_snapshot or {}).get("switches") or {}).get("subtitle_punctuation")
+    format_text = format_subtitle_display_text
+    if punctuation_mode in MODES:
+        terms = getattr(context.glossary_snapshot, "canonical_terms", ())
+        def format_text(text):
+            return style_text(text, punctuation_mode, language=context.task_language, protected_terms=terms).text
     speaker_order = []
     for cue in cues:
         speaker = cue.speaker or "S00"
@@ -504,9 +523,9 @@ def write_all_outputs_transactional(
     payloads = {}
     srt_scopes = {}
     if include_txt:
-        payloads[os.path.abspath(txt_path)] = (render_txt(cues), "utf-8")
+        payloads[os.path.abspath(txt_path)] = (render_txt(cues, format_text=format_text), "utf-8")
     if include_srt:
-        payloads[os.path.abspath(srt_path)] = (render_srt(single_lane_cues), "utf-8-sig")
+        payloads[os.path.abspath(srt_path)] = (render_srt(single_lane_cues, format_text=format_text), "utf-8-sig")
         srt_scopes[os.path.abspath(srt_path)] = single_lane_cues
     for index, speaker in enumerate(speaker_order, 1) if include_srt and include_speaker_tracks else ():
         speaker_cues = [cue for cue in cues if (cue.speaker or "S00") == speaker]
@@ -514,7 +533,7 @@ def write_all_outputs_transactional(
             continue
         safe_speaker = _safe_filename_part(display_names[speaker])
         path = os.path.abspath(f"{base}_主播{index}_{safe_speaker}{extension}")
-        payloads[path] = (render_srt(speaker_cues), "utf-8-sig")
+        payloads[path] = (render_srt(speaker_cues, format_text=format_text), "utf-8-sig")
         srt_scopes[path] = speaker_cues
         speaker_outputs.append((speaker, path, len(speaker_cues)))
 
@@ -524,7 +543,7 @@ def write_all_outputs_transactional(
     review_path = os.path.abspath(os.path.join(review_root, review_name))
     review_cues = build_review_track_cues() if include_srt and include_review_track else []
     if review_cues:
-        payloads[review_path] = (render_srt(review_cues), "utf-8-sig")
+        payloads[review_path] = (render_srt(review_cues, format_text=format_text), "utf-8-sig")
 
     transaction_id = uuid.uuid4().hex
     temporary_paths = {}

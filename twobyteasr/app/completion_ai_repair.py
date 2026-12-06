@@ -277,6 +277,27 @@ def speech_backend(settings):
     return '', '没有和主力转写不同、已经就绪的识别模型（可在模型工坊装一个本机 Qwen3-ASR）'
 
 
+def _open_speech_rows(project, rows):
+    from ..recognition.speech_coverage import subtract
+    from ..recognition.speech_recovery_project import captioned_text_loss, overlapping_cues
+    from ..timeline.studio_edit_sequence import projected_cues
+    visible = projected_cues(project) if rows else []
+    for row in rows:
+        low, high = row['timeline_start_ms'], row['timeline_end_ms']
+        overlaps = overlapping_cues(visible, low, high)
+        context_start = row.get('context_start_ms', low)
+        context_end = row.get('context_end_ms', high)
+        if row.get('reason') == 'downstream_text_loss':
+            context = overlaps if (low, high) == (context_start, context_end) else overlapping_cues(
+                visible, context_start, context_end)
+            if captioned_text_loss(row, context, context_start, context_end):
+                continue
+        occupied = [(cue.start_ms, cue.end_ms) for cue in overlaps]
+        for start, end in subtract([(low, high)], occupied, minimum=300):
+            yield dict(row, timeline_start_ms=int(start), timeline_end_ms=int(end),
+                       context_start_ms=context_start, context_end_ms=context_end)
+
+
 def _speech_windows(ranges):
     """Merge nearby pending speech ranges into a few clips (timeline ms)."""
     windows = []
@@ -309,9 +330,10 @@ def plan_repair(project, report, project_path, *, settings=None):
     for row in current.get('items') or ():
         groups[CATEGORY_OF.get(str(row.get('category') or ''), 'other')].rows.append(row)
     seen = set()
-    for row in project_ranges(project):
-        if row['id'] not in seen:
-            seen.add(row['id'])
+    for row in _open_speech_rows(project, project_ranges(project)):
+        key = row['id'], row['timeline_start_ms'], row['timeline_end_ms']
+        if key not in seen:
+            seen.add(key)
             groups['speech'].rows.append(row)
     polish_ready = text_ai_ready(settings, 'polish')
     group_ready = text_ai_ready(settings, 'group')
@@ -797,7 +819,7 @@ TEXT_SYSTEM = (
 
 SPEECH_SYSTEM = (
     '你在帮忙检查游戏实况字幕里没字幕的片段。每一项是另一个识别模型重新听到的文字 heard，'
-    '以及前后已有的字幕 before/after。判断 heard 是不是这段里主播或游戏角色真的说的话：'
+    'before/after 是前后字幕，overlapping 是原范围内已有的字幕。只判断当前空隙，已有台词不要重复补录。判断 heard 是不是这段里主播或游戏角色真的说的话：'
     'verdict 只能是 "speech"（真台词）、"not_speech"（音效、背景音乐、识别器常见的幻觉如「谢谢观看」、'
     '只是重复前后字幕）或 "unsure"。speech 时给出 text：只能删去 heard 里明显的重复或幻觉字，不要改写或补字。'
     '只返回 JSON：{"results":[{"id":"…","verdict":"speech","text":"…","reason":"一句话"}]}')
@@ -982,9 +1004,19 @@ def _clip(runner, project, start_ms, end_ms, path):
         raise RuntimeError('取这段音频失败：' + str(completed.stderr or '')[-200:])
 
 
-def _speech_local_verdict(heard, previous, following):
+def _overlap_contains(text, overlapping):
+    compact = _norm(text)
+    by_speaker = {}
+    for cue in overlapping:
+        by_speaker.setdefault(cue.speaker_id, []).append(_norm(cue.text))
+    return bool(compact) and any(compact in ''.join(parts) for parts in by_speaker.values())
+
+
+def _speech_local_verdict(heard, previous, following, overlapping=()):
     """'not_speech' for what needs no AI, else ''."""
     compact = _norm(heard)
+    if _overlap_contains(heard, overlapping):
+        return 'covered', '重听内容已有字幕'
     if not compact:
         return 'not_speech', '另一个模型也没听到字'
     if any(_norm(word) and _norm(word) in compact and len(compact) <= len(_norm(word)) + 4 for word in HALLUCINATIONS):
@@ -1001,12 +1033,23 @@ def _fix_speech(runner, category, result):
     import tempfile
     from ..projects.studio_project import StudioCue, studio_data_root
     from ..recognition.speech_coverage import KEY
-    from ..recognition.speech_recovery_project import audio_version, merge_project_range
+    from ..recognition.speech_recovery_project import audio_version, merge_project_range, overlapping_cues
     from ..subtitle_rules.chinese_script import for_project
     project = runner.project
     backend, name = speech_backend(runner.plan.settings)
     runner.models['speech'] = name
-    windows = _speech_windows(category.rows)
+    from ..timeline.studio_edit_sequence import sequence_of
+    from ..timeline.studio_caption_timeline import independent_captions, ensure_independent_captions
+    open_rows = list(_open_speech_rows(project, category.rows))
+    if not open_rows:
+        result.leave(category.count, '已有字幕覆盖，跳过补录')
+        return
+    # Old source-clock projects may have since been cut or reordered. Use
+    # the same project-clock conversion as Studio range recognition before
+    # extracting audio or authoring cues against the projected intervals.
+    if not independent_captions(project) and not sequence_of(project).is_identity():
+        ensure_independent_captions(project)
+    windows = _speech_windows(open_rows)
     kept, seconds = [], 0.0
     for window in windows:
         length = (window['end'] - window['start']) / 1000
@@ -1062,6 +1105,9 @@ def _fix_speech(runner, category, result):
     version = audio_version(project, state) if state else ''
 
     def no_speech(row, reason):
+        if (row['timeline_start_ms'], row['timeline_end_ms']) != (row['context_start_ms'], row['context_end_ms']):
+            result.leave(1, reason)
+            return  # this verdict cannot dismiss the whole parent gap
         decisions = state.setdefault('decisions', {})
         previous = copy.deepcopy(decisions.get(row['id']))
         decisions[row['id']] = dict(status='non_speech', audio_version=version, source_identity=state.get('identity'),
@@ -1075,19 +1121,23 @@ def _fix_speech(runner, category, result):
     ask = []
     for row, text in heard:
         previous, following = _neighbours(project, row['timeline_start_ms'], row['timeline_end_ms'])
-        verdict, reason = _speech_local_verdict(text, previous, following)
-        if verdict:
+        overlapping = overlapping_cues(project.cues, row['context_start_ms'], row['context_end_ms'])
+        verdict, reason = _speech_local_verdict(text, previous, following, overlapping)
+        if verdict == 'covered':
+            result.leave(1, reason)
+        elif verdict:
             no_speech(row, reason)
         else:
-            ask.append((row, text, previous, following))
+            ask.append((row, text, previous, following, overlapping))
     if ask and not text_ai_ready(runner.plan.settings, 'polish'):
         result.leave(len(ask), '听到了字，但没设置文字 AI，没法判断是不是台词')
         ask = []
-    inserted = []
+    inserted = {}
     for start_index in range(0, len(ask), SPEECH_BATCH):
         batch = ask[start_index:start_index + SPEECH_BATCH]
         payload = [dict(id=f's{start_index + i}', heard=text, before=prev.text if prev else '',
-                        after=nxt.text if nxt else '') for i, (row, text, prev, nxt) in enumerate(batch)]
+                        after=nxt.text if nxt else '', overlapping=[c.text for c in overlap])
+                   for i, (row, text, prev, nxt, overlap) in enumerate(batch)]
         try:
             answers = {str(r.get('id')): r for r in runner.ask_json(SPEECH_SYSTEM, dict(items=payload))}
         except RepairCancelled:
@@ -1096,7 +1146,7 @@ def _fix_speech(runner, category, result):
             runner.check()
             result.leave(len(batch), 'AI 这一批没回好：' + _short(exc))
             continue
-        for i, (row, text, previous, following) in enumerate(batch):
+        for i, (row, text, previous, following, overlap) in enumerate(batch):
             answer = answers.get(f's{start_index + i}') or {}
             verdict = str(answer.get('verdict') or 'unsure')
             if verdict == 'not_speech':
@@ -1111,6 +1161,9 @@ def _fix_speech(runner, category, result):
                 final = text
             low = max(int(row['timeline_start_ms']), (previous.end_ms + GAP_MS) if previous else 0)
             high = min(int(row['timeline_end_ms']), (following.start_ms - GAP_MS) if following else 10 ** 12)
+            if not _norm(final) or _overlap_contains(final, overlap):
+                result.leave(1, '没有可新增的字幕文字')
+                continue
             if high - low < 300:
                 result.leave(1, '这段夹在两条字幕之间太窄，放不下新字幕')
                 continue
@@ -1119,22 +1172,25 @@ def _fix_speech(runner, category, result):
                             speaker_id=neighbour.speaker_id if neighbour else (project.speakers[0].id if project.speakers else 'S00'),
                             style_id=neighbour.style_id if neighbour else 'default', original_text=final)
             cue.validate()
+            if any(other.start_ms < cue.end_ms and cue.start_ms < other.end_ms for other in project.cues):
+                result.leave(1, '已有字幕覆盖，跳过补录')
+                continue
             project.cues.append(cue)
-            inserted.append(cue.id)
-            runner.change(result, 'speech', [], [_cue_row(cue)], note=f'AI 补录（{name} 听到）',
-                          meta={'gap': row['id']})
+            inserted.setdefault(row['id'], []).append(cue)
             result.fixed += 1
     if inserted:
         _sort(project)
         from types import SimpleNamespace
         gaps = lambda: {gap['id']: copy.deepcopy(gap) for gap in (project.generation_metadata.get(KEY) or {}).get('gaps', [])}
-        gaps_before = gaps()
-        merge_project_range(project, SimpleNamespace(cues=project.cues, inserted_ids=inserted))
-        gaps_after = gaps()
-        for change in result.changes:
-            gap_id = change.meta.pop('gap', None)
-            if gap_id is not None and gaps_before.get(gap_id) != gaps_after.get(gap_id):
-                change.meta = _meta('speech_gap', gap_id, gaps_before.get(gap_id), gaps_after.get(gap_id))
+        # Clips on either side of an occupied interval resolve one receipt.
+        # Undo their captions and coverage together.
+        for cues in inserted.values():
+            before = gaps()
+            merge_project_range(project, SimpleNamespace(cues=cues, inserted_ids=[c.id for c in cues]))
+            paths = [dict(where='speech_gap', id=key, before=before[key], after=value)
+                     for key, value in gaps().items() if value != before[key]]
+            runner.change(result, 'speech', [], [_cue_row(c) for c in cues],
+                          note=f'AI 补录（{name} 听到）', meta={'paths': paths})
     runner.emit('speech', len(kept), len(kept))
 
 

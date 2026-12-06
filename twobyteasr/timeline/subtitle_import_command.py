@@ -14,6 +14,8 @@ class ImportSubtitlesCommand(QUndoCommand):
         if not plan.cues:
             raise ValueError("没有可导入的字幕")
         self.project, self.plan, self.changed = project, copy.deepcopy(plan), changed
+        from ..studio.subtitle_import_ass import bind_ass_placement
+        bind_ass_placement(project, self.plan)
         self.tracks_changed = tracks_changed
         existing_ids = {cue.id for cue in project.cues}
         new_ids = {cue.id for cue in plan.cues}

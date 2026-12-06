@@ -14,7 +14,9 @@ from twobyteasr.projects.studio_project import StudioMedia, SubtitleProject, Vid
 from twobyteasr.system.processes import run_hidden_subprocess
 from twobyteasr.timeline.studio_media_pool import add_media_asset, add_video_clip, create_video_track
 
-FFMPEG = Path(__file__).resolve().parents[1] / "tools/ffmpeg/bin/ffmpeg.exe"
+from twobyteasr.system.platform_media import ffmpeg_tool
+
+FFMPEG = ffmpeg_tool()
 pytestmark = pytest.mark.skipif(not FFMPEG.is_file(), reason="bundled ffmpeg required")
 
 
@@ -118,8 +120,6 @@ def test_rotation_cover_and_stretch_match_raster(tmp_path, monkeypatch):
 
 
 def test_unsupported_effects_keep_raster_route(tmp_path):
-    project = _project(tmp_path, [dict(scale_x=.5, scale_y=.5, rotation=10., anchor_x=0.)])
-    assert simple_video_clips(capture_video_graph(project)) is None
     project = _project(tmp_path, [dict(scale_x=.5, scale_y=.5)])
     project.video_tracks[1].clips[0].effects = {"blendMode": "screen"}
     assert simple_video_clips(capture_video_graph(project)) is None

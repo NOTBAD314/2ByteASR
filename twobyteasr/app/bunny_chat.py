@@ -92,6 +92,30 @@ def ai_readiness(settings) -> tuple[bool, str]:
     return bool(ready), str(service or '')
 
 
+JSON_EXCERPT = 3000
+
+
+def json_attachment_text(path, *, only_problems: bool = False) -> str:
+    """What goes to 兔白 for a dropped JSON (2026-12-01): its full path, the program's check of the
+    whole file (bunny_json_repair) and its first lines. '' when it is no JSON, or — ``only_problems``
+    — a valid JSON that is neither subtitles nor a project (it then goes as plain text)."""
+    from . import bunny_json_repair
+    file = Path(path)
+    if file.suffix.casefold() not in ('.json', '.2byteproj'):
+        return ''
+    try:
+        data = bunny_json_repair.read_bytes(file)
+        text, _encoding = bunny_json_repair.decode(data)
+        report = bunny_json_repair.diagnose_file(file)
+    except (bunny_json_repair.RepairError, OSError, ValueError, RecursionError):
+        return ''
+    if only_problems and '语法没问题' in report.split('\n', 1)[0] and '不是字幕 JSON' in report:
+        return ''
+    excerpt = text[:JSON_EXCERPT] + ('……（后面省略，程序已经读完整份）' if len(text) > JSON_EXCERPT else '')
+    return (f'（小兔纸拖进来的文件，完整路径：{file}。程序已经读完整份并检查好了，下面是检查结果；'
+            f'要修就用 repair_json，path 填这个完整路径，不用授权文件夹）\n{report}\n【文件开头一段】\n{excerpt}')
+
+
 def current_page(window) -> str:
     pages = getattr(window, 'pages', None)
     current = pages.currentWidget() if pages is not None else None
@@ -2109,8 +2133,12 @@ class BunnyChat(QWidget):
                 if path.casefold().endswith(IMAGE_SUFFIXES):
                     image = QImage(path)
                     added += bool(not image.isNull() and self.attach_picture(image))
-                elif bunny_attachments.is_text_file(path):
+                elif bunny_attachments.is_text_file(path) or path.casefold().endswith('.2byteproj'):
                     from ..recognition.report_stream import INLINE_BYTES
+                    from . import bunny_files
+                    # 2026-12-01: a dropped file is remembered with its path, so she can check it and
+                    # write a repaired copy beside it (check_json / repair_json) without a folder in 「兔白权限」.
+                    bunny_files.hand(path)
                     try:
                         large_json = path.casefold().endswith('.json') and Path(path).stat().st_size > INLINE_BYTES
                     except OSError:
@@ -2121,6 +2149,10 @@ class BunnyChat(QWidget):
                     analysed = self._recognition_json(path)
                     if analysed:
                         added += bool(self.attach_text(analysed, '识别记录分析.txt'))
+                        continue
+                    checked = self._json_attachment(path)
+                    if checked:
+                        added += bool(self.attach_text(checked, Path(path).name + ' · 检查.txt'))
                         continue
                     try:
                         text = bunny_attachments.read_text_file(path)
@@ -2156,13 +2188,20 @@ class BunnyChat(QWidget):
                     raise WrongReportSchema("不是识别任务报告")
                 text = bunny_report.summarize(payload, ai_ready=ready)
             except WrongReportSchema:
-                try:
-                    text = bunny_attachments.read_text_file(path)
-                    name = Path(path).name
-                except OSError as exc:
-                    error = str(exc)
+                text = json_attachment_text(path)       # 2026-12-01: a subtitle / project JSON, checked
+                name = Path(path).name + ' · 检查.txt'
+                if not text:
+                    try:
+                        text = bunny_attachments.read_text_file(path)
+                        name = Path(path).name
+                    except OSError as exc:
+                        error = str(exc)
             except (OSError, ValueError, TypeError, RecursionError) as exc:
-                error = str(exc)
+                # 2026-12-01: a broken JSON is not 「无法读取识别记录」: the program says what is wrong.
+                text = json_attachment_text(path)
+                name = Path(path).name + ' · 检查.txt'
+                if not text:
+                    error = str(exc)
             if not cancel.is_set():
                 try:
                     signal.emit(cancel, name, text, error)
@@ -2181,6 +2220,11 @@ class BunnyChat(QWidget):
             self.attach_text(text, name)
         else:
             self.say(bunny_persona.BunnyReply(lines=[f'无法读取识别记录：{error}'], mood='concerned'))
+
+    def _json_attachment(self, path) -> str:
+        """A dropped JSON that is not a recognition record: the program's check, with its path (2026-12-01).
+        '' for files that are not JSON, or a plain valid JSON with nothing to say (then it goes as text)."""
+        return json_attachment_text(path, only_problems=True)
 
     def _recognition_json(self, path) -> str:
         """A dropped recognition JSON (2026-11-18): the whole file is read and analysed here, step by step;
@@ -2963,7 +3007,11 @@ class BunnyChat(QWidget):
             mascot.update()
         quiet = not self.busy and not self.typer.running and not self._pending
         if self.errands is not None and self.errands.busy():
-            return                                   # busy with a part of the page: no tip, no dozing
+            # busy with a part of the page: no tip, no dozing. 2026-12-01 (user: in Subtitle Studio she
+            # nearly always slept): her own errands count as being awake, so the doze only comes when
+            # she really has nothing to do (and bunny_errands wakes her again after a while).
+            self._active_at = now
+            return
         if quiet and not mascot.current_move and self._idle_tip_due(now):
             import random
             self._last_idle_tip = now

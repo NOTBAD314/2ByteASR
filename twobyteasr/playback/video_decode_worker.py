@@ -82,6 +82,13 @@ def next_publication_deadline(previous, now, interval=1/60):
     return previous + max(1, math.floor((now-previous)/interval)+1)*interval
 
 
+def source_frame_identity(frame):
+    """Keep the decoded integer PTS and its exact clock before output retiming."""
+    if frame.pts is None or frame.time_base is None:
+        raise ValueError('decoded frame has no timestamp')
+    return int(frame.pts), frame.time_base
+
+
 def source_pts_ms(frame, container_start_us=0):
     if frame.pts is None or frame.time_base is None:
         raise ValueError('decoded frame has no timestamp')
@@ -180,12 +187,25 @@ def _display_bgra(frame, sar, max_size, *, costs=None, copy=True,
 
 
 def main():
+    if "--rolling-revisions-v1" in getattr(sys, "argv", ())[1:]:
+        from .rolling_transport import main as rolling_main
+        return rolling_main()
     import av
     import ctypes
     multimedia = ctypes.WinDLL('winmm') if sys.platform == 'win32' else None
     if multimedia: multimedia.timeBeginPeriod(1)
     demand_condition = threading.Condition()
     output_condition = threading.Condition()
+    ring = None
+    stride = 0
+    free_slots = deque((0, 1))
+    if '--pixel-ring' in sys.argv:
+        from multiprocessing.shared_memory import SharedMemory
+        pos = sys.argv.index('--pixel-ring')
+        ring = SharedMemory(name=sys.argv[pos+1])
+        stride = int(sys.argv[pos+2])
+        if stride <= 0 or stride*2 > ring.size:
+            raise ValueError('invalid shared pixel capacity')
     latest = [None]
     outgoing = [None]
     closed = threading.Event()
@@ -197,6 +217,13 @@ def main():
         try:
             for line in sys.stdin.buffer:
                 value = json.loads(line)
+                if 'release_slot' in value:
+                    with output_condition:
+                        slot = value['release_slot']
+                        if slot in (0, 1) and slot not in free_slots:
+                            free_slots.append(slot)
+                            output_condition.notify_all()
+                    continue
                 with demand_condition:
                     latest[0] = value
                     demand_condition.notify_all()
@@ -227,6 +254,15 @@ def main():
                 header, pixels = item
                 start = time.perf_counter()
                 header['write_started_at'] = start
+                if ring is not None and pixels and len(pixels) <= stride:
+                    with output_condition:
+                        output_condition.wait_for(lambda: free_slots or closed.is_set())
+                        if closed.is_set():
+                            return
+                        slot = free_slots.popleft()
+                    ring.buf[slot*stride:slot*stride+len(pixels)] = pixels
+                    header['pixel_slot'] = slot
+                    pixels = b''
                 encoded = json.dumps(header, separators=(',', ':')).encode('utf8')
                 sys.stdout.buffer.write(struct.pack('!I', len(encoded)))
                 sys.stdout.buffer.write(encoded)
@@ -237,7 +273,8 @@ def main():
             closed.set()
 
     threading.Thread(target=reader, daemon=True, name='video-demands').start()
-    threading.Thread(target=writer, daemon=True, name='video-latest-frame').start()
+    writing = threading.Thread(target=writer, daemon=True, name='video-latest-frame')
+    writing.start()
     container = stream = decoder = None
     path = ''
     epoch = -1
@@ -436,6 +473,11 @@ def main():
                 print(stats['error'], file=sys.stderr, flush=True)
     finally:
         closed.set()
+        with output_condition:
+            output_condition.notify_all()
+        writing.join(0.5)
+        if ring is not None and not writing.is_alive():
+            ring.close()
         if gif is not None: gif.close()
         if container is not None: container.close()
         if multimedia: multimedia.timeEndPeriod(1)

@@ -200,6 +200,11 @@ def request_identity(backend, python, *, passes=('word', 'char'), batch_size=8):
                 batch_size=max(1, min(16, int(batch_size))), batching='length-bucket-oom-bisect-v1')
 
 
+def loaded_model_identity(identity):
+    """Pass selection and batch size belong to one inference request."""
+    return {k:v for k,v in identity.items() if k not in {'passes','batch_size'}}
+
+
 def receipt_matches(payload, expected=None, *, allow_legacy=False):
     expected = expected or profile()
     if not isinstance(payload, dict):

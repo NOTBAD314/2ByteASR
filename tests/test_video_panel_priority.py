@@ -41,20 +41,39 @@ def _order(panel):
     return names
 
 
-def test_motion_controls_come_first_and_defaults_are_collapsed_last():
+def test_motion_controls_come_first_and_the_moved_cards_live_on_their_new_pages():
     _app()
     page = SubtitleStudioPage()
     try:
         names = _order(_panel(page))
-        motion, blend, chroma = names.index("运动"), names.index("透明度与叠加"), names.index("绿幕抠像")
-        defaults = names.index("videoDefaultsSection")
-        assert motion < blend < chroma < defaults
-        assert "默认转场时长" not in names  # no longer a group above 运动
+        # 2026-12-05: opacity and blend mode are rows of the 变换 list; no card of their own.
+        assert "透明度与叠加" not in names
+        assert names.index("变换") < names.index("蒙版与效果关键帧")  # 2026-12-04: keyframes are a section of this page
+        # 2026-12-05 (user): 默认转场 → 动效 (under 过渡), 画布背景 → 「•••」设置.
+        for moved in ("videoDefaultsSection", "画布背景", "默认转场时长"):
+            assert moved not in names
+        # 2026-12-06 (user): the 蒙版 page is withdrawn; 对象蒙版 and 绿幕抠像 follow 变换 on 视频.
+        assert names.index("变换") < names.index("对象蒙版") < names.index("绿幕抠像")
+        assert page.video_clip_controls.isAncestorOf(page.video_chroma_card)
+        motion = page.motion_page
+        assert motion.isAncestorOf(page.default_transition_card) and motion.transition_footer is page.default_transition_card
+        motion.show_segment(0)
+        assert not page.default_transition_card.isVisibleTo(motion)
+        motion.show_segment(2)
+        assert page.default_transition_card.isVisibleTo(motion)
         assert page.default_transition_content.isHidden()
         summary = page.default_transition_card.summary.text()
         assert "500 ms" in summary and "300 ms" in summary
         page.default_transition_toggle.setChecked(True)
         assert not page.default_transition_content.isHidden()
+        groups = dict(page._studio_overflow_groups)
+        assert page.canvas_background_button in groups["设置"]
+        assert not _panel(page).isAncestorOf(page.canvas_background_card)
+        page.canvas_background_button.click()
+        dialog = page._canvas_background_dialog
+        assert dialog.isVisible() and dialog.isAncestorOf(page.canvas_background_card)
+        assert page.canvas_background_card.is_expanded()
+        dialog.close()
     finally:
         page.close_page()
         page.deleteLater()
@@ -120,12 +139,12 @@ def test_narrow_drawer_keeps_x_and_y_side_by_side():
         panel.setFixedWidth(360)
         for _ in range(5):
             app.processEvents()
-        x_box, y_box = page.video_scale_x.parentWidget(), page.video_scale_y.parentWidget()
-        x_top = x_box.mapTo(panel, x_box.rect().topLeft())
-        y_top = y_box.mapTo(panel, y_box.rect().topLeft())
-        assert x_top.y() == y_top.y() and y_top.x() > x_top.x()
+        # 2026-12-05: X and Y sit in one row of the 变换 list by construction.
+        x_box, y_box = page.video_scale_x, page.video_scale_y
+        row = x_box.parentWidget().layout()
+        assert y_box.parentWidget() is x_box.parentWidget() and row.indexOf(y_box) == row.indexOf(x_box) + 1
         metrics = page.video_scale_x.fontMetrics()
-        assert page.video_scale_x.width() >= metrics.horizontalAdvance("100.00")
+        assert page.video_scale_x.parentWidget().width() >= 2 * metrics.horizontalAdvance("100.0")
     finally:
         page.close_page()
         page.deleteLater()

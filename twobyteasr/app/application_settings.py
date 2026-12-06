@@ -39,6 +39,14 @@ from .lazy_pages import existing_page
 from .settings_lifecycle import owned_settings, retain, trace, normalized_preferences
 
 
+def completion_export_options():
+    from PySide6.QtCore import QSettings
+    from ..exports.subtitle_text_options import saved_txt_labels
+    value = QSettings('2ByteASR', '2ByteASR').value('subtitle/home_export_format', '')
+    return {'home_export_format': value if value in ('srt', 'txt', 'both') else '',
+            'label_combined_txt': saved_txt_labels()}
+
+
 def _preferences_snapshot():
     try:
         payload = json.loads(studio_settings_path().read_text(encoding="utf-8"))
@@ -149,6 +157,7 @@ def save_hub_preferences(
     update_reminder: bool | None = None,
     caption_pause_on_edit: bool | None = None,
     caption_default_layer: str | None = None,
+    tray_residency: bool | None = None,
 ) -> None:
     def mutate(payload: dict) -> None:
         previous_preferences = payload.get("studio_preferences", {})
@@ -175,6 +184,8 @@ def save_hub_preferences(
             payload["studio_preferences"]["recovery_policy_chosen"] = True
         if speaker_main_tracks is not None:
             payload["studio_preferences"]["speaker_main_tracks"] = int(speaker_main_tracks)
+        if tray_residency is not None:
+            payload["studio_preferences"]["tray_residency"] = bool(tray_residency)
         if startup_page is not None:
             payload["studio_preferences"]["startup_page"] = (
                 "project_library" if startup_page == "project_library" else "recognition"
@@ -217,7 +228,10 @@ def _dialog_cache_stamp(owner, preferences, repaired_fields, reset_layout):
             advanced.append((key, control.currentIndex(), control.count(), control.isEnabled()))
         elif control is not None:
             advanced.append((key, control.isChecked(), control.isEnabled()))
-    return (json.dumps(preferences, sort_keys=True, default=str), tuple(repaired_fields),
+    from ..storage.settings import load_runtime_settings
+    runtime=getattr(getattr(owner,'legacy',None),'RUNTIME_SETTINGS',None)
+    switches=(runtime if runtime is not None else load_runtime_settings()[0]).get('switches',{})
+    return (switches.get('firered_full_pass_for_api',False),json.dumps(preferences, sort_keys=True, default=str), tuple(repaired_fields),
             str(project_library_root()), str(paths.model_root), str(paths.managed_runtime_root),
             str(paths.user_data_root), tuple(storage), theme_key(), current_language(), zoom_percent(),
             str(QSettings('2ByteASR', '2ByteASR').value('frame_export/directory', '')), tuple(advanced),
@@ -356,8 +370,6 @@ def open_application_settings(
         dialog.prepare_reuse(clear_recent=_clear_recent, reset_layout=reset_layout)
         trace('reused', 'application')
         emit("settings.dialog", result="completed", phase="reused")
-    root_edit, auto_save, interval = dialog.root_edit, dialog.auto_save, dialog.interval
-    recovery_policy = dialog.recovery_policy
     if isinstance(initial_section, str):
         dialog.ensure_section(initial_section)
     trace('showing', 'application')
@@ -380,6 +392,9 @@ def open_application_settings(
             return preferences.get(key, default)
         return control.currentData() if hasattr(control, 'currentData') else control.isChecked()
 
+    root_edit, auto_save, interval = dialog.root_edit, dialog.auto_save, dialog.interval
+    recovery_policy = dialog.recovery_policy
+
     if dialog.section_built('存储与缓存'):
         dialog.storage_panel.save_policy()
     if dialog.section_built('外部 AI（MCP）'):
@@ -401,6 +416,7 @@ def open_application_settings(
         str(recovery_policy.currentData() or "auto"),
         reduce_motion,
         str(dialog.startup_page.currentData() or "recognition"),
+        tray_residency=bool(chosen('tray_residency_box', 'tray_residency', False)),
         speaker_main_tracks=int(chosen('speaker_tracks', 'speaker_main_tracks', 2) or 2),
         update_reminder=bool(chosen('update_reminder_box', 'update_reminder', True)),
         caption_pause_on_edit=bool(chosen('caption_pause_on_edit', 'caption_pause_on_edit', True)),
@@ -419,6 +435,8 @@ def open_application_settings(
                 target.setChecked(control.isChecked())
         runtime = advanced_owner.legacy.RUNTIME_SETTINGS
         switches = runtime.setdefault('switches', {})
+        full_pass=dialog.__dict__.get('firered_full_pass_for_api')
+        if full_pass is not None:switches['firered_full_pass_for_api']=full_pass.isChecked()
         switches['dialogue_coverage_mode'] = str(advanced_owner.dialogue_coverage.currentData() or 'all_dialogue')
         for name, key in (('review_track', 'output_review_track'), ('jianying_txt', 'output_jianying_txt'), ('speaker_tracks', 'output_speaker_tracks')):
             switches[key] = getattr(advanced_owner, name).isChecked()
@@ -426,6 +444,12 @@ def open_application_settings(
             runtime.setdefault('cache', {})[key] = getattr(advanced_owner, name).isChecked()
         advanced_owner.legacy.RUNTIME_SETTINGS, _, _ = save_runtime_settings(runtime)
         advanced_owner._apply_saved_ai_configuration(source='application_settings')
+    elif dialog.__dict__.get('firered_full_pass_for_api') is not None:
+        from ..storage.settings import load_runtime_settings, save_runtime_settings
+        runtime=load_runtime_settings()[0]
+        runtime.setdefault('switches',{})['firered_full_pass_for_api']=dialog.firered_full_pass_for_api.isChecked()
+        validated,_,_=save_runtime_settings(runtime)
+        if hasattr(owner,'legacy'): owner.legacy.RUNTIME_SETTINGS=validated
     if callable(on_saved):
         on_saved()
     # A moved project root invalidates the visible library; refresh it only

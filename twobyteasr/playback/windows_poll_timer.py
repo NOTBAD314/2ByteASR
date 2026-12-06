@@ -36,8 +36,8 @@ class _TimerAPI:
         handle=self.kernel.CreateWaitableTimerExW(None,None,0x2,0x00100002)
         if not handle: raise ctypes.WinError(ctypes.get_last_error())
         return int(handle)
-    def event(self):
-        handle=self.kernel.CreateEventW(None,True,False,None)
+    def event(self, *, manual=True):
+        handle=self.kernel.CreateEventW(None,manual,False,None)
         if not handle: raise ctypes.WinError(ctypes.get_last_error())
         return int(handle)
     def arm(self,timer,seconds):

@@ -9,17 +9,20 @@ from threading import Event, Thread
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from ..playback.audio_engine import studio_ffmpeg_path
-from ..playback.cut_preview import describe_primary_cut_preview, prepare_primary_cut_preview
+from ..playback.cut_preview import (
+    describe_primary_cut_preview, eligible_automatic_cut_preview, prepare_primary_cut_preview,
+)
 from ..playback.playback_plan import playback_plan
 
 
 class StudioCutPreview(QObject):
     completed = Signal(object)
 
-    def __init__(self, page):
+    def __init__(self, page, *, automatic=False):
         super().__init__(page)
         self.page = page
-        self.temp = TemporaryDirectory(prefix='2byteasr-cut-preview-', ignore_cleanup_errors=True)
+        self.automatic = automatic
+        self.temp = None
         self.requested = None
         self.bound = None
         self.ready = None
@@ -28,11 +31,15 @@ class StudioCutPreview(QObject):
         self.completed.connect(self._completed, Qt.ConnectionType.QueuedConnection)
         self.destroyed.connect(lambda: self.cancel.set() if self.cancel is not None else None)
 
+    def _describe(self, project, plan):
+        spec = describe_primary_cut_preview(project, plan)
+        return spec if not self.automatic or eligible_automatic_cut_preview(project, plan, spec) else None
+
     def refresh(self, project):
         plan = playback_plan(project)
         if self.requested is not None and self.requested[0] is plan:
             return
-        spec = describe_primary_cut_preview(project, plan)
+        spec = self._describe(project, plan)
         self.requested = (plan, spec)
         if spec is not None and self.ready is not None and self.ready[1] == spec:
             self.ready = (plan, spec, self.ready[2])
@@ -51,15 +58,24 @@ class StudioCutPreview(QObject):
         request = self.requested
         if request is None or request[1] is None:
             return
+        if self.temp is None:
+            try:
+                self.temp = TemporaryDirectory(prefix='2byteasr-cut-preview-', ignore_cleanup_errors=True)
+            except OSError as exc:
+                self.page._studio_trace('PLAYBACK_CUT_PREVIEW_PREPARED', ready=False, detail=str(exc))
+                return
         self.worker = request
         cancel = self.cancel = Event()
         ffmpeg = studio_ffmpeg_path()
         retain = (self.bound[2],) if self.bound else ()
         temp = self.temp
+        automatic = self.automatic
 
         def prepare():
             try:
-                path = prepare_primary_cut_preview(request[1], ffmpeg, Path(temp.name), cancel, retain=retain)
+                path = prepare_primary_cut_preview(
+                    request[1], ffmpeg, Path(temp.name), cancel, retain=retain, automatic=automatic,
+                )
                 outcome = (request, str(path), '')
             except InterruptedError:
                 outcome = (request, '', 'superseded')
@@ -86,7 +102,7 @@ class StudioCutPreview(QObject):
             return
         plan = playback_plan(page.project)
         if self.requested is None or self.requested[0] is not plan:
-            self.requested = (plan, describe_primary_cut_preview(page.project, plan))
+            self.requested = (plan, self._describe(page.project, plan))
         current = self.requested
         if current[1] != request[1] or cancelled and not path:
             self._start()

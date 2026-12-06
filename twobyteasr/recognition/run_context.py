@@ -57,6 +57,7 @@ class RuntimeContext:
     media_index: int = 1
     media_identity: dict[str, Any] = field(default_factory=dict)
     media_identities: dict[Any, dict[str, Any]] = field(default_factory=dict, repr=False)
+    media_identity_stamps: dict = field(default_factory=dict, repr=False)
     media_identity_lock: Any = field(default_factory=threading.RLock, repr=False)
     committed_result_ref: dict[str, Any] = field(default_factory=dict)
     identity_task_active: bool = False
@@ -112,6 +113,8 @@ class RuntimeContext:
     resume: bool = False
     retry_incomplete: bool = False
     grouping_pending: list[dict[str, Any]] = field(default_factory=list)
+    pre_separate_vocals: bool = False
+    pre_separate_vocals_mode: str = 'fast'
 
     def __post_init__(self):
         from .language_decision import initialise

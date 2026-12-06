@@ -80,7 +80,7 @@ def settle_layout_steps(root: QWidget, *, invalidate: bool = False):
 
 
 @contextmanager
-def atomic_layout(root: QWidget):
+def atomic_layout(root: QWidget, *, geometry_root: QWidget | None = None, settle_children: bool = True):
     """Nested-safe first-frame boundary; native media ownership is unchanged."""
     enabled = root.updatesEnabled()
     if enabled:
@@ -89,7 +89,11 @@ def atomic_layout(root: QWidget):
         yield
         from ..diagnostics.navigation_timing import phase
         with phase('navigation.settle'):
-            settle_layout(root)
+            target = geometry_root if geometry_root is not None else root
+            if settle_children:
+                settle_layout(target)
+            elif target.layout() is not None:
+                target.layout().activate()
     finally:
         if enabled:
             root.setUpdatesEnabled(True)

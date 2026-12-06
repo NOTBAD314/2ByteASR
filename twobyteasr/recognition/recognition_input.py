@@ -269,8 +269,15 @@ def prepare_recognition_input(snapshot, cache_root, ffmpeg, *, token=None, repor
         return _render_timeline_input(snapshot, root, ffmpeg, layers, range_start, range_end, token, report, verify_sources, progress)
 
 
+def _clip_sample_count_ok(decoded, wanted_ms, sample_rate):
+    # AAC/MP3 seek and trim may lose a few codec frames. Short clips must
+    # still supply most of their audio; a missing stream never passes.
+    tolerance_ms = min(80, wanted_ms / 10)
+    return decoded > 0 and decoded * 1000 >= (wanted_ms - tolerance_ms) * sample_rate
+
+
 def _render_timeline_input(snapshot, root, ffmpeg, layers, range_start, range_end, token, report, verify_sources, progress):
-    from ..exports.audio_export import audio_mix_arguments
+    from ..exports.audio_export import MIX_SAMPLE_RATE, audio_mix_arguments
     from ..system.processes import popen_hidden_subprocess, stop_process_tree
     from ..exports.timeline_media import TIME_CONTRACT
     from ..storage.atomic_files import replace_atomic, write_text_atomic
@@ -358,10 +365,10 @@ def _render_timeline_input(snapshot, root, ffmpeg, layers, range_start, range_en
                              log_tail(12000 + 256 * len(layers)))}
         for index, layer in enumerate(layers):
             wanted_ms = min(range_end, layer["timeline_out_ms"]) - max(range_start, layer["timeline_in_ms"])
-            # At 48 kHz, allow normal codec trim rounding up to 2 ms.
-            if counts.get(index, 0) < max(1, (wanted_ms - 2) * 48):
+            if not _clip_sample_count_ok(counts.get(index, 0), wanted_ms, MIX_SAMPLE_RATE):
                 raise failure("有时间轴片段音频未完整解码，已停止识别。",
-                              layer_index=index, wanted_ms=wanted_ms, decoded_samples=counts.get(index, 0))
+                              layer_index=index, wanted_ms=wanted_ms, decoded_samples=counts.get(index, 0),
+                              measured_sample_rate=MIX_SAMPLE_RATE)
         try:
             with wave.open(str(temporary), "rb") as wav:
                 valid = (wav.getnframes() == expected_frames and wav.getframerate() == 16000

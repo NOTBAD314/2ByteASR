@@ -11,6 +11,7 @@ way (2026-10-17, see :func:`managed_runtime_root`).
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import sys
@@ -32,9 +33,90 @@ RUNTIMES_FOLDER = "runtimes"
 # Anything here means runtimes were already prepared in that folder.
 _RUNTIME_MARKERS = ("registry.json", "tools", "python", "main", "moss", "firered-llm",
                     "glm_asr", "canary", "mlx", "nemotron")
+_AUTOMATIC_MODEL_SOURCES = frozenset({
+    "default",
+    "default_program",
+    "default_user_data",
+    "legacy_install",
+    "legacy_discovered",
+    "auto_recovered",
+})
+_EXPLICIT_MODEL_SOURCES = frozenset({"override", "user_selected", "moved"})
+_SKIP_SCAN_DIRS = frozenset({
+    "windows",
+    "program files",
+    "program files (x86)",
+    "programdata",
+    "$recycle.bin",
+    "system volume information",
+    "appdata",
+    ".git",
+    "node_modules",
+    "__pycache__",
+    "venv",
+    ".venv",
+    ".venv-main",
+    ".venv-moss",
+    "runtimes",
+    "recovery",
+    "perflogs",
+    "msocache",
+    "config.msi",
+    "$windows.~bt",
+    "$windows.~ws",
+    "onedrivetemp",
+})
 
 _CACHE: "RuntimePaths | None" = None
 _RUNTIME_ROOT_CACHE: dict[tuple[str, ...], tuple[Path, str]] = {}
+_NOTICE_LOCK = threading.Lock()
+_LAST_RECOVERY_NOTICE = ""
+
+
+class RuntimePathsError(RuntimeError):
+    """Structured startup path registration error for interactive recovery."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        config_path: Path,
+        registered_model_root: Path | None = None,
+        discovered_candidates: tuple[tuple[Path, int], ...] = (),
+        reason: str = "",
+    ) -> None:
+        super().__init__(message)
+        self.config_path = Path(config_path)
+        self.registered_model_root = Path(registered_model_root) if registered_model_root is not None else None
+        self.discovered_candidates = tuple((Path(path), int(count)) for path, count in discovered_candidates)
+        self.reason = reason
+
+
+class CorruptRuntimePathsError(RuntimePathsError):
+    """runtime_paths.json exists but could not be parsed."""
+
+
+class MissingModelRootError(RuntimePathsError):
+    """Explicitly registered model_root is unavailable and requires user choice."""
+
+
+def _set_recovery_notice(message: str) -> None:
+    global _LAST_RECOVERY_NOTICE
+    with _NOTICE_LOCK:
+        _LAST_RECOVERY_NOTICE = str(message or "").strip()
+
+
+def get_last_path_recovery_notice() -> str:
+    with _NOTICE_LOCK:
+        return _LAST_RECOVERY_NOTICE
+
+
+def consume_path_recovery_notice() -> str:
+    global _LAST_RECOVERY_NOTICE
+    with _NOTICE_LOCK:
+        message = _LAST_RECOVERY_NOTICE
+        _LAST_RECOVERY_NOTICE = ""
+        return message
 
 
 def _local_app_data() -> Path:
@@ -152,6 +234,39 @@ def model_files_present(folder: Path, required: Iterable[str]) -> bool:
         return False
 
 
+def partial_model_count(models_parent: Path, install_root: Path | None = None) -> int:
+    """How many locked models have partial or manifest files under ``models_parent``."""
+
+    root = Path(models_parent)
+    if not root.is_dir():
+        return 0
+    lock_root = install_root or detect_install_root()
+    count = 0
+    for spec in _load_lock_models(lock_root).values():
+        if not isinstance(spec, dict):
+            continue
+        folder = root / _leaf_model_name(str(spec.get("path") or ""))
+        if not folder.is_dir():
+            continue
+        try:
+            with os.scandir(folder) as entries:
+                if any(entry.name and not entry.name.startswith(".") for entry in entries):
+                    count += 1
+        except OSError:
+            continue
+    return count
+
+
+def _known_model_folder_names(install_root: Path) -> set[str]:
+    names: set[str] = set()
+    for spec in _load_lock_models(install_root).values():
+        if isinstance(spec, dict):
+            leaf = _leaf_model_name(str(spec.get("path") or ""))
+            if leaf:
+                names.add(leaf.lower())
+    return names
+
+
 _SCAN_SCOPE = threading.local()
 
 
@@ -191,6 +306,102 @@ def discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pat
         lambda: _discover_legacy_model_roots(install_root, data_root)))
 
 
+def _iter_local_drive_roots() -> list[Path]:
+    """Enumerate ready local fixed/removable drive roots on Windows.
+
+    Skipped in isolated test runs so pytest never touches real host drives.
+    """
+    if (
+        os.name != "nt"
+        or os.environ.get("TWOBYTEASR_TEST_ROOT")
+        or os.environ.get("2BYTEASR_DISABLE_DRIVE_SCAN") == "1"
+        or os.environ.get("PYTEST_CURRENT_TEST")
+    ):
+        return []
+    try:
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        mask = int(kernel32.GetLogicalDrives())
+        drives: list[Path] = []
+        for index in range(26):
+            if not (mask & (1 << index)):
+                continue
+            letter = chr(ord("A") + index)
+            root_str = f"{letter}:\\"
+            drive_type = int(kernel32.GetDriveTypeW(root_str))
+            if drive_type in (2, 3):  # DRIVE_REMOVABLE, DRIVE_FIXED
+                root = Path(root_str)
+                try:
+                    if root.is_dir():
+                        drives.append(root)
+                except OSError:
+                    continue
+        return drives
+    except Exception:
+        return []
+
+
+def _cross_drive_model_candidates(missing_root: Path | None = None) -> list[Path]:
+    """Candidate model folders across local drives (handles drive-letter shifts)."""
+    drives = _iter_local_drive_roots()
+    if not drives:
+        return []
+    candidates: list[Path] = []
+    seen: set[str] = set()
+
+    def add(path: Path) -> None:
+        key = os.path.normcase(os.path.abspath(str(path)))
+        if key not in seen:
+            seen.add(key)
+            candidates.append(path)
+
+    if missing_root is not None:
+        parts = Path(missing_root).expanduser().parts
+        # Windows absolute path starts with e.g. ('D:\\', '2ByteASR', 'models')
+        rel_parts = parts[1:] if len(parts) > 1 and (":" in parts[0] or parts[0].startswith("\\\\")) else ()
+        if rel_parts:
+            for drive in drives:
+                add(drive.joinpath(*rel_parts))
+
+    common_relatives = (
+        ("2ByteASR", "models"),
+        ("2ByteASR", "Models"),
+        ("兔白字幕", "models"),
+        ("2ByteASR-Models",),
+        ("2ByteASR_models",),
+        ("Models",),
+        ("models",),
+        ("Programs", "2ByteASR", "models"),
+    )
+    for rel in common_relatives:
+        for drive in drives:
+            add(drive.joinpath(*rel))
+    return candidates
+
+
+def _read_persisted_payload(data_root: Path) -> dict | None:
+    path = _config_path(data_root)
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, TypeError) as exc:
+        raise CorruptRuntimePathsError(
+            f"无法读取路径登记 {path}：{exc}。原文件未被覆盖。",
+            config_path=path,
+            reason="corrupt_runtime_paths",
+        ) from exc
+    return payload if isinstance(payload, dict) else None
+
+
+def _read_saved_dict_best_effort(data_root: Path) -> dict:
+    try:
+        payload = json.loads(_config_path(data_root).read_text(encoding="utf-8-sig"))
+        return payload if isinstance(payload, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def _discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Path]:
     """Candidate directories that already hold downloaded models.
 
@@ -199,13 +410,16 @@ def _discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pa
     """
 
     candidates: list[Path] = []
+    seen: set[str] = set()
 
     def add(path: Path) -> None:
         try:
             resolved = path.expanduser().resolve()
         except OSError:
             return
-        if resolved not in candidates:
+        key = os.path.normcase(str(resolved))
+        if key not in seen:
+            seen.add(key)
             candidates.append(resolved)
 
     env = os.environ.get(MODEL_ROOT_ENV, "").strip()
@@ -213,49 +427,235 @@ def _discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pa
         add(Path(env))
     # Keep explicitly registered earlier destinations discoverable after the
     # user changes the download root. We never move their weights.
-    try:
-        saved = json.loads(_config_path(data_root).read_text(encoding='utf-8-sig'))
-    except FileNotFoundError:
-        saved = {}
-    if isinstance(saved, dict):
-        for value in [saved.get('model_root'), *saved.get('discovered_model_roots', ())]:
+    saved = _read_saved_dict_best_effort(data_root)
+    saved_model_root: Path | None = None
+    if saved:
+        raw_root = str(saved.get("model_root") or "").strip()
+        if raw_root:
+            saved_model_root = Path(raw_root).expanduser()
+        for value in [saved.get("model_root"), *saved.get("discovered_model_roots", ())]:
             if value:
                 add(Path(str(value)))
-    if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+    if os.environ.get("TWOBYTEASR_TEST_ROOT"):
         if not candidates:
-            add(data_root / 'Models')
+            add(data_root / "Models")
         return candidates
+    add(install_root / "models")
     add(data_root / "Models")
     add(data_root / "models")
-    add(install_root / "models")
     # Packaged ``dist\\2ByteASR`` sitting inside a source checkout.
     add(install_root.parent.parent / "models")
     add(install_root.parent / "models")
     home = Path.home()
     add(home / "Desktop" / "2ByteASR" / "models")
     add(home / "Documents" / "2ByteASR" / "models")
-    configured = _read_persisted_model_root(data_root)
-    if configured is not None:
-        add(configured)
+    for extra in _cross_drive_model_candidates(saved_model_root):
+        add(extra)
     return candidates
 
 
+def _is_automatic_model_root(payload: dict, candidate: Path, data_root: Path) -> bool:
+    source = str(payload.get("model_root_source") or "").strip()
+    if source in _AUTOMATIC_MODEL_SOURCES:
+        return True
+    if source in _EXPLICIT_MODEL_SOURCES:
+        return False
+    # Legacy versions overwrote default_program with "persisted" on the second launch.
+    # Match against the recorded install_root or user-data defaults so those users
+    # recover seamlessly when moving or reinstalling the program.
+    if _same_path(candidate, data_root / "Models") or _same_path(candidate, data_root / "models"):
+        return True
+    old_install = str(payload.get("install_root") or "").strip()
+    if old_install:
+        try:
+            if _same_path(candidate, Path(old_install).expanduser() / "models"):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def find_relocated_model_roots(
+    install_root: Path,
+    data_root: Path,
+    *,
+    missing_root: Path | None = None,
+) -> list[tuple[Path, int]]:
+    """Return existing directories containing complete locked models, best first."""
+    ordered: list[Path] = []
+    seen: set[str] = set()
+
+    def add(path: Path) -> None:
+        try:
+            resolved = path.expanduser().resolve()
+        except OSError:
+            return
+        key = os.path.normcase(str(resolved))
+        if key not in seen:
+            seen.add(key)
+            ordered.append(resolved)
+
+    add(install_root / "models")
+    for extra in _cross_drive_model_candidates(missing_root):
+        add(extra)
+    for candidate in discover_legacy_model_roots(install_root, data_root):
+        add(candidate)
+
+    missing_rel: tuple[str, ...] = ()
+    if missing_root is not None:
+        parts = Path(missing_root).expanduser().parts
+        if len(parts) > 1 and (":" in parts[0] or parts[0].startswith("\\\\")):
+            missing_rel = tuple(p.lower() for p in parts[1:])
+
+    scored: list[tuple[int, int, str, Path]] = []
+    for candidate in ordered:
+        if not candidate.is_dir():
+            continue
+        count = complete_model_count(candidate, install_root)
+        if count <= 0:
+            continue
+        if _same_path(candidate, install_root / "models"):
+            priority = 0
+        elif missing_rel and tuple(p.lower() for p in candidate.parts[1:]) == missing_rel:
+            priority = 1
+        else:
+            priority = 2
+        scored.append((-count, priority, str(candidate).lower(), candidate))
+    scored.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [(item[3], -item[0]) for item in scored]
+
+
+def scan_model_roots_deep(
+    install_root: Path,
+    data_root: Path,
+    *,
+    max_depth: int = 3,
+    cancel=None,
+    progress=None,
+) -> list[tuple[Path, int, int]]:
+    """Bounded shallow scan across local drives and user folders for models.
+
+    Returns ``[(path, complete_count, partial_count), ...]`` sorted best first.
+    """
+    lock_root = Path(install_root)
+    known_folders = _known_model_folder_names(lock_root)
+    results: dict[str, tuple[Path, int, int]] = {}
+    inspected: set[str] = set()
+
+    def cancelled() -> bool:
+        return bool(cancel is not None and cancel())
+
+    def inspect_dir(folder: Path) -> None:
+        try:
+            resolved = folder.expanduser().resolve()
+        except OSError:
+            return
+        key = os.path.normcase(str(resolved))
+        if key in inspected or not resolved.is_dir():
+            return
+        inspected.add(key)
+        has_manifest = (resolved / ".twobyteasr-models.json").is_file()
+        has_known_child = False
+        if not has_manifest and known_folders:
+            try:
+                with os.scandir(resolved) as entries:
+                    for entry in entries:
+                        if entry.name.lower() in known_folders and entry.is_dir(follow_symlinks=False):
+                            has_known_child = True
+                            break
+            except OSError:
+                return
+        if not has_manifest and not has_known_child:
+            return
+        complete = complete_model_count(resolved, lock_root)
+        partial = partial_model_count(resolved, lock_root)
+        if complete > 0 or partial > 0:
+            results[key] = (resolved, complete, partial)
+
+    saved = _read_saved_dict_best_effort(data_root)
+    raw_missing = str(saved.get("model_root") or "").strip()
+    missing_root = Path(raw_missing).expanduser() if raw_missing else None
+    for candidate in discover_legacy_model_roots(lock_root, data_root):
+        if cancelled():
+            break
+        inspect_dir(candidate)
+    for candidate in _cross_drive_model_candidates(missing_root):
+        if cancelled():
+            break
+        inspect_dir(candidate)
+
+    walk_roots: list[Path] = list(_iter_local_drive_roots())
+    if not os.environ.get("TWOBYTEASR_TEST_ROOT") and not os.environ.get("PYTEST_CURRENT_TEST"):
+        home = Path.home()
+        if home.is_dir():
+            walk_roots.append(home)
+
+    visited_walk: set[str] = set()
+    stack: list[tuple[Path, int]] = [(root, 0) for root in reversed(walk_roots)]
+    while stack:
+        if cancelled():
+            break
+        current, depth = stack.pop()
+        try:
+            resolved = current.resolve()
+        except OSError:
+            continue
+        key = os.path.normcase(str(resolved))
+        if key in visited_walk:
+            continue
+        visited_walk.add(key)
+        if progress is not None and depth <= 2:
+            try:
+                progress(str(resolved))
+            except Exception:
+                pass
+        inspect_dir(resolved)
+        if depth >= max_depth:
+            continue
+        try:
+            with os.scandir(resolved) as entries:
+                subdirs: list[Path] = []
+                for entry in entries:
+                    if cancelled():
+                        break
+                    name_lower = entry.name.lower()
+                    if not entry.name or entry.name.startswith(".") or entry.name.startswith("$"):
+                        continue
+                    if name_lower in _SKIP_SCAN_DIRS or name_lower in known_folders:
+                        continue
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            subdirs.append(Path(entry.path))
+                    except OSError:
+                        continue
+                for sub in reversed(sorted(subdirs, key=lambda p: p.name.lower())):
+                    stack.append((sub, depth + 1))
+        except OSError:
+            continue
+
+    ordered = sorted(
+        results.values(),
+        key=lambda item: (-item[1], -item[2], str(item[0]).lower()),
+    )
+    return ordered
+
+
 def _read_persisted_model_root(data_root: Path) -> Path | None:
-    path = _config_path(data_root)
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError, TypeError) as exc:
-        raise RuntimeError(f"无法读取路径登记 {path}：{exc}。原文件未被覆盖。") from exc
-    if not isinstance(payload, dict):
+    payload = _read_persisted_payload(data_root)
+    if not payload:
         return None
     value = str(payload.get("model_root") or "").strip()
     if not value:
         return None
     candidate = Path(value).expanduser()
     if not candidate.is_dir():
-        raise RuntimeError(f"已登记的模型目录不可用：{candidate}。请恢复磁盘连接或在路径登记中更正位置；不会重新下载。")
+        path = _config_path(data_root)
+        raise MissingModelRootError(
+            f"已登记的模型目录不可用：{candidate}。请恢复磁盘连接或在路径登记（{path}）中更正位置；不会重新下载。",
+            config_path=path,
+            registered_model_root=candidate,
+            reason="missing_model_root",
+        )
     return candidate
 
 
@@ -264,22 +664,65 @@ def _pick_model_root(
     data_root: Path,
     *,
     override: str | os.PathLike[str] | None = None,
+    override_source: str = "override",
 ) -> tuple[Path, str, tuple[Path, ...]]:
     discovered = tuple(discover_legacy_model_roots(install_root, data_root))
     if override is not None:
         chosen = Path(override).expanduser().resolve()
-        return chosen, "override", discovered
+        return chosen, (override_source or "override"), discovered
     env = os.environ.get(MODEL_ROOT_ENV, "").strip()
     if env:
         return Path(env).expanduser().resolve(), "environment", discovered
-    persisted = _read_persisted_model_root(data_root)
+    payload = _read_persisted_payload(data_root)
     default = (data_root / "Models").resolve()
-    if persisted is not None and persisted.is_dir():
-        # The old automatic default, still empty, is chosen again below so the
-        # first download follows the program folder (2026-10-14). A root that
-        # holds any file, or any other registered folder, is kept as it is.
-        if not (persisted.resolve() == default and _holds_no_files(persisted)):
-            return persisted.resolve(), "persisted", discovered
+    raw_persisted = str(payload.get("model_root") or "").strip() if payload else ""
+    if payload and raw_persisted:
+        persisted = Path(raw_persisted).expanduser()
+        persisted_source = str(payload.get("model_root_source") or "").strip() or "persisted"
+        if persisted.is_dir():
+            # The old automatic default, still empty, is chosen again below so the
+            # first download follows the program folder (2026-10-14). A root that
+            # holds any file, or any other registered folder, is kept as it is.
+            if not (persisted.resolve() == default and _holds_no_files(persisted)):
+                return persisted.resolve(), persisted_source, discovered
+        else:
+            populated = find_relocated_model_roots(install_root, data_root, missing_root=persisted)
+            is_auto = _is_automatic_model_root(payload, persisted, data_root)
+            if populated:
+                clear_winner = (
+                    len(populated) == 1
+                    or populated[0][1] > populated[1][1]
+                    or _same_path(populated[0][0], install_root / "models")
+                    or is_auto
+                )
+                if clear_winner:
+                    best, count = populated[0]
+                    source = "legacy_install" if _same_path(best, install_root / "models") else "auto_recovered"
+                    _set_recovery_notice(
+                        f"原模型目录 {persisted} 不可用，已自动找回并切换至 {best}（发现 {count} 个模型）。"
+                    )
+                    return best, source, discovered
+                config_file = _config_path(data_root)
+                raise MissingModelRootError(
+                    f"已登记的模型目录不可用：{persisted}，且本机发现多个模型目录，请选择要使用的目录（路径登记：{config_file}）；不会重新下载。",
+                    config_path=config_file,
+                    registered_model_root=persisted,
+                    discovered_candidates=tuple(populated),
+                    reason="multiple_model_roots",
+                )
+            if is_auto:
+                program = _program_model_root(install_root)
+                chosen, source = (program, "default_program") if program is not None else (default, "default_user_data")
+                _set_recovery_notice(f"原默认模型目录 {persisted} 已不存在，已自动切换至 {chosen}。")
+                return chosen, source, discovered
+            config_file = _config_path(data_root)
+            raise MissingModelRootError(
+                f"已登记的模型目录不可用：{persisted}。请恢复磁盘连接或在路径登记（{config_file}）中更正位置；不会重新下载。",
+                config_path=config_file,
+                registered_model_root=persisted,
+                discovered_candidates=(),
+                reason="missing_model_root",
+            )
 
     scored: list[tuple[int, Path]] = []
     for candidate in discovered:
@@ -290,7 +733,7 @@ def _pick_model_root(
     if populated:
         populated.sort(key=lambda item: (-item[0], str(item[1]).lower()))
         best = populated[0][1]
-        source = "legacy_install" if best == (install_root / "models").resolve() else "legacy_discovered"
+        source = "legacy_install" if _same_path(best, install_root / "models") else "legacy_discovered"
         return best, source, discovered
     program = _program_model_root(install_root)
     if program is not None:
@@ -356,6 +799,12 @@ def _read_persisted_runtime_root(data_root: Path) -> tuple[Path, str] | None:
     # ~5 GB per environment again onto another drive.
     if source in _AUTOMATIC_RUNTIME_SOURCES and not path.is_dir():
         return None
+    if source in ("", "persisted") and not path.is_dir():
+        old_install = str(payload.get("install_root") or "").strip()
+        if old_install and _same_path(path, Path(old_install).expanduser() / RUNTIMES_FOLDER):
+            return None
+        if _same_path(path, data_root / RUNTIMES_FOLDER):
+            return None
     return path, source
 
 
@@ -395,10 +844,12 @@ def _pick_runtime_root(install_root: Path, data_root: Path) -> tuple[Path, str]:
     persisted = _read_persisted_runtime_root(data_root)
     if persisted is not None and _inside_test_root(persisted[0]):
         return persisted
+    program = _program_runtime_root(install_root)
+    if program is not None and _holds_runtimes(program):
+        return program, "default_program"
     legacy = data_root / RUNTIMES_FOLDER
     if _holds_runtimes(legacy):
         return legacy, "legacy_user_data"
-    program = _program_runtime_root(install_root)
     if program is not None:
         return program, "default_program"
     return legacy, "default_user_data"
@@ -453,12 +904,18 @@ def build_runtime_paths(
     *,
     install_root: str | os.PathLike[str] | None = None,
     model_root: str | os.PathLike[str] | None = None,
+    model_root_source: str | None = None,
     runtime_root: str | os.PathLike[str] | None = None,
     persist: bool = False,
 ) -> RuntimePaths:
     install = detect_install_root(install_root)
     data = user_data_root()
-    chosen, source, discovered = _pick_model_root(install, data, override=model_root)
+    chosen, source, discovered = _pick_model_root(
+        install,
+        data,
+        override=model_root,
+        override_source=model_root_source or "override",
+    )
     if runtime_root is not None:
         runtimes, runtime_source = Path(os.path.abspath(Path(runtime_root).expanduser())), "override"
     else:
@@ -525,6 +982,7 @@ def reset_runtime_paths() -> None:
     global _CACHE
     _CACHE = None
     _RUNTIME_ROOT_CACHE.clear()
+    _set_recovery_notice("")
 
 
 def get_runtime_paths(*, refresh: bool = False) -> RuntimePaths:
@@ -532,6 +990,21 @@ def get_runtime_paths(*, refresh: bool = False) -> RuntimePaths:
     if _CACHE is None or refresh:
         _CACHE = build_runtime_paths()
     return _CACHE
+
+
+def ensure_runtime_directories(paths: RuntimePaths) -> None:
+    for directory in (
+        paths.user_data_root,
+        paths.model_root,
+        paths.cache_root,
+        paths.project_root,
+        paths.log_root,
+        paths.temp_root,
+    ):
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            continue
 
 
 def bootstrap_runtime_paths(
@@ -545,31 +1018,72 @@ def bootstrap_runtime_paths(
     paths = build_runtime_paths(install_root=install_root, persist=persist)
     _CACHE = paths
     os.environ.setdefault(MODEL_ROOT_ENV, str(paths.model_root))
-    for directory in (
-        paths.user_data_root,
-        paths.model_root,
-        paths.cache_root,
-        paths.project_root,
-        paths.log_root,
-        paths.temp_root,
-    ):
-        try:
-            directory.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            continue
+    ensure_runtime_directories(paths)
     return paths
 
 
-def set_model_root(path: str | os.PathLike[str], *, persist: bool = True) -> RuntimePaths:
+def set_model_root(
+    path: str | os.PathLike[str],
+    *,
+    persist: bool = True,
+    source: str = "user_selected",
+    install_root: str | os.PathLike[str] | None = None,
+) -> RuntimePaths:
     global _CACHE
-    current = get_runtime_paths()
+    resolved_install = (
+        detect_install_root(install_root)
+        if install_root is not None
+        else (_CACHE.install_root if _CACHE is not None else detect_install_root())
+    )
     paths = build_runtime_paths(
-        install_root=current.install_root,
+        install_root=resolved_install,
         model_root=path,
+        model_root_source=source,
         persist=persist,
     )
     _CACHE = paths
     return paths
+
+
+def recover_missing_model_root_to_default(
+    *,
+    install_root: str | os.PathLike[str] | None = None,
+    persist: bool = True,
+) -> RuntimePaths:
+    """Switch from an unavailable model_root to the installation's default root."""
+    install = detect_install_root(install_root)
+    data = user_data_root()
+    program = _program_model_root(install)
+    if program is not None:
+        chosen, source = program, "default_program"
+    else:
+        chosen, source = (data / "Models").resolve(), "default_user_data"
+    paths = set_model_root(chosen, persist=persist, source=source, install_root=install)
+    ensure_runtime_directories(paths)
+    return paths
+
+
+def backup_and_rebuild_runtime_paths(
+    *,
+    install_root: str | os.PathLike[str] | None = None,
+    persist: bool = True,
+) -> tuple[RuntimePaths, Path | None]:
+    """Preserve a corrupt runtime_paths.json as a .bak file and rebuild cleanly."""
+    data = user_data_root()
+    config = _config_path(data)
+    backup: Path | None = None
+    if config.exists():
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        candidate = config.with_name(f"{config.name}.corrupt-{stamp}.bak")
+        counter = 1
+        while candidate.exists():
+            candidate = config.with_name(f"{config.name}.corrupt-{stamp}-{counter}.bak")
+            counter += 1
+        config.replace(candidate)
+        backup = candidate
+    reset_runtime_paths()
+    paths = bootstrap_runtime_paths(install_root=install_root, persist=persist)
+    return paths, backup
 
 
 def set_runtime_root(path: str | os.PathLike[str], *, source: str = "moved") -> RuntimePaths:
@@ -659,21 +1173,32 @@ def source_and_packaged_roots() -> dict[str, str]:
 
 __all__ = [
     "APP_NAME",
+    "CorruptRuntimePathsError",
     "MODEL_ROOT_ENV",
+    "MissingModelRootError",
     "RuntimePaths",
+    "RuntimePathsError",
+    "backup_and_rebuild_runtime_paths",
     "bootstrap_runtime_paths",
     "build_runtime_paths",
     "complete_model_count",
+    "consume_path_recovery_notice",
     "detect_install_root",
     "discover_legacy_model_roots",
+    "ensure_runtime_directories",
+    "find_relocated_model_roots",
+    "get_last_path_recovery_notice",
     "get_runtime_paths",
     "iter_model_dir_candidates",
     "managed_runtime_root",
     "model_folder_name",
+    "partial_model_count",
     "persist_runtime_paths",
+    "recover_missing_model_root_to_default",
     "reset_runtime_paths",
     "resolve_model_dir",
     "RUNTIME_ROOT_ENV",
+    "scan_model_roots_deep",
     "set_model_root",
     "set_runtime_root",
     "source_and_packaged_roots",

@@ -63,10 +63,16 @@ def run_startup_self_test(core):
             require(abs(tail_cues[0].end - 1.1) <= 1.0 / core.TIMELINE_FPS, '同主播下一句必须截断上一句尾帧')
             require(abs(tail_cues[2].end - 1.1) <= 1.0 / core.TIMELINE_FPS, '新增尾帧不得盖住其他主播开口')
             require(abs(tail_cues[3].end - 3.2) <= 1.0 / core.TIMELINE_FPS, '独立字幕尾帧必须延长且不得超过 200ms')
-            bridge_cues = [core.SubtitleCue(1, 0.0, 1.0, '主播一', speaker='S01'), core.SubtitleCue(2, 1.184, 2.0, '主播二', speaker='S02'), core.SubtitleCue(3, 2.6, 3.2, '长空白', speaker='S01')]
+            bridge_cues = [
+                core.SubtitleCue(1, 0.0, 1.0, '主播一', speaker='S01'),
+                core.SubtitleCue(2, 1.08, 2.0, '主播二', speaker='S02'),
+                core.SubtitleCue(3, 2.08, 2.6, '同人接句', speaker='S02'),
+                core.SubtitleCue(4, 2.9, 3.2, '同人停顿', speaker='S02'),
+            ]
             core.bridge_short_display_gaps(bridge_cues, 4.0, core.TIMELINE_FPS)
-            require(abs(bridge_cues[0].end - bridge_cues[1].start) <= 1.0 / core.TIMELINE_FPS, '跨说话人不足 500ms 的空白必须衔接')
-            require(abs(bridge_cues[1].end - 2.0) <= 1.0 / core.TIMELINE_FPS, '超过 500ms 的空白必须保留')
+            require(bridge_cues[0].end == 1.0, '不同说话人的短停顿必须保留')
+            require(abs(bridge_cues[1].end - bridge_cues[2].start) <= 1.0 / core.TIMELINE_FPS, '同说话人 80ms 空白应衔接到下一句')
+            require(bridge_cues[2].end == 2.6, '同说话人超过 120ms 的停顿必须保留')
             forbidden_samples = {'跟我们要调查的事件有线索': '事件', '这里有什么跟案发线索有关': '案发', '你厨房里边为什么会有': '为什么'}
             for (sample, term) in forbidden_samples.items():
                 start = core.content_exact(sample).find(term)

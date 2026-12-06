@@ -616,12 +616,26 @@ def compact_correction_body(body):
     return body
 
 
-def correction_batches(segments):
-    """Share one minute of dialogue, then let the real request budget split."""
+def correction_batches(segments, provider_snapshot=None):
+    """Pack cloud requests by their frozen model limits; protect local and long-input paths."""
+    from ..recognition.polish_input_windows import needs_windows
+    from ..providers.adaptive_chunks import budgeted_subtitle_batches
+    from ..providers.subtitle_request_policy import remote_subtitle_batch_limits
+    from .segmentation_profiles import current_profile
+
+    limits = remote_subtitle_batch_limits(provider_snapshot, 'polish', language=current_profile().code)
+    if limits is not None:
+        return budgeted_subtitle_batches(segments, limits, isolate=needs_windows)
     batches = []
     for batch in split_items_for_api(segments, max_cues=64, max_chars=3500):
         current = []
         for row in batch:
+            if needs_windows(row):
+                if current:
+                    batches.append(current)
+                    current = []
+                batches.append([row])
+                continue
             if current and row.end-current[0].start > 90:
                 batches.append(current); current = []
             current.append(row)
@@ -980,9 +994,11 @@ def _prepared_correction_request(segment_batch, glossary, context_before, contex
         if cached is not None:
             _PREPARED_REQUESTS.move_to_end((id(owner), key))
     if cached is None:
-        built = _build_correction_request(segment_batch, glossary, context_before, context_after,
-            media_title, project_context, stable_term_candidates, approved_global_mappings, verified_terms,
-            glossary_evidence, prompt, scene, term_snapshot)
+        from ..system.task_resources import python_cpu_section
+        with python_cpu_section():
+            built = _build_correction_request(segment_batch, glossary, context_before, context_after,
+                media_title, project_context, stable_term_candidates, approved_global_mappings, verified_terms,
+                glossary_evidence, prompt, scene, term_snapshot)
         # Detach from caller-owned lists (glossary, candidates) before storing.
         cached = dict(copy.deepcopy({k: v for k, v in built.items() if k not in ('scene', 'term_snapshot')}),
                       scene=scene, term_snapshot=term_snapshot)
@@ -1065,6 +1081,9 @@ def prepare_correction_request(segment_batch, glossary, context_before, context_
     with the provider). The later call_correction_api reuses it; a request that
     cannot fit is left for that call to split and report."""
     from ..providers.provider_input_budget import InputBudgetError
+    from ..recognition.polish_input_windows import needs_windows
+    if any(needs_windows(segment) for segment in segment_batch):
+        return  # The sender prepares the bounded windows with their own context.
     try:
         call_correction_api(segment_batch, glossary, context_before, context_after, media_title,
             project_context, stable_term_candidates, approved_global_mappings, verified_terms,
@@ -1093,6 +1112,7 @@ def call_correction_api(
     _cache_context=None,
     _retry_budget=None,
     _thinking=None,
+    _format_isolation=None,
 ):
     runtime_context = get_runtime_context()
     cancelled = lambda: (get_runtime_context() is not runtime_context or bool(
@@ -1142,6 +1162,54 @@ def call_correction_api(
         )
         return PolishBatchResult(baseline, succeeded=(), failures={x:'configuration_error' for x in baseline})
 
+    # Old failed records, Studio retries and new recognition tasks use the
+    # same request partition. The parent ID and its timing never change.
+    from ..recognition.polish_input_windows import request_windows, merge_window_answers
+    if not _messages_only and not _planned:
+        planned = [(row, request_windows(row)) if 'polish_request_span' not in row.caption_arbitration
+                   else (row, [row]) for row in segment_batch]
+        if any(len(windows) > 1 for _, windows in planned):
+            combined = PolishBatchResult(succeeded=(), batches=0)
+            for parent, windows in planned:
+                answers = []
+                if len(windows) > 1:
+                    print(f"   [校对分段] 原始记录 {parent.segment_id} 分为 {len(windows)} 个独立请求。")
+                    record_run_event('polish_request_windows', cue_id=parent.segment_id, windows=len(windows),
+                        source_seconds=round(parent.end-parent.start, 3),
+                        text_spans=[w.caption_arbitration['polish_request_span'] for w in windows])
+                for window in windows:
+                    span = window.caption_arbitration.get('polish_request_span', (0, len(parent.text)))
+                    before = context_before if span[0] == 0 else parent.text[max(0, span[0]-48):span[0]]
+                    after = context_after if span[1] == len(parent.text) else parent.text[span[1]:span[1]+48]
+                    def send():
+                        return call_correction_api([window], glossary, before, after, media_title,
+                            project_context, stable_term_candidates, approved_global_mappings, verified_terms,
+                            glossary_evidence=glossary_evidence, abort_event=abort_event, batch_index=batch_index,
+                            batch_total=batch_total, _cache_context=_cache_context, _retry_budget=_retry_budget,
+                            _thinking=_thinking, _split_depth=_split_depth)
+                    answer = run_cached_api_batch('polished', _cache_context,
+                        dict(kind='bounded_polish_window', parent_id=parent.segment_id, span=span,
+                             input=serialize_segments([window]), before=before, after=after, title=media_title,
+                             glossary=glossary, mappings=approved_global_mappings, verified=verified_terms,
+                             project_context=project_context, stable=stable_term_candidates,
+                             glossary_evidence=glossary_evidence, thinking=_thinking), send,
+                        encoder=_encode_polish_batch, decoder=_decode_polish_batch,
+                        fallback_categories=('校对回退',)) if _cache_context else send()
+                    answers.append((window, answer))
+                if len(windows) > 1:
+                    detail, failures, unassigned, count = merge_window_answers(parent, answers)
+                    key = parent.segment_id
+                    parent.caption_arbitration.setdefault('terminology_polish', {}).update(detail)
+                    answer = PolishBatchResult({key: detail['validated_text']}, details={key: detail},
+                        succeeded=() if failures else (key,), failures=failures, batches=count,
+                        unassigned_new_suspects=unassigned)
+                combined.update(answer)
+                combined.succeeded.update(answer.succeeded)
+                combined.details.update(answer.details)
+                combined.failures.update(answer.failures)
+                combined.batches += answer.batches
+                combined.unassigned_new_suspects.extend(answer.unassigned_new_suspects)
+            return combined
     if _messages_only:
         # Reject a target that alone exceeds the model budget before costly
         # ASR difference/phonetic hints; this is a lower bound, not truncation.
@@ -1483,6 +1551,7 @@ def call_correction_api(
                     # 派生副本）与 firered_llm_text（派生佐证）保留在
                     # alternates 供相似度判断，但不投票。
                     independent_sources=independent_sources,
+                    media_title=media_title,
                     gacha_quantity_hints=build_gacha_quantity_hints(
                         segment.text,
                         f"{context_before}{context_after}",
@@ -1696,11 +1765,16 @@ def call_correction_api(
     split_limit = (structured_split_limit() if last_category in TRUNCATION_SPLIT_CATEGORIES
                    else min(structured_split_limit(), FORMAT_SPLIT_MAX_DEPTH)
                    if last_category in FORMAT_SPLIT_CATEGORIES else 0)
-    if (
-        len(segment_batch) > 1
-        and _split_depth < split_limit
-        and not _retry_budget.expired
-    ):
+    from ..providers.adaptive_chunks import format_isolation_for
+    from .segmentation_profiles import current_profile
+    isolation = format_isolation_for(_format_isolation, snapshot, 'polish', current_profile().code,
+                                     last_category, len(segment_batch), _split_depth)
+    active = not (_retry_budget.expired or cancelled() or (abort_event is not None and abort_event.is_set()))
+    if isolation is not None and last_category in isolation.categories:
+        split = isolation.admit(last_category, len(segment_batch), expired=not active)
+    else:
+        split = active and len(segment_batch) > 1 and _split_depth < split_limit
+    if split:
         midpoint = len(segment_batch) // 2
         record_run_event(
             "llm_structured_batch_split",
@@ -1711,7 +1785,8 @@ def call_correction_api(
             source_cue_count=len(segment_batch),
             child_cue_counts=[midpoint, len(segment_batch) - midpoint],
             category=last_category,
-            policy=('bounded_output_truncation_fanout_v1' if last_category in TRUNCATION_SPLIT_CATEGORIES
+            policy=('bounded_cloud_format_isolation_v1' if isolation is not None else
+                    'bounded_output_truncation_fanout_v1' if last_category in TRUNCATION_SPLIT_CATEGORIES
                     else 'bounded_format_failure_halving_v1'),
         )
         merged = PolishBatchResult(succeeded=(),batches=0)
@@ -1733,7 +1808,7 @@ def call_correction_api(
                 batch_total=batch_total,
                 _split_depth=_split_depth + 1,
                 _cache_context=_cache_context,_retry_budget=_retry_budget,
-                _thinking=_thinking,
+                _thinking=_thinking, _format_isolation=isolation,
                 )
             if _cache_context is None:
                 child_result=run_child()
@@ -2021,6 +2096,18 @@ def filter_untrusted_polished_text(
     # A previously validated local patch has stronger evidence than the
     # character-level diff below. Replay only its unique source spans; a new
     # unrelated edit cannot acquire permission from a nearby confirmed term.
+    if accepted_edits and all(edit.get('source_window') for edit in accepted_edits):
+        replay = baseline
+        boundary = len(baseline)
+        for edit in sorted(accepted_edits, key=lambda row: row['start'], reverse=True):
+            start, end = edit['start'], edit['end']
+            if not 0 <= start < end <= boundary or baseline[start:end] != edit['from']:
+                break
+            replay = replay[:start] + edit['to'] + replay[end:]
+            boundary = start
+        else:
+            if replay == candidate:
+                return clean_subtitle_text(candidate)
     if accepted_edits:
         replay = baseline
         for edit in accepted_edits:
@@ -2127,7 +2214,7 @@ def retry_failed_polish(segments, media_title, previous_summary, cache_context=N
     stable = collect_stable_moss_term_candidates(rows, glossary) if owner.enable_domain_terms else []
     verified = load_verified_game_terms()
     lookup = {row.segment_id: index for index, row in enumerate(rows)}
-    batches = correction_batches(pending)
+    batches = correction_batches(pending, provider)
     # Batches below run one after another.
     budget = correction_task_budget(provider.timeout_policy, len(batches))
     combined = PolishBatchResult(succeeded=set(), failures={}, batches=len(batches))
@@ -2294,7 +2381,7 @@ def _escalate_failed_polish(jobs, results, segments, *, glossary, media_title, p
     return resolved, extra_reviews
 
 
-def polish_subtitles(segments, media_title, cache_context=None):
+def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=None):
     owner=get_runtime_context()
     def require_current():
         if get_runtime_context() is not owner or bool(getattr(owner.cancellation_token,'is_cancelled',False)):
@@ -2308,6 +2395,15 @@ def polish_subtitles(segments, media_title, cache_context=None):
         segment.caption_arbitration.setdefault('terminology_polish', {}).update(original_text=segment.text)
     from twobyteasr.providers.asr_provider_snapshot import task_provider_snapshot
     snapshot = task_provider_snapshot("polish")
+    if snapshot.endpoint().get('relay_stream') and snapshot.enable_thinking is False:
+        from ..providers.ai_connection_record import probe_reasoning_tokens
+        from ..providers.reasoning_adapter import disable_guidance
+        tokens = probe_reasoning_tokens(snapshot.execution_settings(), 'polish')
+        advice = disable_guidance('disable_not_configured', tokens)
+        if advice:
+            record_run_event('provider_thinking_warning', stage='polished', model=snapshot.model,
+                             source='connection_probe', reasoning_tokens=tokens, message=advice)
+            print(f"[AI 文字服务] {advice}")
     print(
         f"\n[校对] {snapshot.provider}/{snapshot.model} 对照 FireRed-AED/MOSS/Qwen3/争议 LLM 与上下文，"
         "再由本地规则裁决..."
@@ -2363,7 +2459,7 @@ def polish_subtitles(segments, media_title, cache_context=None):
         segment.segment_id: clean_subtitle_text(segment.text)
         for segment in segments
     }
-    batches = correction_batches(segments)
+    batches = correction_batches(segments, snapshot)
     index_by_id = {
         segment.segment_id: index for index, segment in enumerate(segments)
     }
@@ -2379,6 +2475,11 @@ def polish_subtitles(segments, media_title, cache_context=None):
         context_after = "".join(
             segment.text for segment in segments[last_index + 1 : last_index + 21]
         )[:300]
+        outside=getattr(get_runtime_context(),'shard_read_only_context',{}) or {}
+        if first_index<20:
+            context_before = (''.join(r['text'] for r in outside.get('before',()))+context_before)[-300:]
+        if last_index+21>len(segments):
+            context_after = (context_after+''.join(r['text'] for r in outside.get('after',())))[:300]
         dependency = {
             "batch": serialize_segments(batch),
             "context_before": context_before,
@@ -2494,6 +2595,8 @@ def polish_subtitles(segments, media_title, cache_context=None):
     capacity = GLOBAL_PROVIDER_SERVICE.scheduling_capacity()
     configured_workers = workers
     workers = max(1, min(workers, capacity["effective_workers"]))
+    if max_workers is not None:
+        workers = max(1, min(workers, int(max_workers)))
     retry_budget = correction_task_budget(snapshot.timeout_policy, len(jobs), workers)
     if workers > 1:
         from ..recognition.run_context import ContextExecutor as ThreadPoolExecutor, bounded_results
@@ -2558,87 +2661,100 @@ def polish_subtitles(segments, media_title, cache_context=None):
         segments,
         polished_by_id,
     )
-    for segment in segments:
-        baseline = baseline_by_id[segment.segment_id]
-        candidate = polished_by_id.get(segment.segment_id, baseline)
-        filtered = filter_untrusted_polished_text(
-            baseline,
-            candidate,
-            # 只传独立 ASR 证据（P1-2）：FireRed-AED 与复核 ASR。
-            # alternate_text（AED 派生副本）与 firered_llm_text（派生佐证）
-            # 不得作为独立支持计票。
-            [
-                segment.firered_text,
-                segment.qwen_asr_text,
-            ],
-            verified_terms,
-            accepted_edits=segment.caption_arbitration.get('terminology_polish', {}).get('accepted_edits', ()),
-        )
-        if content_only(filtered) != content_only(candidate):
-            print(
-                f"   [全文安全回退] 字幕 {segment.segment_id}："
-                f"{candidate} -> {filtered}"
-            )
-        polished_by_id[segment.segment_id] = filtered
-    require_current()
-    normalized_segments = []
-    from ..glossary.terminology import runtime_snapshot, remap_words, apply_to_segments, TermResolver
+    from ..glossary.terminology import runtime_snapshot, remap_words, apply_to_segments, prepared_resolver
     from .number_fidelity import format_segment, RULE_VERSION
     from .language_rules import is_english, is_european, is_japanese, is_korean
+    from ..system.task_resources import python_cpu_section
+    for start_idx in range(0, len(segments), 20):
+        chunk_segs = segments[start_idx:start_idx + 20]
+        changed_msgs = []
+        with python_cpu_section():
+            for segment in chunk_segs:
+                baseline = baseline_by_id[segment.segment_id]
+                candidate = polished_by_id.get(segment.segment_id, baseline)
+                filtered = filter_untrusted_polished_text(
+                    baseline,
+                    candidate,
+                    # 只传独立 ASR 证据（P1-2）：FireRed-AED 与复核 ASR。
+                    # alternate_text（AED 派生副本）与 firered_llm_text（派生佐证）
+                    # 不得作为独立支持计票。
+                    [
+                        segment.firered_text,
+                        segment.qwen_asr_text,
+                    ],
+                    verified_terms,
+                    accepted_edits=segment.caption_arbitration.get('terminology_polish', {}).get('accepted_edits', ()),
+                )
+                if content_only(filtered) != content_only(candidate):
+                    changed_msgs.append((segment.segment_id, candidate, filtered))
+                polished_by_id[segment.segment_id] = filtered
+        for seg_id, candidate, filtered in changed_msgs:
+            print(
+                f"   [全文安全回退] 字幕 {seg_id}："
+                f"{candidate} -> {filtered}"
+            )
+    require_current()
+    normalized_segments = []
     term_snapshot = runtime_snapshot()
-    final_term_resolver = TermResolver(term_snapshot)
-    for segment in segments:
-        source = baseline_by_id[segment.segment_id]
-        checked_text = polished_by_id.get(segment.segment_id, segment.text)
-        # Apply the user's frozen literal spellings BEFORE transferring words.
-        # Independent ASR may still pronounce the nickname. A checked output
-        # repeating that nickname must not remap the already normalized ID and
-        # discard its original pronunciation span as an intermediate cloud edit.
-        from ..recognition.content_scene import runtime_content_scene
-        confirmed_output = final_term_resolver.resolve(checked_text, scene=runtime_content_scene())
-        formatted = normalize_output_text(confirmed_output.text)
-        if confirmed_output.hits:
-            segment.caption_arbitration.setdefault('terminology_polish', {})[
-                'confirmed_output_normalizations'] = {
-                    'source': checked_text, 'result': confirmed_output.text,
-                    'snapshot_digest': term_snapshot.digest,
-                    'hits': [hit.to_dict() for hit in confirmed_output.hits],
-                    'applied_before_word_remapping': True,
-                    'acoustic_verified_spelling': False}
-        if segment.text != formatted:
-            if segment.text.casefold() != formatted.casefold():
-                segment.caption_arbitration.setdefault("before_polish_word_timing", {
-                    "text": segment.text,
-                    "words": [{"text": word.text, "start": word.start, "end": word.end}
-                              for word in segment.words],
-                    "provenance": copy.deepcopy(segment.caption_arbitration.get("word_timing", {})),
-                })
-            segment.words = remap_words(segment.text, formatted, segment.words,
-                segment.start, segment.end, segment.confidence)
-            if segment.text.casefold() != formatted.casefold():
-                segment.caption_arbitration.setdefault('terminology_normalization', []).append({
-                    'source': segment.text, 'result': formatted, 'alignment_provenance': 'model_context_mapping',
-                    'requires_acoustic_alignment': True, 'snapshot_digest': term_snapshot.digest})
-        segment.text = segment.final_text = formatted
-        # The same saved switch, source spelling and confirmed names govern
-        # both AI-final text and subsequent local editorial passes. The shared
-        # formatter records each numeric event and marks mapped timing derived.
-        # Japanese and English tasks get no Chinese numeral formatting, as in
-        # text_rules (ADR 0105). 2026-10-16 (user's Japanese task): this step
-        # still turned 十分 "enough" into 10分 and 一万 into 10000.
-        prior_numeric_receipts = len(segment.caption_arbitration.get('numeric_formatting', ()))
-        if not (is_japanese() or is_english() or is_korean() or is_european()):
-            format_segment(segment, source_text=source, protected_terms=term_snapshot.canonical_terms)
-        numeric_receipts = segment.caption_arbitration.get('numeric_formatting', ())
-        number_events = [event for item in numeric_receipts[prior_numeric_receipts:]
-                         for event in item.get('events', ())]
-        number_records = [event for event in number_events if event.get('kind') == 'source_style_restore']
-        formatted = segment.text
-        receipt = segment.caption_arbitration.setdefault('terminology_polish', {})
-        receipt.update(number_restorations=number_records, number_events=number_events, number_rule_version=RULE_VERSION,
-            final_text=formatted, final_filter_changed=polished_by_id.get(segment.segment_id) != receipt.get('validated_text', formatted))
-        normalized_segments.append(segment)
-    normalized_segments = apply_final_segment_boundary_dedup(apply_to_segments(normalized_segments, term_snapshot))
+    from ..recognition.content_scene import runtime_content_scene
+    scene = runtime_content_scene()
+    final_term_resolver = prepared_resolver(term_snapshot)
+    canonical_terms = term_snapshot.canonical_terms
+    for start_idx in range(0, len(segments), 20):
+        chunk_segs = segments[start_idx:start_idx + 20]
+        with python_cpu_section():
+            for segment in chunk_segs:
+                source = baseline_by_id[segment.segment_id]
+                checked_text = polished_by_id.get(segment.segment_id, segment.text)
+                # Apply the user's frozen literal spellings BEFORE transferring words.
+                # Independent ASR may still pronounce the nickname. A checked output
+                # repeating that nickname must not remap the already normalized ID and
+                # discard its original pronunciation span as an intermediate cloud edit.
+                confirmed_output = final_term_resolver.resolve(checked_text, scene=scene)
+                formatted = normalize_output_text(confirmed_output.text)
+                if confirmed_output.hits:
+                    segment.caption_arbitration.setdefault('terminology_polish', {})[
+                        'confirmed_output_normalizations'] = {
+                            'source': checked_text, 'result': confirmed_output.text,
+                            'snapshot_digest': term_snapshot.digest,
+                            'hits': [hit.to_dict() for hit in confirmed_output.hits],
+                            'applied_before_word_remapping': True,
+                            'acoustic_verified_spelling': False}
+                if segment.text != formatted:
+                    if segment.text.casefold() != formatted.casefold():
+                        segment.caption_arbitration.setdefault("before_polish_word_timing", {
+                            "text": segment.text,
+                            "words": [{"text": word.text, "start": word.start, "end": word.end}
+                                      for word in segment.words],
+                            "provenance": copy.deepcopy(segment.caption_arbitration.get("word_timing", {})),
+                        })
+                    segment.words = remap_words(segment.text, formatted, segment.words,
+                        segment.start, segment.end, segment.confidence)
+                    if segment.text.casefold() != formatted.casefold():
+                        segment.caption_arbitration.setdefault('terminology_normalization', []).append({
+                            'source': segment.text, 'result': formatted, 'alignment_provenance': 'model_context_mapping',
+                            'requires_acoustic_alignment': True, 'snapshot_digest': term_snapshot.digest})
+                segment.text = segment.final_text = formatted
+                # The same saved switch, source spelling and confirmed names govern
+                # both AI-final text and subsequent local editorial passes. The shared
+                # formatter records each numeric event and marks mapped timing derived.
+                # Japanese and English tasks get no Chinese numeral formatting, as in
+                # text_rules (ADR 0105). 2026-10-16 (user's Japanese task): this step
+                # still turned 十分 "enough" into 10分 and 一万 into 10000.
+                prior_numeric_receipts = len(segment.caption_arbitration.get('numeric_formatting', ()))
+                if not (is_japanese() or is_english() or is_korean() or is_european()):
+                    format_segment(segment, source_text=source, protected_terms=canonical_terms)
+                numeric_receipts = segment.caption_arbitration.get('numeric_formatting', ())
+                number_events = [event for item in numeric_receipts[prior_numeric_receipts:]
+                                 for event in item.get('events', ())]
+                number_records = [event for event in number_events if event.get('kind') == 'source_style_restore']
+                formatted = segment.text
+                receipt = segment.caption_arbitration.setdefault('terminology_polish', {})
+                receipt.update(number_restorations=number_records, number_events=number_events, number_rule_version=RULE_VERSION,
+                    final_text=formatted, final_filter_changed=polished_by_id.get(segment.segment_id) != receipt.get('validated_text', formatted))
+                normalized_segments.append(segment)
+    with python_cpu_section():
+        normalized_segments = apply_final_segment_boundary_dedup(apply_to_segments(normalized_segments, term_snapshot))
     # 2026-11-22 (user: typos fixed by AI without human edits): term edits the
     # safety rule rejected for lack of a second recognizer get a blind
     # two-order check by the same model; winners are applied.
@@ -2651,45 +2767,57 @@ def polish_subtitles(segments, media_title, cache_context=None):
     from ..glossary.terminology_support import unresolved_recall_gaps
     from .polish_disposition import disposition, summarize_dispositions, unresolved_edit
     from hashlib import sha256
-    for segment in normalized_segments:
-        receipt = segment.caption_arbitration['terminology_polish']
-        receipt['final_text'] = segment.final_text = segment.text
-        receipt['initial_validated_text'] = receipt.get('validated_text', receipt.get('input_text', segment.text))
-        receipt['validated_text'] = segment.text
-        receipt['final_text_sha256'] = sha256(segment.text.encode("utf-8")).hexdigest()
-        pending = pending_identifier_suggestions(segment.text, receipt.get('sent_candidates', ()), segment.segment_id)
-        receipt['candidate_usage'] = {'accepted_targets': list(dict.fromkeys(
-            x['to'] for x in receipt.get('accepted_edits', ()) if x.get('terminology_evidence'))),
-            'unresolved_candidates': pending, 'acoustic_verified': False}
-        gaps = unresolved_recall_gaps(receipt, segment.segment_id, segment.text)
-        receipt['candidate_usage']['unresolved_recall_gaps'] = gaps
-        receipt['quality_state'] = 'term_review_needed' if pending or gaps else 'checked_no_pending_identifier_suggestions'
-        if receipt.get('unreviewed_suspects') or receipt.get('new_suspects') or any(row['disposition'] in ('review', 'missing_candidate') or row.get('validation_state') == 'invalid'
-                for row in receipt.get('suspect_results', ())):
-            receipt['quality_state'] = 'pending_suspect_adjudication'
-        receipt['rejected_edit_count'] = len(receipt.get('rejected_edits', ()))
-        if receipt['rejected_edit_count']:
-            receipt.update(quality_state='rejected_proposal_diagnostic',
-                review_reason='model_edits_rejected_by_local_safety; original retained; no acoustic verification')
-        receipt["disposition"] = disposition(receipt, processed=segment.segment_id in adjudicated_ids)
-        receipt["input_sha256"] = sha256(baseline_by_id[segment.segment_id].encode("utf-8")).hexdigest()
-        receipt["source_seconds"] = [segment.start, segment.end]
-        receipt["pending_rejected_edit_count"] = sum(unresolved_edit(row) for row in receipt.get("rejected_edits", ()))
-        if pending:
-            add_review_item(segment.start, '术语候选待确认',
+    for start_idx in range(0, len(normalized_segments), 20):
+        chunk_segs = normalized_segments[start_idx:start_idx + 20]
+        pending_reviews = []
+        gap_reviews = []
+        event_rows = []
+        with python_cpu_section():
+            for segment in chunk_segs:
+                receipt = segment.caption_arbitration['terminology_polish']
+                receipt['final_text'] = segment.final_text = segment.text
+                receipt['initial_validated_text'] = receipt.get('validated_text', receipt.get('input_text', segment.text))
+                receipt['validated_text'] = segment.text
+                receipt['final_text_sha256'] = sha256(segment.text.encode("utf-8")).hexdigest()
+                pending = pending_identifier_suggestions(segment.text, receipt.get('sent_candidates', ()), segment.segment_id)
+                receipt['candidate_usage'] = {'accepted_targets': list(dict.fromkeys(
+                    x['to'] for x in receipt.get('accepted_edits', ()) if x.get('terminology_evidence'))),
+                    'unresolved_candidates': pending, 'acoustic_verified': False}
+                gaps = unresolved_recall_gaps(receipt, segment.segment_id, segment.text)
+                receipt['candidate_usage']['unresolved_recall_gaps'] = gaps
+                receipt['quality_state'] = 'term_review_needed' if pending or gaps else 'checked_no_pending_identifier_suggestions'
+                if receipt.get('unreviewed_suspects') or receipt.get('new_suspects') or any(row['disposition'] in ('review', 'missing_candidate') or row.get('validation_state') == 'invalid'
+                        for row in receipt.get('suspect_results', ())):
+                    receipt['quality_state'] = 'pending_suspect_adjudication'
+                receipt['rejected_edit_count'] = len(receipt.get('rejected_edits', ()))
+                if receipt['rejected_edit_count']:
+                    receipt.update(quality_state='rejected_proposal_diagnostic',
+                        review_reason='model_edits_rejected_by_local_safety; original retained; no acoustic verification')
+                receipt["disposition"] = disposition(receipt, processed=segment.segment_id in adjudicated_ids)
+                receipt["input_sha256"] = sha256(baseline_by_id[segment.segment_id].encode("utf-8")).hexdigest()
+                receipt["source_seconds"] = [segment.start, segment.end]
+                receipt["pending_rejected_edit_count"] = sum(unresolved_edit(row) for row in receipt.get("rejected_edits", ()))
+                if pending:
+                    pending_reviews.append((segment.start, segment.text, segment.segment_id, pending))
+                if gaps:
+                    gap_reviews.append((segment.start, segment.text, segment.segment_id, list(gaps)))
+                event_rows.append((segment.segment_id, receipt))
+        for seg_start, seg_text, seg_id, pending in pending_reviews:
+            add_review_item(seg_start, '术语候选待确认',
                 '校对调用已完成，但近形专名候选尚未采用；请结合上下文或原音确认。',
-                segment.text, severity='review', segment_id=segment.segment_id,
+                seg_text, severity='review', segment_id=seg_id,
                 terminology_candidates=pending, snapshot_digest=term_snapshot.digest)
-        if gaps:
-            add_review_item(segment.start, '术语召回缺口',
+        for seg_start, seg_text, seg_id, gaps in gap_reviews:
+            add_review_item(seg_start, '术语召回缺口',
                 '名称表面形式没有对应的本批词库候选，不能推断规范 ID；请检查别名映射或人工确认。',
-                segment.text, severity='info', segment_id=segment.segment_id,
-                terminology_recall_gaps=list(gaps), snapshot_digest=term_snapshot.digest)
-        record_run_event('terminology_polish_final', job_id=owner.job_id, cue_id=segment.segment_id,
-            changed=receipt.get('original_text', baseline_by_id[segment.segment_id]) != segment.text,
-            retrieved_count=len(receipt.get('retrieved_candidates', ())),
-            sent_count=len(receipt.get('sent_candidates', ())),
-            number_restoration_count=len(receipt.get('number_restorations', ())), details=receipt)
+                seg_text, severity='info', segment_id=seg_id,
+                terminology_recall_gaps=gaps, snapshot_digest=term_snapshot.digest)
+        for seg_id, receipt in event_rows:
+            record_run_event('terminology_polish_final', job_id=owner.job_id, cue_id=seg_id,
+                changed=receipt.get('original_text', baseline_by_id[seg_id]) != receipt['final_text'],
+                retrieved_count=len(receipt.get('retrieved_candidates', ())),
+                sent_count=len(receipt.get('sent_candidates', ())),
+                number_restoration_count=len(receipt.get('number_restorations', ())), details=receipt)
     success_batches=sum(len(results.get(('adjudicated',index),set()))==len(jobs[index-1][1])
                         for index in range(1,len(jobs)+1))
     failure_counts={}

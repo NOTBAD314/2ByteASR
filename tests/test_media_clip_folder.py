@@ -189,3 +189,38 @@ def test_new_progressive_cache_keeps_the_previous_tiles_on_screen():
     finally:
         timeline._paint_geometry_cache = None
         timeline.deleteLater()
+
+
+def test_twelve_zoom_frames_keep_cached_wave_and_filmstrip_pixels(tmp_path):
+    from PySide6.QtGui import QColor,QImage,QPixmap,QPainter
+    from twobyteasr.studio.studio_timeline import WaveformTimeline
+    from twobyteasr.studio.video_filmstrip import FilmstripCache
+    app=QApplication.instance() or QApplication([])
+    t=WaveformTimeline()
+    film=FilmstripCache(cache_root=tmp_path/'thumbs')
+    cache=_Cache()
+    wave=QRectF(0,40,200,30)
+    try:
+        assert t._waveform_envelope_tiles(cache,0,2000,0,200,wave,0,6000)
+        t._paint_geometry_cache={}; t._waveform_tile_jobs={}
+        pix=QPixmap(128,72);pix.fill(QColor('red'))
+        film.identities['fixture']=(None,'media')
+        film.memory['red']=pix
+        film.samples['media']={(100,100,'red')}
+        film._suspended=True
+        for step in range(12):
+            width=200+step*7
+            parts=t._waveform_envelope_tiles(cache,0,2000,0,width,wave,0,6000)
+            image=QImage(width,80,QImage.Format_RGB32);image.fill(QColor('black'))
+            painter=QPainter(image)
+            for path,x in parts:
+                painter.save();painter.translate(x,55);painter.fillPath(path,QColor('lime'));painter.restore()
+            cell=QRectF(0,0,width,36)
+            film.paint(painter,cell,'fixture',0,width,0,2000,cells=[(cell,1600)],radius=2)
+            painter.end()
+            assert image.pixelColor(width//2,18).red()>230
+            assert sum(image.pixelColor(x,55).green()>180 for x in range(1,width-1))>width*.89
+        assert not film._cell_rasters
+    finally:
+        t._paint_geometry_cache=None
+        film.close();film.thread.join(2);t.deleteLater()

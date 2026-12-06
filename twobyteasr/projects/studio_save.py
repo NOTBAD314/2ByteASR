@@ -35,6 +35,9 @@ def capture_manual_save(page, project, generation):
     store = getattr(page, "_revision_store", None)
     if store is None or store.project is not project:
         store = page._revision_store = StudioRevisionStore(project)
+    owner = vars(project).get('_formal_owner')
+    if owner is not None and owner.snapshot is not None:
+        return replace(owner.pin(project), generation=int(generation), updated_at=_utc_now())
     # Autosaves trust an evidence row object they have seen; a formal save
     # compares every row's content (also catches a row changed in place).
     revision = store.refresh_persistence(generation, deep=True)
@@ -131,7 +134,7 @@ def queue_navigation_after_save(page, callback):
         page._manual_save_navigation_connected = True
 
 
-def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finished=None):
+def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finished=None, interactive=True):
     """Capture the requested version on GUI, then acknowledge durable completion."""
     from ..diagnostics.save_trace import SaveTrace
     from ..playback.playback_gc_budget import gui_collection_window
@@ -145,6 +148,8 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
         return None
     target = controller.session.project_path
     if target is None:
+        if not interactive:
+            return None
         page._save_capture_in_progress = True
         try:
             name, _ = QFileDialog.getSaveFileName(page, tr('保存 Subtitle Project'), '', '2ByteASR Project (*.2byteproj)')
@@ -160,24 +165,28 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
     watcher = None
     try:
         with trace.activate(), trace.span('gui.editor_commit'):
-            style = getattr(page, 'style_controller', None)
-            if style is not None and not style.flush_pending_application():
-                return None
-            if getattr(page, '_canvas_editor', None) is not None:
-                if getattr(page, '_caption_following', False):
-                    token = page._commit_caption_for_manual_save()
-                    if token is False:
+            if interactive:
+                style = getattr(page, 'style_controller', None)
+                if style is not None and not style.flush_pending_application():
+                    return None
+                panel = getattr(page, 'caption_transform_panel', None)
+                if panel is not None:
+                    panel.flush_commit()      # a move still waiting for its turn is part of this save
+                if getattr(page, '_canvas_editor', None) is not None:
+                    if getattr(page, '_caption_following', False):
+                        token = page._commit_caption_for_manual_save()
+                        if token is False:
+                            return None
+                    elif page._commit_canvas_inline_edit() is False:
                         return None
-                elif page._commit_canvas_inline_edit() is False:
+                timeline = getattr(page, 'timeline', None)
+                if getattr(timeline, '_inline_editor', None) is not None:
+                    timeline._commit_inline_edit()
+                    if timeline._inline_editor is not None:
+                        return None
+                translation = getattr(page, 'translation_text', None)
+                if callable(getattr(translation, 'commit', None)) and translation.commit() is False:
                     return None
-            timeline = getattr(page, 'timeline', None)
-            if getattr(timeline, '_inline_editor', None) is not None:
-                timeline._commit_inline_edit()
-                if timeline._inline_editor is not None:
-                    return None
-            translation = getattr(page, 'translation_text', None)
-            if callable(getattr(translation, 'commit', None)) and translation.commit() is False:
-                return None
             page._capture_studio_state()
         session_generation = controller.session.generation
         undo_index = controller.session.undo_stack.index()
@@ -217,12 +226,17 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                 if token:
                     page._finish_caption_manual_save(token, error=error)
                 from ..design.studio_theme import studio_message_box
-                if message_box_fn is not studio_message_box:
+                if message_box_fn is not None and message_box_fn is not studio_message_box:
                     from PySide6.QtWidgets import QMessageBox
                     message_box_fn(page, QMessageBox.Icon.Critical, '保存失败', str(error))
             else:
                 controller.session.project_path = Path(outcome.path)
-                project.updated_at = outcome.updated_at
+                journal = getattr(page, '_timing_journal', None)
+                if journal is not None:
+                    journal.flush(wait=interactive, timeout=2.0)
+                from .save_ownership import access
+                with access(project):
+                    project.updated_at = outcome.updated_at
                 if outcome.refinement:
                     verified = outcome.refinement
                     task = getattr(page, '_refine_task', None)
@@ -235,8 +249,20 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                     from ..studio.studio_readiness import project_file_identity
                     readiness.path = str(Path(outcome.path).resolve())
                     readiness.loaded_file_identity = project_file_identity(outcome.path)
-                newer = (controller.session.undo_stack.index() != undo_index
+                owner = vars(project).get('_formal_owner')
+                exposed_after_capture = False
+                if getattr(revision,'content_token',None) is not None and owner is not None:
+                    exposed_after_capture = owner.legacy or (owner.studio_bound and owner.pin(project).content_token is not revision.content_token)
+                newer = (controller.session.undo_stack.index() != undo_index or exposed_after_capture
                     or getattr(page, '_autosave_generation', 0) != edit_generation or new_edits[0])
+                if not interactive:
+                    # A background completion cannot commit an IME candidate, close an
+                    # inline editor, or clear the recovery deadline for its live draft.
+                    draft = getattr(page, '_draft_recovery', None)
+                    newer = (newer or (draft is not None and draft.snapshot() is not None)
+                             or getattr(page, '_canvas_editor', None) is not None
+                             or getattr(getattr(page, 'timeline', None), '_inline_editor', None) is not None
+                             or getattr(getattr(page, 'translation_text', None), 'dirty', False))
                 if newer:
                     if page._autosave_deadline.dirty_since is None:
                         page._schedule_autosave()

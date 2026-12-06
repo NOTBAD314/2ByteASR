@@ -17,30 +17,36 @@ def track_language(project, track_id: str, fallback: str = "") -> str:
 def write_srt_metadata(candidate: Path, project, cues, *, export_id: str,
                        layer: str = "original", source_language: str = "", target: str = "") -> Path:
     from ..subtitle_rules.language_rules import project_language
-    from ..subtitle_rules.subtitle_translation import translation_view
+    from .subtitle_snapshot import scope_translations
     from ..caption_style.bilingual_layout import settings_from_state
     from .studio_subtitle_export import _lookup_translation
 
+    from .subtitle_json import pretty_record
     speakers = {s.id: s for s in project.speakers}
-    translations = translation_view(project)
+    translations = scope_translations(project)
     if layer == "display":
         layer = settings_from_state(project.studio_state).mode
     rows = []
+    has_import_association = False
+    tracks = {}
+    fallback_language = source_language or project_language(project) or ''
     for number, cue in enumerate(sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id)), 1):
-        track = imported_track(project, cue.speaker_id)
-        # A display label is only a speaker code when it is exactly S<n>.
-        speaker = speakers.get(cue.speaker_id)
-        label = normalize_speaker(speaker.name if speaker else "")
-        import re
-        sid = track.get("speaker", "") if track else (
-            label if re.fullmatch(r"S\d+", label) else normalize_speaker(cue.speaker_id))
-        language = track_language(project, cue.speaker_id, source_language or project_language(project) or "")
-        role = track.get("role", "independent") if track else "original"
+        if cue.speaker_id not in tracks:
+            import re
+            track = imported_track(project, cue.speaker_id)
+            speaker = speakers.get(cue.speaker_id)
+            label = normalize_speaker(speaker.name if speaker else "")
+            sid = track.get("speaker", "") if track else (
+                label if re.fullmatch(r"S\d+", label) else normalize_speaker(cue.speaker_id))
+            tracks[cue.speaker_id] = (sid, track_language(project, cue.speaker_id, fallback_language),
+                                      track.get("role", "independent") if track else "original")
+        sid, language, role = tracks[cue.speaker_id]
         info = _lookup_translation(translations, cue.id) or {}
         if layer == "translation" or (layer == "bilingual" and info.get("text")):
             role = layer
             language = (target or info.get("target", "")) if layer == "translation" else ""
         original = project.generation_metadata.get(IMPORT_KEY, {}).get("cues", {}).get(cue.id, {})
+        has_import_association |= bool(original)
         association = original.get("association") or (
             dict(export_id=original["export_id"], cue_id=original["source_cue"])
             if original.get("export_id") and original.get("source_cue") else dict(export_id=export_id, cue_id=cue.id))
@@ -50,5 +56,7 @@ def write_srt_metadata(candidate: Path, project, cues, *, export_id: str,
     payload = dict(format=SIDECAR_FORMAT, version=1, export_id=export_id,
                    project_id=project.project_id, sha256=hashlib.sha256(candidate.read_bytes()).hexdigest(), rows=rows)
     companion = sidecar_path(candidate)
-    companion.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Imported associations are free-form and can include historical floats.
+    encoded = json.dumps(payload, ensure_ascii=False, indent=2) if has_import_association else pretty_record(payload)
+    companion.write_text(encoded + "\n", encoding="utf-8")
     return companion

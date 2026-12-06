@@ -486,20 +486,24 @@ def install_gui(app):
         for page in pages:
             project=page.project
             if project is None: continue
-            if project.media.path and project.media.path not in media_seen:
+            from .studio_events import project_fields
+            counts = project_fields(project)
+            fields = vars(project)
+            media_path = fields['media'].path
+            if media_path and media_path not in media_seen:
                 if len(media_seen)>=64:media_seen.clear()
-                media_seen.add(project.media.path)
-                threading.Thread(target=media_inventory,args=(project.media.path,),daemon=True).start()
-                record("PROJECT_SCALE", cues=len(project.cues),
-                       word_items=sum(len(row.get("words",[])) for row in project.asr_evidence.values() if isinstance(row,dict)),
-                       speakers=len(project.speakers),
-                       video_tracks=len(project.video_tracks), audio_tracks=len(project.audio_tracks),
+                media_seen.add(media_path)
+                threading.Thread(target=media_inventory,args=(media_path,),daemon=True).start()
+                record("PROJECT_SCALE", cues=counts['cue_count'],
+                       word_items=sum(len(row.get("words",[])) for row in fields['asr_evidence'].values() if isinstance(row,dict)),
+                       speakers=counts['speaker_count'],
+                       video_tracks=counts['video_track_count'], audio_tracks=counts['audio_track_count'],
                        caption_tracks="unknown")
             video=page.video;controller=video.controller
             props=controller.observed_properties() if controller else {}
             from ..studio.studio_performance import _gui_loop_stats
             ass_actor = getattr(page, '_ass_actor', None)
-            record("STUDIO_STATE", cues=len(project.cues), speakers=len(project.speakers),
+            record("STUDIO_STATE", cues=counts['cue_count'], speakers=counts['speaker_count'],
                 project_id=project.project_id,
                 revision=getattr(getattr(project,'_studio_state_runtime',None),'revision',None),
                 ass_generation=page._ass_generation,
@@ -507,7 +511,7 @@ def install_gui(app):
                 preview=ass_actor.diagnostic_state() if ass_actor is not None else {},
                 qc_pending=len(getattr(page,'_pending_qc_cue_ids',())),
                 loop=_gui_loop_stats(),
-                word_evidence_rows=len(project.asr_evidence), editing=bool(getattr(page,"_canvas_editor",None)),
+                word_evidence_rows=len(fields['asr_evidence']), editing=bool(getattr(page,"_canvas_editor",None)),
                 paused=bool(video._paused), seeking=bool(props.get("seeking",False)),
                 timeline=dict(playhead_ms=page.timeline.playhead_ms,
                     scrub_drag=bool(getattr(page.timeline, '_scrub_drag', False)),

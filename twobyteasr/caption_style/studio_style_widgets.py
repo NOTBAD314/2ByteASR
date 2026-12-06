@@ -521,7 +521,10 @@ class StylePropertyRow(QFrame):
         self.inline_summary.setText(tr(str(text)))
 
     def set_chip_colors(self, colors: list[str] | None) -> None:
-        self._tint_colors = [str(color) for color in (colors or []) if QColor(str(color)).isValid()][:8]
+        values = tuple(colors or ())
+        if values == getattr(self,"_last_chip_colors",None): return
+        self._last_chip_colors = values
+        self._tint_colors = [str(color) for color in values if QColor(str(color)).isValid()][:8]
         if getattr(self, "_inline_mode", False):
             # The inline swatch already shows the colour.
             self.update()
@@ -695,6 +698,7 @@ class StyleScopeSelector(QWidget):
 
     def setItemText(self, index: int, label: str) -> None:
         if 0 <= index < len(self._items):
+            if self._items[index][0]==label:return
             data = self._items[index][1]
             self._items[index] = (label, data)
             self._apply_label(index)
@@ -1323,7 +1327,8 @@ class StylePreview(QWidget):
         raw = min(1.0, max(0.0, (elapsed - delay) / duration))
         accel = max(0.1, float(entry.get("accel", 0.72)))
         progress = raw ** accel
-        strength = STRENGTH_PRESETS.get(str(entry.get("strength") or "medium"), 1.0)
+        from .motion_catalog import strength_factor
+        strength = strength_factor(entry.get("strength") or "medium")
         opacity, scale, offset_x, offset_y = 1.0, 1.0, 0.0, 0.0
         if effect_type in {"fade", "soft_fade", "blur_reveal"}:
             opacity = progress

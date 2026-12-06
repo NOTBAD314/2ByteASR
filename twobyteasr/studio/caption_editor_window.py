@@ -119,20 +119,26 @@ class CaptionEditorWindow(QWidget):
             panel.set_strip_above(False)
         subtitle_center = top_left.y()+content.top()+content.height()*getattr(self, '_anchor_fraction', .93)-panel.editor.fontMetrics().lineSpacing()*.75
         self.setFixedWidth(width)
-        panel.prepare_geometry(width-side, bounds.height()-margins.top()-margins.bottom())
-        self.layout().activate()
-        height = max(self.sizeHint().height(), self.layout().totalHeightForWidth(width) if self.layout().hasHeightForWidth() else 0)
+        def measure_height(height_limit):
+            panel.ensurePolished()
+            panel.prepare_geometry(width-side, height_limit-margins.top()-margins.bottom())
+            panel.place_bubble()
+            self.layout().activate()
+            layout = panel.layout()
+            layout.invalidate()
+            return (layout.totalHeightForWidth(width-side) if layout.hasHeightForWidth() else
+                    layout.sizeHint().height()) + margins.top() + margins.bottom()
+
+        height = measure_height(bounds.height())
         # A small/fullscreen preview can genuinely be shorter than the card.
         # Use the available workspace as an explicit fallback and a bounded
         # candidate viewport; key operations remain reachable.
         fallback = height > bounds.height()
         if fallback:
             bounds = workspace
-            panel.prepare_geometry(width-side, bounds.height()-margins.top()-margins.bottom())
-            self.layout().activate()
-            height = max(self.sizeHint().height(), self.layout().totalHeightForWidth(width) if self.layout().hasHeightForWidth() else 0)
+            height = measure_height(bounds.height())
         height = min(bounds.height(), height)
-        self.resize(width, height); self.layout().activate()
+        self.setFixedHeight(height); self.layout().activate()
         panel.layout().activate(); panel.place_bubble()
         centre = panel.editor.mapTo(self, QPoint(0, panel.editor.height()//2)).y()
         ideal = int(subtitle_center-centre)

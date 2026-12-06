@@ -184,6 +184,8 @@ def export_bitrate_measurements(ffmpeg, path, metadata, *, cancelled=None, full_
             if cancelled and cancelled():
                 raise InterruptedError('export bitrate measurement cancelled')
             measurement = None if full_scan else metadata_measurement(stream)
+            if measurement and metadata.get('metadata_backend')=='pyav':
+                measurement.update(duration_source='pyav.stream.duration',bitrate_source='pyav.stream.bit_rate')
             if measurement is None:
                 if scan_error is not None:raise scan_error
                 measurement = scanned[index]

@@ -74,6 +74,7 @@ class PlaybackPlan:
         self.windows = transition_windows(project, 'video')
         transitions = transition_records(project, 'video')
         self.tracks = []
+        self.window_clips = {}
         upcoming = []
         for track in sorted(project.video_tracks, key=lambda item: item.z_index):
             if not track.enabled:
@@ -87,6 +88,7 @@ class PlaybackPlan:
                 clip = original
                 if window:
                     clip = copy.copy(original)
+                    self.window_clips[original.id] = clip
                     for name in ('source_in_ms', 'source_out_ms', 'timeline_in_ms', 'timeline_out_ms'):
                         setattr(clip, name, window[name])
                 clips.append(clip)
@@ -154,7 +156,22 @@ class PlaybackPlan:
     def prewarm_at(self, milliseconds, horizon_ms=1500):
         first = bisect_right(self.upcoming_starts, milliseconds)
         last = bisect_right(self.upcoming_starts, milliseconds + horizon_ms)
-        return self.upcoming[first:last]
+        warm = list(self.upcoming[first:last])
+        # Primary position/scale curves use the already-open mpv decoder.
+        # Look ahead only for curves that require a separate raster.
+        for track, index, _ in self.tracks:
+            if track.id != self.primary_track_id:
+                continue
+            lo = bisect_right(index.starts, milliseconds)
+            hi = bisect_right(index.starts, milliseconds + horizon_ms)
+            for _, clip, _ in index.rows[lo:hi]:
+                effects = clip.effects or {}
+                curves = effects.get('video_keyframes') or {}
+                if curves and (effects.get('fxStack') or effects.get('object_masks')
+                               or any(v != 0 for _,v,_ in curves.get('rotation', ()))
+                               or any(v != 1 for _,v,_ in curves.get('opacity', ()))):
+                    warm.append((clip.timeline_in_ms, track, clip, self.assets[clip.asset_id]))
+        return tuple(sorted(warm, key=lambda row: row[0]))
 
     def decoder_cut_stops(self, project):
         # A retained razor inherits this snapshot: it partitions one

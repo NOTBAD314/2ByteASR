@@ -531,6 +531,15 @@ class NamesEditor(QDialog):
         """‹ / ›: open the previous or next card of the page."""
         model = getattr(self.page, '_term_model', None)
         if model is None: return
+        if hasattr(model._rows, "index_of"):
+            pos = model._rows.index_of(self.draft["id"])
+            if pos is None: return
+            for distance in range(1,model.rowCount()+1):
+                row = model.data_for_row((pos+delta*distance)%model.rowCount())
+                if row.get("concept_id"):
+                    open_editor(self.page,row["concept_id"])
+                    return
+            return
         ids = [model.data_for_row(i).get('concept_id') for i in range(model.rowCount())]
         ids = [i for i in ids if i]
         if self.draft['id'] not in ids: return
@@ -770,7 +779,11 @@ def open_editor(page, identity):
     """Open 「名称与译名」 in the page's right-side drawer (a dialog when the
     page has none). Clicking another card switches the drawer, unless the
     open one has unsaved changes."""
-    record = next((r for r in m.read_concepts(page.legacy, page._library_key()) if r['id'] == identity), None)
+    reader = getattr(page, "_card_index", None)
+    if reader and reader.library == page._library_key():
+        record = (reader.record(identity) or {}).get("concept")
+    else:
+        record = next((r for r in m.read_concepts(page.legacy, page._library_key()) if r['id'] == identity), None)
     if record is None: return
     drawer = getattr(page, 'names_drawer', None)
     if drawer is None:
@@ -822,7 +835,7 @@ def close_drawer(page, editor):
 def relayout(page):
     """The library panel changed width: let the header and toolbar re-wrap."""
     queue = getattr(page, '_queue_term_toolbar', None)
-    if callable(queue): QTimer.singleShot(0, queue)
+    if callable(queue): QTimer.singleShot(0, page, queue)
 
 
 def refresh_drawer(page):
@@ -1046,10 +1059,12 @@ def rebuild_display_segment(page, codes, sources=()):
     relayout(page)
 
 
-def update_pending(page, cards, display_language):
+def update_pending(page, cards, display_language, *, counts=None):
     """Refresh the translation chips of the 待处理 strip from the current cards."""
-    concepts = [row for row in cards if row.get('concept')]
-    if getattr(page, 'display_segment', None) is not None:
+    concepts = [row for row in cards if row.get('concept')] if counts is None else ()
+    if counts is not None and getattr(page, 'display_segment', None) is not None:
+        rebuild_display_segment(page, counts['display_codes'], set(counts['sources']))
+    elif getattr(page, 'display_segment', None) is not None:
         from collections import Counter
         counts = Counter(code for row in concepts for code in [*list(row['concept']['names'])[1:], *row['concept'].get('candidates', {})])
         sources = {str(next(iter(row['concept']['names']), '')).split('-')[0] for row in concepts}
@@ -1059,12 +1074,12 @@ def update_pending(page, cards, display_language):
         return
     label = m.LANGUAGES.get(display_language, display_language)
     if display_language:
-        pending = sum(1 for row in concepts if m.translation_state(row['concept'], display_language) in ('pending', 'candidate'))
-        missing = sum(1 for row in concepts if m.translation_state(row['concept'], display_language) == 'missing')
+        pending = counts['pending'].get(display_language, 0) if counts is not None else sum(1 for row in concepts if m.translation_state(row['concept'], display_language) in ('pending', 'candidate'))
+        missing = counts['concepts'] - counts['present'].get(display_language,0) if counts is not None else sum(1 for row in concepts if m.translation_state(row['concept'], display_language) == 'missing')
         chips['pending'].setText(f'{pending} 个 {label} 译名待确认')
         chips['missing'].setText(f'{missing} 个缺 {label} 译名')
     else:
-        pending = sum(1 for row in concepts if row.get('pending_languages'))
+        pending = counts['any_pending'] if counts is not None else sum(1 for row in concepts if row.get('pending_languages'))
         missing = 0
         chips['pending'].setText(f'{pending} 个词条有待确认译名')
     current = page.term_language_filter.currentData()
@@ -1078,7 +1093,7 @@ def update_pending(page, cards, display_language):
                           and not getattr(page, '_name_completion_active', False))
     review = getattr(page, 'name_review_button', None)
     if review is not None:
-        waiting = sum(1 for row in concepts if any(row['concept'].get('candidates', {}).values()))
+        waiting = counts['waiting'] if counts is not None else sum(1 for row in concepts if any(row['concept'].get('candidates', {}).values()))
         review.set_badge(str(waiting) if waiting else '', 'count')
     for name, chip in chips.items():
         chip.setChecked(current == name)

@@ -56,12 +56,16 @@ def test_conflicts_follow_scopes(qapp):
     notes = [c for c in reg.conflicts(values) if not c.blocking]
     assert any({c.first, c.second} == {"play_pause", "review_play_context"} for c in notes)
     # Different pages may share a combination.
-    assert values["home.search"] == values["split_at_playhead"] == "Ctrl+K"
+    assert values["home.search"] == values["quick_palette"] == "Ctrl+P"
     # App-wide keys clash with everything.
     assert reg.blocking_conflicts(dict(values, save="Ctrl+0"))
 
 
 def test_stored_values_migrate_and_new_defaults_never_steal(qapp):
+    migrated, _ = reg.load_values({'split_at_playhead': 'Ctrl+K', 'add_marker': 'Shift+M'}, 'win32')
+    assert (migrated['split_at_playhead'], migrated['quick_palette'], migrated['add_marker']) == ('Ctrl+K', 'Ctrl+P', 'M')
+    custom, unbound = reg.load_values({'split_at_playhead': 'Alt+B', 'next_cue': 'Ctrl+P'}, 'win32')
+    assert custom['split_at_playhead'] == 'Alt+B' and 'quick_palette' in unbound
     stored = {"merge_tool": "M", "reasr_review": "R", "toggle_review": "Shift+R", "edit_review": "E",
               "confirm_next_review": "Ctrl+Enter", "track_gain": "Ctrl+A"}
     values, unbound = reg.load_values(stored, "win32")
@@ -69,6 +73,26 @@ def test_stored_values_migrate_and_new_defaults_never_steal(qapp):
     assert values["confirm_next_review"] == "Ctrl+Return"   # stored "Ctrl+Enter" now actually matches
     assert values["edit_at_playhead"] == "E" and "edit_review" not in values
     assert values["track_gain"] == "Ctrl+A" and values["select_all"] == "" and "select_all" in unbound
+
+
+def test_ctrl_k_returns_to_the_cut_once_and_keeps_chosen_keys(qapp, tmp_path, monkeypatch):
+    # 2026-12-04: stored copies of the previous defaults follow the new ones.
+    old = {'split_at_playhead': 'Ctrl+Alt+K', 'quick_palette': 'Ctrl+K', 'home.search': 'Ctrl+K'}
+    values, unbound = reg.load_values(old, 'win32')
+    assert (values['split_at_playhead'], values['quick_palette'], values['home.search']) == ('Ctrl+K', 'Ctrl+P', 'Ctrl+P')
+    assert not unbound
+    # A key the user chose stays; only the old default of the other one moves.
+    values, _ = reg.load_values({'split_at_playhead': 'Alt+B', 'quick_palette': 'Ctrl+K'}, 'win32')
+    assert (values['split_at_playhead'], values['quick_palette']) == ('Alt+B', 'Ctrl+P')
+    # After a save the marker keeps a later deliberate choice of the old keys.
+    path = tmp_path / 'settings.json'
+    monkeypatch.setattr(reg, 'settings_path', lambda: path)
+    reg.save_values(dict(reg.platform_defaults('win32'), split_at_playhead='Ctrl+Alt+K', quick_palette='Ctrl+K'))
+    stored = reg.read_stored()
+    assert stored[reg.CTRL_K_MIGRATION] == '1'
+    values, _ = reg.load_values(stored, 'win32')
+    assert (values['split_at_playhead'], values['quick_palette']) == ('Ctrl+Alt+K', 'Ctrl+K')
+    assert reg.CTRL_K_MIGRATION not in values
 
 
 def test_export_import_roundtrip_ignores_unknown_ids(qapp):
@@ -196,7 +220,8 @@ def test_application_page_covers_every_scope(qapp):
     panel.deleteLater()
 
 
-def test_settings_dialog_does_not_ask_to_save_after_searching_shortcuts(tmp_path):
+def test_settings_dialog_does_not_ask_to_save_after_searching_shortcuts(tmp_path, monkeypatch):
+    monkeypatch.setattr(reg, 'settings_path', lambda: tmp_path / 'shortcuts.json')
     from PySide6.QtGui import QKeySequence
     from PySide6.QtWidgets import QApplication, QKeySequenceEdit
     from twobyteasr.app.application_settings_ui import ApplicationSettingsDialog

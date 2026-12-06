@@ -1,4 +1,10 @@
 """One immutable target snapshot for style and caption geometry operations."""
+
+from twobyteasr.projects.document_read import read_fields
+
+from twobyteasr.projects.document_read import lookup_for_runtime
+
+from twobyteasr.projects.document_read import read_cues
 from dataclasses import dataclass
 from ..caption_style.caption_layer_transform import target_ids
 from ..caption_style.bilingual_layout import translation_for_cue,translations_of
@@ -15,8 +21,8 @@ class PresentationScope:
 
 
 def _speaker_owners(project, cues=None):
-    roles=project.generation_metadata.get('speaker_recovery',{}).get('roles',{})
-    decisions=project.generation_metadata.get('speaker_organization',{}).get('decisions',{})
+    roles=read_fields(project, 'generation_metadata').get('speaker_recovery',{}).get('roles',{})
+    decisions=read_fields(project, 'generation_metadata').get('speaker_organization',{}).get('decisions',{})
     result={}
     for original in {cue.speaker_id for cue in (project.cues if cues is None else cues)}:
         identity=original;seen=set()
@@ -39,7 +45,7 @@ def capture_scope(page, *, scope=None, layer=None, ids=None):
     if kind not in {'current','selected','speaker','all'}:raise ValueError('Unknown presentation scope')
     if language not in {'original','translation','group'}:raise ValueError('Unknown presentation layer')
     if project is None:return PresentationScope('',kind,language,())
-    cues=project.cues;current=str(getattr(page,'selected_cue_id','') or '')
+    cues=read_cues(project);current=str(getattr(page,'selected_cue_id','') or '')
     # A single inspector target has no ordering ambiguity. Reuse the canonical
     # runtime lookup instead of constructing all IDs/speaker owners eight times
     # per click. Detached projections and bulk scopes retain the full path.
@@ -52,15 +58,16 @@ def capture_scope(page, *, scope=None, layer=None, ids=None):
         elif (selection is not None and selection.mode==SelectionMode.EXPLICIT_IDS
               and len(selection.explicit_ids)==1):single=tuple(selection.explicit_ids)
     runtime=getattr(project,'_studio_state_runtime',None)
-    bounded=single is not None and getattr(runtime,'_view_cues',None) is project.cues
+    bounded=single is not None and runtime is not None and (getattr(runtime,'_view_cues',None) is cues or
+        (getattr(cues,'tree',None) is not None and getattr(runtime,'_caption_tree',None) is cues.tree))
     if bounded:
-        lookup=runtime.cue_by_id
+        lookup=lookup_for_runtime(runtime)
         found=[lookup[key] for key in single if key in lookup]
         bounded=len(found)==len(single)
     if bounded:
         cues=found;wanted={c.id for c in cues}
-    locked_speakers=set(project.studio_state.get('locked_speakers',()))|set(getattr(getattr(page,'timeline',None),'locked_speakers',()))
-    locked={str(item) for item in project.studio_state.get('locked_cue_ids',())}
+    locked_speakers=set(read_fields(project, 'studio_state').get('locked_speakers',()))|set(getattr(getattr(page,'timeline',None),'locked_speakers',()))
+    locked={str(item) for item in read_fields(project, 'studio_state').get('locked_cue_ids',())}
     owners=_speaker_owners(project,cues) if locked_speakers or (kind=='speaker' and ids is None) else {}
     if bounded:pass
     elif ids is not None:wanted=target_ids(project,ids)
@@ -76,7 +83,7 @@ def capture_scope(page, *, scope=None, layer=None, ids=None):
         else:
             order=[c.id for c in getattr(getattr(page,'timeline',None),'_cues_by_start',())] or [c.id for c in cues]
             wanted=target_ids(project,selection.materialize(order))
-    translations=translations_of(project.generation_metadata) if language=='translation' else {}
+    translations=translations_of(read_fields(project, 'generation_metadata')) if language=='translation' else {}
     translation_locked=language=='translation' and 'translation' in locked_speakers
     eligible=[];skipped=[];missing=[]
     for cue in cues:

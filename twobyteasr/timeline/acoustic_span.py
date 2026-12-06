@@ -37,6 +37,8 @@ def acoustic_span(project, cue) -> AcousticSpan | None:
     """The measured span of ``cue``'s current text, or None without measured words."""
     from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS, MEASURED_ALIGNMENTS, cue_words
     from .text_split import graded_positions
+    from ..projects.document_read import evidence_view
+    project = evidence_view(project)
     words, reason = cue_words(project, cue, allow_realign=False)
     if not words or reason not in MEASURED_ALIGNMENTS or reason == DOWNLOADED_WORD_ONSETS:
         return None
@@ -50,7 +52,8 @@ def acoustic_span(project, cue) -> AcousticSpan | None:
 def cache_key(project, cue) -> tuple:
     """What an acoustic span depends on: the caption, and its receipt after a re-alignment."""
     from .studio_caption_timeline import KEY
-    receipt = ((getattr(project, "studio_state", None) or {}).get(KEY) or {}).get("instances", {}).get(cue.id) or {}
+    from ..projects.document_read import read_value
+    receipt = (read_value(project,'studio_state',KEY,{}) or {}).get('instances',{}).get(cue.id) or {}
     words = receipt.get("words") or ()
     return (cue.id, cue.text, int(cue.start_ms), int(cue.end_ms), receipt.get("text"), len(words),
             words[0].get("start_ms") if words else None, len(receipt.get("boundaries") or ()))

@@ -15,8 +15,10 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QSlider,
+    QSizePolicy,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPushButton,
     QToolButton,
@@ -37,7 +39,7 @@ from ..timeline.studio_media_pool import (
     remove_unused_media,
 )
 from ..design.themed_icons import themed_icon
-from .media_pool_view import MediaPoolModel, MediaPoolView
+from .media_pool_view import BinFilter, MediaPoolModel, MediaPoolView
 from .studio_helpers import probe_media_identity
 
 from ..i18n import bind_text
@@ -73,54 +75,74 @@ class StudioMediaPoolPanel(QWidget):
         self.setAcceptDrops(True)
         self.view_settings = QSettings('2ByteASR', '2ByteASR')
         self.setObjectName("studioMediaPoolPanel")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
+        from .asset_vault_ui import install_tabs
+        layout = install_tabs(self, page)
+        layout.setContentsMargins(10, 10, 10, 8)
         layout.setSpacing(8)
 
-        header = QHBoxLayout()
-        title = QLabel("媒体池")
-        title.setObjectName("sectionTitle")
-        header.addWidget(title)
-        header.addStretch(1)
-        self.asset_count = QLabel("0 个素材")
-        self.asset_count.setObjectName("mediaPoolMeta")
-        header.addWidget(self.asset_count)
-        layout.addLayout(header)
+        # 2026-12-03 (user, 合并版 ③ 素材页): one tool row — search, a type
+        # filter icon, thumbnail / list, "+" — the grid, and one footer line.
+        # The type buttons, bin / colour rows and the button rows under the
+        # pool left the screen; every action is in the right-click menu (on a
+        # card or on empty space) and behind "+".
+        self.model = MediaPoolModel(self)
+        self.proxy = BinFilter(self)
+        self.proxy.setSourceModel(self.model)
+        self.proxy.setFilterRole(Qt.ItemDataRole.UserRole+3)
+        self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        # Controls whose job moved into menus stay as hidden state holders:
+        # media availability writes 「取消检查」 into the relink button, the
+        # preview code writes into the contract label, and scripts click them.
+        self._hidden_controls = QWidget(self)
+        self._hidden_controls.setObjectName('mediaPoolHiddenControls')
+        hidden = QVBoxLayout(self._hidden_controls)
+        self._hidden_controls.hide()
 
-        self.preview_contract = QLabel("预览：最上方启用片段 · 不合成重叠视频")
-        self.preview_contract.setObjectName("mediaPoolPreviewContract")
-        self.preview_contract.setWordWrap(True)
-        layout.addWidget(self.preview_contract)
-
+        tools = QHBoxLayout()
+        tools.setSpacing(4)
         self.search = QLineEdit()
         self.search.setObjectName("mediaPoolSearch")
         bind_text(self.search, '搜索素材', property='placeholderText')
         self.search.setClearButtonEnabled(True)
+        self.search.addAction(themed_icon('fa5s.search', 'muted'), QLineEdit.ActionPosition.LeadingPosition)
         self.search.textChanged.connect(self._apply_filter)
-        layout.addWidget(self.search)
-
-        self.model = MediaPoolModel(self)
-        self.proxy = QSortFilterProxyModel(self)
-        self.proxy.setSourceModel(self.model)
-        self.proxy.setFilterRole(Qt.ItemDataRole.UserRole+3)
-        self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        modes = QHBoxLayout()
-        self.list_button = self._button('fa5s.list', '列表', lambda: self._presentation(False))
-        self.thumbnail_button = self._button('fa5s.th-large', '缩略图', lambda: self._presentation(True))
-        for button in (self.list_button, self.thumbnail_button):
-            button.setCheckable(True); modes.addWidget(button)
-        self.thumbnail_size = QSlider(Qt.Orientation.Horizontal)
+        tools.addWidget(self.search, 1)
+        self.filter_button = self._icon_button('fa5s.filter', '按类型或分箱筛选', self._show_filter_menu)
+        self.filter_button.setObjectName('mediaPoolFilterButton')
+        tools.addWidget(self.filter_button)
+        self.thumbnail_button = self._icon_button('fa5s.th-large', '缩略图（Ctrl+滚轮调大小）', lambda: self._presentation(True))
+        self.list_button = self._icon_button('fa5s.list', '列表', lambda: self._presentation(False))
+        for button in (self.thumbnail_button, self.list_button):
+            button.setCheckable(True); tools.addWidget(button)
+        self.plus_button = self._icon_button('fa5s.plus', '导入素材，或新建调整图层 / 色块 / 渐变 / 分箱', self._show_plus_menu)
+        self.plus_button.setObjectName('mediaPoolPlusButton')
+        tools.addWidget(self.plus_button)
+        layout.addLayout(tools)
+        self.thumbnail_size = QSlider(Qt.Orientation.Horizontal, self._hidden_controls)
         self.thumbnail_size.setRange(132, 240); self.thumbnail_size.setValue(172)
-        self.thumbnail_size.setToolTip('缩略图大小；列数随面板宽度变化')
         self.thumbnail_size.valueChanged.connect(lambda *_: self._presentation(self.assets.thumbnail_mode))
-        modes.addWidget(self.thumbnail_size, 1)
-        layout.addLayout(modes)
+        self._organization_tools(hidden)
+
         self.assets = MediaPoolView(page, page.source_monitor.wave_cache)
         self.assets.setModel(self.proxy)
         self.assets.selectionModel().currentChanged.connect(lambda *_: self._sync_actions())
         self.assets.doubleClicked.connect(self._open_selected)
         self.assets.visible_assets.connect(self._queue_visible)
+        self.assets.viewport().installEventFilter(self)
         layout.addWidget(self.assets, 1)
+
+        self.asset_count = QLabel()
+        self.asset_count.setObjectName("mediaPoolMeta")
+        self.asset_count.setWordWrap(False)
+        self.asset_count.setMinimumWidth(0)
+        self.asset_count.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        layout.addWidget(self.asset_count)
+        self._notice_timer = QTimer(self); self._notice_timer.setSingleShot(True); self._notice_timer.setInterval(6000)
+        self._notice_timer.timeout.connect(self._show_count)
+        self._asset_total = 0
+
+        self.preview_contract = QLabel("预览：最上方启用片段 · 不合成重叠视频", self._hidden_controls)
+        self.preview_contract.setObjectName("mediaPoolPreviewContract")
         self._bound_project = None
         self._epoch = 0
         self._jobs = OrderedDict()
@@ -131,65 +153,295 @@ class StudioMediaPoolPanel(QWidget):
         self._worker = threading.Thread(target=self._metadata_work, name='pool-metadata', daemon=True)
         self._worker.start()
 
-        asset_actions = QHBoxLayout()
-        self.add_asset_button = self._button(
-            "fa5s.plus", "添加素材", self._add_asset
-        )
-        self.relink_button = self._button(
-            "fa5s.link", "重新定位", self._relink_selected
-        )
-        self.remove_unused_button = self._button(
-            "fa5s.trash-alt", "移除未使用", self._remove_unused
-        )
-        for button in (
-            self.add_asset_button,
-            self.relink_button,
-            self.remove_unused_button,
-        ):
-            asset_actions.addWidget(button)
-        asset_actions.addStretch(1)
-        layout.addLayout(asset_actions)
-
-        divider = QFrame()
-        divider.setObjectName("mediaPoolDivider")
-        divider.setFrameShape(QFrame.Shape.HLine)
-        layout.addWidget(divider)
-
-        track_row = QHBoxLayout()
+        self.add_asset_button = self._button("fa5s.plus", "添加素材", self._add_asset)
+        self.relink_button = self._button("fa5s.link", "重新定位", self._relink_selected)
+        self.remove_unused_button = self._button("fa5s.trash-alt", "移除未使用", self._remove_unused)
         self.track_selector = QComboBox()
         self.track_selector.setObjectName("mediaPoolTrackSelector")
-        self.track_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.track_selector.currentIndexChanged.connect(self._track_selected)
-        track_row.addWidget(self.track_selector, 1)
-        self.add_track_button = self._icon_button(
-            "fa5s.plus", "新建视频轨", self._add_track
-        )
-        track_row.addWidget(self.add_track_button)
-        layout.addLayout(track_row)
-        # Placement controls live next to the source range. Keep these legacy
-        # selectors available to existing track commands without two targets
-        # competing for the user's attention.
-        divider.hide(); self.track_selector.hide(); self.add_track_button.hide()
-
-        # 2026-11-18: the main button adds in one step; the preview (pick a
-        # range, picture or sound only) is the second choice beside it.
-        place_row = QHBoxLayout()
-        place_row.setSpacing(8)
+        # Placement targets live beside the source range (source monitor);
+        # new tracks come from the timeline's "+".
+        self.track_selector.setToolTip('生成素材优先加入此轨；位置已占用时使用上方空轨')
+        self.add_track_button = self._icon_button("fa5s.plus", "新建视频轨", self._add_track)
+        # 2026-11-18: one-step add; preview (pick a range) is the second choice.
         self.quick_add_button = QPushButton("加到时间线")
         self.quick_add_button.setObjectName("studioPrimary")
-        self.quick_add_button.setIcon(themed_icon("fa5s.plus", "primary"))
         self.quick_add_button.clicked.connect(lambda: self.add_to_timeline())
-        place_row.addWidget(self.quick_add_button, 1)
         self.add_to_track_button = QPushButton("预览 / 选段")
         self.add_to_track_button.setObjectName("studioButton")
-        self.add_to_track_button.setIcon(themed_icon("fa5s.play", "primary"))
         self.add_to_track_button.clicked.connect(self._open_selected)
-        place_row.addWidget(self.add_to_track_button)
-        layout.addLayout(place_row)
+        for widget in (self.add_asset_button, self.relink_button, self.remove_unused_button, self.track_selector,
+                       self.add_track_button, self.quick_add_button, self.add_to_track_button):
+            hidden.addWidget(widget)
+        self.canvas_guides = None; self.audio_panel = None
+        if getattr(page, 'video_overlay_host', None) is not None:
+            from .canvas_rulers_guides import install_guides
+            host_layout = page.video_overlay_host.parentWidget().layout()
+            # 2026-12-03 (design B): no switch row above the picture; the
+            # workspace puts page.ruler_button on the transport bar.
+            self.canvas_guides = install_guides(page)
+            # 2026-12-03 (user): the loudness meter is a slim, hideable strip
+            # beside the subtitle list rows instead of a bar over the video.
+            from .live_audio_meter import install_cue_list_meter
+            self.audio_panel = install_cue_list_meter(page, fallback=(host_layout, 0))
         self.assets.add_requested.connect(self.add_to_timeline)
         self.assets.preview_requested.connect(self._open_selected)
         self.assets.relink_requested.connect(lambda _asset_id: self._relink_selected())
         self._sync_actions()
+
+    # -- organisation: filter state, bins, tags, generated media ----------
+
+    _KINDS = (('', '全部类型'), ('video', '视频'), ('audio', '音频'), ('image', '图片'),
+              ('adjustment', '调整图层'), ('matte', '色块'))
+
+    def _organization_tools(self, hidden_layout):
+        self.bins = QComboBox(); self.bins.setToolTip('按分箱显示素材')
+        self.bins.currentIndexChanged.connect(self._bin_changed)
+        hidden_layout.addWidget(self.bins)
+        self.colors = ['#5777cf', '#eba67d']
+
+    def eventFilter(self, watched, event):
+        from PySide6.QtCore import QEvent
+        if (event.type() == QEvent.Type.Wheel and self.assets.thumbnail_mode
+                and event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            step = 12 if event.angleDelta().y() > 0 else -12
+            self.thumbnail_size.setValue(self.thumbnail_size.value() + step)
+            event.accept()
+            return True
+        return super().eventFilter(watched, event)
+
+    def _menu(self):
+        from ..design.studio_theme import create_studio_menu
+        return create_studio_menu(self)
+
+    @staticmethod
+    def _submenu(menu, icon, title):
+        # An explicitly parented submenu, kept referenced by its parent: a
+        # bare addMenu(icon, title) wrapper can be collected (and its C++
+        # menu deleted) by Python's cycle GC while the menu is still open.
+        sub = QMenu(title, menu); sub.setIcon(icon); menu.addMenu(sub)
+        held = getattr(menu, '_submenus', None)
+        if held is None:
+            held = []; menu._submenus = held
+        held.append(sub)
+        return sub
+
+    def _add_new_menu(self, menu):
+        new = self._submenu(menu, themed_icon('fa5s.plus', 'primary'), tr('新建'))
+        self._add_new_actions(new)
+        new.setEnabled(bool(self.page.project))
+        return new
+
+    def _add_new_actions(self, new):
+        enabled = bool(self.page.project)
+        for icon, label, slot in (('fa5s.layer-group', '调整图层', lambda: self._generate('adjustment')),
+                                  ('fa5s.square', '色块…', lambda: self._generate('matte')),
+                                  ('fa5s.adjust', '渐变…', lambda: self._generate('matte', gradient=True)),
+                                  ('fa5s.folder', '分箱…', self._new_bin)):
+            new.addAction(themed_icon(icon, 'primary'), tr(label), slot).setEnabled(enabled)
+
+    def _add_pool_actions(self, menu):
+        menu.addAction(themed_icon('fa5s.file-import', 'primary'), tr('导入素材…'), self._add_asset).setEnabled(
+            bool(self.page.project) and self.add_asset_button.isEnabled())
+        remove = menu.addAction(themed_icon('fa5s.trash-alt', 'primary'), tr('移除未使用的素材'), self._remove_unused)
+        remove.setEnabled(self.remove_unused_button.isEnabled())
+
+    def build_context_menu(self, asset=None):
+        """The pool's one menu: a card's actions first, then 新建 / 导入 / 移除."""
+        menu = self._menu()
+        if asset is not None:
+            from .media_pool_view import source_capabilities
+            video, audio = source_capabilities(asset)
+            add = menu.addAction(themed_icon('fa5s.plus', 'primary'), tr('加到时间线（播放头处）'),
+                                 lambda: self.add_to_timeline(asset.asset_id, 'auto'))
+            add.setEnabled(not asset.offline)
+            if video and audio:
+                for mode, icon, label in (('video', 'fa5s.film', '只加画面'), ('audio', 'fa5s.music', '只加声音')):
+                    action = menu.addAction(themed_icon(icon, 'primary'), tr(label),
+                                            lambda mode=mode: self.add_to_timeline(asset.asset_id, mode))
+                    action.setEnabled(not asset.offline)
+            menu.addAction(themed_icon('fa5s.play', 'primary'), tr('预览 / 选段'), self._open_selected)
+            menu.addSeparator()
+            relink = self.relink_button.text()
+            menu.addAction(themed_icon('fa5s.link', 'primary'),
+                           relink if relink == tr('取消检查') else tr('重新定位…'), self._relink_selected)
+            self._add_tag_menu(menu, asset.asset_id)
+            self._add_bin_menu(menu, asset.asset_id)
+            menu.addSeparator()
+        self._add_new_menu(menu)
+        self._add_pool_actions(menu)
+        return menu
+
+    def show_context_menu(self, asset, global_pos):
+        menu = self.build_context_menu(asset)
+        menu.exec(global_pos); menu.deleteLater()
+
+    def _show_plus_menu(self):
+        menu = self._menu()
+        menu.addAction(themed_icon('fa5s.file-import', 'primary'), tr('导入素材…'), self._add_asset).setEnabled(
+            bool(self.page.project) and self.add_asset_button.isEnabled())
+        menu.addSeparator()
+        self._add_new_actions(menu)
+        self._popup(menu, self.plus_button)
+
+    @staticmethod
+    def _popup(menu, button):
+        menu.exec(button.mapToGlobal(button.rect().bottomLeft())); menu.deleteLater()
+
+    def _theme_tags(self):
+        from ..design.theme_manager import theme_key
+        from ..design.ui_theme import theme_definition
+        theme = theme_definition(theme_key())
+        return (('强调', theme.accent), ('通过', theme.success), ('注意', theme.warning), ('问题', theme.danger))
+
+    def _add_tag_menu(self, menu, asset_id):
+        from PySide6.QtGui import QColor, QIcon, QPixmap
+        tags = self._submenu(menu, themed_icon('fa5s.tag', 'primary'), tr('标签色'))
+        current = (self.proxy.organization or {}).get('tags', {}).get(asset_id)
+        for name, color in self._theme_tags():
+            swatch = QPixmap(12, 12); swatch.fill(QColor(color))
+            action = tags.addAction(QIcon(swatch), tr(name), lambda color=color: self.organize('tags', asset_id, color))
+            action.setCheckable(True); action.setChecked(str(current or '').lower() == color.lower())
+        tags.addAction(tr('其他颜色…'), self._tag_asset)
+        tags.addSeparator()
+        tags.addAction(tr('清除标签'), lambda: self.organize('tags', asset_id, None)).setEnabled(bool(current))
+        return tags
+
+    def _add_bin_menu(self, menu, asset_id):
+        bins = self._submenu(menu, themed_icon('fa5s.folder-open', 'primary'), tr('移至分箱'))
+        organization = self.proxy.organization or {}
+        current = organization.get('members', {}).get(asset_id) or ''
+        for key, name in (('', tr('移出分箱')), *organization.get('bins', {}).items()):
+            action = bins.addAction(name, lambda key=key: self.organize('members', asset_id, key or None))
+            action.setCheckable(True); action.setChecked(key == current)
+        bins.addSeparator()
+        bins.addAction(tr('新建分箱并移入…'), lambda: self._new_bin(move=asset_id))
+        return bins
+
+    def _show_filter_menu(self):
+        menu = self._menu()
+        menu.addSection(tr('类型'))
+        for kind, name in self._KINDS:
+            action = menu.addAction(tr(name), lambda kind=kind: self._set_kind(kind))
+            action.setCheckable(True); action.setChecked((self.proxy.kind or '') == kind)
+        menu.addSection(tr('分箱'))
+        for row in range(self.bins.count()):
+            action = menu.addAction(self.bins.itemText(row), lambda row=row: self.bins.setCurrentIndex(row))
+            action.setCheckable(True); action.setChecked(row == self.bins.currentIndex())
+        self._popup(menu, self.filter_button)
+
+    def _sync_filter_button(self):
+        names = dict(self._KINDS)
+        active = [tr(names.get(self.proxy.kind or '', ''))] if self.proxy.kind else []
+        if self.bins.currentIndex() > 0:
+            active.append(self.bins.currentText())
+        self.filter_button.setIcon(themed_icon('fa5s.filter', 'accent' if active else 'primary'))
+        self.filter_button.setProperty('filterActive', bool(active))
+        self.filter_button.setToolTip(tr('筛选：') + ' · '.join(active) if active else tr('按类型或分箱筛选'))
+
+    def _pick_color(self, index, title):
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QColorDialog
+        value = QColorDialog.getColor(QColor(self.colors[index]), self, tr(title))
+        if not value.isValid():
+            return False
+        self.colors[index] = value.name()
+        return True
+
+    def _generate(self, kind, gradient=False):
+        from ..timeline.media_generators import CreateGeneratorCommand, GeneratorSpec
+        project = self.page.project
+        if not project: return
+        if kind == 'matte':
+            if not self._pick_color(0, '渐变起始色' if gradient else '色块颜色'): return
+            if gradient and not self._pick_color(1, '渐变结束色'): return
+        try:
+            spec = GeneratorSpec(kind, self.colors[0], self.colors[1] if gradient else '',
+                                 width=project.media.width or 1920, height=project.media.height or 1080)
+            command = CreateGeneratorCommand(project, spec, self.page.timeline.playhead_ms, self.selected_track_id())
+            self.page.undo_stack.push(command)
+            if hasattr(self.page, '_ensure_timeline_lane_space'): self.page._ensure_timeline_lane_space()
+            self.refresh(project)
+        except (ValueError, OSError) as error:
+            self.page.source_monitor.set_status(str(error))
+
+    def _set_kind(self, kind):
+        self.proxy.kind = kind; self.proxy.invalidateFilter(); self.assets.timer.start()
+        self._sync_filter_button()
+
+    def _bin_changed(self):
+        self._filter_bin()
+        self._sync_filter_button()
+
+    def _filter_bin(self):
+        self.proxy.bin_id = self.bins.currentData() or ''; self.proxy.invalidateFilter()
+        if hasattr(self, 'assets'): self.assets.timer.start()
+
+    def _notice(self, text):
+        """A transient message in the footer line; the count returns after a while."""
+        self.preview_contract.setText(text)
+        self.asset_count.setText(text); self.asset_count.setToolTip(text)
+        self._notice_timer.start()
+
+    def _show_count(self):
+        bind_text(self.asset_count, '{value0} 个素材 · 右键素材或空白处：加到时间线、新建、导入', value0=self._asset_total)
+        self.asset_count.setToolTip('')
+
+
+    def _refresh_bins(self, project):
+        previous = self.bins.currentData() if project is getattr(self, '_bin_project', None) else ''
+        self._bin_project = project
+        data = project.studio_state.get('media_organization', {}) if project else {}
+        self.proxy.organization = data
+        self.bins.blockSignals(True); self.bins.clear(); self.bins.addItem('全部分箱', '')
+        for key, name in data.get('bins', {}).items(): self.bins.addItem(name, key)
+        self.bins.setCurrentIndex(max(0, self.bins.findData(previous or ''))); self.bins.blockSignals(False)
+        self._filter_bin()
+        self._sync_filter_button()
+
+    def organize(self, section, key, value):
+        from PySide6.QtGui import QUndoCommand
+        from ..projects.studio_runtime_state import DirtyDomain as D, state_for
+        project = self.page.project
+        if not project or not key: return
+        old = project.studio_state.get('media_organization', {}).get(section, {}).get(key)
+        if old == value: return
+        def apply(item):
+            with state_for(project).transaction(project, action_id='media_organization', dirty=D.ASSET_CATALOG | D.AUTOSAVE):
+                table = project.studio_state.setdefault('media_organization', {}).setdefault(section, {})
+                if item is None: table.pop(key, None)
+                else: table[key] = item
+            if self.page.project is project: self._refresh_bins(project); self.assets.viewport().update()
+        class Change(QUndoCommand):
+            def redo(command): apply(value)
+            def undo(command): apply(old)
+        self.page.undo_stack.push(Change('整理素材分箱 / 标签'))
+
+    def _new_bin(self, move=''):
+        import uuid
+        from PySide6.QtWidgets import QInputDialog
+        if not self.page.project: return
+        name, ok = QInputDialog.getText(self, tr('新建分箱'), tr('文件夹名称'))
+        if ok and name.strip():
+            key = uuid.uuid4().hex
+            self.organize('bins', key, name.strip())
+            if move: self.organize('members', move, key)
+
+    def _move_bin(self):
+        from PySide6.QtWidgets import QInputDialog
+        asset = self.selected_asset_id()
+        if not asset: return
+        choices = [('','移出分箱'), *(self.proxy.organization or {}).get('bins', {}).items()]
+        labels = [f'{idx}. {entry[1]}' for idx, entry in enumerate(choices)]
+        value, ok = QInputDialog.getItem(self, '移动素材', '目标分箱', labels, 0, False)
+        if ok: self.organize('members', asset, choices[labels.index(value)][0] or None)
+
+    def _tag_asset(self):
+        from PySide6.QtWidgets import QColorDialog
+        asset = self.selected_asset_id()
+        if asset:
+            value = QColorDialog.getColor(parent=self, title='素材标签颜色')
+            if value.isValid(): self.organize('tags', asset, value.name())
 
     def _button(self, icon_name: str, label: str, callback) -> QPushButton:
         button = QPushButton(label)
@@ -229,6 +481,9 @@ class StudioMediaPoolPanel(QWidget):
             self.thumbnail_size.blockSignals(False)
             mode = prefs.get('mode', self.view_settings.value('studio/media_pool_view', 'thumbnails'))
             self.assets.set_presentation(mode == 'thumbnails', self.thumbnail_size.value())
+        if self.canvas_guides is not None: self.canvas_guides.bind(project)
+        if self.audio_panel is not None: self.audio_panel.bind(project)
+        self._refresh_bins(project)
         self.model.refresh(project)
         monitor = self.page.source_monitor
         if monitor.project is project and monitor.asset_id and monitor.asset is None:
@@ -246,7 +501,7 @@ class StudioMediaPoolPanel(QWidget):
         self.track_selector.blockSignals(True)
         self.track_selector.clear()
         if project is None:
-            bind_text(self.asset_count, '0 个素材')
+            self._asset_total = 0; self._show_count()
             self.track_selector.blockSignals(False)
             self._sync_actions()
             return
@@ -268,11 +523,11 @@ class StudioMediaPoolPanel(QWidget):
             )
         self.track_selector.setCurrentIndex(index)
         self.track_selector.blockSignals(False)
-        bind_text(self.asset_count, '{value0} 个素材', value0=len(project.media_pool))
+        self._asset_total = len(project.media_pool)
+        if not self._notice_timer.isActive(): self._show_count()
         self._apply_filter(self.search.text())
         self.list_button.setChecked(not self.assets.thumbnail_mode)
         self.thumbnail_button.setChecked(self.assets.thumbnail_mode)
-        self.thumbnail_size.setEnabled(self.assets.thumbnail_mode)
         self.page.source_monitor.refresh_targets()
         self._sync_actions()
 
@@ -286,9 +541,7 @@ class StudioMediaPoolPanel(QWidget):
         index = self.track_selector.findData(str(track_id))
         if index >= 0:
             self.track_selector.setCurrentIndex(index)
-        source_index = self.page.source_monitor.video_target.findData(str(track_id))
-        if source_index >= 0:
-            self.page.source_monitor.video_target.setCurrentIndex(source_index)
+        self.page.source_monitor.select_video_target(track_id)
 
     def _apply_filter(self, query: str) -> None:
         selected = self.selected_asset_id()
@@ -336,14 +589,15 @@ class StudioMediaPoolPanel(QWidget):
         if paths:
             self.import_paths(paths)
 
-    def import_paths(self, paths):
+    def import_paths(self, paths, *, insert_at=None, pip=False):
         if self.page.project is None:
             return
         self.add_asset_button.setEnabled(False)
-        self.preview_contract.setText('正在后台读取素材信息…')
+        self._notice(tr('正在后台读取素材信息…'))
         with self._condition:
-            key = ('import', self._epoch, tuple(str(p) for p in paths))
-            self._jobs[key] = (self._epoch, self.page.project, '', tuple(str(p) for p in paths))
+            intent = '' if insert_at is None else ('vault', insert_at, pip)
+            key = ('import', self._epoch, tuple(str(p) for p in paths), object() if intent else None)
+            self._jobs[key] = (self._epoch, self.page.project, intent, tuple(str(p) for p in paths))
             self._jobs.move_to_end(key, last=False)
             self._condition.notify_all()
 
@@ -416,7 +670,7 @@ class StudioMediaPoolPanel(QWidget):
         added, message = add_source_at_playhead(self.page, asset_id or self.selected_asset_id(), mode)
         if hasattr(self.page, 'save_state'):
             self.page.save_state.setText(message)
-        self.page.source_monitor.status.setText('' if added else message)
+        self.page.source_monitor.set_status('' if added else message)
         return added
 
     def _open_selected(self, *_):
@@ -424,17 +678,18 @@ class StudioMediaPoolPanel(QWidget):
         if self.page.project is None or not asset_id:
             return
         self.page._set_major_panel_visible('cue_list', True)
-        self.page.source_tabs.setCurrentIndex(1)
+        tabs = self.page.source_tabs
+        tabs.setCurrentWidget(self.page.source_monitor)
         self.page.source_monitor.open_asset(asset_id)
         name = next(a.display_name for a in self.page.project.media_pool if a.asset_id == asset_id)
-        self.page.source_tabs.setTabText(1, '源：'+(name[:10]+'…' if len(name)>10 else name))
-        self.page.source_tabs.setTabToolTip(1, name)
+        index = tabs.indexOf(self.page.source_monitor)
+        tabs.setTabText(index, '源：'+(name[:10]+'…' if len(name)>10 else name))
+        tabs.setTabToolTip(index, name)
         self.page.source_monitor.setFocus()
 
     def _presentation(self, thumbnails):
         self.assets.set_presentation(thumbnails, self.thumbnail_size.value())
         self.list_button.setChecked(not thumbnails); self.thumbnail_button.setChecked(thumbnails)
-        self.thumbnail_size.setEnabled(thumbnails)
         self.view_settings.setValue('studio/media_pool_view', 'thumbnails' if thumbnails else 'list')
         self.view_settings.setValue('studio/media_pool_thumb_size', self.thumbnail_size.value())
         if self.page.project:
@@ -446,6 +701,8 @@ class StudioMediaPoolPanel(QWidget):
             return
         with self._condition:
             for asset in assets:
+                if asset.video_metadata.get('generator'):
+                    continue
                 key = (self._epoch, asset.asset_id, asset.canonical_source)
                 if key not in self._probed and not asset.offline:
                     self._probed.add(key)
@@ -491,6 +748,18 @@ class StudioMediaPoolPanel(QWidget):
         if self._closed or epoch != self._epoch or self.page.project is not project:
             self.add_asset_button.setEnabled(True)
             return
+        if isinstance(asset_id, tuple) and asset_id[0] == 'vault':
+            from .asset_vault_ui import VaultInsert
+            self.add_asset_button.setEnabled(True)
+            for path, identity, error in results:
+                try:
+                    if error:
+                        raise ValueError(error)
+                    self.page.undo_stack.push(VaultInsert(project, path, identity, asset_id[1], asset_id[2]))
+                    self._notice(tr('已加入播放头；Ctrl+Z 撤销'))
+                except (ValueError, KeyError, OSError) as exc:
+                    self._notice(str(exc))
+            return
         if not asset_id:
             self.add_asset_button.setEnabled(True)
             def add(working):
@@ -507,7 +776,7 @@ class StudioMediaPoolPanel(QWidget):
                 command=media_pool_import_command(project, add)
                 if command is not None:self.page.undo_stack.push(command)
             errors = [str(Path(path).name)+': '+error for path, _, error in results if error]
-            self.preview_contract.setText('；'.join(errors) if errors else f'已添加 {len(results)} 个素材；点 + 或拖到时间线，双击预览')
+            self._notice('；'.join(errors) if errors else tr('已添加 {value0} 个素材；拖到时间线或右键加入，双击预览', value0=len(results)))
         elif results:
             path, identity, error = results[0]
             asset = next((a for a in project.media_pool if a.asset_id == asset_id and a.canonical_source == path), None)
@@ -524,11 +793,15 @@ class StudioMediaPoolPanel(QWidget):
                     # Enrich stream choices without moving either playhead.
                     self.page.source_monitor.refresh_metadata()
             elif asset and error:
-                self.preview_contract.setText('素材信息读取失败：'+error+'；可重新定位')
+                self._notice(tr('素材信息读取失败：') + error + tr('；可右键重新定位'))
         self.refresh(project)
         self.assets.timer.start()
 
     def shutdown(self):
+        if self.audio_panel is not None: self.audio_panel.shutdown()
+        if self.vault_panel is not None:
+            self.vault_panel.preview.stop()
+            self.vault_panel.monitor.close()
         self._closed = True; self._epoch += 1
         with self._condition:
             self._jobs.clear(); self._condition.notify_all()

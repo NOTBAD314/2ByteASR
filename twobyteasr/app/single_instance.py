@@ -68,6 +68,12 @@ class SingleInstanceGuard(QObject):
         suffix = hashlib.sha1(identity.encode("utf-8", "replace")).hexdigest()[:12]
         return f"2ByteASR-{suffix}"
 
+    @classmethod
+    def wake_existing(cls, root):
+        # Blocking QLocalSocket I/O works before QApplication construction.
+        endpoint = _local_endpoint(cls.application_name(root))
+        return cls._send_payload(endpoint, {"paths": []}, 200, None)
+
     def acquire(self, *, connect_timeout_ms: int = 250) -> bool:
         role = str(os.environ.get("TWOBYTEASR_PROCESS_ROLE") or "main-gui")
         if role != "main-gui":
@@ -157,21 +163,22 @@ class SingleInstanceGuard(QObject):
         return True
 
     def forward(self, paths, *, timeout_ms=1500, request_id=None):
-        return self._forward_payload({"paths": list(paths)}, timeout_ms, request_id)
+        return self._send_payload(self.endpoint, {"paths": list(paths)}, timeout_ms, request_id)
 
     def forward_browser(self, request, *, timeout_ms=1500, request_id=None):
-        return self._forward_payload({"browser": request}, timeout_ms, request_id)
+        return self._send_payload(self.endpoint, {"browser": request}, timeout_ms, request_id)
 
-    def _forward_payload(self, body, timeout_ms, request_id):
+    @staticmethod
+    def _send_payload(endpoint, body, timeout_ms, request_id):
         request_id = request_id or uuid.uuid4().hex
         payload = json.dumps({"version": 1, "id": request_id, **body},
                              ensure_ascii=False).encode("utf-8") + b"\n"
-        if len(payload) > self.MAX_MESSAGE:
+        if len(payload) > SingleInstanceGuard.MAX_MESSAGE:
             return False
         socket = QLocalSocket()
         deadline = time.monotonic() + timeout_ms / 1000
         remaining = lambda: max(1, int((deadline - time.monotonic()) * 1000))
-        socket.connectToServer(self.endpoint)
+        socket.connectToServer(endpoint)
         if not socket.waitForConnected(remaining()):
             socket.abort()
             return False

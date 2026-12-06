@@ -12,6 +12,7 @@ from .recognition_outcome import normalize_recognition_outcome
 
 
 _active_report = None
+_event_writer = None
 _REPORT_LOCK = threading.RLock()
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -171,7 +172,10 @@ def _archive_previous_report(json_path: Path, started_at: str) -> None:
 
 
 def begin_media_report(media_path, cache_context, settings):
-    global _active_report
+    global _active_report, _event_writer
+    if _event_writer is not None:
+        _event_writer.close()
+        _event_writer = None
     path = Path(media_path).resolve()
     stat = path.stat()
     from .run_context import get_runtime_context
@@ -196,6 +200,49 @@ def begin_media_report(media_path, cache_context, settings):
     }
 
 
+DETAIL_EVENTS = frozenset(('grouping_boundary_evidence','grouping_request_contract','terminology_polish_detail',
+    'terminology_polish_final','speech_coverage_final','grouping_trace','asr_provider_progress',
+    'terminology_applied','display_frame_relock','cue_delta','asr_reference_delta',
+    'asr_evidence_delta','grouping_boundary_commit','grouping_model_quality','grouping_boundary_snapped','asr_review_scope'))
+
+
+def completion_events(rows):
+    for row in rows:
+        if not isinstance(row,dict):
+            continue
+        if row.get('event') not in DETAIL_EVENTS:
+            yield row
+        elif row.get('event')=='terminology_polish_final':
+            edits = (row.get('details') or {}).get('rejected_edits') or []
+            if edits:
+                yield dict(event='terminology_polish_final',cue_id=row.get('cue_id'),
+                           details=dict(rejected_edits=edits))
+        elif row.get('event')=='terminology_applied':
+            yield {key: row[key] for key in (
+                'time', 'event', 'snapshot_digest', 'segment_count',
+                'replacement_count', 'segment_count_kind',
+                'scanned_segment_count', 'matched_segment_count',
+                'changed_segment_count', 'scanned_term_count'
+            ) if key in row}
+
+
+def _write_detail(report,row):
+    import gzip
+    import uuid
+    global _event_writer
+    writer = _event_writer
+    if writer is None:
+        base = Path(report_paths_for_media(report['media']['path'],job_id=report.get('job_id'),
+                                           media_index=report.get('media_index'))[0])
+        path = base.with_name(base.stem + '.' + uuid.uuid4().hex[:12] + '.events.jsonl.gz')
+        path.parent.mkdir(parents=True,exist_ok=True)
+        writer = gzip.open(path,'xt',encoding='utf8',compresslevel=1)
+        _event_writer = writer
+        report['events_file'] = path.name
+    writer.write(json.dumps(row,ensure_ascii=False,separators=(',',':'))+'\n')
+    report['detail_event_count'] = report.get('detail_event_count',0)+1
+
+
 def record_media_event(event, **payload):
     with _REPORT_LOCK:
         if _active_report is None:
@@ -204,6 +251,13 @@ def record_media_event(event, **payload):
                 and payload['job_id'] != _active_report['job_id']):
             return
         row = {"time": _now(), "event": str(event), **payload}
+        if event in DETAIL_EVENTS:
+            try:
+                _write_detail(_active_report,row)
+                _active_report["events"].extend(completion_events((row,)))
+                return
+            except OSError as exc:
+                _active_report['events_write_error'] = str(exc)
         _active_report["events"].append(row)
         if event == 'task_audio_ready':
             # Known before any model runs, so a failed task still reports it.
@@ -254,7 +308,8 @@ def record_media_event(event, **payload):
             })
         elif event in {"stage_completed", "stage_failed", "stage_cancelled"}:
             for stage in reversed(_active_report["stages"]):
-                if stage.get("index") == payload.get("index") and stage.get("status") == "running":
+                if stage.get("status") == "running" and (stage.get("index") == payload.get("index")
+                        if payload.get("index") is not None else stage.get("label") == payload.get("label")):
                     stage["status"] = {
                         "stage_completed": "completed",
                         "stage_failed": "failed",
@@ -323,7 +378,7 @@ def _write_report(report):
     json_path.parent.mkdir(parents=True, exist_ok=True)
     _archive_previous_report(json_path, str(report.get("started_at") or ""))
     from ..storage.atomic_files import write_text_atomic
-    write_text_atomic(json_path, json.dumps(report, ensure_ascii=False, indent=2))
+    write_text_atomic(json_path, json.dumps(report, ensure_ascii=False, separators=(",",":")))
     result = report.get("result", {})
     elapsed_seconds = float(result.get("elapsed_seconds", 0) or 0)
     audio_seconds = float(result.get("audio_seconds", 0) or report.get("media", {}).get("audio_seconds") or 0)
@@ -459,12 +514,20 @@ def finish_media_report(status, **result):
     if usage_events:
         from ..providers.api_usage import summarize
         _active_report["api_usage"] = summarize(usage_events)
-    report = _active_report
+    with _REPORT_LOCK:
+        report = _active_report
+        _active_report = None
+        global _event_writer
+        writer, _event_writer = _event_writer, None
+        if writer:
+            try:
+                writer.close()
+            except OSError as exc:
+                report['events_write_error'] = str(exc)
     for stage in report["stages"]:
         if stage.get("status") == "running":
             stage["status"] = "cancelled" if status == "cancelled" else "interrupted"
     report["stages"].sort(key=lambda stage: (int(stage.get("index") or 0), stage.get("label", "")))
-    _active_report = None
     try:
         return _write_report(report)
     except OSError as exc:
@@ -479,3 +542,20 @@ def finish_media_report(status, **result):
 
 def active_media_report():
     return _active_report
+
+
+def detail_events(report,report_path,kind):
+    """Read a selected event type for diagnostics, including older inline logs."""
+    import gzip
+    yield from (row for row in report.get('events',()) if row.get('event')==kind)
+    name = report.get('events_file')
+    if not name or not report_path or not re.fullmatch(r'[^/\\:]+\.events\.jsonl\.gz',name):
+        return
+    path = Path(report_path).parent / name
+    if path.resolve().parent!=Path(report_path).resolve().parent or not path.is_file():
+        return
+    with gzip.open(path,'rt',encoding='utf8') as stream:
+        for line in stream:
+            row=json.loads(line)
+            if row.get('event')==kind:
+                yield row

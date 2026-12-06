@@ -7,6 +7,8 @@ The module deliberately contains no Qt code.  Rules produce small, user-facing
 
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_cues
+
 import copy
 import hashlib
 import re
@@ -396,6 +398,7 @@ def _review_candidates_from_evidence(
     evidence: Iterable[QCEvidence],
     *,
     equivalent_to_current: Mapping[QCEvidence, bool] | None = None,
+    independent_readings=(),
 ) -> tuple[QCCandidate, ...]:
     evidence = tuple(evidence)
     grouped: dict[str, dict[str, Any]] = {}
@@ -403,7 +406,8 @@ def _review_candidates_from_evidence(
         (None, "Current", cue.text),
         *((candidate, candidate.label, candidate.text) for candidate in evidence),
     ):
-        if label != 'Current':
+        observed = item is not None and (item.source, text) in independent_readings and not item.context_only
+        if label != 'Current' and not observed:
             from .machine_text_policy import compliant_candidate
             proposed = compliant_candidate(cue.text,str(text))
             if proposed == cue.text and normalize_spoken_text(text) != normalize_spoken_text(cue.text):
@@ -417,7 +421,7 @@ def _review_candidates_from_evidence(
                 normalize_spoken_text(cue.text) == normalize_spoken_text(text)
                 or bool(item and item.context_only and segmentation_equivalent(cue.text, text)))
         )
-        if (label != 'Current' and normalize_spoken_text(cue.text)
+        if (label != 'Current' and not observed and normalize_spoken_text(cue.text)
                 and normalize_spoken_text(cue.text) in normalize_spoken_text(text)):
             equivalent = True
         if label != "Current" and equivalent:
@@ -435,6 +439,8 @@ def _review_candidates_from_evidence(
     indexed_rows.sort(
         key=lambda item: (
             0 if "Current" in item[1]["sources"] else 1,
+            0 if ("FireRed" in item[1]["sources"] and cue.text.strip() == '好的'
+                  and item[1]["text"].upper() in {'OK', 'OKOK'}) else 1,
             -len(item[1]["sources"]),
             item[0],
         )
@@ -442,19 +448,40 @@ def _review_candidates_from_evidence(
     return tuple(QCCandidate(row["text"], tuple(row["sources"]), row['context_only']) for _index, row in indexed_rows)
 
 
-def review_candidates(project: SubtitleProject, cue: StudioCue) -> tuple[QCCandidate, ...]:
+def review_candidates(project: SubtitleProject, cue: StudioCue, *, readings=None) -> tuple[QCCandidate, ...]:
     """Group Current and model evidence by unique normalized text.
 
     A 繁體 project (2026-10-19, ADR 0132) sees the 简体 readings of its
     recognizers in 繁體: shown, compared, marked and adopted in the caption's
     own script, so a reading that differs only by script joins the current one.
     """
-    evidence = model_evidence(project, cue)
+    if readings is None:
+        readings = selectable_firered_readings(project, cue)
+    evidence = model_evidence(project, cue, supplemental=readings)
     from .chinese_script import TRADITIONAL, project_script, to_traditional
     if project_script(project) == TRADITIONAL:
         from dataclasses import replace
         evidence = tuple(replace(row, text=to_traditional(row.text)) for row in evidence)
-    return _review_candidates_from_evidence(cue, evidence)
+    measured_models = {model for model, _ in readings}
+    evidence = tuple(row for row in evidence if row.source not in measured_models or row.context_only
+                     or (row.source, row.text) in readings)
+    return _review_candidates_from_evidence(cue, evidence, independent_readings=readings)
+
+
+def selectable_firered_readings(project, cue):
+    """Exact wording available for an explicit adoption of this cue."""
+    from ..recognition.independent_review import supplemental_readings
+    from .chinese_script import TRADITIONAL, project_script, to_traditional
+    readings = supplemental_readings(project, cue)
+    if not readings:
+        return ()
+    traditional = project_script(project) == TRADITIONAL
+    result = []
+    for model, text in readings:
+        if normalize_spoken_text(cue.text) == '好的' and text.lower() in {'ok', 'okok'}:
+            text = text.upper()
+        result.append((model, to_traditional(text) if traditional else text))
+    return tuple(result)
 
 
 def _visible_characters(value: str) -> int:
@@ -495,6 +522,7 @@ def model_evidence(
     cue: StudioCue,
     *,
     index: _EvidenceTimeIndex | None = None,
+    supplemental=None,
 ) -> tuple[QCEvidence, ...]:
     """Join independent cue-local observations, keeping their model identity."""
     from ..recognition.asr_source_evidence import MODEL_LABELS, cue_source_hypotheses, coverage_summary
@@ -532,7 +560,7 @@ def model_evidence(
             run, window = exact[0]
             model = run['model_id']
             result.append(QCEvidence(label=MODEL_LABELS.get(model, model), text=window['text'], source=model))
-    for model, text in supplemental_readings(project, cue):
+    for model, text in (supplemental_readings(project, cue) if supplemental is None else supplemental):
         result.append(QCEvidence(label=MODEL_LABELS.get(model, model), text=text, source=model))
     return tuple(result)
 
@@ -1142,7 +1170,7 @@ class SubtitleQCEngine:
         terminology: Iterable[TerminologyEntry] = (),
         *, evidence_index=None,
     ) -> _QCContext:
-        ordered = tuple(sorted(project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id)))
+        ordered = tuple(sorted(read_cues(project), key=lambda item: (item.start_ms, item.end_ms, item.id)))
         evidence_index = evidence_index if evidence_index is not None else (
             _EvidenceTimeIndex(project.asr_evidence)
             if getattr(project, "asr_evidence", None)
@@ -1219,7 +1247,7 @@ class SubtitleQCEngine:
         for affected_id in affected:
             merged.pop(affected_id, None)
         merged.update(partial.issues_by_cue)
-        existing = {cue.id for cue in project.cues}
+        existing = {cue.id for cue in read_cues(project)}
         return QCResult({key: value for key, value in merged.items() if key in existing})
 
     def analyze_incremental_many(
@@ -1255,7 +1283,7 @@ class SubtitleQCEngine:
         for affected_id in affected:
             merged.pop(affected_id, None)
         merged.update(partial.issues_by_cue)
-        existing = {cue.id for cue in project.cues}
+        existing = {cue.id for cue in read_cues(project)}
         return QCResult({key: value for key, value in merged.items() if key in existing})
 
 

@@ -23,7 +23,8 @@ class SetPunctuationStyleCommand(QUndoCommand):
         super().__init__(tr('标点：{value0}', value0=tr(MODE_LABELS.get(mode, mode))))
         self.project = project
         self.before = copy.deepcopy(project.studio_state.get('punctuation'))
-        self.after = state_value(mode)
+        from ..subtitle_rules.punctuation_style import punctuation_epoch
+        self.after = dict(state_value(mode), edit_epoch=punctuation_epoch(project.studio_state)+1)
         self.changed = changed
 
     def _apply(self, value):
@@ -149,7 +150,7 @@ def build_menu(page, menu) -> None:
     stack = getattr(page, 'undo_stack', None)
     if stack is not None:
         # Undo/redo of a style switch (and project reloads) keep the checks right.
-        stack.indexChanged.connect(lambda _index: sync_controls(page))
+        getattr(stack, 'captionsIndexChanged', stack.indexChanged).connect(lambda _index: sync_controls(page))
     sync_controls(page)
 
 

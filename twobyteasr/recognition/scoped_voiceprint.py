@@ -1,11 +1,10 @@
 """Voiceprint comparison of anonymous API speaker labels; never identify a person by label.
 
-Provider labels belong to one request: ``API_S01`` when the whole file was one
-request, ``R002_S01`` when it was cut. MOSS Pro (2026-10-28) also splits one
-person into several labels inside a single request, so labels of the same
-request are compared too; only labels that speak at the same time are never
-merged. Each label's own speech is embedded as two disjoint halves (alternate
-captions), so a label must first agree with itself.
+Provider labels belong to one request. Across requests, stable anchors use
+an ECAPA centroid, several supporting comparisons and competing assignments.
+A short observation can attach to a stable core but cannot move its centroid.
+Within a request, nonoverlapping labels need stronger direct evidence.
+Source speech overlap always rules out automatic merging.
 
 Strong groups are merged when a new recognition project is created (the merged
 label stays in ``cue_cache`` and can be split back in 说话人管理); weaker groups
@@ -19,8 +18,12 @@ import math
 import re
 from collections import defaultdict
 
-VERSION = 'scoped-ecapa-review-v3-local-scope'
-_SCOPED = re.compile(r'^(?:R(\d+)|API|LOCAL)_([^\s]+)$')
+from .voiceprint_clustering import ANCHOR, PROBE, attach_probes, cluster_anchors, replay_steps
+
+VERSION = 'scoped-ecapa-review-v7-request-local-evidence'
+CLUSTER_REVIEWS = {VERSION, 'scoped-ecapa-review-v6-acoustic-centroids'}
+READABLE_REVIEWS = CLUSTER_REVIEWS | {'scoped-ecapa-review-v5-long-recording', 'scoped-ecapa-review-v4-long-spans'}
+_SCOPED = re.compile(r'^(?:R(\d+)|API|LOCAL|RECOVERY_\d+)_([^\s]+)$')
 # Cosine of the two whole-label voiceprints, the lowest of the four
 # half-to-half pairs, and each label's own speech in seconds.
 REVIEW = {'whole': .45, 'lowest': .40, 'seconds': 4.0}
@@ -40,6 +43,8 @@ def label_scope(label):
     # LOCAL_* is the local recognizer's namespace, not a user-given name.
     # Hybrid long jobs can contain both LOCAL_* and request-scoped Rxxx_*
     # labels. Omitting LOCAL made that part permanently skip voice matching.
+    if match and str(label).startswith('RECOVERY_'):
+        return -1-int(str(label).split('_',2)[1]),match.group(2)
     return (0 if str(label).startswith('LOCAL_') else int(match.group(1) or 1), match.group(2)) if match else None
 
 
@@ -76,34 +81,155 @@ def _spans(rows):
             continue
         if label and math.isfinite(a) and math.isfinite(b) and 0 <= a < b:
             spans.append((a, b, label))
-    return sorted(spans)
+    return sorted(set(spans))
+
+
+def _field(row, name, default=None):
+    return row.get(name, default) if isinstance(row, dict) else getattr(row, name, default)
+
+
+def _acoustic_intervals(row, *, fallback):
+    """Use measured speech and the pre-display boundary from existing receipts."""
+    label, start, end = _read(row)
+    transform = _field(row, 'transform') or {}
+    receipt = _field(row, 'display_timing_receipt') or transform.get('display_timing_receipt') or {}
+    measured = receipt.get('acoustic_ms') or ()
+    if len(measured) == 2 and all(isinstance(x, (int,float)) for x in measured) and measured[1] > measured[0]:
+        return [(measured[0]/1000, measured[1]/1000)]
+    intervals = []
+    for part in _field(row, 'source_spans') or ():
+        times = part.get('source_time') or ()
+        if (part.get('audible') is not False and part.get('speaker_id') == label
+                and len(times) == 2 and all(isinstance(x,(int,float)) for x in times) and times[1] > times[0]):
+            intervals.append(tuple(times))
+    if intervals:
+        return sorted(set(intervals))
+    if fallback:
+        handoff = _field(row, 'display_handoff') or transform.get('display_handoff') or {}
+        before = receipt.get('pre_display_ms') or handoff.get('base_display_interval_ms') or ()
+        if len(before) == 2 and before[1] > before[0]:
+            return [(before[0]/1000, before[1]/1000)]
+        return [(start,end)]
+    return []
+
+
+def acoustic_rows(rows):
+    """Convert final cues into the source clock for local ECAPA sampling."""
+    return [dict(start=a, end=b, speaker=_read(row)[0], words=_field(row, 'words', ()))
+            for row in rows for a,b in _acoustic_intervals(row, fallback=True)]
+
+
+def _label_intervals(rows, *, known_sources=()):
+    spans = defaultdict(list)
+    for row in rows:
+        label, *_ = _read(row)
+        if not label_scope(label):
+            continue
+        for start,end in _acoustic_intervals(row, fallback=label not in known_sources):
+            if math.isfinite(start) and math.isfinite(end) and 0 <= start < end:
+                spans[label].append((start,end))
+    return {label:_joined_intervals(ranges) for label,ranges in spans.items()}
+
+
+def _joined_intervals(ranges):
+    # A syllable split into several adjacent cues is still continuous speech.
+    joined = []
+    for start,end in sorted(ranges):
+        if joined and start <= joined[-1][1] + 1e-9:
+            joined[-1] = (joined[-1][0],max(end,joined[-1][1]))
+        else:
+            joined.append((start,end))
+    return joined
+
+
+def _conflicting_pairs(spans):
+    from itertools import combinations
+
+    return {(a,b) for a,b in combinations(sorted(spans),2) if _overlapping(spans[a],spans[b])}
+
+
+def speech_pieces(row):
+    """Partition long ASR turns on measured word ends and pauses when available."""
+    label, a, b = _read(row)
+    if b-a <= MAX_PIECE:
+        return [(a,b,label)]
+    words = row.get('words', ()) if isinstance(row,dict) else getattr(row,'words', ())
+    result = []
+    start = end = None
+    for word in words or ():
+        get = word.get if isinstance(word,dict) else lambda k: getattr(word,k,None)
+        try: x,y = max(a,float(get('start'))), min(b,float(get('end')))
+        except (TypeError,ValueError): continue
+        if not a <= x < y <= b: continue
+        if start is not None and (x-end > .35 or y-start > MAX_PIECE):
+            result.append((start,end,label))
+            start = end = None
+        start = x if start is None else start
+        end = max(end or y,y)
+    if start is not None:
+        result.append((start,end,label))
+    return result or [(a,b,label)]
 
 
 def sample_windows(rows):
     """Each scoped label's own speech as two disjoint halves (alternate captions).
 
-    A caption that overlaps another label is left out: it may hold two voices.
+    Intervals shared with another label are left out: they may hold two voices.
     Every half keeps its longest pieces, up to ``HALF_SECONDS``.
     """
+    rows = tuple(rows)
     spans = _spans(rows)
-    mixed = set()
-    for i, (a, b, label) in enumerate(spans):
-        j = i+1
-        while j < len(spans) and spans[j][0] < b:
-            if spans[j][2] != label and min(b, spans[j][1])-spans[j][0] > .05:
-                mixed.update((i, j))
-            j += 1
+    blocked = defaultdict(list)
+    for i,(a,b,label) in enumerate(spans):
+        for j in range(i+1,len(spans)):
+            c,d,other = spans[j]
+            if c >= b: break
+            if label != other and min(b,d)-c > .05:
+                blocked[i].append((c,min(b,d)))
+                blocked[j].append((c,min(b,d)))
+    pieces = {}
+    word_ends = defaultdict(list)
+    for row in rows:
+        try:
+            label,a,b = _read(row)
+            pieces[a,b,label] = speech_pieces(row)
+            for word in _field(row, 'words', ()) or ():
+                end = _field(word,'end')
+                if isinstance(end,(int,float)) and a < end < b:
+                    word_ends[label].append(end)
+        except (TypeError,ValueError,AttributeError):
+            continue
     clean = defaultdict(list)
-    for i, (a, b, label) in enumerate(spans):
-        if i not in mixed and label_scope(label) and b-a >= MIN_PIECE:
-            clean[label].append((a, min(b, a+MAX_PIECE)))
-    if len(clean) > 64:
-        raise ValueError('说话人标签过多，请分批试听并手动整理。')
+    for i,(a,b,label) in enumerate(spans):
+        if not label_scope(label): continue
+        for left,right,_ in pieces[a,b,label]:
+            start = left
+            for x,y in sorted(blocked[i])+[(right,right)]:
+                stop = min(right,x)
+                while stop-start >= MIN_PIECE:
+                    end = min(stop, start + MAX_PIECE)
+                    clean[label].append((start,end))
+                    start = end
+                start = max(start,y)
     result = []
-    for label in sorted(clean):
+    for label, intervals in sorted(clean.items()):
+        disjoint = []
+        previous_end = 0.
+        for a,b in sorted(set(intervals)):
+            a = max(a, previous_end)
+            if b-a >= MIN_PIECE:
+                disjoint.append((a,b))
+            previous_end = max(previous_end,b)
+        if len(disjoint) == 1:
+            a,b = disjoint[0]
+            if b-a >= 2.8:
+                middle = (a+b)/2
+                cut = min((end for end in word_ends[label] if a+1.10 <= end <= b-1.10),
+                          key=lambda end:abs(end-middle), default=middle)
+                disjoint = [(a,cut),(cut,b)]
         for part in (0, 1):
             chosen, total = [], 0.
-            for a, b in sorted(clean[label][part::2], key=lambda item: item[0]-item[1]):
+            for a, b in sorted(disjoint[part::2], key=lambda item: item[0]-item[1]):
                 if total >= HALF_SECONDS or len(chosen) >= MAX_PIECES:
                     break
                 chosen.append((a, b))
@@ -114,11 +240,11 @@ def sample_windows(rows):
 
 
 def _overlapping(left, right):
-    a,b = sorted(left),sorted(right)
+    a,b = left,right
     i = j = 0
     while i < len(a) and j < len(b):
         x,y = a[i]; u,v = b[j]
-        if min(y,v)-max(x,u) > .20:
+        if min(y,v)-max(x,u) > .20 + 1e-9:
             return True
         if y <= v:
             i += 1
@@ -131,27 +257,62 @@ def _passes(score, tier):
     return score.get('whole', -1) >= tier['whole'] and score.get('lowest', -1) >= tier['lowest']
 
 
-def _complete_link(labels, allowed):
-    """Merge groups only when every cross pair is allowed; best pairs first."""
-    groups = [[label] for label in sorted(labels)]
-    while True:
-        choices = []
-        for i,left in enumerate(groups):
-            for j in range(i+1,len(groups)):
-                cross = [allowed.get(tuple(sorted((a,b)))) for a in left for b in groups[j]]
-                if all(cross):
-                    choices.append((min(item['whole'] for item in cross), i, j))
-        if not choices:
-            break
-        _, i, j = max(choices)
-        groups[i] = sorted(groups[i] + groups[j])
-        groups.pop(j)
-    return [group for group in groups if len(group) > 1]
+def _average_link(labels, allowed):
+    """Average linkage with a sparse heap. Missing cross-pairs veto a merge."""
+    import heapq
+    groups = {i: [label] for i, label in enumerate(sorted(labels))}
+    ids = {part[0]: i for i, part in groups.items()}
+    neighbours = {i: {} for i in groups}
+    heap = []
+    for (a,b), score in allowed.items():
+        if a not in ids or b not in ids:
+            continue
+        i,j = ids[a],ids[b]
+        value = score['whole']
+        neighbours[i][j] = neighbours[j][i] = value
+        heapq.heappush(heap, (-value,i,j))
+    seq = len(groups)
+    while heap:
+        _,i,j = heapq.heappop(heap)
+        if i not in groups or j not in groups:
+            continue
+        left,right = groups.pop(i),groups.pop(j)
+        links = {}
+        for k in neighbours[i].keys() & neighbours[j].keys() & groups.keys():
+            value = (len(left)*neighbours[i][k]+len(right)*neighbours[j][k])/(len(left)+len(right))
+            links[k] = neighbours[k][seq] = value
+            heapq.heappush(heap,(-value,k,seq))
+        neighbours[seq] = links
+        del neighbours[i], neighbours[j]
+        groups[seq] = left + right
+        seq += 1
+    return sorted(sorted(group) for group in groups.values() if len(group)>1)
+
+
+def _review_groups(labels, pairs, automatic):
+    """Review edges must support every original cross-pair between automatic groups."""
+    from itertools import combinations, product
+    from statistics import mean
+
+    blocks = {group[0]:group for group in automatic}
+    used = {label for group in automatic for label in group}
+    blocks.update((label,[label]) for label in labels if label not in used)
+    allowed = {}
+    for a,b in combinations(sorted(blocks),2):
+        scores = [pairs.get(tuple(sorted((x,y)))) for x,y in product(blocks[a],blocks[b])]
+        if all(score is not None and _passes(score,REVIEW) for score in scores):
+            allowed[a,b] = {'whole':mean(score['whole'] for score in scores)}
+    merged = _average_link(blocks, allowed)
+    used = {label for group in merged for label in group}
+    return sorted([sorted(label for key in group for label in blocks[key]) for group in merged]
+                  + [list(group) for group in automatic if group[0] not in used])
 
 
 def proposals(rows, samples, embeddings):
-    """Pair scores and complete-link groups; simultaneous speech is never grouped."""
+    """Score acoustic evidence and record the steps that support each merge."""
     import numpy as np
+    from collections import Counter
+    from itertools import combinations
 
     def vector(key):
         raw = embeddings.get('0|' + key)
@@ -166,56 +327,246 @@ def proposals(rows, samples, embeddings):
     seconds = defaultdict(float)
     for sample in samples:
         seconds[sample['label']] += max(0., float(sample['end'])-float(sample['start'])-2*TRIM)
-    spans = defaultdict(list)
-    for a, b, label in _spans(rows):
-        if label_scope(label):
-            spans[label].append((a, b))
-    voices, excluded, consistency = {}, {}, {}
+    spans = _label_intervals(rows)
+    scopes = {label:label_scope(label)[0] for label in spans}
+    voices, excluded, consistency, probes, anchors = {}, {}, {}, {}, {}
     for label in sorted(spans):
         whole, *halves = (vector(label + suffix) for suffix in ('#w', '#0', '#1'))
-        if (whole is None or any(item is None for item in halves) or len({len(whole), *map(len, halves)}) != 1
-                or seconds[label] < REVIEW['seconds']):
+        if whole is None:
             excluded[label] = 'insufficient_samples'
             continue
-        consistency[label] = round(float(halves[0] @ halves[1]), 4)
-        if consistency[label] < MIN_SELF:
-            excluded[label] = 'inconsistent_samples'
+        if any(item is not None and len(item) != len(whole) for item in halves):
+            excluded[label] = 'embedding_dimension'
             continue
-        voices[label] = (whole, halves)
-    pairs, conflicts = {}, []
-    ordered = sorted(voices)
-    for i, a in enumerate(ordered):
-        for b in ordered[i+1:]:
-            if len(voices[a][0]) != len(voices[b][0]):
-                conflicts.append({'labels':[a,b], 'reason':'embedding_dimension'})
+        valid_halves = all(item is not None for item in halves)
+        if valid_halves:
+            consistency[label] = round(float(halves[0] @ halves[1]), 4)
+            if consistency[label] < MIN_SELF:
+                excluded[label] = 'inconsistent_samples'
                 continue
-            if _overlapping(spans[a], spans[b]):
-                conflicts.append({'labels':[a,b], 'reason':'overlap'})
-                continue
-            score = {'whole':round(float(voices[a][0] @ voices[b][0]), 4),
-                     'lowest':round(min(float(x @ y) for x in voices[a][1] for y in voices[b][1]), 4)}
-            if not _passes(score, REVIEW):
-                continue
-            strong = (_passes(score, AUTOMATIC) and min(seconds[a], seconds[b]) >= AUTOMATIC['seconds']
-                      and min(consistency[a], consistency[b]) >= AUTOMATIC_SELF)
-            pairs[(a,b)] = dict(score, same_request=label_scope(a)[0] == label_scope(b)[0],
-                                tier='automatic' if strong else 'review')
-    automatic = {key:value for key,value in pairs.items() if value['tier'] == 'automatic'}
+            if seconds[label] >= REVIEW['seconds']:
+                voices[label] = (whole,halves)
+        if seconds[label] >= AUTOMATIC['seconds'] and consistency.get(label,0) >= AUTOMATIC_SELF:
+            anchors[label] = whole
+        elif MIN_PIECE - 2*TRIM <= seconds[label] < AUTOMATIC['seconds']:
+            probes[label] = whole
+        if label not in voices:
+            excluded[label] = 'insufficient_samples'
+
+    blocked = _conflicting_pairs(spans)
+    conflicts = [dict(labels=list(pair), reason='overlap') for pair in sorted(blocked)]
+    pairs, anchor_pairs = {}, {}
+    for a,b in combinations(sorted(voices),2):
+        if (a,b) in blocked:
+            continue
+        if len(voices[a][0]) != len(voices[b][0]):
+            conflicts.append(dict(labels=[a,b], reason='embedding_dimension'))
+            continue
+        score = dict(whole=round(float(voices[a][0] @ voices[b][0]), 4),
+                     lowest=round(min(float(x @ y) for x in voices[a][1] for y in voices[b][1]), 4),
+                     same_request=scopes[a]==scopes[b], tier='review')
+        if a in anchors and b in anchors:
+            anchor_pairs[a,b] = score
+        if _passes(score, REVIEW):
+            pairs[a,b] = score
+
+    cores, steps = cluster_anchors(anchors, anchor_pairs, blocked, scopes)
+    attachments, probe_pairs = attach_probes(cores, anchors, probes, seconds, blocked, scopes)
+    steps.extend(attachments)
+    automatic = replay_steps(steps, spans.keys(), blocked)
+    pairs.update((pair,score) for pair,score in probe_pairs.items() if pair not in pairs)
+    for step in attachments:
+        label = step['right'][0]
+        if not any(label in group for group in automatic):
+            continue
+        excluded.pop(label,None)
+        for a in step['left']:
+            item = pairs.get(tuple(sorted((a,label))))
+            if item is not None:
+                item.update(tier='automatic', basis='short_probe_whole_to_anchor')
+    for group in automatic:
+        for pair in combinations(group,2):
+            if pair in anchor_pairs and _passes(anchor_pairs[pair], AUTOMATIC):
+                pairs[pair]['tier'] = 'automatic'
+
+    counts = Counter(s['label'] for s in samples)
     return {'version':VERSION, 'cue_signature':cue_signature(rows),
-            'groups':_complete_link(ordered, pairs), 'automatic_groups':_complete_link(ordered, automatic),
-            'excluded':excluded, 'conflicts':conflicts,
-            'sample_counts':{label:sum(s['label'] == label for s in samples) for label in sorted(spans)},
+            'groups':_review_groups(spans,pairs,automatic), 'automatic_groups':automatic,
+            'automatic_support':steps, 'excluded':excluded, 'conflicts':conflicts,
+            'sample_counts':{label:counts[label] for label in sorted(spans)},
             'sample_seconds':{label:round(value, 2) for label,value in sorted(seconds.items())},
             'self_consistency':consistency,
             'sample_intervals':[{'label':s['label'],'part':s['part'],'start':round(float(s['start']),3),
                                  'end':round(float(s['end']),3)} for s in samples],
             'pair_scores':[{'labels':list(pair), **score} for pair,score in sorted(pairs.items())],
             'thresholds':{'review':dict(REVIEW), 'automatic':dict(AUTOMATIC), 'self':MIN_SELF,
-                          'automatic_self':AUTOMATIC_SELF},
+                          'automatic_self':AUTOMATIC_SELF,'anchor':dict(ANCHOR),'probe':dict(PROBE)},
             'meaning':'strong groups merged automatically on new projects; others are candidates for listening'}
 
 
-def analyze_samples(rows, samples, parts, *, model_dir, main_python, worker_path, cancel_check=None):
+def _overlap_receipts(report):
+    return {tuple(sorted(item['labels'])) for item in report.get('conflicts', ())
+            if item.get('reason') in {'overlap','final_overlap'}}
+
+
+def constrain_to_final_cues(review, cues, *, source_rows=()):
+    """Recheck evidence against final speaker identities and acoustic intervals."""
+    present = {label for a,b,label in _spans(cues) if label_scope(label)}
+    spans = _label_intervals(source_rows)
+    final = _label_intervals(cues, known_sources=spans)
+    for label, ranges in final.items():
+        spans[label] = _joined_intervals(spans.get(label,[]) + ranges)
+    already_blocked = _overlap_receipts(review)
+    checked = _conflicting_pairs({label:ranges for label,ranges in spans.items() if label in present})
+    blocked = already_blocked | checked
+    conflicts = list(review.get('conflicts', []))
+    conflicts.extend(dict(labels=list(pair),reason='final_overlap') for pair in sorted(checked-already_blocked))
+    pairs = {}
+    for item in review.get('pair_scores', []):
+        pair = tuple(sorted(item['labels']))
+        if set(pair) <= present and pair not in blocked:
+            pairs[pair] = item
+    group_ids = {label:i for i,group in enumerate(review.get('automatic_groups',())) for label in group}
+    if review.get('version') not in CLUSTER_REVIEWS:
+        edges = {key:value for key,value in pairs.items() if value['tier']=='automatic'
+                 and key[0] in group_ids and group_ids[key[0]]==group_ids.get(key[1])}
+        return dict(review, cue_signature=cue_signature(cues), conflicts=conflicts,
+                    pair_scores=list(pairs.values()), groups=_average_link(present,pairs),
+                    automatic_groups=_average_link(present,edges))
+    steps = [step for step in review.get('automatic_support',())
+             if step['left'][0] in group_ids
+             and all(group_ids.get(label)==group_ids[step['left'][0]] for label in (*step['left'],*step['right']))]
+    automatic = replay_steps(steps,present,blocked)
+    return dict(review, cue_signature=cue_signature(cues), conflicts=conflicts, pair_scores=list(pairs.values()),
+                groups=_review_groups(present,pairs,automatic), automatic_groups=automatic,
+                automatic_support=steps)
+
+
+def segment_windows(rows):
+    """Only uncontested source speech can vote. Bound work per source track."""
+    spans = _spans(rows)
+    confidence = {_read(r):r.get('confidence') if isinstance(r,dict) else getattr(r,'confidence',None) for r in rows}
+    clean = defaultdict(list)
+    last_end = 0.
+    for i,(a,b,label) in enumerate(spans):
+        overlap = last_end > a+.015 or (i+1<len(spans) and spans[i+1][0]<b-.015)
+        last_end = max(last_end,b)
+        if overlap or not label_scope(label) or label.startswith('LOCAL_'): continue
+        if b-a >= 1.8:
+            score = confidence.get((label,a,b))
+            if score is None or score < .72: continue
+            kind = 'anchor'
+        elif b-a >= .515: kind = 'probe'
+        else: continue
+        clean[label,kind].append((a,b))
+    result=[]
+    for (label,kind),pieces in sorted(clean.items()):
+        for a,b in sorted(pieces,key=lambda p:p[0]-p[1])[:(16 if kind=='anchor' else 64)]:
+            # Store the original interval so the result can be matched against
+            # source provenance after grouping, independent of display tails.
+            result.append(dict(id=f"SEG{len(result)}",label=label,kind=kind,start=a,end=min(b,a+5.),source_end=b))
+    # Independent temporal support for borderline matches. Select samples
+    # before seeing their scores. Never enroll either half as a reference.
+    checks=[]
+    for w in result:
+        length=w['source_end']-w['start']
+        if 1.6<=length<=2.5:
+            mid=w['start']+length/2
+            for side,(a,b) in enumerate(((w['start'],mid),(mid,w['source_end']))):
+                checks.append(dict(w,id=f"VERIFY{w['id']}_{side}",kind='check',parent=w['id'],start=a,end=b))
+    return result+checks
+
+
+def segment_decisions(windows, vectors, audit=None):
+    """Score uncontested turns against mutually consistent, independent references.
+
+    A 1.8–2.5 s turn can be both a reference and a probe, but never votes
+    for itself. A missing rival centroid still contributes its individual
+    references to the veto. Raw comparisons are confined to one recording.
+    """
+    from itertools import combinations
+    import numpy as np
+    anchors=defaultdict(list)
+    probes=[]; checks=defaultdict(list)
+    for w in windows:
+        v=np.asarray(vectors.get('0|'+w['id'],()),dtype=float)
+        if v.ndim!=1 or not v.size or not np.isfinite(v).all():continue
+        norm=np.linalg.norm(v)
+        if norm<1e-8:continue
+        v=v/norm
+        if w['kind']=='check':
+            checks[w['parent']].append(v);continue
+        if w['kind']=='anchor':anchors[w['label']].append((w['id'],v))
+        if w['kind']=='probe' or ('source_end' in w and w['source_end']-w['start']<=2.5):
+            probes.append((w,v))
+    def reference(entries):
+        if len(entries)<3:return None
+        vs=np.stack([v for _,v in entries])
+        sim=vs@vs.T
+        # Pick the tightest independent triple, then include only observations
+        # agreeing with every seed. A mixed input label need not be homogeneous.
+        group=max(combinations(range(len(vs)),3),key=lambda g:min(sim[i,j] for i,j in combinations(g,2)))
+        if min(sim[i,j] for i,j in combinations(group,2))<REVIEW['lowest']:return None
+        keep=np.all(sim[:,list(group)]>=REVIEW['lowest'],axis=1)
+        core=vs[keep]; c=core.sum(axis=0)
+        # AUTOMATIC_SELF is an aggregate reference threshold. Compare each
+        # independent anchor with a centroid that excludes its own vector.
+        held=c-core
+        consistency=np.sum(core*held,axis=1)/np.maximum(1e-9,np.linalg.norm(held,axis=1))
+        if np.median(consistency)<AUTOMATIC_SELF or min(consistency)<REVIEW['whole']:return None
+        return c/np.linalg.norm(c),core
+    centers={label:reference(entries) for label,entries in anchors.items()}
+    out=[]
+    for w,v in probes:
+        source=w['label']
+        refs=centers.copy()
+        if w['kind']=='anchor':
+            refs[source]=reference([(key,x) for key,x in anchors[source] if key!=w['id']])
+        scores={label:float(v@ref[0]) for label,ref in refs.items() if ref is not None}
+        ordered=sorted(scores.items(),key=lambda p:-p[1])
+        target,score=ordered[0] if ordered else (None,0.)
+        rival=max((s for k,s in ordered[1:]),default=-1.)
+        # A minority voice in the original label or a sparse third label must
+        # not be forced into the closest of only two complete centroids.
+        own=[float(v@x) for key,x in anchors.get(source,()) if key!=w['id']]
+        alternatives=[float(v@x) for label,items in anchors.items() if label!=target and refs.get(label) is None for key,x in items if key!=w['id']]
+        strongest=max([rival,*alternatives])
+        margin=score-strongest
+        support=0 if target is None else int(np.sum(refs[target][1]@v>=REVIEW['whole']))
+        # A short sample has less phonetic coverage than a whole-track
+        # embedding. Require a larger lead and independent agreeing anchors
+        # at the lower threshold. Borderline full-turn scores additionally
+        # need two disjoint acoustic windows to identify the same winner.
+        strong=score>=AUTOMATIC['whole'] and support>=3 and margin>=.12
+        corroborated=score>=AUTOMATIC_SELF and support>=2 and margin>=.18
+        halves=[]
+        for h in checks[w['id']]:
+            ranked=sorted(((float(h@ref[0]),lab) for lab,ref in refs.items() if ref is not None),reverse=True)
+            if len(ranked)>=2:
+                halves.append(dict(label=ranked[0][1],score=round(ranked[0][0],4),
+                                   margin=round(ranked[0][0]-ranked[1][0],4)))
+        verified=(score>=REVIEW['whole'] and margin>=.10 and len(halves)==2 and
+                  all(h['label']==target and h['score']>=REVIEW['lowest'] and h['margin']>=.10 for h in halves))
+        # Possibly related track centroids do not establish distinct identities.
+        between=(float(refs[source][0]@refs[target][0]) if target and source in scores and target!=source else None)
+        reason=('no_centroid' if not target else 'original' if target==source else
+                'confusable_tracks' if between is not None and between>=REVIEW['whole'] else
+                'no_source_support' if source not in scores and (len(own)<2 or not strong or margin<.18) else
+                'conflicting_windows' if any(h['label']!=target and h['score']>=REVIEW['whole'] and h['margin']>=.12 for h in halves) else
+                'reassigned' if strong or corroborated or verified else
+                'ambiguous' if score>=REVIEW['whole'] else 'weak_match')
+        details=dict(start=w['start'],old=source,candidates=[[k,round(s,4)] for k,s in ordered],
+                     has_current_centroid=source in scores,margin=round(margin,4),support=support,
+                     strongest_rival=round(strongest,4),source_target_cosine=round(between,4) if between is not None else None,temporal_checks=halves,result=reason)
+        if audit is not None:audit.append(details)
+        if reason=='reassigned':
+            out.append(dict(start=w['start'],end=w['source_end'],old=source,new=target,
+                       score=round(score,4),margin=round(margin,4),source='local_ecapa',
+                       evidence='strong' if strong else 'corroborated' if corroborated else 'two_windows'))
+    return out
+
+
+def analyze_samples(rows, samples, parts, *, model_dir, main_python, worker_path, cancel_check=None, segment_samples=()):
     """Evaluate selected speech; the compact waveform and vectors are temporary."""
     import tempfile
     from pathlib import Path
@@ -236,6 +587,11 @@ def analyze_samples(rows, samples, parts, *, model_dir, main_python, worker_path
                      dict(span, speaker=f"{sample['label']}#w")]
         packed.append(part)
         length += len(part)
+    for sample, part in segment_samples:
+        if len(part)/16000 < .51: continue
+        segments.append(dict(start=length/16000,end=(length+len(part))/16000,speaker=sample['id']))
+        packed.append(part)
+        length += len(part)
     pcm = np.concatenate(packed)
     if cancel_check and cancel_check():
         from .service import CancelledError
@@ -247,13 +603,25 @@ def analyze_samples(rows, samples, parts, *, model_dir, main_python, worker_path
         manifest = {'audio_npy':str(path),'sample_rate':16000,'model_dir':str(model_dir),
                     'max_audio_seconds':2*HALF_SECONDS+MAX_PIECE,'chunk_overlap_seconds':0,
                     'audio_seconds':len(pcm)/16000,'threads':4,'batch_size':12,
+                    'piece_normalization':'robust_rms',
                     'chunks':[{'offset':0,'duration':len(pcm)/16000,'segments':segments}]}
         vectors = run_speaker_embed_worker(worker_path=str(worker_path),main_python=str(main_python),
                                            manifest=manifest,cancel_check=cancel_check)
-    return proposals(rows,samples,vectors)
+    result = proposals(rows,samples,vectors)
+    if segment_samples:
+        result['segment_policy']=dict(version=2,anchor_min_seconds=1.8,anchor_min_pair=REVIEW['lowest'],
+            anchor_median_self=AUTOMATIC_SELF,strong_score=AUTOMATIC['whole'],strong_margin=.12,
+            corroborated_score=AUTOMATIC_SELF,corroborated_margin=.18,verified_score=REVIEW['whole'],
+            verified_margin=.10,temporal_min_score=REVIEW['lowest'])
+        result['segment_scores']=[]
+        result['segment_decisions']=segment_decisions([s for s,_ in segment_samples],vectors,result['segment_scores'])
+        result['segment_pending']=[dict(start=r['start'],old=r['old'],candidate=r['candidates'][0][0],
+                                       score=r['candidates'][0][1],margin=r['margin'],reason=r['result'])
+            for r in result['segment_scores'] if r['result']=='ambiguous' and r['margin']>0]
+    return result
 
 
-def analyze_audio(rows, audio, *, model_dir, main_python, worker_path, cancel_check=None):
+def analyze_audio(rows, audio, *, model_dir, main_python, worker_path, cancel_check=None, segment_review=False):
     """Compute candidates from the current frozen 16 kHz mono waveform."""
     import numpy as np
     pcm = np.asarray(audio, dtype=np.float32)
@@ -261,7 +629,8 @@ def analyze_audio(rows, audio, *, model_dir, main_python, worker_path, cancel_ch
         raise ValueError('音频不是有效的 16 kHz 单声道采样')
     samples = sample_windows(rows)
     parts = [pcm[int(s['start']*16000):int(s['end']*16000)] for s in samples]
-    return analyze_samples(rows,samples,parts,model_dir=model_dir,main_python=main_python,
+    extra = [(s,pcm[round(s['start']*16000):round(s['end']*16000)]) for s in segment_windows(rows)] if segment_review else []
+    return analyze_samples(rows,samples,parts,model_dir=model_dir,main_python=main_python,segment_samples=extra,
                            worker_path=worker_path,cancel_check=cancel_check)
 
 
@@ -341,22 +710,33 @@ def _members(report):
 
 
 def _check_groups(project, report, groups, tier):
-    """Every original label pair inside a group must meet ``tier``; no simultaneous speech."""
+    """Revalidate the same acoustic conflicts and group evidence before applying."""
+    from itertools import combinations, product
+
+    members = _members(report)
+    intervals = _label_intervals(project.cues)
+    conflicts = _overlap_receipts(report)
+    present = {cue.speaker_id for cue in project.cues if label_scope(cue.speaker_id)}
+    original = {label for key in present for label in members.get(key,[key])}
+    certificates = (replay_steps(report.get('automatic_support',()),original,conflicts)
+                    if report.get('version') in CLUSTER_REVIEWS else [])
+    certified = {label:index for index,group in enumerate(certificates) for label in group}
     allowed = {tuple(sorted(item.get('labels') or ())):item for item in report.get('pair_scores') or ()
                if _passes(item, tier) and (tier is REVIEW or item.get('tier') == 'automatic')}
-    members = _members(report)
-    intervals = defaultdict(list)
-    for cue in project.cues:
-        intervals[cue.speaker_id].append((cue.start_ms/1000,cue.end_ms/1000))
     for group in groups:
         if len(group) < 2 or len(set(group)) != len(group):
             raise ValueError('声纹候选不完整或存在冲突，未应用。')
-        for i,a in enumerate(group):
-            for b in group[i+1:]:
-                if any(tuple(sorted((x,y))) not in allowed for x in members.get(a,[a]) for y in members.get(b,[b])):
-                    raise ValueError('声纹候选不完整或存在冲突，未应用。')
-                if _overlapping(intervals[a],intervals[b]):
+        for a,b in combinations(group,2):
+            for x,y in product(members.get(a,[a]), members.get(b,[b])):
+                pair = tuple(sorted((x,y)))
+                if pair in conflicts:
                     raise ValueError('重叠发言存在身份冲突，未应用。')
+                proven = x in certified and certified[x]==certified.get(y)
+                accepted = proven if tier is AUTOMATIC and report.get('version') == VERSION else proven or pair in allowed
+                if not accepted:
+                    raise ValueError('声纹候选不完整或存在冲突，未应用。')
+            if _overlapping(intervals.get(a,()),intervals.get(b,())):
+                raise ValueError('重叠发言存在身份冲突，未应用。')
 
 
 def _merge(project, report, groups, *, reviewed_by):
@@ -391,11 +771,18 @@ def _merge(project, report, groups, *, reviewed_by):
         result = SubtitleProject(**{field.name:getattr(project,field.name) for field in fields(SubtitleProject)})
         result.cues=copy.deepcopy(project.cues)
         result.speakers=copy.deepcopy(project.speakers)
-        result.generation_metadata=copy.deepcopy(project.generation_metadata)
+        result.generation_metadata=dict(project.generation_metadata)
+        for key in ('speaker_organization','speaker_names'):
+            if key in result.generation_metadata:
+                result.generation_metadata[key]=copy.deepcopy(result.generation_metadata[key])
         result.studio_state=copy.deepcopy(project.studio_state)
     else:
         result = SubtitleProject.from_dict(project.to_dict())
-    state = copy.deepcopy(state)
+    if reviewed_by=='automatic':
+        state = dict(state,roles=dict(state.get('roles',{})),display_labels=dict(state.get('display_labels',{})),
+                     cue_cache={k:list(v) for k,v in state.get('cue_cache',{}).items()})
+    else:
+        state = copy.deepcopy(state)
     saved = state.setdefault('cue_cache', {})
     display = state.setdefault('display_labels', {})
     organization = result.generation_metadata.setdefault('speaker_organization', {})
@@ -433,7 +820,7 @@ def apply_reviewed(project, report):
     """Prepare one undoable project update after the user reviews proposals."""
     import copy
     from ..projects.speaker_names import ensure_speaker_names
-    if (report.get('version') != VERSION or report.get('cue_signature') != cue_signature(project.cues)):
+    if (report.get('version') not in READABLE_REVIEWS or report.get('cue_signature') != cue_signature(project.cues)):
         raise ValueError('字幕或说话人已变化，请重新分析声纹。')
     groups = report.get('groups') or []
     if not groups:
@@ -464,6 +851,7 @@ def apply_automatic(project):
     state = project.generation_metadata.get('speaker_recovery') or {}
     processing = state.get('processing') or {}
     report = processing.get('voiceprint_review')
+    if processing.get('preserve_detected_tracks'): return False
     if (not isinstance(report, dict) or report.get('version') != VERSION or state.get('confirmed_by')
             or not report.get('automatic_groups')):
         return False
@@ -502,7 +890,8 @@ def apply_automatic(project):
     review.update(groups=remaining, members=members, cue_signature=cue_signature(result.cues))
     state['processing'] = dict(copy.deepcopy(processing), voiceprint_review=review)
     state['voiceprint_automatic'] = {'version':VERSION, 'groups':groups, 'reviewed_by':'automatic',
-                                     'pair_scores':copy.deepcopy(report.get('pair_scores') or [])}
+                                     'pair_scores':copy.deepcopy(report.get('pair_scores') or []),
+                                     'automatic_support':copy.deepcopy(report.get('automatic_support') or [])}
     several = len(result.speakers) > 1
     state['needs_confirmation'] = several
     state['unconfirmed_candidates'] = [label for label,role in state['roles'].items() if role == 'unconfirmed']

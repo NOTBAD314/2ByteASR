@@ -108,5 +108,44 @@ def verify_model_files(
     return target
 
 
+def verify_aed_for_queue(model_root):
+    """Queue-only readiness hint. Every model loader still verifies the pinned bytes."""
+    import os
+    from .system.preparation_cache import change_time
+    from .system.environment import reuse_ready_probe
+
+    root = Path(model_root).resolve()
+    spec = locked_model("firered_aed")
+
+    def signature():
+        files = []
+        for name in sorted(set(spec.get("required_files", ())) | set(spec.get("sha256", {}))):
+            path = (root / name).resolve()
+            if not _is_relative_to(path, root):
+                return None
+            try:
+                with path.open("rb") as stream:
+                    stat = os.fstat(stream.fileno())
+                    clock = change_time(stream)
+                    if clock is None:
+                        return None
+                    files.append((str(path), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, clock))
+            except OSError:
+                return None
+        return tuple(files)
+
+    before = signature()
+    if before is None:
+        return verify_model_files("firered_aed", root)
+    def verify():
+        verify_model_files("firered_aed", root)
+        if signature() != before:
+            raise ModelIntegrityError("校验期间 FireRed 模型已改变，请重新开始识别。")
+        return {"verified": True}
+    key = ("queue-aed", str(root), json.dumps(spec, sort_keys=True), before)
+    reuse_ready_probe(key, verify, lambda row: row.get("verified") is True)
+    return root
+
+
 def locked_model(model_name: str, *, root: Path | None = None) -> dict:
     return dict(load_dependency_lock(root)["models"][model_name])

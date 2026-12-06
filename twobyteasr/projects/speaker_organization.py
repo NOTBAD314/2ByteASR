@@ -76,8 +76,10 @@ def apply_new_project_policy(project):
     # Keep finalized, edited caption text available before identities are grouped.
     # Raw ASR evidence is not an acceptable replacement for these captions.
     cache = evidence.setdefault('cue_cache',{})
-    for label in {cue.speaker_id for cue in project.cues}:
-        cache[label]=[asdict(cue) for cue in project.cues if cue.speaker_id==label]
+    by_speaker = {}
+    for cue in project.cues:
+        by_speaker.setdefault(cue.speaker_id,[]).append(asdict(cue))
+    cache.update(by_speaker)
     processing = evidence.get('processing', {})
     mode = normalized_speaker_mode(processing.get('mode'))
     # This policy only constructs NEW projects. Recognition-stage 'single'
@@ -135,7 +137,50 @@ def organization_command(project, selected, action, target=None, changed=None, t
     return Command()
 
 
-def speaker_edit_command(project, selected, *, target=None, category=None, rename='', label='', refreshed=None):
+def merged_display_edges(project, original, destination, *, protected_cuts=(), decisions=None):
+    """Only boundaries newly shared by the same speaker. Plan against old display geometry."""
+    if isinstance(decisions,dict):
+        # One-use prepared geometry belongs to this editor revision. No
+        # template has been installed in the project before this call.
+        edges = {}
+        for key,(left,right,edge) in decisions.items():
+            if left!=right and destination.get(left,left)==destination.get(right,right):
+                edge[3]['display_handoff']['successor_speaker']=destination.get(right,right)
+                edges[key]=edge
+        return edges
+    candidates = prepare_merge_edges(project,decisions=decisions,protected_cuts=protected_cuts,original=original)
+    return merged_display_edges(project,original,destination,decisions=candidates)
+
+
+def prepare_merge_edges(project, *, decisions=None, protected_cuts=(), original=None):
+    from bisect import bisect_left
+    from ..subtitle_rules.display_continuity import project_gap_plan, FINAL_HANDOFF_VERSION, reference_display_end_ms
+    original = original or {}
+    rows = {cue.id:cue for cue in project.cues}
+    cuts = sorted(protected_cuts)
+    edges = {}
+    for decision in project_gap_plan(project) if decisions is None else decisions:
+        if not decision['bridged']:
+            continue
+        key, next_key = decision['cue_id'], decision['successor_id']
+        left,right = rows[key],rows[next_key]
+        old_left,old_right = original.get(key,left.speaker_id),original.get(next_key,right.speaker_id)
+        if old_left==old_right:
+            continue
+        from ..subtitle_rules.display_continuity import display_boundary_reason
+        if any(display_boundary_reason(c,edge,c.transform.get('display_timing_receipt')) for c,edge in ((left,'end'),(right,'start'))):
+            continue
+        cut = bisect_left(cuts,left.end_ms)
+        if cut < len(cuts) and cuts[cut] <= right.start_ms:
+            continue
+        mark = dict(version=FINAL_HANDOFF_VERSION,base_display_interval_ms=[left.start_ms,reference_display_end_ms(left)],
+                    display_interval_ms=[left.start_ms,right.start_ms],successor_id=right.id,reason='bounded_display_continuation',
+                    speech_evidence_changed=False)
+        edges[key] = old_left,old_right,(left.end_ms,left.transform,right.start_ms,{**left.transform,'display_handoff':mark})
+    return edges
+
+
+def speaker_edit_command(project, selected, *, target=None, category=None, rename='', label='', refreshed=None, gap_plan=None):
     """Prepare one reversible edit of speaker ownership or board membership."""
     from PySide6.QtGui import QUndoCommand
     from .studio_project import speaker_record
@@ -186,7 +231,8 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
                 categories[key] = category
             else:
                 categories.pop(key, None)
-    affected = tuple(changes) if target else tuple(cue.id for cue in project.cues if cue.speaker_id in selected)
+    edges = merged_display_edges(project,changes,dict.fromkeys(selected,target),decisions=gap_plan) if target else {}
+    affected = tuple(changes.keys() | edges.keys()) if target else tuple(cue.id for cue in project.cues if cue.speaker_id in selected)
     prepare_ms = (perf_counter() - started) * 1000
 
     def write(container, key, value):
@@ -196,6 +242,37 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
             container[key] = value
 
     class Command(QUndoCommand):
+        def journal_delta(self, doc, compare):
+            # This command owns these paths on formal and compatibility projects.
+            # Retain list ranks for history checkout, without walking ASR evidence.
+            out = []
+            prior, updated = [], []
+            for rank,cue in enumerate(doc.cues):
+                if cue.id not in changes and cue.id not in edges:
+                    continue
+                old_sp = changes.get(cue.id,cue.speaker_id)
+                if cue.id in edges:
+                    a,b,c,d = edges[cue.id]
+                    prior.append([rank,cue.id,old_sp,a,b.get('display_handoff')])
+                    updated.append([rank,cue.id,cue.speaker_id,c,d['display_handoff']])
+                else:
+                    prior.append([rank,cue.id,old_sp])
+                    updated.append([rank,cue.id,cue.speaker_id])
+            if prior:
+                out.append([['cues'],prior,updated,'speaker_fields_v1'])
+            compare([speaker_record(x) for x in before_speakers],
+                    [speaker_record(x) for x in after_speakers], ['speakers'],out)
+            for key, container, old, new in (
+                    (CATEGORIES,'studio_state',previous_categories,categories),
+                    ('speaker_track_order','studio_state',before_order,after_order),
+                    ('speaker_organization','generation_metadata',before_org,after_org)):
+                if old is None or new is None:
+                    if old is not new:
+                        out.append([[container,key],[] if old is None else [old],[] if new is None else [new]])
+                else:
+                    compare(old,new,[container,key],out)
+            return out
+
         error = ''
 
         def apply(self, forward):
@@ -209,8 +286,18 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
             # Stage only affected cue objects. This also preserves the previous
             # revision used by background recognition and autosave.
             old_cues = project.cues
-            new_cues = [replace(cue, speaker_id=target if forward else changes[cue.id])
-                        if cue.id in changes else cue for cue in old_cues] if changes else old_cues
+            new_cues = list(old_cues) if affected and target else old_cues
+            for rank,cue in enumerate(old_cues) if target else ():
+                fields = {}
+                if cue.id in changes:
+                    fields['speaker_id'] = target if forward else changes[cue.id]
+                if cue.id in edges:
+                    old_end,old_transform,new_end,new_transform = edges[cue.id]
+                    fields.update(end_ms=new_end if forward else old_end,transform=new_transform if forward else old_transform)
+                if fields:
+                    row = cue.with_interval(cue.start_ms,fields.get("end_ms",cue.end_ms))
+                    vars(row).update(fields)
+                    new_cues[rank] = row
             dirty = DirtyDomain.PROJECT_METADATA | DirtyDomain.AUTOSAVE
             if target:
                 dirty |= (DirtyDomain.CUE_MODEL | DirtyDomain.CUE_STYLE | DirtyDomain.QC

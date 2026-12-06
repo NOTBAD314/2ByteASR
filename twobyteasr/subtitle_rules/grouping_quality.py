@@ -29,7 +29,7 @@ def _dictionary_identity():
 from functools import lru_cache
 _dictionary_identity = lru_cache(maxsize=1)(_dictionary_identity)
 
-QUALITY_VERSION = "grouping-quality-v11-validated-boundary-domain"
+QUALITY_VERSION = "grouping-quality-v14-hard-repair-once"
 
 _LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:[-'’.][A-Za-z0-9]+)*")
 _FIXED_PHRASE = re.compile(r"二[选選]一")
@@ -100,6 +100,25 @@ def limits():
         return MAX_SUBTITLE_CHARS, MAX_SUBTITLE_SECONDS, MIN_SUBTITLE_SECONDS
     profile = current_profile()
     return int(profile.hard_max), profile.max_seconds, profile.min_seconds
+
+
+def mixed_chinese_length_cost(text, max_chars=None, english_max_chars=None):
+    """Weighted Chinese length counting English words and spaces proportionally."""
+    raw = str(text or "")
+    content = content_exact(raw)
+    if not re.search(r"[A-Za-z]", content):
+        return len(content)
+    if max_chars is None:
+        max_chars = limits()[0]
+    if english_max_chars is None:
+        from .segmentation_profiles import profile_for
+        english_max_chars = profile_for("en").hard_max
+    stripped = raw.strip()
+    words = [match.group() for match in _LATIN_WORD.finditer(stripped)]
+    latin = sum(map(len, words))
+    cjk = len(content) - sum(len(content_exact(word)) for word in words)
+    spaces = sum(char.isspace() for char in stripped)
+    return cjk + (latin + spaces) * float(max_chars) / float(english_max_chars)
 
 
 class BoundaryQuality:
@@ -395,6 +414,19 @@ class BoundaryQuality:
         self.known_word_interiors.difference_update(latin_word_edges)
         self.inferred_word_interiors.difference_update(latin_word_edges)
         self.forbidden.difference_update(latin_word_edges - self.explicit_word_interiors - set(self.syntax_reasons))
+        from .grouping_quality_request import pause_space
+        lexical_interiors = unsafe | self.explicit_word_interiors | self.known_word_interiors
+        self.pause_edges = {edge for edge in range(1, self.total)
+                            if pause_space(text, self.index.raw_edges[edge])
+                            and edge not in lexical_interiors
+                            and self.syntax_reasons.get(edge) != 'governed_pronoun'}
+        for edge in self.pause_edges:
+            self.syntax_reasons.pop(edge, None)
+        self.forbidden.difference_update(self.pause_edges)
+        self.pos_dependency_edges.difference_update(self.pause_edges)
+        self.soft_dependencies.difference_update(self.pause_edges)
+        self.awkward.difference_update(self.pause_edges)
+        self.candidate_edges.update(self.pause_edges)
         self.candidate_edges.update(latin_word_edges)
         self.candidate_edges.update(self.restarts | self.semantic_required | set(self.pauses))
         self.candidate_edges.update(self.clause_edges)
@@ -404,12 +436,9 @@ class BoundaryQuality:
         content = self.index.content[start:end]
         if not re.search(r"[A-Za-z]", content):
             return end - start
-        raw = self.index.slice(start, end).strip()
-        words = [match.group() for match in _LATIN_WORD.finditer(raw)]
-        latin = sum(map(len, words))
-        cjk = len(content) - sum(len(content_exact(word)) for word in words)
-        spaces = sum(char.isspace() for char in raw)
-        return cjk + (latin + spaces) * self.max_chars / self.english_max_chars
+        return mixed_chinese_length_cost(
+            self.index.slice(start, end), self.max_chars, self.english_max_chars
+        )
 
     def duration(self, start, end):
         if not self.units:
@@ -479,13 +508,13 @@ class BoundaryQuality:
                 ('explicit_term_or_number', self.explicit_word_interiors),
                 ('inferred_token', self.inferred_word_interiors),
                 ('pos_dependency', self.pos_dependency_edges),
-                ('clause_start', self.clause_edges), ('source_edge', self.source_edges)):
+                ('clause_start', self.clause_edges), ('pause_space', self.pause_edges), ('source_edge', self.source_edges)):
             if edge in offsets:
                 reasons.append(name)
         return dict(offset=edge, left=self.index.slice(max(0,edge-16),edge),
             right=self.index.slice(edge,min(self.total,edge+16)),
             hard=edge in self.required, allowed=edge not in self.forbidden,
-            reasons=reasons, syntax=[dict(start=a,end=b,reason=r) for a,b,r in self.syntax_spans if a < edge < b],
+            reasons=reasons, syntax=[dict(start=a,end=b,reason=r) for a,b,r in self.syntax_spans if a < edge < b and edge not in self.pause_edges],
             pause_seconds=self.pauses.get(edge), boundary_origin=self.boundary_reasons.get(edge))
 
     def tokenizer_identity(self):
@@ -500,7 +529,7 @@ class BoundaryQuality:
         # of banned answers. A separate 去吗？ has no crossing dependency.
         return (0 < end-start <= 4 and any(
             a < edge < b for a,b,_ in self.syntax_spans for edge in (start,end)
-            if edge not in self.required))
+            if edge not in self.required and edge not in self.pause_edges))
 
     def inspect(self, boundaries):
         from .grouping_contract import validate_boundary_offsets
@@ -902,7 +931,7 @@ def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence
             position+=len(token.word)
             if (token.flag.startswith('v') and token.word not in {'说','讲','问','可以','能够','必须','应该','需要','能','会','要'}
                     and following.word in PERSONAL_PRONOUNS
-                    and position not in quality.clause_edges
+                    and position not in quality.clause_edges | quality.pause_edges
                     and quality.pauses.get(position,0.)<.35):
                 quality.forbidden.add(position)
         evidence = segment.caption_arbitration.get("word_timing", {})
@@ -1000,6 +1029,32 @@ def boundary_timing_basis(segments, tokens, seconds, edge, char):
     return "estimate"
 
 
+def set_quality_timing_basis(cue):
+    cue.timing_basis = (f"quality={QUALITY_VERSION};domain=acoustic_before_display;"
+                        f"start={cue.start_timing_basis};end={cue.end_timing_basis}")
+
+
+def clamp_source_cut(left, right, low, high, *, preferred=None, ordered=True):
+    """Resolve an overlapping cut without extending either source envelope."""
+    if left.end <= right.start:
+        return True
+    if ordered and (right.start <= left.start or right.end <= left.end
+                    or left.end - right.start > .250):
+        return False
+    lower, upper = max(low, left.start), min(high, right.end)
+    if lower >= upper:
+        return False
+    inset = min(.001, (upper - lower) / 3)
+    stamp = preferred if preferred is not None else (left.end + right.start) / 2
+    stamp = max(lower + inset, min(stamp, upper - inset))
+    left.end = right.start = stamp
+    left.end_timing_basis = right.start_timing_basis = "estimate"
+    for cue in (left, right):
+        if hasattr(cue, "start_timing_basis") and hasattr(cue, "end_timing_basis"):
+            set_quality_timing_basis(cue)
+    return True
+
+
 def cues_from_quality(segments, boundaries, tokens=(), *, protected=(), record=None, repair=True,
                       review_filter=None, quality=None):
     from ..recognition.transcript_data import SubtitleCue
@@ -1013,11 +1068,28 @@ def cues_from_quality(segments, boundaries, tokens=(), *, protected=(), record=N
         final, issues = list(boundaries), inspect(quality,boundaries)
     validate_boundary_offsets(final, quality.total)
     cues, start, cursor = [], 0, 0
-    sources = []
+    from .grouping_acoustics import _measured_source_words
+    sources, native_edges, shared_sources = [], {}, {}
+    from bisect import bisect_right
     for segment in segments:
         index = SourceIndex.build(segment.text)
         end = cursor + len(index.content)
         sources.append((cursor, end, segment, index))
+        for word in _measured_source_words(segment):
+            if word["basis"] != "provider_words":
+                continue
+            count = word["end"] - word["start"]
+            a, b = word["start_ms"] / 1000, word["end_ms"] / 1000
+            if not segment.start <= a < b <= segment.end + .001:
+                continue
+            native_edges[cursor + word["start"], "start"] = a, word["basis"]
+            native_edges[cursor + word["end"], "end"] = b, word["basis"]
+            for step in range(1, count):
+                stamp = a + (b - a) * step / count
+                for edge in ("start", "end"):
+                    native_edges[cursor + word["start"] + step, edge] = stamp, "estimate"
+        for offset in final[bisect_right(final, cursor):bisect_right(final, end - 1)]:
+            shared_sources[offset] = (segment, cursor, end)
         cursor = end
     for end in final:
         owners, pieces = [], []
@@ -1032,11 +1104,18 @@ def cues_from_quality(segments, boundaries, tokens=(), *, protected=(), record=N
                 owners.append(segment)
                 # Any unnumbered prefix or suffix belongs to its own source.
                 pieces.append(index.slice(lo - left, hi - left))
-        text = "".join(pieces)
+        text = "".join(pieces).strip()
         unit_start, start_basis = getattr(quality, "acoustic_starts", {}).get(
             start, (quality.units[start].start, None))
         unit_end, end_basis = getattr(quality, "acoustic_ends", {}).get(
             end, (quality.units[end-1].end, None))
+        # Both sides of a source-internal cut use the same provider clock
+        # when the provider covers this cut. Independent acoustic observations
+        # still participate in pause selection and are kept as word evidence.
+        if start in shared_sources:
+            unit_start, start_basis = native_edges.get((start, "start"), (unit_start, start_basis))
+        if end in shared_sources:
+            unit_end, end_basis = native_edges.get((end, "end"), (unit_end, end_basis))
         # Preserve the measured/estimated acoustic envelope. A display minimum
         # never moves a cue into a different source or across a turn.
         low, high = min(s.start for s in owners), max(s.end for s in owners)
@@ -1047,20 +1126,50 @@ def cues_from_quality(segments, boundaries, tokens=(), *, protected=(), record=N
                 unit_end, end_basis = quality.units[end-1].end, None
         if unit_end <= unit_start:
             unit_start, start_basis = quality.units[start].start, None
-        cue_start = max(low, min(unit_start, high-.001))
-        cue_end = max(cue_start+.001, min(high, unit_end))
+        minimum = min(.001, (high - low) / 2)
+        cue_start = max(low, min(unit_start, high - minimum))
+        cue_end = min(high, max(cue_start + minimum, unit_end))
+        if cue_start != unit_start:
+            start_basis = "estimate"
+        if cue_end != unit_end:
+            end_basis = "estimate"
         cues.append(SubtitleCue(0, cue_start, cue_end, text,
             speaker=owners[0].speaker,
             timing_locked=all(s.timing_locked for s in owners)))
         cues[-1].start_timing_basis = start_basis or boundary_timing_basis(owners,tokens,cue_start,"start",quality.index.content[start])
         cues[-1].end_timing_basis = end_basis or boundary_timing_basis(owners,tokens,cue_end,"end",quality.index.content[end-1])
-        cues[-1].timing_basis = (f"quality={QUALITY_VERSION};domain=acoustic_before_display;"
-            f"start={cues[-1].start_timing_basis};end={cues[-1].end_timing_basis}")
         from .grouping_acoustics import cue_acoustic_word_spans
         word_spans = cue_acoustic_word_spans(text, start, end, getattr(quality, "acoustic_words", {}))
         if word_spans:
             cues[-1].acoustic_word_spans = {"text": text, "pieces": word_spans}
         start = end
+    source_cuts = {}
+    for index, cut in enumerate(final[:-1]):
+        if cut in shared_sources:
+            segment, low_offset, high_offset = shared_sources[cut]
+            key = (low_offset, high_offset)
+            source_cuts.setdefault(key, (segment, []))[1].append((index, cut))
+    for (low_offset, high_offset), (segment, cuts) in source_cuts.items():
+        for index, cut in cuts:
+            left, right = cues[index:index+2]
+            baseline = (quality.units[cut-1].end + quality.units[cut].start) / 2
+            if not clamp_source_cut(left, right, segment.start, segment.end,
+                                    preferred=baseline, ordered=False):
+                # If the evidence leaves no positive shared interval, use the
+                # character proportions for this source's cuts together.
+                for position, offset in cuts:
+                    fraction = (offset - low_offset) / (high_offset - low_offset)
+                    stamp = segment.start + (segment.end - segment.start) * fraction
+                    cues[position].end = cues[position+1].start = stamp
+                    cues[position].end_timing_basis = cues[position+1].start_timing_basis = "estimate"
+                first, last = cues[cuts[0][0]], cues[cuts[-1][0]+1]
+                if first.start >= first.end:
+                    first.start, first.start_timing_basis = segment.start, "estimate"
+                if last.end <= last.start:
+                    last.end, last.end_timing_basis = segment.end, "estimate"
+                break
+    for cue in cues:
+        set_quality_timing_basis(cue)
     validate_grouping_result(segments, cues)
     if record:
         from collections import Counter

@@ -2,6 +2,9 @@
 from ..timeline.studio_track_gain import track_gain_db, gain_amplitude
 
 
+MIX_SAMPLE_RATE = 48000
+
+
 def capture_audio_mix(project):
     from ..playback.audio_graph import capture_audio_graph
     return capture_audio_graph(project)['segments']
@@ -15,7 +18,7 @@ def audio_mix_arguments(ffmpeg, job, layers, *, require_audio=False):
     return inputs+['-filter_complex_threads','1','-filter_complex',';'.join(filters),'-map',label,'-c:a','pcm_s16le']
 
 
-def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=48000, channels=2,
+def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=MIX_SAMPLE_RATE, channels=2,
                       audio_only=False, audio_verified=False, measure_clips=False):
     from .timeline_media import resolve_audio_layers
     if not audio_only:
@@ -26,8 +29,7 @@ def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=48000,
     duration = float(job.duration_seconds or max(.001, job.video_graph['duration_ms']/1000-start))
     inputs, filters, labels = [], [], []
     checked = {}
-    content_inputs = {}
-    input_count = 0
+    input_indices = {}
     for layer in layers:
         a, b = max(start, layer['timeline_in_ms']/1000), min(start+duration, layer['timeline_out_ms']/1000)
         source = layer['source_path']
@@ -43,24 +45,38 @@ def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=48000,
         # timestamps can land beyond a recorder gap; trim the continuous PCM
         # clock instead. Reuse one audio decoder per FLV, no video proxy.
         content_clock=audio_only and source.lower().endswith('.flv')
-        if content_clock and source in content_inputs:
-            index=content_inputs[source]
+        # Recognition, cue preview, loudness and vocal separation pass a plain
+        # start/duration job that has no export context.
+        context = getattr(job, 'export_context', None) or {}
+        precise_cut = bool((context.get('native_windows') or {}).get('windows')) and not layer.get('stream_start_ms')
+        if content_clock:
+            input_args = ('-i', source)
+        elif precise_cut:
+            # Input seeks may return the next AAC packet. Trim by presentation
+            # time with a decoded preroll before resetting to the mix clock.
+            seek_start = max(0., source_start - 1.)
+            preroll = source_start - seek_start
+            seek = ('-ss', f'{seek_start:.6f}') if seek_start else ()
+            input_args = (*seek, '-t', f'{preroll+(b-a)*rate:.6f}', '-i', source)
         else:
-            index=input_count+input_offset;input_count+=1
-            if content_clock:
-                inputs += ['-i',source];content_inputs[source]=index
-            else:
-                inputs += (['-ss', f'{source_start:.6f}'] if source_start >= .25 else [])
-                inputs += ['-t', f'{(b-a)*rate+(source_start if source_start < .25 else 0):.6f}', '-i', source]
+            seek = ('-ss', f'{source_start:.6f}') if source_start >= .25 else ()
+            span = (b-a)*rate + (source_start if source_start < .25 else 0)
+            input_args = (*seek, '-t', f'{span:.6f}', '-i', source)
+        if input_args not in input_indices:
+            input_indices[input_args] = input_offset + len(input_indices)
+            inputs.extend(input_args)
+        index = input_indices[input_args]
         head=(f'asetpts=N/SR/TB,atrim=start={source_start:.6f}:duration={(b-a)*rate:.6f},'
               if content_clock else f'atrim=start={source_start:.6f},' if 0 < source_start < .25 else '')
+        if precise_cut and not content_clock:
+            head = f'atrim=start={preroll:.6f}:duration={(b-a)*rate:.6f},'
         # 2026-10-24 multi-track: a late further stream keeps its delay (never FLV).
         from ..playback.audio_engine import stream_lead_filter
         lead = '' if content_clock else stream_lead_filter(layer.get('stream_start_ms', 0.), source_start * 1000)
         label = f'gain{len(labels)+input_offset}'
         tempo_padding = 'apad=pad_dur=0.1,' if abs(rate-1.) > .001 else ''
         from ..playback.audio_envelope import envelope_filter
-        envelope=envelope_filter(layer.get('audio_envelopes',()),origin_ms=a*1000,channels=channels)
+        envelope=envelope_filter(layer.get('audio_envelopes',()),origin_ms=a*1000,end_ms=b*1000,channels=channels)
         measurement = (f'astats@asrclip{len(labels)}=metadata=0:reset=0:'
                        'measure_perchannel=none:measure_overall=Number_of_samples,') if measure_clips else ''
         filters.append(f'[{index}:a:{int(layer.get("stream_index",0))}]{head}asetpts=PTS-STARTPTS,{lead}{tempo_padding}{_atempo_chain(rate)},'

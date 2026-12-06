@@ -51,18 +51,31 @@ class DeleteTrackCommand(QUndoCommand):
         self.project, self.page = project, page
         self.kind, self.track_id = kind, track_id
         self.fields = ('cues', 'speakers', 'render_settings') if kind == 'subtitle' else ('video_tracks', 'audio_tracks', 'av_track_groups', 'cues', 'render_settings')
+        from .studio_caption_timeline import independent_captions
+        from ..projects.document_read import read_fields
+        self.media_only = kind != 'subtitle' and independent_captions(project)
+        if self.media_only:
+            self.fields = ('video_tracks', 'audio_tracks', 'av_track_groups')
         self.before = {key: copy.deepcopy(getattr(project, key)) for key in self.fields}
         self.after = copy.deepcopy(self.before)
-        self.before_state = copy.deepcopy(project.studio_state)
-        self.after_state = copy.deepcopy(project.studio_state)
-        working_captions = copy.copy(project)
-        working_captions.cues = copy.deepcopy(project.cues)
-        working_captions.render_settings = copy.deepcopy(project.render_settings)
-        working_captions.studio_state = self.after_state
-        from .studio_caption_timeline import ensure_independent_captions
-        ensure_independent_captions(working_captions)
-        self.after['cues'] = copy.deepcopy(working_captions.cues)
-        self.after['render_settings'] = copy.deepcopy(working_captions.render_settings)
+        if self.media_only:
+            from .studio_transitions import KEY as transition_key
+            fields = read_fields(project, 'studio_state')
+            touched = ('audio_solo_track_ids', 'audio_track_gain_db', 'primary_video_track_id',
+                       'audio_master_track_id', 'audio_master_mode', transition_key)
+            self.before_state = {key: copy.deepcopy(fields[key]) for key in touched if key in fields}
+            self.after_state = copy.deepcopy(self.before_state)
+        else:
+            self.before_state = copy.deepcopy(project.studio_state)
+            self.after_state = copy.deepcopy(project.studio_state)
+            working_captions = copy.copy(project)
+            working_captions.cues = copy.deepcopy(project.cues)
+            working_captions.render_settings = copy.deepcopy(project.render_settings)
+            working_captions.studio_state = self.after_state
+            from .studio_caption_timeline import ensure_independent_captions
+            ensure_independent_captions(working_captions)
+            self.after['cues'] = copy.deepcopy(working_captions.cues)
+            self.after['render_settings'] = copy.deepcopy(working_captions.render_settings)
         self.before_sequence = copy.deepcopy(sequence_of(project))
         self.after_sequence = copy.deepcopy(self.before_sequence)
         self.sequence_changed = False
@@ -158,10 +171,14 @@ class DeleteTrackCommand(QUndoCommand):
             from .studio_edit_sequence import EditSequenceRuntime, timeline_duration_ms
             working = copy.copy(project)
             for key, value in self.after.items():setattr(working, key, copy.deepcopy(value))
-            working.studio_state = self.after_state
+            if self.media_only:
+                from collections import ChainMap
+                working.studio_state = ChainMap(self.after_state, read_fields(project, 'studio_state'))
+            else:
+                working.studio_state = self.after_state
             working._edit_sequence_runtime = EditSequenceRuntime(self.after_sequence)
             locked = set(page.timeline.locked_speakers) if page else set()
-            if locked and _locked_caption_ranges(project, locked) != _locked_caption_ranges(working, locked):
+            if locked and not self.media_only and _locked_caption_ranges(project, locked) != _locked_caption_ranges(working, locked):
                 raise ValueError('关联字幕轨道已锁定，请先解锁；此次删除未提交')
             try:
                 from .studio_transitions import reconcile_transitions
@@ -179,6 +196,8 @@ class DeleteTrackCommand(QUndoCommand):
             self.sequence_changed |= self.before_sequence != self.after_sequence
             self.dirty |= D.SEQUENCE_STRUCTURE | D.CUE_TIMING | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW
         self.dirty |= D.AUTOSAVE | D.TIMELINE_PIXELS | D.PROJECT_METADATA | D.CUE_MODEL | D.CUE_TIMING
+        if self.media_only:
+            self.dirty &= ~(D.CUE_MODEL | D.CUE_TIMING)
         self.state_keys = {key for key in self.before_state.keys() | self.after_state.keys()
                            if self.before_state.get(key) != self.after_state.get(key)}
 
@@ -190,7 +209,11 @@ class DeleteTrackCommand(QUndoCommand):
         if self.page and self.kind != 'subtitle':self.page._defer_clip_edit_seek = True
         try:
             with state_for(project).transaction(project, action_id=self.text(), dirty=self.dirty,
-                                                selection_after=selected):
+                                                selection_after=selected,
+                                                studio_state_keys=self.state_keys if self.media_only else None,
+                                                replace_media=self.media_only and state_for(project)._active is None) as transaction:
+                if self.media_only:
+                    transaction.preserved_captions = vars(project).get('_caption_revision')
                 for key,value in fields.items():setattr(project,key,copy.deepcopy(value))
                 for key in self.state_keys:
                     if key in state:project.studio_state[key]=copy.deepcopy(state[key])

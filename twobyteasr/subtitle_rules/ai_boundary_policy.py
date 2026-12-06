@@ -14,11 +14,12 @@ import math
 import re
 
 from .grouping_contract import validate_boundary_offsets
+from .grouping_syntax import PRONOUN_GOVERNORS
 
 HARD_KINDS = frozenset({'protected_boundary_missing', 'semantic_boundary', 'length',
                         'incomplete_expression', 'excessive_fragmentation'})
 ADVISORY_KINDS = frozenset({'word_or_dependency_split', 'dependent_tail', 'dependent_opener', 'fragmented',
-                            'dangling_edge'})
+                            'dangling_edge', 'short_display_fragment'})
 
 # 2026-11-22 (real DeepSeek run on the 崩铁 report: no line over 14, but
 # 无敌的｜飞飞狐, 让我们在这场｜本该, 上演一出｜漂亮的, 被他吞下｜后,
@@ -41,7 +42,7 @@ _SUBJECT_FOLLOWERS = frozenset({'会', '能', '要', '就', '都', '也', '还',
 _ADVERBIAL_MEASURES = frozenset({'一些', '一点', '一下', '一样', '有些', '一点儿', '一会', '一会儿'})
 # Verbs that close a clause before a new subject (我觉得｜阿布…, 你看｜弹幕).
 _CLAUSE_FINAL_VERBS = frozenset({'说', '觉得', '知道', '看', '想', '感觉', '发现', '听', '以为', '认为', '好像',
-                                 '比如说', '是不是', '对不对', '有没有', '行', '好', '来', '走', '去', '吧'})
+                                 '比如说', '提到', '谈到', '说到', '讲到', '是不是', '对不对', '有没有', '行', '好', '来', '走', '去', '吧'})
 _HEDGE_ADVERBS = frozenset({'可能', '也许', '大概', '估计', '其实', '一定', '肯定', '真的', '已经', '还是', '就是'})
 _LOCALIZER_WORDS = frozenset({'之后', '之前', '以后', '以前', '之间', '之内', '以内', '以上', '以下'})
 _DIRECTIONAL_OPENERS = frozenset({'出来', '起来', '进去', '出去', '上来', '下来', '下去', '上去', '进来',
@@ -140,6 +141,23 @@ def _token_maps(quality):
     return cached
 
 
+def source_supported_edge(quality, edge):
+    """A real utterance edge or clear pause outranks a cross-edge word guess."""
+    if edge in getattr(quality, 'source_edges', ()) or quality.pauses.get(edge, 0.) >= .45:
+        return True
+    return edge in getattr(quality, 'pause_edges', ())
+
+
+def spoken_object_edge(quality, edge):
+    content = quality.index.content
+    if not re.search(r'(?:满了?|来|抽|吃)一个$', content[max(0, edge - 5):edge]):
+        return False
+    if content[edge:edge + 1] in _NUMBER_CHARACTERS:
+        return True
+    right = _token_maps(quality)[1].get(edge, {})
+    return source_supported_edge(quality, edge) and right.get('pos', '').startswith(('r', 'v', 'd', 'c'))
+
+
 def dangling_edges(quality, boundaries):
     """Advisory ``dangling_edge`` issues: a line ends on a word that needs the next line."""
     ends, starts = _token_maps(quality)
@@ -152,8 +170,7 @@ def dangling_edges(quality, boundaries):
         left_raw = quality.index.text[:quality.index.raw_edges[edge]].rstrip()
         if left_raw.endswith(('。', '！', '？', '，', '、', '.', '!', '?', ',', '；', ';', '…', '：', ':')):
             continue
-        from .grouping_quality_request import pause_space
-        if pause_space(quality.index.text, quality.index.raw_edges[edge]):
+        if edge in getattr(quality, 'pause_edges', ()):
             continue  # a marked pause (2026-11-22) is a clause edge
         left, right = ends.get(edge), starts.get(edge)
         if left is None or right is None:
@@ -161,6 +178,10 @@ def dangling_edges(quality, boundaries):
         lw, lp, rw, rp = left['text'], left['pos'], right['text'], right['pos']
         left_is_noun = lp == "vn" and quality.index.content[max(0, left["start"]-2):left["start"]] in {
             "这个", "那个", "这些", "那些", "一个", "一名"}
+        left_is_noun |= quality.index.content[max(0, left['start']-1):left['start']] == '的'
+        after = starts.get(right['end'], {})
+        next_predicate = after.get('pos', '').startswith(('v', 'a', 'd', 'p'))
+        new_clause = next_predicate and (lp == 'vn' or edge in getattr(quality, 'source_edges', ()))
         reason = None
         if (lw in ('的', '地') and lp.startswith('u')
                 and (rp.startswith('n') or rp in ('vn', 'an', 'a', 'b'))):
@@ -181,7 +202,7 @@ def dangling_edges(quality, boundaries):
         # and the AI copied it at 或者是使用｜幸运大转盘, 不管是开｜buff,
         # 阿布现在是｜80 级, 我们一定是｜比他快, 他带了一个｜什么防防御技能,
         # 他打死｜之后, 食尘短绒｜出来.
-        elif (lp.startswith('v') and not left_is_noun and rp.startswith(('n', 'm', 'eng'))
+        elif (lp.startswith('v') and not left_is_noun and not new_clause and rp.startswith(('n', 'm', 'eng'))
               and lw not in _CLAUSE_FINAL_VERBS
               and not lw.endswith(('了', '过', '着'))):
             reason = 'verb_object_split'
@@ -196,6 +217,8 @@ def dangling_edges(quality, boundaries):
             reason = 'localizer_opener'
         elif rw in _DIRECTIONAL_OPENERS and lp.startswith(('n', 'v', 'r')):
             reason = 'complement_opener'
+        if reason == 'measure_without_noun' and spoken_object_edge(quality, edge):
+            continue
         if reason:
             issues.append(dict(kind='dangling_edge', start=edge, end=edge, reason=reason))
     return issues
@@ -231,6 +254,10 @@ def phrase_split(quality, edge):
         return None
     lw, lp, rw, rp = left['text'], left['pos'], right['text'], right['pos']
     after = starts.get(right['end'])
+    if lw in _OBJECT_PRONOUNS and rw == '所':
+        return 'relative_clause_split'
+    if rw in _OBJECT_PRONOUNS and lw in PRONOUN_GOVERNORS:
+        return 'object_pronoun_split'
     if _potential_complement(rw) and lp.startswith(('v', 'n')):
         return 'potential_complement_split'          # 联系｜不上, 杀｜不掉
     if lw == '所' and lp.startswith('u') and rp.startswith('v'):
@@ -239,13 +266,16 @@ def phrase_split(quality, edge):
         return 'verb_and_place_split'                # 住｜在对门
     if (rw in _OBJECT_PRONOUNS and rp.startswith('r')
             and (lp.startswith('v') or lw in _ASPECT_AFTER_VERB and lp.startswith('u'))
-            and (after is None or after['text'] in _OBJECT_PRONOUNS or after['pos'].startswith(('c', 'w', 'y')))):
+            and (after is None or after['text'] in _OBJECT_PRONOUNS or after['pos'].startswith(('w', 'y'))
+                 or after['pos'].startswith('c') and after['text'] in DANGLING_CONJUNCTIONS - {'和', '跟', '与', '及', '以及'})):
         return 'object_pronoun_split'                # 陪着｜你如果, 联系不上｜你我
     if lw in _LINE_END_MODALS and lp.startswith('v') and not rp.startswith(('c', 'y', 'e', 'o', 'w', 'x')):
         before = ends.get(left['start'])
         if not (before and before['text'] in ('不', '没', '没有', '才')):
             return 'modal_at_line_end'               # 红包中了会｜有人
-    if lw in _PLURAL_SUBJECTS and rp.startswith(('v', 'd')):
+    if (lw in _PLURAL_SUBJECTS and rp.startswith(('v', 'd'))
+            and not (edge in getattr(quality, 'pause_edges', ())
+                     or ends.get(left['start'], {}).get('text') in PRONOUN_GOVERNORS)):
         return 'subject_at_line_end'                 # 这里是梦大家｜讨论的时候
     if ((lw in ('了', '过') or lp.startswith('m')) and rw[:1] in _MEASURE_TAILS
             and len(rw) > 1 and not rp.startswith('c')):
@@ -342,7 +372,8 @@ def flagged_edges(quality, boundaries):
 
 def _reliable_interiors(quality):
     """Edges whose damage is evidenced by more than an HMM/unknown token."""
-    reliable = (getattr(quality, 'known_word_interiors', set())
+    dictionary = {edge for edge in quality.known_word_interiors if not source_supported_edge(quality, edge)}
+    reliable = (dictionary
                 | getattr(quality, 'named_entity_interiors', set())
                 | getattr(quality, 'named_component_interiors', set())
                 | getattr(quality, 'pos_dependency_edges', set())
@@ -466,7 +497,7 @@ def inspect(quality, boundaries, *, advisory=False):
             continue
         if quality.pauses.get(edge, 0) >= .55:
             continue
-        inside_word = (edge in getattr(quality, 'known_word_interiors', ())
+        inside_word = (edge in getattr(quality, 'known_word_interiors', ()) and not source_supported_edge(quality, edge)
                        or edge in getattr(quality, 'named_entity_interiors', ()))
         repeated_syllable = ltext[-1:] == rtext[:1] and ltext[-1:] in '咕喵汪吱嗡呜'
         if inside_word or repeated_syllable:
@@ -501,6 +532,8 @@ def inspect(quality, boundaries, *, advisory=False):
                for issue in issues):
             issues.append(dict(kind='excessive_fragmentation', start=left, end=right))
     if advisory:
+        issues.extend(dict(kind='short_display_fragment', start=a, end=b)
+                      for a, b in sorted(flash_fragments(quality, boundaries, 0, quality.total)))
         reliable = _reliable_interiors(quality)-confirmed
         issues.extend(dict(kind='word_or_dependency_split', start=x, end=x,
                            reason=quality.syntax_reasons.get(x, 'word_or_dependency'))
@@ -532,7 +565,9 @@ def break_candidates(quality):
     so a legal segmentation always exists.
     """
     content, total = quality.index.content, quality.total
-    blocked = set(getattr(quality, 'known_word_interiors', ())) | set(getattr(quality, 'explicit_word_interiors', ()))
+    blocked = {edge for edge in getattr(quality, 'known_word_interiors', ())
+               if not source_supported_edge(quality, edge)}
+    blocked.update(getattr(quality, 'explicit_word_interiors', ()))
     for edge in range(1, total):
         right = content[edge:]
         if getattr(quality, "commercial_rules", False) and commercial_phrase_split(quality, edge):
@@ -563,7 +598,7 @@ def break_candidates(quality):
     return sorted(marks)
 
 
-def place_on_marks(boundaries, marks, *, left=0, right=None, immutable=()):
+def place_on_marks(boundaries, marks, *, left=0, right=None, immutable=(), quality=None):
     """A pick between marks moves to the nearest mark; returns (boundaries, moves)."""
     marks = set(marks)
     right = max(boundaries, default=0) if right is None else right
@@ -576,7 +611,12 @@ def place_on_marks(boundaries, marks, *, left=0, right=None, immutable=()):
         target = min(inner, key=lambda option: (abs(option-value), option))
         result.add(target)
         moves.append((value, target))
-    return sorted(result), moves
+    proposed = sorted(result)
+    if moves and quality is not None:
+        if (boundary_structure_violations(quality, result - set(boundaries))
+                or answer_score(quality, proposed, left, right) > answer_score(quality, boundaries, left, right)):
+            return list(boundaries), []
+    return proposed, moves
 
 
 # What still blocks acceptance after the AI has had its rounds: a line over the
@@ -603,6 +643,19 @@ def unsplittable_lengths(quality, issues):
     return [x for x in issues if x['kind'] == 'length' and (x['start'], x['end']) in spans]
 
 
+def is_flash_fragment(quality, start, end):
+    if not getattr(quality, 'units', None) or quality.independent_short(start, end):
+        return False
+    low = getattr(quality, 'acoustic_starts', {}).get(start, (quality.units[start].start,))[0]
+    high = getattr(quality, 'acoustic_ends', {}).get(end, (quality.units[end-1].end,))[0]
+    return high - low < max(.4, quality.display_floor)
+
+
+def flash_fragments(quality, boundaries, left, right):
+    return {(a, b) for a, b in zip([0, *boundaries], boundaries)
+            if left <= a < b <= right and is_flash_fragment(quality, a, b)}
+
+
 def answer_score(quality, boundaries, left=0, right=None):
     """Lower is better: blocking issues, then other hard issues, then advisory risks."""
     right = quality.total if right is None else right
@@ -610,7 +663,9 @@ def answer_score(quality, boundaries, left=0, right=None):
     hard = [x for x in issues if x['kind'] in HARD_KINDS]
     blocking = blocking_issues(hard)
     overflow = sum(x.get('length', 0) - quality.max_chars for x in blocking if x['kind'] == 'length')
-    score = (len(blocking), overflow, len(hard), len(issues))
+    damage = boundary_structure_violations(quality, (x for x in boundaries if left < x < right))
+    score = (len(damage) + len(flash_fragments(quality, boundaries, left, right)),
+             len(blocking), overflow, len(hard), len(issues))
     if not getattr(quality, "commercial_rules", False):
         return score
     starts, ends = quality.acoustic_starts, quality.acoustic_ends
@@ -641,6 +696,53 @@ def _hard_between(quality, boundaries, left, right):
     return [x for x in inspect(quality, boundaries) if left <= x['start'] < right]
 
 
+_NUMBER_CHARACTERS = frozenset('零〇一二两三四五六七八九十百千万亿0123456789０１２３４５６７８９')
+_COUNT_UNITS = frozenset('抽发次轮局把场回个条位张块枚只本部件项份台名届种套款支首段句集期页步')
+
+
+def boundary_structure_violations(quality, boundaries):
+    """High-confidence damage that a local correction may never introduce."""
+    content = quality.index.content
+    ends, starts = _token_maps(quality)
+    violations = set()
+    for edge in boundaries:
+        if not 0 < edge < len(content):
+            continue
+        right = content[edge:edge + 2]
+        modifier = '多余'
+        counted = right[0] in _COUNT_UNITS or (len(right) == 2 and right[0] in modifier and right[1] in _COUNT_UNITS)
+        after_number = content[edge - 1] in _NUMBER_CHARACTERS
+        after_modifier = edge >= 2 and content[edge - 2] in _NUMBER_CHARACTERS and content[edge - 1] in modifier
+        if (after_number and (right[0] in _NUMBER_CHARACTERS or counted)
+                or after_modifier and right[0] in _COUNT_UNITS):
+            violations.add((edge, 'number_measure_split'))
+        # Tokenizers may split 出/了 or form a cross-sentence 抽出 token.
+        left_token, right_token = ends.get(edge), starts.get(edge)
+        if left_token is None or right_token is None:
+            continue
+        lw, lp = str(left_token.get('text', '')), str(left_token.get('pos', ''))
+        rw, rp = str(right_token.get('text', '')), str(right_token.get('pos', ''))
+        after = starts.get(right_token['end'], {})
+        previous = ends.get(left_token['start'], {})
+        if rw in _OBJECT_PRONOUNS and lw in PRONOUN_GOVERNORS:
+            violations.add((edge, 'object_pronoun_split'))
+        if lw == '的' and (rp.startswith(('n', 'v', 'a')) or rp == 'b'):
+            violations.add((edge, 'modifier_without_head'))
+        if lp.startswith('n') and (
+                rp.startswith('n') and (previous.get('text') == '的' or after.get('text') == '们')
+                or rp.startswith('v') and (after.get('pos') == 'f' or
+                    left_token['start'] in getattr(quality, 'source_edges', ()) and after.get('pos', '').startswith('n'))):
+            violations.add((edge, 'compound_nominal_split'))
+        if lp.startswith('u') and lw in _ASPECT_AFTER_VERB:
+            previous = ends.get(left_token['start'], {})
+            if previous.get('pos', '').startswith('v') and rp in {'m', 'mq', 'q'}:
+                violations.add((edge, 'verb_object_split'))
+        measured_object = re.match(r'^[一两这那][个位次份套只件]', rw)
+        if lp.startswith('v') and (measured_object or rp in {'m', 'mq', 'q'} and lw.endswith(('了', '完', '到', '出', '满'))):
+            violations.add((edge, 'verb_object_split'))
+    return violations
+
+
 def snap_offset_errors(quality, boundaries, *, left=0, right=None, record=None, batch_index=None):
     """Move an AI cut that landed one or two characters off a legal edge.
 
@@ -667,7 +769,8 @@ def snap_offset_errors(quality, boundaries, *, left=0, right=None, record=None, 
     known = getattr(quality, 'known_word_interiors', set())
     interiors = {x for t in getattr(quality, 'tagged_tokens', ()) or () for x in range(t['start']+1, t['end'])}
     for edge in [x for x in boundaries if left < x < right]:
-        if edge in quality.required or edge in getattr(quality, "hard_lexical_interiors", ()) or edge not in result:
+        if (edge in quality.required or edge in getattr(quality, "hard_lexical_interiors", ()) or edge not in result
+                or edge in getattr(quality, 'source_edges', ()) and edge not in quality.explicit_word_interiors):
             continue
         # A guessed personal name alone (王敬 in 末王｜敬未到场) is weaker
         # evidence than the model's own cut; that edge keeps the retry path.
@@ -686,9 +789,12 @@ def snap_offset_errors(quality, boundaries, *, left=0, right=None, record=None, 
                 continue
             # 2026-11-22: a move may not land inside a tokenizer word or open a
             # line with 着/了/的 (住｜在对门 → 住在对｜门, 陪着｜你 → 陪｜着你).
-            if target in interiors or quality.index.content[target:target+1] in DEPENDENT_OPENERS:
+            if (target in interiors or quality.index.content[target:target+1] in DEPENDENT_OPENERS
+                    or _token_maps(quality)[1].get(target, {}).get('text') == '所'):
                 continue
             candidate = sorted((set(result)-{edge}) | {target})
+            if boundary_structure_violations(quality, (target,)):
+                continue
             if _edge_damage(quality, candidate, target):
                 continue
             if len(_hard_between(quality, candidate, prev, nxt)) >= before:
@@ -861,14 +967,112 @@ def preserve_rejected_windows(quality, boundaries, source_boundaries, *, record=
     return result, receipts
 
 
+def resolve_residual_overlimit_spans(quality, boundaries, *, record=None, statuses=None):
+    """Split residual blocking length spans locally, or mark them for review."""
+    initial_issues = inspect(quality, boundaries)
+    unsplittable = set(
+        (x['start'], x['end'])
+        for x in unsplittable_lengths(quality, initial_issues)
+    )
+    length_issues = [
+        x for x in initial_issues
+        if x['kind'] == 'length'
+        and x.get('reason') != 'indivisible_unit'
+        and (x['start'], x['end']) not in unsplittable
+    ]
+    if not length_issues:
+        return list(boundaries), []
+    import copy
+    result = list(boundaries)
+    receipts = []
+    solver = copy.copy(quality)
+    quantity_tails = {
+        m.end()
+        for m in re.finditer(r'(?:非常多|这么多|那么多|很多|许多|大量)(?:的)?', quality.index.content)
+    }
+    for issue in length_issues:
+        left, right = issue['start'], issue['end']
+        if left not in {0, *result} or right not in result:
+            continue
+        retry_status = _retry_status(statuses, left, right)
+        local_issues = inspect(quality, result)
+        bad_edges = {
+            x['start']
+            for x in local_issues
+            if x['kind'] in {'semantic_boundary', 'incomplete_expression'}
+            and x['start'] == x['end']
+            and left < x['start'] < right
+        }
+        solver.allowed = sorted(set(quality.allowed) - quantity_tails - bad_edges)
+        fixed = {left, right} | {edge for edge in quality.required if left < edge < right}
+        mandatory = sorted(fixed)
+        candidate = []
+        for a, b in zip(mandatory, mandatory[1:]):
+            selected = solver._solve(a, b, {right}, fixed=fixed, relax_time=True)
+            if not selected:
+                candidate = None
+                break
+            candidate.extend(selected)
+        proposed = (
+            sorted({x for x in result if not left < x <= right} | set(candidate))
+            if candidate else None
+        )
+        span_blocking = [issue]
+        if proposed is not None:
+            proposed_issues = inspect(quality, proposed)
+            proposed_unsplittable = {
+                (x['start'], x['end'])
+                for x in unsplittable_lengths(quality, proposed_issues)
+            }
+            span_blocking = [
+                x for x in blocking_issues(proposed_issues)
+                if left <= x['start'] < right
+                and not (x['kind'] == 'length' and (x['start'], x['end']) in proposed_unsplittable)
+            ]
+        if candidate and not span_blocking:
+            result = proposed
+            receipt = dict(
+                content_start=left,
+                content_end=right,
+                origin='local_minimal_fallback',
+                before=[right],
+                after=candidate,
+                reason=FALLBACK_REASONS.get(retry_status, 'retry_' + retry_status),
+                retry_status=retry_status,
+                remaining_issues=[],
+            )
+            receipts.append(receipt)
+            if record:
+                record('grouping_minimal_fallback', **receipt)
+        else:
+            receipt = dict(
+                content_start=left,
+                content_end=right,
+                origin='unresolved',
+                requires_review=True,
+                before=[right],
+                after=[right],
+                reason=FALLBACK_REASONS.get(retry_status, 'retry_' + retry_status),
+                retry_status=retry_status,
+                remaining_issues=[issue],
+            )
+            receipts.append(receipt)
+            if record:
+                record('grouping_overlimit_retained', **receipt)
+    return result, receipts
+
+
 def annotate(cues, model_boundaries, final_boundaries, receipts):
     cursor=0
     for cue,end in zip(cues,final_boundaries):
         overlaps=[r for r in receipts if r['content_start'] < end and cursor < r['content_end']]
         cue.grouping_origin=next((r['origin'] for r in reversed(overlaps)), 'ai_accepted')
-        cue.grouping_boundary_receipt=dict(origin=cue.grouping_origin,content_start=cursor,
+        receipt = dict(origin=cue.grouping_origin,content_start=cursor,
             content_end=end,model_boundaries=[x for x in model_boundaries if cursor < x <= end],
             final_boundaries=[end],repairs=overlaps)
+        if any(bool(r.get('requires_review')) for r in overlaps):
+            receipt['requires_review'] = True
+        cue.grouping_boundary_receipt=receipt
         cursor=end
 
 

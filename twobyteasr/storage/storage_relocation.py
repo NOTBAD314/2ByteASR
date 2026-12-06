@@ -1081,7 +1081,7 @@ def _move_part(part: RelocationPart, cancel, progress: _Progress, probe, result:
         if part.kind == RUNTIMES:
             set_runtime_root(part.target)
         else:
-            set_model_root(part.target)
+            set_model_root(part.target, source="moved")
     except BaseException as exc:
         progress.phase(f'正在还原{label}…')
         problems = _rollback(part, renamed, undo, created_target)

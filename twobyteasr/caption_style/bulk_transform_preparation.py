@@ -1,4 +1,10 @@
-"""Prepare a large layer transform off the GUI; publish one owned undo command."""
+"""Publish a large layer transform as one undo command, without a progress window.
+
+A move or a scale of many captions is planned from remembered geometry
+(``layer_geometry``) on the GUI thread: arithmetic. Only when a caption's
+layout has not been measured yet is the plan prepared off the GUI thread
+(``queue_command``); the editor stays usable and nothing is shown meanwhile.
+"""
 from dataclasses import replace
 import threading
 from time import perf_counter
@@ -33,12 +39,14 @@ def _geometry_project(revision):
     return project
 
 
-def prepare_plan(revision, cue_ids, language, changes, *, mode='absolute', reference_id=None, reset=False):
+def prepare_plan(revision, cue_ids, language, changes, *, mode='absolute', reference_id=None, reset=False,
+                 project=None, cache=None):
     """The synchronous planner on detached immutable presentation inputs."""
     from .scoped_transform import transform_plan
 
-    project = _geometry_project(revision)
-    return transform_plan(project, cue_ids, language, changes, mode=mode, reference_id=reference_id, reset=reset)
+    project = project or _geometry_project(revision)
+    return transform_plan(project, cue_ids, language, changes, mode=mode, reference_id=reference_id, reset=reset,
+                          cache=cache)
 
 
 def summarize_geometry(project, cues, language):
@@ -67,12 +75,20 @@ def prepare_summary_job(payload):
     return summarize_geometry(project, (lookup[key] for key in cue_ids if key in lookup), language)
 
 
-def queue_geometry_summary(panel, revision, cue_ids, language, completed):
-    """Measure a large inspector selection without owning the GUI thread."""
+def prepare_geometry_job(payload):
+    """Both layers' measured geometry of the given captions (layer_geometry.measure)."""
+    from .layer_geometry import measure
+
+    revision, cue_ids = payload
+    project = _geometry_project(revision)
+    lookup = {cue.id: cue for cue in project.cues}
+    return measure(project, [lookup[key] for key in cue_ids if key in lookup])
+
+
+def _queue_measurement(panel, job, payload, completed, name):
     from PySide6.QtCore import QTimer
     from shiboken6 import isValid
 
-    payload = (_geometry_revision(revision), cue_ids, language)
     cancelled = threading.Event()
     finished = threading.Event()
     answer = None
@@ -88,18 +104,18 @@ def queue_geometry_summary(panel, revision, cue_ids, language, completed):
             worker = shared_worker()
             if worker is not None and not is_cancelled():
                 answer = worker.call(
-                    "twobyteasr.caption_style.bulk_transform_preparation:prepare_summary_job",
+                    "twobyteasr.caption_style.bulk_transform_preparation:" + job.__name__,
                     payload, cancel_check=is_cancelled,
                 )
             if answer is None and not is_cancelled():
-                answer = prepare_summary_job(payload)
+                answer = job(payload)
         except Exception:
             answer = None
         finally:
             finished.set()
 
     timer = QTimer(panel)
-    timer.setInterval(35)
+    timer.setInterval(16)
 
     def collect():
         if not finished.is_set() and not cancelled.is_set():
@@ -111,20 +127,45 @@ def queue_geometry_summary(panel, revision, cue_ids, language, completed):
 
     timer.timeout.connect(collect)
     timer.start()
-    threading.Thread(target=prepare, name="caption-transform-summary", daemon=True).start()
+    threading.Thread(target=prepare, name=name, daemon=True).start()
     return cancelled.set
+
+
+def queue_geometry_summary(panel, revision, cue_ids, language, completed):
+    """Measure a large inspector selection without owning the GUI thread."""
+    return _queue_measurement(panel, prepare_summary_job, (_geometry_revision(revision), cue_ids, language),
+                              completed, "caption-transform-summary")
+
+
+def queue_geometry_measurement(panel, revision, cue_ids, completed):
+    """Measure both layers of many captions off the GUI thread; ``completed(snapshot or None)``."""
+    return _queue_measurement(panel, prepare_geometry_job, (_geometry_revision(revision), tuple(cue_ids)),
+                              completed, "caption-transform-geometry")
 
 
 def prepare_plan_job(payload):
     revision, ids, language, changes, options = payload
     options = dict(options)
     inspect_geometry = options.pop('inspect_geometry', False)
-    transformed = prepare_plan(revision, ids, language, changes, **options) or {}
+    remember = options.pop('remember', False)
+    source = batch = None
+    if remember:
+        from .caption_layer_transform import GeometryBatch
+
+        source = _geometry_project(revision)
+        batch = GeometryBatch(source)
+    transformed = prepare_plan(revision, ids, language, changes, project=source, cache=batch, **options) or {}
     result = {
         'entries': {cue.id: (cue.transform, after)
                     for cue in revision.cues if cue.id in transformed
                     if (after := freeze_json(transformed[cue.id])) != cue.transform}
     }
+    if remember and result['entries']:
+        # What was measured for the plan is the geometry before the edit:
+        # the editor keeps it, so the next edit is arithmetic.
+        from .layer_geometry import measure
+
+        result['geometry'] = measure(source, [cue for cue in source.cues if cue.id in transformed], batch)
     if inspect_geometry and result['entries']:
         project = _geometry_project(revision)
         lookup = {cue.id: cue for cue in project.cues}
@@ -137,13 +178,18 @@ def prepare_plan_job(payload):
 class BulkTransformCommand(QUndoCommand):
     """Apply the detached geometry delta without rebuilding shared presets."""
 
-    def __init__(self, project, entries, changed, *, page=None):
+    def __init__(self, project, entries, changed, *, page=None, known=None):
         super().__init__('调整字幕变换')
         self.project = project
         self.entries = entries
         self.changed = changed
         self._page = weakref.ref(page) if page is not None else None
         self._initial_publication = True
+        # (before, after): what is known of each caption's layer geometry on
+        # either side, so undo and redo keep the next edit arithmetic too.
+        self.known = known
+        self.inspector_summary = None
+        self._state_added = {}       # studio_state keys the first publication added
 
     def _apply(self, side):
         from ..projects.studio_runtime_state import DirtyDomain
@@ -158,8 +204,12 @@ class BulkTransformCommand(QUndoCommand):
             if not isValid(page) or page.project is not self.project:
                 page = None
         if page is not None:
+            from .layer_geometry import geometry_of
+
+            geometry_of(page).relink(self.project, geometry, self.known[side] if self.known else {})
             prior = getattr(page, '_style_publication_owned', False)
             page._style_publication_owned = True
+        state_before = set(self.project.studio_state) if self._initial_publication else None
         try:
             _commit_mutation(self.project, action_id="bulk_caption_transform", cue_ids=self.entries,
                              dirty=(DirtyDomain.CUE_STYLE | DirtyDomain.TIMELINE_PIXELS |
@@ -169,6 +219,11 @@ class BulkTransformCommand(QUndoCommand):
         finally:
             if page is not None:
                 page._style_publication_owned = prior
+        if state_before is not None:
+            from copy import deepcopy
+
+            self._state_added = {key: deepcopy(value) for key, value in self.project.studio_state.items()
+                                 if key not in state_before}
         # The first publisher supplies its prepared summary. Later undo/redo
         # refresh the transform card for the current selection.
         if page is not None and not self._initial_publication:
@@ -181,15 +236,84 @@ class BulkTransformCommand(QUndoCommand):
     def undo(self):
         self._apply(0)
 
+    def journal_delta(self, project, changes):
+        """What the first publication changed, as edit-journal records.
+
+        The undo stack calls this right after pushing the command, instead of
+        deep-copying the whole project before and after and comparing the two.
+        The records must be exactly what that comparison gives
+        (``tests/test_bulk_transform_journal.py`` holds the two together):
+        each caption's ``appearance_generation`` step and the changed leaves of
+        its ``transform``, in caption order, then any ``studio_state`` key the
+        commit added. ``changes`` is the journal's own comparison function.
+        """
+        from ..projects.document_read import read_cues
+
+        records = []
+        for index, cue in enumerate(read_cues(project)):
+            pair = self.entries.get(cue.id)
+            if pair is None:
+                continue
+            generation = int(cue.appearance_generation)
+            records.append([['cues', index, 'appearance_generation'], [generation - 1], [generation]])
+            changes(thaw_json(pair[0]), thaw_json(pair[1]) or {}, ['cues', index, 'transform'], records)
+        for key in sorted(self._state_added):
+            records.append([['studio_state', key], [], [self._state_added[key]]])
+        return records
+
+
+def locked_entries(page, project, language, entries):
+    """Whether a lock (track, caption or speaker) forbids publishing ``entries``."""
+    locked = (page.timeline.locked_speakers or project.studio_state.get('locked_speakers')
+              or project.studio_state.get('locked_cue_ids')
+              or any(getattr(cue, 'locked', False) for cue in project.cues if cue.id in entries))
+    if not (locked and entries):
+        return False
+    from ..studio.presentation_scope import capture_scope
+
+    return bool(capture_scope(page, layer=language, ids=entries).locked_ids)
+
+
+def command_from_plan(page, transforms):
+    """One undo command for ``{cue id: transform}`` planned on the live project, or None."""
+    from .layer_geometry import carried, geometry_of
+
+    project = page.project
+    cache = geometry_of(page)
+    entries, before, after = {}, {}, {}
+    for cue in project.cues:
+        planned = transforms.get(cue.id)
+        if planned is None or planned == cue.transform:
+            continue
+        entries[cue.id] = (freeze_json(cue.transform), freeze_json(planned))
+        known = cache.known(cue)
+        if known:
+            before[cue.id] = known
+            after[cue.id] = carried(known, cue.transform, planned)
+    if not entries:
+        return None
+    return BulkTransformCommand(project, entries, page._changed, page=page, known=(before, after))
+
+
+class Preparation:
+    """A plan being prepared off the GUI thread; ``cancel`` retires it without publishing."""
+
+    def __init__(self, cancel):
+        self.cancel = cancel
+
 
 def queue_command(page, cue_ids, language, changes, *, completed, discarded=None,
-                  mode='absolute', reference_id=None, reset=False, inspect_geometry=False):
-    """Plan against an immutable revision and publish through the GUI event loop."""
-    from PySide6.QtCore import Qt, QTimer
-    from PySide6.QtWidgets import QProgressDialog
+                  mode='absolute', reference_id=None, reset=False, inspect_geometry=False, remember=False):
+    """Plan against an immutable revision off the GUI thread and publish through the event loop.
+
+    Nothing is shown while it runs. ``completed(command or None)`` is called on
+    the GUI thread, ``discarded()`` when the project changed meanwhile or the
+    returned ``Preparation`` was cancelled. Returns False when another plan is
+    still being prepared.
+    """
+    from PySide6.QtCore import QTimer
     from shiboken6 import isValid
     from ..i18n import tr
-    from ..design.studio_theme import apply_secondary_surface_theme
 
     if getattr(page, '_bulk_transform_busy', False):
         page._show_studio_hint(tr('正在准备上一项字幕变换'))
@@ -202,11 +326,15 @@ def queue_command(page, cue_ids, language, changes, *, completed, discarded=None
     revision = _geometry_revision(page._revision_store.authoring_render())
     ids = tuple(cue_ids)
     payload = (revision, ids, language, dict(changes),
-               dict(mode=mode, reference_id=reference_id, reset=reset, inspect_geometry=inspect_geometry))
+               dict(mode=mode, reference_id=reference_id, reset=reset, inspect_geometry=inspect_geometry,
+                    remember=remember))
     page._bulk_transform_busy = True
     finished = threading.Event()
     cancelled = threading.Event()
     result = {}
+    from .layer_geometry import geometry_of
+
+    serial = geometry_of(page).serial
 
     def prepare():
         try:
@@ -225,17 +353,6 @@ def queue_command(page, cue_ids, language, changes, *, completed, discarded=None
         finally:
             finished.set()
 
-    progress = QProgressDialog(tr('正在计算 {count} 条字幕的位置与缩放…', count=len(ids)),
-                               tr('取消'), 0, 0, page.window())
-    progress.setObjectName('studioBulkTransformProgress')
-    progress.setWindowTitle(tr('批量更新字幕'))
-    progress.setWindowModality(Qt.WindowModality.NonModal)
-    progress.setMinimumDuration(0)
-    progress.setMinimumWidth(360)
-    progress.setAutoClose(False)
-    progress.setAutoReset(False)
-    apply_secondary_surface_theme(progress)
-    progress.canceled.connect(cancelled.set)
     timer = QTimer(page)
     timer.setInterval(16)
 
@@ -244,9 +361,6 @@ def queue_command(page, cue_ids, language, changes, *, completed, discarded=None
             return
         timer.stop()
         timer.deleteLater()
-        if isValid(progress):
-            progress.hide()
-            progress.deleteLater()
         if not isValid(page):
             return
         page._bulk_transform_busy = False
@@ -263,19 +377,23 @@ def queue_command(page, cue_ids, language, changes, *, completed, discarded=None
             discarded()
         else:
             entries = result.get('entries') or {}
-            locked = (page.timeline.locked_speakers or project.studio_state.get('locked_speakers')
-                      or project.studio_state.get('locked_cue_ids')
-                      or any(getattr(cue, 'locked', False) for cue in project.cues if cue.id in entries))
-            if locked and entries:
-                from ..studio.presentation_scope import capture_scope
-
-                scope = capture_scope(page, layer=language, ids=entries)
-                if scope.locked_ids:
-                    page._show_studio_hint(tr('字幕已锁定，这次批量修改未提交'))
-                    discarded()
-                    return
+            if locked_entries(page, project, language, entries):
+                page._show_studio_hint(tr('字幕已锁定，这次批量修改未提交'))
+                discarded()
+                return
             published = perf_counter()
-            command = BulkTransformCommand(project, entries, page._changed, page=page) if entries else None
+            known = None
+            cache = geometry_of(page)
+            if result.get('geometry') and cache.serial == serial:
+                from .layer_geometry import carried
+
+                # The project is the revision that was measured: keep the
+                # measurement, and what of it survives this edit.
+                cache.store(project, result['geometry'])
+                before = {cue.id: cache.known(cue) for cue in project.cues if cue.id in entries}
+                known = (before, {key: carried(before[key], thaw_json(pair[0]), thaw_json(pair[1]))
+                                  for key, pair in entries.items() if before.get(key)})
+            command = BulkTransformCommand(project, entries, page._changed, page=page, known=known) if entries else None
             if command is not None:
                 command.inspector_summary = result.get('inspector')
             completed(command)
@@ -285,7 +403,6 @@ def queue_command(page, cue_ids, language, changes, *, completed, discarded=None
                 publish_ms=(perf_counter() - published) * 1000)
 
     timer.timeout.connect(collect)
-    progress.show()
     timer.start()
     threading.Thread(target=prepare, name='caption-bulk-transform', daemon=True).start()
-    return True
+    return Preparation(cancelled.set)

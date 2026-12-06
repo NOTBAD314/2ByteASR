@@ -144,12 +144,31 @@ def _emit(prefix: str, payload: dict) -> None:
     print(f"{prefix} {json.dumps(redact(payload), ensure_ascii=False)}", flush=True)
 
 
+from contextvars import ContextVar
+
+_transaction_hashes = ContextVar('model_transaction_hashes', default=None)
+
+
+def _file_identity(path):
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
 def _sha256(path: Path) -> str:
+    memo = _transaction_hashes.get()
+    identity = _file_identity(path)
+    if memo is not None and identity[1] and identity in memo:
+        return memo[identity]
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
             digest.update(block)
-    return digest.hexdigest()
+    result = digest.hexdigest()
+    if identity != _file_identity(path):
+        raise SourceAttemptError(f'校验期间文件已变化：{path.name}')
+    if memo is not None and identity[1]:
+        memo[identity] = result
+    return result
 
 
 def _safe_relative(value: str) -> str:
@@ -286,6 +305,7 @@ def _download_direct(manifest: SourceManifest, staging: Path, relative: str) -> 
         encoding='utf-8',
         errors='replace',
     )
+    verified = {}
     recent = deque(maxlen=12)
     last_error={}
     output = queue.Queue()
@@ -306,6 +326,9 @@ def _download_direct(manifest: SourceManifest, staging: Path, relative: str) -> 
         if line is None: break
         last_activity=time.monotonic()
         print(redact(line), end='', flush=True)
+        if line.startswith('[2BYTEASR_VERIFIED] '):
+            try: verified = json.loads(line.split(' ', 1)[1])
+            except ValueError: verified = {}
         if line.startswith('[2BYTEASR_ERROR] '):
             try: last_error=json.loads(line.split(' ',1)[1])
             except ValueError: pass
@@ -316,6 +339,11 @@ def _download_direct(manifest: SourceManifest, staging: Path, relative: str) -> 
             f"{relative}（退出码 {process.returncode}）：" + str(last_error.get('detail') or '\n'.join(recent)),
             download_category=last_error.get('category','')
         )
+    memo = _transaction_hashes.get()
+    if memo is not None and expected and isinstance(verified, dict):
+        identity = _file_identity(target)
+        if identity[1] and verified.get('identity') == list(identity) and verified.get('sha256') == expected.lower():
+            memo[identity] = expected.lower()
     return target
 
 
@@ -382,8 +410,20 @@ def publish_files(staging: Path, destination: Path, files: Iterable[str]) -> Non
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name(target.name + ".publishing")
-        shutil.copy2(source, temporary)
-        os.replace(temporary, target)
+        # Consume verified staging on the same volume. No writable hard link
+        # remains in a paused transaction after the installed file is published.
+        try:
+            os.replace(source, target)
+        except OSError as error:
+            import errno
+            if error.errno != errno.EXDEV and getattr(error, 'winerror', None) != 17:
+                raise
+            temporary.unlink(missing_ok=True)
+            try:
+                shutil.copy2(source, temporary)
+                os.replace(temporary, target)
+            finally:
+                temporary.unlink(missing_ok=True)
 
 
 def download_model(
@@ -401,8 +441,12 @@ def download_model(
     require_isolated_download_path(staging_root)
     spec = effective_spec(model_key, spec)
     with preparation_lock(staging_root / model_key / '.prepare.lock'):
-        return _download_model_locked(model_key=model_key, spec=spec, destination=destination,
-                                      mode=mode, staging_root=staging_root, only_files=only_files)
+        token = _transaction_hashes.set({})
+        try:
+            return _download_model_locked(model_key=model_key, spec=spec, destination=destination,
+                                          mode=mode, staging_root=staging_root, only_files=only_files)
+        finally:
+            _transaction_hashes.reset(token)
 
 
 def partial_source_manifest(model_key: str, spec: dict, sources: dict | None = None) -> SourceManifest | None:

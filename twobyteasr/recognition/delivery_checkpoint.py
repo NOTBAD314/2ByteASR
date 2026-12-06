@@ -19,6 +19,7 @@ def dependency(context):
     from ..providers.asr_provider_snapshot import GROUP_CACHE_VERSION,GROUP_PROMPT_VERSION,POLISH_PROMPT_VERSION
     from ..subtitle_rules.segmentation_profiles import VERSION as LANGUAGE_RULE_VERSION
     from ..subtitle_rules.number_fidelity import RULE_VERSION as NUMBER_RULE_VERSION
+    from ..glossary.source_review_policy import VERSION as review_policy
     from .transcript_fidelity import RULE_VERSION as FIDELITY_RULE_VERSION
     settings = public_config(context.asr_settings_snapshot)
     switches = settings.get('switches', {})
@@ -32,12 +33,15 @@ def dependency(context):
     dependency = {'version': 2, 'input': context.media_identity.get('fingerprint'),
             'rules':{'group_cache':GROUP_CACHE_VERSION,'group_prompt':GROUP_PROMPT_VERSION,
                      'polish_prompt':POLISH_PROMPT_VERSION,'language':LANGUAGE_RULE_VERSION,
-                     'numbers':NUMBER_RULE_VERSION,'fidelity':FIDELITY_RULE_VERSION,
+                     'numbers':NUMBER_RULE_VERSION,'fidelity':FIDELITY_RULE_VERSION,'review_policy':review_policy,
                      'timing':getattr(subtitle_core,'TIMING_LOGIC_VERSION','')},
             'settings': settings, 'language': context.requested_language,
             'output': context.subtitle_output, 'translation': context.translation_script,
             'script': context.chinese_script, 'glossary': (context.glossary_snapshot.to_dict()
                 if context.glossary_snapshot is not None else {})}
+    if switches.get('enable_ai_polish', True):
+        from .polish_input_windows import MAX_SECONDS, MAX_CHARACTERS
+        dependency['rules']['polish_input_limits'] = [MAX_SECONDS, MAX_CHARACTERS]
     models = settings.get('models') or {}
     if models.get('firered_asr_backend') == 'local' or models.get('primary_asr_backend') == 'firered':
         from .firered_checkpoints import VERSION
@@ -114,7 +118,7 @@ def resume(context, legacy, payload):
     return complete_media_run(**arguments)
 
 
-def all_ready(context, paths):
+def all_ready(context, paths, *, progress=None):
     """Check the real input before bypassing model/environment preparation."""
     if not context.resume or context.recognition_snapshot or not paths:
         return False
@@ -123,7 +127,7 @@ def all_ready(context, paths):
     try:
         for index,path in enumerate(paths,1):
             context.media_index=index
-            context.media_identity=media_identity_for_task(path,context)
+            context.media_identity=media_identity_for_task(path,context,progress=progress)
             from .grouping_checkpoint import load as load_grouping
             if load(context) is None and load_grouping(context) is None:
                 return False

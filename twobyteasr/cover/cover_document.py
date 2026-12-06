@@ -34,6 +34,34 @@ def valid_size(width, height):
     return width, height
 
 
+def _validate_recipe(style):
+    def in_range(value,low,high):
+        return isinstance(value,(float,int)) and math.isfinite(value) and low<=value<=high
+
+    if (not isinstance(style.get('blend_mode','normal'),str) or not isinstance(style.get('group',''),str)
+            or not in_range(style.get('rotation',0),-36000,36000)
+            or not in_range(style.get('layout_width',1),1,32768)):
+        raise ValueError('图层变换或编组参数无效。')
+    effects = style.get('effects',{})
+    if not isinstance(effects,dict) or not isinstance(style.get('filters',{}),dict):
+        raise ValueError('图层效果须为样式对象。')
+    outlines = effects.get('strokes',[])
+    if not isinstance(outlines,list) or len(outlines)>3:
+        raise ValueError('图层最多支持三重描边。')
+    for paint in [*outlines, *(effects.get(key,{}) for key in ('fill','glow','shadow'))]:
+        if not isinstance(paint,dict) or any(not isinstance(paint.get(key,''),str) for key in ('color','end','type','align')):
+            raise ValueError('描边、投影或填充参数无效。')
+    strokes = style.get('retouch',[])
+    if not isinstance(strokes,list):
+        raise ValueError('局部笔刷记录无效。')
+    for stroke in strokes:
+        if (not isinstance(stroke,dict) or stroke.get('tool') not in ('smear','mosaic')
+                or not isinstance(stroke.get('points'),list) or not 1<=len(stroke['points'])<=2048
+                or any(not isinstance(point,(tuple,list)) or len(point)!=2
+                       or not all(in_range(coord,0,1) for coord in point) for point in stroke['points'])):
+            raise ValueError('局部笔刷坐标无效。')
+
+
 @dataclass
 class CoverLayer:
     id: str = field(default_factory=new_id)
@@ -65,6 +93,7 @@ class CoverLayer:
             raise ValueError('图层尺寸超出可编辑范围。')
         if not 0 <= layer.opacity <= 1 or not isinstance(layer.style, dict):
             raise ValueError('图层样式无效。')
+        _validate_recipe(layer.style)
         if abs(layer.x) > 1000000 or abs(layer.y) > 1000000:
             raise ValueError('图层位置超出可编辑范围。')
         if not isinstance(layer.text, str) or len(layer.text) > 20000:

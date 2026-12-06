@@ -95,41 +95,61 @@ def refresh(root):
     dispatch(lambda: apply_scope(root))
 
 
-def prepare_steps(root, *, branch=None, all_branches=False):
-    """Style once; retain cooperative preparation of layout measurements."""
-    from .gui_slices import GuiSlice, GUI_YIELD
+def prepare_steps(root, *, branch=None, all_branches=False, language=None, deferred_layout=None):
+    """Polish, localize and warm each mounted branch once, in leaf-first order."""
+    from itertools import chain
+    from PySide6.QtCore import QEvent, QObject, Qt
+    from PySide6.QtGui import QAction
     from shiboken6 import isValid
+    from .gui_slices import GuiSlice
+    from .theme_manager import theme_key
+    from ..i18n import current_language
     budget = GuiSlice()
     prepare(root)
     apply_scope(root)
-    if budget.due():
-        yield GUI_YIELD
-        budget.resume()
-    # 2026-11-18: polish leaf-first, in slices. ensurePolished() recurses into
-    # every unpolished child, so one call on the root polished all of Studio
-    # in a single 0.6-0.8 s step while its loading card was up.
-    children = root.findChildren(QWidget)
-    for widget in reversed(children):
-        if not isValid(widget):
-            continue
-        widget.ensurePolished()
-        if budget.due():
-            yield GUI_YIELD
-            budget.resume()
-    root.ensurePolished()
-    if budget.due():
-        yield GUI_YIELD
-        budget.resume()
-    for widget in reversed(children):
-        if not isValid(widget) or widget.layout() is None:
-            continue
-        if branch is not None and widget is not branch and not branch.isAncestorOf(widget):
-            continue
-        widget.sizeHint()
-        widget.minimumSizeHint()
-        if budget.due():
-            yield GUI_YIELD
-            budget.resume()
+    yield from budget.checkpoint()
+    target = branch if branch is not None else root
+    epoch = (root.font().key(), root.logicalDpiX(), root.devicePixelRatioF(), theme_key(),
+             language or current_language(), root.width(), root.__dict__.get("_theme_component_key"))
+    watcher = root.__dict__.get("_layout_warm_owner")
+    if watcher is None:
+        changes = {QEvent.Type.LayoutRequest, QEvent.Type.FontChange, QEvent.Type.StyleChange,
+                   QEvent.Type.LanguageChange, QEvent.Type.ChildAdded, QEvent.Type.ChildRemoved}
+        class LayoutChanges(QObject):
+            def eventFilter(self, obj, event):
+                if event.type() in changes:
+                    obj.__dict__.pop("_layout_measure_epoch", None)
+                return False
+        watcher = root._layout_warm_owner = LayoutChanges(root)
+
+    def nodes():
+        children = target.findChildren(QWidget)
+        for widget in chain(reversed(children), (target,)):
+            if not isValid(widget):
+                continue
+            warm = deferred_layout is None or not (widget is deferred_layout or deferred_layout.isAncestorOf(widget))
+            if warm and not widget.testAttribute(Qt.WidgetAttribute.WA_WState_Polished):
+                widget.ensurePolished()
+            # Localization runs at the yield, before the owning layout is measured.
+            yield widget
+            if not warm or not isValid(widget) or widget.layout() is None:
+                continue
+            key = (epoch, widget.width(), widget.font().key())
+            if widget.__dict__.get("_layout_measure_epoch") == key:
+                continue
+            if widget.__dict__.get("_layout_measure_watcher") is not watcher:
+                widget.installEventFilter(watcher)
+                widget._layout_measure_watcher = watcher
+            widget.sizeHint()
+            widget.minimumSizeHint()
+            widget._layout_measure_epoch = key
+
+    if language:
+        from ..i18n_widgets import apply_steps
+        yield from apply_steps(target, language, nodes=chain(nodes(),target.findChildren(QAction)))
+    else:
+        for widget in nodes():
+            yield from budget.checkpoint()
 
 
 def shown(widget):

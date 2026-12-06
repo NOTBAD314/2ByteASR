@@ -29,6 +29,8 @@ ADVANCED_OVERLAY_ID = 1
 TRANSFORM_OVERLAY_ID = 2
 VIDEO_TRANSFORM_OVERLAY_ID = 3
 SEEK_COVER_OVERLAY_ID = 4
+# 2026-11-30: outlines of the Studio redaction editor.
+REDACTION_OVERLAY_ID = 5
 # How far after the container start an unprobed recording may put its first
 # video picture (FLV leads seen: 64 ms, ~1 s).
 UNPROBED_FIRST_PICTURE_LIMIT_S = 1.5
@@ -382,12 +384,23 @@ class _MpvCommandActor:
         self._frame_observation: dict[str, Any] = {'status': 'unobserved'}
         self._frame_witness_request = None
         self._frame_ack_before_seek = None
+        self._wake_event = None
+        if os.name == 'nt':
+            from .windows_poll_timer import _TimerAPI
+            self._wake_api = _TimerAPI()
+            self._wake_event = self._wake_api.event(manual=False)
         self._thread = threading.Thread(
             target=self._run,
             daemon=True,
             name="studio-mpv-actor",
         )
         self._thread.start()
+
+    def _wake_actor_locked(self):
+        self._condition.notify_all()
+        event = getattr(self, '_wake_event', None)
+        if event is not None:
+            self._wake_api.signal(event)
 
     def is_actor_thread(self) -> bool:
         return threading.current_thread() is self._thread
@@ -463,7 +476,7 @@ class _MpvCommandActor:
                 self._requests.insert(insert_at, request)
             self._submitted_count += 1
             self._queue_peak = max(self._queue_peak,len(self._requests))
-            self._condition.notify()
+            self._wake_actor_locked()
         return True
 
     def call(self, callback: Callable[[], Any], timeout: float) -> Any:
@@ -476,7 +489,7 @@ class _MpvCommandActor:
             self._requests.append(request)
             self._submitted_count += 1
             self._queue_peak = max(self._queue_peak,len(self._requests))
-            self._condition.notify()
+            self._wake_actor_locked()
         if request.done is None or not request.done.wait(max(0.1, timeout) + 0.5):
             with self._condition:
                 request.cancelled = True
@@ -930,6 +943,11 @@ class _MpvCommandActor:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise MpvIPCTimeoutError(f"mpv IPC response timed out after {timeout:.3f}s")
+            if hasattr(pipe, 'read_ready'):
+                chunk = pipe.read_ready(min(remaining, 0.05))
+                if chunk:
+                    self._read_buffer += chunk
+                continue
             try:
                 descriptor = pipe.fileno()
             except (AttributeError, OSError):
@@ -1196,15 +1214,17 @@ class _MpvCommandActor:
         """
         if self._pipe is None:return
         try:
-            descriptor=self._pipe.fileno()
-            if os.name=='nt':
+            if hasattr(self._pipe, 'read_ready'):
+                self._read_buffer += self._pipe.read_ready(0) or b''
+            elif os.name=='nt':
+                descriptor = self._pipe.fileno()
                 import msvcrt
                 available=ctypes.c_ulong()
                 if not ctypes.windll.kernel32.PeekNamedPipe(ctypes.c_void_p(msvcrt.get_osfhandle(descriptor)),
                     None,0,None,ctypes.byref(available),None):return
                 if available.value:self._read_buffer+=os.read(descriptor,int(available.value))
-            elif select.select([descriptor],[],[],0)[0]:
-                self._read_buffer+=os.read(descriptor,65536)
+            elif select.select([self._pipe.fileno()],[],[],0)[0]:
+                self._read_buffer+=os.read(self._pipe.fileno(),65536)
             while b'\n' in self._read_buffer:
                 line,self._read_buffer=self._read_buffer.split(b'\n',1)
                 if line:
@@ -1228,6 +1248,10 @@ class _MpvCommandActor:
             try:
                 if timer is not None and timer is not False:timer.close()
             finally:
+                with self._condition:
+                    if self._wake_event is not None:
+                        self._wake_api.close(self._wake_event)
+                        self._wake_event = None
                 if timer_period:
                     ctypes.windll.winmm.timeEndPeriod(1)
 
@@ -1235,15 +1259,27 @@ class _MpvCommandActor:
         next_heartbeat = time.monotonic()
         while True:
             request = None
+            waiting_pipe = None
             with self._condition:
                 timeout = max(0.0, next_heartbeat - time.monotonic())
                 if not self._requests and not self._stopping:
-                    event_interval=.004 if self._pipe is not None and not self.property('pause',True) else .075
-                    self._condition.wait(min(event_interval, timeout) if timeout else 0.0)
+                    if self._wake_event is not None and hasattr(self._pipe, 'wait_activity'):
+                        waiting_pipe = self._pipe
+                    else:
+                        event_interval=.004 if self._pipe is not None and not self.property('pause',True) else .075
+                        self._condition.wait(min(event_interval, timeout))
                 if self._requests:
                     request = self._requests.popleft()
                 elif self._stopping:
                     break
+            if waiting_pipe is not None:
+                try:
+                    waiting_pipe.wait_activity(self._wake_event, timeout)
+                except OSError:
+                    self._drop_pipe()
+                with self._condition:
+                    if self._requests or self._stopping:
+                        continue
             if request is not None:
                 request_started = time.perf_counter()
                 try:
@@ -1318,7 +1354,7 @@ class _MpvCommandActor:
             self._stopping = True
             pending = tuple(self._requests)
             self._requests.clear()
-            self._condition.notify_all()
+            self._wake_actor_locked()
         timer=getattr(self,'_poll_timer',None)
         if timer is not None and timer is not False:
             try:timer.close()
@@ -1726,8 +1762,11 @@ class MpvController:
                 # frames or park at the previous file-local EOF.
                 try:
                     self._send(["set_property","pause",True])
-                    self._send(self._source_out_command(source_out_ms))
+                    if getattr(self, '_source_out_applied', None) != limit_key:
+                        self._send(self._source_out_command(source_out_ms))
+                        self._source_out_applied = limit_key
                 except (OSError,RuntimeError,ValueError):
+                    self._source_out_applied = None
                     discard_limit()
                     raise
             elif eof:
@@ -1940,9 +1979,14 @@ class MpvController:
             if self._source_out_request == key:
                 self._source_out_request = None
         def apply():
+            if epoch != self._subtitle_binding_epoch or self._source_out_request != key:
+                return {}
             try:
-                return self._send(self._source_out_command(milliseconds))
+                result = self._send(self._source_out_command(milliseconds))
+                self._source_out_applied = key
+                return result
             except (OSError, RuntimeError, ValueError):
+                self._source_out_applied = None
                 discarded()
                 raise
         # A queued out-point must never overtake a pause/seek at the same cut.
@@ -1960,14 +2004,52 @@ class MpvController:
             coalesce_key="speed",
         )
 
+    def post_video_geometry(self, geometry):
+        """Post a single replaceable pan/scale job; IPC never waits on the GUI."""
+        names = ('video-scale-x', 'video-scale-y', 'video-pan-x', 'video-pan-y')
+        geometry = tuple(geometry)
+        binding = self._subtitle_binding_epoch
+        if (geometry == getattr(self, '_requested_geometry', (1., 1., 0., 0.))
+                and getattr(self, '_geometry_binding', binding) == binding):
+            return True
+        def apply():
+            for name, value in zip(names, geometry):
+                self._send(['set_property', name, value])
+        accepted = self._post(apply, coalesce_key='video-geometry')
+        if accepted:
+            self._requested_geometry = geometry
+            self._geometry_binding = binding
+        return accepted
+
     def post_set_preview_scale(self, scale: float) -> bool:
         """Shrink decoded frames for a lighter preview (1, 0.5 or 0.25).
 
         The `vf` option survives loadfile; the filter suits the decoder mpv
         last reported, and Studio posts again when that decoder changes.
         """
-        hwdec = str(self.observed_property("hwdec-current", "") or "")
-        command = ["set_property", "vf", preview_scale_filter(preview_scale_value(scale), hwdec=hwdec)]
+        self._preview_scale_requested = preview_scale_value(scale)
+        return self._post_video_filters()
+
+    def post_set_redaction_filter(self, filters: str) -> bool:
+        """2026-11-30: redaction boxes drawn on the playing source (``""`` = none).
+
+        Studio builds the value with ``media.redaction.mpv_redaction_filter``;
+        it runs ahead of the preview-scale filter in the same ``vf`` list.
+        """
+        filters = str(filters or "")
+        if filters == getattr(self, "_redaction_filters", ""):
+            return True
+        self._redaction_filters = filters
+        return self._post_video_filters()
+
+    def _post_video_filters(self) -> bool:
+        redaction = getattr(self, "_redaction_filters", "")
+        scale = getattr(self, "_preview_scale_requested", 1.0)
+        # The redaction graph downloads hardware frames, so a following
+        # preview scale must be the software scaler, not d3d11vpp.
+        hwdec = "no" if redaction else str(self.observed_property("hwdec-current", "") or "")
+        value = ",".join(item for item in (redaction, preview_scale_filter(scale, hwdec=hwdec)) if item)
+        command = ["set_property", "vf", value]
         self._remember_desired("preview-scale", command)
         return self._post(
             lambda: self._send(command),
@@ -2114,7 +2196,8 @@ class MpvController:
             actor.invalidate_observations('media_changed')
 
     def _clear_owned_overlays(self):
-        for overlay in (VIDEO_OVERLAY_ID, ADVANCED_OVERLAY_ID, TRANSFORM_OVERLAY_ID, VIDEO_TRANSFORM_OVERLAY_ID):
+        for overlay in (VIDEO_OVERLAY_ID, ADVANCED_OVERLAY_ID, TRANSFORM_OVERLAY_ID, VIDEO_TRANSFORM_OVERLAY_ID,
+                        REDACTION_OVERLAY_ID):
             try:
                 self._send(['overlay-remove', overlay])
             except MpvCommandError:

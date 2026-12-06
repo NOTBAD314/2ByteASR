@@ -16,7 +16,7 @@ from bisect import bisect_left,bisect_right
 from difflib import SequenceMatcher
 
 KEY = 'speech_coverage'
-POLICY = 'speech-coverage-v3-text-identity'
+POLICY = 'speech-coverage-v4-layout-and-source-identity'
 TOLERANCE = .25
 MIN_GAP = 1.0
 AUTO_CONFIDENCE = .85
@@ -225,6 +225,8 @@ def _part_chars(part):
 
 def _retention_index(current):
     speakers={};direct={};mapped={};characters={};has_parts=set();segment_speakers=set();trusted_speakers=set()
+    ordered_parts = {}
+    conflicting_parts = set()
     for item in current:
         speaker=item['speaker'];speakers.setdefault(speaker,[]).append(item)
         direct.setdefault((speaker,item.get('namespace'),str(item['id'])),[]).append(item)
@@ -237,16 +239,21 @@ def _retention_index(current):
             if isinstance(part,dict):keys.add(str(part.get('source_id')))
         for key in keys:mapped.setdefault((speaker,key),[]).append(item)
         valid=bool(parts) and all(isinstance(p,dict) and _part_chars(p) is not None for p in parts)
-        if valid and _content(''.join(p['raw_text'] for p in parts))==item['text']:
+        if valid and _content(''.join(p['raw_text'] for p in parts)) != item['text']:
+            conflicting_parts.update((speaker, key) for key in keys)
+        elif valid:
             trusted_speakers.add(speaker)
-            for part in parts:characters.setdefault((speaker,str(part.get('source_id'))),{}).update(_part_chars(part))
+            for part in parts:
+                key = (speaker, str(part.get('source_id')))
+                ordered_parts.setdefault(key, []).append(part)
+                characters.setdefault(key, {}).update(_part_chars(part))
     intervals={}
     for speaker,items in speakers.items():
         items.sort(key=lambda r:(r['start'],r['end'],str(r['id'])))
         maximum=float('-inf');prefix=[]
         for item in items:maximum=max(maximum,item['end']);prefix.append(maximum)
         intervals[speaker]=(items,[r['start'] for r in items],prefix)
-    return dict(intervals=intervals,direct=direct,mapped=mapped,characters=characters,
+    return dict(ordered_parts=ordered_parts,conflicting_parts=conflicting_parts,intervals=intervals,direct=direct,mapped=mapped,characters=characters,
                 has_parts=has_parts,segment_speakers=segment_speakers,trusted_speakers=trusted_speakers)
 
 
@@ -257,10 +264,26 @@ def text_retained(row, current, *, index=None):
     low,high=row['start']-.5,row['end']+.5
     local=[r for r in items[bisect_right(prefix,low):bisect_left(starts,high)] if r['end']>low]
     unlinked=[r for r in local if not r.get('source_spans') and (r['text'] in row['text'] or row['text'] in r['text'])]
-    if unlinked and ''.join(r['text'] for r in local).count(row['text'])==1:return True
+    if speaker not in index['has_parts'] and unlinked and ''.join(r['text'] for r in local).count(row['text'])==1:return True
     expected=row.get('source_spans') or ([dict(source_id=row['id'],char_start=0,raw_text=row.get('raw_text',''))]
                                        if row.get('namespace')=='segment' else [])
     complete=all(isinstance(p,dict) and isinstance(p.get('raw_text'),str) for p in expected) and _content(''.join(p['raw_text'] for p in expected))==row['text']
+    if any((speaker, str(p.get('source_id'))) in index['conflicting_parts'] for p in expected if isinstance(p, dict)):
+        return False
+    if row.get('namespace') == 'segment' and not row.get('source_spans') and isinstance(row.get('raw_text'), str):
+        parts = index['ordered_parts'].get((speaker, str(row['id'])))
+        if parts:
+            # Compare a complete source in cue order. Raw offsets belong to the
+            # marked source, so a space may shift every subsequent raw index.
+            cursor = 0
+            for part in parts:
+                raw = part['raw_text']
+                if part['char_start'] != cursor:
+                    return False
+                cursor += len(raw)
+                if part.get('char_end', cursor) != cursor:
+                    return False
+            return ''.join(''.join(p['raw_text'] for p in parts).split()) == ''.join(row['raw_text'].split())
     if expected and complete and speaker in index['trusted_speakers'] and all(_part_chars(p) is not None for p in expected):
         for part in expected:
             wanted=_part_chars(part);offered=index['characters'].get((speaker,str(part.get('source_id'))),{})
@@ -427,8 +450,23 @@ def transcribe_recovery_window(backend, media_path, pcm, start, end, cache_conte
         legacy.record_run_event('pipeline_work_progress', work_id=work_id, label='补识别：局部音频',
             phase='speech_recovery', state='running', done=0, total=1)
         try:
-            rows = legacy.transcribe_primary_reference(backend, media_path,
-                [dict(start=0., end=duration)], audio, duration)
+            from ..providers.mai_transcribe import is_mai_endpoint
+            endpoint = dict(owner.asr_endpoint_snapshot or {})
+            if backend == 'api' and is_mai_endpoint(endpoint) and not language_repair:
+                # This is already an owned recognition job. Independent short
+                # uploads use the normal provider and the task cancellation token.
+                from ..providers.asr_api_process import cloud_request_hints
+                from ..providers.asr_language_control import hints
+                from .asr import call_qwen_asr_api, _api_transcription_rows
+                from .speaker_evidence import scope_request_speakers
+                endpoint.update(cloud_request_hints(endpoint, settings, owner.requested_language))
+                endpoint.update(hints(endpoint, owner.requested_language))
+                endpoint['speaker_source'] = owner.speaker_source
+                result = call_qwen_asr_api(audio,context,endpoint=endpoint)
+                rows = scope_request_speakers(_api_transcription_rows(result,dict(start=0.,end=duration)),0,1)
+            else:
+                rows = legacy.transcribe_primary_reference(backend, media_path,
+                    [dict(start=0., end=duration)], audio, duration)
         except Exception as exc:
             from .service import CancelledError
             from ..providers.provider_diagnostics import redact_diagnostics
@@ -500,7 +538,51 @@ def recover(state, rows, runner, *, source, cancel=lambda: None, max_requests=24
     cache_hits = 0
     cancel()
     result = list(rows)
+    if source == 'api' and getattr(runner,'parallel_gaps',False) and len(state['gaps'])>1:
+        # Reserve a wave of wholly independent one-window gaps before issuing
+        # any HTTP. Multi-window gaps keep their stop-on-failure semantics.
+        from .run_context import ContextExecutor, bounded_results
+        done = set()
+        pending = []
+        reserved = 0.
+        for gap in state['gaps']:
+            ranges = gap.get('remaining_ranges') or ()
+            if len(ranges)!=1 or ranges[0][1]-ranges[0][0]>window_seconds:
+                continue
+            seconds = min(state['duration'],ranges[0][1]+context_seconds)-max(0,ranges[0][0]-context_seconds)
+            if len(pending)>=max_requests or reserved+seconds>max_audio_seconds:
+                break
+            if gap.get('status')=='pending' and not gap.get('automatic_retry_stopped'):
+                pending.append(gap)
+                reserved += seconds
+        def run(gap):
+            cancel()
+            single = dict(state,gaps=[gap])
+            # Each worker owns only its gap's audit. Merge text in source
+            # order on the owner, where canonical deduplication still runs.
+            local_rows = [r for r in rows if r["end"] > gap["start"] and r["start"] < gap["end"]]
+            added = recover(single,local_rows,runner,source=source,cancel=cancel,max_requests=1,
+                max_audio_seconds=max_audio_seconds,max_elapsed_seconds=max(0,max_elapsed_seconds-(time.monotonic()-started)),
+                window_seconds=window_seconds,context_seconds=context_seconds)
+            return gap,[r for r in added if r not in local_rows],single
+        if pending:
+            with ContextExecutor(max_workers=min(len(pending),6),thread_name_prefix='asr-gap') as pool:
+                outputs = list(bounded_results(pool,run,pending,limit=6,before_submit=cancel))
+            for gap, added, single in sorted(outputs,key=lambda row:row[0]['start']):
+                done.add(gap['id'])
+                cost = single['recovery_cost']
+                requests += cost['request_count']
+                audio_used += cost['audio_seconds']
+                cache_hits += cost['cached_windows']
+                result.extend(added)
+                if single.get('budget_exhausted'):
+                    state['budget_exhausted'] = True
+            result.sort(key=lambda r:(r['start'],r['end']))
+    else:
+        done = set()
     for gap in state['gaps']:
+        if gap['id'] in done:
+            continue
         if any(d.get('status') == 'non_speech' and d.get('source_identity') == state.get('identity')
                and float(d.get('start', gap['start'])) <= gap['start']
                and float(d.get('end', gap['end'])) >= gap['end']
@@ -945,8 +1027,10 @@ def finalize(context, cues, legacy):
 def reconcile_legacy_text_loss(project):
     """Recheck derived interval-only claims; retain receipts, never label silence."""
     state=project.generation_metadata.get(KEY)
+    if not isinstance(state,dict) or not state.get('gaps'):
+        return []
     raw=(project.generation_metadata.get('speaker_recovery') or {}).get('raw_segments',[])
-    if not isinstance(state,dict) or not raw:
+    if not raw:
         return []
     before=_text_snapshot(raw)
     after=_text_snapshot(project.cues)

@@ -379,12 +379,17 @@ def firered_pause_character_boundaries(
     """把 FireRed 的真实字间停顿映射为字符偏移及精确左右时间。"""
     if not segment_batch or not firered_tokens:
         return {}
+    from ..recognition.time_window_index import TimeWindowIndex
     firered_tokens = tokens_near_segments(segment_batch, firered_tokens)
+    windows = TimeWindowIndex(firered_tokens)
 
+    from ..recognition.alternate_match import cached_text
+    spoken_content = cached_text(boundary_alignment_content, 2048)
+    spoken_units = cached_text(boundary_alignment_units, 2048)
     result = {}
     batch_offset = 0
     for segment in segment_batch:
-        source_units = boundary_alignment_units(segment.text)
+        source_units = spoken_units(segment.text)
         source_spoken = "".join(char for char, _ in source_units)
         source_length = display_length(segment.text)
         if len(source_spoken) < 2 or source_length < 2:
@@ -393,14 +398,14 @@ def firered_pause_character_boundaries(
 
         nearby = [
             token
-            for token in firered_tokens
+            for token in windows.candidates(segment.start - FIRERED_TEXT_ALIGNMENT_PAD_SECONDS,
+                                            segment.end + FIRERED_TEXT_ALIGNMENT_PAD_SECONDS)
             if float(token["end"]) >= segment.start - FIRERED_TEXT_ALIGNMENT_PAD_SECONDS
             and float(token["start"]) <= segment.end + FIRERED_TEXT_ALIGNMENT_PAD_SECONDS
-            and boundary_alignment_content(token.get("text", ""))
         ]
         candidate_units = []
         for token in nearby:
-            chars = list(boundary_alignment_content(token.get("text", "")))
+            chars = spoken_content(token.get("text", ""))
             if not chars:
                 continue
             start = firered_token_start(token)

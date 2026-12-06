@@ -3,6 +3,8 @@
 This estimates anonymous acoustic identities, never the real host's identity.
 Uncertain/short/mixed windows stay unassigned and retain their original text.
 """
+from bisect import bisect_left, bisect_right
+from itertools import accumulate
 import copy
 import hashlib
 import json
@@ -50,10 +52,11 @@ def cluster_windows(windows, embeddings, threshold=COSINE_THRESHOLD):
         best = max(range(len(scores)), key=scores.__getitem__) if scores else None
         if best is None or scores[best] < threshold:
             best = len(groups)
-            groups.append({'centroid':vector, 'vectors':[], 'rows':[]})
+            groups.append({'centroid':vector, 'sum':np.zeros_like(vector), 'rows':[]})
         group = groups[best]
-        group['vectors'].append(vector); group['rows'].append(row)
-        centroid = np.mean(group['vectors'],axis=0)
+        group['rows'].append(row)
+        group['sum'] += vector
+        centroid = group['sum']
         group['centroid'] = centroid/max(1e-9,np.linalg.norm(centroid))
         assignments[row['speaker']] = best
     for index, group in enumerate(groups):
@@ -86,6 +89,13 @@ def assign_identities(references, windows):
     from .transcript_fidelity import transcript_spans, word_tokens
     from ..subtitle_rules.text_rules import content_exact
 
+    ordered_windows = sorted(windows, key=lambda row: row['start'])
+    starts = [row['start'] for row in ordered_windows]
+    max_ends = list(accumulate((row['end'] for row in ordered_windows), max))
+    support = {}
+    for row in windows:
+        key = row['speaker']
+        support[key] = max(support.get(key, 0), row.get('support_seconds', 0))
     output=[]
     for original in references:
         text = original['text']
@@ -96,7 +106,9 @@ def assign_identities(references, windows):
             units = [(original, (0, len(text)))]
         labelled=[]
         for unit, span in units:
-            winner,share,ordered = _identity_for_interval(unit, windows)
+            first = bisect_right(max_ends, unit['start'])
+            last = bisect_left(starts, unit['end'])
+            winner,share,ordered = _identity_for_interval(unit, ordered_windows[first:last])
             if labelled and labelled[-1][0]==winner:
                 labelled[-1][1].append((unit, span))
             else:
@@ -122,7 +134,7 @@ def assign_identities(references, windows):
             row['speaker']=winner
             row['speaker_evidence']={'source':VERSION,'needs_confirmation':True,
                 'identity_confirmed':False,'unassigned':winner=='S00',
-                'acoustic_support_seconds':max((w.get('support_seconds',0) for w in windows if w['speaker']==winner),default=0)}
+                'acoustic_support_seconds':support.get(winner, 0)}
             output.append(row)
     return output
 
@@ -144,7 +156,8 @@ def diarize(references, audio, regions, *, sample_rate, model_dir, cache_dir, wo
     import numpy as np
     from ..system.processes import run_speaker_embed_worker
     started=time.perf_counter()
-    audio=np.asarray(audio,dtype=np.float32)
+    from .alignment_audio import cached_pcm_digest, prepare_audio, alignment_scratch
+    audio=np.asanyarray(audio,dtype=np.float32)
     if audio.ndim != 1:
         raise ValueError('快速分离需要本次任务的单声道冻结音频')
     model_dir=Path(model_dir)
@@ -155,7 +168,8 @@ def diarize(references, audio, regions, *, sample_rate, model_dir, cache_dir, wo
     if not windows:
         raise RuntimeError('有效语音太短，无法建立可靠声纹；文字已保留，身份待确认')
     key=hashlib.sha256(VERSION.encode())
-    key.update(audio.tobytes()); key.update(json.dumps(windows,sort_keys=True).encode())
+    digest = cached_pcm_digest(audio)
+    key.update(digest.encode('ascii')); key.update(json.dumps(windows,sort_keys=True).encode())
     for name in ('embedding_model.ckpt','hyperparams.yaml','mean_var_norm_emb.ckpt'):
         key.update((model_dir/name).read_bytes())
     key.update(Path(worker_path).read_bytes()); key.update(str(sample_rate).encode())
@@ -165,20 +179,24 @@ def diarize(references, audio, regions, *, sample_rate, model_dir, cache_dir, wo
     if cached.is_file():
         evidence=json.loads(cached.read_text(encoding='utf-8')); hit=True
     else:
-        audio_path=folder/(key.hexdigest()+'.npy')
-        np.save(audio_path,audio)
-        load_start=time.perf_counter()
-        from .run_context import get_runtime_context
-        token = get_runtime_context().cancellation_token
-        embeddings=run_speaker_embed_worker(worker_path=str(worker_path),main_python=python,
-            cancel_check=(lambda: token.is_cancelled) if token else None, manifest={
-            'audio_npy':str(audio_path),'sample_rate':sample_rate,'model_dir':str(model_dir),
-            'max_audio_seconds':2.4,'chunk_overlap_seconds':0,'audio_seconds':len(audio)/sample_rate,
-            'threads':4,'batch_size':12,
-            'chunks':[{'offset':0,'duration':len(audio)/sample_rate,'segments':windows}]})
+        with alignment_scratch() as scratch:
+            if isinstance(audio, np.memmap) and not audio.flags.writeable:
+                audio_path = prepare_audio(audio, scratch)['path']
+            else:
+                audio_path = Path(scratch) / 'speaker.npy'
+                np.save(audio_path, audio, allow_pickle=False)
+            load_start=time.perf_counter()
+            from .run_context import get_runtime_context
+            token = get_runtime_context().cancellation_token
+            embeddings=run_speaker_embed_worker(worker_path=str(worker_path),main_python=python,
+                cancel_check=(lambda: token.is_cancelled) if token else None, manifest={
+                'audio_npy':str(audio_path),'sample_rate':sample_rate,'model_dir':str(model_dir),
+                'max_audio_seconds':2.4,'chunk_overlap_seconds':0,'audio_seconds':len(audio)/sample_rate,
+                'threads':4,'batch_size':12,
+                'chunks':[{'offset':0,'duration':len(audio)/sample_rate,'segments':windows}]})
         evidence={'windows':cluster_windows(windows,embeddings),'version':VERSION,
                   'cosine_threshold':COSINE_THRESHOLD, 'embeddings':embeddings,
-                  'embedding_seconds':time.perf_counter()-load_start,'audio_sha256':hashlib.sha256(audio.tobytes()).hexdigest()}
+                  'embedding_seconds':time.perf_counter()-load_start,'audio_sha256':digest}
         cached.write_text(json.dumps(evidence,ensure_ascii=False),encoding='utf-8'); hit=False
     result=assign_identities(references,evidence['windows'])
     return result, {**evidence,'cache_hit':hit,'elapsed_seconds':time.perf_counter()-started,

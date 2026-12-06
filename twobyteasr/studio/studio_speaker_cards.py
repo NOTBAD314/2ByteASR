@@ -8,6 +8,8 @@ forward clicks; the dialog owns every project change.
 
 from __future__ import annotations
 
+from ..design.tool_menu import set_click_menu
+
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
@@ -286,11 +288,9 @@ class SpeakerCard(QFrame):
         self.name_edit.installEventFilter(owner)
         head.addWidget(self.name_edit, 1)
         self.more_button = self._icon_button(self)
-        self.more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         bind_text(self.more_button, "更多操作", property="toolTip")
         self.more_menu = create_studio_menu(self.more_button, theme_on_show=True)
-        self.more_menu.aboutToShow.connect(lambda: owner._card_fill_more_menu(self, self.more_menu))
-        self.more_button.setMenu(self.more_menu)
+        set_click_menu(self.more_button, self.more_menu, lambda: owner._card_fill_more_menu(self, self.more_menu))
         head.addWidget(self.more_button)
 
         self.name_error = QLabel(self)
@@ -382,18 +382,14 @@ class SpeakerCard(QFrame):
         self.merge_button.setObjectName("speakerPillButton")
         bind_text(self.merge_button, "合并到 ▾")
         bind_text(self.merge_button, "把这位的字幕并到另一位", property="toolTip")
-        self.merge_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.merge_menu = create_studio_menu(self.merge_button, theme_on_show=True)
-        self.merge_menu.aboutToShow.connect(lambda: owner._card_fill_merge_menu(self, self.merge_menu))
-        self.merge_button.setMenu(self.merge_menu)
+        set_click_menu(self.merge_button, self.merge_menu, lambda: owner._card_fill_merge_menu(self, self.merge_menu))
         actions.addWidget(self.merge_button)
         self.split_button = QToolButton(self)
         self.split_button.setObjectName("speakerGhostButton")
         bind_text(self.split_button, "拆开并入的标签 ▾")
-        self.split_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.split_menu = create_studio_menu(self.split_button, theme_on_show=True)
-        self.split_menu.aboutToShow.connect(lambda: owner._card_fill_split_menu(self, self.split_menu))
-        self.split_button.setMenu(self.split_menu)
+        set_click_menu(self.split_button, self.split_menu, lambda: owner._card_fill_split_menu(self, self.split_menu))
         self.split_button.hide()
         actions.addWidget(self.split_button)
         self.group_button = QPushButton(self)

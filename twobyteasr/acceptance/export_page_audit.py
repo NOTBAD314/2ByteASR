@@ -23,7 +23,7 @@ from pathlib import Path
 
 
 def start(window, output: Path):
-    from PySide6.QtCore import QTimer
+    from PySide6.QtCore import QEvent, QObject, QPoint, QTimer
     from PySide6.QtWidgets import QAbstractButton, QApplication
     app = QApplication.instance()
     output.mkdir(parents=True, exist_ok=True)
@@ -102,6 +102,60 @@ def start(window, output: Path):
         workspace.quality.setCurrentIndex(workspace.quality.findData('recommended'))
         workspace.advanced_card.set_expanded(False)
 
+    def smoke_popups(page):
+        from PySide6.QtCore import QRect, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QDialog
+
+        class PopupTrace(QObject):
+            def eventFilter(self, widget, event):
+                if widget.objectName() == self.target and event.type() == QEvent.Type.Show:
+                    self.shown = widget
+                    if isinstance(widget, QDialog):
+                        QTimer.singleShot(220, lambda: self.capture_dialog(widget))
+                return False
+
+            def capture_dialog(self, widget):
+                self.captured = widget.isVisible()
+                grab(widget, self.target)
+                widget.reject()
+
+        trace = PopupTrace()
+        trace.target, trace.shown, trace.captured = 'captionEditorWindow', None, False
+        app.installEventFilter(trace)
+        try:
+            page.volume_slider.setValue(0)
+            if page.video._paused:
+                page._toggle_playback()
+            wait(lambda: 550 <= page.timeline.playhead_ms < 3000 and not page.video._paused,
+                 'playing within first cue', seconds=5)
+            page.timeline.setFocus()
+            QTest.keyClick(page.timeline, Qt.Key.Key_E)
+            wait(lambda: trace.shown is not None, 'caption editor shown', seconds=4)
+            settle(260)
+            check('E: caption editor visible and playback paused', trace.shown.isVisible() and page.video._paused)
+            grab(trace.shown, trace.target)
+            page._cancel_bound_caption_editor()
+            for name, button in [('subtitleExportDialog', page.studio_export_button),
+                                 ('speakerManager', page.speaker_manager_button)]:
+                trace.target, trace.shown, trace.captured = name, None, False
+                QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+                settle(300)
+                check(name + ': visible real dialog', trace.captured)
+            QTest.mouseClick(page.studio_find_replace_button, Qt.MouseButton.LeftButton)
+            settle(260)
+            panel = page._find_dialog
+            available = QRect(page.screen().availableGeometry())
+            available.moveTopLeft(page.mapFromGlobal(available.topLeft()))
+            center = page.rect().intersected(available).center()
+            delta = panel.geometry().center() - center
+            check('Find/replace: centered in visible work area', panel.isVisible() and
+                  abs(delta.x()) <= 2 and abs(delta.y()) <= 2, [delta.x(), delta.y()])
+            grab(panel, 'findReplaceDialog')
+            panel.reject()
+        finally:
+            app.removeEventFilter(trace)
+
     def run_all():
         try:
             from ..design.theme_manager import apply_theme
@@ -110,14 +164,87 @@ def start(window, output: Path):
             width, height = (int(v) for v in os.environ.get('TWOBYTEASR_EXPORT_PAGE_SIZE', '1600x830').split('x'))
             window.showNormal()
             window.resize(width, height)
+            smoke = os.environ.get('TWOBYTEASR_DAILY_UX_SMOKE') == '1'
+            if smoke:
+                check('Home: main window visible before opening fixture', window.isVisible() and not page.isVisible())
+                grab(window, 'home')
             window.open_studio_project(str(project), mode='edit', source='export_page_audit')
-            wait(lambda: page.project is not None and page._readiness.ready, 'project readiness')
+            if smoke:
+                overlay = window._studio_loading_session.view
+                check('Loading: Studio loading overlay visible', overlay.isVisible())
+                backdrop = overlay._ambient_pixmap()
+                check('Loading: project cover backdrop available', backdrop is not None and not backdrop.isNull())
+                grab(overlay, 'loading')
+            wait(lambda: getattr(page, 'project', None) is not None and page._readiness.ready, 'project readiness')
             settle(1500)
             if not page.video._paused:   # opening a project starts playback
                 page._toggle_playback()
             settle(500)
             wait(lambda: page._preview_path is not None, 'preview subtitles')
-            page._open_render_dialog()
+            if smoke:
+                check('Studio: visible and ready', page.isVisible() and page._readiness.ready)
+                grab(page, 'studio')
+                smoke_popups(page)
+            started = time.perf_counter()
+            events = []
+            kinds = {QEvent.Type.Hide, QEvent.Type.Show, QEvent.Type.ParentChange,
+                     QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Paint}
+
+            import ctypes
+            from ctypes import wintypes
+            from ..studio.native_video_region import Win32RegionApi
+            api = Win32RegionApi()
+            api.user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+            api.user.IsWindowVisible.argtypes = [wintypes.HWND]
+            player = page.video
+            process = getattr(player.controller, '_process', None)
+            hwnd = int(player.internalWinId() or 0)
+            pid = getattr(process, 'pid', None)
+
+            def native():
+                child = api.find_child(hwnd, pid) if hwnd and pid else 0
+                rect = wintypes.RECT()
+                visible = bool(child and api.user.IsWindowVisible(child))
+                if child and api.user.GetWindowRect(child, ctypes.byref(rect)):
+                    return dict(child=child, rect=[rect.left, rect.top, rect.right, rect.bottom],
+                                visible=visible, blocked=player.presentation_blocked)
+                return dict(child=child, visible=False, blocked=player.presentation_blocked)
+
+            class EntryTrace(QObject):
+                def eventFilter(self, widget, event):
+                    if event.type() in kinds:
+                        origin = widget.mapToGlobal(QPoint())
+                        events.append(dict(ms=round((time.perf_counter()-started)*1000, 2),
+                            widget='video' if widget is page.video else 'editor', event=event.type().name,
+                            rect=[origin.x(), origin.y(), widget.width(), widget.height()],
+                            visible=widget.isVisible(), editor_visible=page.workspace_host.isVisible(),
+                            native=native()))
+                    return False
+
+            trace = EntryTrace()
+            before = native()
+            page.video.installEventFilter(trace)
+            page.workspace_host.installEventFilter(trace)
+            try:
+                page.studio_render_button.click()
+                opened_ms = round((time.perf_counter()-started)*1000, 2)
+                settle(350)
+            finally:
+                page.video.removeEventFilter(trace)
+                page.workspace_host.removeEventFilter(trace)
+                after = native()
+                result['metrics']['entry_transition'] = dict(events=events, before=before, after=after,
+                                                              opened_ms=locals().get('opened_ms'))
+            changes = [entry for entry in events if entry['widget'] == 'video' and entry['event'] == 'ParentChange']
+            check('entry: canvas reparented once after editor hide', len(changes) == 1 and
+                  not changes[0]['visible'] and not changes[0]['editor_visible'], changes)
+            check('entry: same visible native player, navigation gate clear', bool(before['child']) and
+                  before['child'] == after['child'] and after['visible'] and not after['blocked'], after)
+            paints = [entry['native'] for entry in events if entry['widget'] == 'video' and
+                      entry['event'] == 'Paint' and entry['native']['visible'] and
+                      not entry['native']['blocked']]
+            check('entry: native geometry stable from first visible paint', bool(paints) and
+                  all(paint.get('rect') == after.get('rect') for paint in paints), paints)
             wait(lambda: page.export_workspace is not None and page.export_workspace.isVisible(), 'export page')
             workspace = page.export_workspace
             settle(1200)
@@ -125,7 +252,10 @@ def start(window, output: Path):
             for key in dict.fromkeys(themes):
                 apply_theme(key, app)
                 facts = capture(f'{key}_default', workspace)
-                check(f'{key}: left column fits without scrolling', facts['left_scroll'] == 0, facts)
+                if smoke:
+                    result['metrics']['default_left_scroll'] = facts['left_scroll']
+                else:
+                    check(f'{key}: left column fits without scrolling', facts['left_scroll'] == 0, facts)
                 check(f'{key}: nothing wider than its column',
                       facts['left_overflow'] == 0 and facts['right_overflow'] == 0, facts)
                 check(f'{key}: no button cut short', not facts['clipped'], facts['clipped'])

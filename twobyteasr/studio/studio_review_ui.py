@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_cues
+
 import difflib
 import html
 from datetime import datetime, timezone
@@ -504,7 +506,9 @@ class StudioReviewMixin:
         if cue is None:
             return
         issues = cached_qc_result(self.project).for_cue(cue.id)
-        candidates = tuple(c for c in review_candidates(self.project, cue) if not c.context_only)
+        from ..subtitle_rules.studio_qc import selectable_firered_readings
+        readings = selectable_firered_readings(self.project, cue)
+        candidates = tuple(c for c in review_candidates(self.project, cue, readings=readings) if not c.context_only)
         self._review_candidates = candidates
         severity_order = {QCSeverity.CRITICAL: 0, QCSeverity.WARNING: 1, QCSeverity.INFO: 2}
         ordered_issues = sorted(issues, key=lambda issue: severity_order.get(issue.severity, 9))
@@ -512,7 +516,12 @@ class StudioReviewMixin:
         if aggregate is None or getattr(aggregate, "cue_id", "") != cue.id:
             aggregate = ReviewEvidenceAggregator().aggregate(self.project, cue)
         self._review_evidence_aggregate = aggregate
-        if aggregate.boundary_only and not aggregate.requires_review:
+        timed_texts = {text for _, text in readings}
+        timed_conflict = any(c.text in timed_texts for c in candidates[1:])
+        boundary_only = aggregate.boundary_only and not aggregate.requires_review and not timed_conflict
+        if timed_conflict:
+            bind_text(self.review_summary_text, '⚠ 候选文本存在差异')
+        elif boundary_only:
             bind_text(self.review_summary_text, '✓ 文本一致 · 仅断句差异')
         elif aggregate.speaker_only:
             bind_text(self.review_summary_text, '说话人候选不同')
@@ -572,6 +581,9 @@ class StudioReviewMixin:
         if current:
             self.review_summary_text.setText(' · '.join(dict.fromkeys(r.label for r in current)))
             reason = '；'.join(f"{'译文' if r.layer == 'translation' else '原文'} · {r.language}：{r.detail}" for r in current)
+        elif timed_conflict:
+            bind_text(self.review_summary_text, '⚠ 候选文本存在差异')
+            reason = tr('模型输出存在文本差异，请选择更可信的文本')
         else:
             bind_text(self.review_summary_text, '这条没问题')
             reason = tr('没有待处理建议 · 来源和覆盖记录在「详情」里')
@@ -581,10 +593,10 @@ class StudioReviewMixin:
             bind_text(self.review_summary_text, '两路识别一致')
             reason = ' / '.join(models) + ' · 详情可查看各来源'
         elif len(models) < 2:
-            statuses = firered_readings(self.project, cue, aggregate.hypotheses)
+            statuses = firered_readings(self.project, cue, aggregate.hypotheses, mapped_models={m for m, _ in readings})
             reason += ' · ' + ' / '.join(dict.fromkeys(firered_status_text(status) for _, status, _ in statuses))
         # 2026-11-16 (design A): the status is a pill, amber or green.
-        self._set_review_tone('warn' if current else 'ok')
+        self._set_review_tone('warn' if current or timed_conflict else 'ok')
         self.review_reason_label.setText(reason)
         self.review_reason_label.setToolTip(reason)
         if self._review_mode and session is not None:
@@ -607,15 +619,15 @@ class StudioReviewMixin:
             self._set_review_progress(session.completed, session.total)
         if hasattr(self, "review_dock_candidate_layout"):
             text_types={'model_disagreement','suspected_word'}
-            if (not any(r.layer=='original' and r.kind in text_types for r in current)
+            if (not timed_conflict and not any(r.layer=='original' and r.kind in text_types for r in current)
                     and any(r.cue_id==cue.id and r.layer=='original' and r.kind in text_types
                             and r.disposition=='handled' for r in view.records)):
                 from ..subtitle_rules.studio_qc import QCCandidate
                 candidates=(next((c for c in candidates if c.text==cue.text),QCCandidate(cue.text,('Current',))),)
                 self._review_candidates=candidates
-            speaker_only = bool(aggregate.speaker_only and aggregate.models_agree_text)
+            speaker_only = bool(aggregate.speaker_only and aggregate.models_agree_text and not timed_conflict)
             card_mode = (not speaker_only and len(candidates) > 1
-                         and not (aggregate.boundary_only and not aggregate.requires_review))
+                         and not boundary_only)
             # 2026-10-15: click-to-fix marks live on card 1 only (user: with
             # three results, mark just the first).
             suggestions = () if speaker_only else self._review_suggestions_for(cue, candidates if card_mode else ())
@@ -688,7 +700,7 @@ class StudioReviewMixin:
                 self.review_dock_candidate_layout.addWidget(
                     speaker_banner, 0, 0, 1, columns
                 )
-            elif len(candidates) > 1 and not (aggregate.boundary_only and not aggregate.requires_review):
+            elif card_mode:
                 try:
                     from ..subtitle_rules.studio_qc import normalize_candidate_text
                     current_text_norm = normalize_candidate_text(cue.text)
@@ -1106,14 +1118,9 @@ class StudioReviewMixin:
         if (identity[2] != state_for(self.project).qc_revision
                 or len(identity) > 4 and (identity[4] != self._qc_engine.config
                     or identity[5] != issue_policy_version(self.project))):
-            reviewing = getattr(self, '_review_mode', False) or (
-                getattr(self, '_pending_review_start', None) == (id(self.project), self.session.generation))
-            if reviewing or getattr(getattr(self, 'video', None), '_paused', True):
-                self._start_chunked_qc_scan()
-            else:
-                # Capturing the replacement snapshot can serialize the whole
-                # project's metadata. Use the same idle boundary as edits.
-                self._queue_review_publication()
+            # Repeated invalidations share an idle window. Do not recapture
+            # the document synchronously while the user is editing.
+            self._queue_review_publication()
             return
         began = perf_counter()
         issue_cache_adopted = False
@@ -1150,6 +1157,7 @@ class StudioReviewMixin:
         risks_cache = prepared_risks
         if risks_cache is None:
             risks_cache = {cue_id:risk.to_dict() for cue_id,risk in review_risks_from_qc(result).items()}
+        previous_risks=getattr(project,'_review_risks_cache',{})
         setattr(project, "_qc_result", result)
         setattr(
             project,
@@ -1163,9 +1171,21 @@ class StudioReviewMixin:
             cues=len(result.issues_by_cue),
             elapsed_ms=round((perf_counter() - float(getattr(self, "_qc_scan_started_at", 0.0) or 0.0)) * 1000, 1),
         )
-        if getattr(self.cue_model, "filter_status", "") in {"priority", "critical"}:
-            self.cue_model.refresh()
-        self.cue_model.refresh_cues((c.id for c in project.cues), (4,), recheck_filter=False)
+        from ..projects.document_read import root_of
+        root=root_of(project)
+        filtered=getattr(self.cue_model,'_filtered_root',None)
+        if root is not None:
+            if filtered is not None and self.cue_model.filter_status!='all':
+                keys={key for key in previous_risks.keys()|risks_cache.keys() if previous_risks.get(key)!=risks_cache.get(key)}
+                filtered.reclassify(self.cue_model,root,keys)
+            top=max(0,self.cue_table.rowAt(0))
+            size=max(1,self.cue_table.verticalHeader().defaultSectionSize())
+            bottom=min(self.cue_model.rowCount()-1,top+self.cue_table.viewport().height()//size+1)
+            if bottom>=top:
+                self.cue_model.dataChanged.emit(self.cue_model.index(top,4),self.cue_model.index(bottom,4))
+        else:
+            if self.cue_model.filter_status in {'priority','critical'}:self.cue_model.refresh()
+            self.cue_model.refresh_cues((c.id for c in read_cues(project)), (4,), recheck_filter=False)
         self._refresh_cue_list_summary()
         if self.selected_cue_id:
             cue = self._cue_lookup.get(self.selected_cue_id)

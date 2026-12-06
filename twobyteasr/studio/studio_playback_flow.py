@@ -336,9 +336,6 @@ class StudioPlaybackFlowMixin:
         self._contiguous_cut_handoffs = getattr(self, '_contiguous_cut_handoffs', 0) + 1
         self._studio_trace('PLAYBACK_CUT_CONTINUED', from_segment=current.id, to_segment=segment.id,
                            source_ms=int(source_ms), project_ms=int(mapped.timeline_ms))
-        # Same file, same "primary" route: this updates compositor layers and
-        # track volume for the new piece and posts no seek.
-        self._sync_multitrack_preview_at(int(mapped.timeline_ms))
         return mapped
 
     # The visual tick reports every 16 ms. Arm the jump when the piece ends
@@ -421,7 +418,8 @@ class StudioPlaybackFlowMixin:
 
     @measured('qt_position')
     def _position_changed(self, seconds: float, *, defer_follow: bool = False, _bypass_throttle: bool = False) -> None:
-        if getattr(self, '_loading_project_media', False) or getattr(self, '_closing_project', False):
+        if (getattr(self, '_dispatching_project_seek', False) or getattr(self, '_loading_project_media', False)
+                or getattr(self, '_closing_project', False)):
             return
         preparing=getattr(self,'_caption_seek_preparation',None)
         request=getattr(preparing,'pending',None)
@@ -455,6 +453,13 @@ class StudioPlaybackFlowMixin:
         # An unthrottled update is always fresher than anything queued.
         self._playhead_ui_pending = None
         playback_mode = getattr(self, "_playback_mode", "source")
+        masks = getattr(self.video, 'object_masks', None)
+        if masks and masks.opened and masks.paused_edit_ms is not None and self.video._paused:
+            # While drawing, the layer compositor presents the explicitly requested still.
+            # Late native seek observations can differ by several frames from that still.
+            if not masks.tracking:
+                self._apply_project_playhead(masks.paused_edit_ms, defer_follow=defer_follow)
+            return
         if clock is not None and getattr(clock, "exact_seek_pending", False):
             target = getattr(clock, "_seek_target_ms", None)
             if target is not None:
@@ -578,7 +583,8 @@ class StudioPlaybackFlowMixin:
             self._finish_project_playback()
         # Queue the cursor's minimal damage before caption/list work. This
         # remains a consumer of PlaybackClock, with no presentation timer.
-        self.timeline.set_playhead(milliseconds)
+        if not getattr(self, '_timeline_scrub_active', False):
+            self.timeline.set_playhead(milliseconds)
         arm=getattr(self,'_arm_caption_boundary',None)
         if callable(arm):arm(milliseconds)
         # Buffering/loading still has a paused observation while the user's
@@ -623,9 +629,10 @@ class StudioPlaybackFlowMixin:
             and not self._editing_has_focus()
         )
         self._activate_selected_advanced_if_needed()
-        self.ensure_active_subtitle_renderer(
-            reason="seek_playhead" if deferred_follow else "playhead",
-        )
+        present_scene = getattr(self, '_present_caption_scene', None)
+        if not (getattr(getattr(self, '_caption_scene', None), 'active', False)
+                and callable(present_scene) and present_scene()):
+            self.ensure_active_subtitle_renderer(reason="seek_playhead" if deferred_follow else "playhead")
         if self._loop_enabled and self._loop_region_ms and milliseconds >= self._loop_region_ms[1]:
             self._seek(self._loop_region_ms[0] / 1000.0)
             return
@@ -871,16 +878,21 @@ class StudioPlaybackFlowMixin:
             # User selection is independent of both the view mode and an
             # ordinary seek. Only retire the last endpoint request's position.
             self._subtitle_navigation_requested_ms = None
-        if self._playhead_centered():
-            self.timeline.center_playhead(round(seconds * 1000), force=True)
+        if not cut_jump:
+            masks = getattr(self.video, 'object_masks', None)
+            if masks and masks.opened and self.video._paused:
+                masks.paused_edit_ms = round(seconds * 1000)
+            self.timeline.set_playhead(round(seconds * 1000))
         preparing = getattr(getattr(self, '_caption_seek_preparation', None), 'pending', None)
         if cut_jump and preparing is None and not self.video._paused:
             self._studio_trace('PLAYBACK_CUT_JUMP', target_ms=round(seconds * 1000))
             StudioPlaybackFlowMixin._seek_immediate(self, seconds, accurate=accurate, cut_jump=True)
-            return
-        from .caption_seek_preparation import coordinate_caption_seek
-        if coordinate_caption_seek(self,seconds,accurate):return
-        StudioPlaybackFlowMixin._seek_immediate(self,seconds,accurate=accurate)
+        else:
+            from .caption_seek_preparation import coordinate_caption_seek
+            if not coordinate_caption_seek(self, seconds, accurate):
+                StudioPlaybackFlowMixin._seek_immediate(self, seconds, accurate=accurate)
+        if self._playhead_centered():
+            self.timeline.center_playhead(round(seconds * 1000), force=True)
 
     def _seek_immediate(self, seconds: float, *, accurate: bool = True, cut_jump: bool = False) -> None:
         if getattr(self, "_empty_playback_state", False) or not self.video.controller:
@@ -895,7 +907,6 @@ class StudioPlaybackFlowMixin:
         if not getattr(self, '_highlight_seeking', False):
             self._highlight_preview = None
         self._invalidate_audio_tail()
-        self.cue_controller.sync_playhead_target(timeline_ms, force=True, rule=self._playhead_target_rule())
         visual_expectation = self._prepare_visual_route_for_time(timeline_ms)
         try:
             from ..timeline.clip_time_mapper import ClipTimeTrace, record_clip_time_trace
@@ -937,18 +948,26 @@ class StudioPlaybackFlowMixin:
                 mapped = timeline_to_source(sequence_of(self.project), timeline_ms)
                 if mapped is not None:
                     source_seconds = mapped.source_ms / 1000.0
-            if getattr(self, '_playback_mode', 'source') == 'cut_preview':
+            prepared = getattr(self, '_playback_mode', 'source') == 'cut_preview'
+            if prepared:
                 source_seconds = seconds
             self._defer_next_video_position_follow = True
             from time import perf_counter
             seek_begun = perf_counter()
-            self.video.seek(source_seconds, accurate=accurate, project_ms=timeline_ms)
+            short_preview = prepared and getattr(getattr(self, '_cut_preview', None), 'automatic', False)
+            previous_dispatch = getattr(self, '_dispatching_project_seek', False)
+            self._dispatching_project_seek = True
+            try:
+                self.video.seek(source_seconds, accurate=accurate or short_preview, project_ms=timeline_ms)
+            finally:
+                self._dispatching_project_seek = previous_dispatch
             pending_end = getattr(self,'_next_decoder_cut_stop',None)
             self._next_decoder_cut_stop = None
             if pending_end and pending_end[0] is self.video.controller:
                 owner,bound = pending_end
                 self._decoder_cut_stop = bound if owner.post_source_out(bound[2] if bound else None) else None
             self.video.set_seek_visual_expectation(visual_expectation)
+            self.cue_controller.sync_playhead_target(timeline_ms, force=True, rule=self._playhead_target_rule())
             if accurate:
                 self._watch_slow_flv_seek(timeline_ms, seek_begun)
             self._schedule_seek_trace_settlement()
@@ -1263,6 +1282,9 @@ class StudioPlaybackFlowMixin:
                 if not getattr(self,'_shortcut_is_repeat',False):self._defer_frame_step(backwards,request)
                 return
             self._frame_step_boundary_target=None
+            masks = getattr(self.video, 'object_masks', None)
+            if masks:
+                masks.paused_edit_ms = None
             self.video.frame_step(backwards, repeat=getattr(self, '_shortcut_is_repeat', False))
             self._sync_play_button(True)
 
@@ -1397,6 +1419,9 @@ class StudioPlaybackFlowMixin:
             return
         if hasattr(self, 'timeline'):
             self._sync_navigation_playback_intent(paused)
+        masks = getattr(self.video, 'object_masks', None)
+        if not paused and masks:
+            masks.paused_edit_ms = None
         if not paused and hasattr(self, 'source_monitor'):
             self.source_monitor.pause()
         if getattr(self.video, '_seek_hold_active', False):
@@ -1406,7 +1431,7 @@ class StudioPlaybackFlowMixin:
             # graph still follows the hold so both clocks stop and resume.
             preparing=getattr(self,'_caption_seek_preparation',None)
             request=getattr(preparing,'pending',None)
-            if request is not None and request.get('phase')=='prepare':return
+            if request is not None and request.get('phase') in ('prepare', 'dispatch'):return
             if self.project and hasattr(self, "timeline"):
                 self._sync_video_compositor(int(self.timeline.playhead_ms))
             return
@@ -1421,10 +1446,11 @@ class StudioPlaybackFlowMixin:
         budget = getattr(self, '_playback_gc_budget', None)
         if budget is not None:
             budget.set_playing(not paused)
-        self._prepare_caption_window(int(getattr(self.timeline, 'playhead_ms', 0)))
         thumbnails = getattr(getattr(self, 'timeline', None), '_thumbnails', None)
-        if callable(getattr(thumbnails, 'set_paused', None)):
-            thumbnails.set_paused(not paused)
+        set_playing = getattr(thumbnails, 'set_playing', getattr(thumbnails, 'set_paused', None))
+        if callable(set_playing):
+            set_playing(not paused)
+        self._prepare_caption_window(int(getattr(self.timeline, 'playhead_ms', 0)))
         selection_state = getattr(getattr(self, 'timeline', None), 'playback_selection_state_changed', None)
         if callable(selection_state):
             selection_state()

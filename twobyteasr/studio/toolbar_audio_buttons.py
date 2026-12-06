@@ -86,6 +86,8 @@ class LoudnessButton(_PaintedTool):
         self.setAccessibleName(str(tr('工程音量 / 响度')))
         self._watch.setInterval(1500)
         self.setFixedSize(self._width(), 34)
+        from .studio_audio_setup import install_mix_menu
+        install_mix_menu(self, page)
         self._apply_tooltip()
 
     def sizeHint(self):  # noqa: N802 - Qt override
@@ -99,10 +101,10 @@ class LoudnessButton(_PaintedTool):
 
     def _width(self) -> int:
         if not self.readout:
-            return 36
+            return 40
         font = QFont(self.font()); font.setPixelSize(11)
         from PySide6.QtGui import QFontMetrics
-        return 8 + self.ICON + 5 + QFontMetrics(font).horizontalAdvance(self._chip_text()) + 14 + 6
+        return 8 + self.ICON + 5 + QFontMetrics(font).horizontalAdvance(self._chip_text()) + 14 + 15
 
     def refresh(self) -> None:
         readout = None
@@ -126,6 +128,7 @@ class LoudnessButton(_PaintedTool):
             self.setToolTip(str(tr('工程音量 / 响度 · 现在 {value} LUFS（{state}）', value=self._chip_text(), state=tr(words))))
         else:
             self.setToolTip(str(tr('工程音量 / 响度 · 把整部片调到平台建议的响度')))
+        self.setToolTip(self.toolTip() + '\n右侧菜单：人声分离 / BGM 自动闪避与关键帧')
 
     def paintEvent(self, _event):  # noqa: N802 - Qt override
         from ..design.ui_theme import blend_hex
@@ -134,8 +137,11 @@ class LoudnessButton(_PaintedTool):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._paint_base(painter, theme)
+        edge, center = self.width() - 8, self.height() / 2
+        painter.setPen(QPen(QColor(theme.text_muted), 1.4))
+        painter.drawPolyline(QPolygonF([QPointF(edge - 3, center - 1), QPointF(edge, center + 2), QPointF(edge + 3, center - 1)]))
         if not self.readout:
-            self._paint_icon(painter, 'app.project_volume', (self.width() - self.ICON) / 2)
+            self._paint_icon(painter, 'app.project_volume', 4)
             painter.end()
             return
         self._paint_icon(painter, 'app.project_volume', 8)
@@ -160,7 +166,6 @@ class SecondaryRolesButton(_PaintedTool):
         super().__init__(parent)
         self.page = page
         self.signature = None
-        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._watch.setInterval(700)
         self.setFixedSize(46, 34)
 

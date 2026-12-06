@@ -14,7 +14,7 @@ def workspace(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     settings = QSettings(str(tmp_path/'config.ini'), QSettings.IniFormat)
     monkeypatch.setattr(studio_export_ui, 'QSettings', lambda *args:settings)
-    monkeypatch.setattr(studio_export_ui, 'cached_encoder_choices', lambda *args:['libx264'])
+    monkeypatch.setattr(studio_export_ui, 'encoder_choices_from_snapshot', lambda *args:['libx264'])
     project = SubtitleProject(media=StudioMedia(path=str(tmp_path/'中文 源.mp4'), duration_ms=159400,
         width=1920, height=1080))
     ui = StudioExportWorkspace(project, str(tmp_path/'preview.ass'))
@@ -92,7 +92,7 @@ def test_success_reports_independent_video_rate_and_preserves_outside_target_fil
 def test_speed_choice_maps_to_numeric_svt_av1_presets(workspace, monkeypatch):
     ui = workspace
     assert ui._render_settings().preset == 'medium'  # Software x264 keeps its named presets.
-    monkeypatch.setattr(studio_export_ui, 'cached_encoder_choices',
+    monkeypatch.setattr(studio_export_ui, 'encoder_choices_from_snapshot',
         lambda _ffmpeg, codec: ['av1_nvenc', 'libsvtav1', 'libaom-av1'] if codec == 'av1' else ['libx264'])
     ui.codec.setCurrentIndex(ui.codec.findData('av1'))
     ui.encoder.setCurrentIndex(ui.encoder.findData('libsvtav1'))
@@ -149,7 +149,7 @@ def test_auto_uses_a_verified_hardware_encoder_first(workspace, monkeypatch):
     became CRF. Now it follows the capability order: hardware first."""
     ui = workspace
     assert ui._render_settings().encoder == 'libx264'   # software only: unchanged
-    monkeypatch.setattr(studio_export_ui, 'cached_encoder_choices',
+    monkeypatch.setattr(studio_export_ui, 'encoder_choices_from_snapshot',
                         lambda _ffmpeg, codec: {'h264': ['h264_nvenc', 'h264_amf', 'libx264']}.get(codec, []))
     ui.preset.setCurrentIndex(ui.preset.findData('recommended'))
     ui._encoder_changed()
@@ -165,10 +165,10 @@ def test_auto_uses_a_verified_hardware_encoder_first(workspace, monkeypatch):
     ui.encoder.setCurrentIndex(ui.encoder.findData('auto'))
     # 2026-11-22 (user: machines without an NVIDIA card never got the GPU):
     # auto H.264 now takes Quick Sync / AMF / Media Foundation too.
-    monkeypatch.setattr(studio_export_ui, 'cached_encoder_choices',
+    monkeypatch.setattr(studio_export_ui, 'encoder_choices_from_snapshot',
                         lambda _ffmpeg, codec: {'h264': ['h264_qsv', 'h264_amf', 'libx264']}.get(codec, []))
     assert ui._resolved_encoder() == 'h264_qsv'
-    monkeypatch.setattr(studio_export_ui, 'cached_encoder_choices',
+    monkeypatch.setattr(studio_export_ui, 'encoder_choices_from_snapshot',
                         lambda _ffmpeg, codec: {'h264': ['h264_mf', 'libx264']}.get(codec, []))
     assert ui._resolved_encoder() == 'h264_mf'
     ui._encoder_changed()
@@ -177,13 +177,13 @@ def test_auto_uses_a_verified_hardware_encoder_first(workspace, monkeypatch):
     assert settings.quality == 20 + studio_export_ui.AUTO_NVENC_CQ_OFFSET
     # The HEVC / AV1 presets exist only with a hardware encoder; auto must use it,
     # and AV1 without one takes SVT-AV1, never the far slower libaom.
-    monkeypatch.setattr(studio_export_ui, 'cached_encoder_choices',
+    monkeypatch.setattr(studio_export_ui, 'encoder_choices_from_snapshot',
                         lambda _ffmpeg, codec: {'hevc': ['hevc_amf', 'libx265'],
                                                 'av1': ['libsvtav1', 'libaom-av1']}.get(codec, []))
     ui.codec.setCurrentIndex(ui.codec.findData('hevc'))
     assert ui._resolved_encoder() == 'hevc_amf'
     ui.codec.setCurrentIndex(ui.codec.findData('av1'))
     assert ui._resolved_encoder() == 'libsvtav1'
-    monkeypatch.setattr(studio_export_ui, 'cached_encoder_choices', lambda *_args: [])
+    monkeypatch.setattr(studio_export_ui, 'encoder_choices_from_snapshot', lambda *_args: [])
     ui.codec.setCurrentIndex(ui.codec.findData('h264'))
     assert ui._resolved_encoder() == 'libx264'   # no capability scan yet

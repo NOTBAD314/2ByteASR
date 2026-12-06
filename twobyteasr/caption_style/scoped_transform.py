@@ -89,8 +89,8 @@ def position_only_plan(project, targets, language, changes, *, mode='absolute', 
     return transforms
 
 
-def transform_plan(project,cue_ids,language,changes,*,mode='absolute',reference_id=None,reset=False):
-    """Read-only geometry preparation, safe on a detached worker-owned project."""
+def checked_request(language,changes,mode):
+    """The layer a request names; raises ValueError for a request no planner accepts."""
     if language=='group':language='linked'
     if language not in {'original','translation','linked'}:raise ValueError('unknown language layer')
     if mode not in {'absolute','delta','ratio'}:raise ValueError('unknown transform semantics')
@@ -100,11 +100,21 @@ def transform_plan(project,cue_ids,language,changes,*,mode='absolute',reference_
         elif key not in GEOMETRY or isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):raise ValueError('invalid transform field')
         elif key.startswith('anchor_') and not 0<=value<=1:raise ValueError('anchor outside [0,1]')
         elif key in {'scale_x','scale_y','font_size'} and value<=0:raise ValueError('scale must be positive')
+    return language
+
+
+def transform_plan(project,cue_ids,language,changes,*,mode='absolute',reference_id=None,reset=False,cache=None):
+    """Read-only geometry preparation, safe on a detached worker-owned project.
+
+    ``cache`` is a GeometryBatch to measure with, so the caller can read the
+    same measurements afterwards (layer_geometry.measure).
+    """
+    language=checked_request(language,changes,mode)
     wanted=target_ids(project,cue_ids);targets=[c for c in project.cues if c.id in wanted]
     if not targets:return None
     quick=position_only_plan(project, targets, language, changes, mode=mode, reset=reset)
     if quick is not None:return quick
-    cache=GeometryBatch(project);ref=next((c for c in targets if c.id==reference_id),targets[0])
+    cache=cache or GeometryBatch(project);ref=next((c for c in targets if c.id==reference_id),targets[0])
     primary='original' if language=='linked' else language;reference=cache.values(ref,primary)
     if reference is None:return None
     transforms={}

@@ -88,7 +88,7 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
                 return
             cue=next((c for c in targets if c.id==self.selected_cue_id),targets[0])
             self._remember_canvas_edit_target(cue.id,panel.language.currentData())
-            values=resolved_values(self.project,cue,panel.language.currentData()) if cue else None
+            values=panel.current_values(cue,panel.language.currentData()) if cue else None
             if values is not None:
                 self._caption_layer_canvas=True
                 panel.begin_gesture();panel._canvas_values=values
@@ -213,13 +213,14 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
         if card is None:
             return
         dock = getattr(self, "subtitle_edit_dock", card)
-        if visible and hasattr(dock, 'fit_to_workspace'):
-            dock.fit_to_workspace()
-        dock.setVisible(bool(visible))
-        if visible:
+        if visible and not dock.isVisible():
+            dock.ensurePolished()
             card.updateGeometry()
             if card.layout() is not None:
                 card.layout().activate()
+            if hasattr(dock, 'fit_to_workspace'):
+                dock.fit_to_workspace()
+        dock.setVisible(bool(visible))
 
     def _widget_alive(self, widget) -> bool:
         if widget is None:

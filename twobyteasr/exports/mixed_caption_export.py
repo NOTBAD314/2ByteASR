@@ -22,7 +22,8 @@ def hold_candidate(project, cue):
     from ..rendering.advanced_renderer import recipe_payload_for_cue
     from .static_caption_contract import shared_static_recipe
     from ..caption_style.style_recipe import motion_mode
-    if cue.effect_id not in ('', 'none', None):
+    from ..caption_style.caption_keyframes import animated
+    if animated(cue) or cue.effect_id not in ('', 'none', None):
         return False
     recipe = recipe_payload_for_cue(project, cue) or {}
     motion = recipe.get('motion') or {}

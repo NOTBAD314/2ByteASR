@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 CHECKED = '2026-10-14'
+MAI_CHECKED = '2026-12-04'
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,10 @@ class ProviderGuide:
     # 2026-10-25: 'cn' / 'intl' for the entry offered on two official sites
     # (千问AI平台 / Qwen Cloud); the setup dialog switches between them.
     site_variant: str = ''
+    visual_models: tuple = ()
+    # 2026-12-04: one of the three MAI-Transcribe channels (OpenRouter, Azure
+    # Speech, Vercel AI Gateway); the setup dialog switches between them.
+    mai_channel: bool = False
 
     @property
     def name(self) -> str:
@@ -162,6 +167,8 @@ class ProviderGuide:
         except OSError:
             return f'（找不到教程文件 docs/api-setup/{self.guide_file}；请在文档目录里查看。）'
 
+
+from .mai_transcribe import AZURE_REGIONS as MAI_AZURE_REGIONS  # noqa: E402
 
 _KEY_HELP = '只填你自己账户里创建的 Key。兔白把它加密保存在本机，不写进工程、日志或导出文件。'
 
@@ -291,8 +298,9 @@ ASR_GUIDES = (
         models=(ModelChoice('moss-transcribe-diarize-pro', 'moss-transcribe-diarize-pro',
                             '多人转写，单次最长 60 分钟（更长会自动分段）；热词最多 20 个',
                             speakers=True, timestamps='segment', hotwords=True),),
-        uploads='识别时把本次任务的音频（16 kHz 单声道 WAV，只含音频）上传到 MOSI（api.mosi.cn）。',
-        cost='MOSI 价格页：¥2.00 / 小时音频（40 积分 / 小时），按实际用量计费；失败任务是否计费官方未写明（2026-10-14 核对，以积分账单为准）。',
+        visual_models=('nex-n2.6',),
+        uploads='转写只传音频。工作台 Nex-N2.6 独立支持文本、图片及 MP4/WebM 短视频，仅在确认后发送所选画面。',
+        cost='MOSI 转写 ¥2.00 / 小时音频（40 积分 / 小时）。Nex-N2.6 每百万 Token：未命中输入 ¥0.48、命中 ¥0.138、输出 ¥1.68（2026-12-02 优惠费率，以积分账单为准）。',
         status_note='代码与离线测试已完成；尚未用真实密钥实测。',
         # 2026-10-18 (user): MOSI gives free credit, so trying needs no top-up.
         # Its home page offers 50 credits a day on login (valid that day);
@@ -434,32 +442,95 @@ ASR_GUIDES = (
         # 2026-10-14: there is no "MAI 2.1" transcription model (mai-voice-2.1
         # is text-to-speech). 2026-10-25: MAI-Transcribe 2 is accepted again
         # and preset; one real call returned word times and two speakers.
-        'openrouter_word', 'asr', 'OpenRouter 语音转文字（进阶）',
-        '经 OpenRouter 调用的转写模型，预设微软 MAI-Transcribe 2：字级时间、区分说话人。也可以填其他模型 ID（兔白未实测）。',
+        # 2026-12-04: MAI-Transcribe-2.5 (released 2026-12-03) is the preset;
+        # one of three MAI channels (mai_channel), no longer advanced-only.
+        'openrouter_word', 'asr', 'OpenRouter 语音转文字',
+        '经 OpenRouter 调用微软 MAI-Transcribe 2.5：字级时间、区分说话人、词库专名。也可以填其他转写模型 ID（兔白未实测）。',
         'openrouter.zh-CN.md',
         links=(Link('OpenRouter API Key 页面', 'https://openrouter.ai/keys', needs_login=True),
                Link('OpenRouter 官网（注册 / 登录）', 'https://openrouter.ai/'),
                Link('充值（Credits）', 'https://openrouter.ai/settings/credits', needs_login=True),
+               Link('MAI-Transcribe 2.5 模型页与单价', 'https://openrouter.ai/microsoft/mai-transcribe-2.5', MAI_CHECKED),
                Link('方案与平台费', 'https://openrouter.ai/pricing'),
-               Link('语音转文字模型与单价', 'https://openrouter.ai/collections/speech-to-text-models'),
                Link('语音转文字说明', 'https://openrouter.ai/docs/guides/overview/multimodal/stt'),
                Link('错误码', 'https://openrouter.ai/docs/api_reference/errors-and-debugging')),
         fields=(Field('api_key', 'API Key', _KEY_HELP + '在 openrouter.ai/keys 创建，建议设额度上限。', '（整串贴上）',
                       secret=True, hint='在 OpenRouter 的 Keys 页面创建，建议设额度上限。'),
-                Field('model', '模型 ID', '已预填 microsoft/mai-transcribe-2（MAI-Transcribe 2），一般不用改。'
-                      '也可以从 OpenRouter 语音转文字模型列表复制其他“厂商/模型”格式的 ID（兔白未实测）；'
-                      'microsoft/mai-transcribe-1.5 拿不到时间。',
-                      'microsoft/mai-transcribe-2', prefilled='microsoft/mai-transcribe-2',
-                      hint='已预填 MAI-Transcribe 2，一般不用改。')),
-        uploads='识别时把音频分段上传到 OpenRouter（openrouter.ai）及其转发的模型提供方。',
-        cost='按模型单价（美元）：mai-transcribe-2 $0.10/小时、mai-transcribe-1.5 $0.36/小时、whisper-large-v3-turbo 约 $0.012/小时；'
-             '买额度另收 5.5% 平台费（2026-10-14 核对，以账单为准）。',
+                Field('model', '模型 ID', '已预填 microsoft/mai-transcribe-2.5（MAI-Transcribe 2.5），一般不用改；'
+                      '想用上一版填 microsoft/mai-transcribe-2。也可以从 OpenRouter 语音转文字模型列表复制其他“厂商/模型”格式的 ID'
+                      '（兔白未实测）；microsoft/mai-transcribe-1.5 拿不到时间。',
+                      'microsoft/mai-transcribe-2.5', prefilled='microsoft/mai-transcribe-2.5',
+                      hint='已预填 MAI-Transcribe 2.5，一般不用改。')),
+        uploads='识别时把音频分段上传到 OpenRouter（openrouter.ai），再由它转给微软 Azure；同时发送已确认的词库专名（短语列表）。',
+        cost='MAI-Transcribe 2.5 $0.10/小时音频（OpenRouter 模型页，2026-12-04 核对）；买额度另收 5.5% 平台费，以账单为准。',
         account_note='需要 OpenRouter 账号并先充值（转写模型没有免费额度）；Key 可设额度上限。',
-        status_note='2026-10-25 用真实 Key 识别过一段 20 秒的中英两人录音：MAI-Transcribe 2 返回字级时间并分出两位说话人。其他模型兔白未实测。',
-        advanced_only=True,
-        site='OpenRouter', minutes=5, money='需先充值',
+        status_note='MAI-Transcribe 2 在 2026-10-25 用真实 Key 实测过字级时间与两位说话人；2.5 走同一请求，兔白还没有用真实 Key 试过。',
+        site='OpenRouter', minutes=5, money='需先充值', tag='字级时间与说话人', mai_channel=True,
         walk=(StepText('account', shot=Shot('openrouter-1-home.jpg', (0.888, 0.011, 0.079, 0.06), 'https://openrouter.ai/',
                                             '2026-10-18')),)),
+    ProviderGuide(
+        # 2026-12-04: MAI-Transcribe straight from Azure Speech (fast transcription).
+        'azure_speech_mai', 'asr', 'Azure Speech（微软官方）',
+        '直接调用你 Azure 语音资源里的 MAI-Transcribe 2.5（快速转写接口）：字级时间、区分说话人、词库专名。',
+        'azure-speech-mai.zh-CN.md',
+        links=(Link('Azure 门户：Key 与 Endpoint', 'https://portal.azure.com/', MAI_CHECKED, needs_login=True),
+               Link('注册 Azure（免费账户）', 'https://azure.microsoft.com/en-us/pricing/purchase-options/azure-account'),
+               Link('创建 Foundry / 语音资源（官方教程）',
+                    'https://learn.microsoft.com/en-us/azure/ai-services/multi-service-resource', MAI_CHECKED),
+               Link('MAI-Transcribe 说明（区域、参数）',
+                    'https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe', MAI_CHECKED),
+               Link('快速转写接口参考',
+                    'https://learn.microsoft.com/en-us/rest/api/speechtotext/transcriptions/transcribe', MAI_CHECKED),
+               Link('语音服务价格', 'https://azure.microsoft.com/en-us/pricing/details/speech/', MAI_CHECKED)),
+        fields=(Field('url', '资源 Endpoint', '资源概览页或“Keys and Endpoint”页里的 Endpoint，整串贴上，例如 '
+                      'https://<资源名>.cognitiveservices.azure.com/；兔白自己补 /speechtotext/transcriptions:transcribe'
+                      '?api-version=2025-10-15。只填区域名（如 eastus）也可以。资源要建在支持 MAI 的区域：' +
+                      '、'.join(MAI_AZURE_REGIONS) + '。',
+                      'https://myspeech.cognitiveservices.azure.com/', hint='资源的 Endpoint，整串贴上；兔白自己补路径。'),
+                Field('api_key', 'API Key', _KEY_HELP + 'Azure 门户 → 资源 → Keys and Endpoint 的 KEY1 或 KEY2。', '',
+                      secret=True, hint='资源的 Keys and Endpoint 页里的 KEY1 或 KEY2。'),
+                Field('model', '模型', '已预填 MAI-Transcribe-2.5；想用上一版填 MAI-Transcribe-2。',
+                      'MAI-Transcribe-2.5', prefilled='MAI-Transcribe-2.5', hint='已预填 MAI-Transcribe-2.5，一般不用改。',
+                      advanced=True)),
+        uploads='识别时把音频分段和已确认的词库专名（短语列表）上传到你的 Azure 语音资源。',
+        cost='微软公布 MAI-Transcribe 2.5 $0.10/小时音频（公开预览，2026-12-04）；Azure 价格页的表格当天未列出 2.5，以 Azure 账单为准。',
+        account_note='需要 Azure 订阅，以及一个建在支持区域的 Foundry 或语音资源（Azure OpenAI 资源不行）。',
+        status_note='兔白按微软文档接入，用本机模拟服务检查过请求与回应；还没有用真实 Azure Key 试过。',
+        site='Azure', minutes=15, money='按用量计费（Azure 账单）', tag='字级时间与说话人', mai_channel=True,
+        walk=(StepText('account', shot=Shot('azure-1-account.jpg', (0.255, 0.547, 0.207, 0.109),
+                                            'https://azure.microsoft.com/en-us/pricing/purchase-options/azure-account', '2026-10-18')),
+              StepText('key', title='建资源并找到 Key 与 Endpoint', label='找 Key',
+                       lines=('区域选支持 MAI 的，', '建一个 Foundry 资源，', '到「Keys and Endpoint」复制。'),
+                       action='打开 Azure 门户'))),
+    ProviderGuide(
+        # 2026-12-04: MAI-Transcribe through the Vercel AI Gateway transcription route.
+        'vercel_ai_gateway', 'asr', 'Vercel AI Gateway',
+        '经 Vercel AI Gateway 调用微软 MAI-Transcribe 2.5：字级时间、区分说话人、词库专名；按服务商原价计费，不另收平台费。',
+        'vercel-ai-gateway.zh-CN.md',
+        links=(Link('AI Gateway API Key 页面',
+                    'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys',
+                    MAI_CHECKED, needs_login=True),
+               Link('Vercel 注册 / 登录', 'https://vercel.com/signup', MAI_CHECKED),
+               Link('创建 API Key（官方说明）',
+                    'https://vercel.com/docs/ai-gateway/authentication-and-byok/api-keys', MAI_CHECKED),
+               Link('额度与价格（Credits）', 'https://vercel.com/docs/ai-gateway/pricing', MAI_CHECKED),
+               Link('MAI-Transcribe 2.5 模型页',
+                    'https://vercel.com/ai-gateway/models/microsoft/mai-transcribe-2.5', MAI_CHECKED),
+               Link('语音转文字说明', 'https://vercel.com/docs/ai-gateway/modalities/speech-to-text', MAI_CHECKED)),
+        fields=(Field('api_key', 'API Key', _KEY_HELP + '在 Vercel 的 AI Gateway → API Keys 页面创建。', '（整串贴上）',
+                      secret=True, hint='在 Vercel 的 AI Gateway API Keys 页面创建。'),
+                Field('model', '模型 ID', '已预填 microsoft/mai-transcribe-2.5；想用上一版填 microsoft/mai-transcribe-2。',
+                      'microsoft/mai-transcribe-2.5', prefilled='microsoft/mai-transcribe-2.5',
+                      hint='已预填 MAI-Transcribe 2.5，一般不用改。', advanced=True)),
+        uploads='识别时把音频分段和已确认的词库专名（短语列表）上传到 Vercel（ai-gateway.vercel.sh），再由它转给微软 Azure。',
+        cost='按微软原价（MAI-Transcribe 2.5 $0.10/小时音频）扣 AI Gateway 额度，Vercel 不另收平台费（2026-12-04 核对）；'
+             '每个团队有免费额度，用量以 Vercel 账单为准。',
+        account_note='需要 Vercel 账号；官方说明使用免费额度也要先绑定付款方式，买额度后不再有每月免费额度。',
+        status_note='兔白按 Vercel 文档与 AI SDK 的请求格式接入，用本机模拟服务检查过；还没有用真实 Key 试过。',
+        site='Vercel', minutes=5, money='有免费额度，之后预付', tag='字级时间与说话人', mai_channel=True, free_trial=True,
+        walk=(StepText('key', title='创建 AI Gateway API Key', label='创建 Key',
+                       lines=('登录 Vercel，打开 AI Gateway 的', 'API Keys 页面，点 Create key。'),
+                       action='打开 API Key 页面'),)),
     ProviderGuide(
         'azure', 'asr', 'Azure OpenAI 部署式转写（进阶）',
         '调用你在 Azure OpenAI 资源里部署的转写模型（例如 whisper）：句段时间、无说话人。'
@@ -600,7 +671,9 @@ TEXT_GUIDES = (
 
 # List order in the dialog (2026-10-14, ADR 0112): the one-key route first,
 # then the 录音文件识别 entries (2026-10-28: one key too, by default; own OSS is optional).
-_FIRST = ('mosi_moss_pro', 'qwen_cloud_filetrans', 'qwen31_filetrans')
+# 2026-12-04: MAI-Transcribe 2.5 (three channels) leads, as in the model workshop.
+_FIRST = ('openrouter_word', 'azure_speech_mai', 'vercel_ai_gateway',
+          'mosi_moss_pro', 'qwen_cloud_filetrans', 'qwen31_filetrans')
 ASR_GUIDES = tuple(sorted(ASR_GUIDES, key=lambda g: _FIRST.index(g.key) if g.key in _FIRST else len(_FIRST)))
 ALL_GUIDES = ASR_GUIDES + TEXT_GUIDES
 # 录音文件识别 entries: audio is handed over by URL (official temporary upload or own OSS).
@@ -672,6 +745,9 @@ QIANWEN_FILETRANS_GUIDE = ProviderGuide(
           StepText('storage', lines=('在阿里云 OSS 建一个私有 Bucket，', '再为它建一把 AccessKey。'))))
 QWEN_SITE_GUIDES = {'cn': QIANWEN_FILETRANS_GUIDE, 'intl': _QWEN_CLOUD}
 QWEN_SITES = (('cn', '中国站（千问AI平台）'), ('intl', '国际站（Qwen Cloud）'))
+# 2026-12-04: the MAI-Transcribe channels offered in the setup dialog's switch.
+MAI_CHANNELS = (('openrouter_word', 'OpenRouter'), ('azure_speech_mai', 'Azure Speech'),
+                ('vercel_ai_gateway', 'Vercel AI Gateway'))
 
 
 def qwen_site_for(url: str = '', language: str | None = None) -> str:
@@ -729,7 +805,7 @@ def paste_title(guide: ProviderGuide, *, own_storage: bool = False) -> str:
         return '把三项贴到这里'
     if guide.needs_storage and own_storage:
         return '贴上 Key 和存储信息'
-    if guide.key in {'custom', 'azure'}:
+    if guide.key in {'custom', 'azure', 'azure_speech_mai'}:
         return '填写接口信息'
     return '把 Key 贴到这里'
 

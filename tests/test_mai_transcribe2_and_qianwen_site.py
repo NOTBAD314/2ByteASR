@@ -24,11 +24,13 @@ def test_mai_preset_card_and_validation_use_mai_transcribe_2():
     from twobyteasr.local_models.model_workshop import MODELS
     from twobyteasr.providers.llm_config import validate_qwen_asr_endpoint
     preset = ASR_API_PRESETS['openrouter_word']
-    assert preset['model'] == 'microsoft/mai-transcribe-2'
-    assert '2.1' not in preset['label'] and 'MAI-Transcribe 2' in preset['label']
+    # 2026-12-04: the preset moved on to MAI-Transcribe 2.5; 2 stays accepted.
+    assert preset['model'] == 'microsoft/mai-transcribe-2.5'
+    assert 'microsoft/mai-transcribe-2' in preset['models']
+    assert '2.1' not in preset['label'] and 'MAI-Transcribe 2.5' in preset['label']
     assert '2.1' not in ASR_API_PRESETS['azure']['label']
     card = next(model for model in MODELS if model.key == 'mai_latest')
-    assert card.name == 'MAI-Transcribe 2' and 'microsoft/mai-transcribe-2' in card.summary
+    assert card.name == 'MAI-Transcribe 2.5' and 'OpenRouter' in card.summary
     assert {'TIMESTAMP', 'DIARIZATION'} <= set(card.asr_capabilities)
     validate_qwen_asr_endpoint(dict(provider='openrouter_word', protocol=preset['protocol'], url=preset['url'],
                                     model='microsoft/mai-transcribe-2', api_key='sk-or-test'))
@@ -93,11 +95,12 @@ def test_openrouter_setup_shows_mai_transcribe_2_in_the_model_box(qapp, saved):
     host = _Host(saved)
     dialog = ApiSetupDialog(None, host.make(), kind='asr', initial='openrouter_word')
     assert dialog._guide.key == 'openrouter_word'
-    assert dialog._fields['model'].text() == 'microsoft/mai-transcribe-2'
+    # 2026-12-04: prefilled with MAI-Transcribe 2.5 now.
+    assert dialog._fields['model'].text() == 'microsoft/mai-transcribe-2.5'
     dialog._fields['api_key'].setText('sk-or-v1-test')
     dialog._save(True)
     provider, values, primary = host.saved[-1]
-    assert provider == 'openrouter_word' and values['model'] == 'microsoft/mai-transcribe-2' and primary
+    assert provider == 'openrouter_word' and values['model'] == 'microsoft/mai-transcribe-2.5' and primary
     dialog.deleteLater()
 
 

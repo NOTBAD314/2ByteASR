@@ -402,6 +402,10 @@ class WorkshopModel:
     runtime_available: bool = True
     runtime_roles: tuple[str, ...] = ()
     api_preset: str | None = None
+    # 2026-12-04: further presets that run the same model (MAI-Transcribe on
+    # Azure Speech and the Vercel AI Gateway besides OpenRouter). Any of them
+    # in use counts as this card in use.
+    api_channels: tuple[str, ...] = ()
     logo_asset: str | None = None
     icon_name: str = "fa5s.wave-square"
     icon_color: str = "#577d4d"
@@ -676,23 +680,30 @@ MODELS = (
         # 字级时间戳通道（三十八轮起是 OpenRouter 唯一通道，旧 multipart 已删）。
         # 2026-10-25: there is no "MAI 2.1" (OpenRouter lists MAI-Transcribe 2
         # and 1.5); the card is MAI-Transcribe 2 again, configurable.
+        # 2026-12-04 (user): MAI-Transcribe 2.5 (released 2026-12-03) is the
+        # recommended 主力转写 and leads it; OpenRouter, Azure Speech and the
+        # Vercel AI Gateway all run it (twobyteasr.providers.mai_transcribe).
         "mai_latest",
         "api",
-        "MAI-Transcribe 2",
+        "MAI-Transcribe 2.5",
         "MA",
-        "OpenRouter · microsoft/mai-transcribe-2",
-        "在线 · 需 OpenRouter Key",
+        "OpenRouter / Azure / Vercel · $0.10/小时",
+        "在线 · OpenRouter、Azure Speech 或 Vercel AI Gateway 的 Key",
         "不占本地空间",
-        "字级时间、说话人分离",
-        "微软 MAI-Transcribe 2，经 OpenRouter 调用（模型 ID microsoft/mai-transcribe-2，约 $0.10 / 小时音频）。"
-        "支持 60 种语言，返回字级时间，并区分说话人。",
+        "不需要显卡；字级时间、说话人分离",
+        "微软 2026-12-03 发布的 MAI-Transcribe 2.5：65 种语言，自动识别语言并处理中英混说，返回字级时间并区分说话人，"
+        "词库专名作为短语列表交给它。微软公布 FLEURS 64 种语言平均词错误率 4.5%（榜首）、中文会议转写与说话人联合评测第一，"
+        "1 小时音频约 6 秒转完，$0.10 / 小时音频（公开预览）。可经 OpenRouter、Azure Speech（微软官方）或 Vercel AI Gateway 调用，"
+        "在设置窗口顶部切换。",
         (),
         api_preset="openrouter_word",
+        api_channels=("azure_speech_mai", "vercel_ai_gateway"),
         logo_asset=None,
         icon_name="fa5b.microsoft",
         icon_color="#ffffff",
         icon_background="#0078d4",
         languages=("多语言",),
+        recommended=True,  # 2026-12-04 (user): 主力转写首选推荐
         asr_capabilities=("ASR_TEXT", "TIMESTAMP", "DIARIZATION", "LANGUAGE_ID"),
         adapter_bindings=(("primary", "api"), ("review", "api")),
     ),
@@ -969,7 +980,7 @@ def model_for_backend(role: str, backend: str, provider: str = "") -> WorkshopMo
     for candidate in MODELS:
         if _adapter_backend(candidate, role) != backend:
             continue
-        if backend == "api" and candidate.api_preset != provider:
+        if backend == "api" and provider not in api_presets_of(candidate):
             continue
         return candidate
     return None
@@ -1053,7 +1064,22 @@ def _model_roles(model: WorkshopModel) -> tuple[str, ...]:
     )
 
 
-_PRIMARY_TAB_API_MODELS = frozenset({"mosi_moss_pro"})
+# 2026-12-04 (user): MAI-Transcribe 2.5 joins MOSS Pro in 主力转写 and leads it.
+_PRIMARY_TAB_API_MODELS = frozenset({"mai_latest", "mosi_moss_pro"})
+
+
+def api_presets_of(model) -> tuple[str, ...]:
+    """Every ASR preset that runs this card's model (its own first)."""
+    if not getattr(model, "api_preset", None):
+        return ()
+    return tuple(dict.fromkeys((model.api_preset, *getattr(model, "api_channels", ()))))
+
+
+def card_api_preset(model, models: dict | None = None) -> str:
+    """The preset this card acts on: the saved provider when it is one of its channels."""
+    presets = api_presets_of(model)
+    saved = str((models or {}).get("qwen_asr_api_provider", "") or "")
+    return saved if saved in presets else (presets[0] if presets else "")
 
 
 def _browser_groups(model: WorkshopModel) -> tuple[str, ...]:
@@ -1125,6 +1151,7 @@ def _stars(score: int) -> str:
 
 
 CANONICAL_MODEL_ORDER = (
+    'mai_latest',  # 2026-12-04 (user): MAI-Transcribe 2.5 is the first card in 主力转写 and 在线 API
     'mosi_moss_pro',  # 2026-11-10: first card in 主力转写 and 在线 API
     'qwen_cloud_filetrans','spark_asr_v2','qwen31_filetrans',
     "moss",
@@ -1148,7 +1175,6 @@ CANONICAL_MODEL_ORDER = (
     "mlx_qwen_aligner",
     "groq_api",
     "openai_api",
-    "mai_latest",
     "custom_asr_api",
 )
 
@@ -1571,7 +1597,9 @@ def _api_model_suffix(model: WorkshopModel, api_model: str | None) -> str:
     preset = ASR_API_PRESETS.get(model.api_preset) or {}
     default_id = str(preset.get("model") or "")
     current = str(api_model or "").strip()
-    if not current or not default_id or current.lower() == default_id.lower():
+    channel_defaults = {str((ASR_API_PRESETS.get(key) or {}).get("model") or "").lower()
+                        for key in api_presets_of(model)}
+    if not current or not default_id or current.lower() in channel_defaults:
         return ""
     if current.lower() in _BENCHMARK_API_ALIASES:
         return (
@@ -6137,6 +6165,7 @@ class ModelWorkshopPage(QWidget):
         self._registry_check_running = False
         self._registry_check_failed = False
         self._shown_once = False
+        self._staged_registry = None
         self.registry_checked.connect(self._registry_check_done)
         self._cards: dict[str, ModelCard] = {}
         self._removing: set[str] = set()
@@ -6439,8 +6468,9 @@ class ModelWorkshopPage(QWidget):
             "paraformer": "paraformer",
             "funasr_nano": "funasr_nano",
             "glm_asr_nano": "glm_asr_nano",
-            "api": next((m.key for m in MODELS if m.api_preset ==
-                         self.runtime_settings.get("models", {}).get("qwen_asr_api_provider", "qwen31_filetrans")),
+            "api": next((m.key for m in MODELS if
+                         self.runtime_settings.get("models", {}).get("qwen_asr_api_provider", "qwen31_filetrans")
+                         in api_presets_of(m)),
                         "custom_asr_api"),
         }.get(str(backend))
         self._set_role("api" if backend == "api" else "primary")
@@ -6974,16 +7004,30 @@ class ModelWorkshopPage(QWidget):
         layout = getattr(self, 'card_layout', None)
         if layout is not None and not layout.isEnabled():
             layout.setEnabled(True)
-            layout.invalidate()
-            layout.activate()
+            if self.size() != getattr(self, '_hidden_page_size', None) or getattr(self, '_hidden_cards_changed', False):
+                layout.invalidate()
+                layout.activate()
+            self._hidden_cards_changed = False
         super().showEvent(event)
         self._download_activity_timer.start()
         self._temp_cleanup_timer.start()
         if self._shown_once:
             # Files may have changed outside the app since the last visit:
             # re-check the registry off the GUI thread; refresh only on change.
-            QTimer.singleShot(0, self._check_registry_in_background)
+            QTimer.singleShot(0, self, self._check_after_entry_motion)
         self._shown_once = True
+
+    def _check_after_entry_motion(self):
+        if self.isVisible():
+            def check():
+                self._present_staged_registry(self._staged_registry)
+                self._check_registry_in_background()
+
+            after_motion = getattr(self.window(), '_after_page_motion', None)
+            if callable(after_motion):
+                after_motion(self, check)
+            else:
+                check()
 
     def hideEvent(self, event):
         for name in ('_download_activity_timer','_temp_cleanup_timer'):
@@ -6992,6 +7036,7 @@ class ModelWorkshopPage(QWidget):
         super().hideEvent(event)
         layout = getattr(self, 'card_layout', None)
         if layout is not None and not self.isVisible():
+            self._hidden_page_size = self.size()
             layout.setEnabled(False)
 
     def _check_registry_in_background(self, *, force=False):
@@ -7030,6 +7075,24 @@ class ModelWorkshopPage(QWidget):
             if not registry_is_current(self.root, registry):
                 return  # invalidated after emit but before this queued GUI callback
         self._registry_check_running = bool(getattr(registry,'pending_keys',()))
+        after_motion = getattr(self.window(), '_after_page_motion', None)
+        if self._async_status and self._shown_once and callable(after_motion):
+            ticket = self._staged_registry = (registry,)
+            if self.isVisible():
+                after_motion(self, lambda: self._present_staged_registry(ticket))
+            return
+        self._present_registry(registry)
+
+    def _present_staged_registry(self, ticket):
+        if ticket is None or ticket is not self._staged_registry:
+            return
+        self._staged_registry = None
+        registry, = ticket
+        from .model_status_cache import registry_is_current
+        if registry is None or registry_is_current(self.root, registry):
+            self._present_registry(registry)
+
+    def _present_registry(self, registry):
         if registry is None:
             self._registry_check_failed = True
             self.refresh(registry=self._registry, check_status=False)
@@ -7120,6 +7183,8 @@ class ModelWorkshopPage(QWidget):
         self.download_activity_text.setText(label + percent_text)
 
     def refresh(self, registry=None, *, check_status=True):
+        if not self.isVisible():
+            self._hidden_cards_changed = True
         if self._async_status:
             if registry is None:
                 from .model_status_cache import cached_registry
@@ -7355,11 +7420,14 @@ class ModelWorkshopPage(QWidget):
             return 'partial'
         if model.api_preset:
             from ..providers.llm_config import read_asr_api_key
-            configured = bool(
-                read_asr_api_key(
-                    model.api_preset, str(models.get("qwen_asr_api_url", "") or "")
-                )[0]
-            )
+            from ..app.ui import ASR_API_PRESETS
+            card_preset = card_api_preset(model, models)
+            # The saved address belongs to the saved provider; another channel
+            # of the same card is looked up at its own preset address.
+            card_url = (str(models.get("qwen_asr_api_url", "") or "")
+                        if card_preset == models.get("qwen_asr_api_provider") or len(api_presets_of(model)) == 1
+                        else str((ASR_API_PRESETS.get(card_preset) or {}).get("url") or ""))
+            configured = bool(read_asr_api_key(card_preset, card_url)[0])
             if model.api_preset=='spark_asr_v2':
                 from ..providers.llm_config import read_spark_credentials
                 from ..providers.spark_asr import URL
@@ -7381,7 +7449,7 @@ class ModelWorkshopPage(QWidget):
                 role_backend = models.get("qwen_asr_backend")
             active = (
                 role_backend == "api"
-                and models.get("qwen_asr_api_provider", "qwen31_filetrans") == model.api_preset
+                and models.get("qwen_asr_api_provider", "qwen31_filetrans") in api_presets_of(model)
             )
             if active and configured:
                 return "selected"
@@ -7754,11 +7822,11 @@ class ModelWorkshopPage(QWidget):
 
         models = dict(self.runtime_settings.get("models", {}) or {})
         active = str(models.get("qwen_asr_api_provider", "") or "")
-        if active == model.api_preset:
+        if active in api_presets_of(model):
             current = str(models.get("qwen_asr_api_model", "") or "")
             if current:
                 return current
-        return str((ASR_API_PRESETS.get(model.api_preset) or {}).get("model") or "")
+        return str((ASR_API_PRESETS.get(card_api_preset(model, models)) or {}).get("model") or "")
 
     def _scene_changed(self, checked=False):
         if not checked:
@@ -8013,6 +8081,7 @@ class ModelWorkshopPage(QWidget):
             self.detail_metric_section.setVisible(True)
             if is_rec:
                 rationale = {
+                    "mai_latest": "微软自报多语言准确度与速度领先，字级时间与说话人一起返回，$0.10 / 小时；免安装、不占显卡。",
                     "mosi_moss_pro": "免安装、不占显卡，云端完成多人转写与说话人区分，适合作为主力转写首选。",
                     "moss": "中文长音频与说话人区分，适合作为第一阶段主力转写。",
                     "firered": "字级时间轴精度适合作为第二阶段字幕时间轴。",
@@ -8675,6 +8744,8 @@ class ModelWorkshopPage(QWidget):
 
     def _download_completed(self, dialog: ModelDownloadDialog, ok: bool, message: str):
         if getattr(dialog,'operation','prepare')!='verify':
+            from ..system.environment import reset_preflight_cache
+            reset_preflight_cache()
             self._mac_cpu_probe_result=None
             from ..system.runtime_registry import reset_runtime_registry_cache
             reset_runtime_registry_cache()
@@ -8841,7 +8912,7 @@ class ModelPickerPanel(QWidget):
         self.controller.models_refreshed.connect(self.refresh)
         # Populate from the controller's cached install state before first paint.
         # This is widget-only work; the controller owns all disk scans.
-        self.refresh()
+        self.begin_session()
 
     def refresh_theme_palette(self) -> None:
         from ..design.theme_manager import theme_key

@@ -27,8 +27,13 @@ class TextTarget:
         return "translation:" + json.dumps([self.cue_id, self.language, self.track_id], ensure_ascii=False, separators=(",", ":"))
 
     def to_dict(self):
-        from dataclasses import asdict
-        return asdict(self)
+        return {
+            "cue_id": self.cue_id,
+            "layer": self.layer,
+            "language": self.language,
+            "track_id": self.track_id,
+            "storage": self.storage,
+        }
 
 
 @dataclass(frozen=True)

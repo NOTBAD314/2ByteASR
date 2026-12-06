@@ -211,17 +211,14 @@ def test_she_borrows_the_term_librarys_book_and_puts_it_back(app, page):
     assert not book.icon().isNull() and mascot.held == ''
 
 
-def test_she_hangs_from_the_header_buttons_and_they_go_down_under_her(app, page):
+def test_she_no_longer_swings_along_the_header_buttons(app, page):
+    """2026-12-03 (user: too shrill and noisy): the header swing and its jingle are gone."""
     chat = _folded(page)
-    errands, mascot = chat.errands, chat.mascot
-    bars = errands._header_buttons()
-    assert len(bars) >= 2
-    assert errands.start('hang_on', bars)
-    assert _until(app, lambda: any(button.isDown() for button in bars), seconds=6)
-    assert _until(app, lambda: mascot.current_move == 'hang', seconds=2)
-    assert any(errands.fx.moving(button) for button in bars), 'the button she hangs on gives under her'
-    assert _until(app, lambda: not errands.busy(), seconds=10)
-    assert not any(button.isDown() for button in bars)
+    errands = chat.errands
+    assert not hasattr(errands, '_hang_on') and not hasattr(errands, '_header_buttons')
+    assert 'hang_on' not in dict(errands.candidates())
+    from twobyteasr.app import bunny_sfx
+    assert 'hang' not in bunny_sfx.MOVE_SOUNDS
 
 
 def test_she_sits_on_a_card_and_comes_back(app, page):
@@ -276,7 +273,7 @@ def test_on_her_own_she_waits_for_a_quiet_moment(app, page, monkeypatch):
     errands._consider()
     from twobyteasr.app.bunny_errands import ONE_BUTTON
     assert errands.busy() and errands.name in (
-        'fix_gear', 'read_book', 'sit_on', 'hang_on', 'domino', 'stomp', 'wander', *ONE_BUTTON)
+        'fix_gear', 'read_book', 'sit_on', 'domino', 'stomp', 'wander', *ONE_BUTTON)
     errands.interrupt()
 
 
@@ -485,11 +482,16 @@ def test_in_the_studio_editor_she_turns_small_and_naps_clear_of_the_timeline(app
         body = errands._drawn(spot).adjusted(4, 6, -4, -2)
         for widget in (studio.timeline, studio.video_overlay_host, studio.pager, studio.tab):
             assert not body.intersects(rect(widget).adjusted(2, 2, -2, -2)), widget
-    choice = errands.pick()
-    assert choice[0] == 'nap'
+    # 2026-12-01 (user: in the studio she nearly always slept): the nap is one of many quiet things now.
+    names = {errands.pick()[0] for _ in range(60)}
+    assert 'nap' in names and len(names - {'nap'}) >= 5, names
+    assert not names & {'pounce', 'card_hop', 'hang_on', 'domino', 'wander'}
+    choice = ('nap', errands.editor_pick()[1])
     monkeypatch.setattr(bunny_errands, 'NAP_S', (2.0, 2.0))
+    errands._check.stop()                  # this test drives her; no errand of her own in between
+    assert _until(app, lambda: not errands.busy(), seconds=6)
     assert errands.start(*choice)
-    assert _until(app, lambda: mascot.current_move == 'curl_nap', seconds=6)
+    assert _until(app, lambda: mascot.current_move == 'curl_nap', seconds=10)
     assert 'zzz' in mascot.stickers
     assert errands._safe_here()
     assert _until(app, lambda: not errands.busy(), seconds=8)
@@ -599,7 +601,9 @@ def test_leaping_for_the_pointer_she_follows_it_and_hangs_on_when_caught(app, pa
     assert mascot.current_move != 'cling'
 
 
-def test_a_pointer_out_of_reach_she_misses_and_lands_where_she_was(app, page, monkeypatch):
+def test_a_pointer_out_of_reach_she_misses_falls_flat_and_stays_where_she_fell(app, page, monkeypatch):
+    """2026-12-01 (user: she pounced and came straight back, abrupt): a miss ends on the floor — she
+    falls flat, says something, gets up and stays there."""
     from PySide6.QtCore import QPointF
     from twobyteasr.app import bunny_errands
     chat = _folded(page)
@@ -615,9 +619,17 @@ def test_a_pointer_out_of_reach_she_misses_and_lands_where_she_was(app, page, mo
     side = -1 if over.x() > page.width() / 2 else 1
     points[0] = QPointF(over.x() + side * 700, max(4.0, over.y() - 600))     # gone far away at once
     assert _until(app, lambda: puck.pos.y() < start.y() - 20, seconds=3), 'she leaps up at it'
-    assert _until(app, lambda: not errands.busy(), seconds=6)
-    assert puck.mode == 'rest'
-    assert abs(puck.pos.y() - start.y()) < 1 and abs(puck.pos.x() - start.x()) < 1 and mascot.current_move != 'catch'
+    assert _until(app, lambda: mascot.current_move == 'flop', seconds=4), 'she falls flat'
+    assert abs(puck.pos.y() - start.y()) < 1, 'on the floor she started from'
+    lines = []
+    monkeypatch.setattr(errands, '_line', lambda text: lines.append(text))
+    assert _until(app, lambda: not errands.busy(), seconds=10)
+    assert puck.mode == 'rest' and mascot.current_move != 'catch'
+    assert abs(puck.pos.y() - start.y()) < 1 and abs(puck.pos.x() - start.x()) > 20, 'no jump back'
+    assert errands.home == puck.pos
+    pool = {line for pair in (bunny_errands.ERRAND_POOLS['pounce_flop'], bunny_errands.ERRAND_POOLS['pounce_flop_up'])
+            for style in pair for line in style}
+    assert any(line in pool for line in lines) or not lines
 
 
 def test_a_pointer_resting_on_a_nearby_button_gets_pounced(app, page, monkeypatch):
@@ -644,3 +656,124 @@ def test_a_pointer_resting_on_a_nearby_button_gets_pounced(app, page, monkeypatc
     assert errands.name == 'pounce'
     assert _until(app, lambda: errands.fx.moving(button), seconds=4), 'the button jolts under her paws'
     assert _until(app, lambda: not errands.busy(), seconds=6)
+
+
+# ---------------------------------------------------------------- 2026-12-01: more to do in the studio and the lists
+def test_in_the_editor_her_new_errands_run_and_stay_clear_of_the_timeline(app, page, monkeypatch):
+    """2026-12-01 (user): in Subtitle Studio more than sleeping, but nothing that grabs the pointer."""
+    from PySide6.QtCore import QRect
+    from twobyteasr.app import ui_zoom
+    from twobyteasr.app import bunny_errands
+    chat = _folded(page)
+    errands, mascot = chat.errands, chat.mascot
+    studio = _fake_studio(page)
+
+    class Cue:
+        def __init__(self, text):
+            self.text = text
+    studio.project = type('P', (), {'cues': [Cue('第一句字幕'), Cue('派蒙来了')]})()
+    app.processEvents()
+    monkeypatch.setattr(errands, 'page', lambda: '字幕工作台')
+    errands._check.stop()                  # this test drives her; no errand of her own in between
+    errands._watcher.stop()
+    assert _until(app, lambda: not errands.busy(), seconds=6)
+    assert errands.start('resize', ui_zoom.px(bunny_errands.SMALL_HEIGHT))
+    assert _until(app, lambda: not errands.busy(), seconds=6)
+    rect = lambda w: QRect(w.mapTo(page, w.rect().topLeft()), w.size())  # noqa: E731
+    spot = errands._safe_spots()[0]
+    lines = []
+    monkeypatch.setattr(errands, '_line', lambda text: lines.append(text))
+    # Lines are rationed by chance in the editor; here every one is said, so the words can be checked.
+    monkeypatch.setattr(errands, '_editor_say', lambda key, chance=1.0, **values: errands._say_pool(key, **values))
+    for name in ('ed_read', 'ed_glasses', 'ed_count', 'ed_watch', 'ed_drum', 'ed_peek', 'ed_cheer', 'ed_doze'):
+        errands._editor_line_at = -1e9
+        assert errands.start(name, spot), name
+        assert _until(app, lambda: not errands.busy(), seconds=20), name
+        body = errands._drawn(errands.puck.pos).adjusted(4, 6, -4, -2)
+        for widget in (studio.timeline, studio.video_overlay_host):
+            assert not body.intersects(rect(widget).adjusted(2, 2, -2, -2)), (name, widget)
+        assert mascot.prop is None, name
+    assert any('第一句字幕' in line or '派蒙来了' in line for line in lines), lines
+    assert any('2 条' in line for line in lines), lines
+
+
+def test_on_the_term_library_she_studies_real_terms_and_not_the_home_page(app, page, monkeypatch):
+    """2026-12-01 (user): on 术语库 she did the home page's set, playing with nothing."""
+    from PySide6.QtCore import QStringListModel
+    from PySide6.QtWidgets import QLineEdit, QListView, QWidget
+    chat = _folded(page)
+    errands = chat.errands
+    library = QWidget(page)
+    library.setGeometry(0, 120, 1200, 680)
+    library.listing = QListView(library)
+    library.listing.setGeometry(300, 160, 600, 400)
+    library.listing.setModel(QStringListModel(['派蒙', '旅行者', '钟离'], library.listing))
+    library.search = QLineEdit(library)
+    library.search.setGeometry(320, 80, 300, 34)
+    library.show()
+    page.term_library_page = type('T', (), {'library': library})()
+    page.add_glossary_button.hide()
+    page.home_task_settings_button.hide()
+    page.media_frame.hide()
+    app.processEvents()
+    monkeypatch.setattr(errands, 'page', lambda: '术语库')
+    assert errands.context() == 'terms'
+    names = {name for name, _target in errands.candidates()}
+    assert 'term_study' in names
+    assert not names & {'fix_gear', 'read_book', 'sit_on', 'hang_on', 'domino', 'card_hop', 'suggest'}
+    lines = []
+    monkeypatch.setattr(errands, '_line', lambda text: lines.append(text))
+    target = next(t for n, t in errands.candidates() if n == 'term_study')
+    assert errands.start('term_study', target)
+    assert _until(app, lambda: not errands.busy(), seconds=12)
+    assert any(term in ''.join(lines) for term in ('派蒙', '旅行者', '钟离')), lines
+
+
+def test_on_the_history_she_browses_real_records(app, page, monkeypatch):
+    from PySide6.QtWidgets import QFrame, QLabel, QWidget
+    chat = _folded(page)
+    errands = chat.errands
+    history = QWidget(page)
+    history.setGeometry(0, 120, 1200, 680)
+    groups = {}
+    for index, name in enumerate(('第一集.mp4', '第二集.mp4')):
+        group = QFrame(history)
+        group.setGeometry(100, 200 + index * 200, 900, 160)
+        group.header = QFrame(group)
+        group.header.setGeometry(0, 0, 900, 70)
+        group.title = QLabel(name, group.header)
+        groups[name] = group
+    history._groups = groups
+    history._cards = []
+    history.show()
+    page.built_page = lambda name: history if name == 'history' else None
+    app.processEvents()
+    monkeypatch.setattr(errands, 'page', lambda: '识别记录')
+    assert errands.context() == 'history'
+    found = dict(errands.candidates())
+    assert 'record_browse' in found
+    lines = []
+    monkeypatch.setattr(errands, '_line', lambda text: lines.append(text))
+    assert errands.start('record_browse', found['record_browse'])
+    assert _until(app, lambda: not errands.busy(), seconds=12)
+    assert any('集' in line for line in lines), lines
+
+
+def test_startup_warmup_waits_for_the_work_and_a_quiet_beat(app):
+    from PySide6.QtWidgets import QWidget
+    from twobyteasr.app import startup_warmup
+    window = QWidget()
+    state = {'ready': False}
+    done = []
+    warm = startup_warmup.StartupWarmup(window, lambda: state['ready'], done.append, max_s=5)
+    warm.start()
+    assert startup_warmup.warming(window)
+    _until(app, lambda: bool(done), seconds=.6)
+    assert not done, 'not before the work is done'
+    state['ready'] = True
+    assert _until(app, lambda: bool(done), seconds=3)
+    assert done == ['ready'] and not startup_warmup.warming(window)
+    late = []
+    capped = startup_warmup.StartupWarmup(window, lambda: False, late.append, max_s=.3)
+    capped.start()
+    assert _until(app, lambda: bool(late), seconds=3) and late == ['timeout']

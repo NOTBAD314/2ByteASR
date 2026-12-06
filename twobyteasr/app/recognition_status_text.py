@@ -3,6 +3,10 @@ from ..i18n import tr, join_text
 
 
 def recognition_event_text(kind, payload):
+    if kind=='asr_worker_progress' and payload.get('backend')=='firered' and payload.get('worker_state') in ('batch_started','batch_heartbeat','recheck_started'):
+        phase=tr('正在加载模型') if payload.get('phase')=='loading' else tr('局部音频重查') if payload.get('phase')=='local_audio_recheck' else tr('仅缺口补查') if payload.get('review_scope')=='gap_only' else tr('正在解码')
+        return tr('FireRed · {phase} · 完成 {done}/{total} 窗 · 当前 {steps} 步',phase=phase,
+                  done=payload.get('completed_chunks',0),total=payload.get('total_chunks',0),steps=payload.get('decode_steps',0))
     if payload.get('backend') == 'moss' and kind == 'asr_worker_progress':
         phase = {'audio_preparation': '音频准备', 'model_loading': '模型加载',
                  'audio_encoding': '音频编码', 'generation': '生成', 'parsing': '解析',
@@ -26,6 +30,9 @@ def recognition_event_text(kind, payload):
         return join_text(parts)
     if kind == 'asr_wait':
         return tr(str(payload.get('message') or 'API请求进行中，等待真实返回'))
+    if kind=='asr_evidence_delta' and payload.get('review_scope')=='gap_only':
+        return tr('FireRed · {phase} · 完成 {done}/{total} 窗 · 当前 {steps} 步',phase=tr('仅缺口补查'),
+                  done=payload.get('completed_chunks',0),total=payload.get('total_chunks',0),steps=payload.get('decode_steps',0))
     if kind == 'asr_evidence_delta':
         rows = payload.get('rows') or []
         return tr('FireRed 临时证据：{done}/{total} 批 · 音频 {start:.1f}–{end:.1f} 秒 · {text}',

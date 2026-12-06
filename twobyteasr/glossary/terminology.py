@@ -6,6 +6,7 @@ variants execute; fuzzy/reference evidence remains available to review prompts.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from copy import deepcopy
 from functools import cached_property, lru_cache
 from difflib import SequenceMatcher
 import hashlib
@@ -15,6 +16,7 @@ import re
 from typing import Any, Iterable
 
 from ..recognition.transcript_data import WordUnit
+from .learning_review import AUTO_ORIGIN, requires_review
 
 
 def _text(value: Any) -> str:
@@ -32,7 +34,6 @@ def mapping_is_confirmed(mapping: dict[str, Any], *, inferred_manual: bool = Fal
     Callers retain their existing provenance rules. Only records known to have
     manual authority may infer confirmation when the old field is absent.
     """
-    from .learning_review import requires_review
     return not requires_review(mapping) and bool(mapping.get("confirmed", inferred_manual))
 
 
@@ -53,7 +54,6 @@ class TermEntry:
 
     def __post_init__(self):
         # Old frozen task/project snapshots can still carry the automatic marker.
-        from .learning_review import AUTO_ORIGIN
         if self.origin == AUTO_ORIGIN:
             object.__setattr__(self, "confirmed", False)
 
@@ -131,7 +131,7 @@ class GlossarySnapshot:
         return tuple(dict.fromkeys(name for library in self.libraries
             for name in (*[t.canonical for t in library.terms if t.confirmed], *library.reference_terms) if name))
 
-    @property
+    @cached_property
     def canonical_terms(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys(term.canonical for library in self.libraries
             for term in library.terms if term.confirmed and term.correction_enabled))
@@ -161,7 +161,16 @@ class GlossarySnapshot:
         return _digest(self.to_dict())
 
     def to_dict(self) -> dict[str, Any]:
-        return {"version": 1, "libraries": [asdict(x) for x in self.libraries]}
+        # Snapshot fields contain immutable scalars and tuples. Give callers
+        # independent records without recursively copying every scalar.
+        return {"version": 1, "libraries": [
+            {**{k: getattr(lib, k) for k in GlossaryLibrary.__dataclass_fields__},
+             "reference_terms": deepcopy(lib.reference_terms) if not isinstance(lib.reference_terms,tuple) else lib.reference_terms,
+             "terms": type(lib.terms)(
+                 {k:getattr(term,k) for k in TermEntry.__dataclass_fields__}
+                 if isinstance(term.aliases,tuple) and isinstance(term.legal_aliases,tuple) else asdict(term)
+                 for term in lib.terms)}
+            for lib in self.libraries]}
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "GlossarySnapshot":
@@ -199,7 +208,7 @@ class GlossarySnapshot:
             "library_revisions": {x.id: x.revision for x in self.libraries}}
 
     def summary(self) -> dict[str, Any]:
-        resolver = TermResolver(self)
+        resolver = TermResolver(self, _summary_only=True)
         return {"snapshot_digest": self.digest,
             "libraries": [{"id": x.id, "name": x.name, "revision": x.revision,
                 "found": x.found, "confirmed_terms": len({t.canonical for t in x.terms if t.confirmed}),
@@ -208,10 +217,33 @@ class GlossarySnapshot:
             "conflicts": [x.to_dict() for x in resolver.conflicts]}
 
 
+def conflict_card_targets(libraries, conflicts, library_id):
+    """Keep the actual claim owners, including conflicts spanning libraries."""
+    by_source = {}
+    for conflict in conflicts:
+        if library_id in conflict.get('library_ids', ()):
+            by_source.setdefault(conflict['key'], set()).update(
+                str(target).casefold() for target in conflict.get('targets', ()))
+    targets = set()
+    for library in libraries:
+        if library.id != library_id:
+            continue
+        for term in library.terms:
+            if not term.confirmed or not term.correction_enabled:
+                continue
+            target = term.canonical.casefold()
+            sources = (term.canonical, *term.aliases, symbol_free_spelling(term.canonical))
+            if any(target in by_source.get(source.casefold(), ()) for source in sources if source):
+                targets.add(target)
+    return sorted(targets)
+
+
 def snapshot_glossaries(legacy: Any, ids: Iterable[str]) -> GlossarySnapshot:
     """Read once, resolving stable IDs before labels; no live objects retained."""
     profiles = getattr(legacy, "load_game_profiles", lambda: {})() or {}
-    games = (getattr(legacy, "load_learned_term_payload", lambda: {})() or {}).get("games", {})
+    payload = getattr(legacy, "load_learned_term_payload", lambda: {})() or {}
+    games = payload.get("games", {})
+    hidden_profiles = set(payload.get("hidden_profile_ids") or ())
     identity = getattr(legacy, "runtime_game_identity", lambda value: _text(value).casefold())
     resolve = getattr(legacy, "resolve_glossary_identity", lambda value: value)
     libraries = []
@@ -222,6 +254,11 @@ def snapshot_glossaries(legacy: Any, ids: Iterable[str]) -> GlossarySnapshot:
         if not library_id or library_id in seen:
             continue
         seen.add(library_id)
+        if library_id in hidden_profiles:
+            # Deleted built-ins stay on disk for restoration. A stale selection
+            # must behave like any other missing library in a new task.
+            libraries.append(GlossaryLibrary(library_id, selected, '', found=False))
+            continue
         entry = games.get(library_id, {})
         if not entry:
             entry = next((row for key, row in games.items() if isinstance(row, dict)
@@ -256,7 +293,6 @@ def snapshot_glossaries(legacy: Any, ids: Iterable[str]) -> GlossarySnapshot:
                 continue
             if (row.get('from'), row.get('to')) in owned:
                 continue
-            from .learning_review import requires_review
             if requires_review(row):
                 continue
             provenance = _text(row.get("provenance"))
@@ -349,8 +385,10 @@ def symbol_free_spelling(canonical: str) -> str:
     end (《鸣潮》, S.A.T.) gives '': reading every plain 鸣潮 as 《鸣潮》 would wrap
     ordinary mentions, so such spellings apply only through aliases.
     """
-    from ..subtitle_rules.chinese_punctuation import clean
     canonical = _text(canonical)
+    if canonical.isalnum():
+        return ""
+    from ..subtitle_rules.chinese_punctuation import clean
     plain = clean(canonical)
     if (plain == canonical or len(plain) < 2
             or plain[:1] != canonical[:1] or plain[-1:] != canonical[-1:]):
@@ -359,6 +397,15 @@ def symbol_free_spelling(canonical: str) -> str:
 
 
 _SYMBOL_SPELLINGS: dict[int, tuple[GlossarySnapshot, re.Pattern | None]] = {}
+
+
+def _regex_spellings(keys: Iterable[str]) -> re.Pattern | None:
+    alternatives = []
+    for key in sorted(keys, key=lambda value: (-len(value), value)):
+        prefix = r"(?<![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", key[:1]) else ""
+        suffix = r"(?![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", key[-1:]) else ""
+        alternatives.append(prefix + re.escape(key) + suffix)
+    return re.compile("|".join(alternatives), re.I | re.ASCII) if alternatives else None
 
 
 def symbol_spellings_pattern(snapshot: GlossarySnapshot) -> re.Pattern | None:
@@ -374,7 +421,7 @@ def symbol_spellings_pattern(snapshot: GlossarySnapshot) -> re.Pattern | None:
     spellings = {term.canonical for library in snapshot.libraries for term in library.terms
                  if term.confirmed and term.correction_enabled and term.canonical
                  and clean(term.canonical) != term.canonical}
-    pattern = TermResolver._compile(spellings) if spellings else None
+    pattern = _regex_spellings(spellings) if spellings else None
     _SYMBOL_SPELLINGS.clear()
     _SYMBOL_SPELLINGS[id(snapshot)] = (snapshot, pattern)
     return pattern
@@ -432,13 +479,14 @@ class TermResolver:
     already canonical. Without it (recognition, 简体 projects) nothing changes.
     """
 
-    def __init__(self, snapshot: GlossarySnapshot, *, script: str | None = None):
+    def __init__(self, snapshot: GlossarySnapshot, *, script: str | None = None, _summary_only=False):
         from ..subtitle_rules import chinese_script
         self.snapshot = snapshot
+        self._resolution_cache = {}
         self.script = script if script in chinese_script.SCRIPTS else None
         self._fold = chinese_script.fold if self.script else (lambda text: text)
         self._categories = {}
-        claims: dict[str, list[tuple[str, str, int]]] = {}
+        claims: dict[str, list[tuple[str, str, int, TermEntry]]] = {}
         disabled = {}
         for library in snapshot.libraries:
             for term in library.terms:
@@ -447,24 +495,32 @@ class TermResolver:
                 # Explicit language spellings are owned by the user, including
                 # independently stored Hans/Hant. Script fallback is legacy only.
                 target = term.canonical if term.language and term.language != 'und' else self._written(term.canonical)
-                for source in (term.canonical, *term.aliases):
+                spellings = (term.canonical, *term.aliases)
+                for source in dict.fromkeys(spellings) if _summary_only else spellings:
                     if source:
                         if not term.correction_enabled:
                             key=self._key(source)
                             disabled[key]=max(disabled.get(key,-1),term.priority)
                             claims.setdefault(key,[])
                             continue
-                        self._categories.setdefault(self._key(source), []).append(term.category)
-                        claims.setdefault(self._key(source), []).append((target, library.id, term.priority))
+                        key = self._key(source)
+                        if not _summary_only:
+                            self._categories.setdefault(key, []).append(term.category)
+                        claims.setdefault(key, []).append((target, library.id, term.priority, term))
                 # 2026-10-25: the Chinese cleanup writes 漂泊者·男 as 漂泊者男; that
                 # spelling reads as the term again. Anything written out wins.
                 plain = symbol_free_spelling(term.canonical)
                 if plain and term.correction_enabled:
                     self._categories.setdefault(self._key(plain), []).append(term.category)
-                    claims.setdefault(self._key(plain), []).append((target, library.id, term.priority - 1))
+                    claims.setdefault(self._key(plain), []).append((target, library.id, term.priority - 1, term))
         self._rules: dict[str, tuple[str, tuple[str, ...]]] = {}
+        self._claim_ids = {}
         conflicts = {}
         for key, rows in sorted(claims.items()):
+            if _summary_only and len(rows) == 1 and key not in disabled:
+                target, owner, _, _ = rows[0]
+                self._rules[key] = (target, (owner,))
+                continue
             priority = max((row[2] for row in rows),default=-1)
             if disabled.get(key,-1) >= priority and key in disabled:
                 conflicts[key]=TermConflict(key,(),tuple(sorted({row[1] for row in rows})), 'disabled_correction')
@@ -476,11 +532,25 @@ class TermResolver:
                 conflicts[key] = TermConflict(key, targets, library_ids)
             else:
                 self._rules[key] = (targets[0], library_ids)
-        self._pattern = self._compile(claims)
+                # Legacy names derive their ID from library and original spelling.
+                # Usually both are already in the hit; retain only the exceptions.
+                if any(term.concept_id or term.canonical != target for target, _, _, term in top):
+                    self._claim_ids[key] = tuple(sorted({
+                        term.concept_id or self._legacy_concept_id(owner, term.canonical)
+                        for _, owner, _, term in top
+                    }))
+        self._pattern = None if _summary_only else self._compile(claims)
         # Do not collapse A->B->C. Reject a rule whose target itself changes;
         # canonical conflicts remain unchanged, which is stable on repeat.
         invalid = []
         for key, (target, libraries) in tuple(self._rules.items()):
+            # A literal covering the entire unchanged target wins the
+            # leftmost-longest match. Aliases and script conversions still scan.
+            if not self.script and (key == target or target in conflicts or
+                                    target in self._rules and self._rules[target][0] == target):
+                continue
+            if _summary_only and self._pattern is None:
+                self._pattern = self._compile(claims)
             if self._scan(target, conflicts).text != target:
                 invalid.append((key, target, libraries))
         for key, target, libraries in invalid:
@@ -509,14 +579,28 @@ class TermResolver:
         return {key: target for key, (target, _) in self._rules.items()
                 if key == self._key(target)}
 
+    def _compile(self, keys):
+        from .literal_automaton import RULE_VERSION, compiled
+        libraries = tuple((lib.id, lib.revision) for lib in self.snapshot.libraries)
+        return compiled(RULE_VERSION, libraries, self.script, tuple(keys))
+
+    def resolve_batch(self, texts, *, scene=None):
+        return tuple(self.resolve(text, scene=scene) for text in texts)
+
     @staticmethod
-    def _compile(keys: Iterable[str]) -> re.Pattern | None:
-        alternatives = []
-        for key in sorted(keys, key=lambda value: (-len(value), value)):
-            prefix = r"(?<![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", key[:1]) else ""
-            suffix = r"(?![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", key[-1:]) else ""
-            alternatives.append(prefix + re.escape(key) + suffix)
-        return re.compile("|".join(alternatives), re.I | re.ASCII) if alternatives else None
+    def _legacy_concept_id(library_id, spelling):
+        from uuid import NAMESPACE_URL, uuid5
+        return "concept:" + uuid5(NAMESPACE_URL, "2byte:" + library_id + ":" + spelling).hex
+
+    def identified_hits(self, resolution):
+        """Return IDs of the exact winning spelling claims in this snapshot."""
+        records = []
+        for hit in resolution.hits:
+            ids = self._claim_ids.get(self._key(hit.source))
+            if ids is None:
+                ids = sorted(self._legacy_concept_id(owner, hit.canonical) for owner in hit.library_ids)
+            records.append(dict(hit.to_dict(), term_ids=list(ids)))
+        return tuple(records)
 
     def _scan(self, text: str, conflicts: dict[str, TermConflict], blocked=None, scene=None) -> Resolution:
         if self._pattern is None:
@@ -524,6 +608,8 @@ class TermResolver:
         pieces, hits, skipped = [], [], []
         cursor = 0
         context = None
+        quantities = None
+        quantity = None
         for match in self._pattern.finditer(self._fold(text)):
             source = text[match.start():match.end()]
             key = self._key(source)
@@ -532,8 +618,13 @@ class TermResolver:
             rule = self._rules.get(key)
             reason = (blocked or {}).get(key, '')
             if rule and source != rule[0] and not reason:
-                from .proposal_safety import numeric_expression_at
-                if numeric_expression_at(text, match.start(), match.end()):
+                if quantities is None:
+                    from .proposal_safety import quantity_spans
+                    quantities = quantity_spans(text)
+                    quantity = next(quantities,None)
+                while quantity and quantity[1] <= match.start():
+                    quantity = next(quantities,None)
+                if quantity and quantity[0] < match.end():
                     reason = 'quantity_in_context'
             if scene is not None and rule and not reason:
                 from ..recognition.content_scene import alias_context_conflict
@@ -586,22 +677,41 @@ class TermResolver:
                              'aliases': {self._key(alias) for term in library.terms for alias in term.aliases}})
         return rows
 
+    @lru_cache(maxsize=16)
+    def _blocked_aliases(self, domain, ids):
+        from ..recognition.content_scene import library_domain
+        blocked = {}
+        for library in self.snapshot.libraries:
+            domain_id, name = library_domain(library)
+            if domain_id and domain_id not in ids and name != domain:
+                blocked.update((self._key(alias), 'alias_domain_conflict')
+                               for term in library.terms for alias in term.aliases)
+        return blocked
+
     def resolve(self, text: str, *, scene=None, context_text: str = "") -> Resolution:
         original = str(text)
-        conflicts = dict(self._conflicts)
-        blocked = {}
-        if scene is not None:
-            from ..recognition.content_scene import alias_context_conflict, library_domain
-            for library in self.snapshot.libraries:
-                domain_id, domain_name = library_domain(library)
-                different_domain = (getattr(scene, 'source', '') == 'user_selected' and domain_id
-                    and domain_id not in scene.domain_ids and domain_name != scene.domain)
-                for term in library.terms:
-                    for alias in term.aliases:
-                        reason = 'alias_domain_conflict' if different_domain else ''
-                        if reason:
-                            blocked[self._key(alias)] = reason
+        # Same frozen scene and exact body across the pre/post editorial passes.
+        # Cache only immutable Resolution objects. A changed body gets a new scan.
+        cache_key = (original,scene)
+        try:
+            hash(cache_key)
+        except TypeError:
+            cache_key = None
+        if cache_key is not None:
+            cached = self._resolution_cache.get(cache_key)
+            if cached is not None:
+                return cached
+        conflicts = self._conflicts
+        blocked = (self._blocked_aliases(scene.domain, tuple(scene.domain_ids))
+                   if getattr(scene, 'source', '') == 'user_selected' else {})
         result = self._scan(original, conflicts, blocked, scene)
+        if not result.hits:
+            if cache_key is not None:
+                if len(self._resolution_cache)>=12000:
+                    self._resolution_cache.clear()
+                self._resolution_cache[cache_key] = result
+            return result
+        conflicts = dict(conflicts)
         # Adjacent replacements can create a new larger alias (甲+乙 -> AB).
         # Plan against the original text, rejecting the involved substitutions
         # until their output is stable; never execute a second replacement pass.
@@ -800,7 +910,7 @@ def _report_domain_blocked_libraries(resolver, scene, scanned, segments, legacy)
 
 
 def apply_to_segments(segments: list, snapshot: GlossarySnapshot, legacy: Any | None = None) -> list:
-    resolver = TermResolver(snapshot)
+    resolver = prepared_resolver(snapshot)
     from ..recognition.content_scene import runtime_content_scene
     scene = runtime_content_scene()
     changes, scanned, matched, word_case_syncs = [], [], 0, []

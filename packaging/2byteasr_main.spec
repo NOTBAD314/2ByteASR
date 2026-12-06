@@ -15,6 +15,29 @@ NODE = ROOT / 'tools/node/node.exe'
 if not NODE.is_file():
     raise RuntimeError("The application-owned tools/node/node.exe is required to build the renderer")
 
+# A pinned native extension still needs its Python loader and Tcl scripts.
+# Probe before Analysis so a dev environment cannot silently drop features.
+_predecessor = os.environ.get('TWOBYTEASR_PIN_PACKAGE_ROOT')
+if _predecessor:
+    _previous = Path(_predecessor)
+    if (_previous/'cv2/__init__.py').is_file():
+        import cv2
+        import numpy
+        import numpy.core.multiarray
+        from importlib.metadata import distribution
+        _opencv_dist = distribution('opencv-python-headless')
+        if not all(_opencv_dist.read_text(name) for name in ('LICENSE.txt', 'LICENSE-3RD-PARTY.txt')):
+            raise RuntimeError('OpenCV license inputs are missing')
+        if cv2.cvtColor(numpy.zeros((2, 3, 3), dtype='u1'), cv2.COLOR_RGB2GRAY).shape != (2, 3):
+            raise RuntimeError('OpenCV loader failed its pixel check')
+    if (_previous/'_tkinter.pyd').is_file():
+        import tkinter
+        import tkinter.messagebox
+        from PyInstaller.utils.hooks.tcl_tk import tcltk_info
+        tkinter.Tcl().eval('info patchlevel')
+        if not tcltk_info.available:
+            raise RuntimeError('PyInstaller cannot collect the predecessor Tcl/Tk runtime')
+
 datas = collect_data_files("certifi")
 build_metadata = Path(
     os.environ.get("TWOBYTEASR_BUILD_METADATA", ROOT / "build" / "2byteasr_build.json")
@@ -257,6 +280,15 @@ a.binaries = [entry for entry in a.binaries
 _pin_root = os.environ.get('TWOBYTEASR_PIN_PACKAGE_ROOT')
 if _pin_root:
     _pin_root = Path(_pin_root).resolve()
+    _data_sources = {Path(dest).as_posix(): Path(path) for dest, path, _ in a.datas}
+    for marker in _pin_root.glob('*.dist-info/REQUESTED'):
+        relative = marker.relative_to(_pin_root).as_posix()
+        metadata = marker.with_name('METADATA')
+        current = _data_sources.get(metadata.relative_to(_pin_root).as_posix())
+        if (relative not in _data_sources and marker.stat().st_size == 0 and current
+                and metadata.is_file() and metadata.read_bytes() == current.read_bytes()):
+            a.datas.append((relative, str(marker), 'DATA'))
+
     def pinned_entry(entry):
         previous = _pin_root / entry[0]
         if not previous.is_file():

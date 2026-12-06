@@ -379,13 +379,13 @@ def start(window, output: Path):
         dialog.reject()
 
     def mai(dialog):
-        """2026-10-25: the MAI card's 配置 opens OpenRouter with MAI-Transcribe 2 filled in, and saving works."""
+        """2026-10-25: the MAI card's 配置 opens OpenRouter with MAI-Transcribe filled in (2.5 since 2026-12-04), and saving works."""
         dialog.resize(840, 600)
         settle(300)
         model = dialog._fields.get('model')
-        check('MAI card: 配置 opens OpenRouter with microsoft/mai-transcribe-2 already filled in',
+        check('MAI card: 配置 opens OpenRouter with microsoft/mai-transcribe-2.5 already filled in',
               dialog._guide.key == 'openrouter_word' and model is not None
-              and model.text() == 'microsoft/mai-transcribe-2', model.text() if model is not None else None)
+              and model.text() == 'microsoft/mai-transcribe-2.5', model.text() if model is not None else None)
         dialog._fields['api_key'].setFocus()
         dialog._fields['api_key'].insert('sk-or-v1-' + 'a' * 48)   # placeholder: nothing is sent in this run
         settle()
@@ -393,7 +393,7 @@ def start(window, output: Path):
         status = []
         click(dialog.save_primary_button)
         status.append(dialog.status.text())
-        check('MAI card: “保存并用于识别” saves it (no refusal of mai-transcribe-2)',
+        check('MAI card: “保存并用于识别” saves it (no refusal of mai-transcribe-2.5)',
               '已保存' in status[0] and wait_for(lambda: not dialog.isVisible(), 5), status[0])
         if dialog.isVisible():
             dialog.reject()
@@ -403,8 +403,8 @@ def start(window, output: Path):
         workshop = window.workshop_page
         settle(300)
         card = workshop._cards['mai_latest']
-        check('MAI card is named MAI-Transcribe 2 and waits for a key',
-              card.model.name == 'MAI-Transcribe 2' and workshop._model_state(card.model) == 'configure',
+        check('MAI card is named MAI-Transcribe 2.5 and waits for a key',
+              card.model.name == 'MAI-Transcribe 2.5' and workshop._model_state(card.model) == 'configure',
               (card.model.name, workshop._model_state(card.model)))
         workshop._view_model('mai_latest')
         settle(300)
@@ -432,9 +432,9 @@ def start(window, output: Path):
         settle(400)
         workshop._state_memo = None
         state = workshop._model_state(card.model, 'primary')
-        check('MAI card: after saving, recognition uses OpenRouter · microsoft/mai-transcribe-2 and the card is in use',
+        check('MAI card: after saving, recognition uses OpenRouter · microsoft/mai-transcribe-2.5 and the card is in use',
               window.qwen_asr_api_provider.currentData() == 'openrouter_word'
-              and window.qwen_asr_api_model.text() == 'microsoft/mai-transcribe-2' and state in {'selected', 'configured'},
+              and window.qwen_asr_api_model.text() == 'microsoft/mai-transcribe-2.5' and state in {'selected', 'configured'},
               (window.qwen_asr_api_provider.currentData(), window.qwen_asr_api_model.text(), state))
         workshop._view_model('mai_latest')
         settle(300)

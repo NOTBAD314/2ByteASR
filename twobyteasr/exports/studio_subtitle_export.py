@@ -12,10 +12,12 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-from .subtitle_snapshot import owned_export_project
+from .subtitle_snapshot import owned_export_project, scope_translations
 from ..diagnostics.subtitle_export_work import checkpoint, temporary_prefix, stage as export_stage
 
-from ..rendering.ass_compiler import compile_ass, compile_txt, escape_ass_text
+from ..rendering.ass_compiler import compile_ass, compile_txt, escape_ass_text, txt_body
+from ..projects.speaker_names import transcript_speaker_names
+from ..subtitle_rules.punctuation_style import MODES, STATE_KEY, state_value
 from ..projects.studio_project import StudioCue, SubtitleProject
 from .srt_codec import _SRT_BLOCK, normalize_srt_text, parse_srt, parse_srt_time as _parse_srt_time
 from .export_consistency import require_consistent_view, SubtitleDataError
@@ -32,12 +34,16 @@ SPEAKER_EXPORT_MODES = frozenset({"combined", "per_speaker", "both"})
 class SubtitleExportOptions:
     formats: frozenset[str] = frozenset({"srt"})
     speaker_mode: str = "combined"
+    label_combined_txt: bool = False
+    punctuation_mode: str | None = None
 
     def validate(self) -> None:
         if not self.formats or not self.formats <= SUPPORTED_SUBTITLE_FORMATS:
             raise ValueError("select at least one supported subtitle format")
         if self.speaker_mode not in SPEAKER_EXPORT_MODES:
             raise ValueError("unsupported speaker export mode")
+        if self.punctuation_mode is not None and self.punctuation_mode not in MODES:
+            raise ValueError("unsupported punctuation mode")
 
 
 @dataclass(frozen=True)
@@ -46,6 +52,7 @@ class SubtitleExportArtifact:
     format: str
     speaker_id: str
     cue_count: int
+    labeled_txt: bool = False
 
 
 class SubtitlePublicationError(OSError):
@@ -69,7 +76,7 @@ class ArtifactVerification:
     count_valid: bool = True
     structure_valid: bool = True
     first_mismatch: dict | None = None
-    speaker_check: str = "source_scope"  # SRT/TXT carry no embedded speaker IDs.
+    speaker_check: str = "source_scope"  # Plain TXT and SRT only identify the source scope.
 
     @property
     def valid(self) -> bool:
@@ -100,7 +107,7 @@ class SubtitleVerificationError(RuntimeError):
         data["path"] = str(self.failed_path)
         data["privacy"] = "此详情可能含字幕原文，仅保留在本机；请自行决定是否提供。"
         data["speaker_check_note"] = (
-            "SRT/TXT 不含说话人字段；核对来源 cue 与目标分轨的归属。"
+            "SRT 与未署名 TXT 按来源字幕核对目标分轨。"
             if self.verification.speaker_check == "source_scope" else "核对文件内的说话人字段。")
         return json.dumps(data, ensure_ascii=False, indent=2)
 
@@ -113,15 +120,25 @@ def _srt_timestamp(milliseconds: int) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
 
 
-def compile_srt(cues: Iterable[StudioCue]) -> str:
-    ordered = sorted(cues, key=lambda item: (item.start_ms, item.end_ms, item.id))
-    blocks = []
+def _ordered(cues):
+    from itertools import pairwise
+    from operator import attrgetter
+    rows = cues if isinstance(cues, (tuple, list)) else list(cues)
+    key = attrgetter("start_ms", "end_ms", "id")
+    if all(left <= right for left, right in pairwise(map(key, rows))):
+        return rows
+    return sorted(rows, key=key)
+
+
+def _srt_chunks(ordered):
     for index, cue in enumerate(ordered, 1):
-        text = normalize_srt_text(cue.text)
-        blocks.append(
-            f"{index}\n{_srt_timestamp(cue.start_ms)} --> {_srt_timestamp(cue.end_ms)}\n{text}"
-        )
-    return "\n\n".join(blocks) + ("\n" if blocks else "")
+        gap = "" if index == 1 else "\n"
+        yield (f"{gap}{index}\n{_srt_timestamp(cue.start_ms)} --> {_srt_timestamp(cue.end_ms)}\n"
+               f"{normalize_srt_text(cue.text)}\n")
+
+
+def compile_srt(cues: Iterable[StudioCue]) -> str:
+    return "".join(_srt_chunks(_ordered(cues)))
 
 
 def _speaker_filename(value: str) -> str:
@@ -135,9 +152,14 @@ def _speaker_filename(value: str) -> str:
     return clean
 
 
-def _project_for_cues(project: SubtitleProject, cues: Iterable[StudioCue]) -> SubtitleProject:
+def _validated_subset(project: SubtitleProject, cues: Iterable[StudioCue]) -> SubtitleProject:
     subset = copy.copy(project)
     subset.cues = list(cues)
+    subset.__dict__.pop("_export_raw_view", None)
+    subset.__dict__.pop('_export_translation_info', None)
+    already_valid = getattr(project, '_export_validated_rows', {})
+    if already_valid and all(already_valid.get(c.id) is c for c in subset.cues) and len({c.id for c in subset.cues}) == len(subset.cues):
+        return subset
     # Studio's legacy validate() coerces scalar fields and filters references.
     # Check the original snapshot first so it cannot hide invalid input. Only
     # intrinsic cue errors must be checked before projection (bad intervals
@@ -149,9 +171,18 @@ def _project_for_cues(project: SubtitleProject, cues: Iterable[StudioCue]) -> Su
     errors = tuple(issue for issue in raw.errors if issue.code in intrinsic)
     if errors:
         raise SubtitleDataError(ValidationResult(errors=errors))
-    view = _export_view_cues(subset, styled=False)
-    require_consistent_view(subset, view)
     return subset
+
+
+def _bind_export_view(subset, view):
+    subset._export_raw_view = view
+    subset._export_consistency = require_consistent_view(subset, view)
+    return subset
+
+
+def _project_for_cues(project, cues):
+    subset = _validated_subset(project, cues)
+    return _bind_export_view(subset, _export_view_cues(subset, styled=False))
 
 
 def _export_view_cues(project: SubtitleProject, *, styled: bool = True):
@@ -164,28 +195,89 @@ def _export_view_cues(project: SubtitleProject, *, styled: bool = True):
     """
     from ..timeline.studio_edit_sequence import projected_cues
 
-    with export_stage("projection"):
-        view = projected_cues(project, domain="timeline")
+    view = getattr(project, "_export_raw_view", None)
+    if view is None:
+        with export_stage("projection"):
+            view = projected_cues(project, domain="timeline")
     if not styled:
         return view
     from ..subtitle_rules.punctuation_style import style_cues
     return style_cues(project, view)
 
 
-def _speaker_scope(project, cues, speaker_id):
+def _track_cue(cue, owners):
     from ..subtitle_rules.display_continuity import reference_display_end_ms
-    rows = []
-    owners = {str(cue.id):cue.speaker_id for cue in project.cues}
-    for cue in cues:
-        if cue.speaker_id != speaker_id:
-            continue
-        receipt = cue.transform.get("display_handoff") or {}
-        successor = owners.get(str(receipt.get("successor_id")), receipt.get("successor_speaker"))
-        if successor not in (None, "", speaker_id):
+    receipt = cue.transform.get("display_handoff") or {}
+    successor = owners.get(str(receipt.get("successor_id")), receipt.get("successor_speaker"))
+    if successor is not None and successor != "" and successor != cue.speaker_id:
+        end = reference_display_end_ms(cue)
+        if end != cue.end_ms:
             cue = copy.copy(cue)
-            cue.end_ms = reference_display_end_ms(cue)
-        rows.append(cue)
-    return _project_for_cues(project, rows)
+            cue.end_ms = end
+    return cue
+
+
+def _speaker_scope(project, cues, speaker_id):
+    owners = {str(cue.id): cue.speaker_id for cue in project.cues}
+    return _project_for_cues(project, (_track_cue(c, owners) for c in cues if c.speaker_id == speaker_id))
+
+
+def _artifact_scopes(project, visible, mode, stem):
+    """Project all selected clocks together, including isolated speaker handoff tails."""
+    from collections import defaultdict
+    if mode == "combined":
+        yield "", _project_for_cues(project, visible), stem
+        return
+    combined_source = _validated_subset(project, visible)
+    owners = {c.id: c.speaker_id for c in project.cues}
+    names = {s.id: s.name for s in project.speakers}
+    groups, track_views = defaultdict(list), defaultdict(list)
+    # A cut can split one caption into several derived IDs. Give the two
+    # clock variants distinct private IDs until projection has joined/split
+    # their fragments, then restore the exact canonical/derived ID.
+    prefix = "\0export/"
+    while any(isinstance(c.id, str) and c.id.startswith(prefix) for c in visible):
+        prefix += "/"
+    common_prefix, track_prefix = prefix + "mix/", prefix + "track/"
+    batch = []
+    for cue in visible:
+        track = _track_cue(cue, owners)
+        groups[cue.speaker_id].append(track)
+        if track is cue or mode == "per_speaker":
+            batch.append(track)
+        else:
+            for row, tag in ((cue, common_prefix), (track, track_prefix)):
+                variant = copy.copy(row)
+                variant.id = tag + row.id
+                batch.append(variant)
+    input_view = copy.copy(combined_source)
+    input_view.cues = batch
+    raw = _export_view_cues(input_view, styled=False)
+    combined = []
+    for row in raw:
+        common_only = isinstance(row.id, str) and row.id.startswith(common_prefix)
+        track_only = isinstance(row.id, str) and row.id.startswith(track_prefix)
+        if common_only or track_only:
+            row = copy.copy(row)
+            row.id = row.id[len(common_prefix if common_only else track_prefix):]
+        if mode == "both" and not track_only:
+            combined.append(row)
+        if not common_only:
+            track_views[row.speaker_id].append(row)
+    # Nonidentity projection sorts ties by ID. Restore that ordering after
+    # removing the private variant tags; identity views keep input order.
+    projected = raw is not batch
+    if mode == "both":
+        yield "", _bind_export_view(combined_source, _ordered(combined) if projected else combined), stem
+    used = set()
+    for speaker, rows in groups.items():
+        label = base = _speaker_filename(names.get(speaker, speaker))
+        suffix = 2
+        while label.casefold() in used:
+            label, suffix = f"{base}_{suffix}", suffix + 1
+        used.add(label.casefold())
+        view = track_views[speaker]
+        yield speaker, _bind_export_view(_validated_subset(project, rows), _ordered(view) if projected else view), f"{stem}_{label}"
 
 
 def _lookup_translation(view: dict, cue_id: str) -> dict | None:
@@ -300,7 +392,8 @@ def _safe_word_timing(project: SubtitleProject, cue: StudioCue, cues_by_id: dict
         return {"source": "", "basis": f"unavailable:{type(exc).__name__}", "pieces": []}
 
 
-def _compile_json(project: SubtitleProject) -> str:
+def _json_chunks(project, raw_view):
+    from .subtitle_json import pretty_record
     from ..caption_style.speaker_names import enabled as names_enabled, prefix as speaker_prefix
     from ..subtitle_rules.language_rules import project_language
     from ..subtitle_rules.punctuation_style import math_enabled, project_mode, protected_terms_of, style_text, style_translation
@@ -308,26 +401,41 @@ def _compile_json(project: SubtitleProject) -> str:
 
     speakers = {speaker.id: speaker.name for speaker in project.speakers}
     target = container_target(project)
-    translations = translation_view(project)
+    translations = scope_translations(project)
     untranslated = {"text": "", "status": "untranslated", "origin": "", "target": target}
     cues_by_id = {item.id: item for item in project.cues}
     mode = project_mode(project)
     math = math_enabled(project)
     language = project_language(project) or ""
     terms = protected_terms_of(project)
-    rows = []
-    raw_view = sorted(_export_view_cues(project, styled=False), key=lambda item: (item.start_ms, item.end_ms, item.id))
-    consistency = require_consistent_view(project, raw_view)
+    consistency = getattr(project, '_export_consistency', None) or require_consistent_view(project, raw_view)
+    no_observations = (language != 'zh' and not project.asr_evidence and
+                       not (project.studio_state.get('caption_timeline') or {}).get('instances'))
     unavailable_words = {}
     for issue in consistency.warnings:
         if issue.code == "stale_word_alignment" or issue.code.startswith(("word_", "source_word_")):
             unavailable_words.setdefault(issue.cue_id, []).append(issue.code)
-    for cue in raw_view:
+    payload = {
+        "schema_version": 1,
+        "kind": "2byteasr-subtitle-export",
+        "project_id": project.project_id,
+        "original_language": language,
+        "translation_target": target,
+        "punctuation": mode,
+        "show_speaker_names": names_enabled(project.studio_state),
+    }
+    yield json.dumps(payload, ensure_ascii=False, indent=2)[:-2] + ",\n"
+    if raw_view:
+        yield '  "cues": [\n'
+    for index, cue in enumerate(raw_view):
         info = _lookup_translation(translations, cue.id) or untranslated
         speaker_name = speakers.get(cue.speaker_id, cue.speaker_id)
-        styled = style_text(cue.text, mode, language=language, protected_terms=terms, math=math)
+        from ..subtitle_rules.punctuation_style import cue_verbatim, translation_verbatim
+        styled = style_text(cue.text, mode, verbatim=cue_verbatim(project.studio_state,cue), language=language, protected_terms=terms, math=math)
         word_timing = ({"source": "", "basis": "unavailable:" + ",".join(unavailable_words[cue.id]), "pieces": []}
-                       if cue.id in unavailable_words else _safe_word_timing(project, cue, cues_by_id))
+                       if cue.id in unavailable_words else {"source": "", "basis": "", "pieces": []}
+                       if no_observations and cues_by_id.get(cue.id) is cue and not cue.transform
+                       else _safe_word_timing(project, cue, cues_by_id))
         if styled.changed:
             # Word pieces index the manuscript (original_text); give the
             # positions in the exported text too.
@@ -338,8 +446,8 @@ def _compile_json(project: SubtitleProject) -> str:
                     if mapped:
                         piece["text_char_start"], piece["text_char_end"] = mapped[0], mapped[-1] + 1
         translation = {key: info.get(key, "") for key in ("text", "status", "origin", "target")}
-        translation["text"] = style_translation(translation["text"], mode, math=math, protected_terms=terms)
-        rows.append({
+        translation["text"] = style_translation(translation["text"], mode, verbatim=translation_verbatim(project.studio_state,project.generation_metadata,cue.id), math=math, protected_terms=terms)
+        row = {
             "id": cue.id,
             "start_ms": cue.start_ms,
             "end_ms": cue.end_ms,
@@ -356,52 +464,155 @@ def _compile_json(project: SubtitleProject) -> str:
             "speaker": {"id": cue.speaker_id, "name": speaker_name},
             "translation": translation,
             "word_timing": word_timing,
-        })
-    payload = {
-        "schema_version": 1,
-        "kind": "2byteasr-subtitle-export",
-        "project_id": project.project_id,
-        "original_language": language,
-        "translation_target": target,
-        "punctuation": mode,
-        "show_speaker_names": names_enabled(project.studio_state),
-        "cues": rows,
-    }
+        }
+        if index:
+            yield ",\n"
+        yield "    " + pretty_record(row).replace("\n", "\n    ")
+    if not raw_view:
+        yield '  "cues": []'
+    else:
+        yield "\n  ]"
     if math:
-        # 2026-10-16 (ADR 0124): text shows $…$ formulas as Unicode; original_text keeps the LaTeX.
-        payload["math_formulas"] = True
-    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+        yield ',\n  "math_formulas": true'
+    yield "\n}\n"
 
 
-def _display_text_cues(project: SubtitleProject):
+def _compile_json(project: SubtitleProject) -> str:
+    return "".join(_json_chunks(project, _ordered(_export_view_cues(project, styled=False))))
+
+
+def _display_text_cues(project: SubtitleProject, view=None, *, preview=False):
     """Plain exports follow the visible language mode, retaining untranslated cues."""
     from ..caption_style.bilingual_layout import settings_from_state
     from ..subtitle_rules.subtitle_translation import translation_view
     from ..subtitle_rules.punctuation_style import math_enabled, project_mode, style_translation, protected_terms_of
-    view = _export_view_cues(project)
+    if view is None:
+        view = _export_view_cues(project)
     from ..caption_style.speaker_names import display_text_cues
     settings = settings_from_state(project.studio_state)
     if settings.mode == "original":
         from ..caption_style.subtitle_visibility import layer_visible
-        return display_text_cues(project, [c for c in view if layer_visible(project,c,'original')])
+        return display_text_cues(project, [c for c in view if c.text.strip() and layer_visible(project,c,'original')])
+    terms = protected_terms_of(project)
+    if preview:
+        from ..timeline.studio_edit_sequence import source_cue_id_of
+        keys = {key for c in view for key in (c.id, source_cue_id_of(c.id))}
+        records = translation_view(project, cue_ids=keys, include_status=False)
+    else:
+        records = scope_translations(project)
+    mode, math = project_mode(project), math_enabled(project)
+    from ..subtitle_rules.punctuation_style import translation_verbatim
     translations = {key: dict(info, text=style_translation(info.get("text", ""),
-                    project_mode(project), math=math_enabled(project), protected_terms=protected_terms_of(project)))
-                    for key, info in translation_view(project).items()}
+                    mode, math=math, verbatim=translation_verbatim(project.studio_state,project.generation_metadata,key), protected_terms=terms)) for key, info in records.items()}
     result, missing, _ = layer_cues(view, translations, settings.mode,
                                    translation_first=settings.order == "translation_first",project=project)
     if settings.mode == "translation":
         missing_ids = set(missing)
         from ..caption_style.subtitle_visibility import layer_visible
-        result.extend(c for c in view if c.id in missing_ids and layer_visible(project,c,'original'))
+        result.extend(c for c in view if c.id in missing_ids and c.text.strip() and layer_visible(project,c,'original'))
     return display_text_cues(project, sorted(result, key=lambda c: (c.start_ms, c.end_ms, c.id)))
 
 
+def _with_export_punctuation(project, mode):
+    if mode is None:
+        return project
+    if mode not in MODES:
+        raise ValueError("unsupported punctuation mode")
+    view = copy.copy(project)
+    view.studio_state = {**project.studio_state, STATE_KEY: state_value(mode)}
+    return view
+
+
+def combined_txt_preview(project, options: SubtitleExportOptions, limit=2):
+    from itertools import islice
+    from ..projects.document_read import root_of, read_fields
+    from ..projects.save_ownership import access
+    from ..subtitle_rules.display_continuity import visible_display_cues
+    from ..subtitle_rules.punctuation_style import style_cues
+    from ..timeline.caption_revision import editable
+    from ..timeline.studio_edit_sequence import source_cue_id_of
+    root = root_of(project)
+    with access(project):
+        view = copy.copy(project)
+    if root is not None:
+        view.studio_state = read_fields(project, 'studio_state')
+        view.generation_metadata = read_fields(project, 'generation_metadata')
+    view = _with_export_punctuation(view, options.punctuation_mode)
+    if root is None:
+        view.cues = list(project.visible_cues())
+        ordered = iter(_ordered(_export_view_cues(view, styled=False)))
+    else:
+        # The published root is already in project time and chronological order.
+        ordered = (editable(row) for row in root.tree.query_range(float('-inf'), float('inf')))
+    sample = []
+    while len(sample) < limit and (chunk := list(islice(ordered,16))):
+        if root is not None:
+            view.cues = list(chunk)
+            parents = {source_cue_id_of(c.id) for c in chunk} - {c.id for c in chunk}
+            view.cues.extend(editable(row) for key in parents if (row := root.tree.get_by_id(key)) is not None)
+            chunk = visible_display_cues(view,chunk)
+        styled = style_cues(view,chunk)
+        sample.extend(_display_text_cues(view, view=styled, preview=True))
+    return compile_txt(view, cues=sample[:limit], validated=True,
+                       label_speakers=options.label_combined_txt).rstrip('\n')
+
+
+def _compile_positioned_ass(project, *, cues, display_cues=None, validated=True, stream=False):
+    from ..studio.subtitle_import_ass import PLACEMENT, anchor_fields, export_position_tags, unedited_ass_placement
+    from ..caption_style.bilingual_layout import project_display_cues
+
+    if not any(PLACEMENT in (cue.transform or {}) for cue in cues):
+        return compile_ass(project, cues=cues, display_cues=display_cues, validated=validated, stream=stream)
+    shown = list(display_cues if display_cues is not None else project_display_cues(project, cues))
+    placements = {}
+    for cue in shown:
+        record = unedited_ass_placement(cue.transform, cue.effect_id)
+        if record is not None:
+            placements[cue.id] = record
+    if not placements:
+        return compile_ass(project, cues=cues, display_cues=shown, validated=validated, stream=stream)
+    width, height = (int(project.render_settings.get(key, default)) for key, default in
+                     (('play_res_x', 1920), ('play_res_y', 1080)))
+    resolutions = {tuple(record['res']) for record in placements.values()}
+    if len(placements) == len(shown) and len(resolutions) == 1 and (width,height) not in resolutions:
+        source_width, source_height = resolutions.pop()
+        projected = copy.copy(project)
+        projected.render_settings = dict(project.render_settings, play_res_x=source_width, play_res_y=source_height)
+        projected.__dict__.pop('_export_caption_metrics', None)
+        projected._subtitle_layout_schedule = {}
+        copies = []
+        for cue in shown:
+            row = copy.copy(cue)
+            row.transform = dict(cue.transform, **anchor_fields(placements[cue.id], source_width, source_height))
+            copies.append(row)
+        width, height = source_width, source_height
+        project, shown = projected, copies
+    chunks = compile_ass(project, cues=cues, display_cues=shown, validated=validated, stream=True)
+    def positioned():
+        tags = ''
+        for line in chunks:
+            if line.startswith('; CollisionCue='):
+                record = placements.get(line.partition('=')[2].strip())
+                tags = export_position_tags(record, width, height) if record else ''
+            elif tags and line.startswith('Dialogue:'):
+                fields = line.split(',', 9)
+                first = re.match(r'^\{([^}]*)\}', fields[9])
+                if first:
+                    remaining = re.sub(r'\\(?:an[1-9](?!\d)|(?:pos|move)\([^()]*\))', '', first[1])
+                    fields[9] = '{' + tags + remaining + '}' + fields[9][first.end():]
+                else:
+                    fields[9] = '{' + tags + '}' + fields[9]
+                line = ','.join(fields)
+            yield line
+    return positioned() if stream else ''.join(positioned())
+
+
 def _compile_format(project: SubtitleProject, format_name: str) -> str:
-    view = _export_view_cues(project)
+    """Compile a single in-memory format for existing preview and audit callers."""
     if format_name == "srt":
         return compile_srt(_display_text_cues(project))
     if format_name == "ass":
-        return compile_ass(project, cues=view, validated=True)
+        return _compile_positioned_ass(project, cues=_export_view_cues(project, styled=False), validated=True)
     if format_name == "txt":
         return compile_txt(project, cues=_display_text_cues(project), validated=True)
     if format_name == "json":
@@ -409,12 +620,15 @@ def _compile_format(project: SubtitleProject, format_name: str) -> str:
     raise ValueError(f"unsupported subtitle format: {format_name}")
 
 
-def _atomic_text_write(path: Path, content: str) -> None:
+def _atomic_text_write(path: Path, content: str | Iterable[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(content)
+            if isinstance(content, str):
+                stream.write(content)
+            else:
+                stream.writelines(content)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
@@ -423,6 +637,26 @@ def _atomic_text_write(path: Path, content: str) -> None:
             os.unlink(temporary)
         except OSError:
             pass
+
+
+def _staging_order(scopes, formats, display):
+    deferred = []
+    serial = 0
+    for speaker_id, scoped, stem in scopes:
+        styled = _export_view_cues(scoped)
+        if not speaker_id and 'ass' in formats:
+            display.start(scoped, styled)
+        plain = _ordered(_display_text_cues(scoped, styled)) if formats & {'srt','txt'} else ()
+        raw = scoped._export_raw_view
+        checked = {id(styled): styled} if len(raw) == len(styled) and all(a is b for a,b in zip(raw, styled)) else {}
+        for fmt in sorted(formats):
+            item = serial, speaker_id, scoped, stem, styled, plain, checked, fmt
+            serial += 1
+            if fmt == 'ass' and display.pending is not None:
+                deferred.append(item)
+            else:
+                yield item
+    yield from deferred
 
 
 from ..diagnostics.event_bridge import service_boundary
@@ -435,8 +669,12 @@ def export_subtitle_artifacts(
     base_name: str,
     options: SubtitleExportOptions,
 ) -> tuple[SubtitleExportArtifact, ...]:
-    project = owned_export_project(project)
     options.validate()
+    project = _with_export_punctuation(copy.copy(owned_export_project(project)), options.punctuation_mode)
+    from ..caption_style.export_caption_metrics import ExportCaptionMetrics
+    project._export_caption_metrics = ExportCaptionMetrics()
+    from .subtitle_snapshot import ExportDisplayProjection
+    display = ExportDisplayProjection()
     target_dir = Path(directory).resolve()
     # The base is shared with video naming. Speaker-label normalization would
     # replace intentional spaces and truncate a long confirmed affix/base.
@@ -445,58 +683,57 @@ def export_subtitle_artifacts(
     artifacts: list[SubtitleExportArtifact] = []
     export_id = uuid.uuid4().hex
     # 三十八轮：被隐藏的说话人轨不进成片/导出（编辑器内仍可见可改）。
+    project._export_track_visibility = {}
     visible_cues = project.visible_cues()
-    scopes: list[tuple[str, SubtitleProject, str]] = []
-    if options.speaker_mode in {"combined", "both"}:
-        scopes.append(("", _project_for_cues(project, visible_cues), stem))
-    if options.speaker_mode in {"per_speaker", "both"}:
-        speaker_ids = list(dict.fromkeys(cue.speaker_id for cue in visible_cues))
-        used_names: set[str] = set()
-        for speaker_id in speaker_ids:
-            mapping = {speaker.id: speaker.name for speaker in project.speakers}
-            label = _speaker_filename(mapping.get(speaker_id, speaker_id))
-            original_label, suffix = label, 2
-            while label.casefold() in used_names:
-                label = f"{original_label}_{suffix}"
-                suffix += 1
-            used_names.add(label.casefold())
-            scopes.append((speaker_id, _speaker_scope(project, visible_cues, speaker_id), f"{stem}_{label}"))
+    project._export_validated_rows = {c.id:c for c in visible_cues}
+    scopes = _artifact_scopes(project, visible_cues, options.speaker_mode, stem)
     target_dir.mkdir(parents=True, exist_ok=True)
     # All candidates use the destination filesystem and pass read-back before
     # any existing user file is replaced. Multi-file rename is not atomic:
     # a later locked target produces an explicit partial-publication receipt.
-    with tempfile.TemporaryDirectory(prefix=temporary_prefix("export"), dir=target_dir, ignore_cleanup_errors=True) as stage:
+    with display, tempfile.TemporaryDirectory(prefix=temporary_prefix("export"), dir=target_dir, ignore_cleanup_errors=True) as stage:
         pending = []
-        for speaker_id, scoped_project, scoped_stem in scopes:
-            for format_name in sorted(options.formats):
-                target = target_dir / f"{scoped_stem}.{format_name}"
-                candidate = Path(stage) / target.name
-                expected = copy.copy(scoped_project)
-                expected.cues = _export_view_cues(scoped_project)
-                if format_name in {"srt", "txt"}:
-                    expected.cues = _display_text_cues(scoped_project)
-                elif format_name == "ass":
-                    from ..caption_style.bilingual_layout import project_display_cues
-                    expected.cues = project_display_cues(scoped_project, expected.cues)
+        for order, speaker_id, scoped_project, scoped_stem, styled, plain, checked, format_name in _staging_order(scopes, options.formats, display):
+            target = target_dir / f"{scoped_stem}.{format_name}"
+            candidate = Path(stage) / target.name
+            expected = copy.copy(scoped_project)
+            expected.cues = styled
+            if format_name in {"srt", "txt"}:
+                expected.cues = plain
+            elif format_name == "ass":
+                expected.cues = display.for_scope(scoped_project, styled, speaker_id)
+            if id(expected.cues) not in checked:
                 require_consistent_view(scoped_project, expected.cues, speaker_id=speaker_id)
-                with export_stage("formatting"):
-                    content = _compile_format(scoped_project, format_name)
-                with export_stage("write"):
-                    _atomic_text_write(candidate, content)
-                artifact = SubtitleExportArtifact(candidate, format_name, speaker_id, len(expected.cues))
-                with export_stage("readback"):
-                    verification = verify_subtitle_artifact(artifact, expected)
-                count_invalid = (
-                    verification.cue_count < artifact.cue_count
-                    if format_name == "ass"
-                    else verification.cue_count != artifact.cue_count
-                )
-                if not verification.valid or count_invalid:
-                    raise SubtitleVerificationError(target, speaker_id, verification)
-                companion = write_srt_metadata(candidate, scoped_project, expected.cues,
-                    export_id=export_id, layer="display") if format_name == "srt" else None
-                pending.append((candidate, SubtitleExportArtifact(target, format_name, speaker_id, len(expected.cues)), companion))
-        for candidate, artifact, companion in pending:
+                checked[id(expected.cues)] = expected.cues
+            labeled_txt = format_name == "txt" and not speaker_id and options.label_combined_txt
+            with export_stage("formatting"):
+                if format_name == "srt":
+                    content = _srt_chunks(plain)
+                elif format_name == "txt":
+                    labels = transcript_speaker_names(scoped_project) if labeled_txt else {}
+                    content = ((labels[c.speaker_id] + "：" if labeled_txt else "") +
+                               txt_body(c, labeled=labeled_txt) + "\n" for c in plain) if plain else ("" if labeled_txt else "\n")
+                elif format_name == "ass":
+                    content = _compile_positioned_ass(scoped_project, cues=styled, display_cues=expected.cues,
+                                                      validated=True, stream=True)
+                else:
+                    content = _json_chunks(scoped_project, _ordered(scoped_project._export_raw_view))
+            with export_stage("write"):
+                _atomic_text_write(candidate, content)
+            artifact = SubtitleExportArtifact(candidate, format_name, speaker_id, len(expected.cues), labeled_txt)
+            with export_stage("readback"):
+                verification = verify_subtitle_artifact(artifact, expected)
+            count_invalid = (
+                verification.cue_count < artifact.cue_count
+                if format_name == "ass"
+                else verification.cue_count != artifact.cue_count
+            )
+            if not verification.valid or count_invalid:
+                raise SubtitleVerificationError(target, speaker_id, verification)
+            companion = write_srt_metadata(candidate, scoped_project, expected.cues,
+                export_id=export_id, layer="display") if format_name == "srt" else None
+            pending.append((order, candidate, SubtitleExportArtifact(target, format_name, speaker_id, len(expected.cues), labeled_txt), companion))
+        for _, candidate, artifact, companion in sorted(pending, key=lambda item:item[0]):
             checkpoint(artifacts)
             try:
                 os.replace(candidate, artifact.path)
@@ -558,19 +795,21 @@ def verify_subtitle_artifact(
         rows = [line for line in content.splitlines() if line.startswith("Dialogue:")]
         cue_count = len(rows)
         timestamps_valid = cue_count >= len(expected)
-        speaker_mapping_valid = all(
-            any(f",{cue.speaker_id}," in row for row in rows) for cue in expected
-        )
+        speakers = {cue.speaker_id for cue in expected}
+        speaker_mapping_valid = all(any(f',{speaker},' in row for row in rows) for speaker in speakers)
         # Automatic layout inserts ASS line breaks into long subtitles. Keep
         # every source character and explicit newline required, while allowing
         # additional visual breaks; text inside override tags is not evidence.
         from ..caption_style.caption_text_layout import normalized_caption_text
         visible = [_ass_visible_text(row.split(",", 9)[-1]) for row in rows]
+        exact_visible = set(visible)
         for index, cue in enumerate(expected, 1):
             source = normalized_caption_text(cue.text).replace("{", "｛").replace("}", "｝")
             # A hard space is still the source space. Added visual newlines
             # are allowed between characters, while source newlines remain
             # required. Never combine separate Dialogue rows into evidence.
+            if source in exact_visible:
+                continue
             pattern = r"\n*".join(re.escape(char) for char in source)
             if not any(re.search(pattern, row) for row in visible):
                 unicode_valid = False
@@ -584,8 +823,25 @@ def verify_subtitle_artifact(
             not artifact.speaker_id or cue.speaker_id == artifact.speaker_id for cue in expected
         )
         unicode_valid = cue_count == len(expected)
+        labels = transcript_speaker_names(expected_project) if artifact.labeled_txt else {}
         for index, (cue, row) in enumerate(zip(expected, rows), 1):
-            if cue.text.replace("\r", " ").replace("\n", " ") != row:
+            body = txt_body(cue, labeled=artifact.labeled_txt)
+            if artifact.labeled_txt:
+                # Either field can contain colons. On a mismatched label, an
+                # intact body must still pass the independent text check.
+                name = labels[cue.speaker_id]
+                if row.endswith('：' + body):
+                    actual_name, row = row[:-(len(body) + 1)], body
+                elif row.startswith(name + '：'):
+                    actual_name, row = name, row[len(name) + 1:]
+                elif row == body:
+                    actual_name = None
+                else:
+                    actual_name, _, row = row.partition('：')
+                if actual_name != name:
+                    speaker_mapping_valid = False
+                    mismatch(index, "speaker", "TXT 说话人归属核对不一致", {"label": actual_name, "expected_name": name})
+            if body != row:
                 unicode_valid = False
                 mismatch(index, "text", "文字核对不一致", {"text": row})
             if artifact.speaker_id and cue.speaker_id != artifact.speaker_id:
@@ -639,7 +895,7 @@ def verify_subtitle_artifact(
         unicode_valid,
         len(expected), count_valid, structure_valid,
         min(mismatches, key=lambda item: item["subtitle_number"]) if mismatches else None,
-        "embedded" if artifact.format in {"json", "ass"} else "source_scope",
+        "embedded" if artifact.format in {"json", "ass"} or artifact.labeled_txt else "source_scope",
     )
 
 
@@ -711,6 +967,8 @@ def layer_cues(
     if layer not in LANGUAGE_LAYERS:
         raise ValueError(f"unsupported language layer: {layer}")
     result, missing, stale = [], [], []
+    visibility = {}
+    from ..caption_style.subtitle_visibility import layer_visible
     for cue in sorted(cues, key=lambda item: (item.start_ms, item.end_ms, item.id)):
         original = _srt_lines(cue.text)
         info = _lookup_translation(translations, cue.id) or {}
@@ -721,9 +979,11 @@ def layer_cues(
             elif info.get("status") == "needs_update":
                 stale.append(cue.id)
         if project is not None:
-            from ..caption_style.subtitle_visibility import layer_visible
-            if not layer_visible(project,cue,'original'):original=''
-            if not layer_visible(project,cue,'translation'):translated=''
+            if cue.speaker_id not in visibility:
+                visibility[cue.speaker_id] = layer_visible(project, cue, 'original'), layer_visible(project, cue, 'translation')
+            original_visible, translation_visible = visibility[cue.speaker_id]
+            if not original_visible:original=''
+            if not translation_visible:translated=''
         if layer == "original":
             if not original:continue
             text = original
@@ -782,6 +1042,7 @@ def export_language_layers(
     speaker_mode: str = "combined",
     target: str | None = None,
     original_suffix: str | None = None,
+    punctuation_mode: str | None = None,
 ) -> LanguageLayerExport:
     """Export original / translation / bilingual SRT (and optional JSON).
 
@@ -797,7 +1058,7 @@ def export_language_layers(
     from ..subtitle_rules.language_rules import project_language
     from ..subtitle_rules.subtitle_translation import container_target, normalize_target, translation_view
 
-    project = owned_export_project(project)
+    project = _with_export_punctuation(owned_export_project(project), punctuation_mode)
     layers = tuple(dict.fromkeys(str(layer) for layer in layers))
     if not layers or not set(layers) <= SUPPORTED_LANGUAGE_LAYERS:
         raise ValueError("select at least one supported language layer")
@@ -813,7 +1074,9 @@ def export_language_layers(
     if (project_mode(project) != MODE_ADD or math) and translations:
         # 不加标点 and math formulas apply to every layer; translations are copied, never rewritten.
         mode = project_mode(project)
-        translations = {key: (dict(value, text=style_translation(value.get("text", ""), mode, math=math, protected_terms=protected_terms_of(project)))
+        terms = protected_terms_of(project)
+        from ..subtitle_rules.punctuation_style import translation_verbatim
+        translations = {key: (dict(value, text=style_translation(value.get("text", ""), mode, verbatim=translation_verbatim(project.studio_state,project.generation_metadata,key), math=math, protected_terms=terms))
                               if isinstance(value, dict) else value)
                         for key, value in translations.items()}
     original_suffix = original_suffix or project_language(project) or "und"
@@ -929,12 +1192,12 @@ class PlannedSubtitleFile:
 
 def _planned_scope_stems(project: SubtitleProject, stem: str, speaker_mode: str, *, all_language_layers=False) -> list[tuple[str, str]]:
     """Same scopes and per-speaker names as the two export functions."""
-    from ..subtitle_rules.display_continuity import visible_display_cues
-    visible_cues = visible_display_cues(project,mode='bilingual') if all_language_layers else project.visible_cues()
     scopes: list[tuple[str, str]] = []
     if speaker_mode in {"combined", "both"}:
         scopes.append(("", stem))
     if speaker_mode in {"per_speaker", "both"}:
+        from ..subtitle_rules.display_continuity import visible_display_cues
+        visible_cues = visible_display_cues(project, mode='bilingual') if all_language_layers else project.visible_cues()
         mapping = {speaker.id: str(speaker.name or "").strip() or speaker.id for speaker in project.speakers}
         used_names: set[str] = set()
         for speaker_id in dict.fromkeys(cue.speaker_id for cue in visible_cues):

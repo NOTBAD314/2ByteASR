@@ -38,6 +38,7 @@ from ..caption_style.style_recipe import (
     background_padding,
 )
 from ..caption_style.visual_snapshot import VisualCueSnapshot, build_visual_cue_snapshot
+from .renderer_environment import renderer_root as resolve_renderer_root, dependencies_ready
 from ..system.processes import popen_hidden_subprocess, renderer_node_command, renderer_child_environment
 
 
@@ -824,8 +825,22 @@ def compile_composition_data(
             if b <= a:
                 continue
             placed = shifted_snapshot(snapshot, offset)
+            keyed = {}
+            if snapshot.caption_keys or snapshot.caption_opacity != 1.:
+                from math import ceil
+                from ..caption_style.caption_keyframes import snapshot_pose
+                first = ceil((a-start_ms)*fps/1000)
+                poses = []
+                for frame in range(first, ceil((b-start_ms)*fps/1000)):
+                    pose = snapshot_pose(snapshot, start_ms+frame*1000/fps-cue.start_ms)
+                    poses.append([(pose['position_x']-snapshot.position_x)*width/snapshot.playres_x,
+                                  (pose['position_y']-snapshot.position_y)*height/snapshot.playres_y,
+                                  pose['rotation']-snapshot.rotation, pose['scale_x']/(100*snapshot.scale_x),
+                                  pose['scale_y']/(100*snapshot.scale_y), pose['opacity']])
+                keyed = dict(poseFirst=first, poses=poses, pivot=[placed.position_x*width/snapshot.playres_x,
+                                                                  placed.position_y*height/snapshot.playres_y])
             spans = schedule.get(cue.id, ())
-            cues.append({**row, 'id': cue.id if len(spans) == 1 else f'{cue.id}@layout{index}', 'sourceId': cue.id,
+            cues.append({**row, **keyed, 'id': cue.id if len(spans) == 1 else f'{cue.id}@layout{index}', 'sourceId': cue.id,
                 'layoutOffsetY': offset, 'startMs': a-start_ms, 'endMs': b-start_ms,
                 'localOffsetMs': a-cue.start_ms,
                 'visual': scale_visual_for_composition(normalized_visual_snapshot(placed), width),
@@ -888,7 +903,7 @@ def _renderer_cache_fingerprint() -> str:
 
 
 def _compute_renderer_cache_fingerprint() -> str:
-    root = Path(__file__).resolve().parents[2]/'renderer'
+    root = resolve_renderer_root()
     digest = hashlib.sha256()
     # Browser/driver changes invalidate pixels even when authored props match.
     digest.update(b'headless-shell-export-v3-local-assets')
@@ -911,7 +926,7 @@ def _compute_renderer_cache_fingerprint() -> str:
             if path.is_file() and path.suffix in {'.js','.mjs','.cjs','.json'}:
                 digest.update(path.relative_to(root/'node_modules').as_posix().encode())
                 digest.update(file_digest(path).encode())
-    for path in (root/'node_modules/.package-lock.json',root.parent/'tools/node/node.exe'):
+    for path in (root/'node_modules/.package-lock.json',Path(renderer_node_command(root)[0])):
         if path.is_file():digest.update(file_digest(path).encode())
     return digest.hexdigest()
 
@@ -1073,14 +1088,13 @@ def overlay_render_pages(width, height, *, cores=None, available_bytes=None):
 
 class AdvancedRendererBackend:
     def __init__(self, renderer_root: str | os.PathLike[str] | None = None):
-        self.root = Path(renderer_root or Path(__file__).resolve().parents[2] / "renderer").resolve()
+        self.root = Path(renderer_root or resolve_renderer_root()).resolve()
 
     def status(self) -> AdvancedRendererStatus:
-        cli = self.root / "node_modules" / ".bin" / ("remotion.cmd" if os.name == "nt" else "remotion")
         if not self.root.joinpath("package.json").is_file():
             return AdvancedRendererStatus(False, "renderer/package.json 不存在")
-        if not cli.is_file():
-            return AdvancedRendererStatus(False, "Remotion 依赖尚未安装")
+        if not dependencies_ready(self.root):
+            return AdvancedRendererStatus(False, f"Remotion 依赖尚未安装或不完整：{self.root}")
         try:renderer_node_command(self.root)
         except RuntimeError as exc:return AdvancedRendererStatus(False,str(exc))
         try:_export_browser(self.root, web=True)
@@ -1248,13 +1262,18 @@ class AdvancedRendererBackend:
             if progress: progress({'notice':'高级字幕使用专用合成路线，本次不启用双路视频加速。'})
         if job.video_graph:
             from ..exports.timeline_media import resolve_video_graph, export_range_graph
-            graph = export_range_graph(job.video_graph, start, duration)
-            job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg_path, cancelled=cancelled, seekable=True))
+            graph = job.video_graph if job.export_context.get('effects_prepared') else export_range_graph(job.video_graph, start, duration)
+            from ..exports.effect_stream import has_video_effects, prepared_effect_job
+            if not job.export_context.get('effects_prepared') and has_video_effects(graph):
+                with prepared_effect_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, advanced=True, ranged=graph, resolve_clean=True) as prepared:
+                    return self.render(project, ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
+            job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg_path, cancelled=cancelled,
+                seekable=not job.export_context.get('effects_prepared')))
         # Overlay layers stay on the damage-tolerant compositor here: this route
         # has no raster retry when FFmpeg's strict decode meets a bad packet.
         from ..exports.export_filtergraph import direct_video_layout
         if (job.video_graph and simple_video_clips(job.video_graph) is not None
-                and not direct_video_layout(job.video_graph)['layers']):
+                and (job.export_context.get('effects_prepared') or not direct_video_layout(job.video_graph)['layers'])):
             source_fps = job.settings.fps or job.video_graph.get('fps')
             if not source_fps:
                 from fractions import Fraction
@@ -1272,7 +1291,7 @@ class AdvancedRendererBackend:
         self.require_available()
         if job.video_graph:
             from ..exports.video_export import prepared_video_job
-            with prepared_video_job(ffmpeg_path, job, cancelled=cancelled, progress=progress) as prepared:
+            with prepared_video_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, stream=True) as prepared:
                 return self.render(project, ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
         if cancelled and cancelled():
             raise InterruptedError('render cancelled')
@@ -1528,12 +1547,18 @@ class AdvancedRendererBackend:
                 composite.extend(compile_video_filtergraph(ffmpeg_path, job, 'null',
                     caption_filter=native_filter, caption_overlays=[sparse] if sparse else (), video_overlays=overlay_inputs))
             else:
-                from ..exports.studio_render import video_input_acceleration
-                composite.extend([*video_input_acceleration(job), "-i", str(Path(job.media_path).resolve()), *static_inputs])
+                from ..exports.video_export import composed_input_args
                 from ..exports.export_filtergraph import overlay_input_args
+                inputs = list(static_inputs)
                 for _window_start, _window_end, overlay_path in overlay_inputs:
-                    composite.extend(overlay_input_args(overlay_path))
-                composite.extend(["-t", f"{duration:.9f}", "-filter_complex", filter_graph, "-map", f"[{prev_label}]", "-map", audio_map])
+                    inputs.extend(overlay_input_args(overlay_path))
+                media_args, default_audio = composed_input_args(job, inputs)
+                composite.extend(media_args)
+                if not slices:
+                    audio_map = default_audio
+                composite.extend(["-t", f"{duration:.9f}", "-filter_complex", filter_graph, "-map", f"[{prev_label}]"])
+                if audio_map:
+                    composite.extend(["-map", audio_map])
             graph_at = composite.index("-filter_complex")
             if len(composite[graph_at + 1]) > 12000:
                 # A very long graph (many caption layers): keep the command line short.

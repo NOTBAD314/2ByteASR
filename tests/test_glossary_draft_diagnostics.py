@@ -116,7 +116,8 @@ def test_failed_pending_save_retains_input_and_blocks_snapshot(page, monkeypatch
     page.term_alias_editor.setText('阿七')
     def denied(*args, **kwargs):
         raise OSError('controlled disk error')
-    monkeypatch.setattr(legacy, 'add_learned_mapping', denied)
+    from twobyteasr.glossary import multilingual_terms
+    monkeypatch.setattr(multilingual_terms, 'save_concept', denied)
     confirm_pending(page)
     assert not page.prepare_for_task()
     assert page.term_editor.text() == 'ZeRo7'

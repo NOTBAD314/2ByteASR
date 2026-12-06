@@ -98,10 +98,10 @@ def _raise_contract(producer: str, consumer: str, value: Any, expected: str) -> 
 
 
 def _validate_segment(row: Any, *, producer: str, consumer: str) -> dict[str, Any]:
-    if not isinstance(row, Mapping):
+    if type(row) is not dict and not isinstance(row, Mapping):
         _raise_contract(producer, consumer, row, "ASRSegment dict with start/end/text")
-    missing = [field for field in CANONICAL_SEGMENT_FIELDS if field not in row]
-    if missing:
+    if "start" not in row or "end" not in row or "text" not in row:
+        missing = [field for field in CANONICAL_SEGMENT_FIELDS if field not in row]
         _raise_contract(
             producer,
             consumer,
@@ -119,7 +119,7 @@ def _validate_segment(row: Any, *, producer: str, consumer: str) -> dict[str, An
     if not text:
         _raise_contract(producer, consumer, row, "ASRSegment text is non-empty")
     normalized = dict(row)
-    normalized.update({"start": start, "end": end, "text": text})
+    normalized["start"], normalized["end"], normalized["text"] = start, end, text
     return normalized
 
 

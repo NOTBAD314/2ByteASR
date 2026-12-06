@@ -38,6 +38,7 @@ class _RichRow(QWidget):
         super().__init__(parent)
         self._action = action
         self._hover = False
+        self._pressed = False
         self.setMouseTracking(True)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -73,8 +74,20 @@ class _RichRow(QWidget):
         self.update()
         super().leaveEvent(event)
 
+    def mousePressEvent(self, event):
+        self._pressed = event.button() == Qt.MouseButton.LeftButton
+        if self._pressed:
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled() and self.rect().contains(event.position().toPoint()):
+        if event.button() == Qt.MouseButton.LeftButton:
+            activate = self._pressed and self.isEnabled() and self.rect().contains(event.position().toPoint())
+            self._pressed = False
+            event.accept()
+            if not activate:
+                return
             close_popup_chain()
             self._action.trigger()
             return

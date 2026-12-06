@@ -8,6 +8,7 @@ from pathlib import Path
 import math
 import os
 import subprocess
+import sys
 import threading
 import time
 import numpy as np
@@ -136,7 +137,16 @@ def _pcm_rms(payload: bytes, sample_format: QAudioFormat.SampleFormat) -> float:
 
 def studio_ffmpeg_path() -> Path:
     from ..system.platform_media import ffmpeg_tool
-    return ffmpeg_tool(root=get_runtime_paths().install_root)
+    bundled = ffmpeg_tool(root=get_runtime_paths().install_root)
+    if bundled.is_file() or getattr(sys, 'frozen', False):
+        return bundled
+    for directory in os.get_exec_path():
+        folder = Path(directory.strip('"'))
+        if folder.is_absolute() and folder != Path.cwd():
+            candidate = folder / bundled.name
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate
+    return bundled
 
 
 def _atempo_chain(rate: float) -> str:
@@ -405,6 +415,11 @@ class _PcmRingDevice(QIODevice):
             self._mix_previous = self._mix_gains.copy()
             self.publish_enabled = False
 
+    def quiesce_output(self) -> int:
+        with self._condition:
+            self.publish_enabled = False
+            return self.consumed_bytes
+
     def set_gains(self, gains):
         with self._condition:
             values = [gains.get(key,1.) for key in self._mix_ids] if isinstance(gains, Mapping) else list(gains)
@@ -587,6 +602,12 @@ class _AudioEngineWorker(QObject):
         self._paused = True
         self._active = False
         self._sink_started = False
+        self._output_resident = False
+        self._processed_origin_us = 0
+        self._retire_until_us = 0
+        self._flush_deadline = 0.0
+        self._flush_poll_pending = False
+        self._requested_volume = 1.0
         self._decode_started_at = 0.0
         self._first_pcm_at = 0.0
         self._underruns = 0
@@ -674,6 +695,49 @@ class _AudioEngineWorker(QObject):
         # signal; queue depth/processed bytes provide the underrun evidence.
         return True
 
+    def _quiesce_output(self) -> None:
+        if self.device is None or self.sink is None or not self._output_resident:
+            return
+        submitted = self.device.quiesce_output()
+        if self._sink_started:
+            self.sink.setVolume(0.0)
+            self._retire_until_us = self._processed_origin_us + round(
+                submitted * 1_000_000 / self._output_spec.bytes_per_second)
+            self._flush_deadline = time.monotonic() + 0.16
+            self.sink.resume()
+        self._sink_started = False
+
+    def _retry_hot_flush(self) -> None:
+        self._flush_poll_pending = False
+        self._audio_data_available()
+
+    def _publish_stream(self) -> bool:
+        if self._output_resident and self.sink.processedUSecs() < self._retire_until_us:
+            if time.monotonic() < self._flush_deadline:
+                if not self._flush_poll_pending:
+                    self._flush_poll_pending = True
+                    QTimer.singleShot(4, self, self._retry_hot_flush)
+                return False
+            self.sink.reset()
+            self._output_resident = False
+        self._retire_until_us = 0
+        self._processed_origin_us = self.sink.processedUSecs() if self._output_resident else 0
+        self.sink.setVolume(self._requested_volume)
+        self.device.publish_enabled = True
+        if self._output_resident:
+            self.device.readyRead.emit()
+            self.sink.resume()
+        else:
+            self.sink.start(self.device)
+            self._output_resident = True
+        self._sink_started = True
+        return True
+
+    def _generation_processed_us(self) -> int:
+        if self.sink is None or not self._sink_started:
+            return 0
+        return max(0, self.sink.processedUSecs() - self._processed_origin_us)
+
     @Slot()
     def _audio_data_available(self) -> None:
         device = self.device
@@ -736,9 +800,8 @@ class _AudioEngineWorker(QObject):
                         **wakeup_fields,
                     )
                 return
-            device.publish_enabled = True
-            self.sink.start(device)
-            self._sink_started = True
+            if not self._publish_stream():
+                return
             # Drift samples collected while the decoder was waiting for its
             # first PCM/prebuffer belong to startup, not steady state.
             self._previous_drift_ms = None
@@ -763,7 +826,7 @@ class _AudioEngineWorker(QObject):
         self._emit(name)
 
     def _estimated_source_ms(self) -> float:
-        processed = float(self.sink.processedUSecs()) / 1000.0 if self.sink is not None and self._sink_started else 0.0
+        processed = self._generation_processed_us() / 1000.0
         # WASAPI processedUSecs already excludes queued native PCM. In the
         # 320 ms headed probe: 2.414 s submitted, 2.094 s processed, 0.320 s
         # queued. Subtracting the queue again manufactured a rate-scaled lag.
@@ -854,7 +917,7 @@ class _AudioEngineWorker(QObject):
             "sink_consumed_rms": round(float(device.consumed_rms), 6) if device is not None else 0.0,
             "decoder_inputs": list(device.input_metrics) if device is not None else [],
             "pcm_transport": "decoder stdout -> process-local ring -> QAudioSink callback; IPC carries control and telemetry only",
-            "processed_us": int(self.sink.processedUSecs()) if self.sink is not None and self._sink_started else 0,
+            "processed_us": self._generation_processed_us(),
             "elapsed_us": int(self.sink.elapsedUSecs()) if self.sink is not None and self._sink_started else 0,
             "sink_bytes_free": int(self.sink.bytesFree()) if self.sink is not None else 0,
             "sink_buffer_bytes": int(self.sink.bufferSize()) if self.sink is not None else 0,
@@ -970,13 +1033,7 @@ class _AudioEngineWorker(QObject):
             self._drain_timer.stop()
         if not self._ensure_sink() or self.device is None:
             return
-        if self.sink is not None:
-            if self._sink_started:
-                self.sink.suspend()
-                self.sink.stop()
-            self._sink_started = False
-        # The native pull callback is now quiescent, so clearing the Python
-        # ring and joining the previous decoder cannot race QAudioSink.
+        self._quiesce_output()
         self._stop_decoder()
         self._stop_event = threading.Event()
         generation = self.device.reset_stream()
@@ -1033,13 +1090,17 @@ class _AudioEngineWorker(QObject):
             )
         self._decoder_command = list(command)
         from ..system.processes import popen_hidden_subprocess
-        self.process = popen_hidden_subprocess(
-            command,
-            purpose='Studio audio PCM decoder',
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
+        try:
+            self.process = popen_hidden_subprocess(
+                command, purpose='Studio audio PCM decoder', stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except OSError as error:
+            self._decoder_error = str(error)
+            self._decoder_eof = True
+            self._decoder_returncode = -1
+            self._output_setup_failure = 'DECODER_FAILED'
+            self._emit(self._output_setup_failure)
+            return
         process = self.process
         self._trace_decoder("AUDIO_DECODER_START", command=list(command))
         stop_event = self._stop_event
@@ -1246,10 +1307,11 @@ class _AudioEngineWorker(QObject):
             audible = bool(request.get("audible", False) and source_path)
             self._paused = bool(request.get("paused", True))
             if self.device is not None:
-                self.device.publish_enabled = not self._paused and self._sink_started
+                self.device.publish_enabled = audible and not discontinuity and not self._paused and self._sink_started
             if not audible:
                 self._active = False
                 self._paused = True
+                self._quiesce_output()
                 self._stop_decoder()
                 # The decoder is gone, so the project-owned source identity
                 # must not survive in SILENT telemetry: the persistent
@@ -1264,8 +1326,6 @@ class _AudioEngineWorker(QObject):
                 self._previous_drift_ms = None
                 self._decode_started_at = 0.0
                 self._first_pcm_at = 0.0
-                if self.sink is not None:
-                    self.sink.suspend()
                 self._emit("SILENT")
                 return
             if self._output_setup_failure:
@@ -1289,9 +1349,12 @@ class _AudioEngineWorker(QObject):
                     self._stop_decoder();self.sink.stop();self.sink.deleteLater()
                     if self.device is not None:self.device.close();self.device.deleteLater()
                     self.sink=self.device=None;self._sink_started=False
+                    self._output_resident = False
+                    self._retire_until_us = 0
                     discontinuity=True
-            if self.sink is not None:
-                self.sink.setVolume(max(0.0, min(1.0, float(request.get("volume") or 0.0))))
+            self._requested_volume = max(0.0, min(1.0, float(request.get("volume") or 0.0)))
+            if self._sink_started and not discontinuity:
+                self.sink.setVolume(self._requested_volume)
             source_start_metadata_ms = self._adopt_source_start_metadata()
             self._drift_ms = source_ms - self._estimated_source_ms()
             ring_generation = (
@@ -1360,10 +1423,7 @@ class _AudioEngineWorker(QObject):
                 ring_consumed_bytes=(
                     int(self.device.consumed_bytes) if self.device is not None else 0
                 ),
-                sink_processed_us=(
-                    int(self.sink.processedUSecs())
-                    if self.sink is not None and self._sink_started else 0
-                ),
+                sink_processed_us=self._generation_processed_us(),
                 sink_elapsed_us=(
                     int(self.sink.elapsedUSecs())
                     if self.sink is not None and self._sink_started else 0
@@ -1383,8 +1443,6 @@ class _AudioEngineWorker(QObject):
                 self._start_decoder(source_path, source_ms, effective_rate)
                 if self._output_setup_failure:
                     return  # the failure was emitted; never overwrite it with PAUSED/SYNCED
-                if self.sink is not None:
-                    self.sink.setVolume(max(0.0, min(1.0, float(request.get("volume") or 0.0))))
             if self.sink is not None and self._sink_started:
                 if self.device is not None:
                     self.device.publish_enabled = not self._paused
@@ -1425,7 +1483,7 @@ class _AudioEngineWorker(QObject):
         now = time.monotonic()
         if self._decoder_eof and self.device.bytesAvailable() == 0 and self._drain_empty_deadline is None:
             submitted_ms = self.device.consumed_bytes * 1000 / spec.bytes_per_second
-            remaining_ms = max(0., submitted_ms-self.sink.processedUSecs()/1000.)
+            remaining_ms = max(0., submitted_ms-self._generation_processed_us()/1000.)
             remaining_ms += self.sink.bufferSize() * 1000 / spec.bytes_per_second + 30
             self._drain_empty_deadline = now + remaining_ms/1000.
         if (self._drain_empty_deadline is not None and now >= self._drain_empty_deadline) or now-self._drain_started_at > 2:
@@ -1448,8 +1506,9 @@ class _AudioEngineWorker(QObject):
             # while its feeder callback is still unwinding. Suspend first and
             # drain deferred deletes on the owning thread before quitting it.
             self.sink.suspend()
-            if self._sink_started:
+            if self._output_resident:
                 self.sink.stop()
+            self._output_resident = False
             self._sink_started = False
             self._emit("SHUTDOWN_SINK_SUSPENDED")
         self._stop_decoder()
@@ -1529,9 +1588,6 @@ class StudioAudioEngine(QObject):
             self._av_sync_map_payload = sync_map.to_dict()
         else:
             self._av_sync_map_payload = None
-        self._request_generation = 0
-        self._last_payload = {}
-        self._draining = False
 
     @Slot(object)
     def _capture_telemetry(self, payload: object) -> None:

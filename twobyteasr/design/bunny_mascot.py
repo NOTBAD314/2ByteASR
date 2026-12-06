@@ -203,6 +203,12 @@ class BunnyMascot(QWidget):
         self.idle_frame_ms = FRAME_MS
         self.host_busy = None
         self._lively_until = 0.0
+        self._still_reasons = set()      # hold_still: who asked her to stand still
+        self._frozen = None              # (live clock, the moment she stopped, away) while held still
+        # 2026-12-04 (user: 「做兔白獨立繪製吧」): while a project loads, ``away`` (app/bunny_loop_player)
+        # may play her resting loop in a window of its own; she is then not drawn here at all.
+        self.away = None
+        self._loop_drawing = False       # design/bunny_loop is drawing her loop's pictures
         # 2026-11-27 (user: while she acts, her left and right are sometimes cut off): a move, a
         # sticker or a prop draws outside her standing body; whoever clips to that body (the puck's
         # resting mask) hears about it through ``on_animating(bool)``.
@@ -355,6 +361,72 @@ class BunnyMascot(QWidget):
                     callback(now)
                 except RuntimeError:
                     self.on_animating = None
+
+    def hold_still(self, still: bool, reason: str = 'host') -> None:
+        """Stand still as one picture while ``reason`` asks for it (2026-12-03).
+
+        User (2026-12-03): entering the project library and opening a project were choppy — she
+        moved while the project loaded on the same thread, and every busy moment of the loading
+        tore her motion. While the window does that heavy work she keeps her current pose, no
+        frame timer runs, and nothing of her is redrawn unless something else asks. When the last
+        reason goes, her clock goes on from the moment she stopped, so a move, a blink or a
+        swinging ear carries on where it was instead of jumping."""
+        if still:
+            self._still_reasons.add(reason)
+        else:
+            self._still_reasons.discard(reason)
+        frozen = bool(self._still_reasons)
+        if frozen == (self._frozen is not None):
+            return
+        if frozen:
+            live = self.clock
+            at = live()
+            # 2026-12-04: for a loading project, her resting loop may go on in its own window
+            # (``away.begin`` returns once its first picture is up). Her clock then keeps running,
+            # so whichever draws her shows the same moment, and here she draws nothing.
+            away = False
+            if reason == 'loading' and self.away is not None and self.isVisible():
+                try:
+                    away = bool(self.away.begin(self))
+                except Exception:  # noqa: BLE001 - she stands still, as before
+                    away = False
+            self._frozen = (live, at, away)
+            self._timer.stop()
+            if away:
+                self.repaint()
+            else:
+                self.clock = lambda: at
+            return
+        live, at, away = self._frozen
+        self._frozen = None
+        if away:
+            # Herself again on the frame the player shows now, then the player's window goes.
+            if self.isVisible() and self.available and not self.reduced_motion and self._layers() is not None:
+                self._timer.start()
+            self.repaint()
+            self._end_away()
+            return
+        pause = max(0.0, live() - at)
+        self.clock = (lambda: live() - pause) if pause else live
+        if self.isVisible() and self.available and not self.reduced_motion and self._layers() is not None:
+            self._timer.start()
+        self.update()
+
+    @property
+    def held_still(self) -> bool:
+        return self._frozen is not None
+
+    @property
+    def drawn_away(self) -> bool:
+        """Her resting loop is being played in its own window (``away``) and not drawn here."""
+        return self._frozen is not None and self._frozen[2]
+
+    def _end_away(self) -> None:
+        try:
+            if self.away is not None:
+                self.away.end()
+        except Exception:  # noqa: BLE001 - the player's window goes by itself with its owner
+            pass
 
     def keep_lively(self, seconds: float = 0.5) -> None:
         """Draw her on every beat for at least ``seconds`` (an errand, a pounce, a reaction)."""
@@ -682,11 +754,18 @@ class BunnyMascot(QWidget):
         return role
 
     def showEvent(self, event):
-        if self.available and not self.reduced_motion and self._layers() is not None:
+        if self.available and not self.reduced_motion and self._frozen is None and self._layers() is not None:
             self._timer.start()
         super().showEvent(event)
 
     def hideEvent(self, event):
+        if self.drawn_away:
+            # Hidden while the player draws her: it stops too, and she is still here when she shows.
+            live = self._frozen[0]
+            at = live()
+            self._frozen = (live, at, False)
+            self.clock = lambda: at
+            self._end_away()
         self._timer.stop()
         self._entrance_canvas = None
         self._sway_at = 0.0
@@ -713,7 +792,8 @@ class BunnyMascot(QWidget):
     @Slot(object)
     def _assets_ready(self, _key):
         if self.isVisible():
-            if self._layers() is not None and not self.reduced_motion and not self._timer.isActive():
+            if (self._layers() is not None and not self.reduced_motion and self._frozen is None
+                    and not self._timer.isActive()):
                 self._timer.start()
             self.update()
 
@@ -750,7 +830,7 @@ class BunnyMascot(QWidget):
 
     def paintEvent(self, _event):
         paint_started = time.perf_counter()
-        if not self.available:
+        if not self.available or self.drawn_away:
             return
         rig, _images = self.rig
         raster = self._layers()
@@ -1014,11 +1094,13 @@ class BunnyMascot(QWidget):
             painter.setOpacity(entrance[0])
             painter.drawPixmap(0, 0, faded)
             painter.end()
+        if self._loop_drawing:
+            return                           # a picture for design/bunny_loop: nothing else changes
         self._shape_check()
         want = self._frame_rate_for(now, pose, lift, carried)
         if self._timer.interval() != want:
             self._timer.setInterval(want)
-        if self.life is not None:
+        if self.life is not None and not self._loop_drawing:
             bunny_performance.frame(elapsed_ms=(time.perf_counter() - paint_started) * 1000,
                                     simulation_ms=simulation_ms, simulation=result, layers=len(raster.images),
                                     width=self.width(), height=self.height(), pending=len(self._assets.pending),
@@ -1045,13 +1127,17 @@ class BunnyMascot(QWidget):
         if self.reduced_motion:
             return {}
         wave = lambda period, delay=0.0: math.sin((t - delay) * 2 * math.pi / period)  # noqa: E731
-        return {'左耳': -4.5 + 4.5 * wave(2.6), '右耳': 5 - 5 * wave(2.6, .3),
-                '头饰': -4 + 4 * wave(3.4)}
+        # 2026-12-04: the ears (2.6 s) and the ornament (3.4 s) now share the bob's 2.4 s period
+        # (the ornament a little behind), so her resting motion is one loop (design/bunny_loop).
+        return {'左耳': -4.5 + 4.5 * wave(2.4), '右耳': 5 - 5 * wave(2.4, .3),
+                '头饰': -4 + 4 * wave(2.4, .7)}
 
     def _draw_glare(self, painter, layer, pixmap, mask, at, t, forced, s, mask_offset):
         """Glare sweeping across its parent, clipped to the parent's pixels (``forced``: a move's sweep).
 
         ``s``: the scale her layer set is laid out at (paintEvent's, which may be an older set's)."""
+        if forced is None and self._loop_drawing:
+            return                           # not in her resting loop (its own 3.6 s period)
         period, delay = 3.6, (1.4 if layer['name'] == '反光2' else 0.0)
         phase = ((t - delay) % period) / period
         k = 0.0 if phase < .55 else 1.0 if phase > .85 else (phase - .55) / .30

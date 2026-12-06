@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QFrame, QLabel, QPushButton, QProgressBar, QVBoxL
                                QApplication, QWidget)
 
 from ..i18n import bind_text
+from ..projects.document_read import read_records_only
 from .studio_loading import StudioLoadingSession, ReadinessSteps, TASKS
 
 
@@ -73,7 +74,7 @@ def first_frame_caption_cues(page):
     project = getattr(page, 'project', None)
     if project is None:
         return None
-    if not project.cues or getattr(page, '_empty_playback_state', False):
+    if not read_records_only(project) or getattr(page, '_empty_playback_state', False):
         return ()
     sample = getattr(page, '_caption_sample_ms', None)
     if not callable(sample):
@@ -249,7 +250,7 @@ class StudioReadiness(QObject):
             reason = ''
             if name == '准备字幕':
                 reason = getattr(self, '_caption_skip_reason', '')
-                if not reason and project is not None and not project.cues:
+                if not reason and project is not None and not read_records_only(project):
                     reason = '工程没有字幕'
             elif name == '准备音频' and project is not None and not any(
                 track.enabled and not track.muted and track.clips for track in project.audio_tracks):
@@ -469,21 +470,20 @@ class StudioReadiness(QObject):
                     verify_result_reference(expected_result_ref, project=value, project_path=path)
                 value._open_from_retained_cache = reused
                 error = ''
-                from ..media.media_availability import apply_availability, stat_sources_in_reader
+                from ..media.media_availability import stat_sources_in_reader
+                # The reader still owns the graph. The probe receives only
+                # path strings; its results are included in the first snapshot.
                 results = stat_sources_in_reader(
-                    [a.canonical_source for a in value.media_pool],
+                    [a.canonical_source for a in vars(value)['media_pool']],
                     # Existing source metadata is enough to bind captions.
                     # Decode/codec probing continues through the page's media
                     # availability service; it must not delay subtitle data.
                     cancel_check=lambda: epoch != self.generation or not self.active,
                 )
-                apply_availability(value, results)
-                if not expected_result_ref and epoch == self.generation and self.active:
-                    from ..projects.project_recovery_inspection import inspect_recovery
-                    value._recovery_inspection = inspect_recovery(path, value)
                 if epoch == self.generation and self.active:
                     from ..projects.project_open_preparation import prepare
-                    if not reused:prepare(value)
+                    prepare(value, media_results=results, recovery_path=None if expected_result_ref else path,
+                            retained=reused)
                     inspection = getattr(value, '_recovery_inspection', None)
                     if inspection is not None and inspection.recovered is not None:
                         prepare(inspection.recovered)
@@ -552,7 +552,10 @@ class StudioReadiness(QObject):
                 show_load_failure(self.page, self.path, project)
             return
         self._reader_reused = bool(getattr(project,'_open_from_retained_cache',False))
-        if project.media.path and project.media_pool and all(asset.offline for asset in project.media_pool):
+        # Displaying this notice precedes binding the document to Studio.
+        # Only the reader's scalar media status crosses that boundary.
+        fields = vars(project)
+        if fields['media'].path and fields['media_pool'] and all(a.offline for a in fields['media_pool']):
             from ..i18n import tr
             from .loading_faces import MISSING_MEDIA_LINE
             self.overlay.media_notice = tr(MISSING_MEDIA_LINE)
@@ -725,7 +728,7 @@ class StudioReadiness(QObject):
             no_caption_target = opening_cues is not None and not opening_cues
             if no_caption_target and '准备字幕' not in self.completed:
                 StudioReadiness._retire_empty_caption_target(self)
-                self._caption_skip_reason = ('工程没有字幕' if not page.project.cues else '首屏没有可显示字幕')
+                self._caption_skip_reason = ('工程没有字幕' if not read_records_only(page.project) else '首屏没有可显示字幕')
                 self.mark('准备字幕')
             prepared_renderer = True
             if ('准备播放器' in self.completed and '准备字幕' not in self.completed
@@ -762,7 +765,7 @@ class StudioReadiness(QObject):
                 if not web_ready and now-self.started > 2 and 'caption_wait' not in self.profile:
                     self.profile['caption_wait'] = state
                     page._studio_trace('STUDIO_CAPTION_WAIT', generation=self.generation, **state)
-            if not no_caption_target and (page._preview_path is not None or not page.project.cues):
+            if not no_caption_target and (page._preview_path is not None or not read_records_only(page.project)):
                 if web_ready:
                     self.mark('准备字幕')
             skipped_audio = {'准备音频'} if (self.profile.get('audio_unavailable')
@@ -900,7 +903,7 @@ class StudioReadiness(QObject):
             QTimer.singleShot(1500, self.page, lambda: self._warm_text_analysis(epoch))
             return
         from ..subtitle_rules.stutter_cleanup import HANZI, warm_text_analysis
-        if any(HANZI.search(cue.text) for cue in project.cues):
+        if any(HANZI.search(cue.text) for cue in read_records_only(project)):
             warm_text_analysis()
 
     def _player_start_failure(self):

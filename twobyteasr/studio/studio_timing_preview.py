@@ -5,7 +5,7 @@ intervals and sample the existing canvas. No project/revision/undo writes.
 """
 from __future__ import annotations
 
-import threading
+from ..rendering.latest_work import LatestWork
 from dataclasses import replace
 
 from PySide6.QtCore import QObject, Signal, QTimer
@@ -41,6 +41,8 @@ class CueTimingPreview(QObject):
         self.ready.connect(self._ready)
         self._cache = {}
         self._cache_bytes = 0
+        self._worker = LatestWork("timeline-live-warm")
+        self.destroyed.connect(self._worker.close)
         self._warm_generation = 0
         self._warm_timer = QTimer(self)
         self._warm_timer.setSingleShot(True)
@@ -79,7 +81,8 @@ class CueTimingPreview(QObject):
         page=self.page
         if getattr(self,'_warm_busy',False):return
         if (not getattr(page, 'isVisible', lambda: True)() or getattr(page,'export_workspace',None) is not None
-                or self.active or getattr(page,'_close_requested',False) or not page.project
+                or self.active or getattr(page.timeline,'_drag',None) or any(getattr(page.timeline,k,None) for k in ('_clip_drag','_group_drag','_range_drag'))
+                or getattr(page,'_close_requested',False) or not page.project
                 or getattr(page.timeline,'_scrub_drag',False) or getattr(page.timeline,'_pan_drag',None)
                 or not bool(getattr(page.video,'_paused',True))):
             self._warm_ids=[]
@@ -112,7 +115,7 @@ class CueTimingPreview(QObject):
                 self.ready.emit(generation,snapshot.cue_id,(image,scene),snapshot)
             except Exception:
                 self.ready.emit(generation,snapshot.cue_id,None,snapshot)
-        threading.Thread(target=prepare,daemon=True,name="timeline-live-warm").start()
+        self._worker.submit(prepare)
 
     def suspend_warm(self):
         """Cancel hidden-page preparation while keeping already owned rasters."""

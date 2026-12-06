@@ -133,5 +133,19 @@ def preset_available(preset: dict[str, Any], ffmpeg_path: str) -> bool:
     return True
 
 
-def visible_product_presets(ffmpeg_path: str) -> list[dict[str, Any]]:
-    return [dict(item) for item in PRODUCT_PRESETS if preset_available(item, ffmpeg_path)]
+def visible_product_presets(ffmpeg_path: str, capabilities=...) -> list[dict[str, Any]]:
+    if capabilities is ...:
+        return [dict(item) for item in PRODUCT_PRESETS if preset_available(item, ffmpeg_path)]
+    if capabilities is None:
+        return [dict(item) for item in PRODUCT_PRESETS]
+    available = capabilities.get('available_by_codec', {})
+    result = []
+    for item in PRODUCT_PRESETS:
+        requirement = item['requires']
+        codec = requirement.removesuffix('-hw')
+        choices = available.get(codec, ())
+        if requirement.endswith('-hw'):
+            choices = [name for name in choices if not name.startswith('lib')]
+        if not requirement or choices:
+            result.append(dict(item))
+    return result

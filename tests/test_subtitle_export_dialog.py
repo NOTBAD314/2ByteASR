@@ -23,11 +23,13 @@ def local_fault_injection_backend(monkeypatch):
 
 
 def _wait_export(dialog):
-    from PySide6.QtTest import QTest
     import time
     deadline = time.monotonic() + 10
     while getattr(dialog, '_subtitle_task', None) is not None and time.monotonic() < deadline:
-        QTest.qWait(20)
+        APP.processEvents()
+        # The fault-injection backend runs Python on a thread. Give it time
+        # to acquire the GIL on a cold import, just as the real event loop does.
+        time.sleep(.01)
     assert getattr(dialog, '_subtitle_task', None) is None
 
 

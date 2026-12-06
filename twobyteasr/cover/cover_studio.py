@@ -399,18 +399,19 @@ def install_cover_button(page, layout):
         from .cover_action_menu import CoverMenuButton
 
         button = CoverMenuButton(page)
+        button.setPopupMode(QToolButton.InstantPopup)
         menu = button.menu()
     else:
         button = QToolButton()
         menu = QMenu(button)
-        button.setMenu(menu)
+        from ..design.tool_menu import set_click_menu
+        set_click_menu(button, menu)
     bind_text(button, '制作封面')
     bind_text(button, '本地封面编辑：当前截图、新建封面或选择模板', property='toolTip')
     button.setObjectName('rangeAction')
     from ..design.themed_icons import install_themed_icon
     install_themed_icon(button, 'fa5s.image', 'secondary')
     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-    button.setPopupMode(QToolButton.InstantPopup)
     button.setProperty('menuOnly', True)
     menu.addAction('当前截图', controller.create)
     menu.addAction('新建封面', controller.open_blank_from_menu)

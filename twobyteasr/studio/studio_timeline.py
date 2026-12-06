@@ -17,6 +17,7 @@ from functools import wraps
 from math import ceil
 import os
 import math
+import sys
 from pathlib import Path
 from time import perf_counter
 
@@ -452,7 +453,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         self._group_lane_by_cue: dict[str, int] = {}
         self._group_lane_count = 1
         self._project_duration_ms = 0
-        self._text_layout_cache: dict[tuple, str] = {}
+        self._text_layout_cache: dict[str, tuple[tuple, str]] = {}
         self._visible_cue_window_key: tuple[int, int] | None = None
         self._visible_cue_window: list[StudioCue] = []
         self._dense_cue_span_cache: dict[
@@ -751,7 +752,59 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         self._timeline_row_by_id = {key:i for i,key in enumerate(order)}
         return True
 
+    def publish_caption_view(self,runtime):
+        if not self._adopt_caption_tree(runtime):return False
+        if not getattr(self,'_caption_layout_pending',False):
+            self._caption_layout_pending=True
+            QTimer.singleShot(0,self._finish_caption_layout)
+        self.update()
+        return True
+
+    def _finish_caption_layout(self):
+        if not getattr(self,'_caption_layout_pending',False):return
+        self._caption_layout_pending=False
+        self._sync_track_minimum_height()
+        self._sync_scrollbars()
+
+    def _adopt_caption_tree(self, runtime):
+        from ..timeline.caption_revision import TreeLookup, TimelineRows, TimelineRowNumbers
+        tree = getattr(runtime, '_caption_tree', None)
+        if tree is None or self.project is None or 'cues' in vars(self.project):
+            self._caption_tree = None
+            return False
+        self._caption_tree = tree
+        self._cues_by_start = TimelineRows(tree, chronological=True)
+        self._timeline_cue_by_id = TreeLookup(tree)
+        self._timeline_row_by_id = TimelineRowNumbers(tree)
+        roster = list(dict.fromkeys([*(s.id for s in self.project.speakers), *tree.lanes]))
+        saved = self.project.studio_state.get('speaker_track_order') or ()
+        if saved:
+            self._speaker_ids = list(dict.fromkeys([*(k for k in saved if k in roster), *roster]))
+        else:
+            metrics = {key:[0,0] for key in roster}
+            for cue in tree:
+                m = metrics[cue.speaker_id]
+                m[0] += cue.end_ms-cue.start_ms
+                m[1] += 1
+            self._speaker_ids = sorted(roster,key=metrics.__getitem__)
+            self.project.studio_state['speaker_track_order'] = list(self._speaker_ids)
+        if getattr(self, '_tree_group_project', None) is not self.project or self._group_members:
+            self._rebuild_speaker_group(self._cues_by_start)
+            self._tree_group_project = self.project
+        self._refresh_project_extent()
+        self._text_layout_cache.clear()
+        self._visible_cue_window_key = None
+        self._visible_cue_window = []
+        self._dense_cue_span_cache.clear()
+        self._indexed_caption_token = id(tree), runtime.language_source_revision
+        self.translation_selected_ids.difference_update([k for k in self.translation_selected_ids if k not in self._timeline_cue_by_id])
+        self.active_cue_ids = frozenset(k for k in getattr(self, 'active_cue_ids', ()) if k in self._timeline_cue_by_id)
+        return True
+
     def _rebuild_cue_index(self, *, published=None) -> None:
+        runtime = published or getattr(self.project, '_studio_state_runtime', None)
+        if self.project and self._adopt_caption_tree(runtime):
+            return
         # 2026-09-19 P0：时间轴字幕索引消费当前活动序列的投影视图
         # （identity=源列表直通；剪辑=派生 cue+序列时间）。源全集在
         # project.cues 中永不被剪辑操作改写。
@@ -816,8 +869,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         expanded = False
         if self.project is not None:
             from ..recognition.speaker_roles import group_members, state_of
-            present = set(self._speaker_ids)
-            members = tuple(key for key in self._speaker_ids if key in set(group_members(self.project)) and key in present)
+            present = set(group_members(self.project))
+            members = tuple(key for key in self._speaker_ids if key in present)
             # Old releases expanded on selection. Only this view session's
             # explicit group action is a preference, never that saved flag.
             expanded = self._group_expanded if getattr(self, '_group_view_project', None) is self.project else False
@@ -827,7 +880,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         lanes: dict[str, int] = {}
         ends: list[int] = []
         member_set = set(self._group_members)
-        for cue in cues:
+        for cue in cues if member_set else ():
             if cue.speaker_id not in member_set:
                 continue
             lane = next((index for index, end in enumerate(ends) if end <= cue.start_ms), len(ends))
@@ -901,12 +954,17 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
     def _cues_intersecting(self, start_ms: int, end_ms: int) -> list[StudioCue]:
         if not self._cues_by_start or end_ms <= start_ms:
             return []
-        left = bisect_right(self._cue_prefix_max_ends, int(start_ms))
-        right = bisect_left(self._cue_starts, int(end_ms))
-        candidates = (self._cue_interval_index.before_with_end_after(right, int(start_ms))
-                      if right-left > 32 else range(left, right))
-        result = [cue for i in candidates if (cue := self._cues_by_start[i]).end_ms > start_ms
-                  and cue.id not in self._timing_preview]
+        tree = getattr(self, '_caption_tree', None)
+        if tree is not None:
+            from ..timeline.caption_revision import editable
+            result = [editable(cue) for cue in tree.query_range(start_ms, end_ms) if cue.id not in self._timing_preview]
+        else:
+            left = bisect_right(self._cue_prefix_max_ends, int(start_ms))
+            right = bisect_left(self._cue_starts, int(end_ms))
+            candidates = (self._cue_interval_index.before_with_end_after(right, int(start_ms))
+                          if right-left > 32 else range(left, right))
+            result = [cue for i in candidates if (cue := self._cues_by_start[i]).end_ms > start_ms
+                      and cue.id not in self._timing_preview]
         for cue_id, value in self._timing_preview.items():
             cue = self._timeline_cue_by_id.get(cue_id)
             if cue is not None and value.end_ms > start_ms and value.start_ms < end_ms:
@@ -926,9 +984,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
 
     def invalidate_cue(self, cue_id: str, *, timing: bool = False) -> None:
         cue_id = str(cue_id)
-        self._text_layout_cache = {
-            key: value for key, value in self._text_layout_cache.items() if key[0] != cue_id
-        }
+        self._text_layout_cache.pop(cue_id, None)
         if timing:
             self._rebuild_cue_index()
             self._sync_scrollbars()
@@ -939,7 +995,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
     def invalidate_cues(self, cue_ids, *, timing: bool = False) -> None:
         """Evict layouts and resolve track geometry once for a batch commit."""
         ids = cue_ids if isinstance(cue_ids, (set, frozenset)) else {str(i) for i in cue_ids}
-        self._text_layout_cache = {key:value for key,value in self._text_layout_cache.items() if key[0] not in ids}
+        for key in ids:
+            self._text_layout_cache.pop(key, None)
         if timing:
             self._rebuild_cue_index()
             self._sync_scrollbars()
@@ -986,8 +1043,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         if not clipped.isEmpty():
             self.update(clipped)
 
-    def reindex_project(self, *, repaint: bool = True) -> None:
-        self._rebuild_cue_index()
+    def reindex_project(self, *, repaint: bool = True, published=None) -> None:
+        self._rebuild_cue_index(published=published)
         self._sync_track_minimum_height()
         self._sync_scrollbars()
         if repaint:
@@ -997,6 +1054,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         """Replace caption index entries without rebuilding tracks or other text layouts."""
         from ..projects.studio_runtime_state import state_for
         runtime = state_for(self.project)
+        if self._adopt_caption_tree(runtime):
+            return
         affected = set(affected)
         by_id = self._timeline_cue_by_id
         for key in affected:
@@ -1014,7 +1073,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         self._cue_interval_index = IntervalEndIndex(c.end_ms for c in cues)
         if self._group_members:
             self._rebuild_speaker_group(cues)
-        self._text_layout_cache = {key: value for key, value in self._text_layout_cache.items() if key[0] not in affected}
+        for key in affected:
+            self._text_layout_cache.pop(key, None)
         self._visible_cue_window_key = None
         self._dense_cue_span_cache.clear()
         self._indexed_caption_token = (id(self.project.cues), runtime.language_source_revision)
@@ -1289,6 +1349,21 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             rects[-1].bottom() - rects[0].top(),
         )
 
+    def dragEnterEvent(self, event):
+        from .effects_library_ui import handle_drop
+        if not handle_drop(self, event, entering=True):
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        from .effects_library_ui import handle_drop
+        if not handle_drop(self, event):
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        from .effects_library_ui import handle_drop
+        if not handle_drop(self, event, commit=True):
+            super().dropEvent(event)
+
     def _video_track_at(self, point: QPoint) -> str:
         for track_id, rect in self._video_track_rects().items():
             if rect.contains(point):
@@ -1538,10 +1613,21 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         self.horizontal_scrollbar.blockSignals(False)
         self._announce_view(duration)
 
-        track_height = self._subtitle_content_height()
-        track_maximum = max(0, track_height - round(self._track_viewport().height()))
+        # A published edit updates the horizontal view immediately. The pending
+        # layout already sizes the vertical tracks before their next paint.
+        if getattr(self, '_caption_layout_pending', False):
+            return
+        previous_cache = self.__dict__.get('_paint_geometry_cache')
+        if previous_cache is None:
+            self._paint_geometry_cache = {}
+        try:
+            track_height = self._subtitle_content_height()
+            viewport_height = round(self._track_viewport().height())
+        finally:
+            self._paint_geometry_cache = previous_cache
+        track_maximum = max(0, track_height - viewport_height)
         self.vertical_scrollbar.setRange(0, track_maximum)
-        self.vertical_scrollbar.setPageStep(max(1, round(self._track_viewport().height())))
+        self.vertical_scrollbar.setPageStep(max(1, viewport_height))
         # 2026-09-19 P1：右缘统一控制区常驻——无纵向溢出（单轨）时滚动
         # 条也保持可见，轨高把手不因滚动范围消失而失去入口。
         self.vertical_scrollbar.setVisible(True)
@@ -1557,7 +1643,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             self.width() - scrollbar_width,
             self.RULER_HEIGHT,
             scrollbar_width,
-            max(0, round(self._track_viewport().height())),
+            max(0, viewport_height),
         )
 
     def _horizontal_scrolled(self, value: int) -> None:
@@ -1777,6 +1863,14 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         return True
 
     def event(self, event) -> bool:
+        if (event.type() == QEvent.Type.NativeGesture
+                and event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture):
+            # Cocoa magnification is incremental (0.1 means 10% larger).
+            scale = 1.0 + event.value()
+            if self.project is not None and math.isfinite(scale) and scale > 0:
+                self._zoom_at(event.position().x(), 1.0 / scale)
+                event.accept()
+                return True
         if event.type() in {QEvent.Type.WindowDeactivate, QEvent.Type.Hide} and getattr(self, '_track_gain_drag', None):
             from .timeline_track_gain import finish
             finish(self, cancel=True)
@@ -1835,6 +1929,9 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             getattr(self, "_waveform_envelope_cache", {}).clear()
             getattr(self, "_waveform_tile_cache", {}).clear()
             getattr(self, "_waveform_tile_shown", {}).clear()
+            getattr(self, '_waveform_partial_tiles', {}).clear()
+            self._wave_reveals = []
+            self._display_wave_rects = {}
             # 时间轴是跨工程常驻控件：上一工程的播放头绝不许漏进下一个
             # 工程（2026-09-20 新工程被残留位置污染的防线）。已存工程的
             # 保存位置由 open_project hydration 在其后 set_playhead 恢复。
@@ -1899,10 +1996,15 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             return
         self._media_refinement_ready(throttle=refinement, scope="waveform")
 
-    def _media_refinement_ready(self, *_, throttle=False, scope=None):
+    def _media_refinement_ready(self, *_, throttle=False, scope=None, region=None):
         # Decoded cache data stays current. Its optional quality repaint must
         # not compete with a live canvas gesture for a full timeline layout.
         scopes = self.__dict__.setdefault('_pending_refinement_scopes', set())
+        if scope == 'waveform':
+            if region is None:
+                self._wave_patch_all = True
+            else:
+                self._wave_patch_region = getattr(self, '_wave_patch_region', QRegion()) | region
         if scope:
             scopes.add(scope)
         elif not scopes:
@@ -1924,7 +2026,19 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             self.update()
             return
         self._refinement_repaint = "audio" if waveform_only else "pinned"
-        QWidget.update(self, self.rect() if waveform_only else self._pinned_media_band())
+        dirty = self._pinned_media_band()
+        if waveform_only:
+            dirty = self._wave_damage(self._static_timeline_cache)
+        QWidget.update(self, dirty)
+
+    def _wave_damage(self, cached):
+        region = getattr(self, '_wave_patch_region', QRegion())
+        if not getattr(self, '_wave_patch_all', False) and not region.isEmpty() and cached[3][0] == self.visible_start_ms:
+            return region
+        region = QRegion()
+        for lane in self._audio_track_rects().values():
+            region |= QRegion(lane.toAlignedRect())
+        return region
 
     def _pinned_media_band(self):
         top = round(self._track_viewport().bottom())
@@ -2010,7 +2124,9 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         published=runtime
         if self.project and runtime is None:
             runtime=state_for(self.project)
-        token = (id(self.project.cues),runtime.language_source_revision) if self.project else None
+        tree = getattr(runtime, '_caption_tree', None)
+        canonical_rows = tree if tree is not None and 'cues' not in vars(self.project) else self.project.cues if self.project else None
+        token = (id(canonical_rows),runtime.language_source_revision) if self.project else None
         indexed = getattr(self, '_indexed_caption_token', None)
         media_only = (unchanged_caption_token is not None and indexed == unchanged_caption_token
                       and token is not None and token[0] == unchanged_caption_token[0])
@@ -2029,6 +2145,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         if canonical and (token == indexed or media_only):
             self._refresh_project_extent()
             self._indexed_caption_token = token
+        elif tree is not None and self._adopt_caption_tree(runtime):
+            pass
         elif published is not None:
             self._rebuild_cue_index(published=published)
         else:
@@ -2244,7 +2362,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
     def _cue_is_selected(self, cue: StudioCue) -> bool:
         return cue.id == self.selected_id or self.selection_scope.contains(
             cue.id,
-            row=self._timeline_row_by_id.get(cue.id),
+            row=self._timeline_row_by_id.get(cue.id) if self.selection_scope.mode == SelectionMode.ROW_RANGE else None,
         )
 
     def set_bilingual(self, enabled: bool) -> None:
@@ -3183,6 +3301,12 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                         # Fall back to ordinary invalidation until the next full paint.
                         windows[publication] = None
             key = (source, index, round(start, 3), round(end, 3), ms_per_px)
+            origin = float(left) + (start - float(source_in)) / ms_per_px
+            area = QRectF(origin, rect.top(), (end-start)/ms_per_px, rect.height()).toAlignedRect()
+            area = area.intersected(QRectF(left, rect.top(), right-left, rect.height()).toAlignedRect())
+            locations = getattr(self, '_display_wave_rects', None)
+            if locations is not None:
+                locations[key] = locations.get(key, QRegion()) | QRegion(area)
             shown_key = (identity, index, round(start, 3), round(end, 3), ms_per_px)
             cached = tiles.get(key)
             partials = getattr(self, '_waveform_partial_tiles', {})
@@ -3209,6 +3333,25 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                         jobs[key] = (cache,start,end,max(1,round((end-start)/ms_per_px)),(end-start)/ms_per_px)
                     previous = shown.get(shown_key)
                     if previous is None:
+                        # Paint the most recent available geometry for each
+                        # overlapping source interval at the new horizontal scale.
+                        gaps = [(max(start,source_in),min(end,source_out))]
+                        for (source_id, _, old_in, old_out, old_scale), old_path in reversed(shown.items()):
+                            if source_id != identity or old_in >= end or old_out <= start or old_path.isEmpty():
+                                continue
+                            remaining = []
+                            for lo, hi in gaps:
+                                a, b = max(lo,old_in), min(hi,old_out,old_in+old_path.boundingRect().right()*old_scale)
+                                if b <= a:
+                                    remaining.append((lo,hi)); continue
+                                clip = QPainterPath()
+                                clip.addRect(QRectF((a-old_in)/old_scale,-2,(b-a)/old_scale,4))
+                                scale = QTransform.fromScale(old_scale/ms_per_px,rect.height()*.36)
+                                pieces.append((scale.map(old_path.intersected(clip)),left+(old_in-source_in)/ms_per_px))
+                                if lo < a: remaining.append((lo,a))
+                                if b < hi: remaining.append((b,hi))
+                            gaps = remaining
+                            if not gaps: break
                         continue
                     shown.move_to_end(shown_key)
                     pieces.append((to_lane.map(previous), float(left) + (start - float(source_in)) / ms_per_px))
@@ -3216,12 +3359,22 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 built = self._build_waveform_envelope(cache, start, end, max(1, round((end - start) / ms_per_px)),
                                                       (end - start) / ms_per_px, rect.height(), amplitude=1.0)
                 if built is None:
+                    previous = shown.get(shown_key)
+                    if previous is not None:
+                        pieces.append((to_lane.map(previous), float(left) + (start - float(source_in)) / ms_per_px))
                     continue
                 path, stats, complete = built
                 if complete:
                     tiles[key] = (path, stats)
                     while len(tiles) > 96:
                         tiles.popitem(last=False)
+            previous = shown.get(shown_key)
+            arrivals = getattr(self, '_wave_arrivals', None)
+            if arrivals is not None and (previous is None or previous.isEmpty()) and not path.isEmpty() and not area.isEmpty():
+                arrivals.append(area)
+            if (key not in tiles and previous is not None and
+                    previous.boundingRect().right() > path.boundingRect().right()):
+                path = previous
             shown[shown_key] = path
             shown.move_to_end(shown_key)
             while len(shown) > 192:
@@ -3245,8 +3398,16 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             if partials is None:self._waveform_partial_tiles = partials = {}
             partials[key] = (cache,path,stats,perf_counter()+.12)
             while len(partials)>96:partials.pop(next(iter(partials)))
-            QTimer.singleShot(140, self, lambda:self._media_refinement_ready(throttle=True, scope="waveform"))
-        self._media_refinement_ready(throttle=True, scope="waveform")
+            retry = getattr(self, '_waveform_retry_timer', None)
+            if retry is None:
+                retry = self._waveform_retry_timer = QTimer(self)
+                retry.setSingleShot(True)
+                retry.timeout.connect(lambda:self._media_refinement_ready(throttle=True, scope="waveform"))
+            if not retry.isActive():
+                retry.start(140)
+        region = getattr(self, '_display_wave_rects', {}).get(key)
+        if region is not None:
+            self._media_refinement_ready(throttle=True, scope="waveform", region=region)
 
     def _build_waveform_envelope(self, cache, source_in, source_out, pixels, width, height, *, amplitude=None):
         """Envelope polygon at x=0..width, y around 0 (same drawing as before).
@@ -3539,6 +3700,12 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                     self._spectrogram_tiles.paint(painter, asset, clip.stream_index,
                                                  source_in, source_out, left, right, rect)
                 cache = self.waveform_cache_for_source(asset.canonical_source, clip.stream_index) if self.waveform_visible else None
+                center = rect.center().y()
+                if self.waveform_visible:
+                    guide = QColor(colors.ink)
+                    guide.setAlphaF(0.35)
+                    painter.setPen(QPen(guide, 1.0))
+                    painter.drawLine(round(left), round(center), round(right), round(center))
                 if cache is None:
                     painter.restore()
                     continue
@@ -3551,11 +3718,6 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 pieces = self._waveform_envelope_tiles(
                     cache, source_in, source_out, left, right, rect,
                     int(clip.source_in_ms), int(clip.source_out_ms))
-                center = rect.center().y()
-                guide = QColor(colors.ink)
-                guide.setAlphaF(0.35)
-                painter.setPen(QPen(guide, 1.0))
-                painter.drawLine(round(left), round(center), round(right), round(center))
                 if not pieces:
                     painter.restore()
                     continue
@@ -3641,6 +3803,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
 
     @measured('timeline_paint')
     def paintEvent(self, event):
+        self._finish_caption_layout()
         started = perf_counter()
         if PLAYBACK_PROBE_ENABLED:
             playback_mark('timeline_paint_begin', project_ms=self.playhead_ms,
@@ -3692,6 +3855,9 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
     def _render_static(self, backing, palette, extra, without, *, media_partition=False):
         """Draw the static picture (``extra`` px of follow overscan)."""
         self._display_wave_windows = {}
+        self._display_wave_rects = {}
+        if media_partition != 'audio':
+            self._wave_reveals = []
         selection = (self.selected_id, self.selected_ids, self.selection_scope)
         duration = self.visible_duration_ms
         if without:
@@ -3762,7 +3928,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
 
     def _static_picture(self, palette, dpr):
         """(picture, device-pixel shift) of the static layer, drawn if stale."""
-        key = (self.width(), self.height(), dpr, repr(palette), self.font().key())
+        key = (self.width(), self.height(), dpr, palette, self.font().key())
         cached = getattr(self, "_static_timeline_cache", None)
         self._paint_item_counts = {'viewport_height': self.height()}
         self._paint_envelope_hits = self._paint_envelope_misses = 0
@@ -3868,6 +4034,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         # The picture includes every media refinement delivered before the
         # paint. A later result can schedule another one.
         self._refinement_repaint = None
+        self._wave_patch_region = QRegion()
+        self._wave_patch_all = False
         self.__dict__.get('_pending_refinement_scopes', set()).clear()
         refinement_timer = getattr(self, '_refinement_throttle_timer', None)
         if refinement_timer is not None and refinement_timer.isActive():
@@ -3891,6 +4059,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             painter.restore()
             painter.fillRect(QRect(right, 0, self.width() - right, self.height()), QColor(palette.background))
         view = self._static_timeline_cache[3]
+        if getattr(self, '_wave_reveals', None):
+            self._paint_wave_reveals(painter, shift / dpr)
         if view[4] and self.selected_id:
             # The playing caption's selection, outlined like a selected clip.
             rect = self._active_cue_rect(self.selected_id)
@@ -4123,27 +4293,79 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             if row.top() < self.RULER_HEIGHT:
                 return False
             region |= QRegion(QRect(0,row.top(),width,row.height()))
+        dirty = getattr(self, '_wave_patch_region', QRegion())
+        if not getattr(self, '_wave_patch_all', False) and not dirty.isEmpty():
+            region &= dirty
         if region.isEmpty():
             return False
-        scratch = QPixmap(image.size())
+        bounds = region.boundingRect()
+        scratch = QPixmap(math.ceil(bounds.width()*dpr), math.ceil(bounds.height()*dpr))
         scratch.setDevicePixelRatio(dpr)
         scratch.fill(Qt.transparent)
         painter = QPainter(scratch)
         current = self.visible_start_ms
+        arrivals = self._wave_arrivals = []
         try:
             self.visible_start_ms = view[0]
+            painter.translate(-bounds.x(), -bounds.y())
             painter.setFont(self.font())
             self._render_static(painter, palette, view[3], view[4], media_partition="audio")
         finally:
+            self._wave_arrivals = None
             self.visible_start_ms = current
             painter.end()
+        reveals = self.__dict__.setdefault('_wave_reveals', [])
+        started = perf_counter()
+        for area in arrivals:
+            area = area.intersected(bounds)
+            if not area.isEmpty() and region.contains(area) and self.isVisible():
+                pixels = QTransform.fromScale(dpr, dpr).mapRect(QRectF(area)).toAlignedRect()
+                reveals.append((started, area, image.copy(pixels)))
         painter = QPainter(image)
         try:
             painter.setClipRegion(region)
-            painter.drawPixmap(0,0,scratch)
+            painter.drawPixmap(bounds.topLeft(), scratch)
         finally:
             painter.end()
         return True
+
+    def _paint_wave_reveals(self, painter, shift):
+        now = perf_counter()
+        painter.save()
+        painter.setClipRect(QRect(self.TRACK_HEADER_WIDTH, 0, self._content_right()-self.TRACK_HEADER_WIDTH,
+                                  self.height()), Qt.ClipOperation.IntersectClip)
+        for started, area, previous in self._wave_reveals:
+            progress = (now - started) / .120
+            if progress >= 1:
+                continue
+            progress = max(0., progress)
+            painter.setOpacity(1 - progress * progress * (3 - 2 * progress))
+            painter.drawPixmap(QRectF(area).translated(-shift, 0), previous, QRectF(previous.rect()))
+        painter.restore()
+        if self._wave_reveals:
+            timer = getattr(self, '_wave_present_timer', None)
+            if timer is None:
+                timer = self._wave_present_timer = QTimer(self)
+                timer.setSingleShot(True)
+                timer.setTimerType(Qt.TimerType.PreciseTimer)
+                timer.timeout.connect(self._update_wave_reveals)
+            if not timer.isActive():
+                timer.start(15)
+
+    def _update_wave_reveals(self):
+        cached = getattr(self, '_static_timeline_cache', None)
+        if not cached or not self.isVisible():
+            self._wave_reveals = []
+            return
+        dpr = self.devicePixelRatioF()
+        shift = self._static_shift(cached[3], dpr) or 0
+        dirty = QRegion()
+        for _, area, _ in self._wave_reveals:
+            dirty |= QRegion(QRectF(area).translated(-shift/dpr, 0).toAlignedRect())
+        now = perf_counter()
+        self._wave_reveals = [item for item in self._wave_reveals if now - item[0] < .120]
+        if not dirty.isEmpty():
+            QWidget.update(self, dirty)
 
     def _patch_media_rows(self, image, palette, dpr, span, prior_lod):
         # Several existing lane painters replace their clip. Render to a
@@ -4405,7 +4627,15 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                         seen_cues.add(cue.id)
                         visible_cues.append(cue)
         else:
-            visible_cues = self.visible_cues()
+            tree = getattr(self, '_caption_tree', None)
+            if tree is not None and not self._timing_preview and len(tree) > max(1200, content_width*2):
+                rows = list(tree.query_range(visible_start, visible_end))
+                if len(rows) > max(1200, content_width*2):
+                    visible_cues = rows
+                else:
+                    visible_cues = self.visible_cues()
+            else:
+                visible_cues = self.visible_cues()
         # One coordinate transform per paint. Dense ranges and translations
         # must not cross the Python/Qt geometry boundary for every cue edge.
         header_width = self.TRACK_HEADER_WIDTH
@@ -4584,7 +4814,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 selected = cue.id == self.selected_id
                 multi_selected = self.selection_scope.contains(
                     cue.id,
-                    row=self._timeline_row_by_id.get(cue.id),
+                    row=self._timeline_row_by_id.get(cue.id) if self.selection_scope.mode == SelectionMode.ROW_RANGE else None,
                 )
                 # At a ten-minute scale most cues are only 4–12 pixels wide.
                 # Text shaping, rounded corners and the inset stripe have no
@@ -4622,7 +4852,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 available = max(8, int(block.width()) - 26)
                 inner = block.adjusted(11, 4, -8, -4)
                 row_height = band.height()
-                text = f"{name}｜{cue.text}" if grouped else cue.text
+                body = self._caption_display_text(cue,cue.text)
+                text = f"{name}｜{body}" if grouped else body
                 font_key = (round(row_height), float(block.width()) >= 260)
                 if font_key not in text_fonts:
                     font = self._timeline_text_font(round(row_height), block.width())
@@ -4648,7 +4879,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                     inner_box = inner.toRect()
                     label_key = (cue.id, text, font_name, inner_box.width(), inner_box.height(),
                                  inner.height(), max_lines, available)
-                    label = labels.get(label_key)
+                    entry = labels.get(cue.id)
+                    label = entry[1] if entry and entry[0] == label_key else None
                     if label is None:
                         bounds = metrics.boundingRect(inner_box, flags, text)
                         label = text
@@ -4658,9 +4890,9 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                                 Qt.TextElideMode.ElideRight,
                                 available * max_lines,
                             )
-                        if len(labels) >= 4096:
+                        if entry is None and len(labels) >= 4096:
                             labels.pop(next(iter(labels)))
-                        labels[label_key] = label
+                        labels[cue.id] = (label_key, label)
                 painter.drawText(inner, flags, label)
                 self._paint_acoustic_span(painter, cue, block, color, to_x)
                 if (self.word_times_visible or self.uncertain_edges_visible) and cue.id == self.selected_id:
@@ -4674,7 +4906,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             if aliased:
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        translations = self.project.generation_metadata.get("translations", {}) if self.project else {}
+        from ..projects.document_read import read_value
+        translations = read_value(self.project,'generation_metadata','translations',{})
         if translation_rect and translation_rect.intersects(track_viewport):
             painter.setPen(Qt.PenStyle.NoPen)
             paint_track_title(painter, palette, CONTENT_LEFT, CONTROL_LEFT - 6, translation_rect, str(tr("翻译")))
@@ -4727,7 +4960,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                         narrow_translations.clear()
                         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
                 for cue in translation_cues:
-                    text = str(translations.get(cue.id, "") or "")
+                    text = self._caption_display_text(cue,str(translations.get(cue.id, "") or ""),True)
                     selected = self.active_subtitle_layer == "translation" and cue.id in self.translation_selected_ids
                     placeholder = not text
                     if placeholder and cue.id != self.selected_id:
@@ -5832,7 +6065,34 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             self.cue_selected.emit(cue.id)
         self.cue_start_requested.emit(cue.id)
 
+    def _caption_display_text(self, cue, text, translation=False):
+        from ..subtitle_rules.punctuation_style import (mode_from_state,cue_verbatim,translation_verbatim,
+                style_text,style_translation,math_enabled,protected_terms_of)
+        from ..projects.document_read import read_fields
+        from ..subtitle_rules.language_rules import project_language
+        p=self.project
+        if p is None: return text
+        state=read_fields(p,'studio_state')
+        mode=mode_from_state(state)
+        manual=(translation_verbatim(state,read_fields(p,'generation_metadata'),cue.id) if translation else cue_verbatim(state,cue))
+        math=math_enabled(p)
+        if manual and not math and mode!='add':return text
+        if mode=='original' and not math and not any(c in text for c in '?!？！‼⁇⁈⁉'):return text
+        rt=vars(p).get('_studio_state_runtime')
+        key=(id(p),getattr(rt,'qc_revision',0),text,mode,math,manual,translation)
+        cache=self.__dict__.setdefault('_caption_display_strings',{})
+        if key not in cache:
+            opts=dict(math=math,verbatim=manual,protected_terms=protected_terms_of(p))
+            value=(style_translation(text,mode,**opts) if translation else
+                   style_text(text,mode,language=project_language(p) or '',**opts).text)
+            if len(cache)>2048:cache.clear()
+            cache[key]=value
+        return cache[key]
+
     def _open_inline_editor(self, cue: StudioCue, translation: bool, text: str) -> None:
+        from ..subtitle_rules.punctuation_style import project_mode,MODE_ADD
+        if self.project and project_mode(self.project)!=MODE_ADD: text=self._caption_display_text(cue,text,translation)
+        self._inline_opening_text=text
         self.set_subtitle_layer("translation" if translation else "original")
         if self._inline_editor is not None:
             self._cancel_inline_edit()
@@ -5904,6 +6164,10 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             self.edit_blocked.emit(tr("工程或译文语言已切换，请重新选择字幕后编辑"))
             return
         text = self._inline_editor.toPlainText()
+        if text == getattr(self,'_inline_opening_text',None):
+            self._cancel_inline_edit()
+            if navigate: self._open_adjacent_inline_editor(cue_id,translation,navigate)
+            return
         self._inline_editor._finished=True  # signal handlers can move focus while applying
         self.text_edit_committed.emit(cue_id, translation, text)
         cue=next((c for c in self.project.cues if c.id==cue_id),None)
@@ -6885,6 +7149,17 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 selection.cue_ids.add(ctrl_click_id)
             self._publish_clip_selection(selection)
 
+    def _zoom_at(self, x: float, factor: float) -> None:
+        from .timeline_zoom_slider import overview_span
+        self.hold_manual_view()
+        self._thumbnails.note_activity()
+        anchor_x = min(self._content_right(), max(self.TRACK_HEADER_WIDTH, x))
+        anchor = self._x_to_time(anchor_x)
+        maximum = overview_span(self._duration_ms()) if self._duration_ms() else 18_000_000
+        visible = round(min(maximum, max(1000, self.visible_duration_ms * factor)))
+        ratio = (anchor_x - self.TRACK_HEADER_WIDTH) / max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+        self.set_visible_window(round(anchor - visible * ratio), visible)
+
     def wheelEvent(self, event: QWheelEvent):
         # Windows Qt translates Alt+vertical wheel into angleDelta().x().
         # Trackpads may supply only pixelDelta; a phase/end event can be zero.
@@ -6897,7 +7172,12 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             return
         vertical = self.vertical_scrollbar
         modifiers = event.modifiers()
-        if (not modifiers & Qt.KeyboardModifier.ControlModifier and vertical.maximum() > vertical.minimum()
+        # Qt normally maps physical Command to ControlModifier on Cocoa;
+        # accepting Meta there also covers physical Control and unswapped keys.
+        zoom_keys = Qt.KeyboardModifier.ControlModifier
+        if sys.platform == "darwin":
+            zoom_keys |= Qt.KeyboardModifier.MetaModifier
+        if (not modifiers & zoom_keys and vertical.maximum() > vertical.minimum()
                 and (modifiers & Qt.KeyboardModifier.ShiftModifier or event.position().x() < self.TRACK_HEADER_WIDTH)):
             # 2026-11-27 (user: people do not find how to scroll down to the lower or unfolded
             # tracks; the plain wheel moves through time). The wheel over the track names, or
@@ -6906,19 +7186,12 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             vertical.setValue(vertical.value() + step)
             event.accept()
             return
-        self.hold_manual_view()
-        self._thumbnails.note_activity()
-        duration = self._duration_ms()
-        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            # 光标悬在轨头列上缩放时，锚点必须钳在内容区，否则外推到
-            # visible_start 之前的时间导致视口跳变。
-            anchor_x = max(self.TRACK_HEADER_WIDTH, event.position().x())
-            anchor = self._x_to_time(anchor_x)
-            factor = .8 ** (delta / (120 if not angle.isNull() else 100))
-            new_duration = min(max(1000, round(self.visible_duration_ms * factor)), max(1000, round(duration * 1.5) or 18_000_000))
-            ratio = (anchor_x - self.TRACK_HEADER_WIDTH) / max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
-            self.set_visible_window(round(anchor - new_duration * ratio), new_duration)
+        if modifiers & zoom_keys:
+            steps = delta / (120 if not angle.isNull() else 100)
+            self._zoom_at(event.position().x(), .8 ** max(-100, min(100, steps)))
         else:
+            self.hold_manual_view()
+            self._thumbnails.note_activity()
             shift = (round(-delta * self.visible_duration_ms * .12 / 120)
                      if not angle.isNull() else
                      round(-delta * self.visible_duration_ms / max(1, self._content_right()-self.TRACK_HEADER_WIDTH)))

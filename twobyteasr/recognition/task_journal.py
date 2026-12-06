@@ -309,7 +309,7 @@ class TaskJournal:
                 task["last_error"] = str(payload.get("error") or "")[:2000]
             progressed=critical or kind=='cloud_batch_completed'
             if kind in {'asr_progress','asr_worker_progress'}:
-                measured={key:payload[key] for key in ('completed','completed_chunks','processed_end','processed_seconds','worker_state') if key in payload}
+                measured={key:payload[key] for key in ('completed','completed_chunks','processed_end','processed_seconds','worker_state','decode_steps','active_windows','piece_offset') if key in payload}
                 prior=task.setdefault('progress_values',{}).get(kind)
                 progressed=bool(measured) and measured!=prior
                 task['progress_values'][kind]=measured

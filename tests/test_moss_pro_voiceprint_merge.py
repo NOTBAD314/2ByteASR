@@ -60,6 +60,21 @@ def test_same_request_labels_with_one_voice_merge_automatically():
     assert not any(item['reason'] == 'same_request' for item in report['conflicts'])
 
 
+def test_single_request_music_like_similarity_requires_manual_review():
+    # Historical ECAPA replay had two different singers at whole cosine .78
+    # and weakest half-pair .64. Preserve both measured values in the fixture.
+    music_like = [.78, 0., math.sqrt(1-.78**2), 0.]
+    half = [.64, 0., math.sqrt(1-.64**2), 0.]
+    cues = runtime_cues()
+    vectors = embeddings({'API_S01': SAME, 'API_S02': OTHER, 'API_S03': music_like})
+    vectors['0|API_S03#1'] = half
+    report = voiceprint.proposals(cues,voiceprint.sample_windows(cues),vectors)
+    pair = next(item for item in report['pair_scores'] if item['labels'] == ['API_S01','API_S03'])
+    assert (pair['whole'],pair['lowest']) == (.78,.64)
+    assert report['automatic_groups'] == []
+    assert report['groups'] == [['API_S01', 'API_S03']]
+
+
 def test_medium_similarity_is_only_a_candidate():
     report = report_for(runtime_cues(), {'API_S01': SAME, 'API_S02': OTHER, 'API_S03': MEDIUM})
     assert report['automatic_groups'] == []
@@ -80,8 +95,8 @@ def test_short_or_inconsistent_labels_stay_separate():
         if cue.speaker == 'API_S03':
             cue.end = cue.start + .9  # about 3 s of speech in all
     report = report_for(cues, {'API_S01': SAME, 'API_S02': OTHER, 'API_S03': SAME})
-    assert report['excluded']['API_S03'] == 'insufficient_samples'
-    assert report['groups'] == []
+    assert report['automatic_groups'] == [['API_S01','API_S03']]
+    assert any(row.get('basis')=='short_probe_whole_to_anchor' for row in report['pair_scores'])
     report = report_for(runtime_cues(), {'API_S01': SAME, 'API_S02': OTHER, 'API_S03': SAME}, split={'API_S03'})
     assert report['excluded']['API_S03'] == 'inconsistent_samples'
     assert report['groups'] == []
@@ -107,7 +122,8 @@ def test_new_recognition_project_merges_strong_groups_and_can_split_back(tmp_pat
     from twobyteasr.recognition.speaker_recovery import apply_candidate_role
     project = new_project(tmp_path, {'API_S01': SAME, 'API_S02': OTHER, 'API_S03': SAME})
     original = runtime_cues()
-    assert [(c.id, c.start_ms, c.end_ms, c.text) for c in project.cues] == [
+    from twobyteasr.subtitle_rules.display_continuity import reference_display_end_ms
+    assert [(c.id, c.start_ms, reference_display_end_ms(c), c.text) for c in project.cues] == [
         (c.cue_id, round(c.start * 1000), round(c.end * 1000), c.text) for c in original]
     assert [s.id for s in project.speakers] == ['API_S01', 'API_S02']
     assert [s.name for s in project.speakers] == ['S00', 'S01']

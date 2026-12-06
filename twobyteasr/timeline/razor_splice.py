@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from PySide6.QtGui import QUndoCommand
 
-from ..projects.studio_runtime_state import DirtyDomain as D, state_for
+from ..projects.studio_runtime_state import DirtyDomain as D, media_state_for
 from .studio_edit_sequence import replace_runtime_sequence, sequence_of
 
 
@@ -18,108 +18,137 @@ def _splice(rows, index, expected, inserts):
 class RazorSplice(QUndoCommand):
     @classmethod
     def prepare(cls, project, track, clip, point, page):
-        sequence = sequence_of(project)
-        if (len(project.video_tracks) != 1 or project.render_settings.get("_cue_domain") != "timeline"
-                or project.studio_state.get("link_imports") or project.studio_state.get("clip_transitions")
-                or clip.playback_rate != 1 or clip.id in sequence.segment_lineage
-                or len(project.audio_tracks) != 1 or len(project.av_track_groups) != 1
-                or len(sequence.segments) != len(track.clips)
-                or getattr(getattr(project,'_studio_state_runtime',None),'_active',None) is not None):
-            return None
-        audio = project.audio_tracks[0]
-        group = project.av_track_groups[0]
-        if (not group.linked or group.video_track_id != track.id or group.audio_track_id != audio.id
-                or audio.locked or audio.stream_ordinal >= 0 or len(audio.clips) != len(track.clips)):
-            return None
-        i = track.clips.index(clip)
-        segment = sequence.segments[i]
-        sound = audio.clips[i]
-        asset = next((item for item in project.media_pool if item.asset_id == clip.asset_id), None)
-        bounds = ("source_in_ms", "source_out_ms", "timeline_in_ms", "timeline_out_ms")
-        if (asset is None or (segment.source_path or sequence.source_path) != asset.canonical_source
-                or segment.id != clip.id or sound.linked_video_clip_id != clip.id
-                or sound.asset_id != clip.asset_id or sound.link_group_id != group.id
-                or sound.playback_rate != 1 or clip.source_out_ms-clip.source_in_ms != clip.timeline_out_ms-clip.timeline_in_ms
-                or any(getattr(row, key) != getattr(clip, key) for row in (sound, segment) for key in bounds)):
-            return None
-        return cls(project, i, clip, sound, segment, point, page)
+        return cls.prepare_many(project, [(track, clip)], point, page)
 
-    def __init__(self, project, index, clip, sound, segment, point, page):
-        super().__init__("拆分视频片段")
-        self.project, self.page, self.index = project, page, index
-        self.track_ids = (project.video_tracks[0].id, project.audio_tracks[0].id)
-        source = clip.source_in_ms + point - clip.timeline_in_ms
-        right_id = "clip-" + uuid4().hex
-        audio_id = "audio-" + uuid4().hex
-        self.splices = []
-        for row, child_id in ((clip, right_id), (sound, audio_id), (segment, right_id)):
-            left = deepcopy(row)
-            right = deepcopy(row)
-            left.source_out_ms, left.timeline_out_ms = source, point
-            right.id, right.source_in_ms, right.timeline_in_ms = child_id, source, point
-            if row is sound:
-                right.linked_video_clip_id = right_id
-            for item in (left, right):
-                item.validate()
-            self.splices.append(((deepcopy(row),), (left, right)))
-        self.child_id = right_id
-        self.parent_id = clip.id
-        self.point = point
+    @classmethod
+    def prepare_many(cls, project, targets, point, page):
+        from .studio_media_pool import primary_video_track_id
+        seq = sequence_of(project)
+        if (not targets or len({t.id for t, _ in targets}) != len(targets)
+                or project.render_settings.get('_cue_domain') != 'timeline'
+                or project.studio_state.get('link_imports') or project.studio_state.get('clip_transitions')
+                or getattr(vars(project).get('_studio_state_runtime'), '_active', None) is not None):
+            return None
+        primary = primary_video_track_id(project)
+        bounds = ('timeline_in_ms', 'timeline_out_ms', 'source_in_ms', 'source_out_ms')
+        parts, families = [], []
+        for track, clip in targets:
+            if (track.locked or not clip.timeline_in_ms < point < clip.timeline_out_ms or clip.playback_rate != 1
+                    or clip.source_out_ms-clip.source_in_ms != clip.timeline_out_ms-clip.timeline_in_ms):
+                return None
+            i = track.clips.index(clip)
+            if (i and track.clips[i-1].timeline_out_ms > clip.timeline_in_ms
+                    or i+1 < len(track.clips) and clip.timeline_out_ms > track.clips[i+1].timeline_in_ms):
+                return None
+            vi = project.video_tracks.index(track)
+            rows = [(['video_tracks', vi, 'clips'], track.id, i, clip)]
+            if track.id == primary:
+                if len(seq.segments) != len(track.clips):
+                    return None
+                seg = seq.segments[i]
+                asset = next((a for a in project.media_pool if a.asset_id == clip.asset_id), None)
+                if (not asset or seg.id != clip.id or (seg.source_path or seq.source_path) != asset.canonical_source
+                        or any(getattr(seg,k) != getattr(clip,k) for k in bounds)):
+                    return None
+                rows.append((['edit_sequence','segments'], '', i, seg))
+            for group in project.av_track_groups:
+                if not group.linked or group.video_track_id != track.id:
+                    continue
+                audio = next((a for a in project.audio_tracks if a.id == group.audio_track_id), None)
+                if audio is None or audio.stream_ordinal >= 0 or audio.locked:
+                    return None
+                sounds = [(j, a) for j, a in enumerate(audio.clips) if a.linked_video_clip_id == clip.id]
+                if len(sounds) != 1:
+                    return None
+                j, sound = sounds[0]
+                if (sound.asset_id != clip.asset_id or sound.link_group_id != group.id or sound.playback_rate != 1
+                        or any(getattr(sound,k) != getattr(clip,k) for k in bounds)):
+                    return None
+                rows.append((['audio_tracks', project.audio_tracks.index(audio), 'clips'], audio.id, j, sound))
+            child = 'clip-' + uuid4().hex
+            families.append((track.id, clip.id, child, list(dict.fromkeys([clip.id, *seq.segment_lineage.get(clip.id, ())]))))
+            source = clip.source_in_ms + point - clip.timeline_in_ms
+            for path, lane_id, index, row in rows:
+                left, right = deepcopy(row), deepcopy(row)
+                left.source_out_ms, left.timeline_out_ms = source, point
+                right.id, right.source_in_ms, right.timeline_in_ms = child, source, point
+                if path[0] == 'audio_tracks':
+                    right.id = 'audio-' + uuid4().hex
+                    right.linked_video_clip_id = child
+                left.validate()
+                right.validate()
+                parts.append((path, lane_id, index, (deepcopy(row),), (left, right)))
+        return cls(project, page, point, parts, families)
+
+    def __init__(self, project, page, point, parts, families):
+        super().__init__('拆分视频片段')
+        self.project, self.page, self.point = project, page, point
+        self.parts, self.families = parts, families
         self.selection = {key: deepcopy(getattr(page.timeline, key)) for key in (
-            "selected_video_track_id", "selected_video_clip_id", "selected_segment_id", "selected_segment_ids"
+            'selected_video_track_id', 'selected_video_clip_id', 'selected_segment_id', 'selected_segment_ids'
         )} if page else {}
 
+    def journal_delta(self, project, changes):
+        from ..projects.studio_project import borrowed_record
+        result = [[path, [borrowed_record(r) for r in old], [borrowed_record(r) for r in new], index]
+                  for path, _, index, old, new in self.parts]
+        result.extend([['edit_sequence', 'segment_lineage', child], [], [ancestors]]
+                      for _, _, child, ancestors in self.families)
+        return result
+
     def _apply(self, forward):
-        project, i = self.project, self.index
-        state = state_for(project)
-        video, audio = project.video_tracks[0], project.audio_tracks[0]
-        if (video.id, audio.id) != self.track_ids:
-            raise ValueError("剪辑轨道已改变")
-        old_seq = sequence_of(project)
-        old_plan = getattr(state,'_playback_plan',None)
-        removed = video.clips[i:i+(1 if forward else 2)]
-        lists = []
-        for rows, pair in zip((video.clips, audio.clips, old_seq.segments), self.splices):
-            old, new = pair if forward else pair[::-1]
-            if forward and any(row.id == new[1].id for row in rows):
-                raise ValueError("拆分子片段身份重复")
-            lists.append(_splice(rows, i, old, new))
-        seq = copy(old_seq)
-        seq.segments = lists[2]
-        seq.segment_lineage = dict(old_seq.segment_lineage)
-        if forward:
-            seq.segment_lineage[self.child_id] = [self.parent_id]
-        else:
-            seq.segment_lineage.pop(self.child_id, None)
-        page = self.page if getattr(self.page, "project", None) is project else None
-        if page is not None:
-            page._defer_clip_edit_seek = True
-        try:
-            with state.transaction(project, action_id="razor_splice", replace_media=True,
-                                   affected_sequence_ids=(self.parent_id,self.child_id),
-                                   affected_ranges=((self.point,self.point+1),),
-                                   dirty=D.VIDEO_TRACKS | D.AUDIO_TRACKS | D.SEQUENCE_STRUCTURE
-                                         | D.TIMELINE_INDEX | D.TIMELINE_PIXELS | D.AUTOSAVE) as txn:
-                project.video_tracks = [replace(video, clips=lists[0])]
-                project.audio_tracks = [replace(audio, clips=lists[1])]
-                replace_runtime_sequence(project, seq, validate=False)
-                txn.retained_razor = True
-                if (old_plan is not None and old_plan.project_identity==id(project)
-                        and old_plan.revision==state.playback_revision):
-                    txn.retained_playback_plan = old_plan.splice_linked_razor(
-                        i, removed, project.video_tracks[0], project.audio_tracks[0], 2 if forward else 1)
-        finally:
-            if page is not None:
-                page._defer_clip_edit_seek = False
-        if page is not None:
+        project = self.project
+        state = media_state_for(project)
+        old_plan = state._playback_plan
+        seq = copy(sequence_of(project))
+        seq.segment_lineage = dict(seq.segment_lineage)
+        tracks = dict(video_tracks=list(project.video_tracks), audio_tracks=list(project.audio_tracks))
+        live_removed = None
+        for path, lane_id, index, old, new in self.parts:
+            expected, insert = (old, new) if forward else (new, old)
+            if path[0] == 'edit_sequence':
+                seq.segments = _splice(seq.segments, index, expected, insert)
+            else:
+                lane = tracks[path[0]][path[1]]
+                if lane.id != lane_id or forward and any(r.id == new[1].id for r in lane.clips):
+                    raise ValueError('剪辑轨道或子片段身份已改变')
+                if path[0] == 'video_tracks':
+                    live_removed = lane.clips[index:index+len(expected)]
+                tracks[path[0]][path[1]] = replace(lane, clips=_splice(lane.clips, index, expected, insert))
+        for _, _, child, ancestors in self.families:
+            if forward:
+                seq.segment_lineage[child] = list(ancestors)
+            else:
+                seq.segment_lineage.pop(child, None)
+        ids = tuple(k for _, parent, child, _ in self.families for k in (parent, child))
+        with state.transaction(project, action_id='razor_splice', replace_media=True, affected_sequence_ids=ids,
+                               affected_ranges=((self.point,self.point+1),),
+                               dirty=D.VIDEO_TRACKS | D.AUDIO_TRACKS | D.SEQUENCE_STRUCTURE
+                                     | D.TIMELINE_INDEX | D.TIMELINE_PIXELS | D.AUTOSAVE) as txn:
+            project.video_tracks, project.audio_tracks = tracks['video_tracks'], tracks['audio_tracks']
+            replace_runtime_sequence(project, seq, validate=False)
+            txn.retained_razor = True
+            from .caption_revision import current
+            txn.preserved_captions = current(project)
+            if (len(self.parts) == 3 and len(project.video_tracks) == len(project.audio_tracks) == 1
+                    and self.parts[-1][0][0] == 'audio_tracks' and self.parts[-1][2] == self.parts[0][2]
+                    and old_plan is not None and old_plan.project_identity == id(project)
+                    and old_plan.revision == state.playback_revision):
+                _, _, i, old, new = self.parts[0]
+                txn.retained_playback_plan = old_plan.splice_linked_razor(i, live_removed,
+                    project.video_tracks[0], project.audio_tracks[0], 2 if forward else 1)
+        page = self.page
+        if page is not None and page.project is project:
             for key, value in self.selection.items():
                 setattr(page.timeline, key, deepcopy(value))
             page.timeline.selected_gap = None
-            publish=getattr(page,'_sync_retained_video_partition',None)
-            if publish is None:
-                page._sync_multitrack_preview_at(page.timeline.playhead_ms)
+            track, parent, child, _ = next((f for f in self.families
+                if f[0] == getattr(page, '_active_video_preview_track_id', '')), self.families[0])
+            publish = getattr(page, '_sync_retained_video_partition', None)
+            if publish:
+                publish(page.timeline.playhead_ms, track, (parent, child))
             else:
-                publish(page.timeline.playhead_ms,self.track_ids[0],(self.parent_id,self.child_id))
+                page._sync_multitrack_preview_at(page.timeline.playhead_ms)
 
     def redo(self):
         self._apply(True)

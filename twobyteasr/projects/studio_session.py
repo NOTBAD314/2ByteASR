@@ -45,7 +45,7 @@ class StudioSession:
         self.playhead_target_id = ""
         self.observed_playhead_target_id = None
         self.preferred_subtitle_speaker = ""
-        self._cue_lookup.clear()
+        self._cue_lookup = {}
         self.runtime = None
         if self.undo_stack is not None:
             self.undo_stack.clear()

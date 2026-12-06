@@ -250,6 +250,14 @@ def add_media_asset(
     return asset
 
 
+def next_video_track_id(project: SubtitleProject) -> str:
+    number = len(project.video_tracks) + 1
+    existing = {track.id.casefold() for track in project.video_tracks}
+    while f"v{number}" in existing:
+        number += 1
+    return f"V{number}"
+
+
 def create_video_track(
     project: SubtitleProject,
     name: str | None = None,
@@ -259,12 +267,7 @@ def create_video_track(
     locked: bool = False,
     synchronize: bool = True,
 ) -> VideoTrack:
-    number = len(project.video_tracks) + 1
-    existing = {track.id for track in project.video_tracks}
-    track_id = f"V{number}"
-    while track_id in existing:
-        number += 1
-        track_id = f"V{number}"
+    track_id = next_video_track_id(project)
     track = VideoTrack(
         id=track_id,
         name=str(name or track_id),
@@ -785,7 +788,31 @@ def set_video_clip_effects(project: SubtitleProject, track_id: str, clip_id: str
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None:
         raise KeyError(clip_id)
-    clip.effects = normalize_clip_effects(dict(effects))
+    clip.effects = merged_clip_effects(clip.effects, effects)
+
+
+def merged_clip_effects(current: Mapping[str, object], update: Mapping[str, object]) -> dict:
+    """Panel values replace their keys; keys the panel does not own survive.
+
+    The blend/key panel writes only ``blendMode`` and ``chromaKey``; without
+    the merge, committing it would erase the clip's redaction boxes.
+    """
+    from ..projects.studio_project import normalize_clip_effects
+
+    merged = dict(current or {})
+    merged.update(dict(update or {}))
+    return normalize_clip_effects(merged)
+
+
+def set_video_clip_redactions(project: SubtitleProject, track_id: str, clip_id: str, boxes) -> None:
+    """2026-11-30：写入片段的打码框列表（空列表 = 删除该键）。"""
+    track = track_by_id(project, track_id)
+    if track.locked:
+        raise ValueError('轨道已锁定，请先解锁')
+    clip = next((item for item in track.clips if item.id == clip_id), None)
+    if clip is None:
+        raise KeyError(clip_id)
+    clip.effects = merged_clip_effects(clip.effects, {"redactions": list(boxes or [])})
 
 
 def set_video_clip_audio_enabled(
@@ -871,26 +898,49 @@ def relink_media_asset(
     identity: Mapping[str, Any] | None = None,
 ) -> MediaAsset:
     asset = asset_by_id(project, asset_id)
+    from ..projects.studio_project import _normalized_media_source, _set_asset_probe_metadata, media_time_mapping
+    old_duration = asset.duration_ms
+    primary = _normalized_media_source(asset.canonical_source) == _normalized_media_source(project.media.path)
     asset.canonical_source = str(Path(source).absolute())
-    if fingerprint:
-        asset.fingerprint = fingerprint
+    if fingerprint or identity is not None:
+        asset.fingerprint = str(fingerprint or identity.get("fingerprint") or "")
     asset.display_name = Path(asset.canonical_source).name
     # UI callers validate the candidate asynchronously before this mutation.
     asset.offline = False
     asset.relink_state = "relinked"
     asset.proxy_identity = ''
     if identity is not None:
-        asset.duration_ms=max(0,int(identity.get('duration_ms') or 0))
-        for kind in ('video','audio'):
-            metadata=dict(getattr(asset,kind+'_metadata'))
-            metadata.update(has_video=bool(identity.get('has_video'))) if kind=='video' else metadata.update(has_audio=bool(identity.get('has_audio')))
-            for key in ('width','height','fps','rotation') if kind=='video' else ('sample_rate','channels'):
-                metadata[key]=identity.get(key,0)
-            metadata.update(codec=identity.get(kind+'_codec',''),timebase=identity.get(kind+'_timebase',''),
-                start_time_ms=identity.get(kind+'_start_ms',0),first_pts_ms=identity.get(kind+'_first_pts_ms',0),
-                source_start_ms=identity.get('source_start_ms',identity.get('container_start_ms',0)))
-            if kind=='audio':metadata['sample_timeline_origin_ms']=identity.get('sample_timeline_origin_ms',metadata['start_time_ms'])
-            setattr(asset,kind+'_metadata',metadata)
+        asset.duration_ms = max(0, int(identity.get("duration_ms") or 0))
+        old_streams = asset.audio_metadata.get("streams", [])
+        # A replacement owns a new stream inventory, including an empty one.
+        _set_asset_probe_metadata(asset, {**identity, "audio_streams": identity.get("audio_streams", [])})
+        if old_streams != asset.audio_metadata["streams"]:
+            asset.audio_metadata.pop("stream_lanes_for", None)
+        if primary:
+            project.studio_state["media_time_mapping"] = media_time_mapping(identity, asset.duration_ms)
+        if asset.duration_ms:
+            for track in (*project.video_tracks, *project.audio_tracks):
+                track_end = max((c.timeline_out_ms for c in track.clips), default=0)
+                for clip in list(track.clips):
+                    if clip.asset_id != asset_id:
+                        continue
+                    if clip.source_in_ms >= asset.duration_ms:
+                        track.clips.remove(clip)
+                        continue
+                    end = min(clip.source_out_ms, asset.duration_ms)
+                    if clip.source_out_ms == old_duration and clip.timeline_out_ms == track_end:
+                        end = asset.duration_ms
+                    if end != clip.source_out_ms:
+                        clip.source_out_ms = end
+                        span = max(1, round((end - clip.source_in_ms) / clip.playback_rate))
+                        clip.timeline_out_ms = clip.timeline_in_ms + span
+        from ..media.audio_streams import asset_streams, primary_ordinal
+        ordinals = {row["ordinal"] for row in asset_streams(asset)}
+        for track in project.audio_tracks:
+            for clip in track.clips:
+                if clip.asset_id == asset_id and ordinals and clip.stream_index not in ordinals:
+                    clip.stream_index = primary_ordinal(asset_streams(asset))
+        sync_linked_av_contract(project)
     return asset
 
 

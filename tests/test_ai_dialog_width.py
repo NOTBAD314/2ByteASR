@@ -105,7 +105,15 @@ def test_protocol_has_its_own_row_under_the_model(window):
     assert editor.protocol not in widgets and editor.protocol_label not in widgets
 
 
-def test_the_dialog_is_never_narrower_than_its_form(window):
+@pytest.fixture
+def desktop_bounds(monkeypatch):
+    from PySide6.QtCore import QRect
+    from twobyteasr.app import window_constraints
+    monkeypatch.setattr(window_constraints, 'available_rect',
+                        lambda widget, within_parent=False: QRect(16, 16, 1536, 928))
+
+
+def test_the_dialog_is_never_narrower_than_its_form(window, desktop_bounds):
     from PySide6.QtCore import Qt
     from twobyteasr.app.window_constraints import available_rect
     w = window
@@ -129,7 +137,7 @@ def test_the_dialog_is_never_narrower_than_its_form(window):
     assert bounds.contains(dialog.geometry())
 
 
-def test_a_main_window_narrower_than_the_form_scrolls_sideways_instead_of_cutting(window):
+def test_a_main_window_narrower_than_the_form_scrolls_sideways_instead_of_cutting(window, desktop_bounds):
     from PySide6.QtCore import Qt
     from twobyteasr.app.window_constraints import available_rect
     w = window

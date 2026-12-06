@@ -32,6 +32,17 @@ import warnings
 from pathlib import Path
 
 
+def _normalize_piece(piece):
+    """Equalize individual speech pieces without amplifying silence or peak spikes."""
+    import numpy as np
+
+    magnitude = np.abs(piece)
+    winsorized = np.minimum(magnitude, np.quantile(magnitude, .99))
+    rms = float(np.sqrt(np.mean(winsorized * winsorized)))
+    gain = min(4., .08 / max(rms, .0075))
+    return np.clip(piece * gain, -.98, .98)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", required=True)
@@ -59,6 +70,7 @@ def main():
     audio_seconds = float(manifest.get("audio_seconds") or (len(audio) / sample_rate))
     chunks = manifest.get("chunks") or []
     chunk_count = len(chunks)
+    scoped_rms = manifest.get("piece_normalization") == "robust_rms"
 
     import torch
     import torchaudio
@@ -120,16 +132,18 @@ def main():
                 if right - left < int(0.35 * sample_rate):
                     continue
                 piece = np.asarray(audio[left:right], dtype=np.float32)[:remaining]
-                pieces.append(piece)
+                pieces.append(_normalize_piece(piece) if scoped_rms and len(piece) else piece)
                 remaining -= len(piece)
                 if remaining <= 0:
                     break
             if not pieces:
                 continue
             signal = np.concatenate(pieces)
-            peak = float(np.max(np.abs(signal)))
+            if not scoped_rms:
+                peak = float(np.max(np.abs(signal)))
+                signal = signal / max(peak, 1e-4)
             keys.append([chunk_index, local_speaker])
-            signals.append(torch.from_numpy(np.ascontiguousarray(signal / max(peak, 1e-4))))
+            signals.append(torch.from_numpy(np.ascontiguousarray(signal)))
 
     if not signals:
         output_path.write_text("{}", encoding="utf-8")

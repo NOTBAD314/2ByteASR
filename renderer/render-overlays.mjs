@@ -1,6 +1,7 @@
 // Production HTML overlays: one bundle/browser, bounded Remotion pages.
 import fs from 'node:fs/promises';
 import {writeFileSync} from 'node:fs';
+import {deliverFrames, writeFrame} from './src/ordered-frame-pipe.mjs';
 import {spawn} from 'node:child_process';
 import {selectComposition, renderMedia, renderFrames} from '@remotion/renderer';
 import {openExportBrowser} from './export-browser.mjs';
@@ -19,14 +20,12 @@ emit('process_ready',{rss:process.memoryUsage().rss});
 // faster and is smaller; the final output is 8-bit, so 8-bit alpha suffices.
 // Remotion's minimal FFmpeg has no RLE encoder, so the app's full FFmpeg
 // (manifest.ffmpeg) receives Remotion's PNG frames in frame order.
-// All windows render in ONE renderFrames pass: a pass per window cost ~0.45 s
-// of setup, which dominated once captions render only entrance/exit frames.
+// Group frames across windows under a byte budget; reuse the same browser.
 // Each window's encoder opens at its first frame and closes after its last.
 async function renderWindowsRle(composition,segments,onFrame,onWindow){
   const owner=new Map();
   segments.forEach((segment,index)=>{for(let f=segment.start;f<=segment.end;f++)owner.set(f,index);});
-  const states=segments.map(segment=>({segment,next:segment.start,waiting:new Map(),encoder:null,exited:null,stderr:'',failed:null}));
-  const closing=[];
+  const states=segments.map(segment=>({segment,encoder:null,exited:null,stderr:'',failed:null}));
   const open=state=>{
     const {segment}=state;
     const encoder=spawn(manifest.ffmpeg,['-hide_banner','-loglevel','error','-y',
@@ -36,31 +35,40 @@ async function renderWindowsRle(composition,segments,onFrame,onWindow){
     encoder.stderr.on('data',chunk=>{state.stderr=(state.stderr+chunk.toString()).slice(-4000);});
     encoder.stdin.on('error',error=>{state.failed=state.failed||error;});
     state.exited=new Promise((resolve,reject)=>{encoder.once('error',reject);encoder.once('close',code=>resolve(code));});
+    state.exited.catch(error => { state.failed = error; });
     state.encoder=encoder;
   };
-  await renderFrames({serveUrl,composition,inputProps,puppeteerInstance:browser,outputDir:null,
-    imageFormat:'png',frames:[...owner.keys()].sort((a,b)=>a-b),
-    // Python sizes pages from cores and free memory (overlay_render_pages).
-    concurrency:Math.min(4,Math.max(1,manifest.pages)),logLevel:'error',onStart:()=>{},
-    onFrameUpdate:()=>{},
-    onFrameBuffer:(buffer,frame)=>{
-      const state=states[owner.get(frame)];
-      if(!state.encoder)open(state);
-      state.waiting.set(frame,buffer);
-      while(state.waiting.has(state.next)){state.encoder.stdin.write(state.waiting.get(state.next));state.waiting.delete(state.next);state.next++;}
-      if(state.next===state.segment.end+1&&!state.closed){
-        state.closed=true;state.encoder.stdin.end();
-        const done=state.exited.then(code=>{
-          if(state.failed||code!==0)throw new Error(`overlay RLE encode failed (exit ${code}): ${state.failed?state.failed.message:''} ${state.stderr}`);
-          onWindow(state.segment);
-        });
-        done.catch(()=>{});  // observed by Promise.all below; never an unhandled rejection
-        closing.push(done);
+  const frames = [...owner.keys()].sort((a,b) => a-b);
+  const rawBytes = composition.width * composition.height * 4;
+  const capacity = Math.max(1, Math.min(128, Math.floor(96 * 1024 * 1024 / rawBytes)));
+  try {
+    await deliverFrames(frames, capacity, (batch, receive) => renderFrames({
+      serveUrl, composition, inputProps, puppeteerInstance:browser, outputDir:null,
+      imageFormat:'png', frames:batch, concurrency:Math.min(4, Math.max(1, manifest.pages)),
+      logLevel:'error', onStart:()=>{}, onFrameUpdate:()=>{}, onFrameBuffer:receive,
+    }), async (frame, buffer) => {
+      const state = states[owner.get(frame)];
+      if (!state.encoder) open(state);
+      if (state.failed) throw state.failed;
+      await writeFrame(state.encoder.stdin, buffer);
+      if (frame === state.segment.end) {
+        state.encoder.stdin.end();
+        const code = await state.exited;
+        if (state.failed || code !== 0) throw new Error('Overlay RLE encoder failed: ' + (state.failed?.message || state.stderr || code));
+        state.closed = true;
+        onWindow(state.segment);
       }
       onFrame();
-    },
-  });
-  await Promise.all(closing);
+    });
+  } finally {
+    for (const state of states) {
+      if (state.encoder && !state.closed) {
+        state.encoder.stdin.destroy();
+        state.encoder.kill();
+        await state.exited.catch(() => {});
+      }
+    }
+  }
   const unfinished=states.find(state=>!state.closed);
   if(unfinished)throw new Error(`overlay window ${unfinished.segment.start}-${unfinished.segment.end} incomplete (${unfinished.next-unfinished.segment.start} frames)`);
 }

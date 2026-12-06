@@ -24,6 +24,11 @@ def _click(page, name):
         button.click()
 
 
+def _visual(page, mode):
+    from .visual_context_ui import open_visual_panel
+    open_visual_panel(page, mode)
+
+
 def build_ai_menu(page, menu) -> None:
     from .translation_actions import translate_selected
 
@@ -47,6 +52,18 @@ def build_ai_menu(page, menu) -> None:
     page.ai_lively_marks_action = add_rich(
         menu, _icon("fa5s.highlighter"), tr("AI 生动标记"), tr("让 AI 给字幕加粗体、重点、删除线和标题，不改文字，可一步撤销"),
         lambda: run_lively_marks(page))
+
+    menu.addSeparator()
+    add_header(menu, tr("画面证据"))
+    page.ai_visual_ocr_action = add_rich(menu, _icon("fa5s.film"), tr("视频视觉 OCR 扫字"),
+        tr("离线扫描整片或区间，保留带时间的文字与缩略图"), lambda: _visual(page, "ocr"))
+    page.ai_visual_nex_action = add_rich(menu, _icon("fa5s.eye"), tr("Nex-N2.6 画面语境纠错"),
+        tr("选区或整片；长片自动分批，确认后发送"), lambda: _visual(page, "nex"))
+    from .visual_context_ui import nex_readiness, open_moss_setup
+    page.ai_visual_moss_setup_action = add_rich(menu, _icon("fa5s.key"), tr("配置 MOSS API Key…"),
+        tr("直达 MOSS（MOSI）设置；Nex 与 MOSS 识别共用同一密钥"), lambda: open_moss_setup(page))
+    page.ai_visual_search_action = add_rich(menu, _icon("fa5s.search"), tr("按画面文字搜帧"),
+        tr("在本地索引里找文字，双击跳到时间轴"), lambda: _visual(page, "search"))
 
     menu.addSeparator()
     add_header(menu, tr("当前 / 选中的字幕"))
@@ -130,7 +147,8 @@ def build_ai_menu(page, menu) -> None:
         has_project = project is not None
         selected = bool(has_project and page.selected_cue_ids())
         current = bool(has_project and getattr(page, "selected_cue_id", None))
-        for action in (page.ai_refine_project_action, page.ai_translate_project_action, page.ai_lively_marks_action):
+        for action in (page.ai_refine_project_action, page.ai_translate_project_action, page.ai_lively_marks_action,
+                       page.ai_visual_ocr_action, page.ai_visual_nex_action, page.ai_visual_search_action):
             action.setEnabled(has_project)
         page.ai_lively_marks_selected_action.setEnabled(selected)
         for action, name in ((page.ai_optimize_action, "ai_optimize_button"),
@@ -170,5 +188,11 @@ def build_ai_menu(page, menu) -> None:
         place(page.ai_refine_retry_action, failed and not running)
         place(page.ai_refine_cancel_action, running)
 
+    def refresh_key():
+        _, status = nex_readiness()
+        page.ai_visual_nex_action.set_caption(tr(status))
+        page.ai_visual_nex_action.setToolTip(tr(status+'。选区或整片，确认后才发送。'))
+
     menu.aboutToShow.connect(refresh)
+    menu.aboutToShow.connect(refresh_key)
     refresh()

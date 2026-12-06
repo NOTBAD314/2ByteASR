@@ -320,6 +320,7 @@ def identity_video_graph(graph, media_path):
     defaults=dict(anchor_x=.5,anchor_y=.5,position_x=.5,position_y=.5,scale_x=1.,scale_y=1.,rotation=0.,opacity=1.,fit_mode='contain')
     if any(t.get(k,v)!=v for k,v in defaults.items()):return False
     if e.get('blendMode','normal')!='normal' or (e.get('chromaKey') or {}).get('enabled'):return False
+    if e.get('redactions'):return False
     audio=graph.get('audio_mix')
     if audio is None:return True
     if len(audio)!=1:return False

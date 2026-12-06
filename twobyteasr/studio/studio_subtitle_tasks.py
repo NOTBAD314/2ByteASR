@@ -18,7 +18,7 @@ class StudioSubtitleTaskMixin:
             self._subtitle_tasks_timer.setInterval(500)
             self._subtitle_tasks_timer.timeout.connect(self._refresh_subtitle_task_entry)
             self._subtitle_tasks_timer.start()
-            self.undo_stack.indexChanged.connect(self._refresh_reasr_adoptions)
+            getattr(self.undo_stack, 'captionsIndexChanged', self.undo_stack.indexChanged).connect(self._refresh_reasr_adoptions)
         return task
 
     def _refresh_reasr_adoptions(self, _index):

@@ -72,9 +72,14 @@ class StudioVideoFlowMixin:
         self.undo_stack.push(command)
 
     def _split_video_at_playhead(self) -> None:
-        self._commit_playhead_edit('split')
-        from ..app.newbie_tasks import mark
-        mark('cut_video')
+        if not self._commit_playhead_edit('split'):
+            return
+        if not getattr(self, '_cut_tutorial_queued', False):
+            from PySide6.QtCore import QTimer
+            from ..app.newbie_tasks import mark, _practising
+            if not _practising():
+                self._cut_tutorial_queued = True
+                QTimer.singleShot(0, self, lambda: mark('cut_video'))
 
     def _commit_playhead_edit(self, action):
         if self.project is None:
@@ -84,7 +89,8 @@ class StudioVideoFlowMixin:
             push_playhead_edit(self.undo_stack, self.project, action, self.timeline.playhead_ms, page=self)
         except (ValueError, KeyError) as exc:
             self.save_state.setText(str(exc))
-            return
+            return False
+        return True
 
     def _ripple_video_to_playhead(self, edge):
         self._commit_playhead_edit('ripple_start' if edge == 'start' else 'ripple_end')
@@ -235,7 +241,8 @@ class StudioVideoFlowMixin:
     # -------------------------------------------- AI 文稿粗剪（任务包 4）
 
     def _rough_cut_bar(self):
-        panel = getattr(self, "highlight_panel", None)
+        from .studio_analysis_request import highlight_surface
+        panel = highlight_surface(self)
         return getattr(panel, "rough_cut_bar", None) if panel is not None else None
 
     def _refresh_rough_cut_ui(self, cue_ids=None) -> None:
@@ -812,6 +819,7 @@ class StudioVideoFlowMixin:
         if self.project:
             self.project.studio_state["selected_video_track_id"] = str(track_id)
         self.select_cue("")
+        self.cue_controller.clear_clock_selection_for_video()
         if hasattr(self, "position_overlay"):
             self.position_overlay.hide()
         if hasattr(self, "video_compositor"):
@@ -824,9 +832,13 @@ class StudioVideoFlowMixin:
         self._show_context_panel()
         # Browsing the footage is part of choosing a clip. Keep that workspace
         # open until the user explicitly chooses another tool page.
+        from .tool_panel_pages import library_in_front
         if (hasattr(self, "video_transform_tab_index")
-                and self.context_drawer.currentIndex() != getattr(self, "highlight_tab_index", -1)):
-            self.context_drawer.setCurrentIndex(self.video_transform_tab_index)
+                and self.context_drawer.currentIndex() != getattr(self, "highlight_tab_index", -1)
+                and not library_in_front(self)):      # 动效 › 画面效果 follows the clip instead
+            index = getattr(self, '_video_context_index', self.video_transform_tab_index)
+            self.context_drawer.setCurrentIndex(index if self.context_drawer.isTabVisible(index)
+                                                else self.video_transform_tab_index)
 
     def _video_transform_values_from_controls(self) -> dict[str, object]:
         return {
@@ -866,6 +878,12 @@ class StudioVideoFlowMixin:
                 control.blockSignals(False)
             self._updating_video_transform_ui = False
         self._video_scale_previous = (self.video_scale_x.value(), self.video_scale_y.value())
+        pixels = getattr(self, "video_pixel_position", None)
+        if pixels is not None:
+            pixels.sync()  # the 960 540 boxes follow the percent values set above
+        ease = getattr(self, "video_ease_editor", None)
+        if ease is not None and not getattr(self.video, "playback_intended", False):
+            ease.refresh()  # anchor read-out and grid
 
     # ------------------------------------- 素材效果（ADR-0005，四十五轮）
 
@@ -920,7 +938,10 @@ class StudioVideoFlowMixin:
             self._video_effects_preview_overrides.clear()
             self._refresh_video_transform_panel()
             return
-        self._video_effects_preview_overrides[clip.id] = self._video_effects_values_from_controls()
+        from ..timeline.studio_media_pool import merged_clip_effects
+        # Keep keys the panel does not own (redaction boxes) in the preview.
+        self._video_effects_preview_overrides[clip.id] = merged_clip_effects(
+            clip.effects, self._video_effects_values_from_controls())
         self._sync_video_compositor(int(self.timeline.playhead_ms))
 
     def _video_effects_control_committed(self, *_args) -> None:
@@ -963,6 +984,11 @@ class StudioVideoFlowMixin:
         self._video_effects_control_committed()
 
     def _refresh_video_transform_panel(self) -> None:
+        backdrop = getattr(self, 'canvas_background', None)
+        if backdrop is not None and getattr(self, '_canvas_background_project', None) is not self.project:
+            self._canvas_background_project = self.project
+            backdrop.dragging = None
+            backdrop.refresh()
         if getattr(self,"_transition_defaults_project",None) is not self.project:
             self._transition_defaults_project=self.project
             for media,fallback in (("video",500),("audio",300)):
@@ -985,6 +1011,10 @@ class StudioVideoFlowMixin:
             control.setToolTip(tr('轨道已锁定，点击上方「解锁轨道」后可调整。') if locked else '')
         self.video_scale_link.setEnabled(enabled)
         self.video_transform_reset.setEnabled(enabled)
+        if getattr(self, "video_blend_chip", None) is not None:
+            self.video_blend_chip.setEnabled(enabled)
+        if getattr(self, "video_anchor_grid", None) is not None:
+            self.video_anchor_grid.setEnabled(enabled)
         self.video_unlock_button.setVisible(locked)
         self.video_lock_notice.setVisible(locked)
         self.video_audio_solo.setEnabled(track is not None)
@@ -1005,9 +1035,12 @@ class StudioVideoFlowMixin:
             bind_text(self.video_transform_selection_label, '在时间线选择视频片段或字幕')
         self._show_video_transform_placeholders(clip is None)
         if clip is not None:
-            values = dict(vars(clip.transform))
+            # Keyed values show what the picture shows at the playhead (2026-12-04).
+            from .video_property_keys import shown_transform
+            values = shown_transform(self, clip)
             values.update(self._video_transform_preview_overrides.get(clip.id, {}))
             self._set_video_transform_controls(values)
+            self._video_keyed_shown = None
             effects = dict(getattr(clip, "effects", {}) or {})
             effects.update(self._video_effects_preview_overrides.get(clip.id, {}))
             self._set_video_effects_controls(effects)
@@ -1052,6 +1085,12 @@ class StudioVideoFlowMixin:
         refresh_summaries = getattr(self, "_refresh_video_summaries", None)
         if callable(refresh_summaries):
             refresh_summaries()  # the fold cards' one-line summaries (2026-10-23)
+        redaction = getattr(self, "_redaction", None)
+        if redaction is not None:
+            redaction.refresh(sync=False)
+        pixels = getattr(self, "video_pixel_position", None)
+        if pixels is not None:
+            pixels.sync()
         self._sync_video_tab_selection()
 
     def _sync_video_tab_selection(self) -> None:
@@ -1079,6 +1118,9 @@ class StudioVideoFlowMixin:
             self._video_chip_icon = icon
             self.video_clip_icon.setPixmap(_icon(icon, "#ffffff").pixmap(15, 15))
         if not caption:
+            return
+        if not panel.isVisible():
+            panel._needs_refresh = True
             return
         targets = panel.targets()
         layer = tr("译文" if panel.language.currentData() == "translation" else "原文")
@@ -1158,7 +1200,8 @@ class StudioVideoFlowMixin:
         if track is None or clip is None:
             return
         values = self._video_transform_values_from_controls()
-        current = vars(clip.transform)
+        from .video_property_keys import shown_transform
+        current = shown_transform(self, clip)  # keyed values compare with the value at the playhead
         # Fields show two decimals (percent / degrees): an untouched field
         # differs from the stored value by at most half a display step.
         unchanged = all(
@@ -1211,17 +1254,28 @@ class StudioVideoFlowMixin:
             self._refresh_video_transform_panel()
             return
 
+        # 2026-12-04 (user): a value that already has keyframes records the edit as a key at the
+        # playhead (one undo step with the rest of the transform), instead of changing a base
+        # value the animation hides.
+        from .video_property_keys import split_keyed
+        from .video_keyframe_editor import MOTION
+        live = next((clip for track in project.video_tracks if track.id == str(track_id)
+                     for clip in track.clips if clip.id == str(clip_id)), None)
+        plain, curves = split_keyed(self, live, values) if live is not None else (dict(values), None)
+
+        def mutate(working):
+            update_video_clip_transform(working, str(track_id), str(clip_id), plain)
+            if curves is not None:
+                target = next(clip for track in working.video_tracks if track.id == str(track_id)
+                              for clip in track.clips if clip.id == str(clip_id))
+                target.effects = dict(target.effects or {}, **{MOTION: curves})
+
         self._video_transform_preview_overrides.pop(str(clip_id), None)
-        self.undo_stack.push(
-            media_graph_command(
-                project,
-                "调整视频 Transform",
-                lambda working: update_video_clip_transform(
-                    working, str(track_id), str(clip_id), dict(values)
-                ),
-            )
-        )
+        self.undo_stack.push(media_graph_command(
+            project, "记入视频关键帧" if curves is not None else "调整视频 Transform", mutate))
         self._refresh_video_transform_panel()
+        if curves is not None:
+            self._sync_video_compositor(int(self.timeline.playhead_ms))
 
     def _video_clip_audio_toggled(self, enabled: bool) -> None:
         if getattr(self, "_updating_video_transform_ui", False):
@@ -1640,7 +1694,8 @@ class StudioVideoFlowMixin:
             self.timeline.reindex_project()
             return
         rolling = os.name == 'nt' and os.environ.get('TWOBYTEASR_ROLLING_PREVIEW') == '1'
-        if rolling or os.environ.get('TWOBYTEASR_CUT_PREVIEW') == '1':
+        cut_setting = os.environ.get('TWOBYTEASR_CUT_PREVIEW')
+        if rolling or cut_setting == '1' or (os.name == 'nt' and cut_setting != '0'):
             cut = getattr(self, '_cut_preview', None)
             if cut is None:
                 if rolling:
@@ -1648,7 +1703,7 @@ class StudioVideoFlowMixin:
                     cut = self._cut_preview = StudioRollingPreview(self)
                 else:
                     from .studio_cut_preview import StudioCutPreview
-                    cut = self._cut_preview = StudioCutPreview(self)
+                    cut = self._cut_preview = StudioCutPreview(self, automatic=cut_setting != '1')
             cut.refresh(project)
             current = cut.current()
             if current is not None:
@@ -1800,6 +1855,7 @@ class StudioVideoFlowMixin:
                 "anchor_y": 0.5,
                 "fit_mode": "contain",
             },
+            "effects": {},
             "audio_enabled": True if clip is None else bool(clip.audio_enabled),
             "track_muted": bool(track.muted) if track is not None else False,
         }
@@ -2117,7 +2173,8 @@ class StudioVideoFlowMixin:
             plan = playback_plan(self.project)
             warm = []
             for _, track, clip, asset in plan.prewarm_at(timeline_ms):
-                warm.append({'clip_id': clip.id, 'source_ms': clip.source_in_ms,
+                warm.append({'clip_id': clip.id, 'source_ms': clip.source_in_ms, 'track_id': track.id,
+                    'timeline_in_ms': clip.timeline_in_ms,
                     'source_path': self._overlay_playback_path(self._preview_media_path(asset.canonical_source), asset=asset),
                     'seek_token':self.video.playback_position_snapshot().playback_generation})
             scene.prewarm(warm)
@@ -2131,6 +2188,10 @@ class StudioVideoFlowMixin:
             audio_layers = cut.audio_layers(timeline_ms)
             layers = [dict(layer, source_path=prepared[2], source_ms=timeline_ms) for layer in layers]
         stream_audio = bool(prepared is not None and hasattr(cut, 'request_play') and audio_layers)
+        redaction = getattr(self, "_redaction", None)
+        if redaction is not None:
+            # 2026-11-30: outlines and the mpv source filter follow the playhead.
+            redaction.sync_playback(int(timeline_ms), layers, prepared)
         # During a non-contiguous cut, resolving the next clip precedes
         # video.seek's generation change. Submitting it now starts audible
         # PCM against the old video generation. The normal seek hold and
@@ -2184,6 +2245,9 @@ class StudioVideoFlowMixin:
             binding = (str(self._active_video_preview_track_id or ''),
                        str(self._active_video_preview_clip_id or ''),
                        prepared[2] if prepared else str(self._active_video_preview_source_path or ''))
+        backdrop = getattr(self, 'canvas_background', None)
+        scene.set_canvas_background(backdrop.current() if backdrop is not None
+                                    else self.project.studio_state.get('canvas_background'))
         scene.set_composition(
             layers,
             paused=paused,
@@ -2244,6 +2308,11 @@ class StudioVideoFlowMixin:
                 advanced.raise_()
             if position is not None and position.isVisible():
                 position.raise_()
+        redaction = getattr(self, "_redaction", None)
+        if redaction is not None:
+            # The 打码 editor takes presses over its boxes (or all, while
+            # drawing), so it stays above the editors restacked here.
+            redaction.canvas._stay_on_top()
 
     def _resync_compositor_after_keep(self, timeline_ms: int) -> None:
         """keep-mpv 早退路径仍要让合成器退役已结束的叠加层。
@@ -2827,6 +2896,17 @@ class StudioVideoFlowMixin:
                 and getattr(self.video,'_startup_state',None)=='READY'
                 and not self.video._playback_clock.exact_seek_pending):
             source_ms = self._active_video_preview_source_in_ms + timeline_ms - self._active_video_preview_timeline_in_ms
+            if (self._active_video_preview_key == 'primary' and len(self.project.video_tracks) == 1
+                    and self._active_video_preview_source_path == self.video._media_path
+                    and not getattr(self, '_owned_audio_tail', None)):
+                track = self.project.video_tracks[0]
+                target = next((c for c in track.clips if c.id in clip_ids
+                               and c.timeline_in_ms <= timeline_ms < c.timeline_out_ms), None)
+                if target and target.source_in_ms + timeline_ms - target.timeline_in_ms == source_ms:
+                    self._active_video_preview_clip_id = target.id
+                    self._active_video_preview_source_in_ms = target.source_in_ms
+                    self._active_video_preview_timeline_in_ms = target.timeline_in_ms
+                    return
             previous = (track_id, clip_ids, self._active_video_preview_source_path, source_ms,
                         self.video._media_path, self.video.controller,self.video._playback_clock.generation)
         self._sync_multitrack_preview_at(timeline_ms, retained_sample=previous)

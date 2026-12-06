@@ -36,7 +36,9 @@ def test_catalog_and_all_common_selectors_have_one_ultra():
 
 @pytest.fixture
 def fake(monkeypatch,tmp_path):
-    from twobyteasr.recognition import alignment_backend,asr,mfa_aligner
+    from twobyteasr.recognition import alignment_backend,mfa_aligner
+    from twobyteasr import model_integrity
+    from twobyteasr.system import runtime_registry
     exe=tmp_path/'python.exe';exe.write_bytes(b'python')
     directory=tmp_path/'ultra';directory.mkdir();(directory/'weight').write_bytes(b'weights')
     stat=readiness.file_identity(directory,['weight'])
@@ -47,10 +49,12 @@ def fake(monkeypatch,tmp_path):
     monkeypatch.setattr(readiness,'runtime_matches',lambda *a:True)
     monkeypatch.setattr(alignment_backend,'readiness_matches',lambda key,p:bool(p.get('inference_verified')))
     monkeypatch.setattr(alignment_backend,'profile',lambda key:{'files':{'weight':'hash'}})
-    monkeypatch.setattr(alignment_backend,'model_directory',lambda *a:str(directory))
-    monkeypatch.setattr(asr,'_main_worker_python',lambda:str(exe))
+    monkeypatch.setattr(alignment_backend,'model_directory',lambda key:str(directory) if key in records else None)
+    monkeypatch.setattr(alignment_backend,'head_directory',lambda:None)
+    monkeypatch.setattr(model_integrity,'load_dependency_lock',lambda:{'models':{'qwen_ultra_aligner':{'required_files':['weight']}}})
+    monkeypatch.setattr(runtime_registry,'main_worker_python',lambda:str(exe))
     monkeypatch.setattr(mfa_aligner,'runtime_python',lambda:str(exe))
-    records={key:NS(health=NS(value='INSTALLED')) for key in ['qwen_ultra_aligner','qwen_ultra_head','mfa_aligner','mfa_aligner_ja']}
+    records={key:NS(health=NS(value='INSTALLED'),installation_path=directory) for key in ['qwen_ultra_aligner','qwen_ultra_head','mfa_aligner','mfa_aligner_ja']}
     registry=NS(record=lambda key:records.get(key),install_root=tmp_path)
     return NS(exe=exe,directory=directory,receipts=receipts,records=records,registry=registry,versions=versions)
 
@@ -75,8 +79,10 @@ def test_incomplete_or_damaged_files_cannot_be_selected(fake,health):
 
 
 def test_environment_missing_is_not_unknown_integration(fake,monkeypatch):
-    from twobyteasr.recognition import asr
-    monkeypatch.setattr(asr,'_main_worker_python',lambda:None)
+    from twobyteasr.system import runtime_registry
+    def unavailable():
+        raise RuntimeError('fixture: main runtime unavailable')
+    monkeypatch.setattr(runtime_registry,'main_worker_python',unavailable)
     assert readiness.inspect(fake.registry)['qwen_aligner']['state']=='runtime_missing'
 
 
@@ -98,8 +104,10 @@ def test_explicit_failure_keeps_its_reason(fake):
 
 
 def test_mfa_is_independent_of_main_and_uses_own_identity(fake,monkeypatch):
-    from twobyteasr.recognition import asr
-    monkeypatch.setattr(asr,'_main_worker_python',lambda:None)
+    from twobyteasr.system import runtime_registry
+    def unavailable():
+        raise RuntimeError('fixture: main runtime unavailable')
+    monkeypatch.setattr(runtime_registry,'main_worker_python',unavailable)
     monkeypatch.setattr(readiness,'validation_identity',lambda *a:{'own':'MFA'})
     fake.receipts['mfa_aligner']={'status':'PASS','inference_verified':True,'availability_identity':{'own':'MFA'}}
     states=readiness.inspect(fake.registry)
@@ -243,7 +251,7 @@ def test_selector_flags_reuse_indexes_without_qstandarditem_wrappers(monkeypatch
     registry=NS(alignment_readiness={'qwen_aligner':{'state':'inference_pending','ready':False},'mfa_aligner':{'state':'installed','ready':True}})
     monkeypatch.setattr(model_status_cache,'cached_registry',lambda root:registry)
     monkeypatch.setattr(model_state_events,'active_task',lambda key:None)
-    settings={'models':{'primary_asr_backend':'none','qwen_asr_backend':'off','firered_asr_backend':'qwen_aligner','qwen_alignment_head':False}}
+    settings={'models':{'primary_asr_backend':'none','qwen_asr_backend':'off','firered_asr_backend':'qwen_ultra_aligner','qwen_alignment_head':False}}
     installed={'qwen_ultra_aligner','mfa_aligner','mfa_aligner_ja','firered_aed'}
     populate_available_asr_choices(*combos,settings,root=tmp_path,installed=installed)
     combo=combos[2];row=combo.findData('qwen_aligner');index=QPersistentModelIndex(combo.model().index(row,0))

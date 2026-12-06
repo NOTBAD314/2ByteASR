@@ -994,7 +994,7 @@ def post_responses(
         body['reasoning']={'summary':'auto'}
     if temperature is not None:
         body["temperature"] = float(temperature)
-    if json_mode and isinstance(json_schema, dict):
+    if json_mode and (isinstance(json_schema, dict) or _kwargs.get("response_format") == {"type": "json_object"}):
         # Authored design schemas include semantic predicates unsupported by
         # Responses' schema subset. Keep the full contract in the prompt and
         # authoritative local validation; declare JSON mode before the call.

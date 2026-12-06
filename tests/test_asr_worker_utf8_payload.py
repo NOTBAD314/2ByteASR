@@ -12,7 +12,7 @@ WORKER='''
 import argparse,hashlib,json,sys
 from pathlib import Path
 p=argparse.ArgumentParser()
-p.add_argument('--manifest');p.add_argument('--output');p.add_argument('--model-dir')
+p.add_argument('--manifest');p.add_argument('--output');p.add_argument('--model-dir');p.add_argument('--beam-size',type=int,default=3)
 a=p.parse_args()
 manifest=json.loads(Path(a.manifest).read_text(encoding='utf8'))
 jobs=manifest['jobs']

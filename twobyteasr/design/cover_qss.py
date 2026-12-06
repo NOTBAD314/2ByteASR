@@ -122,6 +122,15 @@ def build_editor_qss(root: str, t) -> str:
 {root} QFrame#coverRail {{ background: transparent; border: 0; }}
 {root} QFrame#coverRail QToolButton#coverIconButton {{ border-radius: 14px; }}
 {root} QFrame#coverRailSeparator {{ background: {line}; }}
+{root} QToolButton#coverToolStripButton {{ border: 0; border-radius: 10px; background: transparent; color: {t.text_secondary}; font-size: 11px; padding: 5px 0 3px 0; }}
+{root} QToolButton#coverToolStripButton:hover {{ background: {hover}; color: {t.text}; }}
+{root} QToolButton#coverToolStripButton:checked {{ background: {soft}; color: {t.accent}; font-weight: 800; }}
+{root} QToolButton#coverToolStripButton:disabled {{ color: {t.disabled}; }}
+{root} QFrame#coverSidebar {{ background: transparent; border: 0; }}
+{root} QFrame#coverSideTabs QPushButton#coverSegment {{ min-height: 28px; font-size: 12.5px; }}
+{root} QPushButton#coverFold {{ border: 0; background: transparent; color: {t.text_secondary}; font-size: 12px; font-weight: 800; padding: 4px 2px; text-align: left; }}
+{root} QPushButton#coverFold:hover {{ color: {t.text}; }}
+{root} QPushButton#coverFold:checked {{ color: {t.text}; }}
 {root} QFrame#coverMat {{ background: {sunk}; border: 0; border-top-left-radius: 18px; border-top-right-radius: 18px; }}
 {root} QGraphicsView#coverCanvas {{ background: transparent; border: 0; }}
 {root} QFrame#coverZoomPill, {root} QFrame#coverFeedCard {{ background: {card}; border: 1px solid {line}; border-radius: 14px; }}

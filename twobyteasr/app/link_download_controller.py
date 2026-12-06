@@ -20,7 +20,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication
 
 from ..i18n import tr
-from ..media.link_download import DownloadEngine, fetch_image, make_task, redact
+from ..media.link_download import DownloadEngine, fetch_image, make_task, normalize_proxy, redact
 from ..media.link_manifest import MANIFEST_NAME, atomic_json, load_bundle, local_subtitle_bundle
 from ..media.link_queue import DownloadQueue
 from ..media.link_tools import DownloadCancelled
@@ -48,6 +48,9 @@ def save_link_preferences(values: dict) -> None:
     path = studio_settings_path()
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+        values = dict(values)
+        if "proxy" in values:
+            values["proxy"] = normalize_proxy(values["proxy"])
         data["link_download"] = values
         atomic_json(path, data)
     except (ValueError, OSError):
@@ -110,6 +113,7 @@ class LinkDownloadController(QObject):
         self._browser_note = ""
         self._browser_choices = deque(maxlen=32)
         self._browser_form_url = ""
+        self._browser_tasks = set()
         self._jobs = []
         self._preparing = set()
         self._enqueue_requests = {}
@@ -161,11 +165,10 @@ class LinkDownloadController(QObject):
     def offer_browser_choices(self, catalog, mode, auth):
         self._browser_choices.append((catalog, mode, auth))
         self._browser_note = tr("请在链接下载窗口选择兔白助手任务的字幕语言与来源。")
-        if not self.context()["project_id"]:
-            self.show("home")
+        self.show("home")
 
     def show_browser_choices(self):
-        if self.dialog is None or not self._browser_choices:
+        if self.dialog is None or not self.dialog.isVisible() or not self._browser_choices:
             return
         if self.dialog.cancel_parse.isEnabled() or (
                 self._browser_form_url and self._browser_form_url == self.dialog.url.text()):
@@ -174,18 +177,40 @@ class LinkDownloadController(QObject):
         self.dialog.url.setText(catalog["url"])
         self._browser_form_url = catalog["url"]
         self.dialog.set_catalog(catalog)
-        self.dialog.apply_selection(dict(mode=mode, auto_import=mode != "subtitles"))
+        self.dialog.destination.setCurrentIndex(self.dialog.destination.findData("new"))
+        self.dialog.apply_selection(dict(mode=mode,
+            auto_import=mode != "subtitles" and not self.context()["project_id"]))
         if auth and auth.valid_for(catalog["url"]):
             self.dialog._authorization = auth
             self.dialog._authorization_url = catalog["url"]
             self.dialog.cookie.setText(tr("已接收浏览器授权"))
         self.dialog.message.setText(tr("请选择要下载的原语字幕，再开始下载。"))
 
-    def browser_choice_submitted(self, url):
-        if self._browser_form_url == url:
+    def browser_choice_submitted(self, task):
+        if self._browser_form_url == task["url"]:
             self._browser_form_url = ""
+            self._browser_tasks.add(task["task_id"])
             if self._browser_choices:
                 QTimer.singleShot(0, self, self.show_browser_choices)
+
+    def _browser_queue_visible(self):
+        if self.dialog is not None and self.dialog.isVisible() and not self.dialog.isMinimized():
+            return
+        for ref in self._capsules:
+            capsule = ref()
+            if capsule is not None and capsule.isVisible() and not capsule.window().isMinimized():
+                return
+        self.show("queue")
+
+    def _show_browser_error(self, url, error):
+        self._browser_note = tr("兔白助手任务未完成") + " · " + tr(error)
+        dialog = self._ensure_dialog()
+        if dialog is not None and not dialog.cancel_parse.isEnabled() and not (
+                self._browser_form_url and self._browser_form_url == dialog.url.text()):
+            dialog.show_browser_link(url)
+        self.show("home")
+        if dialog is not None:
+            dialog.message.setText(self._browser_note)
 
     def show(self, page_key=""):
         if self._closed:return
@@ -238,7 +263,9 @@ class LinkDownloadController(QObject):
         self.show("home")
 
     def network(self):
-        return self.dialog._network() if self.dialog is not None else dict(proxy="", cookie_file="")
+        if self.dialog is not None:
+            return self.dialog._network()
+        return dict(proxy=normalize_proxy(link_preferences().get("proxy", "")), cookie_file="")
 
     def directory(self):
         if self.dialog is not None:
@@ -716,6 +743,13 @@ class LinkDownloadController(QObject):
                 task = self.task(task_id)
                 if task.get("auto_import"):
                     self.request_import(task_id, automatic=True, bundle=event.get("bundle"))
+            if event.get("terminal") and task_id in self._browser_tasks:
+                self._browser_tasks.discard(task_id)
+                if event.get("state") in {"failed", "partial"}:
+                    self._browser_note = tr("兔白助手任务未完成，请在下载队列中查看。")
+                    self._browser_queue_visible()
+                    if self.dialog is not None and self.dialog.isVisible():
+                        self.dialog.message.setText(self._browser_note)
         while not self._mailbox.empty():
             item = self._mailbox.get()
             kind, token = item["kind"], item["token"]
@@ -732,22 +766,20 @@ class LinkDownloadController(QObject):
             if kind == "browser_analysis":
                 from .browser_link_intake import enqueue, setup
                 self._browser_active = False
-                error = item.get("error")
-                if not error and not item.get("cancelled"):
+                error = item.get("error") or (tr("已取消") if item.get("cancelled") else "")
+                if not error:
                     try:
                         task = enqueue(self, item["value"])
                         if task:
+                            self._browser_tasks.add(task["task_id"])
                             self._browser_note = tr("已接收兔白助手任务，可在队列中查看。")
+                            self._browser_queue_visible()
+                            if self.dialog is not None and self.dialog.isVisible():
+                                self.dialog.message.setText(self._browser_note)
                     except (ValueError, OSError) as exc:
                         error = redact(exc)
                 if error:
-                    self._browser_note = tr("兔白助手任务未完成") + " · " + error
-                    if not self.context()["project_id"]:
-                        self.show("home")
-                        if self.dialog is not None:
-                            self.dialog.url.setText(item["browser_url"])
-                if self.dialog is not None and self.dialog.isVisible():
-                    self.dialog.message.setText(self._browser_note)
+                    self._show_browser_error(item["browser_url"], error)
                 setup(self, self._browser_pending)
                 continue
             if kind in {"analyze", "analysis_progress", "preview", "cover"} and token != self._analysis_token:

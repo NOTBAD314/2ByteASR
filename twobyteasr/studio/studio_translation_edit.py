@@ -1,6 +1,8 @@
 """Manual translation UI commands. Every write goes through the record/undo path."""
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_cues
+
 import json
 
 from PySide6.QtCore import QEvent, QMimeData, QTimer, Qt
@@ -305,7 +307,7 @@ class TranslationTextEdit(InputLatencyTextEdit):
         self.loading = True
         try:
             tools = getattr(self, "_caption_tools", None)
-            cue = next((cue for cue in project.cues if cue.id == cue_id), None)
+            cue = next((cue for cue in read_cues(project) if cue.id == cue_id), None)
             if tools is not None and cue is not None:
                 tools.hydrate(cue, text)
             elif self.toPlainText() != text:

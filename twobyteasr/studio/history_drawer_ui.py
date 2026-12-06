@@ -1,0 +1,517 @@
+"""Project-owned reversible edit journal; the Qt stack still owns live commands."""
+from . import edit_journal_capture as local
+from copy import deepcopy
+from dataclasses import fields
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtGui import QUndoCommand, QUndoStack
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout
+
+from ..design.studio_theme import apply_secondary_surface_theme
+from ..projects.document_read import read_cues, read_fields, read_value
+from ..projects.save_ownership import access
+from ..projects.studio_project import SubtitleProject, borrowed_record
+from ..projects.studio_revisions import EDIT_JOURNAL_KEY
+from ..projects.studio_runtime_state import CUE_DOMAINS, MEDIA_DOMAINS, SEQUENCE_DOMAINS, DirtyDomain, state_for
+from ..timeline.studio_edit_sequence import EditSequence, replace_runtime_sequence, sequence_of
+
+KEY = EDIT_JOURNAL_KEY
+ROOT = 'root'
+FIELDS = tuple(item.name for item in fields(SubtitleProject) if item.name not in
+               {'schema_version', 'project_id', 'created_at', 'updated_at'})
+
+
+def journal(project):
+    graph = read_value(project, 'studio_state', KEY) if project else None
+    return graph if isinstance(graph, dict) and isinstance(graph.get('nodes'), dict) else {'head': ROOT, 'nodes': {}}
+
+
+def _save(project, graph):
+    with state_for(project).transaction(project, action_id='history.head',
+            dirty=DirtyDomain.AUTOSAVE, snapshot_cues=False,
+            studio_state_keys={KEY}, replace_state_keys={KEY}):
+        project.studio_state[KEY] = graph
+
+
+class _HistoryJSON:
+    """Compatibility snapshot without cloning an entire Python object graph."""
+    __slots__ = ('blob',)
+    def __init__(self,value):
+        import marshal
+        self.blob = marshal.dumps(value,4)
+
+    def unpack(self):
+        import marshal
+        return marshal.loads(self.blob)
+
+    def __eq__(self,other):
+        return isinstance(other,_HistoryJSON) and self.blob==other.blob
+
+
+def _history_value(value):
+    return value.unpack() if isinstance(value,_HistoryJSON) else value
+
+
+def _plain(project, name, *, capture=False):
+    with access(project):
+        if capture and name=='asr_evidence':
+            return _HistoryJSON(project.asr_evidence)
+        if name == 'edit_sequence':
+            return sequence_of(project).to_dict()
+        if name == 'cues':
+            return [deepcopy(borrowed_record(cue)) for cue in read_cues(project)]
+        if name in ('studio_state', 'generation_metadata'):
+            view = read_fields(project, name)
+            if capture and name=='generation_metadata':
+                # Compatibility commands can mutate evidence metadata in place.
+                # Freeze its value without duplicating every dictionary/list node.
+                heavy = {'speaker_recovery','speech_coverage','independent_asr_runs',
+                         'transcript_acceptance','segmentation_source_spans'}
+                def value(key):
+                    part = view[key]
+                    if key in heavy:
+                        return _HistoryJSON(part)
+                    return deepcopy(part)
+                return {key:value(key) for key in view if key!=KEY}
+            return {key: deepcopy(view[key]) for key in view if key != KEY}
+        return deepcopy(borrowed_record(getattr(project, name)))
+
+
+def _capture(project):
+    owner = vars(project).get('_formal_owner')
+    if owner is not None and owner.studio_bound and not owner.legacy and owner.snapshot is not None:
+        return owner.pin(project)
+    return {name: _plain(project,name,capture=True) for name in FIELDS}
+
+
+def _field(record, name):
+    if isinstance(record, dict):
+        return record[name]
+    from ..projects.studio_revisions import FrozenMap, thaw_json
+    value = getattr(record, name)
+    if name in ('cues', 'styles', 'speakers'):
+        return [row.to_dict() for row in value]
+    if name == 'media':
+        return value.to_dict()
+    if name == 'glossary_ids':
+        return list(value)
+    if name == 'studio_state':
+        if isinstance(value, FrozenMap):
+            return {key: thaw_json(part) for key, part in value.items if key != KEY}
+        return {key: part for key, part in thaw_json(value).items() if key != KEY}
+    return thaw_json(value)
+
+
+def _changes(old, new, path, out):
+    if old == new:
+        return
+    old,new = _history_value(old),_history_value(new)
+    if isinstance(old, dict) and isinstance(new, dict):
+        for key in sorted(old.keys() | new.keys()):
+            if key not in old or key not in new:
+                out.append([path + [key], [_history_value(old[key])] if key in old else [], [_history_value(new[key])] if key in new else []])
+            else:
+                _changes(old[key], new[key], path + [key], out)
+    elif isinstance(old, list) and isinstance(new, list):
+        if len(old) == len(new):
+            for index, (previous, current) in enumerate(zip(old, new)):
+                _changes(previous, current, path + [index], out)
+        else:
+            start, tail = 0, 0
+            shared = min(len(old), len(new))
+            while start < shared and old[start] == new[start]:
+                start += 1
+            while tail < shared - start and old[-1-tail] == new[-1-tail]:
+                tail += 1
+            out.append([path, old[start:len(old)-tail], new[start:len(new)-tail], start])
+    else:
+        out.append([path, [old], [new]])
+
+
+def _diff(before, after):
+    result = []
+    for name in FIELDS:
+        if not isinstance(before, dict) and not isinstance(after, dict) and getattr(before, name) is getattr(after, name):
+            continue
+        _changes(_field(before, name), _field(after, name), [name], result)
+    return result
+
+
+def _ancestors(graph, node):
+    seen = set()
+    while node != ROOT:
+        if node in seen or node not in graph['nodes']:
+            raise ValueError('历史分支损坏，未更改工程')
+        seen.add(node)
+        yield node
+        node = graph['nodes'][node]['parent']
+    yield ROOT
+
+
+def _replay(data, record, reverse):
+    path, old, new, *splice = record
+    if reverse:
+        old, new = new, old
+    if not path or path[0] not in FIELDS or path[:2] == ['studio_state', KEY]:
+        raise ValueError('无效的历史字段')
+    parent = data
+    for part in path[:-1]:
+        parent = parent[part]
+    key = path[-1]
+    if splice==['speaker_fields_v1'] and path==['cues']:
+        if len(old)!=len(new):raise ValueError('无效的说话人历史')
+        for previous,updated in zip(old,new):
+            rank,identity,speaker,*timing = previous
+            if updated[:2]!=previous[:2] or not 0<=rank<len(parent[key]):
+                raise ValueError('说话人历史位置已改变')
+            cue = parent[key][rank]
+            if cue['id']!=identity or cue['speaker_id']!=speaker or (timing and
+                    [cue['end_ms'],cue['transform'].get('display_handoff')]!=timing):
+                raise ValueError('字幕在历史之外改变，未覆盖当前内容')
+            cue['speaker_id'] = updated[2]
+            if timing:
+                cue['end_ms'] = updated[3]
+                if updated[4] is None:cue['transform'].pop('display_handoff',None)
+                else:cue['transform']['display_handoff'] = deepcopy(updated[4])
+        return
+    if splice:
+        start = splice[0]
+        sequence = parent[key]
+        if not isinstance(sequence, list) or not 0 <= start <= len(sequence) or sequence[start:start+len(old)] != old:
+            raise ValueError('列表已在历史之外改变，未覆盖当前内容')
+        sequence[start:start+len(old)] = deepcopy(new)
+    else:
+        present = not isinstance(parent, dict) or key in parent
+        if present != bool(old) or (present and parent[key] != old[0]):
+            raise ValueError('字段已在历史之外改变，未覆盖当前内容')
+        if new:
+            parent[key] = deepcopy(new[0])
+        else:
+            del parent[key]
+
+
+def _prepare(project, graph, source, target):
+    backward, forward = list(_ancestors(graph, source)), list(_ancestors(graph, target))
+    destinations = set(forward)
+    common = next(node for node in backward if node in destinations)
+    route = [(node, True) for node in backward[:backward.index(common)]]
+    route.extend((node, False) for node in reversed(forward[:forward.index(common)]))
+    data = {}
+    for node, reverse in route:
+        changes = graph['nodes'][node]['delta']
+        for change in reversed(changes) if reverse else changes:
+            field = change[0][0]
+            if field not in FIELDS:
+                raise ValueError('历史字段不存在')
+            if field not in data:
+                data[field] = _plain(project, field)
+            _replay(data, change, reverse)
+    if not data:
+        return {}
+    payload = {'schema_version': project.schema_version, 'project_id': project.project_id, 'media': _plain(project, 'media'), **data}
+    for name in ('media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups', 'styles', 'speakers'):
+        if name not in payload and (('cues' in data and name in ('styles', 'speakers')) or
+                set(data).intersection({'media_pool','video_tracks','audio_tracks','av_track_groups'})):
+            payload[name] = _plain(project, name)
+    decoded = SubtitleProject.from_dict(payload, owned=True)
+    return {name: getattr(decoded, name) if name not in ('studio_state', 'generation_metadata', 'edit_sequence') else data[name] for name in data}
+
+
+def _apply(project, replacements):
+    if not replacements:
+        return
+    graph = journal(project)
+    dirty = DirtyDomain.PROJECT_METADATA | DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS
+    if {'cues', 'styles', 'effects', 'speakers', 'studio_state', 'generation_metadata'} & replacements.keys():
+        dirty |= CUE_DOMAINS | DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.QC
+    if {'media', 'media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups', 'edit_sequence'} & replacements.keys():
+        dirty |= MEDIA_DOMAINS | SEQUENCE_DOMAINS | DirtyDomain.TRANSFORM | DirtyDomain.AUDIO_GAIN | DirtyDomain.ASSET_CATALOG
+    with state_for(project).transaction(project, action_id='history.checkout', dirty=dirty,
+            replace_cues='cues' in replacements, replace_media=bool(MEDIA_DOMAINS & dirty)):
+        for name, value in replacements.items():
+            if name == 'edit_sequence':
+                replace_runtime_sequence(project, EditSequence.from_dict(value, media=project.media))
+            elif name == 'studio_state':
+                project.studio_state = {**value, KEY: graph}
+            else:
+                setattr(project, name, value)
+
+
+class _Checkout(QUndoCommand):
+    def __init__(self, project, graph, target):
+        super().__init__('跳转到历史节点')
+        self.project, self.graph, self.source, self.target = project, graph, graph['head'], target
+        self.prepared = _prepare(project, graph, self.source, self.target)
+
+    def redo(self):
+        data = self.prepared if self.prepared is not None else _prepare(self.project, self.graph, self.source, self.target)
+        _apply(self.project, data)
+        self.prepared = None
+
+    def undo(self):
+        _apply(self.project, _prepare(self.project, self.graph, self.target, self.source))
+
+
+class HistoryStack(QUndoStack):
+    documentIndexChanged = Signal(int)
+    captionsIndexChanged = Signal(int)
+    inspectorIndexChanged = Signal(int)
+
+    def __init__(self, page):
+        super().__init__(page)
+        self.page = page
+        self.bound = None
+        self.route = []
+        self.recording = False
+        self.macro_depth = 0
+        self._notified_delta = None
+        self.indexChanged.connect(self._notify_domains)
+        self.indexChanged.connect(self._moved)
+
+    def _notify_domains(self, index):
+        project = getattr(self.page, 'project', None)
+        runtime = vars(project).get('_studio_state_runtime') if project is not None else None
+        delta = getattr(runtime, 'last_delta', None)
+        fresh = self._notified_delta is not delta
+        self._notified_delta = delta
+        if fresh and delta and delta.retained_razor:
+            # Caption inputs and transformed pixels are unchanged. Rebind
+            # auxiliary media controls once the timeline cut has painted.
+            def rebind():
+                if self.page.project is project and self._notified_delta is delta:
+                    self.documentIndexChanged.emit(index)
+                    self.inspectorIndexChanged.emit(index)
+            QTimer.singleShot(0, self, rebind)
+            return
+        caption_index=bool(delta and (delta.local_caption_state or delta.caption_revision is not None or delta.action_id=="speaker_edit")
+                           and not delta.affected_sequence_ids)
+        sequence_domains=SEQUENCE_DOMAINS & ~DirtyDomain.TIMELINE_INDEX if caption_index else SEQUENCE_DOMAINS
+        if fresh and delta and delta.dirty & CUE_DOMAINS and not delta.dirty & (MEDIA_DOMAINS|sequence_domains):
+            # The Qt index, journal head and project subscriptions stay synchronous.
+            # These three signals rebind panels which can share the next GUI turn.
+            timer=getattr(self,'_panel_timer',None)
+            if timer is None:
+                timer=self._panel_timer=QTimer(self)
+                timer.setSingleShot(True)
+                def publish():
+                    p,idx=self._panel_request
+                    if self.page.project is p:
+                        idx=self.index()
+                        self.inspectorIndexChanged.emit(idx)
+                        self.documentIndexChanged.emit(idx)
+                        self.captionsIndexChanged.emit(idx)
+                timer.timeout.connect(publish)
+            self._panel_request=(project,index)
+            timer.start(0)
+            return
+        self.inspectorIndexChanged.emit(index)
+        if fresh and delta and delta.dirty == DirtyDomain.VIDEO_KEYFRAMES | DirtyDomain.AUTOSAVE:
+            return
+        self.documentIndexChanged.emit(index)
+        self.captionsIndexChanged.emit(index)
+
+    def _bind(self):
+        project = self.page.project
+        if self.bound is not project or not self.route:
+            self.graph = journal(project)
+            self.bound, self.route = project, [self.graph['head']] * (self.index() + 1)
+        return project
+
+    def _publish(self, project, graph, *, accompanying_edit=True):
+        self.graph = graph
+        # The edit already invalidated persistence and scheduled autosave. Moving
+        # its journal head is part of that same GUI turn, including undo/redo.
+        runtime = vars(project).get('_studio_state_runtime')
+        delta = getattr(runtime, 'last_delta', None)
+        if (accompanying_edit and delta is not None and delta is not getattr(self, '_saved_delta', None)
+                and delta.dirty & DirtyDomain.AUTOSAVE):
+            project.studio_state[KEY] = graph
+        else:
+            _save(project, graph)
+        self._saved_delta = getattr(runtime, 'last_delta', None)
+
+    def _moved(self, index):
+        if self.recording or self.bound is None or self.page.project is not self.bound or index >= len(self.route):
+            return
+        self._publish(self.bound, {**self.graph, 'head': self.route[index]})
+
+    def clear(self):
+        self.route, self.bound = [], None
+        super().clear()
+
+    def _front_at_limit(self):
+        if self.undoLimit() and self.count() == self.undoLimit():
+            return self.command(0)
+        return None
+
+    def _finish(self, project, old_index, old_front, before, label, target=None, delta=None):
+        graph = self.graph
+        head = graph['head']
+        if target is None:
+            if delta is None:
+                delta = _diff(before, _capture(project))
+            if delta:
+                target = uuid4().hex
+                item = dict(parent=head, time=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
+                            label=label, delta=delta, star=False)
+                # Nodes are append-only. Pinned saves have already frozen the
+                # dictionary, and sibling branches retain their parent links.
+                graph['nodes'][target] = item
+            else:
+                target = head
+        if head != target or journal(project) != graph:
+            self._publish(project, {**graph, 'head': target})
+        if self.index() == old_index and old_front is not None and self.command(0) is not old_front:
+            self.route = self.route[1:old_index+1] + [target]
+        else:
+            del self.route[self.index():]
+            self.route.append(target)
+
+    def push(self, command):
+        project = self._bind()
+        if not project or (self.recording and not self.macro_depth):
+            return super().push(command)
+        # A command that can say exactly what it changed (``journal_delta(project, changes)``,
+        # the same records a before / after comparison of the whole project gives) spares the
+        # two deep copies of every caption: 30 ms on 250 captions, more on a long project.
+        describe = getattr(command, 'journal_delta', None)
+        index, front, label = self.index(), self._front_at_limit(), command.text()
+        spec = local.scope(command) if describe is None else None
+        before = None if describe is not None else local.capture(project,spec) if spec else _capture(project)
+        prepare = getattr(command, 'journal_before', None)
+        if prepare is not None:
+            command._journal_inputs = prepare(project)
+        self.recording = True
+        indirect=[]
+        if spec:
+            def handoff(rank,cue,new):
+                if cue.id not in spec[0]:
+                    _changes(cue.end_ms,new[0],['cues',rank,'end_ms'],indirect)
+                    _changes(deepcopy(cue.transform),deepcopy(new[1]),['cues',rank,'transform'],indirect)
+            project._journal_handoff_capture=handoff
+        try:
+            super().push(command)
+            records = (describe(project,_changes) if describe is not None else
+                       local.delta(before,local.capture(project,spec,before),_changes) if spec else
+                       _diff(before,_capture(project)))
+            records.extend(indirect)
+            if self.macro_depth:
+                self._macro_records.extend(records)
+            else:
+                self._finish(project,index,front,None,label,delta=records)
+        finally:
+            if spec: vars(project).pop("_journal_handoff_capture",None)
+            self.recording = bool(self.macro_depth)
+
+    def beginMacro(self, text):
+        project = self._bind()
+        if not self.macro_depth and project:
+            self.macro = (project, self.index(), self._front_at_limit(), None, text)
+            self._macro_records = []
+            self.recording = True
+        self.macro_depth += 1
+        super().beginMacro(text)
+
+    def endMacro(self):
+        super().endMacro()
+        self.macro_depth -= 1
+        if not self.macro_depth and self.recording:
+            try:
+                self._finish(*self.macro,delta=self._macro_records)
+            finally:
+                self.recording = False
+
+    def checkout(self, target):
+        project = self._bind()
+        graph = self.graph
+        if not project or graph['head'] == target:
+            return False
+        command = _Checkout(project, graph, target)
+        index, front = self.index(), self._front_at_limit()
+        self.recording = True
+        try:
+            super().push(command)
+            self._finish(project, index, front, None, '', target)
+        finally:
+            self.recording = False
+        return True
+
+    def star(self, target):
+        project = self._bind()
+        graph = self.graph
+        if target in graph['nodes']:
+            item = graph['nodes'][target]
+            self._publish(project, {**graph, 'nodes': {**graph['nodes'], target: {**item, 'star': not item['star']}}}, accompanying_edit=False)
+            self.resetClean()
+
+
+def summary(change):
+    path, old, new, *_ = change
+    def brief(values):
+        if not values:
+            return '∅'
+        value = values[0]
+        if isinstance(value, dict):
+            return str(value.get('text') or value.get('label') or value.get('id') or f'{len(value)} 字段')[:55]
+        return str(value)[:55]
+    return f'{".".join(map(str, path))}: {brief(old)} → {brief(new)}'
+
+
+class HistoryDrawer(QDialog):
+    def __init__(self, page):
+        super().__init__(page)
+        self.stack, self.project = page.undo_stack, page.project
+        self.setWindowTitle('工程操作历史 · 所有分支')
+        self.resize(680, 430)
+        self.query, self.rows, self.info = QLineEdit(), QListWidget(), QLabel()
+        self.info.setWordWrap(True)
+        self.query.setPlaceholderText('搜索操作、字段、前后内容，输入 ★ 筛选里程碑')
+        layout = QVBoxLayout(self)
+        for widget in (self.query, self.rows, self.info):
+            layout.addWidget(widget)
+        actions = QHBoxLayout(); layout.addLayout(actions)
+        for label, callback in [('★ 标记里程碑', self.star), ('跳转到此步', self.jump)]:
+            button = QPushButton(label); actions.addWidget(button); button.clicked.connect(callback)
+        self.query.textChanged.connect(self.refresh)
+        self.rows.currentRowChanged.connect(self.describe)
+        self.rows.itemDoubleClicked.connect(self.jump)
+        apply_secondary_surface_theme(self)
+        self.refresh()
+
+    def refresh(self, *_):
+        self.rows.clear(); self.entries = []
+        graph = journal(self.project)
+        latest = sorted(graph['nodes'].items(), key=lambda pair: pair[1]['time'], reverse=True)
+        latest.append((ROOT, {'time':'', 'label':'工程初始状态', 'delta':[], 'parent':'', 'star':False}))
+        for key, node in latest:
+            diff = '\n'.join(summary(change) for change in node['delta'])
+            parent = graph['nodes'].get(node['parent'], {}).get('label', '初始')
+            category = node['delta'][0][0][0] if node['delta'] else ''
+            icon = {'cues':'字', 'video_tracks':'影', 'audio_tracks':'音', 'styles':'样', 'edit_sequence':'剪'}.get(category, '编')
+            stamp = datetime.fromisoformat(node['time']).astimezone().strftime('%m-%d %H:%M:%S') if node['time'] else ''
+            text = f'{"●" if key == graph["head"] else "○"} {"★" if node["star"] else ""} [{icon}] {stamp}  {node["label"]}  ← {parent}'
+            if self.query.text().casefold() in (text + diff).casefold():
+                self.entries.append((key,diff)); self.rows.addItem(text)
+        self.rows.setCurrentRow(0)
+
+    def describe(self, index):
+        self.info.setText(self.entries[index][1][:600] if index >= 0 else '')
+
+    def star(self):
+        if self.rows.currentRow() >= 0 and self.stack.page.project is self.project:
+            self.stack.star(self.entries[self.rows.currentRow()][0]); self.refresh()
+
+    def jump(self, *_):
+        if self.rows.currentRow() >= 0 and self.stack.page.project is self.project:
+            try:
+                self.stack.checkout(self.entries[self.rows.currentRow()][0]); self.refresh()
+            except (ValueError, IndexError, KeyError, TypeError) as error:
+                self.info.setText(str(error))
+
+
+def open_history(page):
+    if page.project:
+        dialog = HistoryDrawer(page); dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose); dialog.open()
+        return dialog

@@ -280,6 +280,11 @@ QPushButton#cueStepPrevious:pressed, QPushButton#cueStepNext:pressed {{ backgrou
 QFrame#cueListPanel QToolButton#cueFilterButton {{ background: {theme.surface_elevated}; border: 1px solid {theme.border_strong};
     border-radius: 9px; min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; padding: 0; }}
 QFrame#cueListPanel QToolButton#cueFilterButton:hover {{ border-color: {theme.accent}; }}
+/* 2026-12-03 (合并版 ③): the loudness strip toggle, same square; on = accent tint. */
+QFrame#cueListPanel QToolButton#cueMeterButton {{ background: {theme.surface_elevated}; border: 1px solid {theme.border_strong};
+    border-radius: 9px; min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; padding: 0; }}
+QFrame#cueListPanel QToolButton#cueMeterButton:hover {{ border-color: {theme.accent}; }}
+QFrame#cueListPanel QToolButton#cueMeterButton:checked {{ background: {theme.accent_soft}; border-color: {theme.accent}; }}
 /* 2026-11-12 (user): the rows are cards already; the list has no box of its own. */
 QFrame#cueListPanel QTableView#cueTable {{ background: transparent; border: 0; }}
 QFrame#cueListPanel QLineEdit#cueSearch {{ background: {theme.surface_elevated}; border: 1px solid {theme.border_strong};
@@ -602,4 +607,35 @@ QWidget#studioSourceMonitor QSlider#sourceVolume::groove:horizontal {{ height: 6
 QWidget#studioSourceMonitor QSlider#sourceVolume::sub-page:horizontal {{ height: 6px; border-radius: 3px; background: {theme.accent}; }}
 QWidget#studioSourceMonitor QSlider#sourceVolume::handle:horizontal {{
     width: 8px; height: 8px; margin: -4px 0; border-radius: 7px; background: {theme.text}; border: 3px solid {theme.accent}; }}
+/* 2026-12-04: cards again, a prompt while nothing is open, the three ways of adding as real buttons. */
+QWidget#studioSourceMonitor QFrame#sourceDesk {{ background: transparent; border: 0; }}
+QWidget#studioSourceMonitor QFrame#sourceCard {{ border-radius: 14px; }}
+QWidget#studioSourceMonitor QFrame#sourceEmpty {{
+    background: {theme.input_surface}; border: 1px dashed {theme.border_strong}; border-radius: 16px; }}
+QWidget#studioSourceMonitor QToolButton#sourceEmptyGlyph {{ background: transparent; border: 0; min-height: 40px; }}
+QWidget#studioSourceMonitor QLabel#sourceEmptyTitle {{ color: {theme.text}; font-size: 15px; font-weight: 700; }}
+QWidget#studioSourceMonitor QLabel#sourceEmptyHint {{ color: {theme.text_muted}; font-size: {t.label_size}px; }}
+QWidget#studioSourceMonitor QPushButton#sourceEmptyAction {{
+    background: {theme.accent_soft}; color: {theme.accent_text}; border: 1px solid {theme.accent}; border-radius: 16px;
+    min-height: 32px; max-height: 32px; padding: 0 16px; font-weight: 700; margin-top: 6px; }}
+QWidget#studioSourceMonitor QPushButton#sourceEmptyAction:hover {{ background: {theme.accent}; color: {theme.text_on_accent}; }}
+QWidget#studioSourceMonitor QToolButton#sourceToggle {{
+    background: transparent; color: {theme.text_secondary}; border: 1px solid {theme.border}; border-radius: 10px;
+    min-height: 22px; max-height: 22px; padding: 0 8px; font-size: {t.caption_size}px; font-weight: 700; }}
+QWidget#studioSourceMonitor QToolButton#sourceToggle:checked {{ background: {theme.accent_soft}; color: {theme.accent_text}; border-color: {theme.accent}; }}
+QWidget#studioSourceMonitor QToolButton#sourceNudge {{
+    background: {theme.surface_elevated}; color: {theme.text_secondary}; border: 1px solid {theme.border}; border-radius: 9px;
+    min-height: 22px; max-height: 22px; padding: 0 4px; font-size: {t.caption_size}px; }}
+QWidget#studioSourceMonitor QToolButton#sourceNudge:hover {{ border-color: {theme.accent}; color: {theme.text}; }}
+QWidget#studioSourceMonitor QToolButton#sourceNudge:pressed {{ background: {theme.accent_soft}; }}
+QWidget#studioSourceMonitor QFrame#sourceSegment {{ border-radius: 14px; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton {{
+    background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 10px; color: {theme.text};
+    min-width: 0; min-height: 34px; max-height: 34px; padding: 0 4px; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton:hover {{ border-color: {theme.accent}; background: {theme.selected}; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton:pressed {{ background: {theme.accent_soft}; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton:checked {{ background: {theme.accent_soft}; color: {theme.accent_text}; border: 1px solid {theme.accent}; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton:disabled {{ background: transparent; color: {theme.disabled}; border-color: {theme.border}; }}
+QWidget#studioSourceMonitor QComboBox#sourceTarget {{ min-width: 0; }}
+QWidget#studioSourceMonitor QLineEdit#sourceTimecode {{ min-width: 0; }}
 """

@@ -62,7 +62,7 @@ def quality_of(batch):
 
 def _first_answer(quality, model):
     from ..subtitle_rules.ai_boundary_policy import break_candidates, place_on_marks, snap_offset_errors
-    boundaries, _ = place_on_marks(list(model), break_candidates(quality), right=quality.total)
+    boundaries, _ = place_on_marks(list(model), break_candidates(quality), right=quality.total, quality=quality)
     boundaries, _ = snap_offset_errors(quality, boundaries)
     return sorted(set(boundaries) | quality.required | {quality.total})
 

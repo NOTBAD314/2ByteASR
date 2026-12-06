@@ -268,6 +268,16 @@ def normalize_clip_effects(value: object) -> dict[str, Any]:
         "smoothness": _unit("smoothness", 0.10),
         "spillSuppression": bool(key.get("spillSuppression", True)),
     }
+    # 2026-11-30：打码框（马赛克/模糊/色块，关键帧在源时间）。只有用过才写入，
+    # 旧版本保留该键但不绘制。
+    if "redactions" in effects:
+        from ..media.redaction import normalize_redactions
+
+        boxes = normalize_redactions(effects.get("redactions"))
+        if boxes:
+            effects["redactions"] = boxes
+        else:
+            effects.pop("redactions", None)
     return effects
 
 
@@ -791,6 +801,29 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
     for video_index, video_track in enumerate(project.video_tracks, 1):
         group = group_by_video.get(video_track.id)
         audio_track = audio_tracks.get(group.audio_track_id) if group else None
+        # Never create an audio component for an insert that explicitly owns only
+        # picture. On old projects retire only the default, empty, exclusively
+        # owned auto-link. Preserve custom, populated, shared or detached lanes.
+        picture_only = video_track.clips and all(not c.audio_enabled for c in video_track.clips)
+        if picture_only:
+            if (all(any(isinstance(m, Mapping) and m.get("use") == "cutout"
+                        for m in ((c.effects or {}).get("object_masks") or ()))
+                    for c in video_track.clips)
+                    and group is not None and group.linked and audio_track is not None
+                    and group.id == f"av-{video_track.id.lower()}-{audio_track.id.lower()}"
+                    and audio_track.linked_video_track_id == video_track.id
+                    and not audio_track.clips and audio_track.stream_ordinal < 0
+                    and audio_track.id != project.studio_state.get("audio_master_track_id")
+                    and audio_track.id not in (project.studio_state.get("audio_track_gain_db") or {})
+                    and audio_track.name == audio_track.id and audio_track.enabled
+                    and not (audio_track.muted or audio_track.locked or audio_track.soloed)
+                    and sum(g.audio_track_id == audio_track.id for g in project.av_track_groups) == 1):
+                project.av_track_groups.remove(group)
+                project.audio_tracks.remove(audio_track)
+                audio_tracks.pop(audio_track.id)
+                continue
+            if group is None:
+                continue
         # Animated visual-only lanes do not own an empty audio lane. Existing
         # user audio/groups are preserved, including detached or muted lanes.
         if group is None and video_track.clips and all(
@@ -1007,35 +1040,7 @@ def sync_linked_av_contract(project: SubtitleProject, *, materialize_unreference
     _ensure_linked_av_contract(project, materialize_unreferenced_audio=materialize_unreferenced_audio)
 
 
-def hydrate_media_contract(
-    project: SubtitleProject,
-    identity: Mapping[str, Any],
-    *,
-    source_path: str | os.PathLike[str] | None = None,
-    asset_id: str = "",
-) -> MediaAsset:
-    """Apply one probe snapshot to StudioMedia, MediaAsset, clips and linked audio lanes."""
-
-    source = str(Path(source_path or identity.get("source_path") or identity.get("path") or project.media.path).expanduser().resolve())
-    target = next((asset for asset in project.media_pool if asset.asset_id == asset_id), None) if asset_id else None
-    if target is None:
-        normalized = _normalized_media_source(source)
-        target = next(
-            (asset for asset in project.media_pool if _normalized_media_source(asset.canonical_source) == normalized),
-            None,
-        )
-    if target is None:
-        seed = str(identity.get("fingerprint") or source)
-        target = MediaAsset(
-            asset_id="asset-" + hashlib.sha1(seed.encode("utf-8", "replace")).hexdigest()[:12],
-            canonical_source=source,
-        )
-        project.media_pool.append(target)
-    duration_ms = max(0, int(identity.get("duration_ms", 0) or 0))
-    target.canonical_source = source
-    target.display_name = Path(source).name
-    target.fingerprint = str(identity.get("fingerprint") or target.fingerprint)
-    target.duration_ms = duration_ms or target.duration_ms
+def _set_asset_probe_metadata(target: MediaAsset, identity: Mapping[str, Any]) -> None:
     target.video_metadata = {
         "has_video": bool(identity.get("has_video")),
         "codec": str(identity.get("video_codec") or ""),
@@ -1073,17 +1078,53 @@ def hydrate_media_contract(
     if previous_audio.get("stream_lanes_for"):
         # Lanes already made for this source stay as the user left them.
         target.audio_metadata["stream_lanes_for"] = list(previous_audio["stream_lanes_for"])
-    project.studio_state["media_time_mapping"] = {
+
+
+def media_time_mapping(identity: Mapping[str, Any], duration_ms: int) -> dict:
+    return {
         "container_start_ms": float(identity.get("container_start_ms", identity.get("format_start_ms", 0.0)) or 0.0),
         "source_start_ms": float(identity.get("source_start_ms", identity.get("container_start_ms", identity.get("format_start_ms", 0.0))) or 0.0),
         "video_start_ms": float(identity.get("video_start_ms", 0.0) or 0.0),
         "audio_start_ms": float(identity.get("audio_start_ms", 0.0) or 0.0),
-        "duration_ms": int(target.duration_ms or 0),
+        "duration_ms": int(duration_ms or 0),
         "video_timebase": str(identity.get("video_timebase") or identity.get("timebase") or ""),
         "audio_timebase": str(identity.get("audio_timebase") or identity.get("timebase") or ""),
         "sample_rate": int(identity.get("sample_rate", 0) or 0),
         "sample_timeline_origin_ms": float(identity.get("sample_timeline_origin_ms", identity.get("audio_start_ms", 0.0)) or 0.0),
     }
+
+
+def hydrate_media_contract(
+    project: SubtitleProject,
+    identity: Mapping[str, Any],
+    *,
+    source_path: str | os.PathLike[str] | None = None,
+    asset_id: str = "",
+) -> MediaAsset:
+    """Apply one probe snapshot to StudioMedia, MediaAsset, clips and linked audio lanes."""
+
+    source = str(Path(source_path or identity.get("source_path") or identity.get("path") or project.media.path).expanduser().resolve())
+    target = next((asset for asset in project.media_pool if asset.asset_id == asset_id), None) if asset_id else None
+    if target is None:
+        normalized = _normalized_media_source(source)
+        target = next(
+            (asset for asset in project.media_pool if _normalized_media_source(asset.canonical_source) == normalized),
+            None,
+        )
+    if target is None:
+        seed = str(identity.get("fingerprint") or source)
+        target = MediaAsset(
+            asset_id="asset-" + hashlib.sha1(seed.encode("utf-8", "replace")).hexdigest()[:12],
+            canonical_source=source,
+        )
+        project.media_pool.append(target)
+    duration_ms = max(0, int(identity.get("duration_ms", 0) or 0))
+    target.canonical_source = source
+    target.display_name = Path(source).name
+    target.fingerprint = str(identity.get("fingerprint") or target.fingerprint)
+    target.duration_ms = duration_ms or target.duration_ms
+    _set_asset_probe_metadata(target, identity)
+    project.studio_state["media_time_mapping"] = media_time_mapping(identity, target.duration_ms)
     target.offline = False
     target.relink_state = "relinked" if target.fingerprint else "linked"
 
@@ -1127,6 +1168,33 @@ class SubtitleProject:
     updated_at: str = field(default_factory=_utc_now)
     schema_version: int = PROJECT_SCHEMA_VERSION
 
+    def __getattribute__(self,name):
+        if name == 'asr_evidence':
+            state = object.__getattribute__(self,'__dict__')
+            ref = state.get('_external_asr')
+            if ref:
+                from .recognition_evidence_store import read_field
+                state[name] = read_field(*ref)
+                state.pop('_external_asr',None)
+        return object.__getattribute__(self,name)
+
+    def __getattr__(self, name):
+        if name in ('cues', 'studio_state', 'generation_metadata'):
+            root = vars(self).get('_caption_revision')
+            if root is not None:
+                # A legacy caller gets an owned, editable schema value. Future
+                # commands see the borrowed field and rebase from its edits.
+                value = root.field(name)
+                if name == 'studio_state' and vars(self).get('_caption_view_state'):
+                    view = vars(self)['_caption_view_state']
+                    value.update(marshal.loads(view))
+                    owner = vars(self).get('_formal_owner')
+                    if owner is None or owner.legacy:
+                        vars(self).pop('_caption_view_state', None)
+                vars(self)[name] = value
+                return value
+        raise AttributeError(name)
+
     def __setattr__(self, name: str, value: Any) -> None:
         """Invalidate only the runtime sequence on an external schema replace.
 
@@ -1135,6 +1203,8 @@ class SubtitleProject:
         assignments (older tests/importers) correct without polling/comparing a
         full dict on every read.
         """
+        if name=='asr_evidence':
+            vars(self).pop('_external_asr',None)
 
         if name == "edit_sequence" and not bool(
             getattr(self, "_persisting_edit_sequence", False)
@@ -1145,7 +1215,7 @@ class SubtitleProject:
                 state._sequence_runtime = None
         object.__setattr__(self, name, value)
 
-    def validate(self, *, owned: bool = False) -> None:
+    def validate(self, *, owned: bool = False, _validated_cues=None) -> None:
         """Normalize the persisted schema in place.
 
         JSON fields are deep-copied so the project never shares them with a
@@ -1259,7 +1329,7 @@ class SubtitleProject:
         ]
 
         seen_cues: set[str] = set()
-        for cue in self.cues:
+        for cue in (() if self.cues is _validated_cues else self.cues):
             cue.validate(owned=owned)
             if cue.id in seen_cues:
                 raise ProjectValidationError(f"duplicate cue id {cue.id}")
@@ -1329,7 +1399,7 @@ class SubtitleProject:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Mapping[str, Any], *, owned: bool = False) -> "SubtitleProject":
+    def from_dict(cls, payload: Mapping[str, Any], *, owned: bool = False, _validated_cues=None) -> "SubtitleProject":
         """``owned``: nothing else holds ``payload`` (fresh parse or thaw), so
         its JSON fields are used as they are instead of deep-copied twice."""
         if not isinstance(payload, Mapping):
@@ -1415,7 +1485,11 @@ class SubtitleProject:
             updated_at=str(payload.get("updated_at") or ""),
             schema_version=schema_version,
         )
-        project.validate(owned=owned)
+        if _validated_cues is None:
+            project.validate(owned=owned)
+        else:
+            project.cues = _validated_cues
+            project.validate(owned=owned, _validated_cues=_validated_cues)
         from ..timeline.studio_edit_sequence import ensure_edit_sequence
 
         ensure_edit_sequence(project)
@@ -1695,7 +1769,7 @@ from ..diagnostics.studio_events import project_io
 
 @project_io("save")
 def save_project(project: SubtitleProject, path: str | os.PathLike[str], *, compact: bool = False,
-                 owned: bool = False) -> Path:
+                 owned: bool = False, cooperative: bool = True) -> Path:
     runtime = getattr(project, "_studio_state_runtime", None)
     if runtime is not None and runtime._active is not None:
         raise RuntimeError("不能在媒体编辑事务提交前保存工程")
@@ -1715,6 +1789,8 @@ def save_project(project: SubtitleProject, path: str | os.PathLike[str], *, comp
     else:
         payload = project.to_dict()
     target.parent.mkdir(parents=True, exist_ok=True)
+    from .recognition_evidence_store import externalize
+    payload = externalize(payload,target)
     if target.is_file():
         backup = project_backup_path(target)
         descriptor, temporary_name = tempfile.mkstemp(
@@ -1723,7 +1799,7 @@ def save_project(project: SubtitleProject, path: str | os.PathLike[str], *, comp
         os.close(descriptor)
         temporary = Path(temporary_name)
         try:
-            shutil.copy2(target, temporary)
+            _backup_copy(target, temporary)
             replace_atomic(temporary, backup)
         finally:
             try:
@@ -1732,7 +1808,7 @@ def save_project(project: SubtitleProject, path: str | os.PathLike[str], *, comp
                 pass
     if compact:
         if owned:
-            _atomic_json_write(target, payload, compact=True, cooperative=True)
+            _atomic_json_write(target, payload, compact=True, cooperative=cooperative)
         else:
             _atomic_json_write(target, payload, compact=True)
     else:
@@ -1859,6 +1935,16 @@ def _media_fields(record):
 _FORMAL_TEXT_CACHES: dict[tuple[str, bool], object] = {}
 
 
+def _backup_copy(target, temporary):
+    # Writers replace the live file atomically. Its previous inode can
+    # therefore back the recovery name without copying the project bytes.
+    temporary.unlink()
+    try:
+        os.link(target, temporary)
+    except OSError:
+        shutil.copy2(target, temporary)
+
+
 def _formal_text_cache(target: Path, *, compact=False):
     """Pretty text of unchanged evidence rows from this file's previous save."""
     from .frozen_json_text import FrozenTextCache, pretty, dump
@@ -1869,6 +1955,35 @@ def _formal_text_cache(target: Path, *, compact=False):
         while len(_FORMAL_TEXT_CACHES) > 2:
             _FORMAL_TEXT_CACHES.pop(next(iter(_FORMAL_TEXT_CACHES)))
     return cache
+
+
+def _compact_revision_cues(rows, fallback):
+    """Encode the fixed cue schema in bulk. Preserve opaque annotation JSON."""
+    try:
+        import orjson
+    except ImportError:
+        return fallback(rows)
+    # IDs, clocks, text and evidence references are normalized strings or
+    # integers. Authored maps may contain floats with legacy spellings.
+    def plain(row):
+        return not row['transform'] and not row['appearance_override']
+    pieces = []
+    batch = []
+    def flush():
+        if batch:
+            pieces.append(orjson.dumps(batch, option=orjson.OPT_SORT_KEYS)[1:-1].decode('utf8'))
+            batch.clear()
+    try:
+        for row in rows:
+            if plain(row):
+                batch.append(row)
+            else:
+                flush()
+                pieces.append(fallback(row))
+        flush()
+        return '[' + ','.join(pieces) + ']'
+    except (UnicodeError, TypeError, ValueError):
+        return fallback(rows)
 
 
 @project_io("save_revision")
@@ -1907,13 +2022,22 @@ def save_project_revision(
     # synchronous writer, but only on the worker's private materialized copy
     # (owned: the thawed payload is not shared, so it is not copied again).
     skip = frozenset(frozen) | ({'studio_state'} if state_heavy else set())
-    captured = revision.to_payload(skip=skip) if skip else revision.to_payload()
+    from ..timeline.caption_interval_tree import CaptionTree
+    pinned_cues = (compact and bool(frozen) and isinstance(revision, PersistenceRevision)
+                   and revision.content_token is not None and isinstance(revision.cues, CaptionTree))
+    snapshot = revision
+    if pinned_cues:
+        from dataclasses import replace
+        snapshot = replace(revision, cues=())
+    captured = snapshot.to_payload(skip=skip) if skip else snapshot.to_payload()
     if state_heavy:
         captured['studio_state'] = {key: thaw_json(value) for key, value in revision.studio_state.items
                                     if key not in state_heavy}
-    detached = SubtitleProject.from_dict(captured, owned=True)
+    detached = SubtitleProject.from_dict(captured, owned=True, _validated_cues=revision.cues) if pinned_cues else SubtitleProject.from_dict(captured, owned=True)
     from ..timeline.studio_edit_sequence import persist_sequence
     persist_sequence(detached)
+    if pinned_cues:
+        detached.cues = []
     payload = _private_project_payload(detached)
     # Match SubtitleProject.to_dict: transient QC is never part of a save.
     state = payload.get("studio_state")
@@ -1922,6 +2046,32 @@ def save_project_revision(
     if state_heavy:
         frozen['studio_state'] = FrozenMap(tuple(sorted(
             {**{key: freeze_json(value) for key, value in (state or {}).items()}, **state_heavy}.items())))
+    # A formal save from Studio uses frozen DTOs. Keep its evidence in the
+    # same content-addressed layout as the recognition writer.
+    from .recognition_evidence_store import externalize, MIN_BYTES
+    target.parent.mkdir(parents=True,exist_ok=True)
+    def large(value):
+        if isinstance(value,FrozenBlob):
+            return len(value.data)>=MIN_BYTES
+        if isinstance(value,FrozenMap):
+            return sum(len(item.data) for _,item in value.items if isinstance(item,FrozenBlob))>=MIN_BYTES
+        return False
+    if any(large(frozen.get(k)) for k in ('generation_metadata','asr_evidence')):
+        for key in ('generation_metadata','asr_evidence'):
+            if key in frozen:
+                payload[key]=thaw_json(frozen.pop(key))
+        # Pinned cue rows need only their text for the migration hint.
+        working=dict(payload)
+        if pinned_cues:
+            working['cues']=[dict(id=c.id,text=c.text) for c in revision.cues]
+        reduced = externalize(working,target)
+        for k in ('generation_metadata','asr_evidence','recognition_evidence_files'):
+            if k in reduced:
+                payload[k]=reduced[k]
+        if pinned_cues and not frozen:
+            frozen['studio_state'] = freeze_json(payload['studio_state'])
+    elif not frozen:
+        payload = externalize(payload,target)
     materialize_ms = (time.perf_counter() - started) * 1000.0
     if trace:
         trace.add('project.materialize_validate', stage_started, time.perf_counter_ns())
@@ -1933,7 +2083,9 @@ def save_project_revision(
         encoded_before, reused_before = cache.encoded, cache.reused
         _prefetch_evidence(cache, revision, caption_state=True, wait=True)
         if compact:
-            parts = {key: frozen_part(frozen[key], cache) if key in frozen else [dump(value)]
+            from .frozen_json_text import _dto_list_part
+            parts = {key: _dto_list_part(revision.cues, cache) if key == 'cues' and pinned_cues else frozen_part(frozen[key], cache) if key in frozen else
+                     [_compact_revision_cues(value, dump) if key == 'cues' and revision.content_token is not None else dump(value)]
                      for key, value in payload.items()}
             content = list(_text_chunks([*object_pieces(parts), '\n']))
         else:
@@ -1959,7 +2111,7 @@ def save_project_revision(
         os.close(descriptor)
         temporary = Path(temporary_name)
         try:
-            shutil.copy2(target, temporary)
+            _backup_copy(target, temporary)
             with temporary.open("r+b") as stream:
                 os.fsync(stream.fileno())
             replace_atomic(temporary, backup)
@@ -1981,16 +2133,22 @@ def save_project_revision(
 
 
 @project_io("load")
-def load_project(path: str | os.PathLike[str]) -> SubtitleProject:
+def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> SubtitleProject:
     project_path = Path(path)
     try:
         from .project_read_cache import read_payload
-        payload = read_payload(project_path)
+        evidence_rows = {}
+        payload = read_payload(project_path, evidence_rows=evidence_rows)
+        from .recognition_evidence_store import KEY as evidence_key, bind, restore
+        manifest = payload.get(evidence_key)
     except (OSError, ValueError) as exc:
         raise ProjectValidationError(f"could not read project {project_path}: {exc}") from exc
     # An autosave checkpoint may carry the later changes in its overlay.
     overlay = _autosave_overlay(project_path, payload)
     if overlay is not None:
+        if manifest:
+            payload = restore(payload,project_path)
+            manifest = None
         payload = _apply_autosave_overlay(payload, overlay)
     from .media_graph_integrity import validate_autosave_integrity, graph_counts
     try:
@@ -2002,14 +2160,24 @@ def load_project(path: str | os.PathLike[str]) -> SubtitleProject:
         if isinstance(payload, dict):
             prune_unused_derived_payload(payload)
         project = SubtitleProject.from_dict(payload, owned=True)
+        if manifest:
+            bind(project,manifest,project_path)
+        if apply_annotations:
+            from ..recognition.background_lyrics import published, adopt
+            annotation = published(project, project_path)
+            if annotation:
+                adopt(project,annotation)
         from .low_share_speakers import restore_automatic_low_share
         project = restore_automatic_low_share(project)
         from .source_span_repair import repair as repair_source_spans
-        repair_source_spans(project)
+        refs = manifest["fields"] if manifest else {}
+        if refs.get("segmentation_source_spans",{}).get("legacy_spans",True):
+            repair_source_spans(project)
         from ..subtitle_rules.sentence_refine_history import import_grouping_history
         import_grouping_history(project)
         from ..recognition.speech_coverage import reconcile_legacy_text_loss
-        reconcile_legacy_text_loss(project)
+        if refs.get("speech_coverage",{}).get("legacy_gaps",True):
+            reconcile_legacy_text_loss(project)
         if project.studio_state.get("link_imports"):
             from ..media.link_manifest import relocate_project_downloads
             relocate_project_downloads(project, project_path)
@@ -2018,6 +2186,21 @@ def load_project(path: str | os.PathLike[str]) -> SubtitleProject:
                                    for key in ("media_pool", "video_tracks", "audio_tracks", "av_track_groups")})
             if actual != expected["counts"]:
                 raise ValueError("恢复时媒体轨道或片段数量发生变化，拒绝不完整恢复。")
+        from ..timeline.caption_revision import available
+        # No public reference has escaped. Migrations read recognition rows.
+        # Overlay recovery can replace arbitrary fields; use its actual bytes.
+        if overlay is None:
+            project._reader_evidence = evidence_rows
+        try:
+            revision = None if manifest else available(project)
+        finally:
+            vars(project).pop('_reader_evidence', None)
+        if revision is not None:
+            revision.install(project)
+            from .studio_runtime_state import state_for
+            state_for(project)
+        from .save_ownership import own_loaded_project
+        own_loaded_project(project)
         return project
     except (ValueError, KeyError, TypeError) as exc:
         raise ProjectValidationError(str(exc)) from exc
@@ -2938,7 +3121,15 @@ def project_from_runtime_cues(
     apply_new_project_policy(project)
     # Labels whose voiceprints agree strongly become one speaker (2026-10-28).
     from ..recognition.scoped_voiceprint import apply_automatic
-    apply_automatic(project)
+    originals = {cue.id: cue.speaker_id for cue in project.cues}
+    if apply_automatic(project):
+        from .speaker_organization import merged_display_edges
+        aliases = {originals[c.id]: c.speaker_id for c in project.cues}
+        edges = merged_display_edges(project, originals, aliases,
+                    protected_cuts=project.generation_metadata.get('delivery_cut_ms', ()))
+        for c in project.cues:
+            if c.id in edges:
+                c.end_ms, c.transform = edges[c.id][2:]
     from .low_share_speakers import apply_low_share_policy
     grouped = apply_low_share_policy(project)
     if grouped is not None:
@@ -2978,6 +3169,7 @@ def create_studio_outputs(
     target_project_path: str | os.PathLike[str] = "",
     recognition_snapshot: Mapping[str, Any] | None = None,
     decoded_audio_seconds: float | None = None,
+    on_committed=None,
 ) -> dict[str, str]:
     """Create an archived Studio project without mutating ASR outputs."""
 
@@ -3146,12 +3338,19 @@ def create_studio_outputs(
         states.update({cue.id: "final" for cue in project.cues})
         project.generation_metadata["asr_cue_states"] = states
         project.generation_metadata["asr_replacement_mapping"] = replacement
+    # Query half-open speech intervals. Preserve the original evidence order
+    # even when source speakers overlap or upstream records arrived out of order.
+    from bisect import bisect_left,bisect_right
+    from itertools import accumulate
+    intervals=sorted((int(row['start_ms']),int(row['end_ms']),i,ref)
+                     for i,(ref,row) in enumerate(segment_rows))
+    starts=[r[0] for r in intervals]
+    covered=list(accumulate((r[1] for r in intervals),max))
     for cue in project.cues:
-        cue.evidence_refs = [
-            reference
-            for reference, row in segment_rows
-            if int(row["end_ms"]) > cue.start_ms and int(row["start_ms"]) < cue.end_ms
-        ]
+        left=bisect_right(covered,cue.start_ms)
+        right=bisect_left(starts,cue.end_ms)
+        cue.evidence_refs=[ref for _,ref in sorted((i,ref) for _,end,i,ref in intervals[left:right]
+                                                    if end>cue.start_ms)]
     from ..recognition.cue_forced_alignment import attach_project_evidence
     attach_project_evidence(project, cues)
     punctuation_mode = str((metadata.get("subtitle_punctuation") or {}).get("mode") or "original")
@@ -3176,6 +3375,8 @@ def create_studio_outputs(
         if (incoming_digest != reference["cue_digest"]
                 or dict(metadata.get("media_identity") or {}).get("fingerprint") != reference["media_fingerprint"]):
             raise ProjectValidationError("同一识别任务返回了不同结果；已保留先前提交的工程。")
+        if on_committed:
+            on_committed(existing_job_project)
         return {"project": str(project_path), "txt": str(txt_path),
                 "result_ref_json": json.dumps(reference, ensure_ascii=False)}
     if project_path.is_file() and not job_id:
@@ -3278,7 +3479,7 @@ def create_studio_outputs(
             shutil.copy2(srt_path, subtitles_dir / ("analysis.srt" if analysis_transcript else "master.srt"))
         if report_path and Path(report_path).is_file():
             shutil.copy2(report_path, reports_dir / 'task-report.json')
-        save_project(project, project_path, compact=True)
+        save_project(project, project_path, compact=True, owned=True, cooperative=False)
     except (OSError, ImportError, ValueError, RuntimeError) as exc:
         from ..recognition.recognition_recovery import checkpoint_failed_delivery
         from .project_paths import save_error_details
@@ -3289,7 +3490,7 @@ def create_studio_outputs(
     reference = None
     if job_id:
         from ..recognition.recognition_result import committed_result_reference
-        reference = committed_result_reference(load_project(project_path), project_path)
+        reference = committed_result_reference(project, project_path)
     if not (recognition_snapshot or {}).get("range_ms"):
         # A range run's result only feeds the open project's replacement
         # (2026-10-25); it is not another project in the library.
@@ -3307,6 +3508,8 @@ def create_studio_outputs(
     outputs = {"project": str(project_path), "txt": str(txt_path)}
     if reference is not None:
         outputs["result_ref_json"] = json.dumps(reference, ensure_ascii=False)
+    if on_committed:
+        on_committed(project)
     return outputs
 
 

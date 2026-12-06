@@ -28,6 +28,11 @@ def _run_static_command(command, folder, runner, **kwargs):
     kept_count = 0
     for index, option in enumerate(command[:-1]):
         if option == '-i':
+            if command[index + 1] == 'pipe:0':
+                labels[input_count] = str(kept_count)
+                kept_count += 1
+                input_count += 1
+                continue
             path = Path(command[index + 1]).resolve()
             if path.parent == folder and path.suffix.lower() == '.png':
                 label = f'staticinput{input_count}'
@@ -123,14 +128,53 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         from ..subtitle_rules.current_issues import digest
         from PySide6.QtCore import QRect
         invisible_count=0;persistent_hits=0;rasterized=0
+        from concurrent.futures import ThreadPoolExecutor
+
+        def raster_jobs(pool):
+            # Prove the first asset before speculating. Keep at most four
+            # detached QImages alive and publish results in authored order.
+            rows = props['cues']
+            offset = 0
+            while offset < len(rows):
+                batch = []
+                submitted = {}
+                slots = max(1, min(4, (96*1024**2)//(width*height*4)))
+                count = 1 if offset == 0 else min(slots, len(rows)-offset)
+                for i in range(offset, offset+count):
+                    if cancelled and cancelled():
+                        raise InterruptedError('render cancelled')
+                    cue = rows[i]
+                    try:
+                        snapshot = build_visual_cue_snapshot(project, cue['id'], width=width,
+                            height=height, fps=fps, resolved_cue=by_id[cue['id']])
+                        snapshot = shifted_snapshot(snapshot, cue.get('layoutOffsetY', 0.))
+                        from ..rendering.static_export_cache import cache_key, restore
+                        persistent = cache_key(snapshot, width, height)
+                        key = persistent or snapshot.pixel_hash(renderer_version='qt-static-v1',
+                            resolution=(width,height), device_pixel_ratio=1.)
+                        cached = raster_cache.get(key)
+                        if key not in submitted and cached is None:
+                            cached = restore(persistent, temp/f'caption-{i}.png', width, height)
+                            if cached is None:
+                                geometry = {}
+                                future = pool.submit(render_live_snapshot, snapshot,
+                                    width=width, height=height, diagnostics=geometry)
+                                submitted[key] = (future, geometry)
+                        batch.append((i, cue, (snapshot, persistent, key, cached, submitted.get(key)), None))
+                    except Exception as exc:
+                        batch.append((i, cue, None, exc))
+                        break
+                yield from batch
+                offset += count
+
         def raster_progress(payload):
             data=dict(payload)
             if data.get('percent') is not None:data['percent']=float(data['percent'])*.7
             if progress:progress(data)
-        with StaticCaptionPreparation(len(props['cues']),raster_progress if progress else None,trace,identity=dict(
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix='caption-raster') as pool, StaticCaptionPreparation(len(props['cues']),raster_progress if progress else None,trace,identity=dict(
                 job_id=(job.export_context or {}).get('job_id'),project_id=project.project_id,
                 project_revision=(job.export_context or {}).get('project_revision'))) as preparation:
-            for i,cue in enumerate(props['cues']):
+            for i, cue, task, preparation_error in raster_jobs(pool):
                 if cancelled and cancelled():raise InterruptedError('render cancelled')
                 preparation.task(i,cue['id'])
                 snapshot=None
@@ -141,11 +185,10 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                             requested_size=[job.settings.width,job.settings.height],
                             media_size=[project.media.width,project.media.height])
                 try:
-                    snapshot=build_visual_cue_snapshot(project,cue['id'],width=width,height=height,fps=fps,resolved_cue=by_id[cue['id']])
-                    snapshot=shifted_snapshot(snapshot, cue.get('layoutOffsetY', 0.))
-                    from ..rendering.static_export_cache import cache_key,restore,store
-                    persistent_key=cache_key(snapshot,width,height)
-                    key=persistent_key or snapshot.pixel_hash(renderer_version='qt-static-v1',resolution=(width,height),device_pixel_ratio=1.)
+                    if preparation_error is not None:
+                        raise preparation_error
+                    snapshot, persistent_key, key, restored, rendering = task
+                    from ..rendering.static_export_cache import store
                     detail.update(snapshot_hash=snapshot.stable_hash(),cache_identity=key,
                         text_length=len(snapshot.text),text_digest=digest(snapshot.text),
                         display_summary=dict(length=len(snapshot.text),digest=digest(snapshot.text)),
@@ -163,15 +206,15 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                     cached=raster_cache.get(key)
                     reused=cached is not None
                     if cached is None:
-                        cached=restore(persistent_key,temp/f'caption-{i}.png',width,height)
+                        cached=restored
                         reused=cached is not None
                         if reused:persistent_hits+=1
                         if reused and trace:trace('static_caption_asset_cache',dict(cue_id=cue['id'],hit=True))
                     if cached is None:
                         preparation.step('raster')
                         rasterized+=1
-                        geometry={}
-                        image=render_live_snapshot(snapshot,width=width,height=height,diagnostics=geometry)
+                        future, geometry = rendering
+                        image = future.result()
                         detail['raster_geometry']=geometry
                         preparation.step('alpha')
                         bounds,nonzero=alpha_metrics(image)
@@ -270,8 +313,11 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
             command+=compile_video_filtergraph(ffmpeg,effective,'null',caption_overlays=layers,caption_filter=native_filter)
         else:
             if start>0 and not job.composition_resolved:command+=['-ss',f'{start:.9f}']
-            from .studio_render import video_input_acceleration
-            command += [*video_input_acceleration(job), '-i',job.media_path,*inputs,'-t',f'{duration:.9f}','-filter_complex',';'.join(filters),'-map',base,'-map','0:a?']
+            from .video_export import composed_input_args
+            media_args, audio_map = composed_input_args(job, inputs)
+            command += [*media_args, '-t',f'{duration:.9f}','-filter_complex',';'.join(filters),'-map',base]
+            if audio_map:
+                command += ['-map', audio_map]
         command+=['-c:v',encoder,*_quality_arguments(encoder,job.settings),'-pix_fmt',job.settings.pixel_format,'-r',f'{fps:.12g}']
         preset=encoder_preset(encoder,job.settings.preset)
         if preset:command+=['-preset',preset]

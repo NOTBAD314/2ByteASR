@@ -16,7 +16,7 @@ from .link_catalog import media_url
 MAX_COOKIE_BYTES = 48 * 1024
 MAX_COOKIES = 128
 COOKIE_NAME = re.compile(r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]{1,256}")
-SAFE_VALUE = re.compile(r"[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]*")
+SAFE_VALUE = re.compile(r"[\x21-\x3a\x3c-\x5b\x5d-\x7e]*")
 
 
 def _site(host):

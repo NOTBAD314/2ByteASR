@@ -96,6 +96,15 @@ class AudioPlaybackGraph:
         )
         return self.last_decision
 
+    def rolling_owner(self, track_id, source, *, audible, dedicated):
+        """Claim one output for the already resolved primary cut (including muted runs)."""
+        from dataclasses import replace
+        layers = [dict(track_id=track_id,source_path=source,primary_media=True)] if audible else []
+        resolved = self.consume_resolved(layers,base_track_id=track_id)
+        self.last_decision = replace(resolved,mpv_output_enabled=resolved.has_owner and not dedicated,
+            reason=("rolling-pcm" if dedicated else "rolling-mpv") if resolved.has_owner else "silent")
+        return self.last_decision
+
     def consume_resolved(
         self, layers: Iterable[Mapping[str, Any]], *, base_track_id: str = "",
     ) -> AudioPlaybackDecision:

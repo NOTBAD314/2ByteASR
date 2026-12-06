@@ -632,3 +632,18 @@ def test_name_keeps_priority_over_the_category_tag():
     assert word.pixelSize() == TermCardDelegate.WORD_SIZES[-1]
     assert delegate.word_font(font, 400, "倾泻").pixelSize() == TermCardDelegate.WORD_SIZES[0]
     assert QFontMetrics(delegate.word_font(font, 146, "彩虹独角兽")).horizontalAdvance("彩虹独角兽") <= 146
+
+
+def test_card_click_opens_current_concept_editor_and_saves_note(page):
+    index = _row_index(page, "迪莫", "迪莫")
+    box = page.listing.visualRect(index)
+    QTest.mouseClick(page.listing.viewport(), Qt.MouseButton.LeftButton,
+                     pos=QPoint(box.left()+24, box.top()+14))
+    APP.processEvents()
+    editor = page._names_editor
+    assert editor.isVisible() and editor.draft["id"] == page._term_model.data_for_row(index.row())["concept_id"]
+    editor.description.setText("当前词条的编辑验收")
+    editor.save()
+    from twobyteasr.glossary.multilingual_terms import read_concepts
+    saved = next(c for c in read_concepts(page.legacy, page._library_key()) if c["id"] == editor.draft["id"])
+    assert saved["description"] == "当前词条的编辑验收"

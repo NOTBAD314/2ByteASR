@@ -338,7 +338,10 @@ def cached_encoder_choices(
     ffmpeg_path: str | os.PathLike[str], codec: str
 ) -> list[str] | None:
     """Cache-only encoder lookup. ``None`` means no capability cache yet."""
-    cached = load_encoder_capabilities(ffmpeg_path)
+    return encoder_choices_from_snapshot(load_encoder_capabilities(ffmpeg_path), codec)
+
+
+def encoder_choices_from_snapshot(cached, codec: str) -> list[str] | None:
     if cached is None:
         return None
     values = cached.get("available_by_codec", {}).get(str(codec).lower(), [])
@@ -380,6 +383,7 @@ def probe_encoder_detail(
     listed: bool = True,
     cancelled: Callable[[], bool] | None = None,
     settings: RenderSettings | None = None,
+    include_driver: bool = True,
 ) -> dict[str, object]:
     """Functional probe; optionally check the actual export geometry/format.
 
@@ -419,7 +423,7 @@ def probe_encoder_detail(
         "elapsed_ms": 0,
         "driver": (
             _nvidia_driver_info(cancelled)
-            if encoder.endswith("_nvenc")
+            if include_driver and encoder.endswith("_nvenc")
             else ""
         ),
     }
@@ -461,7 +465,7 @@ def probe_encoder_detail(
 
 @lru_cache(maxsize=32)
 def probe_encoder(ffmpeg_path: str, encoder: str) -> bool:
-    return bool(probe_encoder_detail(ffmpeg_path, encoder).get("functional"))
+    return bool(probe_encoder_detail(ffmpeg_path, encoder, include_driver=False).get("functional"))
 
 
 def load_encoder_capabilities(
@@ -730,6 +734,7 @@ def _quality_arguments(encoder: str, settings: RenderSettings) -> list[str]:
 def build_render_command(
     ffmpeg_path: str | os.PathLike[str],
     job: RenderJob,
+    *, selected_encoder: str | None = None,
 ) -> list[str]:
     settings = job.settings
     validate_export_config(job)
@@ -742,7 +747,11 @@ def build_render_command(
         raise FileNotFoundError(ass)
     if output.suffix.lower() != f".{settings.container}":
         raise ValueError("output extension does not match container")
-    encoder = select_encoder(ffmpeg_path, settings)
+    if job.export_context.get('native_windows') and settings.encoder in VIDEO_ENCODERS[settings.codec]:
+        # Opening the actual NVENC session verifies this concrete selection.
+        encoder = settings.encoder
+    else:
+        encoder = selected_encoder or select_encoder(ffmpeg_path, settings)
     command = [str(Path(ffmpeg_path).resolve()), "-hide_banner", "-loglevel", "level+info", "-xerror", "-y"]
     slices = [(float(start), float(end)) for start, end in (job.edit_segments or ())]
     ass_filter = f"ass=filename={_filter_path(ass)}" if job.ass_path else 'null'
@@ -762,8 +771,8 @@ def build_render_command(
         ass_filter = f'{fit},{ass_filter}'
         scale = ''
     if job.direct_video_graph:
-        from .export_filtergraph import compile_video_filtergraph
-        command.extend(compile_video_filtergraph(ffmpeg_path, job, ass_filter))
+        from .export_filtergraph import compile_video_filtergraph, script_long_filtergraph
+        command = script_long_filtergraph(command + compile_video_filtergraph(ffmpeg_path, job, ass_filter))
     elif slices:
         command.extend([*video_input_acceleration(job), "-i", str(media)])
         has_audio = settings.audio_codec != "none" and media_has_audio(ffmpeg_path, media)
@@ -827,10 +836,40 @@ def build_render_command(
         command.extend(["-profile:v", settings.profile])
     if settings.level and encoder_accepts_profile_level(encoder):
         command.extend(["-level:v", settings.level])
+    roughcut_color = job.export_context.get('_roughcut_color')
+    native_spec = job.export_context.get('native_windows') or {}
+    if native_spec.get('shader_gpu'):
+        _, matrix, primaries, transfer = native_spec['color_signature']
+        roughcut_color = (1, 5 if matrix==2 else matrix, primaries, transfer)
+    if roughcut_color:
+        for option, value, unspecified in zip(('-color_range','-colorspace','-color_primaries','-color_trc'),
+                                              roughcut_color,(0,2,2,2)):
+            if value != unspecified:
+                command.extend([option, str(int(value))])
     if settings.pixel_format:
-        command.extend(["-pix_fmt", encoder_pixel_format(encoder, settings.pixel_format)])
+        pixel_format = "cuda" if "-hwaccel_output_format" in command and job.export_context.get("native_windows") and not job.export_context["native_windows"]["geometry"] else encoder_pixel_format(encoder, settings.pixel_format)
+        native = job.export_context.get('native_windows') or {}
+        if native.get('batch') and not native.get('caption_hwdecode'):
+            pixel_format = 'cuda'
+        if (native.get('geometry') and not job.ass_path) or native.get('caption_hwdecode'):
+            pixel_format = 'nv12'
+        if native.get('shader_gpu'):
+            pixel_format = 'cuda'
+        command.extend(["-pix_fmt", pixel_format])
     if settings.fps > 0:
-        command.extend(["-r", f"{settings.fps:.12g}"])
+        direct_cfr = ('-hwaccel_output_format' in command and '-filter_complex' not in command
+                      and (job.export_context.get('native_windows') or {}).get('regular'))
+        if direct_cfr:
+            command.extend(['-fps_mode','passthrough'])
+        else:
+            command.extend(["-r", f"{settings.fps:.12g}"])
+    batch = (job.export_context.get('native_windows') or {}).get('batch')
+    if batch and len(batch)>1:
+        # Former per-clip encoders started every cut with an independently
+        # seekable frame. Preserve that property inside a shared encoder.
+        first = batch[0][0]
+        cuts = ','.join(f'{(begin-first)/settings.fps:.9f}' for begin,_,_ in batch[1:])
+        command.extend(['-force_key_frames',cuts,'-forced-idr','1'])
     if settings.gop > 0:
         command.extend(["-g", str(settings.gop)])
     if settings.b_frames >= 0:
@@ -951,6 +990,9 @@ def _run_render_attempt(
                           + ("+raster composition on stdin" if feeder else "")):
             code, output_log = _run_streaming_process(command, on_line=on_line, cancelled=cancelled,
                                                       purpose="ffmpeg studio render", stdin_feeder=feeder)
+        if not code and (job.export_context.get('native_windows') or {}).get('shader_gpu'):
+            from .gpu_window_command import check_shader_result
+            check_shader_result(output_log)
         if trace: trace('exit_code', code)
         from .export_run_log import note_export
         note_export('encoding_finished', dict(returncode=code, includes_mux_and_faststart=True))
@@ -963,6 +1005,9 @@ def _run_render_attempt(
         except OSError:
             pass
         raise
+    finally:
+        if '-/filter_complex' in command:
+            Path(command[command.index('-/filter_complex')+1]).unlink(missing_ok=True)
     if not temporary.is_file() or temporary.stat().st_size <= 0:
         raise RuntimeError("FFmpeg completed without a playable output file")
     if progress:
@@ -972,6 +1017,19 @@ def _run_render_attempt(
         if "expected_output_audio" not in job.export_context:
             job.export_context["expected_output_audio"] = job.settings.audio_codec != "none" and media_has_audio(ffmpeg_path, job.media_path)
         metadata = validate_output(ffmpeg_path,temporary,duration=job.duration_seconds,fps=job.settings.fps,cancelled=cancelled,preview_path=job.completion_preview_path, **output_validation_options(job))
+        if job.export_context.get('native_windows'):
+            from fractions import Fraction
+            from math import ceil
+            from .native_frame_windows import NativeRouteUnavailable
+            spec=job.export_context['native_windows']
+            if spec.get('shader_gpu'):
+                current=Path(spec['path']).stat()
+                if (current.st_size,current.st_mtime_ns)!=spec['identity']:
+                    raise RuntimeError('GPU 压制期间源媒体已改变，已停止发布')
+            stream = next(s for s in metadata['streams'] if s['codec_type']=='video')
+            rate = Fraction(str(job.settings.fps)).limit_denominator(100100)
+            if int(stream.get('nb_frames',0)) != ceil(Fraction(str(job.duration_seconds))*rate):
+                raise NativeRouteUnavailable('output sample count differs from the requested frame grid')
         if trace: trace('validated_output',metadata)
         publish_output(temporary, output, job, metadata, cancelled=cancelled)
     finally:
@@ -1002,14 +1060,75 @@ def run_render_job(
         return run_audio_job(ffmpeg_path, job, progress=progress, cancelled=cancelled, trace=trace)
     if job.video_graph:
         from .timeline_media import resolve_video_graph, export_range_graph
-        graph = export_range_graph(job.video_graph, job.start_seconds, job.duration_seconds)
-        job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg_path, cancelled=cancelled, seekable=True))
+        graph = job.video_graph if job.export_context.get('effects_prepared') else export_range_graph(job.video_graph, job.start_seconds, job.duration_seconds)
+        from .native_frame_windows import candidate, prepare, NativeRouteUnavailable
+        from .export_failure import ExportFailure
+        if job.settings.encoder == 'auto':
+            job = replace(job, settings=replace(job.settings, encoder=select_encoder(ffmpeg_path, job.settings)))
+        from .gpu_flv_index import sources_to_index, prepare_indexes
+        flvs = sources_to_index(job,graph)
+        if flvs:
+            import tempfile
+            parent=Path(job.output_path).resolve().parent
+            parent.mkdir(parents=True,exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix='.gpu-index-',dir=parent) as stage:
+                indexes=prepare_indexes(flvs,stage,job.settings.fps or graph.get('fps') or 30,cancelled)
+                staged=replace(job,export_context=dict(job.export_context,_gpu_input_indexes=indexes))
+                return run_render_job(ffmpeg_path,staged,progress=progress,cancelled=cancelled,trace=trace)
+        spec = candidate(job, graph, ffmpeg_path)
+        if spec:
+            import tempfile
+            output_dir = Path(job.output_path).resolve().parent
+            output_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                with tempfile.TemporaryDirectory(prefix='.native-effects-', dir=output_dir) as folder:
+                    native = prepare(job, graph, spec, folder, cancelled)
+                    try:
+                        result = run_render_job(ffmpeg_path, native, progress=progress, cancelled=cancelled, trace=trace)
+                    except ExportFailure as error:
+                        reason = str(error).lower()
+                        if (spec.get('shader_gpu') or not (spec['geometry'] or native.export_context['native_windows'].get('caption_guard')) or (cancelled and cancelled()) or not any(word in reason for word in
+                                ('map frame','mapping','hwmap','device setup failed','no device available for decoder'))):
+                            raise
+                        fallback_spec = dict(native.export_context['native_windows'],download=True,software_input=True)
+                        retry = replace(native,export_context=dict(native.export_context,native_windows=fallback_spec))
+                        result = run_render_job(ffmpeg_path,retry,progress=progress,cancelled=cancelled,trace=trace)
+                    if spec.get('shader_gpu'):
+                        from .gpu_shader_cache import retain_programs
+                        retain_programs(ffmpeg_path,folder)
+                    if 'parallel_selection' in native.completion_metadata:
+                        job.export_context['parallel_decision'] = native.completion_metadata['parallel_selection']
+                    return result
+            except (ExportFailure, NativeRouteUnavailable) as error:
+                if cancelled and cancelled():
+                    raise InterruptedError('render cancelled') from error
+                from .export_run_log import note_export
+                from .native_frame_windows import remember_device_failure
+                remember_device_failure(spec,error)
+                note_export('native_effects_fallback', dict(reason=str(error)))
+                if spec.get('shader_gpu') and not job.export_context.get('_legacy_gpu_effects'):
+                    from .native_frame_windows import legacy_device_spec
+                    if legacy_device_spec(spec):
+                        recovery=replace(job,export_context=dict(job.export_context,_legacy_gpu_effects=True))
+                        return run_render_job(ffmpeg_path,recovery,progress=progress,cancelled=cancelled,trace=trace)
+                graph = export_range_graph(job.video_graph, job.start_seconds, job.duration_seconds)
+        from ..exports.effect_stream import has_video_effects, prepared_effect_job
+        if not job.export_context.get('effects_prepared') and has_video_effects(graph):
+            with prepared_effect_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, advanced=False, ranged=graph, resolve_clean=True) as prepared:
+                return run_render_job(ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
+        job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg_path, cancelled=cancelled,
+                seekable=not job.export_context.get('effects_prepared')))
         validate_export_config(job)
         from ..media.media_availability import export_sources, probe_sources, require_available
         start_ms = (job.start_seconds or 0) * 1000
         end_ms = start_ms + job.duration_seconds * 1000 if job.duration_seconds else float('inf')
         sources = export_sources(job.video_graph, start_ms, end_ms)
-        require_available(probe_sources(sources, decode=True, timeout=6, cancel_check=cancelled))
+        from .native_frame_windows import verified_source
+        sources = [p for p in sources if not verified_source(job.export_context.get('native_windows'),p)]
+        if cancelled and cancelled():
+            raise InterruptedError('render cancelled')
+        if sources:
+            require_available(probe_sources(sources, decode=True, timeout=6, cancel_check=cancelled))
         if Path(job.output_path).exists() and not job.overwrite_existing:
             raise FileExistsError(f"输出文件已存在: {job.output_path}")
         from .export_filtergraph import simple_video_clips
@@ -1038,7 +1157,7 @@ def run_render_job(
                 if isinstance(error, InterruptedError) or (cancelled and cancelled()):
                     raise
                 from .export_failure import ExportFailure
-                if not isinstance(error, ExportFailure):
+                if not isinstance(error, ExportFailure) or job.export_context.get('effects_prepared'):
                     raise
                 fallback = dict(route='raster_compositor', reason='direct FFmpeg graph failed; retrying with the damage-tolerant compositor',
                                 direct_error=str(error)[:2000])
@@ -1047,6 +1166,8 @@ def run_render_job(
                     trace('export_route_fallback', fallback)
                 if progress:
                     progress({'notice': '直接压制遇到源视频解码错误，已改用逐帧合成路线重新压制。'})
+        if 'windows' in (job.export_context.get('native_windows') or {}):
+            raise NativeRouteUnavailable('resolved graph requires full composition')
         from .video_export import prepared_video_job
         # Native captions burn in the same final encode: stream composed
         # frames into it instead of writing and re-reading a lossless file.
@@ -1064,10 +1185,22 @@ def run_render_job(
     if current.settings.encoder == 'auto':
         current = replace(current, settings=replace(current.settings,
             encoder=select_encoder(ffmpeg_path, current.settings)))
-    from .parallel_video_export import parallel_native_supported, render_parallel_native
-    if parallel_native_supported(current,ffmpeg_path):
+    from .parallel_video_export import NativeSegmentMismatch, parallel_native_supported, render_parallel_native
+    parallel = parallel_native_supported(current,ffmpeg_path)
+    spec = current.export_context.get('native_windows') or {}
+    needs_windows = len(spec.get('runs',())) > 1 or any(b-a>8192 for a,b,_ in spec.get('runs',()))
+    selection = current.export_context.get('parallel_decision', {})
+    workspace_ready = (selection.get('free_disk_bytes',0) >= selection.get('required_bytes',float('inf')) and
+                       selection.get('available_memory_bytes',0) >= selection.get('required_memory_bytes',float('inf')))
+    if parallel or (needs_windows and workspace_ready):
         try:
             return render_parallel_native(ffmpeg_path, current, progress=progress, cancelled=cancelled, trace=trace)
+        except NativeSegmentMismatch as error:
+            decision = current.export_context['parallel_decision']
+            decision.update(segments=1, reason=str(error))
+            current.completion_metadata.update(parallel_selection=decision,parallel_segments=1)
+            if progress:
+                progress({'notice':'分段编码规格不同，已改用连续单路编码。'})
         except Exception as error:
             # A driver can exhaust its session budget after the initial target
             # probe. Retry only that resource failure, after all children and
@@ -1087,6 +1220,9 @@ def run_render_job(
             current.completion_metadata['parallel_selection']=decision
             current.completion_metadata['parallel_segments']=1
             current = replace(current, export_context=dict(current.export_context, parallel_segments=1))
+    if 'windows' in (current.export_context.get('native_windows') or {}):
+        from .native_frame_windows import NativeRouteUnavailable
+        raise NativeRouteUnavailable('rough cut requires compatible parallel sessions')
     decision = current.export_context.get('parallel_decision', {})
     if decision.get('requested_segments', 1) > 1 and decision.get('segments') == 1 and progress:
         progress({'notice':'当前路线或可用内存、临时磁盘不满足双路条件，本次使用单路；选择原因已记录。'})

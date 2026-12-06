@@ -254,12 +254,25 @@ def _scan_model_registry(
         # application shutdown hostage. The shared coordinator owns one scan.
         for i in range(min(2,workers,len(items))):
             Thread(target=work,name=f'model-file-check-{i}',daemon=True).start()
+        from time import monotonic
+        last_report = monotonic()
+        unpublished = False
         while remaining:
-            model_id,record=results.get()
+            try:
+                timeout = max(0, 0.1 - (monotonic() - last_report)) if unpublished else None
+                model_id, record = results.get(timeout=timeout)
+            except Empty:
+                on_progress(replace(registry, records=dict(registry.records)))
+                last_report = monotonic()
+                unpublished = False
+                continue
+            unpublished = True
             registry.records[model_id]=record
             remaining.discard(model_id)
             registry.pending_keys=frozenset(remaining)
-            if remaining:
+            if remaining and monotonic() - last_report >= 0.1:
+                last_report = monotonic()
+                unpublished = False
                 on_progress(replace(registry,records=dict(registry.records)))
         return registry
     for model_id,spec in items:

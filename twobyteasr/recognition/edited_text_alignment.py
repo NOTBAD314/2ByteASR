@@ -55,6 +55,18 @@ def realign_edited_segments(segments, audio, legacy, *, enabled, language, evide
         if not text_changed and not suspect_words and not any(
                 isinstance(row, dict) and row.get("requires_acoustic_alignment") for row in changes):
             continue
+        if not suspect_words:
+            from ..subtitle_rules.grouping_acoustics import _measured_source_words
+            measured = _measured_source_words(segment)
+            if measured and all(segment.start*1000-1 <= w['start_ms'] < w['end_ms'] <= segment.end*1000+1
+                                and not suspicious_numeric_word(w['text'],w['start_ms']/1000,w['end_ms']/1000)
+                                for w in measured):
+                segment.words = [WordUnit(w['start_ms']/1000,w['end_ms']/1000,w['text'],segment.confidence)
+                                 for w in measured]
+                arbitration['edited_text_alignment'] = dict(status='aligned',reason='existing_exact_measured_words',
+                    text_sha256=hashlib.sha256(segment.text.encode('utf8')).hexdigest(),
+                    measured_range_ms=[measured[0]['start_ms'],measured[-1]['end_ms']])
+                continue
         key = f"edited:{segment.segment_id}"
         start = round(segment.start * 1000)
         end = round(segment.end * 1000)

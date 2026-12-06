@@ -305,6 +305,31 @@ class SentenceRevisions:
                     native_diarization=self.native)
 
 
+def _flash_http_error(response):
+    from .provider_stream import retry_after_seconds
+    status = response.status_code
+    category = "authentication" if status in {401,403} else f"http_{status}"
+    error = ASRProtocolError(f"Qwen Flash HTTP {status}", category)
+    # Read a bounded refusal envelope so a healthy keep-alive connection
+    # can be returned to its pool. A generic 5xx does not prove rejection.
+    body = bytearray()
+    try:
+        for part in response.iter_content(4096):
+            body.extend(part)
+            if len(body) > 16384:
+                break
+        detail = json.loads(body) if 0 < len(body) <= 16384 else {}
+    except (AttributeError, ValueError, OSError):
+        detail = {}
+    rejected = isinstance(detail,dict) and detail.get("request_accepted") is False
+    error.retryable = status == 429 or (status in {500,502,503,504} and rejected)
+    error.definite_rejection = 400 <= status < 500 or rejected
+    error.retry_after = retry_after_seconds(getattr(response,"headers",{}).get("Retry-After"))
+    if status >= 500 and not error.definite_rejection:
+        error.category = "submission_uncertain"
+    return error
+
+
 def flash(audio, endpoint, *, check=lambda: None, requests_module=None):
     from . import network_policy
     from ..recognition.asr import _pcm16_wav_bytes
@@ -331,13 +356,16 @@ def flash(audio, endpoint, *, check=lambda: None, requests_module=None):
     packets = []
     revisions = SentenceRevisions(native, model=model)
     try:
-        with client.post(endpoint['url'], json=body,
+        before_send = endpoint.get('_before_chunk_post')
+        if before_send:
+            before_send()
+        from .http_pools import check_admission
+        with check_admission(check), client.post(endpoint['url'], json=body,
                          headers={'Authorization':'Bearer '+endpoint['api_key'],
                                   'X-DashScope-SSE':'enable' if streaming else 'disable'},
                          timeout=(10, 180), stream=True, allow_redirects=False) as response:
             if response.status_code != 200:
-                raise ASRProtocolError(f'Qwen Flash HTTP {response.status_code}',
-                                       'authentication' if response.status_code in {401,403} else f'http_{response.status_code}')
+                raise _flash_http_error(response)
             if 'text/event-stream' in response.headers.get('Content-Type', response.headers.get('content-type', '')):
                 for data in sse_data(response.iter_content(65536), {}, lambda: (check(), False)[1]):
                     if data == '[DONE]':

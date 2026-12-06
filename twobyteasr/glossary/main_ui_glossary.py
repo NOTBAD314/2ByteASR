@@ -106,18 +106,16 @@ def term_library_game_names(legacy, current_game: str = "") -> list[str]:
     if isinstance(profiles, dict):
         candidates.extend(profiles.keys())
     candidates.extend(legacy.load_runtime_game_history())
-    # Read-only: the cached view avoids re-parsing the glossary file per call.
-    learned_payload = (
-        getattr(legacy, "_learned_term_payload_view", None)
-        or getattr(legacy, "load_learned_term_payload", lambda: {"games": {}})
-    )()
-    learned_games = (
-        learned_payload.get("games", {}) if isinstance(learned_payload, dict) else {}
-    )
-    if isinstance(learned_games, dict):
-        for entry in learned_games.values():
-            if isinstance(entry, dict):
-                candidates.append(entry.get("game", ""))
+    names = getattr(legacy, "learned_game_names", None)
+    if names is not None:
+        candidates.extend(canonical(value) for value in names())
+    else:
+        load = (getattr(legacy, "_learned_term_payload_view", None)
+                or getattr(legacy, "load_learned_term_payload", lambda: {}))
+        payload = load()
+        games = payload.get("games", {}) if isinstance(payload, dict) else {}
+        if isinstance(games, dict):
+            candidates.extend(canonical(entry.get("game","")) for entry in games.values() if isinstance(entry,dict))
 
     result = []
     seen = set()
@@ -232,9 +230,9 @@ class TermGameListRow(QFrame):
         self.name_label.setMaximumHeight(34)
         self.name_label.setToolTip(name)
         name_line.addWidget(self.name_label, 1)
-        self.in_use_label = bind_text(QLabel(), '在用')
+        self.in_use_label = bind_text(QLabel(), '本批已选')
         self.in_use_label.setObjectName("termGameInUse")
-        bind_text(self.in_use_label, '这一批字幕正在用这个词库', property='toolTip')
+        bind_text(self.in_use_label, '已勾选供本批字幕使用', property='toolTip')
         self.in_use_label.hide()
         name_line.addWidget(self.in_use_label)
         self.count_label = QLabel()
@@ -298,6 +296,48 @@ class _TermMappingsModel(QAbstractTableModel):
         self._rows: list[dict] = []
         self._language = current_language()
 
+    @property
+    def materialized_rows(self):
+        return getattr(self._rows, "materialized", len(self._rows))
+
+    def positions(self, keys):
+        if hasattr(self._rows, "index_of"):
+            return {k: pos for k in keys if k is not None and (pos := self._rows.index_of(k)) is not None}
+        return {TermCardView._position_key(row): i for i,row in enumerate(self._rows)
+                if TermCardView._position_key(row) in keys}
+
+    def set_page(self, page):
+        old = self._rows
+        same = hasattr(old, "reader") and old.reader.library == page.reader.library and old.filters == page.filters
+        delta = page.reader.info["delta"] if same and page.reader.info["previous"] == old.reader.revision else None
+        if same and delta and not delta["moved"] and not delta["removed"] and not delta["added"]:
+            changes = [(old.index_of(k),page.index_of(k)) for k in delta["changed"]]
+            if all(a == b for a,b in changes):
+                self._rows = page
+                for a,_ in changes:
+                    if a is not None:
+                        self.dataChanged.emit(self.index(a,0), self.index(a,self.columnCount()-1), [])
+                return True
+        if same and delta and delta.get("ordered") and not delta["changed"] and bool(delta["added"]) != bool(delta["removed"]):
+            adding = bool(delta["added"])
+            view = page if adding else old
+            positions = sorted(i for key in (delta["added"] or delta["removed"]) if (i := view.index_of(key)) is not None)
+            if positions and len(positions) == abs(len(old)-len(page)) and positions[-1]-positions[0]+1 == len(positions):
+                if adding:
+                    self.beginInsertRows(QModelIndex(),positions[0],positions[-1])
+                else:
+                    self.beginRemoveRows(QModelIndex(),positions[0],positions[-1])
+                self._rows = page
+                if adding:
+                    self.endInsertRows()
+                else:
+                    self.endRemoveRows()
+                return True
+        self.beginResetModel()
+        self._rows = page
+        self.endResetModel()
+        return True
+
     def set_language(self, language: str):
         language = str(language or "zh")
         if language == self._language:
@@ -315,6 +355,11 @@ class _TermMappingsModel(QAbstractTableModel):
         return True
 
     def set_data(self, items: list[dict], *, prepared=False):
+        if hasattr(self._rows, "reader"):
+            self.beginResetModel()
+            self._rows = list(items) if prepared else deepcopy(items)
+            self.endResetModel()
+            return True
         if items == self._rows:
             return False
         # Background preparation owns these immutable row dictionaries.
@@ -348,6 +393,9 @@ class _TermMappingsModel(QAbstractTableModel):
 
     def data(self, index: QModelIndex, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid() or not (0 <= index.row() < len(self._rows)):
+            return None
+        if role not in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1,
+                        Qt.ItemDataRole.UserRole + 2, Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.ForegroundRole):
             return None
         r = self._rows[index.row()]
         col = index.column()
@@ -550,6 +598,8 @@ class TermLibraryDialog(QWidget):
     _term_rows_prepared = Signal(int, object)
     _batch_summary_ready = Signal(object, object)
 
+    _index_ready = Signal(object, object)
+
     def __init__(
         self,
         owner: "MainWindow",
@@ -597,6 +647,12 @@ class TermLibraryDialog(QWidget):
         self._builtin_cache: dict[str, tuple] = {}
         self._builtin_entry_cache: dict[str, list[dict[str, str]]] = {}
         self._term_rows_cache = None
+        self._card_index = None
+        self._index_requested = None
+        self._index_failure = None
+        self._index_queued = None
+        self._index_building = False
+        self._index_ready.connect(self._receive_index)
         self._rows_prepared_async = False
         self._batch_revision = 0
         self._batch_summary_cache = {}
@@ -619,6 +675,9 @@ class TermLibraryDialog(QWidget):
         self._filter_running = False
         self._filter_pending = False
         self._diagnostics = Counter() if os.environ.get('TWOBYTEASR_GLOSSARY_DIAGNOSTICS') == '1' else None
+        self._library_details_timer = QTimer(self)
+        self._library_details_timer.setSingleShot(True)
+        self._library_details_timer.timeout.connect(self._refresh_library_details)
         self._toolbar_timer = QTimer(self)
         self._toolbar_timer.setSingleShot(True)
         self._toolbar_timer.timeout.connect(self._sync_term_toolbar)
@@ -722,6 +781,9 @@ class TermLibraryDialog(QWidget):
 
     def _notify_library_changed(self):
         # An explicit mutation signal, never a periodic full-library reload.
+        self._index_requested = None
+        self._index_failure = None
+        self._card_index = None
         self._mappings_cache.clear()
         self._library_stats_cache.clear()
         self._builtin_cache.clear()
@@ -863,9 +925,10 @@ class TermLibraryDialog(QWidget):
         else:
             self._quick_draft_library_id = ''
         self.term_parse_preview.setVisible(bool(canonical or aliases))
-        self.term_parse_preview.setText(
-            f"保存到《{getattr(self.legacy, 'glossary_display_name', str)(self._quick_draft_library_id) if (canonical or aliases) else self.state.get('game', '')}》；规范词：{canonical or '（未填写）'}；已确认映射："
-            + ("；".join(f"{alias} → {canonical}" for alias in aliases) if aliases else "无（只规范大小写）"))
+        if canonical or aliases:
+            name = getattr(self.legacy, 'glossary_display_name', str)(self._quick_draft_library_id)
+            bind_text(self.term_parse_preview, '草稿尚未添加到《{name}》。规范写法：{word} · 常被听成：{aliases}',
+                      name=name, word=canonical or tr('（未填写）'), aliases='、'.join(aliases) or tr('无'))
 
     def has_pending_edits(self):
         return bool(self.term_editor.text().strip() or self.term_alias_editor.text().strip()
@@ -1096,7 +1159,11 @@ class TermLibraryDialog(QWidget):
         self.game_search.setObjectName("termSidebarSearch")
         bind_text(self.game_search, '搜索词库', property='placeholderText')
         self.game_search.setClearButtonEnabled(True)
-        self.game_search.textChanged.connect(self._filter_games)
+        self._game_search_timer = QTimer(self)
+        self._game_search_timer.setSingleShot(True)
+        self._game_search_timer.setInterval(100)
+        self._game_search_timer.timeout.connect(lambda: self._filter_games(self.game_search.text()))
+        self.game_search.textChanged.connect(lambda: self._schedule_search(self.game_search, self._game_search_timer, self._filter_games))
         sidebar_head.addWidget(self.game_search, 1)
         self.sidebar_new_button = AnimatedButton("新建")
         self.sidebar_new_button.setObjectName("termToolButton")
@@ -1270,6 +1337,11 @@ class TermLibraryDialog(QWidget):
         self.more_popup.add_separator()
         self.more_popup.add_button(self.delete_game_button, danger=True)
         content_header_layout.addLayout(selected_row)
+        self.batch_warning = QLabel()
+        self.batch_warning.setObjectName('statusWarn')
+        self.batch_warning.setWordWrap(True)
+        self.batch_warning.hide()
+        content_header_layout.addWidget(self.batch_warning)
         from ..studio.studio_toolbar_layout import CommandBar, CommandFlowLayout
         self._header_actions_bar = CommandBar()
         self._header_actions_flow = CommandFlowLayout(self._header_actions_bar)
@@ -1494,7 +1566,11 @@ class TermLibraryDialog(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.setMinimumWidth(120)
         self.search.setMaximumWidth(260)
-        self.search.textChanged.connect(self.apply_filter)
+        self._term_search_timer = QTimer(self)
+        self._term_search_timer.setSingleShot(True)
+        self._term_search_timer.setInterval(100)
+        self._term_search_timer.timeout.connect(self.apply_filter)
+        self.search.textChanged.connect(lambda: self._schedule_search(self.search, self._term_search_timer, self.apply_filter))
         term_tools.addWidget(self.search, 1)
         term_tools.addStretch(1)
         # 2026-11-13 (user, option A of tmp/glossary-ai-menu-20261113): one
@@ -2014,14 +2090,14 @@ class TermLibraryDialog(QWidget):
         from . import glossary_hub as hub
         game = self.state.get("game", "")
         key = self._library_key() if game else ""
-        confirmed = len(self.state.get("mappings") or [])
+        confirmed = self._mapping_count()
         show = False
         if game and key and confirmed >= hub.SHARE_PROMPT_MIN_ROWS and not hub.share_prompt_done(key, legacy=self.legacy):
             # Only once the online catalog is known: a game that already has a
             # community library is not worth a prompt (an update goes by 投稿 anyway).
             catalog = hub.cached_catalog(self.legacy)
             if catalog is not None:
-                entry = (self.legacy.load_learned_term_payload().get("games") or {}).get(key)
+                entry = (self.legacy._learned_term_payload_view().get("games") or {}).get(key)
                 on_hub = any(self._game_identity(item.get("game", "")) == self._game_identity(game)
                              for item in catalog.entries)
                 show = isinstance(entry, dict) and not entry.get("hub") and not on_hub
@@ -2317,6 +2393,16 @@ class TermLibraryDialog(QWidget):
     def _library_stats(self, game_name, library_id=None):
         identity = str(library_id or self._library_key(game_name))
         if identity not in self._library_stats_cache:
+            spec = self._index_spec(game_name, identity)
+            if spec:
+                from .query_index import CardIndex
+                cached = CardIndex.open(*spec)
+                if cached:
+                    self._library_stats_cache[identity] = cached.info["stats"]
+                    cached.db.close()
+                    return self._library_stats_cache[identity]
+                if self._index_requested == spec:
+                    return {"confirmed":"…", "reference":"…"}
             mappings = getattr(self.legacy, 'user_confirmed_mappings_for_game', self.legacy.learned_mappings_for_game)(identity) if game_name else []
             self._library_stats_cache[identity] = self._count_term_cards(self._group_term_rows(self._unified_term_rows(game_name, mappings)))
         return self._library_stats_cache[identity]
@@ -2333,7 +2419,7 @@ class TermLibraryDialog(QWidget):
 
     def _fill_next_sidebar_count(self):
         if not self.isVisible(): return
-        if self._row_build_running:
+        if self._row_build_running or self._index_building:
             self._sidebar_counts_timer.start()
             return
         if self._sidebar_count_cursor >= self.game_list.count(): return
@@ -2388,6 +2474,14 @@ class TermLibraryDialog(QWidget):
         self._sidebar_count_cursor = 0
         self._sidebar_counts_timer.start()
 
+    @staticmethod
+    def _schedule_search(field, timer, apply):
+        if field.isModified():
+            timer.start()
+        else:
+            timer.stop()
+            apply(field.text())
+
     def _filter_games(self, text=""):
         query = text.strip().casefold()
         for index in range(self.game_list.count()):
@@ -2431,8 +2525,6 @@ class TermLibraryDialog(QWidget):
         VII 轮：仅差包裹引号的条目（「11号」vs「「11号」」）按归一键合并，
         别名与主词相同（席德（别名 席德））不再重复展示。
         """
-        from .glossary_skill import quote_normalize_term
-
         game_name = self.state['game'] if game_name is None else game_name
         if not game_name:
             return []
@@ -2440,69 +2532,23 @@ class TermLibraryDialog(QWidget):
         if game_name not in self._builtin_cache:
             self._builtin_cache[game_name] = self.builtin_for_game(game_name)
         references = self._reference_entries_for_game(game_name)
-        reference_by_name = {quote_normalize_term(entry["name"]): entry for entry in references}
-        rows: list[dict] = []
-        confirmed_names = set()
-        for item in mappings:
-            if not isinstance(item, dict):
-                continue
-            source = str(item.get("from", ""))
-            target = str(item.get("to", ""))
-            if not source or not target:
-                continue
-            confirmed_names.add(quote_normalize_term(target))
-            origin_label = self._mapping_origin(item)
-            category = self._mapping_category(item)
-            reason = str(item.get("reason", ""))
-            updated = str(item.get("updated", ""))
-            if quote_normalize_term(source) == quote_normalize_term(target):
-                target_key = quote_normalize_term(target)
-                confirmed_names.add(target_key)
-                reference = reference_by_name.get(target_key)
-                origin_labels = [origin_label]
-                if reference is not None:
-                    origin_labels.append("内置参考")
-                aliases = [
-                    alias
-                    for alias in ((reference or {}).get("aliases", ()) or [])
-                    if quote_normalize_term(alias) != target_key
-                ]
-                term_text = target + (f"（别名 {'、'.join(aliases[:3])}）" if aliases else "")
-                rows.append({
-                    "term_text": term_text,
-                    "category": (reference or {}).get("category") or category,
-                    "origin_labels": origin_labels,
-                    "status": "confirmed",
-                    "raw": dict(item),
-                    "source": source,
-                    "target": target,
-                    "reference": reference,
-                    "actions": ("编辑", "删除"),
-                    "tooltip": "\n".join(filter(None, [
-                        f"来源：{' / '.join(origin_labels)}",
-                        f"更新：{updated}" if updated else "",
-                        (reference or {}).get("source", "") if reference else "",
-                    ])),
-                    "searchable": " ".join([target, *aliases, category, *origin_labels, reason]).lower(),
-                })
-            else:
-                rows.append({
-                    "term_text": f"{source} → {target}",
-                    "category": category,
-                    "origin_labels": [origin_label],
-                    "status": "confirmed",
-                    "raw": dict(item),
-                    "source": source,
-                    "target": target,
-                    "reference": None,
-                    "actions": ("编辑", "删除"),
-                    "tooltip": "\n".join(filter(None, [
-                        f"纠错映射：{source} → {target}",
-                        f"来源：{origin_label}",
-                        f"更新：{updated}" if updated else "",
-                    ])),
-                    "searchable": f"{source} {target} {category} {origin_label}".lower(),
-                })
+        from .multilingual_terms import read_concepts
+        return self._cards_from_sources(mappings, references, read_concepts(self.legacy, self._library_key(game_name)))
+
+    @staticmethod
+    def _cards_from_sources(mappings, references, concepts):
+        from .glossary_skill import quote_normalize_term
+        from .multilingual_terms import card_rows
+        confirmed_names = {quote_normalize_term(str(row["to"])) for row in mappings
+                           if isinstance(row, dict) and row.get("from") and row.get("to")}
+        represented = {n['name'] for c in concepts for n in c['names'].values()}
+        represented.update(k[1] for c in concepts for k in c.get('legacy_keys', ()))
+        return [*TermLibraryDialog._reference_cards(confirmed_names, represented, references), *card_rows(concepts)]
+
+    @staticmethod
+    def _reference_cards(confirmed_names, represented, references):
+        from .glossary_skill import quote_normalize_term
+        rows = []
         seen_reference_keys: set[str] = set()
         for entry in references:
             name = entry["name"]
@@ -2533,15 +2579,7 @@ class TermLibraryDialog(QWidget):
                 ])),
                 "searchable": " ".join([name, *aliases, entry.get("category", ""), entry.get("source", "")]).lower(),
             })
-        # Keep builtin reference behavior; learned concepts replace their legacy
-        # display rows. Stable concept IDs prevent homonym cards merging.
-        from .multilingual_terms import read_concepts, card_rows
-        concepts = read_concepts(self.legacy, self._library_key(game_name))
-        represented = {n['name'] for c in concepts for n in c['names'].values()}
-        represented.update(k[1] for c in concepts for k in c.get('legacy_keys', ()))
-        rows = [r for r in rows if r.get('raw') is None and r.get('target') not in represented]
-        rows.extend(card_rows(concepts))
-        return rows
+        return [r for r in rows if r['target'] not in represented]
 
     @staticmethod
     def _group_term_rows(rows: list[dict]) -> list[dict]:
@@ -2605,7 +2643,15 @@ class TermLibraryDialog(QWidget):
             stats[status] = stats.get(status, 0) + 1
         return stats
 
+    def _mapping_count(self):
+        if self._card_index is not None:
+            return self._card_index.info["mapping_count"]
+        return len(self.state.get("mappings") or [])
+
     def _term_stats(self) -> dict[str, int]:
+        if self._card_index is not None:
+            return self._card_index.info["stats"]
+
         # 2026-11-18: while a large library's rows are prepared off the GUI
         # thread, reuse the rows that preparation started from (same data
         # state) instead of merging them a second time (40-70 ms).
@@ -2619,25 +2665,8 @@ class TermLibraryDialog(QWidget):
 
     @staticmethod
     def _conflict_targets(libraries, conflicts, library_id):
-        """Keep the actual claim owners, including conflicts spanning libraries."""
-        from .terminology import symbol_free_spelling
-        by_source = {}
-        for conflict in conflicts:
-            if library_id in conflict.get('library_ids', ()):
-                by_source.setdefault(conflict['key'], set()).update(
-                    str(target).casefold() for target in conflict.get('targets', ()))
-        targets = set()
-        for library in libraries:
-            if library.id != library_id:
-                continue
-            for term in library.terms:
-                if not term.confirmed or not term.correction_enabled:
-                    continue
-                target = term.canonical.casefold()
-                sources = (term.canonical, *term.aliases, symbol_free_spelling(term.canonical))
-                if any(target in by_source.get(source.casefold(), ()) for source in sources if source):
-                    targets.add(target)
-        return sorted(targets)
+        from .terminology import conflict_card_targets
+        return conflict_card_targets(libraries, conflicts, library_id)
 
     def _card_has_conflict(self, row):
         """Project resolver conflicts onto existing cards without changing status."""
@@ -2682,7 +2711,10 @@ class TermLibraryDialog(QWidget):
     def confirm_all_references(self):
         if self._confirming_references or not self.state.get('game'):
             return
-        rows = [row for row in self._unified_term_rows() if row.get('status') == 'reference']
+        if self._card_index is not None:
+            rows = list(self._card_index.query(status="reference"))
+        else:
+            rows = [row for row in self._unified_term_rows() if row.get('status') == 'reference']
         if not rows:
             self._update_confirm_all_button()
             return
@@ -2702,6 +2734,98 @@ class TermLibraryDialog(QWidget):
             self._confirming_references = False
             self.game_list.setEnabled(True)
             self._update_confirm_all_button()
+
+    def _index_spec(self, name, library):
+        if not name or not hasattr(self.legacy, "GAME_PROFILES_PATH"):
+            return None
+        from .query_index import source_stamp, cache_file
+        stamp, large = source_stamp(self.legacy, name, library)
+        if large:
+            return cache_file(self.legacy.LEARNED_TERMS_PATH,library), library, stamp
+        return None
+
+    def _watch_index_file(self):
+        from PySide6.QtCore import QFileSystemWatcher
+        if not hasattr(self, "_learned_watcher"):
+            self._learned_watcher = QFileSystemWatcher(self)
+            self._learned_watcher.fileChanged.connect(self._external_library_changed)
+        path = str(self.legacy.LEARNED_TERMS_PATH)
+        if path not in self._learned_watcher.files() and Path(path).is_file():
+            self._learned_watcher.addPath(path)
+
+    def _external_library_changed(self, _path):
+        from .query_index import forget_source_hashes
+        forget_source_hashes()
+        self._watch_index_file()
+        if self._index_requested and self.isVisible():
+            spec = self._index_spec(self.state["game"], self._library_key())
+            if spec != self._index_requested:
+                self.legacy._LEARNED_PAYLOAD_VIEW["key"] = None
+                self._notify_library_changed()
+                self.refresh_current_game()
+
+    def _select_index(self, game, library):
+        from .query_index import CardIndex
+        spec = self._index_spec(game, library)
+        if not spec or self._index_failure == spec:
+            self._card_index = self._index_requested = None
+            return False
+        if spec == self._index_requested:
+            return True
+        self._index_requested = spec
+        self._watch_index_file()
+        self._card_index = CardIndex.open(*spec)
+        self._filter_key = None
+        if self._card_index:
+            return True
+        if getattr(getattr(self._term_model._rows, "reader", None), "library", None) != library:
+            self._term_model.set_data([])
+        self.listing.setEnabled(False)
+        # Resolve legacy reference sources on their owning thread. Workers
+        # receive plain data and never change the current recognition game.
+        self._builtin_cache[game] = self.builtin_for_game(game)
+        self._builtin_entry_cache.pop(game,None)
+        references = self._reference_entries_for_game(game)
+        self._index_queued = spec, game, references
+        self._start_index()
+        return True
+
+    def _start_index(self):
+        if self._index_building or not self._index_queued:
+            return
+        (path, library, stamp), game, references = self._index_queued
+        self._index_queued = None
+        self._index_building = True
+        legacy, signal = self.legacy, self._index_ready
+        def work():
+            from hashlib import sha256
+            from .query_index import rebuild, source_stamp
+            from .multilingual_terms import library_entry
+            from .query_index import index_source
+            try:
+                source = Path(legacy.LEARNED_TERMS_PATH)
+                data = source.read_bytes() if source.is_file() else b'{}'
+                key, entry = library_entry(legacy, library, json.loads(data.decode("utf-8-sig")))
+                cards, count = index_source(legacy, key or library, entry, references, TermLibraryDialog._reference_cards)
+                rebuild(path, library, stamp, sha256(data).hexdigest(), cards, count,
+                        lambda: source_stamp(legacy,game,library)[0] == stamp)
+                error = None
+            except Exception as exc:
+                error = str(exc)
+            try:
+                signal.emit((path,library,stamp),error)
+            except RuntimeError:
+                pass
+        threading.Thread(target=work,name="term-query-index",daemon=True).start()
+
+    def _receive_index(self, spec, error):
+        self._index_building = False
+        if spec == self._index_requested:
+            self._index_requested = None
+            if error:
+                self._index_failure = spec
+            self.refresh_current_game()
+        self._start_index()
 
     def refresh_learned(self):
         if self._filter_running:
@@ -2772,23 +2896,39 @@ class TermLibraryDialog(QWidget):
         game_name = self.state["game"]
         self._term_model.set_language(current_language())
         query = self.search.text().strip().lower()
-        data_state = self._term_data_state()
-        if self._term_rows_cache is None or data_state != self._term_rows_cache[0]:
-            if self._row_build_state is not None and data_state == self._row_build_state:
-                return   # these rows are being prepared already (_prepare_term_rows)
-            rows = self._unified_term_rows() if game_name else []
-            if len(rows) > 1000:
-                self._prepare_term_rows(self._term_data_state(), rows)
-                return
-            cards = self._group_term_rows(rows)
-            self._rows_prepared_async = False
-            self._term_rows_cache = (deepcopy(self._term_data_state()), rows, cards)
-            self._filter_key = None
-            if self._diagnostics is not None:
-                self._diagnostics['rows_built'] += 1
-        _, rows, cards = self._term_rows_cache
-        # 分类筛选（保持当前选择，重建列表）
-        categories = sorted({str(row.get("category", "")) for row in rows if row.get("category")})
+        reader = self._card_index
+        if self._index_requested and reader is None:
+            return
+        if reader is not None and self._batch_request_key and self._batch_request_key[1] and self._batch_request_key not in self._batch_summary_cache:
+            self._waiting_index_conflicts = True
+            self.listing.setEnabled(False)
+            bind_text(self.selected_stats, '正在准备术语…')
+            return
+        if reader is not None:
+            if self.__dict__.pop('_waiting_index_conflicts', False):
+                self.listing.setEnabled(True)
+            info = reader.info
+            categories = info["categories"]
+            rows = info["stats"]["total"]
+            cards = None
+        else:
+            data_state = self._term_data_state()
+            if self._term_rows_cache is None or data_state != self._term_rows_cache[0]:
+                if self._row_build_state is not None and data_state == self._row_build_state:
+                    return   # these rows are being prepared already (_prepare_term_rows)
+                rows = self._unified_term_rows() if game_name else []
+                if len(rows) > 1000:
+                    self._prepare_term_rows(self._term_data_state(), rows)
+                    return
+                cards = self._group_term_rows(rows)
+                self._rows_prepared_async = False
+                self._term_rows_cache = (deepcopy(self._term_data_state()), rows, cards)
+                self._filter_key = None
+                if self._diagnostics is not None:
+                    self._diagnostics['rows_built'] += 1
+            _, rows, cards = self._term_rows_cache
+            # 分类筛选（保持当前选择，重建列表）
+            categories = sorted({str(row.get("category", "")) for row in rows if row.get("category")})
         current_category = str(self.filter_category.currentData() or "")
         existing_categories = [
             str(self.filter_category.itemData(index) or "")
@@ -2810,42 +2950,48 @@ class TermLibraryDialog(QWidget):
         language_filter = self.term_language_filter.currentData() if hasattr(self, 'term_language_filter') else ''
         self.listing.set_translation_line(bool(display_language))
         from .multilingual_terms import translation_state
-        if display_language:
+        if display_language and reader is None:
             presentation_key = (id(cards), display_language)
             if getattr(self, '_language_cards_key', None) != presentation_key:
                 from .multilingual_terms import card_rows
                 self._language_cards = [card_rows([r['concept']], display_language)[0] if r.get('concept') else r for r in cards]
                 self._language_cards_key = presentation_key
             cards = self._language_cards
-        key = (self._library_key(), query, category_filter, status_filter, current_language(), id(cards), display_language, language_filter)
+        key = (self._library_key(), query, category_filter, status_filter, current_language(), reader.revision if reader else id(cards), display_language, language_filter,
+               self._term_conflicts if reader and self._term_conflict_library == self._library_key() else None)
         if key == self._filter_key:
             return
         self._filter_key = key
         if self._diagnostics is not None:
             self._diagnostics['filtered'] += 1
-        items_for_model = []
-        self._card_stats = self._count_term_cards(cards)
-        self._card_stats['conflict'] = sum(self._card_has_conflict(row) for row in cards)
+        if reader:
+            reader.set_conflicts(self._term_conflicts if self._term_conflict_library == reader.library else frozenset())
+            items_for_model = reader.query(query,category_filter,status_filter,display_language,language_filter)
+            self._card_stats = dict(info["stats"], conflict=reader.conflict_count)
+        else:
+            items_for_model = []
+            self._card_stats = self._count_term_cards(cards)
+            self._card_stats['conflict'] = sum(self._card_has_conflict(row) for row in cards)
+            for row in cards:
+                if row.get('concept'):
+                    if language_filter == 'missing' and (not display_language or display_language in row['languages']): continue
+                    if language_filter == 'has' and display_language and display_language not in row['languages']: continue
+                    if language_filter == 'pending' and (
+                            translation_state(row['concept'], display_language) not in ('pending', 'candidate')
+                            if display_language else not row.get('pending_languages')): continue
+                if query and query not in str(row.get("searchable", "")):
+                    continue
+                if category_filter and category_filter not in row.get('categories', [str(row.get("category", ""))]):
+                    continue
+                if status_filter == 'conflict':
+                    if not self._card_has_conflict(row):
+                        continue
+                elif status_filter and str(row.get("status", "")) != status_filter:
+                    continue
+                items_for_model.append(row)
         if game_name:
             self._library_stats_cache[self._library_key()] = dict(self._card_stats)
         self._update_confirm_all_button()
-        for row in cards:
-            if row.get('concept'):
-                if language_filter == 'missing' and (not display_language or display_language in row['languages']): continue
-                if language_filter == 'has' and display_language and display_language not in row['languages']: continue
-                if language_filter == 'pending' and (
-                        translation_state(row['concept'], display_language) not in ('pending', 'candidate')
-                        if display_language else not row.get('pending_languages')): continue
-            if query and query not in str(row.get("searchable", "")):
-                continue
-            if category_filter and category_filter not in row.get('categories', [str(row.get("category", ""))]):
-                continue
-            if status_filter == 'conflict':
-                if not self._card_has_conflict(row):
-                    continue
-            elif status_filter and str(row.get("status", "")) != status_filter:
-                continue
-            items_for_model.append(row)
         _t_model0 = _t.perf_counter()
         view_context = (self._library_key(), query, category_filter, status_filter,
                         display_language, language_filter)
@@ -2854,7 +3000,15 @@ class TermLibraryDialog(QWidget):
         if not same_view:
             self.listing.cancel_position_restore()
         self._term_view_context = view_context
-        changed = self._term_model.set_data(items_for_model, prepared=self._rows_prepared_async)
+        selection = self.listing.selectionModel()
+        selected = ([self.listing._position_key(self._term_model.data_for_row(i.row()))
+                     for i in selection.selectedRows(0)] if reader and same_view else [])
+        changed = (self._term_model.set_page(items_for_model) if reader else
+                   self._term_model.set_data(items_for_model, prepared=True))
+        if selected:
+            from PySide6.QtCore import QItemSelectionModel
+            for row in self._term_model.positions(selected).values():
+                selection.select(self._term_model.index(row,0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
         if changed and position is not None:
             self.listing.retain_position(position)
         if changed and self._diagnostics is not None:
@@ -2876,15 +3030,15 @@ class TermLibraryDialog(QWidget):
             if query or category_filter or status_filter:
                 title += f"，当前显示 {len(items_for_model)} 条"
         self.learned_title.setText(title)
-        if any(row.get('concept') for row in cards):
-            names_count = sum(len(row.get('languages', ())) for row in cards)
-            pending_count = sum(row.get('pending_name_count', 0) for row in cards)
+        if (info["concepts"] if reader else any(row.get('concept') for row in cards)):
+            names_count = info["names"] if reader else sum(len(row.get('languages', ())) for row in cards)
+            pending_count = info["candidates"] if reader else sum(row.get('pending_name_count', 0) for row in cards)
             self.learned_title.setText(title + f' · {names_count} 个语言名称 · {pending_count} 个待确认译名')
             if hasattr(self, 'name_counts'):
                 self.name_counts.setText(f'· {names_count} 个语言名称')
         if hasattr(self, 'translation_chips'):
             from .multilingual_terms_ui import update_pending
-            update_pending(self, cards, display_language)
+            update_pending(self, cards, display_language, counts=info if reader else None)
         self._update_status_counts(self._card_stats)
         self._queue_term_toolbar()
         has_rows = len(items_for_model) > 0
@@ -2918,7 +3072,10 @@ class TermLibraryDialog(QWidget):
                 self._builtin_cache.get(game), self._builtin_entry_cache.get(game))
 
     def refresh_learning_suggestions(self):
-        self.learning_panel.refresh()
+        if self._card_index is not None:
+            self.learning_panel.refresh_async()
+        else:
+            self.learning_panel.refresh()
 
     def _selected_learning_ids(self):
         return self.learning_panel.checked_ids()
@@ -3005,6 +3162,8 @@ class TermLibraryDialog(QWidget):
         between still reloads everything, as on any later visit.
         """
         game_name = str(game_name or '')
+        if game_name and self._index_spec(game_name, self._library_key(game_name)):
+            return
         if not game_name or self._library_stamp_observed:
             return
         try:
@@ -3024,6 +3183,39 @@ class TermLibraryDialog(QWidget):
         self._reference_entries_for_game(game_name)
 
     def refresh_current_game(self):
+        from .query_index import file_read_snapshot
+        self._entry_signature = None
+        with file_read_snapshot():
+            self._refresh_current_game()
+
+    def refresh_on_entry(self):
+        """Keep a resident view only while its data, language and batch choices still match."""
+        from .query_index import batch_summary_key, file_read_snapshot, source_stamp
+        game = self.state.get('game')
+        if not game or not hasattr(self.legacy, 'GAME_PROFILES_PATH'):
+            self.refresh_current_game()
+            return
+        with file_read_snapshot():
+            library = self._library_key(game)
+            terms = getattr(self.owner, 'terms', None)
+            try:
+                stamp, _ = source_stamp(self.legacy, game, library)
+                _, batch = batch_summary_key(self.legacy, (None, library, stamp),
+                    tuple(self.owner._enabled_glossary_ids()), terms is None or terms.isChecked(), current_language())
+            except OSError:
+                self.refresh_current_game()
+                return
+            signature = (game, library, stamp, batch)
+            previous = getattr(self, '_entry_signature', None)
+            if previous == (signature, self._batch_revision) and not self._index_failure:
+                return
+            if previous and previous[0][:2] == signature[:2] and previous[0][2] != stamp:
+                self._notify_library_changed()
+                self._library_stamp_observed = False
+            self._refresh_current_game()
+            self._entry_signature = signature, self._batch_revision
+
+    def _refresh_current_game(self):
         import time as _t
         _t0 = _t.perf_counter()
         try:
@@ -3056,7 +3248,10 @@ class TermLibraryDialog(QWidget):
         if GUI_PROFILE_ENABLED:
             print(f"[perf] Term switch start game={game_name!r} cached={'yes' if game_name in self._mappings_cache else 'no'}")
         t0 = _t.perf_counter()
-        if game_name:
+        indexed = self._select_index(game_name, library_id)
+        if indexed:
+            self.state["mappings"] = []
+        elif game_name:
             if library_id in self._mappings_cache:
                 t_lookup0 = _t.perf_counter()
                 self.state["mappings"] = self._mappings_cache[library_id]
@@ -3093,19 +3288,21 @@ class TermLibraryDialog(QWidget):
         t_state = _t.perf_counter()
         if GUI_PROFILE_ENABLED:
             print(f"[perf] Term state+lookup ~{int((t_state-t0)*1000)}ms")
+        if indexed:
+            self._refresh_batch_bar(refresh_filter=False)
         # Now the visible "row creation" step: populate model (no QWidget per row)
         t_row0 = _t.perf_counter()
         self.refresh_learned()
-        if not self._row_build_running:
+        if not indexed and not self._row_build_running:
             self.refresh_learning_suggestions()
         t_row1 = _t.perf_counter()
         if GUI_PROFILE_ENABLED:
             print(f"[perf] Term row creation (model set) ~{int((t_row1-t_row0)*1000)}ms")
         stats = dict(getattr(self, "_card_stats", None) or (
-            {'confirmed': 0, 'reference': 0, 'hidden': 0} if self._row_build_running else self._term_stats()))
+            {'confirmed': 0, 'reference': 0, 'hidden': 0} if self._row_build_running or self._index_requested and not self._card_index else self._term_stats()))
         ((bind_text(self.selected_stats, f"{stats['confirmed']} confirmed") if current_language() == 'en' else bind_text(self.selected_stats, '{value0} 条已确认', value0=stats['confirmed'])) if game_name else bind_text(self.selected_stats, translate('尚未选择', current_language())))
         ((bind_text(self.official_stats, f"{stats['reference']} references" + (f" · {stats['hidden']} hidden" if stats['hidden'] else '')) if current_language() == 'en' else bind_text(self.official_stats, '{value0} 条参考{value1}', value0=stats['reference'], value1=f" · {stats['hidden']} 已隐藏" if stats['hidden'] else '')) if game_name else bind_text(self.official_stats, translate('0 条参考', current_language())))
-        if self._row_build_running:
+        if self._row_build_running or self._index_requested and self._card_index is None:
             bind_text(self.selected_stats, '正在准备术语…')
             self.official_stats.setText('…')
         # Schedule the viewport paint without entering a nested event loop from
@@ -3150,13 +3347,12 @@ class TermLibraryDialog(QWidget):
             self.export_terms,
             self.ai_history_button,
         ):
-            widget.setEnabled(enabled)
+            widget.setEnabled(enabled and (widget is not self.listing or not self._index_requested or self._card_index is not None))
         # AI 更新按钮语义由全局任务管理器推导（VII 轮）：切游戏不得把运行中任务刷没。
-        self._ensure_task_manager()
-        self._refresh_ai_update_buttons()
         self.use_game.setEnabled(enabled)
-        self._sync_batch_switch()
-        self.share_button.setEnabled(enabled and bool(self.state.get("mappings")))
+        if not indexed:
+            self._sync_batch_switch()
+        self.share_button.setEnabled(enabled and bool(self._mapping_count()))
         self.more_button.setEnabled(enabled)
         # 2026-10-25: built-in libraries can be deleted too (hidden; 新建 → 恢复 brings them back).
         protected = self._game_identity(game_name) in self.protected_game_ids
@@ -3165,17 +3361,26 @@ class TermLibraryDialog(QWidget):
         bind_text(self.delete_game_button, translate('从列表删除这个自带词库；软件自带的内容不会被改动，以后可在「新建」里恢复' if protected else '删除当前游戏及其术语', current_language()), property='toolTip')
         (bind_text(self.library_badge, f'{self.game_list.count()} games') if current_language() == 'en' else bind_text(self.library_badge, '{value0} 个游戏', value0=self.game_list.count()))
         self._sync_tab_counts()
-        self._refresh_game_item_counts()
-        self._refresh_batch_bar()
-        self.update_remove_action()
-        self._refresh_share_nudge()
-        self._refresh_term_guide()
+        if indexed:
+            self._library_details_timer.start(0)
+        else:
+            self._refresh_batch_bar()
+            self._refresh_library_details()
         keep = {self._library_key(), self.state.get('game','')}
         for cache, limit in ((self._mappings_cache,8), (self._builtin_cache,8),
                              (self._builtin_entry_cache,8), (self._library_stats_cache,64)):
             for key in list(cache):
                 if len(cache) <= limit: break
                 if key not in keep: cache.pop(key, None)
+
+    def _refresh_library_details(self):
+        if self._card_index is not None:
+            self.refresh_learning_suggestions()
+        self._ensure_task_manager()
+        self._refresh_ai_update_buttons()
+        self._refresh_game_item_counts()
+        self._refresh_share_nudge()
+        self._refresh_term_guide()
 
     def update_remove_action(self):
         by_status = self._selected_rows_by_status()
@@ -3271,6 +3476,9 @@ class TermLibraryDialog(QWidget):
         if self._diagnostics is not None:
             self._diagnostics['search_triggered'] += 1
         self.refresh_learned()
+        if self._index_requested and (self._card_index is None or self.__dict__.get('_waiting_index_conflicts')):
+            bind_text(self.selected_stats, '正在准备术语…')
+            return
         if self.state["game"]:
             stats = dict(getattr(self, "_card_stats", None) or self._term_stats())
             (bind_text(self.selected_stats, f"{stats['confirmed']} confirmed") if current_language() == 'en' else bind_text(self.selected_stats, '{value0} 条已确认', value0=stats['confirmed']))
@@ -4193,6 +4401,7 @@ class TermLibraryDialog(QWidget):
     def delete_mapping(self, key):
         self._show_delete_confirm(key)
 
+    @glossary_write_errors
     def remove_selected_terms(self):
         """Delete user-confirmed mappings; builtin reference rows revert to 参考 status."""
         identities = [self._term_model.data_for_row(i.row()).get('concept_id')
@@ -4200,9 +4409,11 @@ class TermLibraryDialog(QWidget):
         identities = [i for i in identities if i]
         if identities:
             if QMessageBox.question(self, '删除概念词条', f'删除所选 {len(identities)} 个词条及其所有语言名称？') == QMessageBox.StandardButton.Yes:
-                from .multilingual_terms import delete_concept
+                from .multilingual_terms import delete_concepts
                 from .multilingual_terms_ui import refresh
-                for identity in identities: delete_concept(self.legacy, self._library_key(), identity)
+                reader = self._card_index
+                source_hash = reader.source_hash() if reader else None
+                delete_concepts(self.legacy, self._library_key(), identities, source_hash=source_hash)
                 refresh(self)
             return
         game_name = self.state["game"]
@@ -4452,6 +4663,8 @@ class TermLibraryDialog(QWidget):
             do_imp.setEnabled(any(row['status'] == 'ready' for row in rows))
 
         def _preview():
+            nonlocal preview_digest
+            preview_digest = digest(self.legacy.LEARNED_TERMS_PATH)
             try:
                 _render_rows(preview_term_import(editor.toPlainText(), self.legacy.learned_mappings_for_game(library_id),
                     mapping_mode=bool(mode.currentData()), game=sources.selected_game()))
@@ -4473,6 +4686,8 @@ class TermLibraryDialog(QWidget):
         editor.textChanged.connect(_preview)
         mode.currentIndexChanged.connect(_preview)
         sources.games.currentIndexChanged.connect(_preview)
+        from ..storage.guarded_publish import digest
+        preview_digest = None
         _preview()
 
         @glossary_write_errors(owner=self)
@@ -4487,13 +4702,8 @@ class TermLibraryDialog(QWidget):
                 self._show_toast('没有可保存的新增内容；请检查逐行预览。')
                 return False
             skipped = sum(row['status'] != 'ready' for row in self._import_rows)
-            for record in self._import_rows:
-                if record['status'] != 'ready':
-                    continue
-                if self.legacy.add_learned_mapping(
-                    library_id, record['from'], record['to'], category=record['category'], origin="批量导入"
-                ):
-                    added += 1
+            ready = [r for r in self._import_rows if r["status"] == "ready"]
+            added = self.legacy.import_reviewed_mappings(library_id, ready, expected=preview_digest)
             _cleanup()
             self._notify_library_changed()
             self.refresh_current_game()
@@ -4554,7 +4764,7 @@ class TermLibraryDialog(QWidget):
         self.legacy.save_runtime_game_history(game_name)
         self.owner._save_glossary_settings()
         self._notify_library_changed()
-        (bind_text(self.owner.term_hint, f'This batch will use the {game_name} term library') if current_language() == 'en' else bind_text(self.owner.term_hint, '本批字幕将使用《{value0}》术语库', value0=game_name))
+        bind_text(self.owner.term_hint, '已选择《{name}》', name=game_name)
         self.refresh_current_game()
 
     def _current_game_in_batch(self) -> bool:
@@ -4564,7 +4774,7 @@ class TermLibraryDialog(QWidget):
         identity = self._library_key()
         return bool(identity) and identity in self.owner._enabled_glossary_ids()
 
-    def _refresh_batch_bar(self):
+    def _refresh_batch_bar(self, *, refresh_filter=True):
         enabled_ids = tuple(self.owner._enabled_glossary_ids())
         terms_widget = getattr(self.owner, 'terms', None)
         terms_active = terms_widget is None or terms_widget.isChecked()
@@ -4574,22 +4784,37 @@ class TermLibraryDialog(QWidget):
                 return value.st_mtime_ns, value.st_size
             except OSError:
                 return None
+        cache = None
+        if self._index_requested is not None:
+            from .query_index import batch_summary_key
+            cache = batch_summary_key(self.legacy, self._index_requested, enabled_ids, terms_active, current_language())
         key = (enabled_ids, terms_active, self._library_key(), self.state.get('game', ''),
-               self._batch_revision, current_language(), stamp('LEARNED_TERMS_PATH'), stamp('GAME_PROFILES_PATH'))
+               self._batch_revision, current_language(),
+               None if cache else stamp('LEARNED_TERMS_PATH'), None if cache else stamp('GAME_PROFILES_PATH'), cache)
         previous_key = self._batch_request_key
         self._batch_request_key = key
+        cached = self._batch_summary_cache.get(key)
+        if cached is None and cache and key != previous_key:
+            from .query_index import read_batch_summary
+            cached = read_batch_summary(cache)
+            if cached is not None:
+                self._batch_summary_cache[key] = cached
+                if len(self._batch_summary_cache) > 8:
+                    self._batch_summary_cache.pop(next(iter(self._batch_summary_cache)))
         if previous_key != key:
+            self.batch_warning.hide()
+        if previous_key != key and cached is None:
             self._term_conflicts = frozenset()
             self._term_conflict_library = self._library_key()
             self._filter_key = None
-            self.apply_filter()
-        cached = self._batch_summary_cache.get(key)
+            if refresh_filter:
+                self.apply_filter()
         if cached is not None:
-            self._apply_batch_summary(key, cached)
+            self._apply_batch_summary(key, cached, refresh_filter=refresh_filter)
         elif self._batch_queued is None or self._batch_queued != key:
             self.batch_status.setText(tr('正在统计本批词库…'))
             self._batch_queued = key
-            QTimer.singleShot(500, self, self._start_batch_summary)
+            QTimer.singleShot(0 if key[-1] else 500, self, self._start_batch_summary)
         self.use_game.setEnabled(bool(self.state['game']))
         self._sync_batch_switch()
 
@@ -4600,25 +4825,37 @@ class TermLibraryDialog(QWidget):
         legacy, signal, cancel = self.legacy, self._batch_summary_ready, self._summary_cancel
         def work():
             try:
-                from .terminology import snapshot_glossaries
+                from .terminology import GlossarySnapshot, snapshot_glossaries
+                from .summary_process import source_request, process_request
                 enabled, active, current_id = key[:3]
-                snapshot = snapshot_glossaries(legacy, enabled if active else ())
-                from .summary_process import summarize
-                same = active and enabled == (current_id,)
-                snapshots = [snapshot]
-                if current_id and not same:
-                    snapshots.append(snapshot_glossaries(legacy, (current_id,)))
-                # Tiny summaries finish in a few milliseconds; only the large
-                # regex/index build needs a separate interpreter and its GIL.
-                term_count = sum(len(library.terms) for item in snapshots for library in item.libraries)
-                summaries = [item.summary() for item in snapshots] if term_count <= 800 else summarize(snapshots, cancel)
-                summary = summaries[0]
-                current_summary = summary if same else summaries[1] if len(summaries)>1 else {}
-                conflicts = [*summary.get('conflicts', ()), *current_summary.get('conflicts', ())]
-                current_libraries = snapshots[-1].libraries
-                current_summary = dict(current_summary, conflict_card_targets=self._conflict_targets(
-                    current_libraries, conflicts, current_id))
-                result = ([item.name for item in snapshot.libraries], summary, current_summary)
+                request = source_request(legacy,enabled,active,current_id) if key[-1] else None
+                if request is not None:
+                    result = process_request(request,cancel)
+                else:
+                    snapshot = snapshot_glossaries(legacy, enabled if active else ())
+                    from .summary_process import summarize
+                    same = active and enabled == (current_id,)
+                    snapshots = [snapshot]
+                    if current_id and not same:
+                        current = next((lib for lib in snapshot.libraries if lib.id == current_id), None)
+                        snapshots.append(GlossarySnapshot((current,)) if current else snapshot_glossaries(legacy, (current_id,)))
+                    # Tiny summaries finish in a few milliseconds; only the large
+                    # regex/index build needs a separate interpreter and its GIL.
+                    term_count = sum(len(library.terms) for item in snapshots for library in item.libraries)
+                    summaries = [item.summary() for item in snapshots] if term_count <= 800 else summarize(snapshots, cancel)
+                    summary = summaries[0]
+                    current_summary = summary if same else summaries[1] if len(summaries)>1 else {}
+                    conflicts = [*summary.get('conflicts', ()), *current_summary.get('conflicts', ())]
+                    current_libraries = snapshots[-1].libraries
+                    current_summary = dict(current_summary, conflict_card_targets=self._conflict_targets(
+                        current_libraries, conflicts, current_id))
+                    result = ([item.name for item in snapshot.libraries], summary, current_summary)
+                if key[-1]:
+                    from .query_index import batch_summary_key, source_stamp, write_batch_summary
+                    path = key[-1][0]
+                    stamp, _ = source_stamp(legacy,key[3],current_id)
+                    if batch_summary_key(legacy,(path,current_id,stamp),enabled,active,key[5]) == key[-1]:
+                        write_batch_summary(key[-1], result)
             except Exception as exc:
                 result = exc
             try: signal.emit(key, result)
@@ -4638,7 +4875,7 @@ class TermLibraryDialog(QWidget):
         if self._batch_queued == key: self._batch_queued = None
         self._start_batch_summary()
 
-    def _apply_batch_summary(self, key, result):
+    def _apply_batch_summary(self, key, result, *, refresh_filter=True):
         if key != self._batch_request_key:
             return
         enabled_ids, terms_active, library_id, game = key[:4]
@@ -4646,29 +4883,29 @@ class TermLibraryDialog(QWidget):
         # The current library is useful even when it is not enabled for this
         # batch. Cross-library conflicts belong only to participating libraries.
         targets = frozenset(current_summary.get('conflict_card_targets', ()))
-        if targets != self._term_conflicts or library_id != self._term_conflict_library:
+        if targets != self._term_conflicts or library_id != self._term_conflict_library or self.__dict__.get('_waiting_index_conflicts'):
             self._term_conflicts = targets
             self._term_conflict_library = library_id
             self._filter_key = None
-            self.apply_filter()
-        in_batch = library_id in enabled_ids
-        count = int(summary.get('effective_terms', 0))
-        label = f"本批已启用 {len(enabled_ids)} 个词库 · 有效规范词 {count} 个"
-        if enabled_ids and not terms_active:
-            label = f"本批已选择 {len(enabled_ids)} 个词库；术语增强已关闭，实际生效 0 词"
-        if names:
-            label += "：" + "、".join(names)
-        if enabled_ids and terms_active and count == 0:
-            label += "；没有已确认规范词，请添加或确认参考。"
-        if summary.get('conflicts'):
-            label += f"；{len(summary['conflicts'])} 处冲突未执行"
-        if game:
-            current_count = int(current_summary.get('effective_terms', 0))
-            if current_count == 0:
-                label += f"；当前浏览《{game}》有效 0 词"
-                if in_batch:
-                    label += "（已加入本批，但请先添加或确认词条）"
-        self.batch_status.setText(label)
+            if refresh_filter:
+                self.apply_filter()
+        from .selection_feedback import SelectionFeedback
+        if not enabled_ids:
+            bind_text(self.batch_status, '未选择词库，本次暂不应用')
+        elif not terms_active:
+            bind_text(self.batch_status, '术语增强已关闭，本批实际生效 0 词。')
+        else:
+            info = SelectionFeedback.from_summary(summary, legacy=self.legacy)
+            bind_text(self.batch_status, '本批已选 {names} · {summary}',
+                      names='、'.join(names), summary=info.description())
+        warn = bool(terms_active and library_id in enabled_ids and current_summary
+                    and not current_summary['effective_terms'])
+        if warn:
+            browsed = SelectionFeedback.from_summary(current_summary, legacy=self.legacy)
+            message = (tr('当前词库还没有词（0 词），勾选后暂不生效。可添加词条、批量映射或用 AI 建库。')
+                       if browsed.empty else browsed.description())
+            bind_text(self.batch_warning, message)
+        self.batch_warning.setVisible(warn)
 
     def toggle_current_game_in_batch(self):
         if not self.prepare_for_task():

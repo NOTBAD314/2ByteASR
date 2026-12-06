@@ -158,6 +158,137 @@ def test_formal_save_as_failure_does_not_install_unsaved_path(page, monkeypatch,
     assert not page.undo_stack.isClean()
 
 
+@pytest.mark.parametrize('event,output_kind,saved', [
+    ('success', 'video', True), ('success', 'audio', False),
+    ('failure', 'video', False), ('cancelled', 'video', False),
+])
+def test_export_completion_uses_formal_save_only_for_video_success(page, monkeypatch, tmp_path,
+                                                                  event, output_kind, saved):
+    from twobyteasr.exports.studio_export_ui import StudioExportWorkspace
+    from twobyteasr.exports.studio_render import RenderJob, RenderSettings
+    monkeypatch.setattr(StudioExportWorkspace, '_populate_encoders', lambda self: None)
+    monkeypatch.setattr(StudioExportWorkspace, '_notify_completed', lambda *args: None)
+    monkeypatch.setattr('twobyteasr.exports.studio_export_ui.visible_product_presets', lambda *_: [])
+    monkeypatch.setattr('twobyteasr.exports.studio_export_ui.encoder_choices_from_snapshot', lambda *_: ['libx264'])
+    workspace = StudioExportWorkspace(page.project, '', page.session.project_path)
+    page.project_controller.bind_export_saves(workspace)
+    output = tmp_path / 'published.mp4'
+    workspace._last_job = RenderJob('', '', str(output), RenderSettings(output_kind=output_kind))
+    workspace._run_generation = 1
+    workspace._running = True
+    try:
+        workspace._receive_run_event(1, event, str(output))
+        if saved:
+            assert page._manual_save_in_progress
+        QApplication.processEvents()
+        drain(page)
+        assert page.undo_stack.isClean() is saved
+        loaded = load_project(page.session.project_path)
+        assert loaded.cues[0].text == ('after direct edit' if saved else 'before')
+        if saved:
+            assert ProjectDirtyGuard(page).confirm('关闭', choice_provider=lambda _:
+                pytest.fail('saved project must close without prompting'))
+        assert QApplication.activeModalWidget() is None
+    finally:
+        workspace.release_preview()
+        workspace.deleteLater()
+        QApplication.processEvents()
+
+
+@pytest.mark.parametrize('scenario', ['success', 'same_path_reopened', 'failure', 'audio'])
+def test_queue_video_finishes_after_workspace_closed(page, monkeypatch, tmp_path, scenario):
+    from types import SimpleNamespace
+    from twobyteasr.exports import studio_export_ui as ui
+    from twobyteasr.exports.studio_render import RenderJob, RenderSettings
+    from twobyteasr.exports.studio_render_queue import RenderQueueStore, StudioRenderQueue
+    from PySide6.QtCore import QCoreApplication, QEvent
+    finish = threading.Event()
+    def runner(*args, **kwargs):
+        assert finish.wait(3)
+        if scenario == 'failure':
+            raise OSError('test encoder failed')
+    queue = StudioRenderQueue('ffmpeg', store=RenderQueueStore(tmp_path/'queue.json'), runner=runner)
+    monkeypatch.setattr(ui, 'get_render_queue', lambda _: queue)
+    monkeypatch.setattr(ui, 'validate_export_config', lambda _: None)
+    monkeypatch.setattr(ui.StudioExportWorkspace, '_populate_encoders', lambda _: None)
+    workspace = ui.StudioExportWorkspace(page.project, '', page.session.project_path)
+    page.project_controller.bind_export_saves(workspace)
+    output = tmp_path / 'out'
+    kind = 'audio' if scenario == 'audio' else 'video'
+    job = RenderJob('', '', str(output), RenderSettings(output_kind=kind))
+    monkeypatch.setattr(workspace, '_job', lambda _: job)
+    monkeypatch.setattr(workspace, 'export_target', lambda: SimpleNamespace(full_path=output))
+    monkeypatch.setattr(workspace, '_confirm_export_preferences', lambda: None)
+    target = page.session.project_path
+    try:
+        workspace._enqueue()
+        assert len(queue.jobs()) == 1
+        workspace.release_preview()
+        workspace.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        if scenario == 'same_path_reopened':
+            page.session.close()
+            page.session.project_path = target
+            page.session.project = load_project(target)
+            page.undo_stack.push(QUndoCommand("new session edit"))
+        finish.set()
+        deadline = time.monotonic() + 3
+        while queue.jobs()[0].status in ('Queued', 'Rendering') and time.monotonic() < deadline:
+            time.sleep(.005)
+        queue.stop()
+        assert queue.jobs()[0].status == ('Failed' if scenario == 'failure' else 'Completed')
+        drain(page)
+        saved = scenario == 'success'
+        assert page.undo_stack.isClean() is saved
+        assert load_project(target).cues[0].text == ('after direct edit' if saved else 'before')
+    finally:
+        finish.set()
+        queue.stop()
+
+
+def test_export_save_leaves_active_translation_and_ime_alone(page):
+    from types import SimpleNamespace
+    page.translation_text = SimpleNamespace(dirty=True, composing=True,
+        commit=lambda: pytest.fail('background export committed an active editor'))
+    flushes = []
+    page._timing_journal = SimpleNamespace(flush=lambda **kwargs: flushes.append(kwargs['wait']))
+    page.project_controller.save_after_video_export(page.project, page.session.generation)
+    drain(page)
+    assert flushes == [False]
+    assert not page.undo_stack.isClean() and page.translation_text.composing
+    assert load_project(page.session.project_path).cues[0].text == 'after direct edit'
+
+
+@pytest.mark.parametrize('reason', ['no_path', 'foreign_suffix', 'clean', 'replaced', 'new_session'])
+def test_video_export_save_rejects_ineligible_or_replaced_session(page, monkeypatch, reason):
+    project, generation = page.project, page.session.generation
+    if reason == 'no_path':
+        page.session.project_path = None
+    elif reason == 'foreign_suffix':
+        page.session.project_path = page.session.project_path.with_suffix('.mp4')
+    elif reason == 'clean':
+        page.undo_stack.setClean()
+    elif reason == 'replaced':
+        project = SubtitleProject(media=StudioMedia(path=''))
+    else:
+        generation += 1
+    monkeypatch.setattr('twobyteasr.projects.studio_save.request_formal_save', lambda *_args, **_kwargs:
+                        pytest.fail('ineligible export must not save'))
+    page.project_controller.save_after_video_export(project, generation)
+
+
+def test_export_save_failure_remains_dirty_without_dialog(page, monkeypatch):
+    import twobyteasr.projects.studio_project as persistence
+    before = page.session.project_path.read_bytes()
+    monkeypatch.setattr(persistence, '_atomic_json_blob_write', lambda *args:
+                        (_ for _ in ()).throw(OSError('disk full')))
+    page.project_controller.save_after_video_export(page.project, page.session.generation)
+    drain(page)
+    assert not page.undo_stack.isClean() and page.errors == []
+    assert page.session.project_path.read_bytes() == before
+    assert '保存失败' in page.save_state.text()
+
+
 def test_programmatic_edit_during_save_cannot_mark_newer_state_clean(page, monkeypatch):
     import twobyteasr.projects.studio_project as persistence
     original = persistence._atomic_json_blob_write

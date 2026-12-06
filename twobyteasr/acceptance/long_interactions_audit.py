@@ -523,12 +523,11 @@ def start(window, output):
                 before_index=p.undo_stack.index();began=time.perf_counter()
                 self.action('all-batch-position',lambda:p.caption_transform_panel.edit('position_x',35.0));yield .03
                 deadline=time.perf_counter()+150
-                while getattr(p,'_style_application_busy',False) or getattr(p,'_bulk_transform_busy',False):
+                while getattr(p,'_style_application_busy',False) or p.caption_transform_panel.committing():
                     if time.perf_counter()>deadline:raise TimeoutError('Full batch did not settle')
                     yield .03
                 self.r['all_batch_completion_ms']=(time.perf_counter()-began)*1000
                 self.r['all_batch_worker_and_publish'] = getattr(p, "_last_bulk_transform_metrics", None)
-                self.r['all_batch_ui_work'] = getattr(p, "_last_bulk_transform_ui_work", None)
                 self.check('all_batch_created_one_undo',p.undo_stack.index()==before_index+1)
                 self.action('all-batch-undo', p.undo_stack.undo);yield .3
                 checksum_at = time.perf_counter()
@@ -568,7 +567,7 @@ def start(window, output):
                     p.style_layer.setCurrentIndex(p.style_layer.findData('group'))
                     before=p.undo_stack.index();began=time.perf_counter()
                     self.action('mixed-batch-position',lambda:p.caption_transform_panel.edit('position_x',35.0));yield .2
-                    while getattr(p,'_style_application_busy',False) or getattr(p,'_bulk_transform_busy',False):
+                    while getattr(p,'_style_application_busy',False) or p.caption_transform_panel.committing():
                         yield .05
                     self.r.setdefault('batch_completion_ms',[]).append((time.perf_counter()-began)*1000)
                     if p.undo_stack.index()>before:p.undo_stack.undo()

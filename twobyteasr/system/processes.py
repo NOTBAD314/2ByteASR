@@ -324,6 +324,7 @@ def _record_child_process(
     original_command: Iterable[object] | None = None,
     redact_process_details: bool = False,
     diagnostic_context: dict | None = None,
+    cancellation_requested: bool = False,
 ) -> None:
     from ..diagnostics.process_diagnostics import record_process, _safe_command
     command_list = list(command)
@@ -352,9 +353,10 @@ def _record_child_process(
     }
     from ..diagnostics.event_log import emit
     from ..diagnostics.event_bridge import runtime_context_fields
+    if cancellation_requested: payload["cancellation_requested"] = True
     emit("process.start" if phase=="start" else "process.end", module="processes",
-         result="started" if phase=="start" else "completed" if returncode==0 else "failed" if returncode is not None else "unknown",
-         level="ERROR" if phase=="exit" and returncode not in (0,None) else "INFO",
+         result="started" if phase=="start" else "completed" if returncode==0 else "cancelled" if cancellation_requested else "failed" if returncode is not None else "unknown",
+         level="ERROR" if phase=="exit" and not cancellation_requested and returncode not in (0,None) else "INFO",
          child_pid=child_pid, child_operation_id=f"child-{os.getpid()}-{child_pid}-{int(started*1000)}",
          executable_path=binary, purpose=purpose, duration_ms=payload["duration_ms"],exit_code=returncode,
          argument_count=max(0,len(command_list)-1),hidden=hidden, **(diagnostic_context if diagnostic_context is not None else runtime_context_fields()))
@@ -365,6 +367,9 @@ def renderer_node_command(renderer_root, *arguments):
     """Only the application's private Node may run rendering code."""
     root=Path(renderer_root).resolve()
     node=root.parent/'tools'/'node'/('node.exe' if os.name=='nt' else 'node')
+    if not node.is_file():
+        from ..runtime_paths import detect_install_root
+        node = detect_install_root() / "tools/node" / node.name
     if not node.is_file() or node.stat().st_size<1024:
         raise RuntimeError(f'程序自带 Node Runtime 缺失或损坏：{node}；请修复安装后重试预览')
     policy=root/'process_policy.cjs'
@@ -547,6 +552,7 @@ class _InstrumentedPopen:
             original_command=self._original_command,
             redact_process_details=self._redact_process_details,
             diagnostic_context=self._diagnostic_context,
+            cancellation_requested=getattr(self,"_cancellation_requested",False),
         )
 
     def poll(self):
@@ -634,6 +640,13 @@ def popen_hidden_subprocess(
     completes.
     """
     original_command = list(command)
+    if purpose in {"FIRERED ASR worker","QWEN3-ASR ASR worker"} and kwargs.get("stdin") != subprocess.PIPE and any(
+        Path(str(arg)).name in {"firered_aed_worker.py","qwen_asr_worker.py"} for arg in original_command
+    ):
+        from ..recognition.resident_worker import open_request
+        from ..recognition.asr import _raise_if_queue_cancelled
+        return open_request(original_command,environment=kwargs.get("env") or sanitized_child_environment(),
+                            cwd=kwargs.get("cwd"),check=_raise_if_queue_cancelled,protect_caller=True)
     recorded_command = list(log_command) if log_command is not None else list(original_command)
     command_list = canonical_subprocess_command(
         original_command,
@@ -723,6 +736,11 @@ def stop_process_tree(process, *, deadline_monotonic=None) -> None:
     可能无法结束根进程时直接 kill 兜底。进程已退出时直接返回，不会
     产生新异常——取消与 watchdog 路径可以安全重复调用。
     """
+    cancel_request = getattr(type(process), "cancel_request", None)
+    if cancel_request is not None:
+        if process.poll() is None:
+            cancel_request(process)
+        return True
     if process.poll() is not None:
         return
     remaining = lambda:max(0., min(3., deadline_monotonic-time.monotonic())) if deadline_monotonic is not None else 3.

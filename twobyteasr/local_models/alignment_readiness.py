@@ -24,6 +24,11 @@ def file_identity(directory, required):
 
 def runtime_identity(python, *, mfa=False):
     """Metadata only; never import a runtime's packages into this interpreter."""
+    from ..runtime_paths import scan_memo
+    return scan_memo(('alignment_runtime', str(python), mfa), lambda: _runtime_identity(python, mfa))
+
+
+def _runtime_identity(python, mfa):
     executable = Path(python)
     prefix = executable.parent.parent if executable.parent.name.lower() in {'scripts', 'bin'} else executable.parent
     sites = [prefix / 'Lib/site-packages', *prefix.glob('lib/python*/site-packages')]
@@ -92,8 +97,8 @@ def validation_identity(model_key, root=None):
         adapter_files = ['mfa_aligner_worker.py', 'twobyteasr/recognition/mfa_aligner.py']
         policy = 'mfa-aligner-units-v1'
     else:
-        from ..recognition.asr import _main_worker_python
-        python = _main_worker_python()
+        from ..system.runtime_registry import main_worker_python
+        python = main_worker_python()
         adapter_files = ['qwen_aligner_worker.py', 'twobyteasr/forced_alignment.py', 'twobyteasr/recognition/alignment_measurements.py']
         if model_key == 'qwen_ultra_head':adapter_files.append('twobyteasr/recognition/ultra_local_head.py')
         policy = backend.profile('qwen_ultra_head' if model_key == 'qwen_ultra_head' else 'qwen_ultra_aligner')
@@ -130,7 +135,7 @@ def qwen_status(backend_name, *, registry=None, verify=False, directory=None):
     """Inspect the exact worker route without loading a model into this interpreter."""
     from ..model_integrity import load_dependency_lock, verify_model_files
     from ..recognition import alignment_backend as backend
-    from ..recognition.asr import _main_worker_python
+    from ..system.runtime_registry import main_worker_python
 
     ultra = backend_name in backend.ULTRA_ALIGNERS
     weight = 'qwen_ultra_aligner' if ultra else 'qwen_aligner'
@@ -167,6 +172,8 @@ def qwen_status(backend_name, *, registry=None, verify=False, directory=None):
             if row and Path(row.installation_path).resolve() == Path(location).resolve():
                 if row.health.value in {'PARTIAL', 'CORRUPT'}:
                     return status('partial', '模型文件不完整或校验不符')
+                if row.health.value == 'UNREADABLE':
+                    return status('unreadable', '模型文件无法读取')
             if verify:
                 verify_model_files(key, location)
     except (OSError, RuntimeError, ValueError) as exc:
@@ -174,7 +181,7 @@ def qwen_status(backend_name, *, registry=None, verify=False, directory=None):
     record['files_ready'] = True
 
     try:
-        python = _main_worker_python()
+        python = main_worker_python()
         record['runtime'] = python
         packages = runtime_identity(python)['packages']
         missing = {'qwen-asr', 'torch', 'transformers', 'numpy', 'safetensors', 'nagisa'} - packages.keys()
@@ -213,6 +220,12 @@ def qwen_status(backend_name, *, registry=None, verify=False, directory=None):
 
 
 def inspect(registry, *, keys=None):
+    from ..runtime_paths import single_scan
+    with single_scan():
+        return _inspect(registry, keys)
+
+
+def _inspect(registry, keys):
     from ..recognition import mfa_aligner
     snapshots = {}
     routes = {'qwen_aligner': 'qwen_ultra_aligner', 'qwen_official': 'qwen_aligner',

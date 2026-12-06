@@ -339,6 +339,7 @@ def test_manual_timing_edits_are_appended_to_a_journal_outside_the_project(tmp_p
     project.cues.append(StudioCue("1-split-x", 10600, 12000, "这个路面", speaker_id="S01"))
     journal.consume(NS(affected_cue_ids=frozenset({"1", "1-split-x"}), revision=3, action_id="split_subtitle"))
     journal.consume(NS(affected_cue_ids=frozenset({"1"}), revision=4, action_id="edit_text"))  # nothing moved
+    journal.close()
     rows = [json.loads(line) for line in journal_path(path).read_text("utf-8").splitlines()]
     assert [(r["cue"], r["before"], r["after"], r["action"]) for r in rows] == [
         ("1", [10000, 12000], [10000, 10600], "split_subtitle"), ("1-split-x", None, [10600, 12000], "split_subtitle")]
@@ -355,6 +356,7 @@ def test_the_journal_notices_a_caption_removed_by_an_undone_split(tmp_path):
     journal = TimingJournal(project, lambda: path)
     project.cues = [StudioCue("1", 10000, 12000, "看开头这个路面", speaker_id="S01")]
     journal.consume(NS(affected_cue_ids=frozenset({"1"}), revision=9, action_id="split_subtitle"))
+    journal.close()
     rows = [json.loads(line) for line in journal_path(path).read_text("utf-8").splitlines()]
     assert [(r["cue"], r["before"], r["after"]) for r in rows] == [
         ("1", [10000, 10600], [10000, 12000]), ("1-split-x", [10600, 12000], None)]

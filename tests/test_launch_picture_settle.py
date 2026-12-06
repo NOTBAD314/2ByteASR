@@ -41,7 +41,7 @@ def test_home_is_laid_out_for_its_final_size_before_the_launch_picture_is_taken(
         assert not window.support_button.text(), 'narrow window: icon-only header'
         window.resize(1680, 1000)                  # maximized: words come back, layout still queued
         window._refresh_header_density()
-        assert _clipped(window), 'without settling, the header would be drawn cut off'
+        assert not _clipped(window), 'navigation labels must already fit when the cover is released'
         launch_picture.settle_layout(window)
         assert not _clipped(window), _clipped(window)
         assert window.support_button.text()

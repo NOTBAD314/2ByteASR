@@ -9,6 +9,8 @@ Connects UI actions directly to real undoable Studio commands:
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_records_only
+
 from typing import Any
 
 from ..app.micro_upgrade import MicroUpgradeOffer, MicroUpgradeTracker
@@ -64,7 +66,7 @@ def _project_review_issues(page: Any, limit: int = 30) -> list[dict[str, Any]]:
         return []
     if view is None:
         return []
-    cue_by_id = {c.id: c for c in getattr(project, "cues", ())}
+    cue_by_id = {c.id: c for c in read_records_only(project)}
     out: list[dict[str, Any]] = []
     for rec in getattr(view, "records", ()):
         if getattr(rec, "disposition", "") != "actionable":

@@ -44,7 +44,7 @@ def test_role_tabs_only_include_recommended_primary_online_card():
     for role in ("primary", "timeline", "review"):
         members = {key for key in by_key if role in _browser_groups(by_key[key])}
         online_members = members & {m.key for m in MODELS if model_is_online(m)}
-        expected = {"mosi_moss_pro"} if role == "primary" else set()
+        expected = {"mai_latest", "mosi_moss_pro"} if role == "primary" else set()   # 2026-12-04: MAI 2.5 joins
         assert online_members == expected, f"{role} tab 在线模型集不一致：{online_members ^ expected}"
 
 
@@ -65,7 +65,7 @@ def test_new_api_presets_registered():
     assert ASR_API_PRESETS["azure"]["protocol"] == "azure_transcription"
     assert ASR_API_PRESETS["qwen31_filetrans"]["model"] == "qwen-audio-3.1-asr-flash-filetrans"
     assert ASR_API_PRESETS["qwen31_filetrans"]["protocol"] == "dashscope_filetrans"
-    assert ASR_API_PRESETS["openrouter_word"]["model"] == "microsoft/mai-transcribe-2"  # 2026-10-25: no MAI 2.1 exists.
+    assert ASR_API_PRESETS["openrouter_word"]["model"] == "microsoft/mai-transcribe-2.5"  # 2026-12-04: MAI 2.5 released.
     assert "dashscope_qwen_audio" not in ASR_API_PRESETS
     assert "dashscope" not in ASR_API_PRESETS
     by_key = {model.key: model for model in MODELS}

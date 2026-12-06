@@ -1,35 +1,43 @@
-"""Tool entries: icon above a short label, six in one row (2026-11-09 redesign).
+"""Tool entries: icon above a short label, one row in a tinted track.
 
-Before 2026-11-09 the six entries were icon-beside-text buttons wrapping into
-two rows at the normal panel width (user: the panel felt crowded). Labels
-stay complete; a narrower drawer still wraps as a single grid (6/3/2/1).
+2026-11-09: icon-above-text entries replaced two wrapped rows of icon-beside-text
+buttons. 2026-12-03 (user, design ③): the panel gained 蒙版 / 调色 / 关键帧
+pages, so the track shows short labels (full names in tooltips), follows a
+user-chosen order, can hide pages, and ends with a manage button. Pages keep
+their drawer index; order and visibility live only here, so code that opens a
+page by index keeps working.
 """
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QButtonGroup, QGridLayout, QSizePolicy, QToolButton, QWidget
 from ..design.typography import emphasis_qss
 
+SHORT_LABELS = {'AI设计': 'AI', '剪辑助手': '剪辑'}
+
 
 class ToolTabSelector(QWidget):
     LABEL_PX = 12
-    ICON_PX = 16
+    ICON_PX = 17
+    manageRequested = Signal()
 
-    def __init__(self, drawer, parent=None):
+    def __init__(self, drawer, parent=None, *, order=None, hidden=(), manage=False):
         super().__init__(parent)
         self.drawer=drawer
         self.setObjectName('contextToolSelector')
         self.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
         self.grid=QGridLayout(self)
-        # 2026-11-12 (user, design A): the six entries sit in one tinted
-        # track; the chosen one is a raised tile, like the cue filter track.
+        # 2026-11-12 (user, design A): the entries sit in one tinted track;
+        # the chosen one is a raised tile, like the cue filter track.
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.grid.setContentsMargins(3,3,3,3)
+        self.grid.setContentsMargins(4,3,4,5)
         self.grid.setSpacing(2)
         self.group=QButtonGroup(self)
         self.group.setExclusive(True)
         self.buttons=[]
-        self._columns=0
+        self._layout_key=None
         self._theme=None
+        self.order=list(range(drawer.count()))
+        self.hidden=set()
         for index in range(drawer.count()):
             button=QToolButton(self)
             button.setObjectName('contextToolTab')
@@ -42,9 +50,43 @@ class ToolTabSelector(QWidget):
             button.clicked.connect(lambda _checked=False, i=index:drawer.setCurrentIndex(i))
             self.group.addButton(button,index)
             self.buttons.append(button)
+        self.manage_button=None
+        if manage:
+            from ..design.themed_icons import themed_icon
+            self.manage_button=QToolButton(self)
+            self.manage_button.setObjectName('contextToolManage')
+            self.manage_button.setAutoRaise(True)
+            self.manage_button.setCursor(Qt.PointingHandCursor)
+            self.manage_button.setIcon(themed_icon('fa5s.sliders-h','secondary'))
+            self.manage_button.setIconSize(QSize(14,14))
+            self.manage_button.setToolTip('管理工具面板：显示、隐藏、调整顺序')
+            self.manage_button.setAccessibleName('管理工具面板')
+            self.manage_button.setFixedWidth(26)
+            self.manage_button.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Expanding)
+            self.manage_button.clicked.connect(self.manageRequested.emit)
         drawer.currentChanged.connect(self.sync)
+        self.set_layout(order, hidden, sync=False)
         self._restyle()
         self.sync()
+
+    # ---- order / visibility
+    def set_layout(self, order=None, hidden=(), sync=True):
+        count=len(self.buttons)
+        chosen=[i for i in (order or ()) if isinstance(i,int) and 0<=i<count]
+        chosen=list(dict.fromkeys(chosen))
+        self.order=chosen+[i for i in range(count) if i not in chosen]
+        self.hidden={i for i in hidden if isinstance(i,int) and 0<=i<count}
+        if len(self.hidden)>=count:
+            self.hidden.discard(self.order[0])
+        if sync:
+            self.sync()
+
+    def visible_order(self):
+        return [i for i in self.order if i not in self.hidden]
+
+    def label(self, index):
+        text=self.drawer.tabText(index)
+        return SHORT_LABELS.get(text,text)
 
     def _restyle(self):
         from ..design.theme_manager import theme_key
@@ -54,50 +96,94 @@ class ToolTabSelector(QWidget):
         self._theme=key
         t=theme_definition(key)
         from ..design.ui_theme import blend_hex
-        track=blend_hex(t.panel,t.text,0.07 if t.is_light else 0.10)
-        raised=t.surface_elevated if t.is_light else blend_hex(t.panel,t.text,0.20)
-        self.setStyleSheet(emphasis_qss(f'''QWidget#contextToolSelector {{ background:{track}; border:0; border-radius:12px; }}
+        # 2026-12-04 (user: the grey slab with a grey tile looked out of place): no slab. The
+        # entries sit on the panel itself above a hairline, and the chosen one is the same soft
+        # accent pill as the list tabs on the left (字幕列表 / AI / 源素材).
+        hover=blend_hex(t.panel,t.text,0.07)
+        self.setStyleSheet(emphasis_qss(f'''QWidget#contextToolSelector {{ background:transparent; border:0;
+            border-bottom:1px solid {t.border}; border-radius:0; }}
             QToolButton#contextToolTab {{ color:{t.text_secondary}; background:transparent;
-            border:0; border-radius:9px; padding:4px 2px 3px 2px; font-weight:500; }}
-            QToolButton#contextToolTab:hover {{ color:{t.text}; background:{blend_hex(track,t.text,0.06)}; }}
-            QToolButton#contextToolTab:checked {{ color:{t.accent_text}; background:{raised}; font-weight:700;
-            border:1px solid {blend_hex(raised,t.text,0.10)}; }}'''))
+            border:1px solid transparent; border-radius:10px; padding:5px 1px 4px 1px; font-weight:500; }}
+            QToolButton#contextToolTab:hover {{ color:{t.text}; background:{hover}; }}
+            QToolButton#contextToolTab:checked {{ color:{t.accent_text}; background:{t.accent_soft}; font-weight:700;
+            border:1px solid {blend_hex(t.accent_soft,t.accent,0.35)}; }}
+            QToolButton#contextToolManage {{ background:transparent; border:0; border-radius:7px; }}
+            QToolButton#contextToolManage:hover {{ background:{hover}; }}'''))
 
     def sync(self, *_args):
+        # A hidden page can still be opened by a command (e.g. 对象蒙版 in the
+        # top bar); _shown() keeps its tab visible while it is current.
+        current=self.drawer.currentIndex()
+        named=self.drawer.property('_themed_tab_icons') or ()
         for index,button in enumerate(self.buttons):
-            button.setText(self.drawer.tabText(index))
-            button.setAccessibleName(self.drawer.tabText(index))
-            button.setToolTip(self.drawer.tabToolTip(index))
-            button.setIcon(self.drawer.tabIcon(index))
+            full=self.drawer.tabText(index)
+            button.setText(self.label(index))
+            button.setAccessibleName(full)
+            button.setToolTip(self.drawer.tabToolTip(index) or full)
+            icon=self.drawer.tabIcon(index)
+            entry=named[index] if index<len(named) else None
+            if index==current and entry and entry[0]:
+                # the chosen page's icon takes the accent with its label
+                from ..design.themed_icons import themed_icon
+                try:icon=themed_icon(str(entry[0]),'accent')
+                except Exception:pass  # noqa: BLE001 - an unknown glyph keeps the tab's own icon
+            button.setIcon(icon)
             button.setIconSize(QSize(self.ICON_PX,self.ICON_PX))
-            button.setChecked(index==self.drawer.currentIndex())
+            button.setChecked(index==current)
         self._reflow()
 
-    def _minimum_cell(self):
-        return max((max(QFontMetrics(b.font()).horizontalAdvance(b.text()),b.iconSize().width())+12
-                    for b in self.buttons),default=56)
+    def _shown(self):
+        current=self.drawer.currentIndex()
+        return [i for i in self.order if i not in self.hidden or i==current]
+
+    def _cell_widths(self, shown):
+        return [max(QFontMetrics(self.buttons[i].font()).horizontalAdvance(self.buttons[i].text()),
+                    self.buttons[i].iconSize().width()) + 10 for i in shown]
 
     def _reflow(self):
         if not self.buttons:return
         self._restyle()
-        cell=self._minimum_cell()
+        shown=self._shown()
+        widths=self._cell_widths(shown)
         spacing=self.grid.horizontalSpacing()
-        room=self.width()-self.grid.contentsMargins().left()-self.grid.contentsMargins().right()
-        columns=next((n for n in (6,3,2,1) if n*cell+(n-1)*spacing<=room),1)
-        if columns!=self._columns:
-            while self.grid.count():self.grid.takeAt(0)
-            for old in range(6):self.grid.setColumnStretch(old,0)
-            for index,button in enumerate(self.buttons):self.grid.addWidget(button,index//columns,index%columns)
-            for column in range(columns):self.grid.setColumnStretch(column,1)
-            self._columns=columns
-        rows=(len(self.buttons)+columns-1)//columns
         margins=self.grid.contentsMargins()
-        height=(max(b.sizeHint().height() for b in self.buttons)*rows+self.grid.verticalSpacing()*(rows-1)
-                +margins.top()+margins.bottom())
+        extra=(self.manage_button.width()+spacing) if self.manage_button else 0
+        room=self.width()-margins.left()-margins.right()-extra
+        count=max(1,len(shown))
+        options=list(dict.fromkeys((count,(count+1)//2,(count+2)//3,(count+3)//4,1)))
+        for columns in options:
+            minima=[max(widths[i::columns],default=0) for i in range(columns)]
+            if sum(minima)+(columns-1)*spacing<=room:
+                break
+        key=(tuple(shown),columns)
+        if key!=self._layout_key:
+            while self.grid.count():self.grid.takeAt(0)
+            for old in range(self.grid.columnCount()+1):
+                self.grid.setColumnStretch(old,0);self.grid.setColumnMinimumWidth(old,0)
+            for index,button in enumerate(self.buttons):
+                button.setVisible(index in shown)
+            for slot,index in enumerate(shown):
+                self.grid.addWidget(self.buttons[index],slot//columns,slot%columns)
+            for column in range(columns):self.grid.setColumnStretch(column,1)
+            rows=(len(shown)+columns-1)//columns
+            if self.manage_button:
+                self.grid.addWidget(self.manage_button,0,columns,rows,1)
+            self._layout_key=key
+        for column in range(columns):
+            self.grid.setColumnMinimumWidth(column, minima[column])
+        rows=(len(shown)+columns-1)//columns
+        tallest=max((self.buttons[i].sizeHint().height() for i in shown),default=40)
+        height=tallest*rows+self.grid.verticalSpacing()*(rows-1)+margins.top()+margins.bottom()
         if self.height()!=height:self.setFixedHeight(height)
 
     def sizeHint(self):
-        return QSize(self._minimum_cell()*6+10,max((b.sizeHint().height() for b in self.buttons),default=40))
+        margins = self.grid.contentsMargins()
+        shown=self._shown()
+        width = (sum(self._cell_widths(shown)) + margins.left() + margins.right()
+                 + max(0, len(shown) - 1) * self.grid.horizontalSpacing())
+        if self.manage_button:
+            width+=self.manage_button.width()+self.grid.horizontalSpacing()
+        return QSize(width,max((b.sizeHint().height() for b in self.buttons),default=40))
 
     def resizeEvent(self,event):
         super().resizeEvent(event)

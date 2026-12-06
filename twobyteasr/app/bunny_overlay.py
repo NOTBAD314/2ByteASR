@@ -14,7 +14,7 @@ import math
 import random
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QWidget
 
 GOLD, WHITE, DUST, PINK = '#ffc531', '#ffffff', '#cdbfae', '#ff8fb1'
@@ -124,7 +124,21 @@ class FxOverlay(QWidget):
             rect = rect.united(QRectF(burst.at.x() - r, burst.at.y() - r, 2 * r, 2 * r))
         return rect.toAlignedRect().adjusted(-6, -6, 6, 6) if not rect.isNull() else QRect()
 
+    def _paint_region(self):
+        region = QRegion()
+        for fly in self._flies:
+            _, point, scale, _ = fly.where(self.now)
+            size = fly.pixmap.deviceIndependentSize()
+            width, height = size.width(), size.height()
+            radius = max(math.hypot(width, height) * .5, max(width, height) * .62) * abs(scale) + 3
+            region |= QRegion(QRectF(point.x()-radius, point.y()-radius, 2*radius, 2*radius).toAlignedRect())
+        for burst in self._bursts:
+            radius = max(46 + 10 * burst.size, 85 * burst.size + 12)
+            region |= QRegion(QRectF(burst.at.x()-radius, burst.at.y()-radius, 2*radius, 2*radius).toAlignedRect())
+        return region
+
     def step(self, now: float):
+        previous = self._paint_region()
         self.now = now
         arrived = [fly for fly in self._flies if now - fly.t0 >= fly.seconds]
         self._flies = [fly for fly in self._flies if fly not in arrived]
@@ -134,7 +148,7 @@ class FxOverlay(QWidget):
                 fly.fired = True
                 fly.done()
         if self.busy():
-            self.update()
+            self.update((previous | self._paint_region()).intersected(self.rect()))
         elif self.isVisible():
             self.hide()
 

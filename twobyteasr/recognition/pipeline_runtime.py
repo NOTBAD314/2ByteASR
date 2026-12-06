@@ -8,11 +8,125 @@ from __future__ import annotations
 
 import time
 import copy
+import json
+import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from .run_context import ContextExecutor as ThreadPoolExecutor
 
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.subtitle_rules.segmentation import merge_split_interjections_in_cues
+
+
+def is_remote_asr_endpoint(url):
+    """Admit external transports only; local API servers may own the same GPU."""
+    from ipaddress import ip_address
+    from urllib.parse import urlsplit
+    try:
+        endpoint = urlsplit(str(url or ''))
+        host = (endpoint.hostname or '').lower().rstrip('.')
+        if endpoint.scheme not in ('https', 'wss') or not host:
+            return False
+        try:
+            return ip_address(host).is_global
+        except ValueError:
+            return '.' in host and not host.endswith(('.localhost', '.local', '.lan', '.internal', '.home.arpa'))
+    except ValueError:
+        return False
+
+
+def _vocal_source(media_path, choice, cache_dir, control, bridge):
+    """Keep FFmpeg's ASR stream and first-audio clock, not the video's clock.
+
+    Reuse Studio's original-media stems when its clock is compatible. Return
+    only the offset still needed after separation. For a different origin or
+    ambiguous automatic track selection, freeze the ASR input before separating.
+    """
+    source = Path(media_path).resolve()
+    ordinal = int(choice['ordinal']) if choice else 0
+    offset = float((choice or {}).get('offset_ms') or 0)
+    if source.suffix.lower() == '.wav' and not ordinal:
+        return source, 0, offset
+    target = Path(cache_dir) / 'vocal-source-v1.wav'
+    try:
+        if bridge.pcm_geometry(target)[:3] == (bridge.RATE, 2, 24):
+            return target, 0, offset
+    except (OSError, ValueError):
+        pass
+    with TemporaryDirectory(dir=cache_dir, prefix='vocal-input-') as directory:
+        work = Path(directory)
+        probe = control.run([bridge.media_tool('ffprobe'), '-v', 'error', '-show_streams', '-of', 'json', str(source)], work)
+        streams = json.loads(probe.read_text(encoding='utf-8'))['streams']
+        audio = [row for row in streams if row['codec_type'] == 'audio']
+        video = next((row for row in streams if row['codec_type'] == 'video'
+                      and not row.get('disposition', {}).get('attached_pic')), None)
+        if (choice or len(audio) == 1) and 0 <= ordinal < len(audio):
+            shift = round((bridge._time(audio[ordinal]) - bridge._time(video)) * bridge.RATE) if video else 0
+            if shift == 0:
+                return source, ordinal, offset
+            if shift == round(offset * 16) * (bridge.RATE // 16000):
+                return source, ordinal, 0
+        from .audio_stream_choice import ffmpeg_map
+        staged = work / 'source.wav'
+        control.run([bridge.media_tool('ffmpeg'), '-v', 'error', '-nostdin', '-xerror', '-i', str(source),
+                     *ffmpeg_map(choice), '-vn', '-ar', str(bridge.RATE), '-ac', '2', '-c:a', 'pcm_s24le', '-rf64', 'auto', str(staged)], work)
+        if bridge.pcm_geometry(staged)[:3] != (bridge.RATE, 2, 24):
+            raise ValueError('无法验证识别音轨的 PCM')
+        control.check()
+        os.replace(staged, target)
+    return target, 0, offset
+
+
+def prepare_pre_asr_audio(media_path, cache_context, context, legacy, settings, audio_stream):
+    """Return verified vocal PCM and its own stage namespace, or the untouched raw route."""
+    switches = (settings or {}).get('switches') or {}
+    if switches.get('pre_separate_vocals', getattr(context, 'pre_separate_vocals', False)) is not True:
+        return None, cache_context
+    snapshot = context.recognition_snapshot or {}
+    recovery = snapshot.get('language_recovery_policy') or {}
+    if recovery.get('reuse_candidates') or (recovery.get('explicit_local_range') and (
+            recovery.get('accepted_result_path') or context.language_recovery_result is not None)):
+        return None, cache_context
+    from .service import CancelledError
+    token = context.cancellation_token
+    mode = switches.get('pre_separate_vocals_mode', getattr(context, 'pre_separate_vocals_mode', 'fast'))
+    try:
+        from ..media import vocal_studio_bridge as bridge
+        from ..media.vocal_separation_service import SeparationService
+        control = bridge.JobControl(cancel=token.raise_if_cancelled if token is not None else None)
+        control.check()
+        if 'vocal' not in bridge.ROLES.get(mode, ()):
+            raise ValueError(f'模式不产生净人声或对白：{mode}')
+        service = SeparationService()
+        service.runtime.engine(mode)
+        source, ordinal, offset = _vocal_source(media_path, audio_stream, cache_context['cache_dir'], control, bridge)
+        stems = service.separate(source, stream_index=ordinal, mode=mode, control=control)
+        control.check()
+        vocal = stems.files['vocal']
+        variant = {'key': stems.key, 'generation': Path(vocal).parent.name, 'offset_ms': offset}
+        derived_dir = Path(cache_context['cache_dir']) / 'pre-asr-vocals' / bridge.digest(variant)[:24]
+        derived_dir.mkdir(parents=True, exist_ok=True)
+        derived = {**cache_context, 'cache_dir': str(derived_dir),
+                   'identity': {**cache_context['identity'], 'pre_separate_vocals': variant}}
+        derived.pop('audio_stream', None)
+        if offset:
+            derived['audio_stream'] = {'ordinal': 0, 'offset_ms': offset}
+        pcm = legacy.load_shared_audio(str(vocal), derived)
+        raw = legacy.load_shared_audio(media_path, cache_context)
+        control.check()
+        if not len(pcm) or len(pcm) != len(raw):
+            raise ValueError(f'净声与原识别音频样本数不符：{len(pcm)} / {len(raw)}')
+        legacy.record_run_event('pre_asr_vocals_ready', mode=mode, engine=stems.engine, cached=stems.cached,
+                                stem_path=str(vocal), samples=len(pcm))
+        return pcm, derived
+    except CancelledError:
+        raise
+    except Exception as exc:
+        if token is not None:
+            token.raise_if_cancelled()
+        legacy.record_run_event('pre_asr_vocals_fallback', mode=mode, reason=str(exc))
+        print(f'   [人声分离] 使用原识别音轨：{exc}')
+        return None, cache_context
 
 
 def run_parallel_stages(legacy, runners, *, thread_name_prefix, cancel_poll=None):
@@ -28,7 +142,7 @@ def run_parallel_stages(legacy, runners, *, thread_name_prefix, cancel_poll=None
     the serial fallback retries.
     """
 
-    from twobyteasr.recognition.service import CancelledError
+    from concurrent.futures import FIRST_COMPLETED, wait
 
     def captured(runner):
         with legacy.capture_review_items() as review_items:
@@ -45,39 +159,47 @@ def run_parallel_stages(legacy, runners, *, thread_name_prefix, cancel_poll=None
     futures = {
         name: pool.submit(captured, runner) for name, runner in runners.items()
     }
-    pending = dict(futures)
+    pending = set(futures.values())
     try:
         while pending:
             if cancel_poll is not None:
                 cancel_poll()
-            done = [name for name, future in pending.items() if future.done()]
-            if not done:
-                time.sleep(0.1)
-                continue
-            # Preserve caller order in logs and deterministic review aggregation.
-            for name in done:
-                future = pending.pop(name)
-                value, stage_reviews = future.result()
-                results[name] = value
-                reviews.extend(stage_reviews)
-    except (CancelledError, KeyboardInterrupt):
-        # Never reset the shared context while a local stage can still write.
-        for future in pending.values():
-            future.cancel()
+            done, pending = wait(pending, timeout=0.1 if cancel_poll else None,
+                                 return_when=FIRST_COMPLETED)
+            for future in done:
+                future.result()
+    finally:
         pool.shutdown(wait=True, cancel_futures=True)
-        raise
-    except BaseException:
-        # 阶段失败路径：等兄弟阶段结束再抛，调用方显存回退依赖此顺序。
-        for name, future in pending.items():
-            value, stage_reviews = future.result()
-            results[name] = value
-            reviews.extend(stage_reviews)
-        pool.shutdown(wait=True)
-        raise
-    else:
-        pool.shutdown(wait=True)
+    for name, future in futures.items():
+        results[name], stage_reviews = future.result()
+        reviews.extend(stage_reviews)
     legacy.extend_review_items(reviews)
     return results
+
+
+def run_cloud_acoustic_lanes(legacy, primary, vad, evidence, *, whole_file, cancel_poll,
+                            evidence_requires_vad=True):
+    """Join cloud text, VAD and evidence before coverage checks."""
+    if whole_file and not evidence_requires_vad:
+        lanes = run_parallel_stages(legacy, {"primary": primary, "vad": vad, "acoustic": evidence},
+                                    thread_name_prefix="api-firered", cancel_poll=cancel_poll)
+        return lanes["primary"], lanes["vad"], lanes["acoustic"]
+
+    def acoustic_lane():
+        regions = vad()
+        cancel_poll()
+        return regions, evidence()
+
+    if whole_file:
+        lanes = run_parallel_stages(legacy, {"primary": primary, "acoustic": acoustic_lane},
+                                    thread_name_prefix="api-firered", cancel_poll=cancel_poll)
+        regions, tokens = lanes["acoustic"]
+    else:
+        regions = vad()
+        lanes = run_parallel_stages(legacy, {"primary": primary, "acoustic": evidence},
+                                    thread_name_prefix="api-firered", cancel_poll=cancel_poll)
+        tokens = lanes["acoustic"]
+    return lanes["primary"], regions, tokens
 
 
 def _apply_intra_phrase_spacing_to_cues(cues):
@@ -467,8 +589,9 @@ def complete_media_run(
     convert_delivered_cues(cues, runtime_context, legacy)
     # Keep this result with the delivery checkpoint so a retry can reuse it.
     if background_lyrics is None:
-        from .background_lyrics import mark_background_lyrics
-        background_lyrics = mark_background_lyrics(cues, runtime_context, legacy) or {}
+        from .background_lyrics import pending_request
+        from uuid import uuid4
+        background_lyrics = dict(request=uuid4().hex,status='pending') if cues and pending_request(runtime_context) else {}
     lyrics = {(row["start_ms"], row["end_ms"], row["text"]) for row in background_lyrics.get("lines", ())}
     display_cues = [cue for cue in cues if (round(cue.start*1000), round(cue.end*1000), cue.text) not in lyrics]
     finish_display_handoffs(display_cues, stage="delivery", protected_boundaries=cuts)
@@ -480,9 +603,8 @@ def complete_media_run(
     review_items = legacy.print_review_summary()
     save_delivery_checkpoint(runtime_context, legacy, delivery_arguments)
     output_details = {}
-    # Recognition persists its project and report. File export is an explicit
-    # user operation; even legacy saved output switches must not write siblings
-    # next to the media, nor claim stale SRT files as this run's output.
+    # Only files explicitly requested in this home task's snapshot count.
+    # Older output switches and stale files beside the source are ignored.
     txt_path = ""
     srt_path = ""
     include_srt = False
@@ -518,6 +640,7 @@ def complete_media_run(
     save_delivery_checkpoint(runtime_context, legacy, delivery_arguments,
         translation=translation_metadata if translation_committed and metadata_complete(translation_metadata) else None)
 
+    lyric_inputs = []
     def write_studio_project():
         try:
             from twobyteasr.projects.studio_project import create_studio_outputs
@@ -538,6 +661,7 @@ def complete_media_run(
                 report_json_path, _report_text_path = legacy.task_reporting.report_paths_for_media(
                     media_path
                 )
+                committed_projects = []
                 output_details.update(
                     create_studio_outputs(
                         media_path,
@@ -566,6 +690,7 @@ def complete_media_run(
                             "polishing_summary": dict(getattr(runtime_context,"polishing_summary",{}) or {}),
                             "grouping_pending": copy.deepcopy(runtime_context.grouping_pending),
                             "background_lyrics": copy.deepcopy(background_lyrics),
+                            "delivery_cut_ms": sorted(cuts),
                             "translation_terminology": copy.deepcopy(runtime_context.translation_terminology),
                             "source_glossary_enabled": bool(runtime_context.enable_domain_terms),
                             "terminology_snapshot": (runtime_context.glossary_snapshot.to_dict()
@@ -594,7 +719,7 @@ def complete_media_run(
                             getattr(runtime_context, "studio_project_path", "") or ""
                         ),
                         recognition_snapshot=getattr(runtime_context, "recognition_snapshot", None),
-                        decoded_audio_seconds=audio_seconds,
+                        decoded_audio_seconds=audio_seconds, on_committed=committed_projects.append,
                     )
                 )
                 if output_details.get('project_error'):
@@ -608,10 +733,11 @@ def complete_media_run(
                 runtime_context.committed_result_ref = __import__("json").loads(output_details.get("result_ref_json") or "{}")
                 print(f"   [Subtitle Studio] {output_details['project']}")
                 provisional = list(getattr(runtime_context, "asr_provisional_cues", ()) or ())
-                if provisional:
-                    from twobyteasr.projects.studio_project import load_project
-
-                    completed_project = load_project(output_details["project"])
+                if committed_projects and background_lyrics.get('status')=='pending':
+                    from .recognition_result import cue_identity
+                    lyric_inputs.extend(cue_identity(committed_projects[0]))
+                if provisional and committed_projects:
+                    completed_project = committed_projects[0]
                     legacy.record_run_event(
                         "cue_delta",
                         source_path=media_path,
@@ -646,6 +772,7 @@ def complete_media_run(
             legacy.record_run_event("studio_project_failed", error=str(exc))
 
     def deliver_outputs():
+        nonlocal txt_path, srt_path, include_srt
         legacy.record_run_event("studio_project_saving", project_path=str(getattr(runtime_context, "studio_project_path", "") or ""))
         write_studio_project()
         if not output_details.get("project") and not output_details.get('recovery_project'):
@@ -655,6 +782,18 @@ def complete_media_run(
             legacy.record_run_event("studio_project_saved", project_path=output_details["project"],
                 cue_count=committed_cue_count(output_details,len(cues)),generated_cue_count=len(cues),
                 **{k: v for k, v in runtime_context.committed_result_ref.items() if k not in {"path", "cue_count"}})
+            switches = (getattr(runtime_context, "asr_settings_snapshot", None) or {}).get("switches") or {}
+            if not output_details.get("project_error") and switches.get("home_export_format") in ("srt", "txt", "both"):
+                from ..exports.recognition_subtitles import export_recognition_subtitles
+                try:
+                    artifacts = export_recognition_subtitles(output_details["project"], switches)
+                except Exception as exc:
+                    artifacts = getattr(exc, "published", ())
+                    output_details["subtitle_export_error"] = str(exc)
+                    legacy.record_run_event("subtitle_export_failed", error=str(exc))
+                output_details.update({artifact.format: str(artifact.path) for artifact in artifacts})
+                txt_path, srt_path = output_details.get("txt", ""), output_details.get("srt", "")
+                include_srt = bool(srt_path)
 
     legacy.run_timed_stage(
         stage_index,
@@ -664,7 +803,7 @@ def complete_media_run(
         deliver_outputs,
     )
     elapsed = time.perf_counter() - started
-    degraded = bool(output_details.get('project_error')) or any(
+    degraded = bool(output_details.get('project_error') or output_details.get("subtitle_export_error")) or any(
         legacy.review_item_severity(item) in {"error", "warning"}
         for item in review_items
         if isinstance(item, dict)
@@ -701,13 +840,14 @@ def complete_media_run(
         alignment_outcome, alignment_source = model_execution_receipt(model_statuses, "timeline_alignment")
         if alignment_outcome:
             record_stage(project_id, "alignment", alignment_outcome, source=alignment_source)
-        if include_srt and srt_path and Path(srt_path).is_file():
-            record_stage(project_id, "export", "completed", source="recognition_pipeline", subtitle_files=1)
+        if txt_path or srt_path or output_details.get("subtitle_export_error"):
+            record_stage(project_id, "export", "partial" if output_details.get("subtitle_export_error") else "completed",
+                         source="recognition_pipeline", subtitle_files=int(bool(txt_path)) + int(bool(srt_path)))
     legacy.record_run_event('subtitle_delivery', status=status, **counts)
     report_json_path, report_text_path = legacy.finish_media_report(
         status,
         transcript_counts=counts,
-        speech_coverage=copy.deepcopy(runtime_context.speech_coverage),
+        speech_coverage_summary=speech_counts(runtime_context.speech_coverage),
         elapsed_seconds=round(elapsed, 3),
         audio_seconds=round(audio_seconds, 3),
         cue_count=len(cues),
@@ -727,4 +867,8 @@ def complete_media_run(
     )
     if report_text_path:
         print(f"   任务报告：{report_text_path}\n   结构化报告：{report_json_path}")
+    if lyric_inputs and output_details.get('project') and project_id:
+        from .background_lyrics import schedule
+        schedule(output_details['project'],project_id,background_lyrics['request'],lyric_inputs,
+                 runtime_context.provider_snapshot,runtime_context.cancellation_token)
     return txt_path, (srt_path if include_srt else ""), elapsed

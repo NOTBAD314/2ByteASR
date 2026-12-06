@@ -115,6 +115,7 @@ class WorkspaceNavigation(QWidget):
         from ..app.ui_zoom import set_size
 
         self.buttons: dict[str, QPushButton] = {}
+        self._icons = {}
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         layout = QVBoxLayout(self)
@@ -132,7 +133,8 @@ class WorkspaceNavigation(QWidget):
             button.setProperty("flexibleWidth", True)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             set_size(button, fixed_h=NAV_ITEM_HEIGHT)
-            button.pressed.connect(button.repaint)
+            self._icons[key] = tuple(qta.icon(icon_name, color=color, color_active=GREEN)
+                                     for color in (MUTED, GREEN))
             button.clicked.connect(lambda _checked=False, value=key: self._activate(value))
             self.group.addButton(button)
             self.buttons[key] = button
@@ -149,13 +151,9 @@ class WorkspaceNavigation(QWidget):
             checked = item_key == key
             button = self.buttons[item_key]
             button.setChecked(checked)
-            button.setIcon(
-                qta.icon(
-                    icon_name,
-                    color=GREEN if checked else MUTED,
-                    color_active=GREEN,
-                )
-            )
+            icon = self._icons[item_key][checked]
+            if button.icon().cacheKey() != icon.cacheKey():
+                button.setIcon(icon)
 
     def _activate(self, key: str):
         signal = {

@@ -299,7 +299,8 @@ def completion_shell(monkeypatch):
     monkeypatch.setattr(shell, "_show_task_notification", lambda *args: None)
     monkeypatch.setattr(shell, "_text_ai_ready", lambda: False)
     page = shell._result_page()
-    page.setParent(shell)
+    from tests.completion_window_fixture import bind_completion
+    bind_completion(shell,page)
     yield shell
     shell.deleteLater()
 

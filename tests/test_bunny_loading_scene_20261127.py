@@ -2,6 +2,7 @@
 
 User (2026-11-27): on the studio's loading card she still roamed as on Home, and a second bunny
 sat on the card. Now she sits on the card and stays put; its own bunny steps aside.
+2026-12-03: she no longer goes to the card; she stands still where she is while it loads.
 """
 from __future__ import annotations
 
@@ -78,55 +79,53 @@ def _loading(app, win, tmp_path):
     return session
 
 
-def test_on_the_loading_card_she_sits_on_it_and_stays_put(app, window, tmp_path, monkeypatch):
+def test_on_the_loading_card_she_stays_where_she_is(app, window, tmp_path):
+    """2026-12-03 (user: waiting for her to sit on the card first is too much; loading speed comes
+    first, she may simply stop where she is): no hop to the card, she stands still where she is."""
     chat = _folded(window)
     errands, mascot = chat.errands, chat.mascot
     assert _until(app, lambda: not mascot.entering() and not mascot.current_move, seconds=4)
     assert errands.context() == 'home'
+    here = chat.puck.pos
     session = _loading(app, window, tmp_path)
     view = session.view
     assert errands.context() == 'loading'
     assert errands.candidates() == [], 'no errands on the loading card'
     assert not errands._watchable(), 'no pounces either'
-    choice = errands.pick()
-    assert choice == ('loading_seat', view)
-    errands.input_at = 0.0
-    assert _until(app, lambda: errands.name == 'loading_seat' and view.live_bunny, seconds=6), \
-        'she goes over and sits on the card'
-    assert not view.perch.isVisible(), "the card's own bunny steps aside: one bunny, not two"
-    spot = errands._loading_seat_spot(view)
-    assert spot is not None and abs(chat.puck.pos.x() - spot.x()) < 2 and abs(chat.puck.pos.y() - spot.y()) < 2
-    seated_at = chat.puck.pos
-    # She stays put: no fidget, no wander, for a while.
-    deadline = time.monotonic() + 1.5
+    assert errands.pick() is None, 'she does not go to the card'
+    errands._consider()
+    assert mascot.held_still and errands.name == ''
+    assert view.live_bunny and not view.perch.isVisible(), "one bunny, not two: the card's steps aside"
+    deadline = time.monotonic() + 1.2
     while time.monotonic() < deadline:
         app.processEvents()
         time.sleep(.02)
-    assert chat.puck.pos == seated_at and errands.name == 'loading_seat'
-    # Opening fails: she is sad with the card and says so.
+    assert chat.puck.pos == here and mascot.held_still, 'she stays where she was'
+    # Opening fails: she is sad with the card and says so, herself again.
     session.fail('准备播放器', '准备超时；请检查素材和播放器状态。')
     assert errands.context() == 'loading'
-    assert _until(app, lambda: mascot.mood == 'sad', seconds=3)
-    # The card goes: she is free again and the card's bunny is back on the (hidden) card.
+    assert _until(app, lambda: (errands._consider() or True) and mascot.mood == 'sad', seconds=3)
+    assert not mascot.held_still
     session.abort()
     view.hide()
-    assert _until(app, lambda: errands.context() == 'home' and errands.name != 'loading_seat', seconds=3)
-    assert not view.live_bunny and mascot.mood == 'idle'
+    assert _until(app, lambda: (errands._consider() or True) and errands.context() == 'home'
+                  and mascot.mood == 'idle', seconds=3)
 
 
-def test_a_page_change_behind_the_card_does_not_unseat_her(app, window, tmp_path):
+def test_a_page_change_behind_the_card_does_not_move_her(app, window, tmp_path):
     from PySide6.QtWidgets import QWidget
     chat = _folded(window)
     errands = chat.errands
     assert _until(app, lambda: not chat.mascot.entering() and not chat.mascot.current_move, seconds=4)
-    session = _loading(app, window, tmp_path)
-    errands.input_at = 0.0
-    assert _until(app, lambda: session.view.live_bunny, seconds=6)
+    here = chat.puck.pos
+    _loading(app, window, tmp_path)
+    errands._consider()
     other = QWidget()
     window.pages.addWidget(other)
     window.pages.setCurrentWidget(other)
     app.processEvents()
-    assert errands.name == 'loading_seat' and session.view.live_bunny
+    errands._consider()
+    assert chat.puck.pos == here and chat.mascot.held_still and errands.name == ''
 
 
 def test_the_loading_view_hides_its_bunny_only_while_she_sits_there(app):

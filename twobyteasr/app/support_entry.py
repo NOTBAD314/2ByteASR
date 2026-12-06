@@ -2,12 +2,12 @@
 
 from PySide6.QtCore import QEvent, QSettings, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QMessageBox, QPushButton
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton
 
 from ..design.presentation import button_role
 from ..i18n import bind_text, tr
 from ..design.theme_manager import SETTINGS_APP, SETTINGS_ORG
-from .support_letter import HighlightNote, LetterDialog, LetterLine, StampButton
+from .support_letter import HighlightNote, LetterDialog, LetterLine, StampButton, ThanksList
 
 
 SUPPORT_HIDDEN_KEY = "ui/support_entry_hidden"
@@ -16,6 +16,17 @@ SUPPORT_CHANNELS = (
     ("爱发电", "https://afdian.com/a/2byteasr"),
 )
 SUPPORT_CAPTIONS = ("海外 · 银行卡", "国内 · 微信 / 支付宝")
+# 2026-12-05 (user): the 爱发电 supporters, thanked by name in their own section of the window
+# (first support first; one name per person; names only, as shown on 爱发电). Add new ones at the end.
+SPECIAL_THANKS = (
+    "M",
+    "Terrence_05",
+    "爱发电用户_4XwR",
+    "爱发电用户_nTyf",
+    "爱发电用户_85rn",
+    "Yaggbruvsil",
+    "爱发电用户_gVdu",
+)
 
 
 def _settings():
@@ -126,6 +137,26 @@ class SupportDialog(_SupportSurface):
             self.channel_buttons.append(button)
         self.surface.body_layout.addSpacing(10)
         self.surface.body_layout.addLayout(channels)
+        self.thanks = None
+        if SPECIAL_THANKS:
+            # 2026-12-05 (user): 特别感谢 — the 爱发电 supporters, in a section of their own.
+            self.surface.body_layout.addSpacing(20)
+            heading = QHBoxLayout()
+            heading.setSpacing(8)
+            self.thanks_title = QLabel()
+            self.thanks_title.setObjectName("supportThanksTitle")
+            bind_text(self.thanks_title, "特别感谢")
+            self.thanks_caption = QLabel()
+            self.thanks_caption.setObjectName("supportThanksCaption")
+            bind_text(self.thanks_caption, "这些朋友在爱发电支持了兔白字幕")
+            heading.addStretch(1)
+            heading.addWidget(self.thanks_title, 0, Qt.AlignmentFlag.AlignBaseline)
+            heading.addWidget(self.thanks_caption, 0, Qt.AlignmentFlag.AlignBaseline)
+            heading.addStretch(1)
+            self.surface.body_layout.addLayout(heading)
+            self.surface.body_layout.addSpacing(10)
+            self.thanks = ThanksList(SPECIAL_THANKS)
+            self.surface.body_layout.addWidget(self.thanks)
         self.hide_button = self.action('永久关闭「支持我」', "ghost")
         self.close_button = self.action("关闭")
         self.footer(self.hide_button, self.close_button)

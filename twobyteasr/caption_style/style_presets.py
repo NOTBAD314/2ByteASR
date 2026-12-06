@@ -73,6 +73,14 @@ class StylePresetStore:
         except (OSError, ValueError, TypeError):
             return {}
 
+    def _catalog_for_update(self) -> dict:
+        if not self.path.exists():
+            return {'schema_version': 3, 'presets': []}
+        payload = json.loads(self.path.read_text('utf-8'))
+        if not isinstance(payload, dict) or not isinstance(payload.setdefault('presets', []), list):
+            raise ValueError("Invalid style preset catalog")
+        return payload
+
     def hidden_builtin_ids(self) -> frozenset[str]:
         payload = self._load_payload()
         return frozenset(
@@ -89,10 +97,54 @@ class StylePresetStore:
 
     def all(self) -> dict[str, SubtitleStyle]:
         hidden = self.hidden_builtin_ids()
-        return {
+        styles = {
             **{style_id: style for style_id, style in BUILTIN_PRESETS.items() if style_id not in hidden},
             **self.load_user(),
         }
+        return {style_id: styles[style_id] for style_id in self._ordered_ids(styles)}
+
+    def _ordered_ids(self, available, requested=None) -> list[str]:
+        payload = self._load_payload()
+        stored = payload.get('preset_order')
+        if not isinstance(stored, list):
+            # Match the picker users saw before order was stored.
+            rows = [row for row in payload.get('presets', []) if isinstance(row, dict)]
+            custom, ai = [], []
+            for row in rows:
+                style_id = str(row.get('id') or '')
+                source = row.get('source') or ('ai' if style_id.startswith('ai-') else 'custom')
+                (ai if source == 'ai' else custom).append(row)
+            custom.sort(key=lambda row: str(row.get('name', '')).casefold())
+            ai.sort(key=lambda row: str(row.get('created_at', '')), reverse=True)
+            stored = [*BUILTIN_PRESETS, *(row.get('id') for row in custom + ai)]
+        available = dict.fromkeys(available)
+        candidates = [*(requested or []), *stored, *available]
+        return list(dict.fromkeys(item for item in candidates
+                                  if isinstance(item, str) and item in available))
+
+    def set_order(self, style_ids: Iterable[str]) -> None:
+        """Update only order, preserving sparse, extended and unrecognized rows."""
+        payload = self._catalog_for_update()
+        available = [*BUILTIN_PRESETS, *(row['id'] for row in payload['presets']
+                     if isinstance(row, dict) and isinstance(row.get('id'), str))]
+        payload['preset_order'] = self._ordered_ids(available, style_ids)
+        self._write_payload(payload)
+
+    def move(self, style_id: str, step: int, *, within: Iterable[str] | None = None) -> bool:
+        """Swap visible neighbors in the full order, including hidden slots."""
+        order = self._ordered_ids({**BUILTIN_PRESETS, **self.load_user()})
+        shown = set(order) - self.hidden_builtin_ids()
+        visible = [item for item in (order if within is None else within) if item in shown]
+        if style_id not in visible or step not in (-1, 1):
+            return False
+        index = visible.index(style_id)
+        target = index + step
+        if not 0 <= target < len(visible):
+            return False
+        first, second = order.index(style_id), order.index(visible[target])
+        order[first], order[second] = order[second], order[first]
+        self.set_order(order)
+        return True
 
     def load_recipes(self) -> dict[str, dict]:
         if not self.path.is_file():
@@ -154,18 +206,22 @@ class StylePresetStore:
                 item["recipe"] = _validated_stored_recipe(recipes[style.id], style.id)
             item.update(metadata.get(style.id, {}))
             clean.append(item)
+        self._write_payload({
+            "schema_version": 3,
+            "hidden_builtin_preset_ids": sorted(self.hidden_builtin_ids()),
+            "favorite_builtin_preset_ids": sorted(self.favorite_builtin_ids()),
+            "preset_order": self._ordered_ids([*BUILTIN_PRESETS, *(item['id'] for item in clean)]),
+            "presets": clean,
+        })
+
+    def _write_payload(self, payload: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary = tempfile.mkstemp(
             prefix=".style-presets.", suffix=".tmp", dir=str(self.path.parent)
         )
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-                json.dump({
-                    "schema_version": 3,
-                    "hidden_builtin_preset_ids": sorted(self.hidden_builtin_ids()),
-                    "favorite_builtin_preset_ids": sorted(self.favorite_builtin_ids()),
-                    "presets": clean,
-                }, stream, ensure_ascii=False, indent=2)
+                json.dump(payload, stream, ensure_ascii=False, indent=2)
                 stream.write("\n")
                 stream.flush()
                 os.fsync(stream.fileno())
@@ -272,37 +328,9 @@ class StylePresetStore:
             )
             if str(item) in BUILTIN_PRESETS
         })
-        styles = self.load_user()
-        recipes = self.load_recipes()
-        metadata = self.load_metadata()
-        rows = []
-        for style in styles.values():
-            item = self._stored_style_fields(style)
-            if style.id in recipes:
-                item["recipe"] = _validated_stored_recipe(recipes[style.id], style.id)
-            item.update(metadata.get(style.id, {}))
-            rows.append(item)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary = tempfile.mkstemp(
-            prefix=".style-presets.", suffix=".tmp", dir=str(self.path.parent)
-        )
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-                json.dump({
-                    "schema_version": 3,
-                    "hidden_builtin_preset_ids": hidden_ids,
-                    "favorite_builtin_preset_ids": favorite_ids,
-                    "presets": rows,
-                }, stream, ensure_ascii=False, indent=2)
-                stream.write("\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
-        finally:
-            try:
-                os.unlink(temporary)
-            except OSError:
-                pass
+        payload = self._catalog_for_update()
+        payload.update(hidden_builtin_preset_ids=hidden_ids, favorite_builtin_preset_ids=favorite_ids)
+        self._write_payload(payload)
 
     def delete_many(self, style_ids: Iterable[str]) -> int:
         requested = {str(item) for item in style_ids if str(item)}

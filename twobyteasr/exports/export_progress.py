@@ -16,6 +16,8 @@ class ExportProgress:
         self.weights.extend([('encode', 96-used), ('mux', 1), ('validate', 2), ('publish', 1)])
         self.percent = 0.
         self.started = time.monotonic()
+        self.concurrent_work = {}
+        self.compose_while_encoding = False
         self.stage = ''
         self.stage_started = self.started
         self.last_update = self.started
@@ -31,6 +33,13 @@ class ExportProgress:
         fraction = float(raw)/100 if raw not in (None, '') else (
             media_time/self.duration if media_time is not None and stage == 'encode' else 0)
         fraction = max(0., min(1., fraction))
+        if payload.get('concurrent_encode') == '1':
+            self.compose_while_encoding = True
+        if self.compose_while_encoding and stage in {'compose_video','prepare_subtitles','encode'}:
+            self.concurrent_work[stage] = max(self.concurrent_work.get(stage,0),fraction)
+            work = sum(weight*self.concurrent_work.get(key,0) for key,weight in self.weights)
+            self.percent = max(self.percent, min(99.,2+work))
+            return self.percent, fraction*100 if raw not in (None,'') or media_time is not None else None
         base = 0
         for key, weight in self.weights:
             if key == stage:

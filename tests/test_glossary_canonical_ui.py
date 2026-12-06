@@ -64,15 +64,21 @@ def test_create_add_and_multi_enable_announce_real_result(dialog):
     assert {(r['from'], r['to']) for r in legacy.learned_mappings_for_game('瓦罗兰特')} == {
         ('BerLIN', 'BerLIN'), ('Borlin', 'BerLIN')}
     dialog.use_selected_game()
-    from PySide6.QtTest import QTest
-    for _ in range(60):
-        if '有效' in dialog.batch_status.text(): break
-        QTest.qWait(25)
-    assert '有效' in dialog.batch_status.text()
+    import time
+
+    def wait_for_summary(text):
+        deadline = time.monotonic() + 4
+        while text not in dialog.batch_status.text() and time.monotonic() < deadline:
+            APP.processEvents()
+            time.sleep(.02)
+        assert text in dialog.batch_status.text()
+
+    wait_for_summary('有效词 1 个')
     create(dialog, '另一个库')
     dialog.use_selected_game()
     assert len(dialog.owner._enabled_glossary_ids()) == 2
-    assert '0' in dialog.batch_status.text()
+    wait_for_summary('1 个空词库')
+    assert '0 词' in dialog.batch_warning.text() and not dialog.batch_warning.isHidden()
 
 
 def test_quick_arrow_parse_and_filtered_bulk_scope(dialog):

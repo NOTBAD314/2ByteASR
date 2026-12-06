@@ -342,7 +342,7 @@ class AdvancedLiveCanvas(QLabel):
             self._source = QPixmap.fromImage(composite)
             self._rescale()
 
-    def _publish_to_mpv(self) -> None:
+    def _publish_to_mpv(self, source_image=None) -> None:
         if self._publication_revoked:
             return
         publisher = getattr(self._owner, "publish_compositor_overlay", None)
@@ -374,7 +374,7 @@ class AdvancedLiveCanvas(QLabel):
             extra={'prepared_pixels':prepared[1]} if prepared and prepared[0]==self._display_source.cacheKey() and self._display_opacity>=.999 else {}
             publisher(
                 self._owner.ADVANCED_OVERLAY_ID,
-                self._display_source,
+                source_image if source_image is not None else self._display_source,
                 QRect(self.geometry()),
                 opacity=self._display_opacity,
                 source_bounds=self._mpv_bounds_hint,
@@ -489,7 +489,7 @@ class AdvancedLiveCanvas(QLabel):
         self.setGeometry(stable_rect)
         self._rescale()
 
-    def _rescale(self, scale: float = 1.0, source: QPixmap | None = None) -> None:
+    def _rescale(self, scale: float = 1.0, source: QPixmap | None = None, *, source_image=None) -> None:
         active = source if source is not None else self._source
         if active.isNull() or self._base_rect.isEmpty():
             return
@@ -519,7 +519,7 @@ class AdvancedLiveCanvas(QLabel):
             self._mpv_bounds_hint = QRect(image.rect())
         self._display_source = QPixmap(active)
         self.setPixmap(active)
-        self._publish_to_mpv()
+        self._publish_to_mpv(None if override else source_image)
 
     def set_transform_preview(self, values: dict) -> None:
         self._transform_preview = dict(values)
@@ -593,7 +593,7 @@ class AdvancedLiveCanvas(QLabel):
             self._source = QPixmap(frame_pixmap)
             convert_ms = (perf_counter() - convert_started) * 1000.0
             publish_started = perf_counter()
-            self._rescale(1.0, frame_pixmap)
+            self._rescale(1.0, frame_pixmap, source_image=self._source_image)
             publish_ms = (perf_counter() - publish_started) * 1000.0
             self._last_sync_profile = {
                 "composite_ms": round(composite_ms, 3),
@@ -662,7 +662,9 @@ class AdvancedLiveCanvas(QLabel):
             except (AttributeError, TypeError, ValueError):
                 return float(default)
         try:
-            alive = not QRegion(QPixmap.fromImage(frame_image).mask()).boundingRect().isEmpty()
+            alpha = frame_image.convertToFormat(QImage.Format_Alpha8)
+            plane = np.frombuffer(alpha.constBits(), dtype=np.uint8).reshape(alpha.height(), alpha.bytesPerLine())
+            alive = plane[:, :alpha.width()].any()
         except (RuntimeError, TypeError):
             alive = not frame_image.isNull()
         active_ids = getattr(self._owner, "active_compositor_overlay_ids", lambda: [])()

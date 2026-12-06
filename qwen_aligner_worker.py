@@ -536,7 +536,8 @@ def main() -> None:
                 if request.get('shutdown'):
                     break
                 manifest, pcm, jobs, policy = _read_request(request['manifest'], np)
-                if policy.get('alignment_identity') != actual_identity:
+                from twobyteasr.recognition.alignment_backend import loaded_model_identity
+                if loaded_model_identity(policy.get('alignment_identity') or {}) != loaded_model_identity(actual_identity):
                     raise RuntimeError('Resident aligner request attempted to switch loaded identity')
                 _infer_request(aligner, manifest, pcm, jobs, policy, request['output'], torch, np, fa, device, dtype, 0., refiner)
                 pcm._mmap.close()

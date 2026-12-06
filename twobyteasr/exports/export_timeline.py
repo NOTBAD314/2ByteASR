@@ -58,7 +58,8 @@ def output_canvas(snapshot, width=None, height=None):
     return snapshot
 
 
-def export_project_snapshot(project, *, start_ms=None, end_ms=None, width=None, height=None, check_integrity=True):
+def export_project_snapshot(project, *, start_ms=None, end_ms=None, width=None, height=None, check_integrity=True,
+                            punctuation_mode=None):
     from ..timeline.studio_edit_sequence import projected_cues
     from ..projects.project_snapshot import document_snapshot
     runtime = getattr(project, '_studio_state_runtime', None)
@@ -75,8 +76,10 @@ def export_project_snapshot(project, *, start_ms=None, end_ms=None, width=None, 
         require_confirmed_empty_sources(project,visible)
     snapshot = document_snapshot(project, cues=visible)
     # Burn-in (libass, still frames, web renderer) shows the punctuation choice.
-    from ..subtitle_rules.punctuation_style import mark_cues_styled, style_cues
-    snapshot.cues = style_cues(project, snapshot.cues)
+    from ..subtitle_rules.punctuation_style import STATE_KEY, mark_cues_styled, state_value, style_cues
+    if punctuation_mode is not None:
+        snapshot.studio_state[STATE_KEY] = state_value(punctuation_mode)
+    snapshot.cues = style_cues(snapshot, snapshot.cues)
     mark_cues_styled(snapshot)  # compile_ass(snapshot) must not style them again (math formulas, ADR 0124)
     snapshot.render_settings['_cue_domain'] = 'timeline'
     # A live runtime has source cue lookups. It must never override the frozen
@@ -86,8 +89,9 @@ def export_project_snapshot(project, *, start_ms=None, end_ms=None, width=None, 
 
 
 def write_export_ass(project, path, *, fps=None, skip_empty=False, start_ms=None, end_ms=None,
-                     width=None, height=None, require_layout_fit=False):
-    snapshot = export_project_snapshot(project, start_ms=start_ms, end_ms=end_ms, width=width, height=height)
+                     width=None, height=None, require_layout_fit=False, punctuation_mode=None):
+    snapshot = export_project_snapshot(project, start_ms=start_ms, end_ms=end_ms, width=width, height=height,
+                                       punctuation_mode=punctuation_mode)
     if require_layout_fit:
         from .output_caption_layout import require_layout_fit as validate_layout
         validate_layout(snapshot)

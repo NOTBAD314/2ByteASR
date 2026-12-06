@@ -35,7 +35,7 @@ def test_quick_checks_real_windows_and_full_mode_still_decodes_every_frame(media
     assert sum(w['decoded_video_frames'] for w in quick['validation']['windows']) < 120
     assert all('-ss' in c and c.index('-ss') < c.index('-i') and '-t' in c for c in commands)
     assert not any('select=' in item for c in commands for item in c)
-    assert quick['video_bitrate']['bitrate_source'] == 'ffprobe.stream.bit_rate'
+    assert quick['video_bitrate']['bitrate_source'] == quick['validation']['backend'].replace('ffmpeg','ffprobe')+'.stream.bit_rate'
     full = validate_output(ffmpeg, output, duration=8, fps=30, mode='full')
     assert full['validation']['full_decode'] is True
     assert full['validation']['windows'][0]['decoded_video_frames'] == 240
@@ -106,3 +106,62 @@ def test_direct_route_fails_on_corrupt_source_before_tail_padding_can_hide_it(me
     assert not Path(job.output_path).exists()
     assert job.export_context['failure']['stage'] == 'encode'
     assert job.export_context['failure']['returncode'] != 0
+
+
+def test_last_packet_truncation_is_rejected_even_when_quick_window_has_a_frame(media):
+    ffmpeg,path=media
+    with path.open('r+b') as f:
+        f.seek(-16,2)
+        f.truncate()
+    with pytest.raises(RuntimeError,match='检查|验证'):
+        validate_output(ffmpeg,path,duration=8,fps=30,expected_audio=True)
+
+
+def test_quick_check_rejects_damaged_sample_payload_with_intact_tables(media):
+    import av
+    ffmpeg,path=media
+    with av.open(str(path)) as mux:
+        packet=next(p for p in mux.demux(mux.streams.video[0]) if p.size and p.is_keyframe)
+        offset,size=packet.pos,packet.size
+    with path.open('r+b') as f:
+        f.seek(offset)
+        f.write(bytes(size))
+    with pytest.raises((RuntimeError,ValueError),match='检查|验证'):
+        validate_output(ffmpeg,path,duration=8,fps=30,expected_audio=True)
+
+
+def test_video_only_gop_sampling_rejects_a_corrupt_middle_keyframe(media,tmp_path):
+    import av
+    ffmpeg,source=media
+    path=tmp_path/'middle.mp4'
+    run_hidden_subprocess([str(ffmpeg),'-v','error','-i',str(source),'-map','0:v','-c','copy',
+                           '-movflags','+faststart',str(path)],purpose='video-only corrupt sample fixture',
+                          check=True,capture_output=True,timeout=15)
+    with av.open(str(path)) as mux:
+        p=next(p for p in mux.demux(video=0) if p.is_keyframe and p.pts*p.time_base==4)
+        offset,size=p.pos,p.size
+    with path.open('r+b') as f:
+        f.seek(offset)
+        f.write(bytes(size))
+    with pytest.raises(RuntimeError,match='检查|验证'):
+        validate_output(ffmpeg,path,duration=8,fps=30,expected_audio=False)
+
+
+def test_whole_index_checks_interior_extents_and_decode_order():
+    from types import SimpleNamespace
+    from twobyteasr.exports.av_validation import _checked_index
+    class Streams(list):
+        @property
+        def video(self):return self[:1]
+    def stream(index,extents):
+        entries=[SimpleNamespace(pos=pos,size=size,timestamp=stamp,is_keyframe=i==0)
+                 for i,(pos,size,stamp) in enumerate(extents)]
+        return SimpleNamespace(frames=len(entries),index=index,index_entries=entries)
+    streams=Streams([stream(0,[(20,4,0),(40,4,1)]),stream(1,[(10,5,0),(24,5,1)])])
+    mux=SimpleNamespace(streams=streams)
+    assert _checked_index(mux,50,None)==([0],4)
+    streams[1].index_entries[0].pos=21
+    with pytest.raises(RuntimeError,match='重叠'):_checked_index(mux,50,None)
+    streams[1].index_entries[0].pos=10
+    streams[0].index_entries[1].timestamp=0
+    with pytest.raises(RuntimeError,match='时间戳'):_checked_index(mux,50,None)

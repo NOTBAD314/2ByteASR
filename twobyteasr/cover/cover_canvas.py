@@ -10,6 +10,7 @@ from PySide6.QtGui import QBrush, QColor, QImage, QKeySequence, QPainter, QPen, 
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsView
 
 from .cover_document import CoverDocument, new_id
+from .cover_geometry import draw_aids, free_transform, snap_rect
 from .cover_render import CoverRenderer
 
 
@@ -94,6 +95,51 @@ class CoverSession(QObject):
                 document.background_id = ''
         self.edit('删除图层', operation)
 
+    def members(self, ids):
+        groups = {layer.style['group'] for layer in self.document.layers if layer.id in ids and layer.style.get('group')}
+        return set(ids) | {layer.id for layer in self.document.layers if layer.style.get('group') in groups}
+
+    def group_selected(self, remove=False):
+        ids = self.members(self.selected)
+        if not ids or (not remove and len(ids)<2):
+            return
+        group = new_id()
+        def operation(doc):
+            for layer in doc.layers:
+                if layer.id in ids:
+                    if remove:
+                        layer.style.pop('group', None)
+                    else:
+                        layer.style['group'] = group
+        self.edit('取消编组' if remove else '图层编组', operation)
+
+    def set_group_flag(self, ids, field, value):
+        ids = self.members(ids)
+        self.edit('图层组 · 锁定' if field == 'locked' else '图层组 · 显示',
+                  lambda doc: [setattr(layer, field, value) for layer in doc.layers if layer.id in ids])
+
+    def clone_in_place(self, ids):
+        groups, copies, after = {}, set(), []
+        for layer in self.document.layers:
+            after.append(layer)
+            if layer.id not in ids:
+                continue
+            copy = deepcopy(layer)
+            copy.id, copy.name, copy.locked = new_id(), copy.name+' 副本', False
+            if copy.style.get('group'):
+                copy.style['group'] = groups.setdefault(copy.style['group'], new_id())
+            copies.add(copy.id)
+            after.append(copy)
+        self.document.layers = after
+        return copies
+
+    def duplicate_in_place(self):
+        if not self.selected:
+            return
+        before = self.document.snapshot()
+        self.selected = self.clone_in_place(self.members(self.selected))
+        self.commit(before,'原位复制图层')
+
     def duplicate_selected(self):
         selected = set()
         def operation(document):
@@ -105,6 +151,7 @@ class CoverSession(QObject):
                     copy.x += 24
                     copy.y += 24
                     copy.locked = False
+                    copy.style.pop('group', None)
                     document.layers.append(copy)
                     selected.add(copy.id)
         self.edit('复制图层', operation)
@@ -114,8 +161,8 @@ class CoverSession(QObject):
 
 def _preview_image_key(layer):
     if layer.kind == 'image':
-        return layer.asset, layer.width, layer.height
-    return layer.text, layer.width, layer.style.copy()
+        return layer.asset, layer.width, layer.height, deepcopy(layer.style.get('filters')), deepcopy(layer.style.get('retouch')), deepcopy(layer.style.get('effects'))
+    return layer.text, layer.width, layer.height if 'layout_width' in layer.style else None, deepcopy(layer.style)
 
 
 @dataclass(frozen=True)
@@ -139,7 +186,7 @@ class LayerItem(QGraphicsObject):
         self.update_layer(layer)
 
     def boundingRect(self):
-        return self.rect
+        return CoverRenderer.image_target(self.rect,self.image)
 
     def update_layer(self, layer):
         self.layer = layer
@@ -154,7 +201,7 @@ class LayerItem(QGraphicsObject):
                 image = None
                 rect = QRectF(0, 0, layer.width, layer.height)
                 self.error = str(exc)
-            if rect != self.rect:
+            if rect != self.rect or CoverRenderer.image_target(rect,image)!=self.boundingRect():
                 self.prepareGeometryChange()
                 self.rect = rect
             self.image = image
@@ -163,10 +210,14 @@ class LayerItem(QGraphicsObject):
         self.setFlag(QGraphicsItem.ItemIsMovable, not layer.locked)
         self.setPos(layer.x, layer.y)
         self.setOpacity(layer.opacity)
+        self.setTransformOriginPoint(self.rect.center())
+        self.setRotation(layer.style.get('rotation', 0))
 
     def paint(self, painter, option, widget=None):
+        if self.view.blended and self.image is not None:
+            return
         if self.image is not None:
-            painter.drawImage(self.rect, self.image, QRectF(self.image.rect()))
+            painter.drawImage(self.boundingRect(), self.image, QRectF(self.image.rect()))
         else:
             painter.fillRect(self.rect, QColor('#ebd9cd'))
             painter.setPen(QColor('#6d352e'))
@@ -187,6 +238,7 @@ class LayerItem(QGraphicsObject):
             layer = self.view.session.document.layer(self.layer.id)
             if layer and not layer.locked:
                 layer.x, layer.y = value.x(), value.y()
+                self.view.invalidate_composite()
         return super().itemChange(change, value)
 
     def mouseDoubleClickEvent(self, event):
@@ -216,9 +268,17 @@ class CoverView(QGraphicsView):
         self.items_by_id = {}
         self.syncing = False
         self.drag_constraint = None
+        self.blended = False
+        self._composite = None
         self.before_drag = None
         self.resize_drag = None
         self.pan_point = None
+        self.free_mode = self.smart_snap = self.grid = self.rulers = self.safe_frame = False
+        self.guides = []
+        self.manual_drag = None
+        self.brush = None
+        self.brush_drag = None
+        self.brush_size = 30
         self.space_down = False
         self.auto_fit = True
         self.hover_handle = None
@@ -260,6 +320,12 @@ class CoverView(QGraphicsView):
     def sync_document(self):
         self.syncing = True
         document = self.session.document
+        previous = self.blended
+        self.blended = any(layer.visible and layer.style.get('blend_mode', 'normal') != 'normal'
+                           for layer in document.layers)
+        self.invalidate_composite()
+        if previous != self.blended:
+            self.viewport().update()
         wanted = {layer.id for layer in document.layers}
         for key in list(self.items_by_id):
             if key not in wanted:
@@ -286,6 +352,25 @@ class CoverView(QGraphicsView):
             self.viewport().update()
         self.renderer.release_unused(document)
         self.syncing = False
+
+    def invalidate_composite(self):
+        self._composite = None
+        if self.blended:
+            self.viewport().update()
+
+    def composite(self):
+        if self._composite is None:
+            doc = self.session.document
+            image = QImage(doc.width, doc.height, QImage.Format_ARGB32_Premultiplied)
+            image.fill(QColor(doc.background))
+            with QPainter(image) as painter:
+                painter.setRenderHints(self.renderHints())
+                for layer in doc.layers:
+                    item = self.items_by_id.get(layer.id)
+                    if layer.visible and item is not None and item.image is not None:
+                        self.renderer.paint_layer(painter, layer, item.rect.translated(layer.x, layer.y), item.image)
+            self._composite = image
+        return self._composite
 
     def on_selection(self):
         if self.syncing:
@@ -383,6 +468,16 @@ class CoverView(QGraphicsView):
             self.fit_canvas()
 
     def wheelEvent(self, event):
+        if event.modifiers() & Qt.ControlModifier:
+            point = event.position().toPoint()
+            anchor = self.mapToScene(point)
+            delta = event.angleDelta().y() or event.pixelDelta().y()
+            self.set_zoom(self.transform().m11()*1.2**(max(-1200,min(1200,delta))/120))
+            drift = self.mapFromScene(anchor)-point
+            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value()+drift.x())
+            self.verticalScrollBar().setValue(self.verticalScrollBar().value()+drift.y())
+            event.accept()
+            return
         self.auto_fit = False
         current = self.transform().m11()
         factor = 1.15 if event.angleDelta().y() > 0 else 1/1.15
@@ -405,7 +500,10 @@ class CoverView(QGraphicsView):
             pattern.setTransform(QTransform.fromScale(step, step))
             painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
             painter.fillRect(visible, pattern)
-        if color.alpha():
+        if self.blended:
+            painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+            painter.drawImage(canvas, self.composite())
+        elif color.alpha():
             painter.fillRect(visible, color)
         painter.restore()
 
@@ -423,15 +521,33 @@ class CoverView(QGraphicsView):
         painter.setPen(pen)
         painter.setBrush(Qt.NoBrush)
         painter.drawRect(QRectF(0, 0, doc.width, doc.height))
+        draw_aids(painter, self)
+        if self.brush_drag:
+            item, stroke = self.brush_drag
+            painter.save()
+            painter.setWorldTransform(item.sceneTransform(),True)
+            radius = min(item.rect.width(),item.rect.height())*stroke['radius']
+            ink = QColor(255,83,171,130)
+            painter.setPen(QPen(ink,2*radius,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+            points = [QPointF(x*item.rect.width(),y*item.rect.height()) for x,y in stroke['points']]
+            if len(points)>1:
+                painter.drawPolyline(points)
+            elif points:
+                painter.drawPoint(points[0])
+            painter.restore()
         handle_size = 10/max(.02, self.transform().m11())
         for item in self.scene().selectedItems():
             bounds = item.sceneBoundingRect()
-            painter.drawRect(bounds)
+            painter.drawPolygon(item.mapToScene(item.rect))
             if len(self.session.selected) == 1 and not item.layer.locked:
                 painter.setBrush(QColor('#ffffff'))
-                for index, point in enumerate(self.handle_points(bounds)):
+                points = self.item_handles(item)
+                if len(points) == 9:
+                    painter.drawLine(points[4],points[8])
+                for index, point in enumerate(points):
                     painter.setBrush(QColor('#79b69b') if self.hover_handle == index else QColor('#ffffff'))
-                    painter.drawRect(QRectF(point.x()-handle_size/2, point.y()-handle_size/2, handle_size, handle_size))
+                    marker = QRectF(point.x()-handle_size/2, point.y()-handle_size/2, handle_size, handle_size)
+                    painter.drawEllipse(marker) if index == 8 else painter.drawRect(marker)
                 painter.setBrush(Qt.NoBrush)
         if self.duration_corner:
             # Video feeds print the duration over the bottom-right corner: about 15 % x 13 %.
@@ -461,6 +577,12 @@ class CoverView(QGraphicsView):
                 QPointF(bounds.center().x(), bounds.top()), QPointF(bounds.right(), bounds.center().y()),
                 QPointF(bounds.center().x(), bounds.bottom()), QPointF(bounds.left(), bounds.center().y())]
 
+    def item_handles(self, item):
+        points = self.handle_points(item.rect)
+        if self.free_mode or item.rotation():
+            points.append(points[4]-QPointF(0,25/max(.02,self.transform().m11())))
+        return [item.mapToScene(point) for point in points]
+
     def hit_handle(self, point):
         if len(self.session.selected) != 1:
             return None
@@ -469,7 +591,7 @@ class CoverView(QGraphicsView):
         if item is None or item.layer.locked or not item.isVisible():
             return None
         candidates = []
-        for index, handle in enumerate(self.handle_points(item.sceneBoundingRect())):
+        for index, handle in enumerate(self.item_handles(item)):
             delta = self.mapFromScene(handle)-point
             if abs(delta.x()) <= 10 and abs(delta.y()) <= 10:
                 candidates.append((delta.x()**2+delta.y()**2, index))
@@ -478,7 +600,18 @@ class CoverView(QGraphicsView):
 
     def handle_cursor(self, index):
         return [Qt.SizeFDiagCursor, Qt.SizeBDiagCursor, Qt.SizeBDiagCursor, Qt.SizeFDiagCursor,
-                Qt.SizeVerCursor, Qt.SizeHorCursor, Qt.SizeVerCursor, Qt.SizeHorCursor][index]
+                Qt.SizeVerCursor, Qt.SizeHorCursor, Qt.SizeVerCursor, Qt.SizeHorCursor, Qt.CrossCursor][index]
+
+    def _brush_point(self, point):
+        item, stroke = self.brush_drag
+        local = item.mapFromScene(self.mapToScene(point))
+        normalized = [round(max(0,min(1,v)),5) for v in (local.x()/item.rect.width(),local.y()/item.rect.height())]
+        points = stroke['points']
+        if not points or normalized != points[-1]:
+            if len(points)>=2048:
+                points[:] = points[::2]
+            points.append(normalized)
+            self.viewport().update()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MiddleButton or (self.space_down and event.button() == Qt.LeftButton):
@@ -487,27 +620,93 @@ class CoverView(QGraphicsView):
             event.accept()
             return
         if event.button() == Qt.LeftButton:
+            if self.brush:
+                point = event.position().toPoint()
+                item = self.items_by_id.get(next(iter(self.session.selected),None))
+                if (item and item.layer.kind=='image' and not item.layer.locked and item.layer.visible
+                        and item.rect.contains(item.mapFromScene(self.mapToScene(point)))):
+                    self.brush_drag = item,dict(tool=self.brush,points=[],radius=min(1,self.brush_size/min(item.rect.width(),item.rect.height())))
+                    self._brush_point(point)
+                event.accept()
+                return
             if self.drag_constraint is not None:
                 self.drag_constraint.clear()
             self.before_drag = self.session.document.snapshot()
-            if len(self.session.selected) == 1:
+            point = event.position().toPoint()
+            target = self.itemAt(point)
+            alt_clone = bool(event.modifiers() & Qt.AltModifier and isinstance(target,LayerItem))
+            if len(self.session.selected) == 1 and (not alt_clone or self.free_mode):
                 key = next(iter(self.session.selected))
                 item = self.items_by_id[key]
                 if not item.layer.locked:
                     bounds = item.sceneBoundingRect()
                     index = self.hit_handle(event.position().toPoint())
                     if index is not None:
+                        if self.free_mode or item.rotation():
+                            bounds = item.rect.translated(item.pos())
                         proportional = index < 4 if item.layer.kind == 'text' else item.layer.keep_aspect
                         self.resize_drag = (key, index, bounds, self.mapToScene(event.position().toPoint()), proportional)
                         self.viewport().grabMouse()
                         self.setCursor(self.handle_cursor(index))
                         event.accept()
                         return
+            if alt_clone and not target.layer.locked:
+                ids = self.session.selected if target.layer.id in self.session.selected else {target.layer.id}
+                self.begin_move(self.session.members(ids),point,True)
+                event.accept()
+                return
         super().mousePressEvent(event)
         if event.button() == Qt.LeftButton and self.drag_constraint is not None:
             self.drag_constraint.begin()
+        if (event.button() == Qt.LeftButton and isinstance(target,LayerItem) and not target.layer.locked
+                and target.layer.id in self.session.selected and (target.layer.style.get('group') or
+                    (self.smart_snap and not getattr(self.drag_constraint, 'enabled', False)))):
+            self.begin_move(self.session.members(self.session.selected),point,False)
+
+    def begin_move(self, ids, point, clone):
+        self.manual_drag = dict(ids=ids,start=self.mapToScene(point),clone=clone,positions=None)
+
+    def update_move(self, event):
+        state = self.manual_drag
+        delta = self.mapToScene(event.position().toPoint())-state['start']
+        if state['positions'] is None:
+            if delta.manhattanLength()*self.transform().m11()<3:
+                return
+            if state['clone']:
+                state['ids'] = self.session.clone_in_place(state['ids'])
+                self.session.selected = state['ids']
+                self.sync_document()
+            movable = [self.items_by_id[key] for key in state['ids'] if not self.items_by_id[key].layer.locked]
+            state['positions'] = {item.layer.id:item.pos() for item in movable}
+            box = QRectF()
+            for item in movable:
+                box = box.united(item.sceneBoundingRect())
+            state['bounds'] = box
+        self.guides = []
+        if self.smart_snap and not event.modifiers() & Qt.AltModifier:
+            doc = self.session.document
+            neighbors = [item.sceneBoundingRect() for key,item in self.items_by_id.items()
+                         if key not in state['ids'] and item.layer.visible and key != doc.background_id]
+            offset,self.guides = snap_rect(state['bounds'].translated(delta),QRectF(0,0,doc.width,doc.height),
+                                          neighbors,6/max(.02,self.transform().m11()))
+            delta += offset
+        self.syncing = True
+        try:
+            for key,original in state['positions'].items():
+                point = original+delta
+                self.items_by_id[key].setPos(point)
+                layer = self.session.document.layer(key)
+                layer.x,layer.y = point.x(),point.y()
+        finally:
+            self.syncing = False
+        self.invalidate_composite()
+        self.viewport().update()
 
     def mouseMoveEvent(self, event):
+        if self.brush_drag:
+            self._brush_point(event.position().toPoint())
+            event.accept()
+            return
         if self.pan_point is not None:
             point = event.position().toPoint()
             delta = point-self.pan_point
@@ -520,6 +719,29 @@ class CoverView(QGraphicsView):
             key, corner, bounds, start, proportional = self.resize_drag
             original = self.before_drag.layer(key)
             layer = self.session.document.layer(key)
+            if self.free_mode or original.style.get('rotation'):
+                new,rotation = free_transform(bounds, original.style.get('rotation',0),corner,start,
+                    self.mapToScene(event.position().toPoint()),bool(event.modifiers() & Qt.ShiftModifier),
+                    bool(event.modifiers() & Qt.AltModifier))
+                layer.x,layer.y = new.x(),new.y()
+                if corner != 8:
+                    layer.width,layer.height = new.width(),new.height()
+                    if layer.kind == 'text':
+                        layer.style.setdefault('layout_width', original.width)
+                if corner == 8:
+                    layer.style['rotation'] = rotation
+                item = self.items_by_id[key]
+                self.syncing = True
+                try:
+                    if corner != 8:
+                        item.resize_preview(layer)
+                    item.setTransformOriginPoint(item.rect.center())
+                    item.setRotation(rotation)
+                finally:
+                    self.syncing = False
+                self.invalidate_composite(); self.viewport().update()
+                event.accept()
+                return
             delta = self.mapToScene(event.position().toPoint())-start
             horizontal = corner in (0, 1, 2, 3, 5, 7)
             vertical = corner in (0, 1, 2, 3, 4, 6)
@@ -559,6 +781,11 @@ class CoverView(QGraphicsView):
             finally:
                 self.syncing = False
             self._selection_update()
+            self.invalidate_composite()
+            event.accept()
+            return
+        if self.manual_drag is not None and event.buttons() & Qt.LeftButton:
+            self.update_move(event)
             event.accept()
             return
         old_handle = self.hover_handle
@@ -577,6 +804,21 @@ class CoverView(QGraphicsView):
             self._selection_update()
 
     def mouseReleaseEvent(self, event):
+        if self.brush_drag and event.button()==Qt.LeftButton:
+            self._brush_point(event.position().toPoint())
+            item,stroke = self.brush_drag
+            self.brush_drag = None
+            layer_id = item.layer.id
+            def add_stroke(doc):
+                layer = doc.layer(layer_id)
+                if layer and not layer.locked:
+                    layer.style['retouch'] = [*layer.style.get('retouch',[]),stroke]
+            self.session.edit('局部马赛克' if stroke['tool']=='mosaic' else '局部涂抹',add_stroke)
+            self.viewport().update()
+            event.accept()
+            return
+        manual, self.manual_drag = self.manual_drag, None
+        self.guides = []
         if self.drag_constraint is not None:
             self.drag_constraint.clear()
         if self.pan_point is not None:
@@ -589,14 +831,24 @@ class CoverView(QGraphicsView):
         if resized_layer_id is not None:
             self.viewport().releaseMouse()
             self.unsetCursor()
-        else:
+        elif not (manual and manual['clone']):
             super().mouseReleaseEvent(event)
         if self.before_drag is not None:
             before, self.before_drag = self.before_drag, None
-            self._commit_gesture(before, resized_layer_id)
+            if manual and manual['clone']:
+                self.session.commit(before,'拖拽复制图层')
+            else:
+                self._commit_gesture(before, resized_layer_id)
         self.viewport().update()
 
     def focusOutEvent(self, event):
+        self.brush_drag = None
+        if self.manual_drag is not None:
+            self.manual_drag = None
+            self.guides = []
+            if self.before_drag is not None:
+                before,self.before_drag = self.before_drag,None
+                self.session.commit(before,'移动 / 复制图层')
         if self.drag_constraint is not None:
             self.drag_constraint.clear()
         self.space_down = False
@@ -611,7 +863,49 @@ class CoverView(QGraphicsView):
         self.unsetCursor()
         super().focusOutEvent(event)
 
+    def toggle_transform(self):
+        self.free_mode = not self.free_mode
+        if self.free_mode:
+            self.brush = self.brush_drag = None
+            self.unsetCursor()
+        self.setFocus()
+        self.viewport().update()
+
+    def pro_key(self, event):
+        key = event.key()
+        if event.modifiers() & Qt.ControlModifier and key in (Qt.Key_J,Qt.Key_T,Qt.Key_0,Qt.Key_1):
+            if key == Qt.Key_J:
+                self.session.duplicate_in_place()
+            elif key == Qt.Key_T:
+                self.toggle_transform()
+            elif key == Qt.Key_0:
+                self.fit_canvas()
+            else:
+                self.set_zoom(1)
+        elif key in (Qt.Key_BracketLeft,Qt.Key_BracketRight):
+            step = 2 if key == Qt.Key_BracketRight else -2
+            if self.brush:
+                self.brush_size = max(2,min(240,self.brush_size+step))
+            else:
+                def resize(doc):
+                    for layer in doc.layers:
+                        if layer.id in self.session.selected and layer.kind == 'text' and not layer.locked:
+                            layer.style['size'] = max(8,min(2048,layer.style.get('size',96)+step))
+                self.session.edit('调整字号',resize,'font:'+','.join(sorted(self.session.selected)))
+        else:
+            return False
+        event.accept()
+        return True
+
     def keyPressEvent(self, event):
+        if self.brush and event.key()==Qt.Key_Escape:
+            self.brush = self.brush_drag = None
+            self.unsetCursor()
+            self.viewport().update()
+            event.accept()
+            return
+        if self.pro_key(event):
+            return
         if event.key() == Qt.Key_Space:
             self.space_down = True
             self.setCursor(Qt.OpenHandCursor)
@@ -628,10 +922,11 @@ class CoverView(QGraphicsView):
             dy = step if event.key() == Qt.Key_Down else -step if event.key() == Qt.Key_Up else 0
             def move(document):
                 for layer in document.layers:
-                    if layer.id in self.session.selected and not layer.locked:
+                    if layer.id in ids and not layer.locked:
                         layer.x += dx
                         layer.y += dy
-            self.session.edit('微调位置', move, 'nudge:'+','.join(sorted(self.session.selected)))
+            ids = self.session.members(self.session.selected)
+            self.session.edit('微调位置', move, 'nudge:'+','.join(sorted(ids)))
         else:
             super().keyPressEvent(event)
 

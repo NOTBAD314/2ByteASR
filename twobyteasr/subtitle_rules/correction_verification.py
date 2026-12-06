@@ -93,9 +93,9 @@ def verify_rejected_edits(segments, snapshot, *, domain='', record=None, cancel_
         except Exception as exc:
             record('correction_second_opinion_failed', error=str(exc)[:200])
             return 0
-    terms = sorted({str(edit.get('to')) for _i, edit, _a, _b in found})
     items = []
     sources = {}
+    equivalent, representatives = {}, {}
     for index, edit, start, end in found:
         text = segments[index].text
         identifier = proposal_identity(segments[index].segment_id, text, start, end, edit['to'])
@@ -108,26 +108,46 @@ def verify_rejected_edits(segments, snapshot, *, domain='', record=None, cancel_
         # broken (触梦的【话相】当于) and pulled the verdict to the term.
         original = text
         corrected = text[:start] + edit['to'] + text[end:]
-        items.append((identifier, before, original, corrected, after))
+        signature = (before,original,corrected,after,start,end)
+        primary = representatives.setdefault(signature,identifier)
+        equivalent[identifier] = primary
+        if primary == identifier:
+            items.append((identifier,before,original,corrected,after))
     verdicts = {}
     failures = 0
-    for offset in range(0, len(items), BATCH):
-        chunk = items[offset:offset+BATCH]
-        # Two independent readings (the second lists the items in reverse),
-        # each asking both orders: the model was not stable even at
-        # temperature 0, so a wrong edit must win all four answers.
+    from ..recognition.run_context import ContextExecutor, bounded_results
+    from ..system.task_resources import cloud_request_workers
+    chunks = [items[i:i+BATCH] for i in range(0, len(items), BATCH)]
+    jobs = [(i, reverse, slot) for i in range(len(chunks)) for reverse in (False, True) for slot in ('B', 'A')]
+    grouped = {}
+
+    def ask(job):
+        if cancel_check():
+            raise CancelledError('校对复核已取消')
+        i, reverse, slot = job
+        chunk = chunks[i][::-1] if reverse else chunks[i]
+        rows = [dict(id=n, before=b, A=o if slot == 'B' else c, B=c if slot == 'B' else o, after=a)
+                for n, b, o, c, a in chunk]
         try:
-            answers = []
-            for rows in (chunk, chunk[::-1]):
-                answers.append((_ask(provider, snapshot, domain, terms,
-                    [dict(id=n, before=b, A=o, B=c, after=a) for n, b, o, c, a in rows], cancel_check), 'B'))
-                answers.append((_ask(provider, snapshot, domain, terms,
-                    [dict(id=n, before=b, A=c, B=o, after=a) for n, b, o, c, a in rows], cancel_check), 'A'))
+            offered = sorted({str(sources[n][1]['to']) for n,*_ in chunk})
+            return job, _ask(provider, snapshot, domain, offered, rows, cancel_check), ''
         except CancelledError:
             raise
-        except Exception as exc:  # these edits stay rejected
-            failures += 1
-            record('correction_second_opinion_failed', error=str(exc)[:200])
+        except Exception as exc:
+            return job, None, str(exc)[:200]
+
+    workers = min(len(jobs), cloud_request_workers(snapshot, 4))
+    with ContextExecutor(max_workers=workers, thread_name_prefix='polish-vote') as pool:
+        for job, answers, error in bounded_results(pool, ask, jobs, limit=workers):
+            if answers is None:
+                failures += 1
+                record('correction_second_opinion_failed', error=error)
+            else:
+                grouped[job] = answers
+    for i, chunk in enumerate(chunks):
+        answers = [(grouped[i, reverse, slot], slot) for reverse in (False, True) for slot in ('B', 'A')
+                   if (i, reverse, slot) in grouped]
+        if len(answers) != 4:
             continue
         for identifier, *_rest in chunk:
             votes = []
@@ -139,7 +159,10 @@ def verify_rejected_edits(segments, snapshot, *, domain='', record=None, cancel_
             verdicts[identifier] = dict(decision=identities.pop() if len(identities) == 1 else 'uncertain', votes=votes,
                 proposal_id=identifier, acoustic_verified=False, prompt_version=PROMPT_VERSION)
     supported = 0
-    for identifier, verdict in verdicts.items():
+    for identifier, primary in equivalent.items():
+        if primary not in verdicts:
+            continue
+        verdict = dict(verdicts[primary], proposal_id=identifier)
         index, edit = sources[identifier]
         receipt = segments[index].caption_arbitration.setdefault('terminology_polish', {})
         receipt.setdefault('second_opinion_verdicts', []).append(dict(verdict, patch=dict(edit)))

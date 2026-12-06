@@ -147,8 +147,11 @@ def test_dialog_button_save_then_return_and_second_save(window, initially_enable
     w.ai_polish.setChecked(initially_enabled)
     w.ai_grouping.setChecked(initially_enabled)
     assert w._save_ai_configuration(show_feedback=False), getattr(w, "_run_block_reason", "save returned false")
+    first_window = w._prepare_ai_form_window()
+    assert w.__dict__.get('_ai_settings_dialog') is None and not first_window.isVisible()
     for model in ('button-model-a', 'button-model-b'):
         w._open_ai_settings_dialog()
+        assert w._ai_settings_dialog is first_window
         editor = configure(w, model=model)
         editor._connection_finished(True, 'fixture response')
         w.ai_dialog_save_button.click()

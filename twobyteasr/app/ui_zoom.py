@@ -198,12 +198,16 @@ def set_sheet(widget: QWidget, sheet: str) -> None:
     sheet = emphasis_qss(sheet)
     factor = effective_factor(widget)
     if abs(factor - 1.0) < 1e-6 and not _state["touched"]:
-        widget.setStyleSheet(sheet)
+        if widget.styleSheet() != sheet:
+            widget.setStyleSheet(sheet)
         return
     scaled = scale_qss(sheet, factor)
-    widget.setProperty("_uiZoomSheetBase", sheet)
-    widget.setProperty("_uiZoomSheetLast", scaled)
-    widget.setStyleSheet(scaled)
+    if widget.property("_uiZoomSheetBase") != sheet:
+        widget.setProperty("_uiZoomSheetBase", sheet)
+    if widget.property("_uiZoomSheetLast") != scaled:
+        widget.setProperty("_uiZoomSheetLast", scaled)
+    if widget.styleSheet() != scaled:
+        widget.setStyleSheet(scaled)
 
 
 def set_layout(layout, margins=None, spacing=None) -> None:

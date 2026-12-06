@@ -5,6 +5,8 @@ overlay; timeline input stays live while caption and decoder work completes.
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_cues
+
 import threading
 import time
 import uuid
@@ -41,17 +43,18 @@ class CaptionSeekPreparation(QObject):
         return (id(page.project),getattr(getattr(page,'_readiness',None),'generation',0),
                 id(controller),getattr(controller,'instance_id',None),getattr(controller,'_subtitle_binding_epoch',None))
 
-    def request(self, seconds, accurate):
+    def request(self, seconds, accurate, *, transport_first=False):
         page=self.page;video=page.video;scene=getattr(page,'_caption_scene',None)
-        if (self.closed or page.project is None or not page.project.cues
+        if (self.closed or page.project is None or not read_cues(page.project)
                 or getattr(video,'_startup_state','')!='READY' or not getattr(scene,'active',False)
                 or not getattr(video,'_media_has_video',True) or getattr(video,'_clock_only',False)
-                or not callable(getattr(video.controller,'screenshot_to_file',None))
+                or (not transport_first and not callable(getattr(video.controller,'screenshot_to_file',None)))
                 or not callable(getattr(video.controller,'post_raw_overlay',None))):
             if self.pending is not None:self.cancel()
             return False
         target=max(0,round(float(seconds)*1000))
-        if self.pending is None and self.cover is None and abs(video.visual_position()*1000-target)<=1:
+        if (self.pending is None and self.cover is None and getattr(page,'_playback_mode','source')!='mapped'
+                and abs(video.visual_position()*1000-target)<=1):
             return False  # Same presented frame; the existing no-op path owns it.
         if self.cover_scope is not None and self.cover_scope!=self._scope():self.cancel()
         if self.pending is not None and self.pending.get('phase')=='reveal':
@@ -59,11 +62,34 @@ class CaptionSeekPreparation(QObject):
             else:self.cover_posted=0.;self.cover_ready=False
         self.serial+=1
         held=round(video.visual_position()*1000)
+        if transport_first:
+            started = time.perf_counter()
+            request = dict(serial=self.serial, scope=self._scope(), target=target, accurate=bool(accurate),
+                           revision=getattr(getattr(page.session, 'runtime', None), 'revision', None),
+                           started=started, phase='dispatch', transport_first=True,
+                           initial_generation=video._playback_clock.generation)
+            self.pending = request
+            video.begin_caption_seek_hold()
+            if self.cover_scope is not None:
+                self._release_cover()
+            if getattr(scene, 'published', None) is not None:
+                video.remove_compositor_overlay(video.ADVANCED_OVERLAY_ID, force=True)
+                scene.published = None
+            page._seek_immediate(target / 1000, accurate=accurate)
+            if self.pending is request:
+                request.update(phase='seek', scope=self._scope(), committed_generation=video._playback_clock.generation)
+                self.timer.start()
+            return True
+        held_known=True
         if getattr(page,'_playback_mode','source')=='mapped':
             from ..timeline.studio_edit_sequence import sequence_of
             from ..timeline.studio_sequence_mapper import source_to_timeline
             mapped=source_to_timeline(sequence_of(page.project),held,segment=page._mapped_sequence_segment())
             if mapped is not None:held=mapped.timeline_ms
+            else:held_known=False
+        if (held_known and self.pending is None and self.cover is None
+                and not active_cues(page,held) and not active_cues(page,target)):
+            return False
         record=dict(serial=self.serial,scope=self._scope(),target=target,accurate=bool(accurate),
                     revision=getattr(getattr(page.session,'runtime',None),'revision',None),
                     started=time.perf_counter(),phase='prepare',held_sample_ms=held,
@@ -166,13 +192,21 @@ class CaptionSeekPreparation(QObject):
         page=self.page;video=page.video
         if (request['scope']!=self._scope() or getattr(page,'_close_requested',False)):
             self.cancel();return
+        if request['phase'] == 'dispatch':
+            return
+        if request.get('transport_first') and request['committed_generation'] != video._playback_clock.generation:
+            self.cancel(preserve_seek_hold=True)
+            return
         revision=getattr(getattr(page.session,'runtime',None),'revision',None)
         if request.get('revision')!=revision:
             # Editing/undo can finish while an old frame is decoding. Keep the
             # latest requested position, but prepare and acknowledge its new
             # subtitle state before revealing anything from the old revision.
-            self.request(request['target']/1000,request['accurate'])
-            return
+            if request.get('transport_first'):
+                request['revision'] = revision
+            else:
+                self.request(request['target']/1000,request['accurate'])
+                return
         elapsed=time.perf_counter()-request['started']
         if elapsed>.1 and self.status_owned is None:
             from ..i18n import tr
@@ -186,7 +220,8 @@ class CaptionSeekPreparation(QObject):
             generation = getattr(page.session, "generation", None)
             self.cancel(preserve_seek_hold=intended)
             serial = self.serial
-            page._seek_immediate(request['target']/1000,accurate=request['accurate'])
+            if not request.get('transport_first'):
+                page._seek_immediate(request['target']/1000,accurate=request['accurate'])
             # The immediate seek uses the normal buffered play gate. A
             # presentation timeout must not turn its internal hold into a
             # user pause, or resume a replaced project or a newer request.
@@ -223,7 +258,7 @@ class CaptionSeekPreparation(QObject):
                 trace['markers']['C1_target_caption_prepared']=request['prepared_at']
             return
         from .studio_readiness import player_surface_ready
-        if not self._publish_cover():return
+        if not request.get('transport_first') and not self._publish_cover():return
         if not player_surface_ready(page):return
         page._present_caption_scene()
         scene=page._caption_scene
@@ -292,10 +327,14 @@ class CaptionSeekPreparation(QObject):
 
 
 def coordinate_caption_seek(page, seconds, accurate):
+    owner=getattr(page,'_caption_seek_preparation',None)
+    if not accurate:
+        if owner is not None and owner.pending is not None:
+            owner.cancel(preserve_seek_hold=True)
+        return False
     scene=getattr(page,'_caption_scene',None)
     if (not getattr(scene,'active',False) or not getattr(page,'project',None)
-            or not getattr(page.project,'cues',()) or not isinstance(page,QObject)):
+            or not read_cues(page.project) or not isinstance(page,QObject)):
         return False
-    owner=getattr(page,'_caption_seek_preparation',None)
     if owner is None:owner=page._caption_seek_preparation=CaptionSeekPreparation(page)
-    return owner.request(seconds,accurate)
+    return owner.request(seconds,accurate,transport_first=callable(getattr(page.video.controller, 'post_seek', None)))

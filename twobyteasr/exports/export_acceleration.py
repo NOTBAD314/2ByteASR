@@ -14,10 +14,66 @@ import uuid
 _LOCK=threading.Lock()
 _OBSERVATION=None
 
+def _nvml_device():
+    import atexit
+    import ctypes as ct
+    global _NVML
+    with _LOCK:
+        if _NVML is None:
+            dll = ct.CDLL('nvml.dll',winmode=0x800)
+            _nvml_check(dll.nvmlInit_v2)
+            try:
+                device = ct.c_void_p()
+                _nvml_check(dll.nvmlDeviceGetHandleByIndex_v2,0,ct.byref(device))
+                uuid_text,driver = ct.create_string_buffer(96),ct.create_string_buffer(96)
+                _nvml_check(dll.nvmlDeviceGetUUID,device,uuid_text,len(uuid_text))
+                _nvml_check(dll.nvmlSystemGetDriverVersion,driver,len(driver))
+                _NVML = dll,device,uuid_text.value.decode(),driver.value.decode()
+                atexit.register(dll.nvmlShutdown)
+            except BaseException:
+                dll.nvmlShutdown()
+                raise
+        return _NVML
+
+
+_NVML = None
+
+
+def _nvml_check(fn,*args):
+    if fn(*args):
+        raise OSError(fn.__name__)
+
+
+def _nvml_observation():
+    import ctypes as ct
+    class Memory(ct.Structure):
+        _fields_ = [('total',ct.c_ulonglong),('free',ct.c_ulonglong),('used',ct.c_ulonglong)]
+    class Utilization(ct.Structure):
+        _fields_ = [('gpu',ct.c_uint),('memory',ct.c_uint)]
+    dll,device,uuid_text,driver = _nvml_device()
+    memory,util = Memory(),Utilization()
+    enc,dec,period = ct.c_uint(),ct.c_uint(),ct.c_uint()
+    _nvml_check(dll.nvmlDeviceGetMemoryInfo,device,ct.byref(memory))
+    _nvml_check(dll.nvmlDeviceGetUtilizationRates,device,ct.byref(util))
+    _nvml_check(dll.nvmlDeviceGetEncoderUtilization,device,ct.byref(enc),ct.byref(period))
+    _nvml_check(dll.nvmlDeviceGetDecoderUtilization,device,ct.byref(dec),ct.byref(period))
+    return dict(device=uuid_text,driver=driver,total_vram_bytes=memory.total,
+                free_vram_bytes=memory.free,gpu_percent=util.gpu,encoder_percent=enc.value,decoder_percent=dec.value)
+
+
 def device_observation():
     global _OBSERVATION
     with _LOCK:
         if _OBSERVATION and time.monotonic()-_OBSERVATION[0]<5:return dict(_OBSERVATION[1])
+    if os.name=='nt':
+        try:
+            observed = _nvml_observation()
+        except (OSError,AttributeError):
+            pass
+        else:
+            with _LOCK:
+                _OBSERVATION = (time.monotonic(),observed)
+            return dict(observed)
     from ..system.processes import run_hidden_subprocess
     try:
         result=run_hidden_subprocess(['nvidia-smi',
@@ -39,14 +95,23 @@ def _directory():
     return studio_data_root()/'export-performance-history'
 
 def history_key(job,device,ffmpeg):
-    from ..rendering.caption_asset_identity import file_digest
     p=Path(job.media_path)
     stat=p.stat()
     s=job.settings
-    workload=dict(device=device['device'],driver=device['driver'],ffmpeg=file_digest(ffmpeg),
+    binary = Path(ffmpeg).resolve()
+    binary_stat = binary.stat()
+    workload=dict(device=device['device'],driver=device['driver'],ffmpeg=[str(binary),binary_stat.st_size,binary_stat.st_mtime_ns],
         input=[stat.st_size,stat.st_mtime_ns],clock=[s.width,s.height,s.fps,round(job.duration_seconds or 0,2)],
         encode=[s.encoder,s.codec,s.preset,s.quality_mode,s.quality,s.bitrate_kbps,s.pixel_format,
                 s.audio_codec,s.audio_bitrate_kbps],graph=bool(job.direct_video_graph))
+    native = job.export_context.get('native_windows')
+    if native:
+        mask = native.get('mask') or native.get('caption_guard') or {}
+        workload['native'] = [bool(native['geometry']),mask.get('use'),mask.get('start_ms'),mask.get('end_ms'),
+                              bool(native.get('animated_mask')),bool(job.ass_path),bool(job.preview_callback),
+                              job.start_seconds or 0]
+        if 'windows' in native:
+            workload['roughcut'] = [(a,b,kind) for (a,b),(kind,_,_) in native['windows'].items()]
     # Relocating media or temporary directories is not a hardware/workload change.
     return hashlib.sha256(json.dumps(workload,sort_keys=True,default=str).encode()).hexdigest()
 

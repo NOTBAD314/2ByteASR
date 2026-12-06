@@ -78,7 +78,9 @@ class ProcessedFrameView(QLabel):
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
         painter.drawPixmap(self.frame_rect(), self._frame, QRectF(self._frame.rect()))
         painter.end()
+from ..projects.document_read import read_records_only
 from .studio_subtitle_export import SubtitleExportOptions, export_subtitle_artifacts, has_translations
+from .subtitle_text_options import SubtitleTextOptions, plain_checkbox, punctuation_override
 from ..design.controls import StyledCheckBox, StyledRadio
 from ..timeline.studio_edit_sequence import sequence_of, timeline_duration_ms
 from ..timeline.studio_sequence_mapper import export_source_slices
@@ -86,7 +88,7 @@ from ..rendering.advanced_renderer import AdvancedRendererBackend, project_requi
 from .studio_render import (
     RenderJob, RenderSettings, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX, STAGE_VALIDATE,
     STAGE_ORDER, STAGE_PREPARE_PROJECT, STAGE_PREPARE_SUBTITLES, STAGE_COMPOSE_VIDEO,
-    SVT_AV1_SPEED_PRESETS, cached_encoder_choices, export_progress, load_encoder_capabilities,
+    SVT_AV1_SPEED_PRESETS, encoder_choices_from_snapshot, export_progress, load_encoder_capabilities,
     parse_ffmpeg_out_time_seconds, run_render_job, validate_export_config,
 )
 from .export_presets import (
@@ -331,13 +333,10 @@ class SubtitleExportDialog(QDialog):
     """
 
     def __init__(self, project: SubtitleProject, project_path: str | Path | None = None, parent=None, *,
-                 export_on_accept: bool = False, base_name: str = ""):
+                 export_on_accept: bool = False, base_name: str = "", defer_setup: bool = False):
         super().__init__(parent)
         from ..design.studio_theme import _active_theme
-        from .subtitle_export_widgets import (
-            DESTINATION_CHOICES, LANGUAGE_CHOICES, SPEAKER_CHOICES, FileList, PathRow, SegmentedChoice,
-            build_subtitle_export_qss, chip, footer_frame, format_grid, section_label,
-        )
+        from .subtitle_export_widgets import build_subtitle_export_qss
         self.project = project
         self.project_path = Path(project_path).resolve() if project_path else None
         self.export_on_accept = bool(export_on_accept)
@@ -348,14 +347,16 @@ class SubtitleExportDialog(QDialog):
         bind_text(self, '导出字幕', property='windowTitle')
         self.setMinimumWidth(680)
         self.setObjectName("subtitleExportDialog")
-        apply_secondary_surface_theme(self)
         theme = _active_theme(None)
         # 2026-11-23 (user: the export window should not be a Windows window but rounder, like the
         # app): frameless and rounded (RoundedWindow), its content on a card of the dialog colour.
-        self.setStyleSheet(emphasis_qss(
+        self._setup_stylesheet = emphasis_qss(
             build_secondary_surface_qss(theme) + build_subtitle_export_qss(theme)
             + f"QDialog#subtitleExportDialog {{ background: transparent; }}"
-            f"QFrame#subtitleExportRoot {{ background: {theme.surface}; }}"))
+            f"QFrame#subtitleExportRoot {{ background: {theme.surface}; }}")
+        if defer_setup:
+            self.setStyleSheet(f'QFrame#subtitleExportRoot {{ background: {theme.surface}; }} '
+                               f'QLabel#exportDialogTitle {{ color: {theme.text}; font-size: 18px; }}')
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -368,6 +369,43 @@ class SubtitleExportDialog(QDialog):
         root.addWidget(self.chrome_root)
         self.pages = QStackedWidget()
         chrome_layout.addWidget(self.pages)
+        from ..app.rounded_window import RoundedWindow
+        self._loading_setup = None
+        if defer_setup:
+            self._loading_setup = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+            self._loading_setup.setObjectName('exportDialogTitle')
+            bind_text(self._loading_setup, '正在准备字幕导出…')
+            self.pages.addWidget(self._loading_setup)
+            self.resize(680, 680)
+        self.chrome = RoundedWindow(self, self.chrome_root, title_areas=[self._loading_setup] if defer_setup else [],
+                                    radius=22, maximizable=False)
+        if not defer_setup:
+            self._build_setup()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self._loading_setup is not None and not getattr(self, '_setup_scheduled', False):
+            self._setup_scheduled = True
+            QTimer.singleShot(32, self, self._load_setup_after_paint)
+
+    def _load_setup_after_paint(self):
+        if not self.isVisible():
+            self._setup_scheduled = False
+            return
+        self._build_setup()
+        self.pages.setCurrentIndex(1)
+        self.pages.removeWidget(self._loading_setup)
+        self._loading_setup.deleteLater()
+        self._loading_setup = None
+
+    def _build_setup(self):
+        from .subtitle_export_widgets import (
+            DESTINATION_CHOICES, LANGUAGE_CHOICES, SPEAKER_CHOICES, FileList, PathRow, SegmentedChoice,
+            chip, footer_frame, format_grid, section_label,
+        )
+        project = self.project
+        apply_secondary_surface_theme(self)
+        self.setStyleSheet(self._setup_stylesheet)
 
         setup = QWidget()
         outer = QVBoxLayout(setup)
@@ -386,9 +424,9 @@ class SubtitleExportDialog(QDialog):
         title.setObjectName("exportDialogTitle")
         bind_text(title, "导出字幕")
         body.addWidget(title)
-        from ..app.rounded_window import RoundedWindow
-        # The title moves the window (no Windows title bar any more); Esc and 取消 close it.
-        self.chrome = RoundedWindow(self, self.chrome_root, title_areas=[title, body_host], radius=22, maximizable=False)
+        self.chrome.title_areas = [title, body_host]
+        for area in self.chrome.title_areas:
+            area.installEventFilter(self.chrome)
         from .export_preferences import output_basename
         name = QLabel()
         name.setObjectName("exportDialogMeta")
@@ -434,6 +472,9 @@ class SubtitleExportDialog(QDialog):
         self.speaker_choice.set_value(saved_speaker if saved_speaker in self.speaker_modes else "combined")
         self.speaker_choice.group.buttonToggled.connect(lambda *_args: self._refresh_preview())
         body.addWidget(self.speaker_choice)
+        self.text_options = SubtitleTextOptions(project)
+        self.text_options.changed.connect(self._refresh_preview)
+        body.addWidget(self.text_options)
         self.speaker_hint = QLabel()
         self.speaker_hint.setObjectName("exportHint")
         self.speaker_hint.setWordWrap(True)
@@ -565,7 +606,7 @@ class SubtitleExportDialog(QDialog):
         return tuple(layer for layer, button in self.language_checks.items() if button.isChecked())
 
     def selected_options(self) -> SubtitleExportOptions:
-        return SubtitleExportOptions(self._selected_formats(), self.selected_speaker_mode())
+        return self.text_options.options(self.project, self._selected_formats(), self.selected_speaker_mode())
 
     def selected_destination(self) -> tuple[Path, str]:
         return resolve_subtitle_export_destination(self.project, self.project_path, self._selected_destination(), self.custom_directory.text())
@@ -616,6 +657,7 @@ class SubtitleExportDialog(QDialog):
         formats = self._selected_formats()
         layers = self._selected_layers()
         mode = self.selected_speaker_mode()
+        self.text_options.refresh(self.project, formats, mode)
         try:
             directory, _reason = self.selected_destination()
         except (ValueError, PermissionError):
@@ -630,13 +672,13 @@ class SubtitleExportDialog(QDialog):
         (bind_text(self.export_button, "导出 {count} 个文件", count=len(planned)) if planned
          else bind_text(self.export_button, "导出字幕"))
         from ..projects.speaker_names import display_speaker_name
-        visible = {cue.speaker_id for cue in self.project.visible_cues()}
+        visible = dict.fromkeys(cue.speaker_id for cue in self.project.visible_cues())
+        used = {cue.speaker_id for cue in read_records_only(self.project)}
         names = {speaker.id: display_speaker_name(self.project, speaker) for speaker in self.project.speakers}
-        shown = [names.get(speaker_id, speaker_id) for speaker_id in dict.fromkeys(
-            cue.speaker_id for cue in self.project.visible_cues())]
+        shown = [names.get(speaker_id, speaker_id) for speaker_id in visible]
         hidden = [names[speaker.id] for speaker in self.project.speakers
                   if speaker.hidden and speaker.id not in visible
-                  and any(cue.speaker_id == speaker.id for cue in self.project.cues)]
+                  and speaker.id in used]
         parts = []
         if mode != "combined" and shown:
             parts.append(tr("每人一份：{names}", names="、".join(shown)))
@@ -652,7 +694,7 @@ class SubtitleExportDialog(QDialog):
             entry="studio_subtitles", project_id=self.project.project_id,
             schema_version=self.project.schema_version, formats=sorted(self._selected_formats()),
             layers=list(self._selected_layers()), speaker_mode=self.selected_speaker_mode(),
-            cue_count=len(self.project.cues)))
+            cue_count=len(read_records_only(self.project))))
         self.warning.hide()
         if not self._selected_formats():
             bind_text(self.warning, '至少选择一种字幕格式')
@@ -666,6 +708,7 @@ class SubtitleExportDialog(QDialog):
             return
         self._settings.setValue("subtitle/export_formats", ",".join(name for name, box in self.format_checks.items() if box.isChecked()))
         self._settings.setValue("subtitle/export_speaker_mode", self.selected_speaker_mode())
+        self.text_options.remember()
         self._settings.setValue("subtitle/export_destination", self._selected_destination())
         if not self.export_on_accept:
             self.accept()
@@ -695,7 +738,9 @@ class SubtitleExportDialog(QDialog):
             return
         self._subtitle_task = SubtitleExportTask(snapshot, directory, self.base_name,
             formats, layers, mode, self.translation_first.isChecked(),
-            export_subtitle_artifacts, export_language_layers, time.perf_counter() - started)
+            export_subtitle_artifacts, export_language_layers, time.perf_counter() - started,
+            label_combined_txt=self.selected_options().label_combined_txt,
+            punctuation_mode=self.selected_options().punctuation_mode)
         self._subtitle_result_reason = reason
         self._subtitle_result_directory = directory
         self._subtitle_poll = QTimer(self)
@@ -907,6 +952,7 @@ class StudioExportWorkspace(QWidget):
 
     back_requested = Signal()
     render_succeeded = Signal(str)
+    video_export_succeeded = Signal(str)
     render_failed = Signal(str)
     render_cancelled = Signal()
     progress_updated = Signal(int, dict)
@@ -920,6 +966,9 @@ class StudioExportWorkspace(QWidget):
         self.project, self.ass_path = project, str(ass_path)
         self.project_path = Path(project_path).resolve() if project_path else None
         self.ffmpeg = ffmpeg_tool()
+        self._capabilities = load_encoder_capabilities(self.ffmpeg)
+        self._product_presets = visible_product_presets(self.ffmpeg, self._capabilities)
+        self._user_presets = load_user_presets()
         self._updating_export_controls = False
         self._settings = QSettings("2ByteASR", "2ByteASR")
         try:
@@ -934,6 +983,7 @@ class StudioExportWorkspace(QWidget):
         self._cancelled, self._running = threading.Event(), False
         self._released = False
         self._run_generation = 0
+        self.on_queued_video_success = None
         self._worker, self._last_job = None, None
         self._last_failure, self._started_at, self._last_preview_sync_ms = "", 0.0, -10_000
         self._preview_volume_before_export = None
@@ -1099,9 +1149,10 @@ class StudioExportWorkspace(QWidget):
         root.addWidget(self.pages)
         self.setup_page = self._setup_page()
         self.exporting_page = self._exporting_page()
-        self.success_page = self._success_page()
+        self._success_slot = QWidget()
+        self._success_panel = None
         self.failure_page = self._failure_page()
-        for page in (self.setup_page, self.exporting_page, self.success_page, self.failure_page):
+        for page in (self.setup_page, self.exporting_page, self._success_slot, self.failure_page):
             self.pages.addWidget(page)
         # The Studio's 设置入点 / 设置出点 keys, rebinds included (2026-10-17: were I / O literals).
         from ..projects.project_range import text_input_focused
@@ -1167,6 +1218,10 @@ class StudioExportWorkspace(QWidget):
         scroll.setWidget(settings)
         self._file_settings(column)
         self._video_settings(column)
+        self.burn_plain = plain_checkbox(self.project)
+        bind_text(self.burn_plain, "成片字幕去除标点（纯文字）")
+        self.burn_plain.toggled.connect(self._target_changed)
+        column.addWidget(self.burn_plain)
         self._audio_settings(column)
         from .audio_export_ui import AudioExportControls
         self.audio_delivery = AudioExportControls(self)
@@ -1203,7 +1258,7 @@ class StudioExportWorkspace(QWidget):
         footer.addLayout(self._export_actions)
         root.addWidget(footer_bar)
         self._refresh_card_icons(page)
-        QTimer.singleShot(0, self._restore_export_preferences)
+        QTimer.singleShot(0, self, self._restore_export_preferences)
         return page
 
     # Icon per settings card (titles stay the translated card titles).
@@ -1245,7 +1300,7 @@ class StudioExportWorkspace(QWidget):
         media = self.project.media
         name = Path(media.path).name if media.path else str(media.display_name or "")
         bind_text(self.export_context, join_text([name, _clock(self._duration_ms(), True),
-                                                  tr("{count} 条字幕", count=len(self.project.cues))]))
+                                                  tr("{count} 条字幕", count=len(read_records_only(self.project)))]))
 
     def _refresh_card_icons(self, root: QWidget | None = None) -> None:
         import qtawesome as qta
@@ -1423,6 +1478,10 @@ class StudioExportWorkspace(QWidget):
             self.subtitle_speaker_modes[mode] = radio
             speaker_track.layout().addWidget(radio)
 
+        self.subtitle_text_options = SubtitleTextOptions(self.project)
+        self.subtitle_text_options.changed.connect(self._refresh_subtitle_summary)
+        column.addWidget(self.subtitle_text_options)
+
         self.subtitle_destination_group = QButtonGroup(self)
         self.subtitle_destination_modes = {}
         saved_mode = str(
@@ -1514,6 +1573,8 @@ class StudioExportWorkspace(QWidget):
         formats = [control.property("formatLabel") for control in self.subtitle_format_checks.values()
                    if control.isChecked()]
         speaker = next((control for control in self.subtitle_speaker_modes.values() if control.isChecked()), None)
+        mode = next((name for name, control in self.subtitle_speaker_modes.items() if control is speaker), "combined")
+        self.subtitle_text_options.refresh(self.project, {name.lower() for name in formats}, mode)
         destination = next((control for control in self.subtitle_destination_modes.values()
                             if control.isChecked()), None)
         parts = [" / ".join(formats) if formats else tr("至少选择一种字幕格式")]
@@ -1613,9 +1674,12 @@ class StudioExportWorkspace(QWidget):
             self.subtitle_export_status.setText(str(exc))
             self.subtitle_export_button.setEnabled(True)
             return
+        options = self.subtitle_text_options.options(self.project, formats, mode)
+        self.subtitle_text_options.remember()
         self._subtitle_task = SubtitleExportTask(snapshot, directory, base_name, formats, layers,
             mode, self.subtitle_translation_first.isChecked(), export_subtitle_artifacts,
-            export_language_layers, time.perf_counter() - began)
+            export_language_layers, time.perf_counter() - began,
+            label_combined_txt=options.label_combined_txt, punctuation_mode=options.punctuation_mode)
         self._subtitle_task_project = self.project
         self._subtitle_destination_reason = destination_reason
         self._subtitle_poll = QTimer(self)
@@ -1703,13 +1767,13 @@ class StudioExportWorkspace(QWidget):
         install_themed_icon(self.preset_menu_button, "fa5s.ellipsis-h", "secondary")
         bind_text(self.preset_menu_button, '管理导出预设', property='accessibleName')
         bind_text(self.preset_menu_button, '管理预设：保存、另存为、删除', property='toolTip')
-        self.preset_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         preset_menu = QMenu(self.preset_menu_button)
         preset_menu.addAction("保存预设", self._save_current_preset)
         preset_menu.addAction("另存为…", self._save_preset_as)
         preset_menu.addSeparator()
         preset_menu.addAction("删除自定义预设", self._delete_user_preset)
-        self.preset_menu_button.setMenu(preset_menu)
+        from ..design.tool_menu import set_click_menu
+        set_click_menu(self.preset_menu_button, preset_menu)
         # The menu rides at the end of the chips and wraps with them.
         self.preset_chips.set_trailing(self.preset_menu_button)
         form.addWidget(self.preset_chips)
@@ -1944,12 +2008,7 @@ class StudioExportWorkspace(QWidget):
         self.preview_host.setMinimumSize(520, 292); self.preview_host.setMaximumSize(820, 410)
         self.preview_host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.preview_host_layout = QVBoxLayout(self.preview_host); self.preview_host_layout.setContentsMargins(0, 0, 0, 0)
-        if self._preview_widget:
-            self.preview_host_layout.addWidget(self._preview_widget); self._preview_widget.show()
-            self._preview_widget.position_changed.connect(self._preview_position_changed)
-            self._preview_widget.playback_state_changed.connect(self._preview_state_changed)
-            self._preview_signals_connected = True
-        else:
+        if self._preview_widget is None:
             self.preview = QLabel("当前视频预览\n播放器将在 Studio 中复用"); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.preview.setObjectName("exportPreviewFallback")
             self.preview.setStyleSheet("color:#f8f5ee;padding:20px"); self.preview_host_layout.addWidget(self.preview); self._load_cover()
@@ -2125,6 +2184,17 @@ class StudioExportWorkspace(QWidget):
         self.running_log.append(text)
         bar.setValue(bar.maximum() if follow else position)
 
+    @property
+    def success_page(self) -> QWidget:
+        if self._success_panel is None:
+            slot = self._success_slot
+            self._success_panel = self._success_page()
+            self.pages.insertWidget(self.pages.indexOf(slot), self._success_panel)
+            self.pages.removeWidget(slot)
+            slot.deleteLater()
+            self._success_slot = None
+        return self._success_panel
+
     def _success_page(self) -> QWidget:
         from .export_success import ExportSuccessPanel
         panel = ExportSuccessPanel(self._open_success_video, self._open_success_folder, self._back, self._return_to_settings)
@@ -2259,8 +2329,8 @@ class StudioExportWorkspace(QWidget):
         self.encoder.clear(); self.encoder.addItem("自动", "auto")
         # Cache-only: the capability scan runs in the background and the
         # render worker does the authoritative probe at export time.
-        choices = cached_encoder_choices(
-            self.ffmpeg, str(self.codec.currentData() or "h264")
+        choices = encoder_choices_from_snapshot(
+            self._capabilities, str(self.codec.currentData() or "h264")
         ) or []
         for choice in choices:
             self.encoder.addItem(encoder_label(choice), choice)
@@ -2272,7 +2342,7 @@ class StudioExportWorkspace(QWidget):
             return selected
         # Cache-only hint resolution: encoder_choices would probe FFmpeg
         # synchronously on the UI thread when the cache is cold.
-        choices = cached_encoder_choices(self.ffmpeg, codec) or []
+        choices = encoder_choices_from_snapshot(self._capabilities, codec) or []
         software = {"h264": "libx264", "hevc": "libx265", "av1": "libaom-av1"}[codec]
         # 2026-10-28 (users: burning is slow and unsteady): "auto" took the
         # software encoder whenever it existed. The HEVC / AV1 presets are only
@@ -2356,8 +2426,7 @@ class StudioExportWorkspace(QWidget):
                 widget.interpretText()
 
     def _apply_codec_capabilities(self) -> None:
-        try: cached = load_encoder_capabilities(self.ffmpeg)
-        except (OSError, RuntimeError, ValueError, TypeError): cached = None
+        cached = self._capabilities
         if not cached: return
         available = cached.get("available_by_codec", {})
         for index in range(self.codec.count()):
@@ -2397,9 +2466,7 @@ class StudioExportWorkspace(QWidget):
         show_field(self.custom_fps, custom); self.custom_fps_label.setVisible(custom); self._target_changed()
 
     def _preset_catalog(self) -> list[dict]:
-        catalog = visible_product_presets(self.ffmpeg)
-        catalog.extend(load_user_presets())
-        return catalog
+        return [*self._product_presets, *self._user_presets]
 
     def _reload_preset_combo(self, *, keep: str | None = None) -> None:
         current = keep or (str(self.preset.currentData() or "") if hasattr(self, "preset") else "")
@@ -2407,6 +2474,10 @@ class StudioExportWorkspace(QWidget):
         self.preset.clear()
         for item in self._preset_catalog():
             self.preset.addItem(str(item.get("label") or item.get("id")), str(item.get("id")))
+            if self._capabilities is None and str(item.get('requires', '')).endswith('-hw'):
+                row = self.preset.model().item(self.preset.count() - 1)
+                row.setEnabled(False)
+                bind_text(row, '尚未检测到可用的硬件编码器', property='toolTip')
         index = self.preset.findData(current)
         self.preset.setCurrentIndex(max(0, index))
         self.preset.blockSignals(False)
@@ -2513,6 +2584,7 @@ class StudioExportWorkspace(QWidget):
         updated = self._capture_export_preset(preset_id, str(payload.get("label") or preset_id))
         presets = [updated if item.get("id") == preset_id else item for item in presets]
         save_user_presets(presets)
+        self._user_presets = presets
         bind_text(self.status, '已保存导出预设')
 
     def _save_preset_as(self) -> None:
@@ -2524,6 +2596,7 @@ class StudioExportWorkspace(QWidget):
         presets = load_user_presets()
         presets.append(self._capture_export_preset(preset_id, label))
         save_user_presets(presets)
+        self._user_presets = presets
         self._reload_preset_combo(keep=preset_id)
         bind_text(self.status, '已另存为「{label}」', label=label)
 
@@ -2533,7 +2606,9 @@ class StudioExportWorkspace(QWidget):
         if not payload or not payload.get("user"):
             bind_text(self.status, '只能删除自定义预设')
             return
-        save_user_presets([item for item in load_user_presets() if item.get("id") != preset_id])
+        presets = [item for item in load_user_presets() if item.get("id") != preset_id]
+        save_user_presets(presets)
+        self._user_presets = presets
         self._reload_preset_combo(keep="recommended")
         self._preset_changed()
 
@@ -2550,7 +2625,7 @@ class StudioExportWorkspace(QWidget):
                 self._updating_export_controls = False
         if custom:
             self.advanced_button.setChecked(True)
-            QTimer.singleShot(0, lambda: self.settings_scroll.ensureWidgetVisible(self.advanced_panel, 0, 24))
+            QTimer.singleShot(0, self, lambda: self.settings_scroll.ensureWidgetVisible(self.advanced_panel, 0, 24))
         self._target_changed()
 
     def _open_subtitle_issues(self, error=None):
@@ -2594,6 +2669,7 @@ class StudioExportWorkspace(QWidget):
         # Settings/layout previews are read-only; validation remains mandatory
         # on _start/_job and every production snapshot.
         frozen = export_project_snapshot(self.project, check_integrity=False, start_ms=self.in_ms, end_ms=self.out_ms,
+                                         punctuation_mode=punctuation_override(self.project, self.burn_plain.isChecked()),
                                          width=effective.width or self.project.media.width,
                                          height=effective.height or self.project.media.height)
         self._output_layout_project = frozen
@@ -2783,8 +2859,13 @@ class StudioExportWorkspace(QWidget):
         from dataclasses import asdict, replace
         import hashlib
         settings = replace(settings or self._render_settings())
+        if not (settings.width or settings.height) and 0 < self.project.media.width < self.project.media.height:
+            from .timeline_media import export_range_graph
+            from ..playback.video_effects_engine import portrait_output_settings
+            settings = portrait_output_settings(settings, export_range_graph(capture_video_graph(self.project), start, effective))
         export_ass = cover_dir / (uuid.uuid4().hex + '.ass')
         self._export_project = write_export_ass(self.project, export_ass, fps=settings.fps or None,
+            punctuation_mode=punctuation_override(self.project, self.burn_plain.isChecked()),
             skip_empty=True, start_ms=round((start or 0)*1000), end_ms=round(((start or 0)+effective)*1000),
             width=settings.width or self.project.media.width, height=settings.height or self.project.media.height,
             require_layout_fit=True)
@@ -2815,6 +2896,8 @@ class StudioExportWorkspace(QWidget):
         self._export_trace("EXPORT_CLICK")
         if self._running:
             return
+        self.pages.setCurrentWidget(self.exporting_page)
+        self.exporting_page.repaint()
         self._last_job = None
         self._export_notice = ''
         self._progress_payload = export_progress(STAGE_PREPARE_PROJECT)
@@ -2850,8 +2933,6 @@ class StudioExportWorkspace(QWidget):
             validate_export_config(job)
             self._advanced_route = project_requires_advanced(self._export_project,
                 start_ms=round((start or 0)*1000), end_ms=round(((start or 0)+effective_duration)*1000))
-            if self._advanced_route:
-                AdvancedRendererBackend().require_available()
             self._export_trace(
                 "EXPORT_CONFIG", START=start, END=(start or 0.0) + effective_duration,
                 DURATION=effective_duration, FPS=settings.fps, WIDTH=settings.width,
@@ -2864,6 +2945,7 @@ class StudioExportWorkspace(QWidget):
         except Exception as exc:
             from .export_issues import ExportPreflightError
             if isinstance(exc, ExportPreflightError) or getattr(exc, 'result', None) is not None:
+                self.pages.setCurrentWidget(self.setup_page)
                 self._open_subtitle_issues(exc)
                 return
             stack = traceback.format_exc()
@@ -2953,6 +3035,8 @@ class StudioExportWorkspace(QWidget):
         if kind == 'progress':
             self._progress(payload)
         elif kind == 'success':
+            if self._last_job is not None and self._last_job.settings.output_kind == 'video':
+                self.video_export_succeeded.emit(str(payload))
             self.render_succeeded.emit(str(payload))
         elif kind == 'cancelled':
             self.render_cancelled.emit()
@@ -3116,7 +3200,7 @@ class StudioExportWorkspace(QWidget):
         stage_percent = getattr(self, '_stage_percent', None)
         stage_copy = f'{stage_percent:.2f}%' if stage_percent is not None else tr('计算中')
         bind_text(self.processing_time, '总进度 {value0}% · {label} {stage_copy}', value0=int(self._progress_target), label=label, stage_copy=stage_copy)
-        if message:
+        if message and stage != STAGE_ENCODE:
             self.processing_info.setText(message + (f' · {payload["fps"]} FPS' if payload.get('fps') else ''))
         if getattr(self, '_export_notice', ''):
             self.processing_info.setText(self.processing_info.text()+'\n'+self._export_notice)
@@ -3150,7 +3234,8 @@ class StudioExportWorkspace(QWidget):
             job = self._job(target.full_path)
             job.preview_callback = None
             validate_export_config(job)
-            get_render_queue(self.ffmpeg).enqueue(job)
+            completion = self.on_queued_video_success if job.settings.output_kind == 'video' else None
+            get_render_queue(self.ffmpeg).enqueue(job, on_success=completion)
             self._confirm_export_preferences()
             bind_text(self.status, '已加入队列：{value0}', value0=target.full_path)
         except Exception as exc: self.status.setText(str(exc))
@@ -3160,7 +3245,7 @@ class StudioExportWorkspace(QWidget):
             return
         self._finish_run()
         output = Path(path); self._settings.setValue("render/last_export_directory", str(output.parent))
-        self.success_name.setText(output.name)
+        self.success_page.name.setText(output.name)
         audio_output = getattr(getattr(self._last_job,"settings",None),"output_kind", "video") == "audio"
         bind_text(self.success_page.title,"音频导出完成" if audio_output else "压制完成")
         self.success_page.preview_host.setVisible(not audio_output)
@@ -3349,15 +3434,11 @@ class StudioExportWorkspace(QWidget):
     def _install_renderer_environment(self) -> None:
         self.install_renderer_button.setEnabled(False)
         bind_text(self.failure_reason, '正在安装高级字幕渲染环境…')
-        root = Path(__file__).resolve().parents[2] / "renderer"
         def install() -> None:
+            from ..rendering.renderer_environment import install_renderer
             try:
-                completed = __import__("subprocess").run(
-                    ["npm.cmd" if os.name == "nt" else "npm", "install"], cwd=root,
-                    capture_output=True, text=True, encoding="utf-8", errors="replace",
-                )
-                ok = completed.returncode == 0
-                detail = (completed.stdout if ok else completed.stderr)[-3000:]
+                detail = install_renderer()
+                ok = True
             except Exception as exc:
                 ok, detail = False, str(exc)
             self.renderer_install_finished.emit(ok, detail)
@@ -3426,6 +3507,17 @@ class StudioExportWorkspace(QWidget):
             except RuntimeError: pass
         self._preview_volume_before_export = None
 
+    def attach_preview(self) -> None:
+        """Borrow the canvas hidden; Studio shows it after layout settles."""
+        preview = self._preview_widget
+        if preview is None or self._released or self._preview_signals_connected:
+            return
+        preview.hide()
+        self.preview_host_layout.addWidget(preview)
+        preview.position_changed.connect(self._preview_position_changed)
+        preview.playback_state_changed.connect(self._preview_state_changed)
+        self._preview_signals_connected = True
+
     def release_preview(self) -> None:
         task = getattr(self, '_subtitle_task', None)
         if task is not None:
@@ -3464,6 +3556,9 @@ class StudioExportWorkspace(QWidget):
             except (RuntimeError, TypeError):
                 pass
         self._preview_signals_connected = False
+        if preview.parentWidget() is self._preview_origin_parent:
+            return
+        preview.hide()
         if self._preview_origin_layout is not None and self._preview_origin_layout.indexOf(preview) < 0:
             current_parent = preview.parentWidget()
             if current_parent is not None and current_parent.layout() is not None:

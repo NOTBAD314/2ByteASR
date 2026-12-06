@@ -6,9 +6,7 @@ import re
 from typing import Any, Iterable, Mapping, Sequence
 
 from ..projects.studio_project import SubtitleProject, SubtitleStyle, StudioCue
-from ..caption_style.style_resolution import resolve_cue_visual_from_records
 from ..projects.studio_revisions import thaw_json
-from ..caption_style.style_recipe import StyleRecipe, recipe_payload_for_style
 from ..caption_style.effect_dsl import (
     compile_effect_override,
     compile_effect_text,
@@ -216,7 +214,7 @@ def _dialogue_line(
     )
 
 
-def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any] | None = None, validated: bool = False) -> str:
+def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any] | None = None, validated: bool = False, display_cues=None, stream=False):
     if not validated:
         project.validate()
     play_res_x = max(1, int(project.render_settings.get("play_res_x", 1920)))
@@ -225,18 +223,23 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any
     from ..timeline.caption_frame_time import project_frame_rate
     if frame_rate is None:frame_rate=project_frame_rate(project)
     from ..caption_style.word_animation import build_word_animation, needs_word_plan
-    shown = project_display_cues(project, cues if cues is not None else project.cues)
+    shown = display_cues if display_cues is not None else project_display_cues(project, cues if cues is not None else project.cues)
     word_plans = {c.id: build_word_animation(project, c) for c in shown
                   if needs_word_plan(project.effects.get(c.effect_id, {}))}
     word_plans.update(getattr(project, '_word_animation_plans', {}))
     from ..caption_style.collision_layout import project_layout_schedule, visible_subtitle_cues
-    display = visible_subtitle_cues(project, project_display_cues(project, cues if cues is not None else project.cues))
+    display = visible_subtitle_cues(project, shown)
     # Use the entire displayed project as obstacles even for a native-only
     # subset in a mixed native/advanced export.
     schedule = getattr(project, '_subtitle_layout_schedule', None)
     if schedule is None:
-        schedule = project_layout_schedule(project, project_display_cues(project))
-    return _compile_ass_records(
+        # A whole canonical input has exactly the same obstacles. A projected
+        # subset must still use all original obstacles to preserve collisions.
+        same_input = cues is None or (len(cues) == len(project.cues)
+                                      and all(a is b for a, b in zip(cues, project.cues)))
+        obstacles = shown if same_input else project_display_cues(project)
+        schedule = project_layout_schedule(project, obstacles)
+    return _compile_ass_records(stream=stream, caption_metrics=getattr(project, '_export_caption_metrics', None),
         # Original / translation / bilingual: the same layout the live preview draws.
         cues=display,
         frame_rate=frame_rate,
@@ -258,6 +261,12 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
 
     from ..projects.studio_revisions import thaw_json
 
+    if not revision.cues:
+        # Independent captions use the project-time overlay. There are no
+        # source-clock events or collisions; the exact normal ASS header remains.
+        return _compile_ass_records(cues=(),styles=revision.styles,speakers=revision.speakers,
+            effects={},style_recipes={},play_res_x=revision.play_res_x,play_res_y=revision.play_res_y,
+            translations=None,frame_rate=getattr(revision,'frame_rate',None))
     effects = thaw_json(revision.effects)
     recipes = thaw_json(revision.style_recipes)
     state = thaw_json(revision.studio_state) if getattr(revision, "studio_state", "") else {}
@@ -265,7 +274,10 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
     from ..caption_style.bilingual_layout import display_cues, settings_from_state, translations_of
     from ..subtitle_rules.punctuation_style import style_cues_for_state, style_translations, styling_active, protected_terms_of
     settings = settings_from_state(state)
-    cues = revision.cues
+    from dataclasses import replace
+    # Visibility reads the transform as a mapping. Keep the revision immutable.
+    cues = [replace(cue, transform=thaw_json(cue.transform)) if not isinstance(cue.transform, Mapping)
+            else cue for cue in revision.cues]
     if styling_active(state):
         # Same punctuation style and math formulas as export and burn-in (the manuscript is untouched).
         from ..subtitle_rules.language_rules import normalize_language
@@ -285,7 +297,7 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
         from ..projects.studio_project import StudioCue
         from types import SimpleNamespace
         cues = display_cues([StudioCue(**cue.to_dict()) if hasattr(cue, "to_dict") else cue for cue in cues],
-                            translations=style_translations(state, translations_of(metadata),
+                            translations=style_translations(state, translations_of(metadata), metadata=metadata,
                                 protected_terms=protected_terms_of(SimpleNamespace(generation_metadata=metadata))),
                             settings=settings, styles=revision.styles, speakers=revision.speakers,
                             show_speaker_names=enabled(state),
@@ -312,7 +324,22 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
     )
 
 
-def _compile_ass_records(
+def _compile_ass_records(*, stream=False, stack_offsets=None, **options):
+    from .ass_collision_layout import apply_layout_events
+    lines = _ass_lines(**options)
+    keyed = {cue.id: (cue, transform) for cue in options['cues']
+             if (transform := thaw_json(cue.transform) or {}) and
+             (transform.get('caption_keys') or transform.get('caption_opacity', 1.) != 1.)}
+    if keyed:
+        from .ass_caption_keys import apply_caption_keys
+        lines = apply_caption_keys(lines, keyed, options.get('frame_rate'))
+    events = apply_layout_events(lines, stack_offsets or {},
+                                 options["play_res_x"], options["play_res_y"])
+    chunks = (line + "\n" for line in events)
+    return chunks if stream else "".join(chunks)
+
+
+def _ass_lines(
     *,
     cues: Sequence[Any],
     styles: Sequence[Any],
@@ -324,13 +351,16 @@ def _compile_ass_records(
     translations: Mapping[str, str] | None = None,
     frame_rate=None,
     stacking_enabled=True,
-    stack_offsets=None,
     word_animations=None,
-) -> str:
+    caption_metrics=None,
+):
     styles = sorted(styles, key=lambda item: (item.id != "default", item.id))
-    known_styles = {style.id for style in styles}
-    styles_by_id = {style.id: style for style in styles}
-    speaker_styles = {speaker.id: speaker.style_id for speaker in speakers}
+    from ..caption_style.text_marks import remap_caption_marks, layer_marks
+    from .marked_glyphs import marked_ass_text
+    from ..caption_style.word_animation import compile_word_ass, word_part, needs_word_plan, build_word_animation
+    from ..caption_style.bilingual_layout import is_companion
+    from types import SimpleNamespace
+    plan_effects = {key for key, effect in effects.items() if needs_word_plan(effect)}
     lines = [
         "[Script Info]",
         "; Generated by 2ByteASR Subtitle Studio",
@@ -345,12 +375,31 @@ def _compile_ass_records(
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
     ]
     from ..caption_style.resolved_caption_style import resolve_caption_style
-    resolved_captions = {cue.id: resolve_caption_style(styles,speakers,cue,style_recipes,play_res_x,play_res_y) for cue in cues}
+    event_header = ["", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
+    lines.extend(_style_line(style) for style in styles)
+    ordered = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
+    if caption_metrics and not word_animations and all(id(c) in caption_metrics.ass_events for c in cues):
+        yield from lines
+        chosen = {}
+        for cue in cues:
+            style = caption_metrics.ass_styles[id(cue)]
+            if isinstance(style, tuple):
+                chosen[style[0]] = style[1]
+            else:
+                chosen[style.id] = style
+        yield from (style if isinstance(style, str) else _style_line(style) for style in chosen.values())
+        yield from event_header
+        for cue in ordered:
+            yield from caption_metrics.ass_events[id(cue)][1]
+        return
+    resolved_captions = {}
+    for cue in cues:
+        resolve = caption_metrics.resolve if caption_metrics and not (word_animations or {}).get(cue.id) else resolve_caption_style
+        resolved_captions[cue.id] = resolve(styles, speakers, cue, style_recipes, play_res_x, play_res_y)
     # Positions are persisted during generation or an explicit layout edit.
     # libass receives explicit per-event positions and performs no second
     # application-level overlap allocation.
     cue_styles = {}
-    lines.extend(_style_line(style) for style in styles)
     for cue in cues:
         caption = resolved_captions[cue.id]
         from .ass_font_units import ass_font_style
@@ -358,6 +407,8 @@ def _compile_ass_records(
         transform = thaw_json(cue.transform) or {}
         if transform.get('_canvas_transform') and ('anchor_x' in transform or 'anchor_y' in transform):
             from math import cos, sin, radians
+            from copy import copy
+            authored_style = copy(authored_style)
             from ..caption_style.visual_snapshot import _anchor
             x,y,ax,ay = _anchor(authored_style,play_res_x,play_res_y)
             ink = caption.layout['inkBoundsPx']
@@ -369,47 +420,45 @@ def _compile_ass_records(
             authored_style.position_y=y+sin(angle)*dx+cos(angle)*dy
         rotation = float(transform.get('rotation', 0)) * (1 if transform.get('_canvas_transform') else -1)
         effective = ass_font_style(authored_style, play_res_x, play_res_y, layout=caption.layout, rotation=rotation)
+        if 'imported_ass_placement' in transform:
+            from ..studio.subtitle_import_ass import anchor_fields, unedited_ass_placement
+            placement = unedited_ass_placement(transform, cue.effect_id)
+            if placement is not None:
+                anchor = anchor_fields(placement, play_res_x, play_res_y)
+                effective.position_x, effective.position_y = anchor['position_x'], anchor['position_y']
         effective.id = f"resolved-{caption.style_hash[:20]}"
         cue_styles[cue.id] = effective
     lines.extend(_style_line(style) for style in {style.id:style for style in cue_styles.values()}.values())
-    lines.extend(
-        [
-            "",
-            "[Events]",
-            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-        ]
-    )
-    for cue in sorted(cues, key=lambda item: (item.start_ms, item.end_ms, item.id)):
-        lines.append(f'; CollisionCue={cue.id}')
-        if cue.style_id in known_styles:
-            style_id = cue.style_id
-        else:
-            candidate = speaker_styles.get(cue.speaker_id, "default")
-            style_id = candidate if candidate in known_styles else "default"
+    lines.extend(event_header)
+    previous_cue = None
+    for cue in ordered:
+        if caption_metrics and previous_cue is not None:
+            caption_metrics.ass_events[id(previous_cue)] = previous_cue, tuple(lines)
+        previous_cue = cue
+        if caption_metrics:
+            caption_metrics.ass_styles[id(cue)] = cue_styles[cue.id]
+        yield from lines
+        lines = [f'; CollisionCue={cue.id}']
+        # Each cue has its own resolved ASS style below.
         speaker = _ass_name(cue.speaker_id, "S00")
         caption = resolved_captions[cue.id]
-        from ..caption_style.text_marks import remap_caption_marks, layer_marks
-        from .marked_glyphs import marked_ass_text
-        marks = remap_caption_marks(cue.text, caption, layer_marks(cue))
+        geometry = thaw_json(cue.transform) or {}
+        if geometry.get('caption_keys') or geometry.get('caption_opacity', 1.) != 1.:
+            pivot = _style_anchor_position(caption.style, play_res_x, play_res_y)
+            lines.append(f'; CaptionPivot={pivot[0]},{pivot[1]}')
+        marks = layer_marks(cue)
+        if marks:
+            marks = remap_caption_marks(cue.text, caption, marks)
         def escaped_text():
             return marked_ass_text(caption.text, marks, cue_styles[cue.id]) if marks else escape_ass_text(caption.text)
         text = escaped_text()
-        recipe_payload = recipe_payload_for_style(style_recipes, style_id)
         style_id = cue_styles[cue.id].id
-        ass_override = (
-            StyleRecipe.from_dict(recipe_payload).ass.to_override()
-            if recipe_payload else ""
-        )
         effect = effects.get(cue.effect_id, effects.get("none", {}))
         cue_duration = cue.end_ms - cue.start_ms
-        from ..caption_style.word_animation import compile_word_ass, word_part
         plan = (word_animations or {}).get(cue.id, {})
-        from ..caption_style.bilingual_layout import is_companion
-        if not plan and (is_companion(cue.id) or (thaw_json(cue.transform) or {}).get('_language_materialized')=='translation'):
+        if not plan and cue.effect_id in plan_effects and (is_companion(cue.id) or (thaw_json(cue.transform) or {}).get('_language_materialized')=='translation'):
             # Immutable revisions contain source acoustic plans. Rich whole-
             # line motion must also be expanded for each derived translation.
-            from types import SimpleNamespace
-            from ..caption_style.word_animation import build_word_animation
             plan=build_word_animation(SimpleNamespace(effects=effects),cue,effect=effect)
         if plan and getattr(cue, '_speaker_name_prefix', ''):
             from ..caption_style.word_animation import remap_word_animation
@@ -434,6 +483,17 @@ def _compile_ass_records(
             cue_duration_ms=cue_duration,
             target_position=target_position,
         )
+        # ASS's scalar Shadow field cannot express the authored color or
+        # independent horizontal/vertical offsets. Event tags can.
+        from ..caption_style.style_resolution import recipe_for_cue
+        payload = recipe_for_cue(style_recipes, cue) or {}
+        shadow = payload.get("outline", {}).get("shadow", payload.get("effects", {}).get("shadow"))
+        if shadow is not None:
+            from ..caption_style.style_recipe import normalize_shadow_contract
+            shape = normalize_shadow_contract(shadow)
+            if shape["enabled"] and not (shape["blur"] or shape["spread"]) and shape["opacity"] == 1:
+                color = _ass_color(shape["color"], "#000000")[-6:]
+                ass_override += rf"\xshad{_ass_number(shape['offset_x'])}\yshad{_ass_number(shape['offset_y'])}\4c&H{color}&\4a&H00&"
         if motion_segments:
             for relative_start, relative_end, segment_override in motion_segments:
                 segment_override=_base_motion_tags(segment_override,cue,resolved_style)
@@ -525,14 +585,25 @@ def _compile_ass_records(
                         frame_rate=frame_rate,
                     )
                 )
-    from .ass_collision_layout import apply_layout_events
-    return "\n".join(apply_layout_events(lines, stack_offsets or {}, play_res_x, play_res_y)) + "\n"
+    if caption_metrics and previous_cue is not None:
+        caption_metrics.ass_events[id(previous_cue)] = previous_cue, tuple(lines)
+    yield from lines
 
 
-def compile_txt(project: SubtitleProject, *, cues=None, validated: bool = False) -> str:
+def txt_body(cue, *, labeled=False):
+    # A visible caption may already carry a decorative on-screen name.
+    text = getattr(cue, '_speaker_name_body', cue.text) if labeled else cue.text
+    return text.replace("\r", " ").replace("\n", " ")
+
+
+def compile_txt(project: SubtitleProject, *, cues=None, validated: bool = False,
+                label_speakers: bool = False) -> str:
     if not validated:
         project.validate()
     ordered: Iterable[StudioCue] = sorted(
         cues if cues is not None else project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id)
     )
-    return "\n".join(cue.text.replace("\r", " ").replace("\n", " ") for cue in ordered) + "\n"
+    from ..projects.speaker_names import transcript_speaker_names
+    labels = transcript_speaker_names(project) if label_speakers else {}
+    return ''.join((labels[cue.speaker_id] + '：' if label_speakers else '') +
+                   txt_body(cue, labeled=label_speakers) + '\n' for cue in ordered)

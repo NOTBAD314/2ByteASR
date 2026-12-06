@@ -70,8 +70,12 @@ def install_settings_snapshot(snapshot_json):
     return lambda:setattr(settings,'load_runtime_settings',original)
 
 
+_SESSION_SELF_TEST = None
+
+
 def supervise(media_paths, options, token, event_sink, console_sink):
     """Bounded pipe reader; the GUI owns only this supervisor thread and PID."""
+    global _SESSION_SELF_TEST
     from ..system.processes import popen_hidden_subprocess, stop_process_tree
     from .service import MediaResult,PipelineEvent,QueueResult
     journal = TaskJournal(options.job_id).create(media_paths, options)
@@ -119,7 +123,7 @@ def supervise(media_paths, options, token, event_sink, console_sink):
     try:
         # Resolved credentials remain in an anonymous pipe, not a task file.
         process.stdin.write(json.dumps({'paths':list(media_paths), 'options':asdict(options),
-            'cancel_path':str(cancel_path)},ensure_ascii=True)+'\n')
+            'cancel_path':str(cancel_path), 'startup_self_test':_SESSION_SELF_TEST},ensure_ascii=True)+'\n')
         process.stdin.flush(); process.stdin.close()
         while not eof:
             diagnostics.sample()
@@ -154,6 +158,10 @@ def supervise(media_paths, options, token, event_sink, console_sink):
                 try:diagnostics.identify(value)
                 except Exception as exc:console_sink(f'原生诊断附加失败：{type(exc).__name__}','stderr')
             elif kind == 'event':
+                if value.get("kind") == "queue_configured":
+                    passed = value.get("payload", {}).get("startup_self_test", {})
+                    if isinstance(passed, dict) and passed.get("id") and passed.get("checks"):
+                        _SESSION_SELF_TEST = passed
                 event_sink(PipelineEvent(**value))
             elif kind == 'console':
                 console_sink(str(value), str(message.get('level') or 'stdout'))
@@ -271,7 +279,8 @@ def main():
                 result=build(options.job_id)
             else:
                 result = run_media_queue(request['paths'],options,
-                    event_sink=lambda event:emit('event',asdict(event)),cancel_token=Token())
+                    event_sink=lambda event:emit('event',asdict(event)),cancel_token=Token(),
+                    _startup_self_test=request.get('startup_self_test'))
             emit('result',asdict(result))
         return 0
     except BaseException as exc:

@@ -348,6 +348,13 @@ def rejected_reasoning(status, error, diagnostics):
     return any(field in text for field in _REJECT_FIELDS)
 
 
+def disable_guidance(state, tokens):
+    if state == "disable_not_configured" and (tokens or 0) > 0:
+        return ("当前端点可能仍在后台深度思考。建议开启 stream，选用中转站提供的非思考模型"
+                "（如 deepseek-chat），或在自定义思考 JSON 中填写该站支持的关闭参数。")
+    return ""
+
+
 def observe_reasoning(diagnostics):
     tokens = diagnostics.get("reasoning_tokens")
     diagnostics["reasoning_tokens_status"] = "provided" if tokens is not None else "unknown"

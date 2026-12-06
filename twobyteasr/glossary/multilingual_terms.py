@@ -12,6 +12,8 @@ import io
 import json
 import re
 import uuid
+from hashlib import sha1
+from .learning_review import requires_review
 from functools import lru_cache
 from pathlib import Path
 
@@ -49,13 +51,12 @@ def is_confirmed(row):
 
 def legacy_is_confirmed(row):
     """Use the same human authority gate as the pre-existing ASR snapshot."""
-    from .terminology import mapping_is_confirmed
     provenance = str(row.get('provenance') or '').strip()
     manual = provenance == 'user_confirmed' or (not provenance and (
         row.get('verification') == 'user_manual' or 'user_manual' in row.get('sources', ())
         or row.get('origin') in {'手动', '批量导入', '用户确认'}
         or bool(row.get('confirmed')) and str(row.get('verification') or '').startswith('user_')))
-    return manual and mapping_is_confirmed(row, inferred_manual=manual)
+    return manual and not requires_review(row) and bool(row.get("confirmed", manual))
 
 
 def concept(name, language='und', **kwargs):
@@ -74,20 +75,31 @@ def concepts_from_entry(entry, library_id):
         if (row['from'], row['to']) in owned:
             continue
         grouped.setdefault(str(row['to']), []).append(row)
-    from .terminology import mapping_is_confirmed
     for target, rows in grouped.items():
-        identity = 'concept:' + uuid.uuid5(uuid.NAMESPACE_URL, '2byte:' + str(library_id) + ':' + target).hex
-        confirmed = any(legacy_is_confirmed(r) for r in rows)
-        record = name_record(target, confirmed=confirmed,
-            mishearings=[r['from'] for r in rows if r['from'] != target and legacy_is_confirmed(r)],
-            sources=copy.deepcopy(rows), user_modified=confirmed, legacy=True,
-            correction_enabled=any(r.get('correction_enabled', True) for r in rows),
-            emphasis_enabled=any(r.get('emphasis_enabled', False) for r in rows),
-            mishearing_enabled={r['from']: bool(r.get('correction_enabled', True)) for r in rows if r['from'] != target})
-        result.append(dict(id=identity, names={'und': record}, candidates={},
-            category=rows[0].get('category', '其他'), categories=words([r.get('category', '其他') for r in rows]),
-            description='', legacy_keys=[[r['from'], r['to']] for r in rows], legacy_records=copy.deepcopy(rows)))
+        result.append(legacy_concept(legacy_id(library_id, target), target, rows, copy_records=True))
     return result
+
+
+def legacy_id(library, target):
+    # RFC 4122 UUIDv5, with the same namespace and input as existing projects.
+    digest = bytearray(sha1(uuid.NAMESPACE_URL.bytes + ('2byte:' + str(library) + ':' + target).encode()).digest()[:16])
+    digest[6] = (digest[6] & 0x0f) | 0x50
+    digest[8] = (digest[8] & 0x3f) | 0x80
+    return 'concept:' + digest.hex()
+
+
+def legacy_concept(identity, target, rows, *, copy_records=False):
+    """Expand private index rows or make independent copies for a mutable editor."""
+    confirmed = any(legacy_is_confirmed(r) for r in rows)
+    record = name_record(target, confirmed=confirmed,
+        mishearings=[r['from'] for r in rows if r['from'] != target and legacy_is_confirmed(r)],
+        sources=copy.deepcopy(rows) if copy_records else rows, user_modified=confirmed, legacy=True,
+        correction_enabled=any(r.get('correction_enabled', True) for r in rows),
+        emphasis_enabled=any(r.get('emphasis_enabled', False) for r in rows),
+        mishearing_enabled={r['from']: bool(r.get('correction_enabled', True)) for r in rows if r['from'] != target})
+    return dict(id=identity, names={'und': record}, candidates={},
+        category=rows[0].get('category', '其他'), categories=words([r.get('category', '其他') for r in rows]),
+        description='', legacy_keys=[[r['from'], r['to']] for r in rows], legacy_records=copy.deepcopy(rows) if copy_records else rows)
 
 
 def library_entry(legacy, library_id, payload=None):
@@ -102,9 +114,12 @@ def read_concepts(legacy, library_id):
     return concepts_from_entry(entry, key or library_id)
 
 
-def mutate(legacy, library_id, operation, *, expected=None):
+def mutate(legacy, library_id, operation, *, expected=None, source_hash=None):
     from .learning_review import storage_lock
-    with storage_lock(legacy.LEARNED_TERMS_PATH):
+    from ..storage.guarded_publish import protect
+    with storage_lock(legacy.LEARNED_TERMS_PATH), protect(legacy.LEARNED_TERMS_PATH) as guard:
+        if source_hash is not None and (guard[1] or b"").hex() != source_hash:
+            raise ValueError("词库文件已在别处修改，请重新读取后再提交")
         payload = legacy.load_learned_term_payload(strict=True)
         key, entry = library_entry(legacy, library_id, payload)
         if not key:
@@ -155,17 +170,31 @@ def save_concept(legacy, library_id, row, *, expected=None, input_language=None)
 
 
 def delete_concept(legacy, library_id, identity):
+    return bool(delete_concepts(legacy, library_id, [identity]))
+
+
+def delete_concepts(legacy, library_id, identities, *, source_hash=None):
+    identities = tuple(dict.fromkeys(identities))
+    if not identities:
+        return 0
+
     def apply(rows, entry):
-        deleted = next((r for r in rows if r['id'] == identity), None)
-        if deleted is None:
-            return False
-        keys = {tuple(k) for k in deleted.get('legacy_keys', ())}
-        entry['mappings'] = [r for r in entry.get('mappings', ()) if (r.get('from'), r.get('to')) not in keys]
-        if deleted.get('reference_name'):
-            entry['hidden_reference_terms'] = words([*entry.get('hidden_reference_terms', ()), deleted['reference_name']])
-        rows.remove(deleted)
-        return True
-    return mutate(legacy, library_id, apply)
+        by_id = {row['id']: row for row in rows}
+        removed = [by_id[identity] for identity in identities if identity in by_id]
+        removed_ids = {row['id'] for row in removed}
+        keys = {tuple(key) for row in removed for key in row.get('legacy_keys', ())}
+        entry['mappings'] = [row for row in entry.get('mappings', ()) if (row.get('from'),row.get('to')) not in keys]
+        refs = [row['reference_name'] for row in removed if row.get('reference_name')]
+        if refs:
+            entry['hidden_reference_terms'] = words([*entry.get('hidden_reference_terms', ()), *refs])
+        rows[:] = [row for row in rows if row['id'] not in removed_ids]
+        if len(removed) > 1:
+            # Preserve one logical revision per deletion. mutate commits the last one
+            # using the resolved storage key, including for legacy display-name callers.
+            entry["revision"] = int(entry.get("revision",0) or 0) + len(removed) - 1
+        return len(removed)
+
+    return mutate(legacy, library_id, apply, source_hash=source_hash)
 
 
 def merge_preview(first, second):
@@ -308,10 +337,14 @@ def import_preview(existing, incoming):
 def import_concepts(legacy, library_id, incoming):
     def apply(rows, entry):
         stats, conflicts = import_preview(rows, incoming)
+        positions = {r["id"]: i for i,r in enumerate(rows)}
         for row in incoming:
-            old = next((r for r in rows if r['id'] == row['id']), None)
-            if old is None: rows.append(copy.deepcopy(row))
+            pos = positions.get(row["id"])
+            if pos is None:
+                positions[row["id"]] = len(rows)
+                rows.append(copy.deepcopy(row))
             else:
+                old = rows[pos]
                 if old == row: continue
                 # Reimport/update never replaces a local preferred spelling.
                 choices = {c['language']: 'current' for c in merge_preview(old, row)}
@@ -322,7 +355,7 @@ def import_concepts(legacy, library_id, incoming):
                 for lang, name in old['names'].items():
                     if name.get('user_modified') and is_confirmed(name):
                         merged['names'][lang] = copy.deepcopy(name)
-                rows[rows.index(old)] = merged
+                rows[pos] = merged
         return stats, conflicts
     return mutate(legacy, library_id, apply)
 
@@ -429,10 +462,10 @@ def source_snapshot(snapshot, language):
                                   and code in {'zh-Hans', 'zh-Hant', 'und', 'auto'}))) for lib in snapshot.libraries))
 
 
-def legacy_projection(entry):
-    """Read compatibility only: never serialize target errors as ASR aliases."""
+def legacy_projection(entry, *, copy_records=True):
+    """Read compatibility only. The private JSON index builder already owns its rows."""
     owned = {tuple(k) for c in entry.get('concepts', ()) for k in c.get('legacy_keys', ())}
-    rows = [copy.deepcopy(r) for r in entry.get('mappings', ()) if (r.get('from'), r.get('to')) not in owned]
+    rows = [copy.deepcopy(r) if copy_records else r for r in entry.get('mappings', ()) if (r.get('from'), r.get('to')) not in owned]
     for c in entry.get('concepts', ()):
         for code, name in c['names'].items():
             for surface in (name['name'], *name.get('mishearings', ())):

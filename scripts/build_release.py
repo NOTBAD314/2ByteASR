@@ -72,6 +72,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--stage-only', action='store_true')
+    parser.add_argument('--reuse-verified-renderer',action='store_true',help='reuse a matching, verified renderer bundle for a local build')
     parser.add_argument('--channel', default='release-candidate-20260929')
     args = parser.parse_args()
     out = args.output.resolve()
@@ -87,7 +88,10 @@ def main():
     from twobyteasr.local_models.haas_runtime import prepare_bundled_cpu
     prepare_bundled_cpu(ROOT)
     from twobyteasr.system.processes import renderer_node_command
-    subprocess.run(renderer_node_command(ROOT/'renderer',ROOT/'renderer/prebuild-export.mjs'),
+    node_command = renderer_node_command(ROOT/'renderer',ROOT/'renderer/prebuild-export.mjs')
+    if args.reuse_verified_renderer:
+        node_command.append('--reuse-verified')
+    subprocess.run(node_command,
                    cwd=ROOT/'renderer',check=True,
                    creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     # This is production input for the workshop's service test, not a private

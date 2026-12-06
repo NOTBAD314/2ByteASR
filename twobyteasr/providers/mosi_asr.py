@@ -23,6 +23,8 @@ Segment ``start``/``end`` are sentence bounds, never per-character timing.
 """
 from __future__ import annotations
 
+from .audio_request_ranges import plan_ranges as _plan_ranges
+
 import json
 import math
 import re
@@ -167,52 +169,14 @@ def worker_timeout_seconds(seconds: float) -> int:
     return int(min(6 * 3600, max(3600, seconds * 2 + chunks * 1200)))
 
 
-SEAM_SEARCH_SECONDS = 2 * 60
-SEAM_FRAME = 3200          # 0.2 s at 16 kHz
-SEAM_SMOOTH_FRAMES = 5     # quietest full second, not one quiet blip inside a word
-
-
-def _quietest_cut(audio, lo: int, hi: int, default: int) -> int:
-    """Middle of the quietest smoothed second in ``audio[lo:hi]``."""
-    import numpy as np
-    frames = (hi - lo) // SEAM_FRAME
-    if frames <= SEAM_SMOOTH_FRAMES:
-        return default
-    window = np.asarray(audio[lo:lo + frames * SEAM_FRAME], dtype=np.float64).reshape(frames, SEAM_FRAME)
-    energy = np.mean(window * window, axis=1)
-    smooth = np.convolve(energy, np.ones(SEAM_SMOOTH_FRAMES) / SEAM_SMOOTH_FRAMES, mode='valid')
-    best = int(np.argmin(smooth)) + SEAM_SMOOTH_FRAMES // 2
-    return lo + best * SEAM_FRAME + SEAM_FRAME // 2
-
-
 def plan_ranges(audio, *, single_seconds=None, max_seconds=None, search_seconds=None):
-    """Sample ranges for requests: one up to ``single_seconds`` (25 minutes),
-    else equal parts of at most ``max_seconds`` (22.5 minutes).
-
-    Each cut is moved to the quietest second within ``search_seconds`` (two
-    minutes, at most a quarter part) of its target, and no request grows past
-    one part plus that margin. Game audio rarely has true silence, so the
-    quietest point is chosen relative to its surroundings rather than against
-    a fixed threshold. Ranges are contiguous: every sample belongs to exactly
-    one request, and every request stays far below the official 60-minute
-    limit.
-    """
-    samples = len(audio)
-    single = (SINGLE_REQUEST_SECONDS if single_seconds is None else single_seconds) * 16000
-    if samples <= single:
-        return [(0, samples)]
-    longest = (REQUEST_MAX_SECONDS if max_seconds is None else max_seconds) * 16000
-    count = math.ceil(samples / longest)
-    part = samples / count
-    search = int(min((SEAM_SEARCH_SECONDS if search_seconds is None else search_seconds) * 16000, part / 4))
-    edges = [0]
-    for k in range(1, count):
-        target = int(round(k * part))
-        lo = max(edges[-1] + 16000, target - search)
-        hi = min(samples - 16000, target + search, int(edges[-1] + part + search))
-        edges.append(_quietest_cut(audio, lo, hi, target))
-    edges.append(samples)
-    return list(zip(edges, edges[1:]))
+    """Plan MOSI requests using its existing seam-search budget."""
+    return _plan_ranges(
+        audio,
+        single_seconds=SINGLE_REQUEST_SECONDS if single_seconds is None else single_seconds,
+        max_seconds=REQUEST_MAX_SECONDS if max_seconds is None else max_seconds,
+        search_seconds=120 if search_seconds is None else search_seconds,
+    )
 
 
 def classify_http_error(status_code: int, body) -> tuple[str, str]:

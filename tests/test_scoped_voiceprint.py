@@ -84,6 +84,8 @@ def test_insufficient_and_inconsistent_samples_do_not_form_groups():
 def test_one_caption_cannot_prove_a_voice_by_itself():
     project = project_fixture()
     project.cues = [cue for cue in project.cues if cue.id != 'R002_S00-1']
+    only = next(cue for cue in project.cues if cue.id == 'R002_S00-0')
+    only.end_ms = only.start_ms + 2000
     samples,vectors = observations(project)
     assert {s['part'] for s in samples if s['label']=='R002_S00'} == {0}
     vectors.pop('0|R002_S00#1')
@@ -139,11 +141,15 @@ def test_recognition_records_candidates_and_keeps_labels_on_failure_or_cancel(mo
         pipeline.review_scoped_voiceprints(project.cues,object(),legacy,context,paths,processing,audited.append)
 
 
-def test_reviewed_merge_is_atomic_undoable_and_survives_save(tmp_path):
+@pytest.mark.parametrize('legacy_version',[None,'scoped-ecapa-review-v5-long-recording'])
+def test_reviewed_merge_is_atomic_undoable_and_survives_save(tmp_path,legacy_version):
     app = QApplication.instance() or QApplication([])
     project = project_fixture()
     samples,vectors = observations(project)
     report = proposals(project.cues,samples,vectors)
+    if legacy_version:
+        report['version'] = legacy_version
+        report.pop('automatic_support',None)
     original = copy.deepcopy(project.to_dict())
     result = apply_reviewed(project,report)
     assert [c.text for c in result.cues] == [c.text for c in project.cues]
@@ -193,3 +199,192 @@ def test_manual_name_is_not_overwritten_by_a_suggestion():
     project.speakers[1].name = '已命名的嘉宾'
     with pytest.raises(ValueError,match='人工设置'):
         apply_reviewed(project,report)
+
+
+
+def _unit_test_voice(identity, voice_count, *, close, noisy=None, strength=1.):
+    import math
+    import numpy as np
+
+    signal = np.zeros(voice_count + 4)
+    signal[0] = math.sqrt(close)
+    signal[1+identity] = math.sqrt(1-close)
+    if noisy is not None:
+        signal *= strength
+        signal[voice_count+1+noisy] = math.sqrt(1-strength**2)
+    return signal.tolist()
+
+
+def _synthetic_recording(shards, voice_count):
+    expected, raw, vectors = [[] for _ in range(voice_count)], [], {}
+    for shard in range(shards):
+        for voice in range(voice_count):
+            label = f'R{shard+1:03d}_S{voice:02d}'
+            expected[voice].append(label)
+            noisy = {2:0, 8:1}.get(shard) if voice == 0 else None
+            vector = _unit_test_voice(voice, voice_count, close=.70, noisy=noisy,
+                                     strength=.56 if noisy==0 else .61)
+            vectors.update(('0|'+label+tag,vector) for tag in ('#w','#0','#1'))
+            for turn in range(4):
+                # The first turn overlaps the neighboring voice by 0.3 s.
+                start=shard*100+turn*25+voice*(3.7 if turn==0 else 5)
+                raw.append(dict(id=f'{label}-{turn}',speaker=label,start=start,end=start+4,text='实况'))
+    return raw, vectors, expected
+
+
+@pytest.mark.parametrize('shards,voice_count', [(12,2), (24,4)])
+def test_cross_request_majority_recovers_noisy_voice_without_crossing_identities(shards,voice_count):
+    from twobyteasr.recognition.scoped_voiceprint import constrain_to_final_cues
+
+    raw, vectors, expected = _synthetic_recording(shards,voice_count)
+    report = proposals(raw,sample_windows(raw),vectors)
+    assert report['automatic_groups'] == expected
+    assert len(report['automatic_support']) == voice_count*(shards-1)
+    assert any(step['score']['centroid'] == .56 for step in report['automatic_support'])
+    assert any(conflict['reason']=='overlap' for conflict in report['conflicts'])
+    assert constrain_to_final_cues(report,raw,source_rows=raw)['automatic_groups'] == expected
+
+
+def test_ambiguous_competing_assignment_stays_available_for_listening():
+    import math
+    raw = []
+    vectors = {}
+    labels = ['R001_S00','R001_S01','R002_S00','R002_S01']
+    for i,label in enumerate(labels):
+        for turn in range(3):
+            # True overlap distinguishes the two voices from nonoverlapping
+            # duplicates from the same request.
+            start = (i//2)*100+turn*12+(i%2)*(3.7 if turn==0 else 6)
+            raw.append(dict(speaker=label,start=start,end=start+4))
+        angle = (-.12, .12, -.01, .01)[i]
+        vectors.update(('0|'+label+tag,[math.cos(angle),math.sin(angle)]) for tag in ('#w','#0','#1'))
+    report = proposals(raw,sample_windows(raw),vectors)
+    assert report['automatic_groups'] == []
+    assert sum(item['reason']=='overlap' for item in report['conflicts']) == 2
+    assert any(item['tier']=='review' for item in report['pair_scores'])
+
+
+def test_short_pieces_attach_to_frozen_core_and_extreme_short_piece_stays_review_only():
+    import math
+
+    core = ('R001_S00','R002_S00','R003_S00')
+    probes = ('R004_S00','R005_S00','R006_S00')
+    tiny = 'R007_S00'
+    rows, vectors = [], {}
+    for i,label in enumerate((*core,*probes,tiny)):
+        start = i*20
+        lengths = (4.,4.) if i<3 else [(5.,), (2.,), (4.,), (.9,)][i-3]
+        for j,length in enumerate(lengths):
+            a = start+j*6
+            rows.append(dict(speaker=label,start=a,end=a+length,words=[{'start':a,'end':a+2.7}] if i==3 else []))
+        vector = [1.,0.,0.,0.,0.]
+        if i >= 3:
+            strength = .78 if label==tiny else .69
+            vector = [strength,0.,0.,0.,0.]
+            vector[1+i-3] = math.sqrt(1-strength**2)
+        vectors.update(('0|'+label+tag,vector) for tag in ('#w','#0','#1'))
+    samples = sample_windows(rows)
+    long_piece = [sample for sample in samples if sample['label']==probes[0]]
+    assert [(round(s['start'],1),round(s['end'],1)) for s in long_piece] == [(60.,62.7),(62.7,65.)]
+    report = proposals(rows,samples,vectors)
+    assert report['automatic_groups'] == [list(core+probes)]
+    assert all(tuple(s['left'])==core for s in report['automatic_support'] if s['kind']=='probe')
+    assert any(tiny in row['labels'] and row['tier']=='review' for row in report['pair_scores'])
+
+
+def test_per_piece_robust_rms_prevents_an_impulse_from_suppressing_other_speech():
+    import numpy as np
+    from speaker_embed_worker import _normalize_piece
+
+    time = np.arange(16000,dtype=np.float32) / 16000
+    quiet = .04*np.sin(2*np.pi*100*time)
+    loud = 6*quiet.copy()
+    loud[123] = 20
+    first = _normalize_piece(quiet)
+    second = _normalize_piece(loud)
+    assert np.isfinite(second).all() and np.abs(second).max() <= .981
+    np.testing.assert_allclose(first[200:],second[200:],atol=.004)
+    assert np.sqrt(np.mean(first**2)) > .05
+    assert not _normalize_piece(np.zeros_like(quiet)).any()
+
+
+def test_final_acoustic_clock_accepts_display_tail_and_rejects_real_overlap():
+    from twobyteasr.recognition.scoped_voiceprint import constrain_to_final_cues
+
+    left,right = 'R001_S00','R002_S00'
+    raw = [dict(speaker=label,start=start,end=start+4) for label,start in
+           [(left,0),(left,6),(right,10.05),(right,19)]]
+    report = proposals(raw,sample_windows(raw),voices((left,right),lambda label:[1.,0.]))
+    final = [dict(row, display_timing_receipt={'acoustic_ms':[round(row['start']*1000),round(row['end']*1000)]})
+             for row in raw]
+    final[1]['end'] += .5
+    checked = constrain_to_final_cues(report,final,source_rows=raw)
+    assert checked['automatic_groups'] == [[left,right]]
+    final[2]['display_timing_receipt'] = {'acoustic_ms':[9749,14050]}
+    checked = constrain_to_final_cues(report,final,source_rows=raw)
+    assert checked['automatic_groups'] == []
+    assert dict(labels=[left,right],reason='final_overlap') in checked['conflicts']
+
+
+def test_adjacent_pieces_of_real_speech_count_as_one_overlap():
+    from twobyteasr.recognition.scoped_voiceprint import constrain_to_final_cues
+
+    left,right = 'R001_S00','R002_S00'
+    raw = [dict(speaker=label,start=start,end=start+4) for label,start in
+           [(left,0),(left,6),(right,10.05),(right,19)]]
+    report = proposals(raw,sample_windows(raw),voices((left,right),lambda label:[1.,0.]))
+    final = raw + [dict(speaker=right,start=a,end=b,
+                display_timing_receipt={'acoustic_ms':[round(a*1000),round(b*1000)]})
+                   for a,b in [(9.75,9.875),(9.875,10.05)]]
+    assert not constrain_to_final_cues(report,final,source_rows=raw)['automatic_groups']
+
+
+def test_automatic_group_with_weak_pair_reopens_splits_and_undoes(tmp_path):
+    from types import SimpleNamespace
+    from twobyteasr.projects.studio_project import project_from_runtime_cues
+    from twobyteasr.recognition.speaker_recovery import apply_candidate_role
+    from twobyteasr.timeline.studio_commands import SetCandidateRoleCommand
+
+    raw, vectors, expected = _synthetic_recording(12,2)
+    report = proposals(raw,sample_windows(raw),vectors)
+    raw.sort(key=lambda row:row['start'])
+    recovery = candidate_snapshot(raw,{row['speaker'] for row in raw},source='native')
+    recovery['processing'] = {'mode':'native','primary_backend':'api','voiceprint_review':report}
+    project = project_from_runtime_cues(str(tmp_path/'clip.wav'), [
+        SimpleNamespace(cue_id=row['id'],**row) for row in raw
+    ],generation_metadata={'speaker_recovery':recovery},initialize_layout=False)
+    assert [(item.id,item.name) for item in project.speakers] == [(expected[0][0],'S00'),(expected[1][0],'S01')]
+    reopened = load_project(save_project(project,tmp_path/'test.2byteproj'))
+    state = reopened.generation_metadata['speaker_recovery']
+    assert state['voiceprint_automatic']['groups'] == expected
+    assert all(item['speaker_id']==expected[0][2] for item in state['cue_cache'][expected[0][2]])
+    restored = apply_candidate_role(reopened,state,expected[0][2],'main')
+    app = QApplication.instance() or QApplication([])
+    stack = QUndoStack()
+    stack.push(SetCandidateRoleCommand(reopened,restored))
+    assert any(cue.speaker_id==expected[0][2] for cue in reopened.cues)
+    stack.undo()
+    assert [speaker.id for speaker in reopened.speakers] == [expected[0][0],expected[1][0]]
+    assert all(cue.speaker_id!=expected[0][2] for cue in reopened.cues)
+    stack.redo()
+    assert any(cue.speaker_id==expected[0][2] for cue in reopened.cues)
+
+
+def test_v6_saved_weak_cluster_receipt_still_applies_when_reviewed(tmp_path):
+    from types import SimpleNamespace
+    from twobyteasr.projects.studio_project import project_from_runtime_cues
+
+    raw,vectors,expected = _synthetic_recording(12,2)
+    report = proposals(raw,sample_windows(raw),vectors)
+    report['version'] = 'scoped-ecapa-review-v6-acoustic-centroids'
+    pair = sorted((expected[0][2],expected[0][8]))
+    assert pair not in [entry['labels'] for entry in report['pair_scores']]
+    recovery = candidate_snapshot(raw,{row['speaker'] for row in raw},source='native')
+    recovery['processing'] = {'mode':'native','primary_backend':'api','voiceprint_review':report}
+    project = project_from_runtime_cues(str(tmp_path/'clip.wav'),[
+        SimpleNamespace(cue_id=row['id'],**row) for row in sorted(raw,key=lambda row:row['start'])
+    ],generation_metadata={'speaker_recovery':recovery},initialize_layout=False)
+    assert len(project.speakers) == 24
+    report['cue_signature'] = cue_signature(project.cues)
+    reviewed = apply_reviewed(project,report)
+    assert [speaker.id for speaker in reviewed.speakers] == [group[0] for group in expected]

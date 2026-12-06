@@ -7,7 +7,7 @@ build all eight, ~2 s); edits made in categories visited earlier are kept.
 from pathlib import Path
 import os
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import (QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 from ..design.main_ui_dialogs import SpringDialog
 from ..design.studio_theme import StudioComboBox, apply_secondary_surface_theme
@@ -24,9 +24,9 @@ from ..i18n import tr
 # Controls that settings saving, audits and older callers read directly;
 # reading one builds its category first (without showing it).
 _SECTION_CONTROLS = {
-    '工程与保存': ('startup_page', 'root_edit', 'frame_directory', 'auto_save', 'interval', 'recovery_policy'),
+    '工程与保存': ('tray_residency_box', 'startup_page', 'root_edit', 'frame_directory', 'auto_save', 'interval', 'recovery_policy', 'completion_format', 'completion_labels'),
     'Studio 与维护': ('cover', 'restore_layout_box', 'speaker_tracks', 'caption_pause_on_edit', 'caption_default_layer'),
-    '存储与缓存': ('model_root_edit', 'model_root_browse', 'storage_panel'),
+    '存储与缓存': ('model_root_edit', 'model_root_browse', 'model_root_scan', 'storage_panel'),
     '外观': ('theme_gallery', 'theme_preview_hint', 'reduce_motion_box'),
     '高级设置': ('advanced_controls',),
     '快捷键': ('shortcut_panel', '_shortcut_saved'),
@@ -171,6 +171,10 @@ class ApplicationSettingsDialog(SpringDialog):
             startup.addWidget(ChoiceCards(self.startup_page,[('马上开始识别新素材','lines'),('先挑一个工程继续','grid')]))
             double_click=QLabel('双击工程文件时直接打开该工程');double_click.setObjectName('settingsDescription')
             startup.addWidget(double_click)
+            self.tray_residency_box = toggle(preferences.get('tray_residency') is True)
+            bind_text(self.tray_residency_box, '关闭窗口时驻留托盘', property='accessibleName')
+            row(startup, '关闭窗口时驻留托盘', self.tray_residency_box,
+                '空闲时关闭当前工程并隐藏窗口，再次启动即可打开；托盘菜单可彻底退出')
             repair=button_role(QPushButton('关联／修复工程文件关联'),'secondary')
             repair.clicked.connect(self._repair_project_association)
             row(startup,'工程文件关联',repair,'为 .2byteproj 注册当前程序；默认应用由 Windows 管理')
@@ -205,6 +209,30 @@ class ApplicationSettingsDialog(SpringDialog):
             for label,value in [('恢复较新的自动保存','auto'),('每次询问','ask'),('打开正式保存','official')]:self.recovery_policy.addItem(label,value)
             self.recovery_policy.setCurrentIndex(max(0,self.recovery_policy.findData(effective_recovery_policy(preferences))))
             stacked(saving,'打开工程时',ChoiceChips(self.recovery_policy))
+            from .application_settings import completion_export_options
+            from ..exports.subtitle_text_options import save_txt_labels
+            initial = completion_export_options()
+            self.completion_format = field_width(StudioComboBox(), 'preferred')
+            for label, value in [('仅保存工程', ''), ('SRT', 'srt'), ('TXT', 'txt'), ('SRT + TXT', 'both')]:
+                self.completion_format.addItem(tr(label), value)
+            self.completion_format.setCurrentIndex(self.completion_format.findData(initial['home_export_format']))
+            bind_text(self.completion_format, '识别完成后另存', property='accessibleName')
+            stacked(saving, '识别完成后另存', self.completion_format)
+            self.completion_labels = QCheckBox()
+            bind_text(self.completion_labels, '在合并 TXT 中标注说话人')
+            self.completion_labels.setChecked(initial['label_combined_txt'])
+            saving.addWidget(self.completion_labels)
+            def refresh_labels():
+                self.completion_labels.setEnabled(self.completion_format.currentData() in ('txt', 'both'))
+            refresh_labels()
+            self.completion_format.currentIndexChanged.connect(refresh_labels)
+            def save_delivery():
+                choice = self.completion_format.currentData()
+                if choice != initial['home_export_format']:
+                    frame_settings.setValue('subtitle/home_export_format', choice)
+                if self.completion_labels.isChecked() != initial['label_combined_txt']:
+                    save_txt_labels(self.completion_labels.isChecked())
+            self.accepted.connect(save_delivery)
             project.addStretch()
 
         def build_studio():
@@ -254,7 +282,16 @@ class ApplicationSettingsDialog(SpringDialog):
             model_row.addWidget(self.model_root_edit, 1)
             self.model_root_browse = button_role(bind_text(QPushButton(), '浏览…'), 'secondary')
             self.model_root_browse.clicked.connect(lambda: browse(self, self.model_root_edit))
-            model_row.addWidget(self.model_root_browse); models.addLayout(model_row)
+            model_row.addWidget(self.model_root_browse)
+            self.model_root_scan = button_role(bind_text(QPushButton(), '自动查找'), 'secondary')
+            self.model_root_scan.setObjectName('modelDownloadRootScan')
+            def _scan_model_root():
+                from .path_recovery_dialog import choose_discovered_model_root
+                chosen = choose_discovered_model_root(self, install_root=get_runtime_paths().install_root)
+                if chosen is not None:
+                    self.model_root_edit.setText(str(chosen))
+            self.model_root_scan.clicked.connect(_scan_model_root)
+            model_row.addWidget(self.model_root_scan); models.addLayout(model_row)
             note = bind_text(QLabel(), '新下载的模型和下载临时文件保存在此目录。可选择其他磁盘；现有模型保留原位置，继续可用。')
             note.setObjectName('settingsDescription'); note.setWordWrap(True); models.addWidget(note)
             from ..storage.storage_ui import StoragePanel
@@ -284,6 +321,17 @@ class ApplicationSettingsDialog(SpringDialog):
 
         def build_advanced():
             advanced = page('高级设置', '调整本批识别、输出和缓存策略。保存后生效。')
+            group=section(advanced,'FireRedASR2-AED')
+            key='firered_full_pass_for_api'
+            from ..storage.settings import load_runtime_settings
+            host=advanced_owner if advanced_owner is not None else parent.window() if parent is not None else None
+            settings=getattr(getattr(host,'legacy',None),'RUNTIME_SETTINGS',None)
+            if settings is None:settings=load_runtime_settings()[0]
+            title=tr('全片独立逐字复核')
+            self.firered_full_pass_for_api=toggle(settings.get('switches',{}).get(key,False) is not False)
+            self.firered_full_pass_for_api.setObjectName('fireredFullPassForApi')
+            self.firered_full_pass_for_api.setAccessibleName(title)
+            row(group,title,self.firered_full_pass_for_api,tr('默认关闭。带可靠字级时间的在线主稿仅补查人声缺口，适合长录播。开启后恢复全片三路核对。本地主稿始终全片复核。'))
             groups = (
                 ('识别范围', (('dialogue_coverage', '对白覆盖', '控制角色与主播对白的保留范围'),
                             ('expected_speakers', '预计说话人数', '不确定时保留自动'))),
@@ -296,7 +344,7 @@ class ApplicationSettingsDialog(SpringDialog):
             )
             from PySide6.QtWidgets import QComboBox
             self.advanced_controls = {}
-            for group_name, entries in groups:
+            for group_name, entries in (groups if advanced_owner is not None else ()):
                 group = section(advanced, group_name)
                 for key, title, note in entries:
                     source = getattr(advanced_owner, key)
@@ -348,10 +396,7 @@ class ApplicationSettingsDialog(SpringDialog):
         self._theme_on_open=theme_key()
         self._section_builders=[('工程与保存',build_project),('Studio 与维护',build_studio),
                                 ('存储与缓存',build_storage),('外观',build_appearance)]
-        if advanced_owner is not None:
-            self._section_builders.append(('高级设置',build_advanced))
-        else:
-            self.advanced_controls = {}
+        self._section_builders.append(('高级设置',build_advanced))
         def build_bunny():
             # 2026-11-15 (user): how much 问问兔白 may do and read, and how hard she thinks.
             from . import bunny_permissions

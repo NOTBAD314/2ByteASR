@@ -54,7 +54,7 @@ def enabled() -> bool:
 def _frame_ms(widget) -> int:
     screen = widget.screen() if widget is not None else None
     rate = screen.refreshRate() if screen is not None else 60.0
-    return max(4, round(1000 / max(30.0, min(240.0, rate or 60.0))))
+    return max(4, int(1000 / max(30.0, min(240.0, rate or 60.0))))
 
 
 _heap_quiet = None
@@ -1590,9 +1590,12 @@ class PanelSlide(QWidget):
         _keep_heap_quiet()
         if self.cover is not None:
             self.cover.stack_over_owner()
+        self.progress = self._curve.valueForProgress(self.clock.first_interval())
+        self.amount = self.initial + (float(self.entering) - self.initial) * self.progress
         self.show()
         self.raise_()
         _ACTIVE_FADES.add(self)
+        self.repaint()
         self._timer.start(self.clock.refresh_ms)
 
     def _step(self):
@@ -1722,8 +1725,9 @@ class PanelMorph(QWidget):
                         else _content_rect(image, self.surface_old, ratio, self.stage))
         self.clock = PaintedMotion(self.token.ms, _frame_ms(self))
         _keep_heap_quiet()
+        self.amount = self._curve.valueForProgress(self.clock.first_interval())
         self._timer.start(self.clock.refresh_ms)
-        self.update()
+        self.repaint()
 
     def _step(self):
         _keep_heap_quiet()
@@ -1863,6 +1867,8 @@ def _column_beside(panel, side):
 
 
 def _panel_desktop_snapshot(host) -> QPixmap | None:
+    if time.monotonic() < getattr(host, '_panel_capture_retry_at', 0.):
+        return None
     snapshot = _desktop_pixels(host)
     if snapshot is None or snapshot.isNull():
         return None
@@ -1874,6 +1880,7 @@ def _panel_desktop_snapshot(host) -> QPixmap | None:
             pixel = image.pixel(column * image.width() // 8, row * image.height() // 8)
             if pixel & 0x00FFFFFF:
                 return snapshot
+    host._panel_capture_retry_at = time.monotonic() + 1.5
     return None
 
 
@@ -1895,7 +1902,7 @@ def _morph_panel(panel, side, visible, apply, old: QPixmap) -> bool:
         panel_rect = None
     else:
         panel_rect = QRect(panel.mapTo(host, QPoint()), panel.size())
-        picture = panel.grab()
+        picture = old.copy(_source(panel_rect, old.devicePixelRatio()).toAlignedRect())
     area = QRect(host.rect())
     morph = PanelMorph(host, cover, old, area, side, visible)
     morph.show_old()
@@ -1964,7 +1971,11 @@ def transfer_panel_visibility(panel, side, visible, apply):
             host.refresh()
         if panel.layout() is not None:
             panel.layout().activate()
-    picture = panel.grab()
+    if not visible and old_slot is not None:
+        crop = QRect(panel.mapTo(host, QPoint()), panel.size())
+        picture = old_slot.copy(_source(crop, old_slot.devicePixelRatio()).toAlignedRect())
+    else:
+        picture = panel.grab()
     rect = QRect(panel.mapToGlobal(QPoint()), panel.size())
     backdrop = prior.backdrop if running else None
     if visible and backdrop is None:
@@ -2439,6 +2450,7 @@ class DialogMotion(QObject):
         if getattr(dialog, 'SURFACE_MOTION', False):
             if not self.eligible(dialog) or dialog.graphicsEffect() is not None:
                 return False
+            self._drop(key, restore=False)
             from .dialog_surface_motion import DialogSurfaceMotion
             origin = self._origins[key] = self._origin()
             surface = DialogSurfaceMotion(dialog, origin, _frame_ms(dialog),
@@ -2568,7 +2580,7 @@ class DialogMotion(QObject):
         self._run(ghost)
         return True
 
-    def _close_settings(self, dialog, backdrop, key):
+    def _close_settings(self, dialog, backdrop, key, *, picture=None, amount=1.0):
         previous = self._flights.pop(key, None)
         origin = self._origins.pop(key, None)
         full = dialog.frameGeometry()
@@ -2580,9 +2592,10 @@ class DialogMotion(QObject):
         elif dialog.windowOpacity() > 0:
             start = QRectF(full)
             area = start.united(end).toAlignedRect()
-            ghost = _Ghost(dialog.grab(), area, _dialog_cover(dialog, area))
+            ghost = _Ghost(dialog.grab() if picture is None else picture, area, _dialog_cover(dialog, area))
+            start = _lerp_rect(end, start, amount)
             ghost.rect_now = start
-            ghost.opacity = 1.0
+            ghost.opacity = amount
             ghost.appear()
         else:
             if previous is not None:
@@ -2669,6 +2682,26 @@ class DialogMotion(QObject):
             return False
         key = _key(dialog)
         surface = self._surfaces.get(key)
+        backdrop = getattr(dialog, '_modal_backdrop', None)
+        if (getattr(dialog, 'UNIFIED_TRANSITION', False) and backdrop is not None
+                and backdrop.flight_owned and dialog.parentWidget() is not None):
+            picture = None
+            amount = 1.0
+            if surface is not None:
+                amount = surface.amount
+                if not surface.picture.isNull():
+                    picture = QPixmap(surface.picture)
+                surface.finish(cancelled=True)
+            if amount > 0 and backdrop.alpha > 0:
+                self._close_settings(dialog, backdrop, key, picture=picture, amount=amount)
+                dialog._closing_ghost_up = True
+            else:
+                backdrop.set_progress(0)
+            if on_closed is None:
+                QDialog.done(dialog, result)
+            else:
+                on_closed()
+            return True
         if surface is None:
             if dialog.graphicsEffect() is not None or not self.eligible(dialog):
                 return False
@@ -2676,7 +2709,6 @@ class DialogMotion(QObject):
             surface = DialogSurfaceMotion(dialog, self._origins.get(key), _frame_ms(dialog),
                                           lambda: self._surfaces.pop(key, None))
             surface.amount = 1.0
-            surface.picture = dialog.grab()
             surface.backdrop = getattr(dialog, '_modal_backdrop', None)
             self._surfaces[key] = surface
             dialog.setGraphicsEffect(surface)

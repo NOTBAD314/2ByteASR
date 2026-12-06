@@ -88,10 +88,10 @@ def test_batch_model_and_timeline_notifications_are_coalesced(page,monkeypatch):
     calls=[];original=page.timeline._track_layout
     def layout():calls.append(1);return original()
     monkeypatch.setattr(page.timeline,'_track_layout',layout)
-    page.timeline._text_layout_cache={('a',1):'a',('b',1):'b',('other',1):'retained'}
+    page.timeline._text_layout_cache={'a':((1,), 'a'), 'b':((1,), 'b'), 'other':((1,), 'retained')}
     page.timeline.invalidate_cues(['a','b'])
     assert len(calls)==1
-    assert page.timeline._text_layout_cache=={('other',1):'retained'}
+    assert page.timeline._text_layout_cache=={'other':((1,), 'retained')}
 
 
 def test_filtered_batch_rebuilds_rows_once(page,monkeypatch):

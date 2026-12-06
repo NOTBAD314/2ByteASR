@@ -75,6 +75,27 @@ def test_the_settings_copy_the_old_page_before_the_switch(app, monkeypatch, tmp_
     dialog.deleteLater()
 
 
+def test_dialog_snapshot_keeps_the_real_surface_colour(app):
+    from PySide6.QtWidgets import QDialog
+    from twobyteasr.design.dialog_surface_motion import DialogSurfaceMotion
+    dialog = QDialog()
+    dialog.resize(240, 140)
+    dialog.setStyleSheet('background-color: #bd4844;')
+    surface = DialogSurfaceMotion(dialog, None, 16, lambda: None)
+    dialog.setGraphicsEffect(surface)
+    dialog.show()
+    surface.prepare()
+    try:
+        app.processEvents()
+        assert not surface.picture.isNull()
+        image = surface.picture.toImage()
+        assert image.pixelColor(image.width() // 2, image.height() // 2) == QColor('#bd4844')
+    finally:
+        surface.finish(cancelled=True)
+        dialog.close()
+        dialog.deleteLater()
+
+
 def test_idle_preparation_waits_while_a_dialog_is_open_or_moving(app, monkeypatch):
     from twobyteasr.app import idle_prepare
     from twobyteasr.design import transitions
@@ -131,6 +152,7 @@ def test_a_late_frame_moves_the_dialog_one_frame_instead_of_ending_it(app):
     class Flight:
         opening = False
         dialog = None
+        backdrop = None
 
         def advance(self, dt):
             advanced.append(dt)

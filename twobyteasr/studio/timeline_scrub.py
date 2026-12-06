@@ -47,9 +47,13 @@ class TimelineScrub(QObject):
         self.samples.append({'at':perf_counter(), 'event':'pointer', 'target':seconds})
         if not self.timer.isActive():
             self.timer.start()
+            QTimer.singleShot(0, self, self._flush)
 
     def _flush(self):
         if self.pending is None:
+            return
+        interrupt = getattr(self.page.timeline, '_scrub_interrupt_timer', None)
+        if interrupt is not None and interrupt.isActive():
             return
         # post_seek already has one replaceable actor slot. Do not start
         # another coarse decode while the current request is unacknowledged.

@@ -6,6 +6,10 @@ import traceback
 
 
 def start(window, output):
+    import os
+    if os.environ.get('TWOBYTEASR_MASK_DAILY_AUDIT') == '1':
+        from .mask_daily_audit import start as mask_audit
+        return mask_audit(window, output)
     import av
     import numpy as np
     from PySide6.QtCore import QTimer

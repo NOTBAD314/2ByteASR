@@ -43,6 +43,36 @@ from ..i18n import bind_text
 _STEADY_CLOCK_SOURCES = frozenset(
     {"heartbeat", "visual_tick", "cached_video_frame", "audio_engine_clock"})
 
+class _RasterMailbox:
+    """Keep one pending frame per overlay slot; a handle cannot evict a picture."""
+    def __init__(self):
+        self.items = {}
+        self.ready = threading.Condition()
+        self.closed = False
+
+    def put(self, item):
+        with self.ready:
+            if item is None:
+                self.closed = True
+                self.items.clear()
+            elif not self.closed:
+                self.items[item[1]] = item
+            self.ready.notify()
+
+    put_nowait = put
+
+    def get(self):
+        with self.ready:
+            self.ready.wait_for(lambda: self.items or self.closed)
+            if self.closed:
+                return None
+            return self.items.pop(next(iter(self.items)))
+
+    def qsize(self):
+        with self.ready:
+            return len(self.items)
+
+
 class MpvCanvas(QFrame):
     VIDEO_OVERLAY_ID = VIDEO_OVERLAY_ID
     ADVANCED_OVERLAY_ID = ADVANCED_OVERLAY_ID
@@ -133,7 +163,8 @@ class MpvCanvas(QFrame):
         self._web_pixel_buffers = {}
         # 双轨轮：视频叠加层（1440p 全幅位图）走同样的异步通道——GUI 线程
         # 每帧同步写 ~14MB 再投递曾是心跳 p95 40ms+ 的主因之一。
-        self._video_fast_queue: "queue.Queue[object]" = queue.Queue()
+        self._video_fast_queue = _RasterMailbox()
+        self._handle_overlay_epoch = 0
         self._video_overlay_epoch = 0
         self._video_upload_samples = deque(maxlen=24000)
         self._video_overlay_thread: threading.Thread | None = None
@@ -145,6 +176,7 @@ class MpvCanvas(QFrame):
         self._web_live_overlay_active = False
         self._web_overlay_thread: threading.Thread | None = None
         self._overlay_file_lock = threading.RLock()
+        self._video_file_lock = threading.RLock()
         self._subtitle_raster_publisher = None
         self._native_subtitle_visible = True
         self._native_subtitle_visibility_controller = None
@@ -167,7 +199,8 @@ class MpvCanvas(QFrame):
         if sys.platform == 'win32' and QApplication.platformName() == 'windows':
             self._replace_native_region_gate()
         self._buffered_play_timer = QTimer(self)
-        self._buffered_play_timer.setInterval(150)
+        self._buffered_play_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._buffered_play_timer.setInterval(16)
         self._buffered_play_timer.timeout.connect(self._advance_buffered_play)
         self._pending_play_intent = None
         self._external_clock_sequence = -1
@@ -466,6 +499,7 @@ class MpvCanvas(QFrame):
         self.clear_caption_boundaries()
         self.stop_web_live_overlays()
         self._video_overlay_epoch += 1
+        self._handle_overlay_epoch += 1
         self._active_compositor_overlays.clear()
         old._begin_subtitle_media('')  # Revoke old actor work before detaching it.
         self.controller = None
@@ -617,7 +651,7 @@ class MpvCanvas(QFrame):
                 continue
             try:
                 started=perf_counter()
-                frame_identity = (epoch, self._sync_overlay_generation.get(overlay_id, 0), hashlib.sha256(payload).digest(), full_rect.getRect(),
+                frame_identity = (epoch, self._sync_overlay_generation.get(overlay_id, 0), (getattr(payload, 'pixel_digest', None) or hashlib.blake2s(payload, digest_size=16).digest()), full_rect.getRect(),
                     tuple(context.get(k) for k in ('cue_id','web_worker_id','web_content_key','web_generation','web_clock_generation')))
                 if last_frames.get(overlay_id) == frame_identity:
                     continue
@@ -719,15 +753,17 @@ class MpvCanvas(QFrame):
         )
         self._video_overlay_thread.start()
 
+    def _slot_epoch(self, slot):
+        return self._handle_overlay_epoch if slot == self.VIDEO_TRANSFORM_OVERLAY_ID else self._video_overlay_epoch
+
     def queue_video_raster(self, image, display_rect, context):
         """Thread-safe input; geometry and publisher are prepared by the GUI."""
         if not self._media_attached or self.controller is None:return False
         epoch=context.get('publication_epoch')
         if epoch is None or epoch!=self._video_overlay_epoch:return False
-        while self._video_fast_queue.qsize() >= 1:
-            try:self._video_fast_queue.get_nowait()
-            except queue.Empty:break
-        self._video_fast_queue.put((int(epoch),VIDEO_OVERLAY_ID,image,
+        slot = context.get('mask_overlay_slot', VIDEO_OVERLAY_ID)
+        context['slot_generation'] = self._sync_overlay_generation.get(slot, 0)
+        self._video_fast_queue.put((int(epoch),slot,image,
                                     display_rect,context))
         return True
 
@@ -748,7 +784,10 @@ class MpvCanvas(QFrame):
                     buffer.close()
                 return
             epoch, overlay_id, image, display_rect, context = item
-            if epoch != self._video_overlay_epoch:
+            slot_generation = context.get('slot_generation', self._sync_overlay_generation.get(overlay_id, 0))
+            def valid(epoch=epoch, slot=overlay_id, generation=slot_generation):
+                return epoch == self._slot_epoch(slot) and generation == self._sync_overlay_generation.get(slot, 0)
+            if not valid():
                 continue  # overlay 已被移除/隐藏：在途帧作废
             controller = self.controller
             if controller is None or not controller.running or image.isNull():
@@ -763,7 +802,7 @@ class MpvCanvas(QFrame):
                 def applied(ok, state=outcome, done=acknowledged):
                     state.update(ok=bool(ok), at=perf_counter())
                     done.set()
-                with self._overlay_file_lock:
+                with self._video_file_lock:
                     slot = 1 - self._compositor_overlay_slots.get(overlay_id, 1)
                     path = self._compositor_overlay_dir / f"overlay-{overlay_id}-{slot}.rgba"
                     pixels = image.constBits()
@@ -776,7 +815,7 @@ class MpvCanvas(QFrame):
                     written = perf_counter()
                     posted = controller.post_raw_overlay(
                         overlay_id, path,
-                        valid_when=lambda epoch=epoch: epoch == self._video_overlay_epoch,
+                        valid_when=valid,
                         on_applied=applied,
                         on_started=lambda state=outcome:state.update(command_started=perf_counter()),
                         on_metrics=lambda receipt, state=outcome: state.update(ipc_poll=receipt),
@@ -799,7 +838,7 @@ class MpvCanvas(QFrame):
                     ipc_ack_ms=(outcome['at']-outcome['command_started'])*1000 if 'command_started' in outcome and 'at' in outcome else None,
                     ipc_poll=outcome.get('ipc_poll'),
                     total_ms=(perf_counter()-started)*1000, queue_frames=self._video_fast_queue.qsize()))
-                if posted and outcome.get('ok') and epoch == self._video_overlay_epoch:
+                if posted and outcome.get('ok') and valid():
                     last_frames[overlay_id] = frame_identity
                     self._compositor_overlay_slots[overlay_id] = slot
                     self._active_compositor_overlays.add(overlay_id)
@@ -848,7 +887,7 @@ class MpvCanvas(QFrame):
             return False
         self._ensure_web_overlay_publisher()
         item = (
-            int(self._web_live_epoch), int(overlay_id), bytes(payload),
+            int(self._web_live_epoch), int(overlay_id), payload if isinstance(payload, bytes) else bytes(payload),
             QRect(full_rect), {**dict(context or {}),'received_perf':perf_counter()},
         )
         # 最新帧获胜：丢掉尚未处理的旧帧（视频层只要最新状态）。
@@ -880,6 +919,12 @@ class MpvCanvas(QFrame):
             width=raw['width'],height=raw['height'],stride=raw['stride'],
             display_width=max(1,round(bw*w/raw['source_width'])),display_height=max(1,round(bh*h/raw['source_height'])))
         boundary.register(token,BoundaryPixels(snapshot.cue_id,snapshot.start_ms,snapshot.end_ms,pixels,geometry))
+
+    def install_object_masks(self, page, layout):
+        from .object_mask_ui import MaskController
+        from .video_keyframe_editor import bind_video_clock
+        bind_video_clock(page)
+        self.object_masks = MaskController(page, layout)
 
     def publish_compositor_overlay(
         self,
@@ -957,7 +1002,8 @@ class MpvCanvas(QFrame):
                 and str((context or {}).get('caller','')).startswith('AdvancedLiveCanvas.'))
         async_handles = (int(overlay_id)==int(self.TRANSFORM_OVERLAY_ID)
                 and (context or {}).get('caller')=='SubtitlePositionOverlay._publish_to_mpv')
-        if ((async_native or async_handles) and float(opacity)>.001
+        async_mask = (context or {}).get('caller') == 'ObjectMasks'
+        if ((async_native or async_handles or async_mask) and float(opacity)>.001
                 and callable(getattr(self.controller,'post_raw_overlay',None))):
             # Native cue changes used to hold the video's file lock for a
             # synchronous 10–70ms disk write. The same revocable channel owns
@@ -973,7 +1019,7 @@ class MpvCanvas(QFrame):
                 self._active_compositor_overlays.add(int(overlay_id))
                 self._compositor_overlay_contexts[int(overlay_id)]=dict(context or {})
             return posted
-        if int(overlay_id)==int(self.ADVANCED_OVERLAY_ID) and self._subtitle_raster_publisher is not None:
+        if (int(overlay_id)==int(self.ADVANCED_OVERLAY_ID) or (context or {}).get('caller') == 'ObjectMasks') and self._subtitle_raster_publisher is not None:
             self._subtitle_raster_publisher.revoke(int(overlay_id))
         # mpv requires premultiplied BGRA (also Qt's native raster format).
         image = image.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
@@ -1064,21 +1110,17 @@ class MpvCanvas(QFrame):
             # 双轨轮：大位图视频层的写盘+投递全部下沉到专用线程；GUI 只做
             # 上面的几何计算与门控。队列深度封顶 2（丢旧帧），mpv 端由 actor
             # 的 overlay:{id} 合并键保序。字幕/特效 overlay 与测试宿主保持同步。
-            while self._video_fast_queue.qsize() >= 2:
-                try:
-                    self._video_fast_queue.get_nowait()
-                except queue.Empty:
-                    break
             self._ensure_video_overlay_publisher()
             self._video_fast_queue.put((
-                int(self._video_overlay_epoch), int(overlay_id), cropped,
-                QRect(display_rect), dict(context or {}),
+                int(self._slot_epoch(overlay_id)), int(overlay_id), cropped,
+                QRect(display_rect), dict(context or {}, slot_generation=self._sync_overlay_generation.get(overlay_id, 0)),
             ))
             return True
         if not getattr(self, "_compositor_directory_ready", False):
             self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
             self._compositor_directory_ready = True
-        with self._overlay_file_lock:
+        slot_lock = self._video_file_lock if overlay_id in (self.VIDEO_OVERLAY_ID, self.VIDEO_TRANSFORM_OVERLAY_ID) else self._overlay_file_lock
+        with slot_lock:
             geometry = {
                 "x": display_rect.x(), "y": display_rect.y(),
                 "width": cropped.width(), "height": cropped.height(),
@@ -1106,7 +1148,7 @@ class MpvCanvas(QFrame):
             self._sync_overlay_busy.add((int(overlay_id), slot))
             released = threading.Event()
             def consumed(ok, oid=int(overlay_id), buffer_slot=slot, target=path, held=lease, frame_identity=identity, gen=generation):
-                with self._overlay_file_lock:
+                with slot_lock:
                     if released.is_set():
                         return
                     released.set()
@@ -1196,7 +1238,7 @@ class MpvCanvas(QFrame):
             # 二十八轮：会话门——清场即关会话；迟到帧在 publish 入口被拒，
             # 直到下一次首帧 begin 重开。
             self._web_live_overlay_active = False
-        if overlay_id in (int(self.VIDEO_OVERLAY_ID), int(self.VIDEO_TRANSFORM_OVERLAY_ID)):
+        if overlay_id == int(self.VIDEO_OVERLAY_ID):
             # 双轨轮：作废视频异步通道的在途帧（同 web-live 语义）。
             self._video_overlay_epoch += 1
         if self.controller and self.controller.running and not retired_by_boundary:
@@ -1621,6 +1663,7 @@ class MpvCanvas(QFrame):
         self.clear_caption_boundaries()
         self.stop_web_live_overlays()
         self._video_overlay_epoch += 1
+        self._handle_overlay_epoch += 1
         slots = set(self._active_compositor_overlays) | {
             self.VIDEO_OVERLAY_ID, self.ADVANCED_OVERLAY_ID,
             self.TRANSFORM_OVERLAY_ID, self.VIDEO_TRANSFORM_OVERLAY_ID,
@@ -1672,7 +1715,10 @@ class MpvCanvas(QFrame):
         super().showEvent(event)
         page = self._studio_page()
         workspace = getattr(page, 'workspace_splitter', None)
-        self.set_navigation_visible(page is None or (page.isVisible() and (workspace is None or workspace.isVisible())))
+        export = getattr(page, 'export_workspace', None)
+        in_export = export is not None and export.isVisible() and export.isAncestorOf(self)
+        self.set_navigation_visible(page is None or (page.isVisible() and
+                                    (workspace is None or workspace.isVisible() or in_export)))
 
     @property
     def controller(self):
@@ -2006,6 +2052,8 @@ class MpvCanvas(QFrame):
 
     def unload_project_media(self) -> None:
         """Release project state while retaining the one reusable mpv actor."""
+        if getattr(self, 'object_masks', None) is not None:
+            self.object_masks.reset()
         self._load_generation = getattr(self, '_load_generation', 0) + 1
         if self._recovery_request is not None:
             self._recovery_request['intent'] = None
@@ -2691,6 +2739,7 @@ class MpvCanvas(QFrame):
         # Reject already queued pre-seek rasters immediately. The retained
         # native image stays visible until the new decode epoch is ready.
         self._video_overlay_epoch += 1
+        self._handle_overlay_epoch += 1
         now = perf_counter()
         target = self._clamp_position(target_seconds)
         baseline_frame = None
@@ -3782,7 +3831,8 @@ class MpvCanvas(QFrame):
             self._pending_play_intent = PendingPlay(owner, now, now + timeout)
             self._buffered_play_started = now
         self._buffered_play_pending = True
-        self._buffered_play_timer.start()
+        if not self._buffered_play_timer.isActive():
+            self._buffered_play_timer.start()
 
     def _advance_buffered_play(self):
         pending = getattr(self, '_pending_play_intent', None)
@@ -3994,6 +4044,8 @@ class MpvCanvas(QFrame):
 
     def detach_player_for_close(self) -> MpvController | None:
         """Stop Qt activity and detach the process owner for background shutdown."""
+        if getattr(self, 'object_masks', None) is not None:
+            self.object_masks.reset()
         self._closing=True
         self._load_generation=getattr(self,'_load_generation',0)+1
         self._navigation_generation+=1
@@ -4018,6 +4070,7 @@ class MpvCanvas(QFrame):
             self._subtitle_raster_publisher=None
         # 二十七轮：停掉 web-live 发布线程（毒丸；线程 daemon，进程退出也无碍）。
         self._video_overlay_epoch += 1
+        self._handle_overlay_epoch += 1
         self._video_fast_queue.put_nowait(None)
         self._web_live_epoch += 1
         try:

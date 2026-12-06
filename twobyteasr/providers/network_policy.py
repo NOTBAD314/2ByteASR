@@ -137,6 +137,22 @@ def system_trust_bundle():
     return str(target)
 
 
+def close_pools():
+    from .http_pools import close_pools as close
+    close()
+
+
+def _send(method, url, kwargs):
+    # Honor an explicitly installed requests verb (including an offline/custom
+    # transport). Normal Requests calls share the scoped urllib3 adapters.
+    verb = getattr(requests, method.lower())
+    if verb is not getattr(getattr(requests, "api", None), method.lower(), None):
+        return verb(url, **kwargs)
+    from .http_pools import request as pooled
+    kwargs.setdefault("allow_redirects", method.lower() != "head")
+    return pooled(method, url, **kwargs)
+
+
 def request(method, url, *, retry_allowed=None, **kwargs):
     from .provider_diagnostics import redact_diagnostics
     request_id = uuid.uuid4().hex
@@ -146,19 +162,22 @@ def request(method, url, *, retry_allowed=None, **kwargs):
     explicit_verify = 'verify' in kwargs
     kwargs.setdefault('verify', path)
     try:
-        return getattr(requests, method.lower())(url, **kwargs)
+        return _send(method, url, kwargs)
     except requests.exceptions.SSLError as exc:
         if (source == 'certifi' and not explicit_verify and 'certificate' in str(exc).lower()
                 and (retry_allowed is None or retry_allowed())):
             # Same verification against certifi + this computer's trusted roots.
+            from .http_pools import check_current_admission
+            check_current_admission()
             try:
                 merged = system_trust_bundle()
             except OSError:
                 merged = None
             if merged and (retry_allowed is None or retry_allowed()):
+                check_current_admission()
                 kwargs['verify'] = merged
                 try:
-                    return getattr(requests, method.lower())(url, **kwargs)
+                    return _send(method, url, kwargs)
                 except requests.exceptions.SSLError as second:
                     exc = second
         diagnostics = snapshot()

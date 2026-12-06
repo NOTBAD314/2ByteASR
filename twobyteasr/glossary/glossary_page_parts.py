@@ -437,7 +437,9 @@ class FlowLayout(QLayout):
         super().__init__(parent); self._items = []; self._spacing = spacing
         self.setContentsMargins(0, 0, 0, 0)
 
-    def addItem(self, item): self._items.append(item)  # noqa: N802 - Qt API
+    def addItem(self, item):
+        self._items.append(item)
+        self.invalidate()
 
     def insertWidget(self, index, widget):  # noqa: N802 - Qt-style API
         self.addWidget(widget)
@@ -446,10 +448,23 @@ class FlowLayout(QLayout):
 
     def count(self): return len(self._items)
     def itemAt(self, i): return self._items[i] if 0 <= i < len(self._items) else None  # noqa: N802
-    def takeAt(self, i): return self._items.pop(i) if 0 <= i < len(self._items) else None  # noqa: N802
+    def takeAt(self, i):
+        if 0 <= i < len(self._items):
+            item = self._items.pop(i)
+            self.invalidate()
+            return item
+        return None
     def expandingDirections(self): return Qt.Orientation(0)  # noqa: N802
     def hasHeightForWidth(self): return True  # noqa: N802
-    def heightForWidth(self, width): return self._place(QRect(0, 0, width, 0), True)  # noqa: N802
+    def invalidate(self):
+        self._height_hint = None
+        super().invalidate()
+
+    def heightForWidth(self, width):
+        cached = getattr(self, "_height_hint", None)
+        if cached is None or cached[0] != width:
+            cached = self._height_hint = (width, self._place(QRect(0, 0, width, 0), True))
+        return cached[1]
     def setGeometry(self, rect): super().setGeometry(rect); self._place(rect, False)  # noqa: N802
     def sizeHint(self): return self.minimumSize()  # noqa: N802
 

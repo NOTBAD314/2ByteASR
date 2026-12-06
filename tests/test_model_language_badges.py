@@ -44,7 +44,7 @@ def test_tiers_follow_the_official_sources():
     # Big cloud models are rated from their family's published list, not
     # left as "not sure" (2026-10-19); a user-configured service still is.
     assert {tiers("mai_latest")[code] for code in ("zh", "yue", "en", "ja", "ko")} == {"strong"}
-    assert language_support("mai_latest")["summary"] == "60 种语言"
+    assert language_support("mai_latest")["summary"] == "65 种语言"   # MAI-Transcribe 2.5 (2026-12-04)
     assert tiers("mosi_moss_pro") == tiers("moss") and tiers("mosi_moss_pro")["ja"] != "unknown"
     assert set(tiers("custom_asr_api").values()) == {"unknown"}
 

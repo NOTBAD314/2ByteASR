@@ -95,7 +95,8 @@ def _families(value):
 
 def font_dependencies(props, cues):
     families=_families([c.get('visual') or props.get('recipes',{}).get(c.get('styleId')) for c in cues])
-    root=Path(__file__).resolve().parents[2]/'renderer/public/fonts'
+    from .renderer_environment import shipped_renderer
+    root = shipped_renderer() / 'public/fonts'
     # A missing decoration face falls back to system mono, so it keys as 'missing'.
     bundled={name:file_digest(root/_FONTS[name]) if name!='JetBrains Mono' or (root/_FONTS[name]).is_file() else 'missing'
              for name in sorted(families) if name in _FONTS}

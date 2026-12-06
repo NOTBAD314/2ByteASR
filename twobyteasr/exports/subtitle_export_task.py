@@ -17,7 +17,7 @@ from ..diagnostics.subtitle_export_work import SubtitleExportWork, stage
 
 class SubtitleExportTask:
     def __init__(self, snapshot, directory, stem, formats, layers, mode, translation_first,
-                 export_artifacts, export_layers, snapshot_seconds=0):
+                 export_artifacts, export_layers, snapshot_seconds=0, *, label_combined_txt=False, punctuation_mode=None):
         self.snapshot = snapshot
         self.project_id = snapshot.project_id
         self.revision = snapshot.revision
@@ -32,6 +32,8 @@ class SubtitleExportTask:
         self.exception_type = ''
         self.cue_count = snapshot.cue_count
         self.formats = tuple(sorted(formats))
+        self.label_combined_txt = label_combined_txt
+        self.punctuation_mode = punctuation_mode
         self.snapshot_bytes = len(snapshot.data)
         self.validation_cache = {}
         self._arguments = (directory, stem, set(formats), tuple(layers), mode, translation_first,
@@ -55,7 +57,8 @@ class SubtitleExportTask:
             with tempfile.TemporaryDirectory(prefix='2byte-subtitle-' + self.work.task_id + '-') as control:
                 cancel_path = Path(control) / 'cancel'
                 request = dict(snapshot=self.snapshot, parameters=parameters,
-                    task_id=self.work.task_id, cancel_path=str(cancel_path))
+                    task_id=self.work.task_id, cancel_path=str(cancel_path),
+                    label_combined_txt=self.label_combined_txt, punctuation_mode=self.punctuation_mode)
                 self.snapshot_sha256 = hashlib.sha256(self.snapshot.data).hexdigest()
                 data = pickle.dumps(request, protocol=5)
                 command = ([sys.executable, '--subtitle-export-worker'] if getattr(sys, 'frozen', False)
@@ -139,13 +142,13 @@ class SubtitleExportTask:
                 self.done.set()
 
     def _run(self):
-        from .studio_subtitle_export import SubtitleExportOptions
+        from .studio_subtitle_export import SubtitleExportOptions, _with_export_punctuation
         from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
         directory, stem, formats, layers, mode, translation_first, export_artifacts, export_layers = self._arguments
         try:
             with self.work.activate():
                 with stage('materialize'):
-                    project = self.snapshot.materialize()
+                    project = _with_export_punctuation(self.snapshot.materialize(), self.punctuation_mode)
                     self.cue_count = len(project.cues)
                 if layers and 'srt' in formats:
                     self.layered = export_layers(project, directory, stem,
@@ -156,7 +159,7 @@ class SubtitleExportTask:
                 if formats:
                     self.work.checkpoint(self.artifacts)
                     self.artifacts += export_artifacts(project, directory, stem,
-                        SubtitleExportOptions(frozenset(formats), mode))
+                        SubtitleExportOptions(frozenset(formats), mode, label_combined_txt=self.label_combined_txt))
         except Exception as exc:
             self.details = exc.details() if callable(getattr(exc, 'details', None)) else traceback.format_exc()
             self.exception_type = type(exc).__name__

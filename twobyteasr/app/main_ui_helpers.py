@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import qtawesome as qta
 from PySide6.QtCore import QSettings, QStandardPaths
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QFileDialog
@@ -151,6 +150,7 @@ def _icon(name: str, color: str | None = None) -> QIcon:
     # No explicit color means "follow the active theme's primary icon color".
     if color is None:
         return themed_icon(name, "primary")
+    import qtawesome as qta
     return qta.icon(name, color=color)
 
 

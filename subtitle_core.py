@@ -61,7 +61,8 @@ warnings.filterwarnings(
 # ==========================================
 PIPELINE_BUILD_ID = "2026.08.10-v7.18-asr-result-schema-v2"
 STARTUP_SELF_TEST_ID = "startup-self-test-v6.9"
-RUNTIME_SETTINGS, RUNTIME_SETTINGS_PATH, RUNTIME_SETTINGS_WARNINGS = load_runtime_settings()
+from twobyteasr.app.recognition_entry import settings_for_runtime
+RUNTIME_SETTINGS, RUNTIME_SETTINGS_PATH, RUNTIME_SETTINGS_WARNINGS = settings_for_runtime(load_runtime_settings)
 
 
 
@@ -296,7 +297,7 @@ RUNTIME_CANCELLATION_TOKEN = _DEFAULT_RUNTIME_CONTEXT.cancellation_token
 RUN_EVENT_LOG_PATH = _DEFAULT_RUNTIME_CONTEXT.event_log_path
 
 
-BUILTIN_GAME_PROFILES = ("洛克王国：世界", "绝区零")
+from twobyteasr.glossary.catalog_metadata import BUILTIN_GAME_PROFILES
 
 
 # 纯音频无法得知剪辑时间轴帧率，用 60 fps 作为兜底；直接选视频时自动探测。
@@ -699,20 +700,7 @@ def validate_grouping_boundaries_with_llm(
 
 
 
-def runtime_game_identity(game_name):
-    """忽略中英文冒号和常见分隔符，识别同一个游戏名称。"""
-    cleaned = clean_subtitle_text(game_name)
-    return re.sub(r"[\s:：·._/\\-]+", "", cleaned).lower()
-
-
-def canonicalize_runtime_game_name(game_name):
-    cleaned = clean_subtitle_text(game_name)
-    identity = runtime_game_identity(cleaned)
-    if identity == "洛克王国世界":
-        return "洛克王国：世界"
-    if identity == "绝区零":
-        return "绝区零"
-    return cleaned
+from twobyteasr.glossary.catalog_metadata import runtime_game_identity, canonicalize_runtime_game_name
 
 
 _GAME_PROFILES_CACHE = {"mtime_ns": 0, "profiles": {}}
@@ -810,21 +798,8 @@ def active_blocked_mapping_pairs():
 
 
 def _profile_lexicon_paths_for(profile):
-    """只加载配置明确列出的脚本目录内词库，拒绝越界路径。"""
-    paths = []
-    script_root = os.path.abspath(SCRIPT_DIR)
-    for relative in profile.get("lexicons", []):
-        if not isinstance(relative, str) or not relative.strip():
-            continue
-        candidate = os.path.abspath(os.path.join(SCRIPT_DIR, relative))
-        try:
-            if os.path.commonpath((script_root, candidate)) != script_root:
-                continue
-        except ValueError:
-            continue
-        if os.path.isfile(candidate):
-            paths.append(candidate)
-    return list(dict.fromkeys(paths))
+    from twobyteasr.glossary.catalog_metadata import profile_lexicon_paths
+    return profile_lexicon_paths(profile, SCRIPT_DIR)
 
 
 def active_profile_lexicon_paths():
@@ -945,7 +920,8 @@ def _glossary_write_locked(callback):
     @wraps(callback)
     def write(*args, **kwargs):
         from twobyteasr.glossary.learning_review import storage_lock
-        with storage_lock(LEARNED_TERMS_PATH):
+        from twobyteasr.storage.guarded_publish import protect
+        with storage_lock(LEARNED_TERMS_PATH), protect(LEARNED_TERMS_PATH):
             return callback(*args, **kwargs)
     return write
 
@@ -980,11 +956,11 @@ def _learned_term_payload_view():
     if loader is not _FILE_PAYLOAD_LOADER:  # a replaced loader is not keyed by the file
         return loader()
     path = LEARNED_TERMS_PATH
-    try:
-        stat = os.stat(path)
-    except OSError:
+    from twobyteasr.glossary.query_index import file_identity
+    stamp = file_identity(path)
+    if stamp is None:
         return {"schema": 1, "games": {}}
-    key = (str(path), stat.st_mtime_ns, stat.st_size)
+    key = (str(path), stamp)
     cached = _LEARNED_PAYLOAD_VIEW
     if cached["key"] != key:
         payload = load_learned_term_payload()
@@ -1024,39 +1000,13 @@ def glossary_catalog():
     Legacy dict keys are retained as stable IDs. Reading never migrates or guesses
     historical spellings. Renaming changes only the display name.
     """
-    games = _learned_term_payload_view().get("games", {})
-    games = games if isinstance(games, dict) else {}
-    result = {}
-    hidden = hidden_runtime_game_profile_ids()
-    for name, profile in load_game_profiles().items():
-        identity = runtime_game_identity(profile.get("identity", name))
-        if identity and identity not in hidden:
-            result[identity] = {"id": identity, "name": str(name), "content_type": "game", "revision": "builtin"}
-    for key, entry in games.items():
-        if not isinstance(entry, dict):
-            continue
-        identity = str(entry.get("library_id", key))
-        if identity in hidden:
-            # 2026-10-25: a deleted built-in stays deleted although opening the
-            # term library migrates its user-verified profile rows back here.
-            continue
-        result[identity] = {"id": identity, "name": str(entry.get("game", key)),
-                            "content_type": str(entry.get("content_type", "game")),
-                            "revision": str(entry.get("revision", 0))}
-    return list(result.values())
+    from twobyteasr.glossary.catalog_metadata import catalog_rows
+    return catalog_rows(load_game_profiles(), _learned_term_payload_view().get("games", {}), hidden_runtime_game_profile_ids())
 
 
 def resolve_glossary_identity(value):
-    value = str(value or "").strip()
-    if not value:
-        return ""
-    catalog = glossary_catalog()
-    exact = [row["id"] for row in catalog if row["id"] == value]
-    if exact:
-        return exact[0]
-    matching = [row["id"] for row in catalog
-                if runtime_game_identity(row["name"]) == runtime_game_identity(value)]
-    return matching[0] if len(matching) == 1 else ""
+    from twobyteasr.glossary.catalog_metadata import resolve_identity
+    return resolve_identity(value, glossary_catalog()) if value else ""
 
 
 def glossary_display_name(value):
@@ -1112,7 +1062,7 @@ def rename_learned_content(library_id, new_name):
 
 def learned_content_note(library_id):
     """The user's note to AI for one library ('' when none). 2026-10-16, ADR 0124."""
-    games = load_learned_term_payload().get("games", {})
+    games = _learned_term_payload_view().get("games", {})
     identity = _glossary_entry_key(library_id, games)
     return str((games.get(identity) or {}).get("ai_note") or "") if identity else ""
 
@@ -1568,6 +1518,10 @@ def add_learned_mapping(game_name, source, target, *, category="其他", origin=
     target = clean_glossary_term(target)
     if not source or not target:
         return False
+    if evidence_metadata is None and not (source.casefold() == target.casefold() and clean_subtitle_text(origin) == "手动"):
+        from twobyteasr.glossary.mapping_transaction import commit
+        return bool(commit(sys.modules[__name__], game_name,
+                           [{"from":source,"to":target,"category":category}],origin=clean_subtitle_text(origin) or "手动"))
     payload = load_learned_term_payload(strict=True)
     games = payload.setdefault("games", {})
     identity = _glossary_write_key(game_name, games)
@@ -1650,47 +1604,27 @@ def add_learned_mapping(game_name, source, target, *, category="其他", origin=
     return True
 
 
-@_glossary_write_locked
+from twobyteasr.storage.guarded_publish import UNSPECIFIED as _NO_PREVIEW
+
+
+def import_reviewed_mappings(game_name, records, *, expected=_NO_PREVIEW):
+    """Apply the exact import preview as one all-or-nothing set."""
+    from twobyteasr.glossary.mapping_transaction import commit
+    return commit(sys.modules[__name__],game_name,records,expected=expected)
+
+
+def confirm_learning_candidates(game_name, records):
+    from twobyteasr.glossary.mapping_transaction import commit
+    results = []
+    commit(sys.modules[__name__],game_name,records,learning=True,outcomes=results)
+    return results
+
+
 def confirm_learning_candidate(game_name, source, target, *, category="其他", origin="用户确认"):
-    """Commit one reviewed alias atomically, verify duplicates, reject conflicts."""
-    from twobyteasr.glossary.terminology import mapping_is_confirmed
-    source, target = clean_glossary_term(source), clean_glossary_term(target)
-    if not source or not target:
-        raise ValueError("规范词和误识别写法不能为空")
-    payload = load_learned_term_payload(strict=True)
-    games = payload.setdefault("games", {})
-    identity = _glossary_entry_key(game_name, games)
-    if not identity:
-        raise ValueError("目标词库不存在，请重新选择")
-    entry = games[identity]
-    records = entry.setdefault("mappings", [])
-    confirmed = [row for row in records if mapping_is_confirmed(row,
-        inferred_manual=learned_mapping_provenance(row) == TERM_PROVENANCE_USER_CONFIRMED)]
-    same_alias = [row for row in confirmed if str(row.get("from", "")).casefold() == source.casefold()]
-    conflict = next((row for row in same_alias if str(row.get("to", "")).casefold() != target.casefold()), None)
-    if conflict:
-        raise ValueError(f"别名冲突：{source} 已指向 {conflict['to']}，请先编辑原规则")
-    if same_alias:
-        return "exists"
-    owners = [row for row in confirmed if str(row.get("to", "")).casefold() == target.casefold()]
-    spellings = {row['to'] for row in owners}
-    if len(spellings) > 1:
-        raise ValueError("规范词已有不同大小写，请先处理词库冲突")
-    if spellings:
-        target = next(iter(spellings))
-    record = next((row for row in records if row.get("from") == source and row.get("to") == target), None)
-    if record is None:
-        record = {"from": source, "to": target}
-        records.append(record)
-    record.update(confirmed=True, provenance=TERM_PROVENANCE_USER_CONFIRMED,
-        confirmation_action="learning_review", review_status="accepted", origin=origin,
-        category=category, updated=time.strftime("%Y-%m-%d"), verification="user_review")
-    if owners:
-        for key, default in (("correction_enabled", True), ("emphasis_enabled", False)):
-            record[key] = all(bool(row.get(key, default)) for row in owners)
-    _touch_glossary_entry(entry, identity)
-    atomic_write_json(LEARNED_TERMS_PATH, payload)
-    return "saved"
+    from twobyteasr.glossary.mapping_transaction import commit
+    changed = commit(sys.modules[__name__],game_name,[{"from":source,"to":target,"category":category}],
+                     learning=True,origin=origin)
+    return "saved" if changed else "exists"
 
 
 @_glossary_write_locked
@@ -1849,14 +1783,19 @@ def persist_learned_mappings(game_name, mappings):
         else set()
     )
     report = {"added": 0, "protected": 0, "conflicts": []}
+    protected_aliases = {}
+    target_spellings = {}
+    def index_confirmed(row, key):
+        if learned_mapping_provenance(row) == TERM_PROVENANCE_USER_CONFIRMED and mapping_is_confirmed(row,inferred_manual=True):
+            protected_aliases.setdefault(key[0], []).append(row)
+            target_spellings.setdefault(key[1], set()).add(str(row.get("to", "")))
+    for key, row in existing.items():
+        index_confirmed(row, key)
     for mapping in mappings:
         key = (str(mapping.get("from", "")).casefold(), str(mapping.get("to", "")).casefold())
         if not all(key) or (content_only(key[0]), content_only(key[1])) in blocked:
             continue
-        protected = [row for row in existing.values()
-                     if learned_mapping_provenance(row) == TERM_PROVENANCE_USER_CONFIRMED
-                     and mapping_is_confirmed(row, inferred_manual=True)
-                     and str(row.get("from", "")).casefold() == key[0]]
+        protected = protected_aliases.get(key[0], ())
         if protected:
             report['protected'] += 1
             targets = list(dict.fromkeys(str(row.get('to', '')) for row in protected))
@@ -1864,10 +1803,7 @@ def persist_learned_mappings(game_name, mappings):
                 report['conflicts'].append({'alias': str(mapping.get('from', '')),
                                            'existing': targets, 'incoming': str(mapping.get('to', ''))})
             continue
-        canonical_spellings = {str(row.get('to', '')) for row in existing.values()
-                               if learned_mapping_provenance(row) == TERM_PROVENANCE_USER_CONFIRMED
-                               and mapping_is_confirmed(row, inferred_manual=True)
-                               and str(row.get('to', '')).casefold() == key[1]}
+        canonical_spellings = target_spellings.get(key[1], ())
         canonical_target = next(iter(canonical_spellings)) if len(canonical_spellings) == 1 else clean_subtitle_text(mapping['to'])
         report['added'] += key not in existing
         existing[key] = {
@@ -1897,6 +1833,7 @@ def persist_learned_mappings(game_name, mappings):
             ),
             "updated": time.strftime("%Y-%m-%d"),
         }
+        index_confirmed(existing[key],key)
     entry["mappings"] = sorted(existing.values(), key=lambda item: (item["to"], item["from"]))
     _touch_glossary_entry(entry, identity)
     try:
@@ -2604,23 +2541,8 @@ def pause_exit(code=0):
 
 
 def load_runtime_game_history():
-    try:
-        with open(PROFILE_HISTORY_PATH, "r", encoding="utf-8") as file:
-            payload = json.load(file)
-        values = payload.get("recent_games", [])
-        if not isinstance(values, list):
-            return []
-        result = []
-        seen = set()
-        for value in values:
-            canonical = canonicalize_runtime_game_name(value)
-            identity = runtime_game_identity(canonical)
-            if canonical and identity and identity not in seen:
-                result.append(canonical)
-                seen.add(identity)
-        return result[:12]
-    except (OSError, ValueError, TypeError):
-        return []
+    from twobyteasr.glossary.catalog_metadata import recent_games
+    return recent_games(PROFILE_HISTORY_PATH)
 
 
 def save_runtime_game_history(game_name):

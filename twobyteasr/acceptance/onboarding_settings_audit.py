@@ -434,12 +434,12 @@ def start(window, output: Path):
             grab(dialog, 'A5-feature-search')
             dialog.reject()
         on_modal(QDialog, search, 'feature-search')
-        event('step', name='feature-search:ctrl+k', dialogs=visible_dialogs())
+        event('step', name='feature-search:ctrl+p', dialogs=visible_dialogs())
         focus = QApplication.focusWidget() or window
-        QTest.keyClick(focus, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(focus, Qt.Key.Key_P, Qt.KeyboardModifier.ControlModifier)
         event('step', name='feature-search:returned')
         yield 1.0
-        check('Ctrl+K on the home page finds 标点', (result.get('feature_search') or [''])[0].startswith('字幕标点'),
+        check('Ctrl+P on the home page finds 标点', (result.get('feature_search') or [''])[0].startswith('字幕标点'),
               result.get('feature_search'))
         # Qwen Cloud guide (offline: the real service is not contacted).
         def qwen(dialog):

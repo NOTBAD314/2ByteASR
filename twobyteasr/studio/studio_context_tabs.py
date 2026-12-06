@@ -1,5 +1,8 @@
 """Stable tool page identities and migration of the former six-tab layout."""
-CONTEXT_TAB_IDS = ('ai', 'style', 'motion', 'video', 'highlight', 'media')
+# 2026-12-03 (design ③): 蒙版 / 调色 / 关键帧 are appended after the original
+# six so every existing index keeps its page; display order lives in the
+# tab selector (tool_panel_pages.DEFAULT_ORDER).
+CONTEXT_TAB_IDS = ('ai', 'style', 'motion', 'video', 'highlight', 'media', 'mask', 'color', 'keyframes')
 LEGACY_TAB_IDS = ('ai', 'checks', 'style', 'video', 'highlight', 'media')
 
 

@@ -20,8 +20,8 @@ import copy
 import html
 import weakref
 
-from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, QThread, Signal, Slot
-from PySide6.QtGui import QAbstractTextDocumentLayout, QColor, QPalette, QTextDocument
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, QThread, Signal, Slot
+from PySide6.QtGui import QAbstractTextDocumentLayout, QColor, QKeySequence, QPalette, QTextDocument
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -933,6 +933,28 @@ class _TextPreviewDialog(QDialog):
 from .cooperative_find import CooperativeFind
 
 
+class _FindKeys(QObject):
+    def eventFilter(self, watched, event):
+        if event.type() not in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress):
+            return False
+        dialog = self.parent()
+        if (not isinstance(watched, QWidget) or watched.window() is not dialog._page.window()
+                or QApplication.activeModalWidget() or QApplication.activePopupWidget()):
+            return False
+        escape = event.key() == Qt.Key.Key_Escape and event.modifiers() == Qt.KeyboardModifier.NoModifier
+        shortcut = getattr(dialog._page, '_find_shortcut', None)
+        sequence = shortcut.key() if shortcut is not None else QKeySequence('Ctrl+F')
+        if not escape and sequence != QKeySequence(event.keyCombination()):
+            return False
+        event.accept()
+        if event.type() == QEvent.Type.KeyPress and not event.isAutoRepeat():
+            if escape:
+                dialog.reject()
+            else:
+                dialog.apply_and_close()
+        return True
+
+
 class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
     SURFACE_MOTION = True
     """批量替换: find and replace with a checked preview, applied as one undo step."""
@@ -1142,10 +1164,13 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self._update_target_summary()
         self.finished.connect(self._restore_focus)
         if not defer_project:
-            self._page.session.undo_stack.indexChanged.connect(self._external_text_change)
+            getattr(self._page.session.undo_stack, 'captionsIndexChanged', self._page.session.undo_stack.indexChanged).connect(self._external_text_change)
             self._stack_connected = True
         else:
             self._page.installEventFilter(self)
+            self.title_bar.installEventFilter(self)
+            self._drag_offset = None
+            self._manual_position = None
         self.find_edit.setFocus()
 
     # ---------------------------------------------------------- frame
@@ -1170,6 +1195,10 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             self._search_project = None
         self._return_focus = QApplication.focusWidget()
         self._prepare_after_paint = True
+        self._drag_offset = self._manual_position = None
+        self._placement_window = self._page.window()
+        if self._placement_window is not self._page:
+            self._placement_window.installEventFilter(self)
         self._place_search_panel()
         self.show()
         self.raise_()
@@ -1191,9 +1220,20 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             self.find_edit.selectAll()
 
     def _place_search_panel(self):
-        from ..app.ui_zoom import px
-        inset = px(14)
-        self.move(max(0, self._page.width() - self.width() - inset), inset)
+        bounds = self._page.rect()
+        screen = self._page.window().screen()
+        if screen is not None:
+            available = QRect(screen.availableGeometry())
+            available.moveTopLeft(self._page.mapFromGlobal(available.topLeft()))
+            clipped = bounds.intersected(available)
+            if not clipped.isEmpty():
+                bounds = clipped
+        position = self._manual_position
+        if position is None:
+            position = QPoint(bounds.x() + (bounds.width() - self.width()) // 2,
+                              bounds.y() + (bounds.height() - self.height()) // 2)
+        self.move(max(bounds.left(), min(position.x(), bounds.x() + bounds.width() - self.width())),
+                  max(bounds.top(), min(position.y(), bounds.y() + bounds.height() - self.height())))
 
     def _restore_focus(self, _result):
         from shiboken6 import isValid
@@ -1248,8 +1288,13 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             self._queue_live_search()
 
     def hideEvent(self, event):
+        keys = getattr(self, '_embedded_keys', None)
+        if keys is not None:
+            QApplication.instance().removeEventFilter(keys)
         self.cancel_text_search()
         super().hideEvent(event)
+        if getattr(self, '_clear_preview_after_hide', False):
+            self._clear_closed_preview()
 
     def retire_project(self):
         self._return_focus = None
@@ -1272,8 +1317,12 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self._theme_refresh_pending = False
 
     def showEvent(self, event):
+        if self._defer_project:
+            if not hasattr(self, '_embedded_keys'):
+                self._embedded_keys = _FindKeys(self)
+            QApplication.instance().installEventFilter(self._embedded_keys)
         if not getattr(self, '_stack_connected', False):
-            self._page.session.undo_stack.indexChanged.connect(self._external_text_change)
+            getattr(self._page.session.undo_stack, 'captionsIndexChanged', self._page.session.undo_stack.indexChanged).connect(self._external_text_change)
             self._stack_connected = True
         if getattr(self, "_theme_refresh_pending", False):
             self.refresh_theme_palette()
@@ -1320,11 +1369,27 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             self.setMaximumHeight(target)
         if target != self.height():
             self.resize(self.width(), target)
+            if self._defer_project and self.isVisible():
+                self._place_search_panel()
 
     # ---------------------------------------------------------- keyboard
     def eventFilter(self, watched, event):
-        if watched is self._page and event.type() == QEvent.Type.Resize:
-            self._place_search_panel()
+        if self._defer_project and hasattr(self, '_manual_position'):
+            kind = event.type()
+            if (watched is self._page or watched is getattr(self, '_placement_window', None)) and kind in (
+                    QEvent.Type.Resize, QEvent.Type.Move):
+                self._place_search_panel()
+            if self.isVisible() and watched is self.title_bar:
+                if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                    self._drag_offset = self.mapFromGlobal(event.globalPosition().toPoint())
+                    return True
+                if kind == QEvent.Type.MouseMove and self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+                    self._manual_position = self._page.mapFromGlobal(event.globalPosition().toPoint()) - self._drag_offset
+                    self._place_search_panel()
+                    return True
+                if kind == QEvent.Type.MouseButtonRelease and self._drag_offset is not None:
+                    self._drag_offset = None
+                    return True
         if event.type() == QEvent.Type.KeyPress and watched in (self.find_edit, self.replace_edit):
             key = event.key()
             if key == Qt.Key.Key_Escape and self._defer_project:
@@ -1428,6 +1493,20 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             else:
                 extras["learn_pair"] = (needle, replacement)
         return extras
+
+    def apply_and_close(self):
+        if not self.isVisible():
+            return
+        if self._replacement_summary or not self.find_edit.text().strip() or not self.replace_edit.text():
+            self.reject()
+        elif self._preview_query != self._query() or self._search_pending:
+            self.start_text_search(action='apply_close')
+        elif not self.all_button.isEnabled():
+            self.reject()
+        else:
+            self.all_button.click()
+            if self._replacement_summary:
+                self.reject()
 
     def _apply_checked(self) -> None:
         if getattr(self,'_search_pending',False) or self._preview_query != self._query():
@@ -1602,8 +1681,14 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                 pass
             self._stack_connected = False
         from ..design.transitions import animate_done
+        self._clear_preview_after_hide = True
         if self._defer_project or not animate_done(self, result):
             super().done(result)
+        if not self.isVisible() and self._clear_preview_after_hide:
+            self._clear_closed_preview()
+
+    def _clear_closed_preview(self):
+        self._clear_preview_after_hide = False
         # Parent-owned dialogs can outlive exec(). Keep closed windows from
         # retaining another whole project's text snapshot and result graph.
         if not self._defer_project:

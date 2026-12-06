@@ -102,10 +102,14 @@ def ensure_speaker_names(project):
     return {s.id: s.name for s in project.speakers}
 
 
-def display_speaker_name(project, speaker):
+def display_speaker_name(project, speaker, *, number=None):
     from ..i18n import tr
     entry = project.generation_metadata.get('speaker_names', {}).get('entries', {}).get(speaker.id, {})
     name = speaker.name or speaker.id
+    if number is not None and speaker.id not in _SEMANTIC:
+        automatic = entry.get('automatic', not speaker.name or speaker.name == speaker.id)
+        if not speaker.name or (automatic and _AUTO.fullmatch(name)):
+            return tr('说话人 {number}', number=number)
     if entry.get('automatic'):
         if speaker.id in _SEMANTIC and name == _SEMANTIC[speaker.id]:
             return tr(name)
@@ -113,3 +117,20 @@ def display_speaker_name(project, speaker):
         if match:
             return tr('说话人 {number}', number=match[1])
     return name
+
+
+def transcript_speaker_names(project):
+    """Single-line labels for a chronological manuscript, including namesakes."""
+    from collections import Counter
+    labels = {speaker.id: ' '.join(display_speaker_name(project, speaker, number=index).splitlines())
+              for index, speaker in enumerate(project.speakers, 1)}
+    counts = Counter(labels.values())
+    used = {label for label in labels.values() if counts[label] == 1}
+    for identity, label in labels.items():
+        if counts[label] > 1:
+            candidate = f'{label}（{identity}）'
+            while candidate in used:
+                candidate += '·'
+            labels[identity] = candidate
+            used.add(candidate)
+    return labels

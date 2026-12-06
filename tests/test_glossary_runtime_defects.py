@@ -103,15 +103,17 @@ def test_hidden_reference_names_written_by_the_page_leave_the_snapshot(tmp_path,
     assert TermResolver(after).resolve("内置误听").text == "内置误听"
 
 
-def test_older_hidden_key_still_works_and_user_verified_builtin_rows_stay(tmp_path):
+def test_older_hidden_key_and_independently_saved_confirmed_terms(tmp_path):
     lexicon = tmp_path / "lexicon.json"
     lexicon.write_text(json.dumps({"entries": [{"name": "图鉴甲"}, {"name": "图鉴乙"}]}, ensure_ascii=False),
                        encoding="utf-8")
     terms = [{"canonical": "核验丙", "aliases": [], "category": "character", "source": "user_verified"}]
-    current = snapshot_glossaries(library([], terms, {"hidden_references": ["图鉴乙"],
-        "hidden_reference_terms": ["核验丙"]}, lexicon), ["zmd"])
+    hidden = {"hidden_references": ["图鉴乙"], "hidden_reference_terms": ["核验丙"]}
+    assert not snapshot_glossaries(library([], terms, hidden, lexicon), ["zmd"]).canonical_terms
+    current = snapshot_glossaries(library([row("丙号", "核验丙", "角色")], terms, hidden, lexicon), ["zmd"])
     assert current.libraries[0].reference_terms == ("图鉴甲",)
     assert current.canonical_terms == ("核验丙",)
+    assert TermResolver(current).resolve("丙号").text == "核验丙"
 
 
 def test_builtin_zzz_profile_keeps_phaethon_as_its_own_name(tmp_path, monkeypatch):

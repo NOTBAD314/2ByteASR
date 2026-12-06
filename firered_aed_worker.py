@@ -8,34 +8,32 @@ import math
 import os
 import sys
 import time
+import threading
 from pathlib import Path
 
 
+_event_lock = threading.Lock()
+
+
 def _emit(event: str, **payload: object) -> None:
-    print("[2BYTEASR_FIRERED_AED] " + json.dumps({"event": event, **payload}, ensure_ascii=False), flush=True)
+    with _event_lock:
+        print("[2BYTEASR_FIRERED_AED] " + json.dumps({"event": event, **payload}, ensure_ascii=False), flush=True)
 
 
-def _recheck_degenerate_audio(model, job):
+def _recheck_degenerate_audio(model, job, progress=None):
     """Re-decode bounded pieces of the actual window; retain evidence separately."""
-    import tempfile
-    import wave
-
+    from twobyteasr.recognition.worker_pcm import firered_samples
+    rate, pcm = firered_samples(job)
     result = []
-    with wave.open(str(job['path']), 'rb') as original, tempfile.TemporaryDirectory() as folder:
-        rate = original.getframerate()
-        count = original.getnframes()
-        for first in range(0, count, 10 * rate):
-            samples = min(10 * rate, count-first)
-            name = str(first)
-            path = Path(folder) / (name + '.wav')
-            with wave.open(str(path), 'wb') as part:
-                part.setparams(original.getparams())
-                part.writeframes(original.readframes(samples))
-            decoded = model.transcribe([name], [str(path)])
-            row = decoded[0] if decoded and str(decoded[0].get('uttid')) == name else {}
-            result.append(dict(start=job['offset']+first/rate, end=job['offset']+(first+samples)/rate,
-                text=str(row.get('text') or ''), stop=row.get('decode_stop', 'failed'),
-                disposition='evidence_only'))
+    for first in range(0, len(pcm), 10*rate):
+        if progress: progress(first/rate)
+        part = pcm[first:first+10*rate]
+        name = str(first)
+        decoded = model.transcribe([name],[(rate,part)])
+        row = decoded[0] if decoded and str(decoded[0].get('uttid')) == name else {}
+        result.append(dict(start=job['offset']+first/rate, end=job['offset']+(first+len(part))/rate,
+            text=str(row.get('text') or ''), stop=row.get('decode_stop', 'failed'),disposition='evidence_only',
+            time_domain='packed_window' if job.get('piece_map') else 'source_seconds'))
     return result
 
 
@@ -81,6 +79,7 @@ def _install_forced_align_dtype_probe(torch):
     except Exception:
         return None
     original = getattr(functional, "forced_align", None)
+    last_geometry = None
     if not callable(original):
         return None
 
@@ -91,7 +90,10 @@ def _install_forced_align_dtype_probe(torch):
             "targets_dtype": str(getattr(targets, "dtype", "")),
             "targets_device": str(getattr(targets, "device", "")),
         }
-        _emit("align_dtype", **payload)
+        nonlocal last_geometry
+        if payload != last_geometry:
+            _emit("align_dtype", **payload)
+            last_geometry = payload
         allowed = {torch.float16, torch.float32, torch.float64}
         if getattr(log_probs, "dtype", None) not in allowed:
             log_probs = log_probs.float()
@@ -132,7 +134,7 @@ def _atomic_write(path: Path, payload: object) -> None:
     write_text_atomic(path, json.dumps(payload, ensure_ascii=False))
 
 
-def main() -> None:
+def main(cache=None) -> None:
     # numpy and scipy each load OpenBLAS, which commits about 24 MB per CPU
     # thread at import (1.5 GB on a 32-thread CPU). Features come from
     # kaldi_native_fbank and the model runs in torch; nothing here uses that BLAS.
@@ -141,6 +143,7 @@ def main() -> None:
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--model-dir", required=True)
+    parser.add_argument('--beam-size', type=int, choices=range(1, 9), default=3)
     parser.add_argument('--batch-size', type=int, default=0)
     parser.add_argument('--device', default=os.environ.get('TWOBYTEASR_FIRERED_DEVICE', 'auto'),
                         choices=('auto', 'cuda', 'mps', 'cpu'))
@@ -153,9 +156,11 @@ def main() -> None:
     root = Path(__file__).resolve().parent
     if root.name == 'workers':
         root = root.parent
-    sys.path.append(str(root))
+    if str(root) not in sys.path:
+        sys.path.append(str(root))
     source = root / "third_party" / "FireRedASR2S"
-    sys.path.insert(0, str(source))
+    if str(source) not in sys.path:
+        sys.path.insert(0, str(source))
     import torch
     from twobyteasr.recognition.native_tokenizer_paths import prepare_sentencepiece_unicode_paths
     prepare_sentencepiece_unicode_paths()
@@ -168,13 +173,19 @@ def main() -> None:
     _emit("timestamp_engine", python=str(Path(sys.executable).resolve()), worker=str(Path(__file__).resolve()),
           module=str(engine), module_sha256=sha256(engine.read_bytes()).hexdigest())
 
-    verify_model_files("firered_aed", Path(args.model_dir), root=root)
+    if cache is None or cache.key is None:
+        verify_model_files("firered_aed", Path(args.model_dir), root=root)
     kind = _resolve_device(torch, args.device)
     cuda = kind == "cuda"
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+    if cache is not None:
+        from twobyteasr.recognition.resident_protocol import apply_windows
+        apply_windows(manifest)
     jobs = manifest.get('jobs', [])
     checkpoint_root = manifest.get('checkpoint_root')
     checkpoint_identity = manifest.get('checkpoint_identity')
+    if checkpoint_identity and checkpoint_identity.get('beam_size', 3) != args.beam_size:
+        raise ValueError('checkpoint and decoder beam sizes differ')
     from twobyteasr.recognition.firered_checkpoints import read_row, save_row, batch_budget
     all_jobs=list(jobs)
     reused={}
@@ -188,20 +199,41 @@ def main() -> None:
             ready=[dict(reused[str(job['segment_id'])],offset=job['offset'],duration=job['duration'])
                    for job in all_jobs if str(job['segment_id']) in reused]
             _emit('batch_completed',completed_chunks=len(reused),total_chunks=len(all_jobs),
-                elapsed_ms=0.,reused=True,rows=ready)
+                elapsed_ms=0.,reused=True,rows=[] if all_jobs[0].get('piece_map') else ready)
         if not jobs:
             _atomic_write(Path(args.output),dict(results=[reused[str(j['segment_id'])] for j in all_jobs],
                 load_ms=0.,inference_ms=0.,reused_chunks=len(reused)))
             return
-    if not jobs:
+    if not all_jobs:
         raise RuntimeError("FireRedASR2-AED manifest is empty")
+    silence_rows = {str(job['segment_id']): dict(segment_id=job['segment_id'], text='',
+        timestamp=[], transcription_status='skipped_silence') for job in jobs if job.get('silent')}
+    reused.update(silence_rows)
+    jobs = [job for job in jobs if str(job['segment_id']) not in silence_rows]
+    if not jobs:
+        _atomic_write(Path(args.output), dict(results=[reused[str(job['segment_id'])] for job in all_jobs]))
+        return
     model = None
     dtype_probe = None
     original_bf16_check = None
     telemetry = {'audio_read_ms':0., 'features_ms':0., 'cpu_to_gpu_ms':0.,
                  'encoder_ms':0., 'decode_ms':0., 'alignment_ms':0., 'batches':[],
                  'warmup':'first_batch_included', 'oom_retries':0,'batch_retries':0}
+    profile_gpu = os.environ.get('TWOBYTEASR_PROFILE_FIRERED_GPU') == '1'
+    telemetry['gpu_synchronised_timing'] = profile_gpu
+    prefetch = None
     restores=[]
+    heartbeat_stop=threading.Event()
+    heartbeat_state=dict(began=time.monotonic(),phase='loading',completed_chunks=len(reused),total_chunks=len(all_jobs),
+                         review_scope='gap_only' if all_jobs[0].get('piece_map') else 'full')
+    def pulse():
+        while not heartbeat_stop.wait(5):
+            state=heartbeat_state.copy()
+            if state:
+                began=state.pop('began')
+                _emit('batch_heartbeat',elapsed_ms=round((time.monotonic()-began)*1000),**state)
+    heartbeat=threading.Thread(target=pulse,name='firered-progress',daemon=True)
+    heartbeat.start()
     def synchronize():
         if kind == "cuda":
             torch.cuda.synchronize()
@@ -210,11 +242,11 @@ def main() -> None:
     def measure(owner, name, key, *, cuda=False):
         original=getattr(owner,name)
         def measured(*args,**kwargs):
-            if cuda:synchronize()
+            if cuda and profile_gpu:synchronize()
             tick=time.perf_counter()
             try:return original(*args,**kwargs)
             finally:
-                if cuda:synchronize()
+                if cuda and profile_gpu:synchronize()
                 telemetry[key]+=(time.perf_counter()-tick)*1000
         setattr(owner,name,measured);restores.append((owner,name,original))
     try:
@@ -231,18 +263,22 @@ def main() -> None:
         # The library only knows CUDA or CPU: MPS loads on the CPU in float32
         # and is moved to the Apple GPU below (2026-10-14).
         config = FireRedAsr2Config(
-            use_gpu=cuda, use_half=cuda, beam_size=3, nbest=1,
+            use_gpu=cuda, use_half=cuda, beam_size=args.beam_size, nbest=1,
             decode_max_len=0, softmax_smoothing=1.25,
             aed_length_penalty=0.6, eos_penalty=1.0, return_timestamp=True,
         )
         # 2026-10-15: on Windows the 4.4 GB checkpoint is mapped read-only
         # instead of read into private memory (twobyteasr/read_only_weights.py).
-        model, weights_loader = read_only_weights.load(
-            torch, lambda: FireRedAsr2.from_pretrained("aed", str(args.model_dir), config),
-            lambda loaded: [loaded.model], torch_load_mmap=True,
-            report=lambda error_type, detail: _emit("read_only_load_failed", error_type=error_type, detail=detail))
+        def load_weights():
+            return read_only_weights.load(
+                torch, lambda: FireRedAsr2.from_pretrained("aed", str(args.model_dir), config),
+                lambda loaded: [loaded.model], torch_load_mmap=True,
+                report=lambda error_type, detail: _emit("read_only_load_failed", error_type=error_type, detail=detail))
+        key = (args.model_dir,kind,args.mps_dtype,args.beam_size)
+        model_reused = cache is not None and cache.key is not None
+        model, weights_loader = cache.acquire(key, load_weights) if cache is not None else load_weights()
         _emit("device", kind=kind, requested=args.device)
-        if kind == "mps":
+        if kind == "mps" and not model_reused:
             if args.mps_dtype == "float16":
                 model.model.half()
             model.model.to("mps")
@@ -253,13 +289,18 @@ def main() -> None:
             pass
         load_ms=(time.perf_counter()-load_started)*1000
         _emit("loaded", elapsed_ms=round(load_ms,3), weights_loader=weights_loader)
+        decoder=model.model.decoder
+        previous_progress=getattr(decoder,'progress_callback',None)
+        decoder.progress_callback=lambda steps,active:heartbeat_state.update(decode_steps=steps,active_windows=active)
+        restores.append((decoder,'progress_callback',previous_progress))
         import kaldiio
         measure(kaldiio,'load_mat','audio_read_ms')
         measure(model.model.encoder,'forward','encoder_ms',cuda=True)
         measure(model.model.decoder,'batch_beam_search','decode_ms',cuda=True)
         measure(model.model,'get_token_timestamp_torchaudio','alignment_ms',cuda=True)
+        restores.append((model,"_get_and_fix_timestamp",model._get_and_fix_timestamp))
         timestamp_receipts=_install_timestamp_receipts(model)
-        if cuda:
+        if cuda and profile_gpu:
             measure(torch.Tensor,'cuda','cpu_to_gpu_ms',cuda=True)
         extractor=model.feat_extractor
         half_on_mps=kind=='mps' and args.mps_dtype=='float16'   # read here: __call__'s *args shadows args
@@ -276,28 +317,72 @@ def main() -> None:
                         telemetry['cpu_to_gpu_ms']+=(time.perf_counter()-moved)*1000
                     return out
                 finally:telemetry['features_ms']+=(time.perf_counter()-tick)*1000-(telemetry['audio_read_ms']-reading)
+        restores.append((model,"feat_extractor",extractor))
         model.feat_extractor=TimedFeatures()
         results = list(reused.values())
         inference_started = time.perf_counter()
         import psutil
-        free_vram=torch.cuda.mem_get_info()[0] if cuda else 0
-        batch_size=batch_budget(free_vram,psutil.virtual_memory().available,requested=args.batch_size)
+        def available_vram():
+            if not cuda:
+                return 0
+            reusable = max(0, torch.cuda.memory_reserved() - torch.cuda.memory_allocated())
+            return torch.cuda.mem_get_info()[0] + reusable
+
+        retry_limit = args.batch_size
+        maximum=(16 if args.beam_size==1 else 12 if args.batch_size or
+                 (args.beam_size<=3 and not all_jobs[0].get('piece_map')) else 8 if args.beam_size<=3 else 4)
+        free_vram = available_vram()
+        batch_size=batch_budget(free_vram,psutil.virtual_memory().available,requested=args.batch_size, maximum=maximum)
         _emit('batch_budget', batch_size=batch_size, free_vram_bytes=free_vram,
               available_ram_bytes=psutil.virtual_memory().available)
+        from concurrent.futures import ThreadPoolExecutor
+        from twobyteasr.recognition.worker_pcm import firered_samples
+        def prepare(batch):
+            if cache is None and all(Path(job['path']).suffix.lower() != ".npy" for job in batch):
+                audio_inputs = [str(job['path']) for job in batch]
+            else:
+                read_at = time.perf_counter()
+                audio_inputs = [firered_samples(job) for job in batch]
+                telemetry['audio_read_ms'] += (time.perf_counter()-read_at)*1000
+            ids = [str(job['segment_id']) for job in batch]
+            return model.feat_extractor(audio_inputs, ids)
+        if cuda and args.beam_size == 1:
+            prefetch = ThreadPoolExecutor(1, thread_name_prefix='firered-features')
+        pending = None
         offset=0
         while offset<len(jobs):
-            # Acquire the batch budget before feature extraction/audio loading.
-            live_free=torch.cuda.mem_get_info()[0] if cuda else 0
-            batch_size=min(batch_size,batch_budget(live_free,psutil.virtual_memory().available,
-                                                  requested=args.batch_size))
+            prior_stages = dict(telemetry)
+            batch_size = batch_budget(available_vram(), psutil.virtual_memory().available,
+                                      requested=retry_limit, maximum=maximum)
             batch=jobs[offset:offset+batch_size];tick=time.perf_counter()
+            heartbeat_state=dict(began=time.monotonic(),phase='decoding',completed_chunks=offset+len(reused),
+                                 total_chunks=len(all_jobs),batch_windows=len(batch),decode_steps=0,active_windows=len(batch),
+                                 review_scope='gap_only' if batch[0].get('piece_map') else 'full')
+            _emit('batch_started',**{k:v for k,v in heartbeat_state.items() if k!='began'})
             try:
-                values=model.transcribe([str(job['segment_id']) for job in batch],[str(job['path']) for job in batch])
+                if pending is not None:
+                    prepared = pending[2].result()
+                    if pending[:2] != (offset, len(batch)):
+                        prepared = prepare(batch)
+                    pending = None
+                else:
+                    prepared = prepare(batch)
+                next_offset = offset + len(batch)
+                if prefetch and next_offset < len(jobs):
+                    upcoming = jobs[next_offset:next_offset+batch_size]
+                    pending = (next_offset, len(upcoming), prefetch.submit(prepare, upcoming))
+                if prepared[0] is None:
+                    raise RuntimeError('missing input features')
+                with torch.inference_mode():
+                    values=model.transcribe_features(prepared)
                 if len(values)!=len(batch) or {str(v.get('uttid')) for v in values}!={str(j['segment_id']) for j in batch}:
                     raise RuntimeError('FireRed inference did not return every input chunk (possible caught CUDA failure)')
             except (torch.cuda.OutOfMemoryError, RuntimeError) as exc:
-                if batch_size<=1:raise
-                batch_size=max(1,batch_size//2);telemetry['batch_retries']+=1
+                if pending is not None:
+                    pending[2].cancel()
+                    pending = None
+                if len(batch)<=1:raise
+                batch_size=max(1,len(batch)//2);retry_limit=batch_size;telemetry['batch_retries']+=1
                 if 'out of memory' in str(exc).lower():telemetry['oom_retries']+=1
                 gc.collect()
                 if cuda:torch.cuda.empty_cache()
@@ -321,7 +406,10 @@ def main() -> None:
                 row.update(decode_stop=value.get('decode_stop'), decode_steps=value.get('decode_steps'))
                 if row['decode_stop'] in {'degenerate', 'length_limit'}:
                     row['transcription_status'] = 'rejected_degenerate'
-                    row['local_audio_recheck'] = _recheck_degenerate_audio(model, job)
+                    def checking(seconds):
+                        heartbeat_state.update(phase='local_audio_recheck',segment_id=job['segment_id'],piece_offset=seconds)
+                        _emit('recheck_started',**{k:v for k,v in heartbeat_state.items() if k!='began'})
+                    row['local_audio_recheck'] = _recheck_degenerate_audio(model, job, checking)
                 results.append(row)
                 if checkpoint_root and checkpoint_identity:
                     saved=save_row(checkpoint_root,job,checkpoint_identity,row)
@@ -331,17 +419,19 @@ def main() -> None:
                 batch_rows.append(dict(row,offset=job['offset'],duration=job['duration']))
             offset+=len(batch)
             elapsed_ms=(time.perf_counter()-tick)*1000
-            telemetry['batches'].append({'size':len(batch),'elapsed_ms':round(elapsed_ms,3)})
+            telemetry['batches'].append({'size':len(batch),'elapsed_ms':round(elapsed_ms,3),
+                **{k:round(telemetry[k]-prior_stages[k],3) for k in ('encoder_ms','decode_ms','alignment_ms')}})
             _emit('batch_completed',completed_chunks=offset+len(reused),total_chunks=len(all_jobs),
-                processed_start=round(float(batch[0]['offset']),3),
-                processed_end=round(float(batch[-1]['offset'])+float(batch[-1]['duration']),3),
-                elapsed_ms=round(elapsed_ms,3),rows=batch_rows)
-        if not any(item.get("timestamp") or item.get("text") for item in results):
+                review_scope='gap_only' if batch[0].get('piece_map') else 'full',decode_steps=heartbeat_state.get('decode_steps',0),
+                processed_start=round(float(batch[0].get('source_start',batch[0]['offset'])),3),
+                processed_end=round(float(batch[-1].get('source_end',float(batch[-1]['offset'])+float(batch[-1]['duration']))),3),
+                elapsed_ms=round(elapsed_ms,3),rows=batch_rows if not batch[0].get('piece_map') else [])
+        if not all_jobs[0].get("piece_map") and not any(item.get("timestamp") or item.get("text") for item in results):
             raise RuntimeError("FireRedASR2-AED returned no parsed output")
         results.sort(key=lambda row:int(row['segment_id']))
         telemetry['reused_chunks']=len(reused)
         telemetry.update(device=str(next(model.model.parameters()).device),dtype=str(next(model.model.parameters()).dtype),
-            batch_size=batch_size,beam_size=3,coverage='full_audio_overlapping_windows',chunk_count=len(all_jobs),computed_chunks=len(jobs),
+            batch_size=batch_size,beam_size=args.beam_size,coverage='vad_gap_pieces' if all_jobs[0].get('piece_map') else 'full_audio_overlapping_windows',chunk_count=len(all_jobs),computed_chunks=len(jobs),
             chunk_seconds=[round(float(job['duration']),3) for job in jobs],
             device_kind=kind,
             peak_allocated_bytes=(torch.cuda.max_memory_allocated() if cuda else
@@ -352,6 +442,9 @@ def main() -> None:
             "inference_ms":round((time.perf_counter()-inference_started)*1000,3),'telemetry':telemetry})
         _emit("completed", raw_result_count=len(results), parsed_segment_count=sum(bool(item.get("timestamp") or item.get("text")) for item in results))
     finally:
+        heartbeat_stop.set();heartbeat.join(timeout=1)
+        if prefetch is not None:
+            prefetch.shutdown(wait=True, cancel_futures=True)
         for owner,name,original in reversed(restores):setattr(owner,name,original)
         if dtype_probe is not None:
             functional, original = dtype_probe
@@ -372,7 +465,13 @@ def main() -> None:
 
 if __name__ == "__main__":
     try:
-        main()
+        if "--resident" in sys.argv:
+            worker_root = Path(__file__).resolve().parent
+            sys.path.append(str(worker_root.parent if worker_root.name == "workers" else worker_root))
+            from twobyteasr.recognition.resident_protocol import serve
+            serve(main)
+        else:
+            main()
     except Exception as exc:
         _emit("failed", error_type=type(exc).__name__, detail=str(exc))
         raise SystemExit(1)

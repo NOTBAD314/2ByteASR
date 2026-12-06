@@ -112,6 +112,10 @@ class PresetChips(QWidget):
         current = self.combo.currentIndex()
         for index, button in enumerate(self.buttons):
             button.blockSignals(True)
+            item = self.combo.model().item(index)
+            if item is not None:
+                button.setEnabled(item.isEnabled())
+                button.setToolTip(item.toolTip())
             button.setChecked(index == current)
             button.blockSignals(False)
 

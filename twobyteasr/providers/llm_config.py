@@ -593,7 +593,7 @@ def validate_qwen_asr_endpoint(endpoint: dict, *, require_key: bool = True) -> N
     if endpoint.get("protocol", "dashscope_multimodal") not in {
         "dashscope_multimodal", "openai_transcription", "azure_transcription",
         "openrouter_verbose_json", "dashscope_filetrans", "dashscope_asr_flash",
-        "mosi_transcriptions",
+        "mosi_transcriptions", "azure_speech_transcribe", "vercel_gateway_transcription",
     }:
         raise RuntimeError("ASR API 协议无效。")
     # Azure 部署地址必须带 ?api-version= 查询参数，其余协议仍禁 query。
@@ -602,8 +602,13 @@ def validate_qwen_asr_endpoint(endpoint: dict, *, require_key: bool = True) -> N
     validate_transport_url(
         str(endpoint.get("url", "")),
         "ASR API",
-        allow_query=str(endpoint.get("protocol")) == "azure_transcription",
+        allow_query=str(endpoint.get("protocol")) in {"azure_transcription", "azure_speech_transcribe"},
     )
+    from .mai_transcribe import AZURE_PATH, AZURE_PROTOCOL, VERCEL_PROTOCOL, is_mai_model
+    if endpoint.get("protocol") in {AZURE_PROTOCOL, VERCEL_PROTOCOL} and not is_mai_model(endpoint.get("model")):
+        raise RuntimeError("这个通道只用于微软 MAI-Transcribe（MAI-Transcribe-2.5 或 2）。")
+    if endpoint.get("protocol") == AZURE_PROTOCOL and AZURE_PATH not in str(endpoint.get("url") or ""):
+        raise RuntimeError("Azure Speech 地址应为语音资源的 Endpoint（例如 https://<资源名>.cognitiveservices.azure.com/）。")
     if require_key and not str(endpoint.get("api_key", "")).strip():
         provider = str(endpoint.get("provider") or "qwen31_filetrans")
         raise RuntimeError(
@@ -854,11 +859,26 @@ def get_provider_profiles(settings: dict) -> dict:
     return dict(raw) if isinstance(raw, dict) else {}
 
 
+_DIRECT_API_HOSTS = {urlsplit(spec['base_url']).hostname for spec in AI_SERVICE_SPECS.values()
+                     if spec.get('base_url')} | {'dashscope-intl.aliyuncs.com', 'dashscope-us.aliyuncs.com'}
+
+
+def is_relay_endpoint(base_url):
+    """Native capabilities belong to the catalog host, never to a model-name prefix."""
+    try:
+        host = urlsplit(str(base_url or '')).hostname
+    except ValueError:
+        return False
+    return bool(host and host not in _DIRECT_API_HOSTS)
+
+
 def normalize_provider_profile(profile: dict) -> dict:
     profile = profile if isinstance(profile, dict) else {}
     normalized: dict[str, str] = {}
     for field in PROFILE_FIELDS:
         normalized[field] = str(profile.get(field, "") or "").strip()
+    if isinstance(profile.get('stream'), bool):
+        normalized['stream'] = profile['stream']
     for field in ('json_mode', 'structured_output'):
         normalized[field] = profile[field] if isinstance(profile.get(field), bool) else True
     return normalized
@@ -889,7 +909,8 @@ def resolved_service_values(settings: dict, service_id: str) -> dict:
         "protocol": (profile.get("protocol") or "auto").strip(),
         "capabilities": list(spec.get("capabilities", ())),
         "json_mode": profile['json_mode'],
-        "structured_output": profile['structured_output'],
+        "structured_output": profile['structured_output'] and not is_relay_endpoint(profile.get('base_url')),
+        'stream': profile.get('stream', True),
     }
 
 
@@ -910,6 +931,9 @@ def active_service_values(settings: dict, *, stage: str = "polish") -> dict:
             or flat_base != normalize_base_url(str(AI_SERVICE_SPECS.get(service_id, {}).get("base_url") or ""))
         ):
             values["base_url"] = flat_base
+        if is_relay_endpoint(values['base_url']):
+            values['structured_output'] = False
+            values['stream'] = models.get(f'{prefix}_stream', True)
         if flat_model and not leaked and not _model_is_cross_provider(service_id, flat_model) \
                 and not model_is_retired(flat_model):
             values["model"] = flat_model
@@ -1002,6 +1026,7 @@ def update_active_profile(
     protocol: str | None = None,
     json_mode: bool | None = None,
     structured_output: bool | None = None,
+    stream: bool | None = None,
     unified: bool | None = None,
 ) -> dict:
     """Persist explicit edits into the active provider profile and flat fields."""
@@ -1025,6 +1050,8 @@ def update_active_profile(
         profile["protocol"] = str(protocol or "").strip()
     if json_mode is not None:
         profile['json_mode'] = bool(json_mode)
+    if stream is not None:
+        profile['stream'] = bool(stream)
     if structured_output is not None:
         profile['structured_output'] = bool(structured_output)
     # Empty profile fields fall back to the catalog spec so the profile never
@@ -1077,9 +1104,11 @@ def endpoint_from_settings(settings: dict, stage: str, *, prefer_role: bool = Fa
     # settings may have a valid provider/base URL but a stale model in the flat
     # fields; resolve it here so Home, Studio and Review invoke identically.
     active_id = get_active_service(settings)
+    stream = models.get(f'{prefix}_stream', True)
     if not prefer_role and active_id in AI_SERVICE_SPECS:
         active_values = active_service_values(settings, stage=stage)
         if stage == "polish" or unified_model:
+            stream = active_values.get('stream', True)
             provider = str(active_values.get("provider") or provider)
             if str(active_values.get('transport') or '').endswith('_cli'):
                 # Blank is the CLI's default selection. Never resurrect the
@@ -1127,6 +1156,8 @@ def endpoint_from_settings(settings: dict, stage: str, *, prefer_role: bool = Fa
         "api_key": api_key,
         "key_source": key_source,
     }
+    if is_relay_endpoint(base_url):
+        endpoint['relay_stream'] = 'on' if stream else 'off'
     return {**endpoint, **settings_policy(settings, stage, endpoint),
             "reasoning_profile": profile_from_settings(settings, endpoint)}
 

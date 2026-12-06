@@ -313,7 +313,7 @@ def audit(win, output: Path, theme: str) -> int:
             candidates = dict(errands.candidates())
             notes['visible_home_errands'] = sorted(candidates)
             for name, pose, prop in (('fix_gear', 'strike', 'wrench'), ('read_book', 'read', 'book'),
-                                     ('sit_on', 'sit', ''), ('hang_on', 'hang', '')):
+                                     ('sit_on', 'sit', '')):
                 target = candidates.get(name)
                 check(f'{name} has a usable home target', target is not None)
                 if target is None:

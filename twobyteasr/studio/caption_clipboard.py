@@ -50,12 +50,10 @@ def paste_captions(page):
 
 
 def handle_key(page, event):
-    if page._editing_has_focus():
-        return False
     if event.matches(QKeySequence.StandardKey.Copy):
-        return copy_captions(page)
+        return not page._editing_has_focus() and copy_captions(page)
     if event.matches(QKeySequence.StandardKey.Paste):
-        return paste_captions(page)
+        return not page._editing_has_focus() and paste_captions(page)
     return False
 
 

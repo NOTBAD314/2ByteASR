@@ -6,6 +6,24 @@ from PySide6.QtWidgets import QApplication
 from twobyteasr.studio.timeline_scrub import TimelineScrub
 
 
+def test_first_motion_dispatches_next_event_turn_with_latest_pointer():
+    app = QApplication.instance() or QApplication([])
+    page = QObject()
+    page.timeline = SimpleNamespace(_scrub_drag=True)
+    page.video = SimpleNamespace(playback_position_snapshot=lambda: SimpleNamespace(paused=True, seeking=False))
+    calls = []
+    page._seek = lambda target, accurate=True: calls.append((target, accurate))
+    router = TimelineScrub(page)
+    router.request(0)
+    router.request(1)
+    router.request(2)
+    assert calls == []
+    app.processEvents()
+    assert calls == [(2., False)]
+    router.finish(3)
+    assert calls[-1] == (3., True)
+
+
 def test_drag_has_one_inflight_and_release_replaces_latest_intent():
     app = QApplication.instance() or QApplication([])
     page = QObject()

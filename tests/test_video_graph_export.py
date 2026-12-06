@@ -63,6 +63,7 @@ def test_native_export_consumes_v3_and_range(fixture, tmp_path):
 
 
 def test_raster_export_consumes_v3_and_range(fixture, tmp_path, monkeypatch):
+    monkeypatch.setenv('TWOBYTEASR_EXPORT_DECODE_TRACE', '1')
     from twobyteasr.exports import export_filtergraph
     monkeypatch.setattr(export_filtergraph, 'simple_video_clips', lambda graph: None)
     project, job = fixture

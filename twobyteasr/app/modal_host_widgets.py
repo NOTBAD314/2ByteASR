@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QFrame, QWidget
 
@@ -22,6 +22,7 @@ class _ModalBackdrop(QFrame):
     def __init__(self, parent: QWidget):
         super().__init__(parent)
         self._alpha = 0.0
+        self._under = None             # the window under the dim, held while the card grows
         self.setObjectName("modalBackdrop")
         self.setAutoFillBackground(False)
 
@@ -36,13 +37,36 @@ class _ModalBackdrop(QFrame):
         self._alpha = alpha
         self.update()
 
-    def paintEvent(self, event):
-        if self._alpha <= 0.0:
+    def hold(self, picture) -> None:
+        """2026-12-03 (user: opening the model cards is not smooth, a little stuck): while the
+        card's picture grows, every frame made Qt draw Home under the card again (its cards and
+        all) before the dim. Meanwhile the dim paints a picture of the window taken once, and is
+        opaque, so nothing under it is drawn again (like the dialogs' dim, ``_FadingBackdrop``)."""
+        if picture is None or picture.isNull():
             return
-        color = QColor(_active_theme_definition().app_background)
-        color.setAlphaF(self._alpha)
+        self._under = picture
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        self.update()
+
+    def release(self) -> None:
+        if self._under is None:
+            return
+        self._under = None
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
+        self.update()
+
+    def paintEvent(self, event):
+        under = self._under
+        if self._alpha <= 0.0 and under is None:
+            return
         painter = QPainter(self)
-        painter.fillRect(event.rect(), color)
+        if under is not None:
+            from ..design.device_pixels import draw_picture
+            draw_picture(painter, QPointF(), under)
+        if self._alpha > 0.0:
+            color = QColor(_active_theme_definition().app_background)
+            color.setAlphaF(self._alpha)
+            painter.fillRect(event.rect(), color)
 
 
 class ModalHost(QFrame):
@@ -52,7 +76,7 @@ class ModalHost(QFrame):
     Model Picker, Term Library, Technical Info, Edit/Delete Term, Smart Glossary.
 
     - Backdrop: direct-painted 0.27 alpha, shown and hidden immediately.
-    - Dialog card: always 100% opaque, shown at FINAL size immediately.
+    - Card layout is final immediately; the picker optionally animates its painted surface.
     - No geometry/resize/scale/minHeight animation on the card.
     - Three close affordances: X (host header), click backdrop outside card, Esc.
     - Content is a plain QWidget placed into the card body.
@@ -74,6 +98,9 @@ class ModalHost(QFrame):
 
         self._current_content: QWidget | None = None
         self._retain_current_content = False
+        self._animate_card = False
+        self._handoff = False
+        self._card_motion = None
         self._on_closed = None
         self._click_ts: float | None = None
 
@@ -130,16 +157,60 @@ class ModalHost(QFrame):
             self._request_close()
 
     def _request_close(self):
+        if self._current_content is None:
+            return
         # Record close click time for real desktop "close click → dialog gone" measurement.
         self._close_click_ts = time.perf_counter() if GUI_PROFILE_ENABLED else None
-        self.hide_content()
-        self.closed.emit()
-        if self._on_closed:
+        if self._animate_card and self.card.isVisible():
+            motion = self._card_motion or self._new_card_motion()
+            if motion is not None:
+                if motion.clock is None:
+                    motion.amount = 1.0
+                motion.close(0, on_closed=self._finish_close)
+                return
+        self._finish_close()
+
+    def _new_card_motion(self):
+        from ..design.transitions import _frame_ms, enabled
+        if not self.card.isVisible() or not enabled() or self.card.graphicsEffect() is not None:
+            return None
+        from ..design.dialog_surface_motion import DialogSurfaceMotion
+        def retired():
+            self._card_motion = None
+            self.backdrop.release()        # Home under the dim is live again
+
+        motion = DialogSurfaceMotion(self.card, None, _frame_ms(self.card), retired)
+        self._card_motion = motion
+        self.card.setGraphicsEffect(motion)
+        return motion
+
+    def _finish_close(self):
+        callback, self._on_closed = self._on_closed, None
+        if callback is not None and self._handoff:
+            # 2026-12-04 (user: choosing a model flashed the editor before 识别字幕 came back):
+            # the caller's close callback puts its own content back in this host. Keep the dim
+            # up while it does, so the window under it is never shown for a frame in between.
+            self._handoff = False
+            if self._card_motion is not None:
+                self._card_motion.finish(cancelled=True)
+            self._animate_card = False
+            self.card.hide()
+            self._detach_content()
+            self.closed.emit()
             try:
-                self._on_closed()
+                callback()
             except Exception:
                 pass
-            self._on_closed = None
+            if self._current_content is None:
+                self.hide_content()
+            return
+        self.hide_content()
+        self.closed.emit()
+        if callback:
+            try:
+                callback()
+            except Exception:
+                pass
 
     def show_content(
         self,
@@ -151,13 +222,25 @@ class ModalHost(QFrame):
         *,
         retain_content: bool = False,
         bare: bool = False,
+        animate_card: bool = False,
+        handoff: bool = False,
     ):
-        """Show the card and stable backdrop at their final state immediately.
+        """Show a stable backdrop and lay out the card once, optionally animating its picture.
 
         ``bare`` (2026-11-12, model picker design B): the content draws its own
         title and close button; the host hides its header bar, drops the body
         margins and rounds the card more.
+
+        ``handoff``: ``on_closed`` shows another content in this host (a sheet that opened this
+        one comes back); the dim stays up between the two.
         """
+        if self._card_motion is not None:
+            closing = self._card_motion.result is not None
+            self._card_motion.finish(cancelled=True)
+            if closing:
+                self._finish_close()
+        self._animate_card = animate_card
+        self._handoff = bool(handoff and on_closed is not None)
         self._set_bare(bare)
         from ..design.native_surfaces import cover_native_video
         cover_native_video(self)
@@ -225,11 +308,15 @@ class ModalHost(QFrame):
             self.card.setGeometry(60, 60, target_w, target_h)
             self.setGeometry(self.card.geometry())
 
+        held = None
+        if animate_card and parent is not None and not self.isVisible():
+            from ..design.transitions import enabled
+            if enabled() and not self._native_surface_under(parent):
+                held = parent.grab(parent.rect())   # Home as it is, before the host covers it
+
         # Card is already at its final geometry and remains fully opaque.
         self.show()
-        self.raise_()
         self.card.show()
-        self.card.raise_()
 
         # Real-desktop verification showed a short fade coalescing into 2-4
         # large paint steps under production content. Use the final alpha at
@@ -237,9 +324,16 @@ class ModalHost(QFrame):
         self.backdrop.setGeometry(self.rect())
         self.backdrop.set_alpha(self._backdrop_target_alpha)
         self.backdrop.show()
-        self.backdrop.raise_()
+        self.backdrop.lower()
         self.card.raise_()
         self.raise_()
+
+        if animate_card:
+            motion = self._new_card_motion()
+            if motion is not None:
+                if held is not None:
+                    self.backdrop.hold(held)
+                motion.prepare()
 
         # Record real desktop timing: click → backdrop visible
         try:
@@ -249,24 +343,20 @@ class ModalHost(QFrame):
         except Exception:
             pass
 
-        # Critical stacking
-        def _force_stack():
-            try:
-                self.raise_()
-            except Exception:
-                pass
-            try:
-                self.backdrop.raise_()
-            except Exception:
-                pass
-            try:
-                self.card.raise_()
-            except Exception:
-                pass
-        QTimer.singleShot(0, _force_stack)
-
         # Schedule the first paint without forcing a nested event loop.
         self.card.update()
+
+    def _native_surface_under(self, parent) -> bool:
+        """A visible native surface Qt does not draw (the video, the loading card's own window)
+        under the host: a picture of the window would show it black. The page stack is native on
+        Windows but drawn by Qt, so it does not count."""
+        pages = getattr(parent, 'pages', None)
+        for child in parent.findChildren(QWidget):
+            if (child is self or child is pages or child.isWindow() or self.isAncestorOf(child)
+                    or not child.testAttribute(Qt.WidgetAttribute.WA_NativeWindow) or not child.isVisible()):
+                continue
+            return True
+        return False
 
     def paintEvent(self, event):
         # Mark first paint relative to the click timestamp captured in show_content.
@@ -296,6 +386,10 @@ class ModalHost(QFrame):
             self.card.style().polish(self.card)
 
     def hide_content(self):
+        if self._card_motion is not None:
+            self._card_motion.finish(cancelled=True)
+        self._animate_card = False
+        self._handoff = False
         # Card, content, and backdrop disappear together. No large-area effect
         # or coalesced alpha animation is kept alive after the close action.
         _now = time.perf_counter() if GUI_PROFILE_ENABLED else 0.0
@@ -304,15 +398,7 @@ class ModalHost(QFrame):
             self.card.hide()
         except Exception:
             pass
-        if self._current_content is not None:
-            try:
-                self.body_lay.removeWidget(self._current_content)
-                self._current_content.hide()
-                if not self._retain_current_content:
-                    self._current_content.setParent(None)
-            except Exception:
-                pass
-            self._current_content = None
+        self._detach_content()
         if GUI_PROFILE_ENABLED:
             try:
                 base = getattr(self, "_close_click_ts", None) or getattr(self, "_click_ts", None)
@@ -322,6 +408,7 @@ class ModalHost(QFrame):
                     print(f"[perf] close (dialog gone) ~{int(dt)}ms src={src}")
             except Exception:
                 pass
+        self.backdrop.release()
         self.backdrop.set_alpha(0.0)
         self.backdrop.hide()
         self.hide()
@@ -332,9 +419,22 @@ class ModalHost(QFrame):
             # vacated card/backdrop area to repaint so no stale dialog pixels
             # remain over the Studio preview.
             parent.update(dirty_rect)
-            parent.repaint(dirty_rect)
+            from ..design.transitions import has_visible_native_child
+            if has_visible_native_child(parent):
+                parent.repaint(dirty_rect)
         self._retain_current_content = False
         self._close_click_ts = None
+
+    def _detach_content(self):
+        if self._current_content is not None:
+            try:
+                self.body_lay.removeWidget(self._current_content)
+                self._current_content.hide()
+                if not self._retain_current_content:
+                    self._current_content.setParent(None)
+            except Exception:
+                pass
+            self._current_content = None
 
     def resize_to_parent(self):
         parent = self.parentWidget()

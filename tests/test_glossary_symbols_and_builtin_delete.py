@@ -85,8 +85,9 @@ def test_a_written_out_term_wins_over_the_symbol_free_reading():
 def test_run_cleanup_keeps_confirmed_terms_written_with_symbols():
     from twobyteasr.subtitle_rules.text_rules import clean_subtitle_text, normalize_output_text
     snapshot = _snapshot(TermEntry("漂泊者·男"), TermEntry("S.A.T."), TermEntry("Mr. X"))
-    assert clean_subtitle_text("漂泊者·男，你好。") == "漂泊者男你好"
-    with activate_runtime_context(RuntimeContext(enable_domain_terms=True, glossary_snapshot=snapshot)):
+    with activate_runtime_context(RuntimeContext(task_language='zh')):
+        assert clean_subtitle_text("漂泊者·男，你好。") == "漂泊者男你好"
+    with activate_runtime_context(RuntimeContext(task_language='zh', enable_domain_terms=True, glossary_snapshot=snapshot)):
         assert clean_subtitle_text("漂泊者·男，你好。") == "漂泊者·男你好"
         assert clean_subtitle_text("队长 S.A.T. 来了") == "队长 S.A.T. 来了"
         assert clean_subtitle_text("找 mr. x 吧") == "找 mr. x 吧"
@@ -96,7 +97,7 @@ def test_run_cleanup_keeps_confirmed_terms_written_with_symbols():
         resolver = TermResolver(snapshot)
         cleaned = normalize_output_text(resolver.resolve("漂泊者男，来了。").text)
         assert resolver.resolve(cleaned).text == "漂泊者·男来了"
-    with activate_runtime_context(RuntimeContext(enable_domain_terms=False, glossary_snapshot=snapshot)):
+    with activate_runtime_context(RuntimeContext(task_language='zh', enable_domain_terms=False, glossary_snapshot=snapshot)):
         assert clean_subtitle_text("漂泊者·男") == "漂泊者男"
 
 

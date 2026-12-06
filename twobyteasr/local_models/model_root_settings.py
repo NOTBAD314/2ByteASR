@@ -23,4 +23,4 @@ def save_model_download_root(value, *, owner=None):
     with tempfile.TemporaryFile(dir=path) as probe:
         probe.write(b'2ByteASR model directory probe')
         probe.flush()
-    return set_model_root(path)
+    return set_model_root(path, source="user_selected")

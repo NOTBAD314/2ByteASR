@@ -8,6 +8,10 @@ INDEPENDENT_RESPONSES = frozenset({
     "没有", "有", "能", "不能", "行", "知道了", "可以的",
 })
 PERSONAL_PRONOUNS = frozenset({"我", "你", "他", "她", "它", "我们", "你们", "他们", "她们", "它们"})
+PRONOUN_GOVERNORS = frozenset({
+    '给', '还给', '交给', '递给', '留给', '送给', '把', '被', '向', '对', '跟', '和',
+    '促使', '让', '叫', '请', '帮', '带', '问', '告诉',
+})
 DIRECTIONAL_COMPLEMENTS = frozenset({
     "出来", "起来", "进去", "出去", "上来", "下来", "下去", "上去",
     "进来", "回来", "回去", "过来", "过去",
@@ -103,7 +107,9 @@ def syntax_boundary_evidence(index, max_chars):
             if (position > 1 and tokens[position-1].flag.startswith("n")
                     and any(previous.flag.startswith("v") for previous in tokens[max(0, position-3):position-1])):
                 clauses.add(start)
-        if (following.word in PERSONAL_PRONOUNS and position+2 < len(tokens)
+        if token.word in PRONOUN_GOVERNORS and following.word in PERSONAL_PRONOUNS:
+            protect(start, following_end, 'governed_pronoun')
+        elif (following.word in PERSONAL_PRONOUNS and position+2 < len(tokens)
                 and (tokens[position+2].flag[0] in "vdap" or tokens[position+2].word == "的")):
             clauses.add(edge)
 

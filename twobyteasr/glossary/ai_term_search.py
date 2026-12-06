@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 
-import requests
 from PySide6.QtCore import QThread, Signal
 
 from ..providers.llm_config import validate_endpoint
@@ -50,7 +49,7 @@ def parse_ai_game_terms(content: str, limit: int = 36) -> list[dict]:
 def request_ai_game_terms(
     endpoint: dict,
     game_name: str,
-    requests_module=requests,
+    requests_module=None,
     *,
     content_type: str = "game",
 ) -> list[dict]:
@@ -91,6 +90,8 @@ def request_ai_game_terms(
             enable_search=True,
             search_options={"forced_search": True, "search_strategy": "turbo"},
         )
+    if requests_module is None:
+        import requests as requests_module
     response = requests_module.post(
         endpoint["url"],
         headers={

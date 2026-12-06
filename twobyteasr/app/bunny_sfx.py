@@ -35,7 +35,7 @@ MOVE_SOUNDS = {
     'cheer': 'cheer', 'dance': 'cheer', 'spin': 'spin', 'dizzy': 'dizzy', 'tumble': 'bonk',
     'tickle': 'giggle', 'blow': 'puff', 'lean_nap': 'snore', 'curl_nap': 'snore', 'doze': 'snore',
     'flick': 'pop', 'heart_hands': 'sparkle', 'beam': 'sparkle', 'wake': 'pop', 'pout': 'hmph',
-    'turn_away': 'hmph', 'shy': 'pat', 'push': 'tap', 'sit': 'plop', 'hang': 'swing', 'read': 'page',
+    'turn_away': 'hmph', 'shy': 'pat', 'push': 'tap', 'sit': 'plop', 'read': 'page',
     'wave': 'pat', 'ears_up': 'pip', 'yawn': 'yawn', 'wipe_brow': 'puff', 'glint': 'sparkle',
 }
 

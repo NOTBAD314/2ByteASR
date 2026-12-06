@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import marshal
+from collections.abc import Mapping
 from dataclasses import dataclass, fields, is_dataclass
 
 
@@ -45,41 +46,60 @@ class SubtitleSnapshot:
 
     @classmethod
     def capture(cls, project):
-        from ..timeline.studio_edit_sequence import sequence_of
         runtime = getattr(project, '_studio_state_runtime', None)
         if runtime is not None and runtime._active is not None:
             raise RuntimeError('不能在编辑事务提交前创建导出快照')
+        from ..projects.save_ownership import access
+        owner = vars(project).get('_formal_owner')
+        revision = owner.pin(project) if owner and owner.studio_bound and not owner.legacy else None
+        with access(project):
+            return cls._capture_document(project, runtime, revision)
+
+    @classmethod
+    def _capture_document(cls, project, runtime, revision):
+        from ..timeline.studio_edit_sequence import sequence_of
         payload = {name: getattr(project, name) for name in (
             'project_id', 'schema_version', 'created_at', 'updated_at',
-            'effects', 'style_recipes', 'generation_metadata', 'asr_evidence',
-            'glossary_ids', 'render_settings', 'studio_state')}
+            'effects', 'style_recipes', 'asr_evidence', 'glossary_ids', 'render_settings')}
         payload['media'] = _record(project.media)
-        for name in ('cues', 'speakers', 'styles', 'media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups'):
+        from ..projects.studio_project import StudioCue
+        if revision is not None:
+            from ..projects.studio_revisions import thaw_json
+            payload['cues'] = [cue.to_dict() for cue in revision.cues]
+            metadata, state = thaw_json(revision.generation_metadata), thaw_json(revision.studio_state)
+        else:
+            cue_fields = tuple(StudioCue.__dataclass_fields__)
+            payload['cues'] = [{k:getattr(c,k) for k in cue_fields} if type(c) is StudioCue else _record(c)
+                               for c in project.cues]
+            metadata, state = project.generation_metadata, project.studio_state
+        for name in ('speakers', 'styles', 'media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups'):
             payload[name] = [_record(item) for item in getattr(project, name)]
         # Export uses the current mapping, including an unpersisted edit.
         payload['edit_sequence'] = sequence_of(project).to_dict()
         # These document histories are unrelated to subtitle delivery. The
         # caption archive and active receipts remain in studio_state.
-        payload['generation_metadata'] = {key: value for key, value in project.generation_metadata.items()
+        payload['generation_metadata'] = {key: value for key, value in metadata.items()
                                           if key != 'range_recognitions'}
-        payload['studio_state'] = {key: value for key, value in project.studio_state.items()
+        payload['studio_state'] = {key: value for key, value in state.items()
                                    if key not in {'review_risks', 'review_confirmations',
                                                   'cue_statuses', 'glossary_proofread_review'}}
-        refs = {'cue-align:' + cue.id for cue in project.cues if isinstance(cue.id, str)}
-        refs.update(ref for cue in project.cues if isinstance(cue.evidence_refs, (list, tuple))
-                    for ref in cue.evidence_refs if isinstance(ref, str))
-        timeline = project.studio_state.get('caption_timeline')
+        refs = set()
+        timeline = state.get('caption_timeline')
         instances = timeline.get('instances') if isinstance(timeline, dict) else None
         instances = instances if isinstance(instances, dict) else {}
         visited = set()
-        for cue in project.cues:
-            if isinstance(cue.id, str):
-                _receipt_evidence_refs(instances.get(cue.id), refs, visited)
-        if isinstance(project.asr_evidence, dict):
+        for cue in payload['cues']:
+            identity = cue['id']
+            if isinstance(identity, str):
+                refs.add('cue-align:' + identity)
+                _receipt_evidence_refs(instances.get(identity), refs, visited)
+            if isinstance(cue['evidence_refs'], (list, tuple)):
+                refs.update(ref for ref in cue['evidence_refs'] if isinstance(ref, str))
+        if isinstance(project.asr_evidence, Mapping):
             payload['asr_evidence'] = {key: value for key, value in project.asr_evidence.items() if key in refs}
         # marshal accepts data values and rejects Qt objects, locks and custom
         # instances without executing their copy/reduction hooks.
-        return cls(project.project_id, int(getattr(runtime, 'revision', 0)), marshal.dumps(payload, 4), len(project.cues))
+        return cls(project.project_id, int(getattr(runtime, 'revision', 0)), marshal.dumps(payload, 4), len(payload['cues']))
 
     def materialize(self):
         from ..projects.studio_project import (StudioCue, StudioMedia, StudioSpeaker, SubtitleProject,
@@ -99,6 +119,75 @@ class SubtitleSnapshot:
         project = SubtitleProject(**payload)
         project._subtitle_export_owned = True
         return project
+
+
+class ExportDisplayProjection:
+    """Reuse detached display rows across scopes with identical input rows.
+
+    Speaker-name layout inspects nearby speakers and must stay scope-local.
+    Collision offsets are applied independently after this projection.
+    """
+    def __init__(self):
+        self.inputs = {}
+        self.shown = {}
+        self.pool = self.pending = None
+        from threading import Event
+        self.stop = Event()
+
+    def start(self, project, rows):
+        if len(rows) >= 3200:
+            from concurrent.futures import ThreadPoolExecutor
+            from contextvars import copy_context
+            from .ass_projection_batch import prepare_large_scope
+            self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='subtitle-layout')
+            self.pending = self.pool.submit(copy_context().run, prepare_large_scope, project, rows, self.stop)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        if self.pool is not None:
+            self.stop.set()
+            self.pool.shutdown(wait=True, cancel_futures=True)
+
+    def for_scope(self, project, source, speaker):
+        from ..caption_style.bilingual_layout import project_display_cues
+        from ..caption_style.speaker_names import enabled
+        if enabled(project.studio_state):
+            return project_display_cues(project, source)
+        prior = self.inputs.get(speaker)
+        if speaker and prior is not None and len(source) == len(prior) and all(a is b for a,b in zip(source, prior)):
+            return self.shown.get(speaker, [])
+        rows = self.pending.result() if not speaker and self.pending is not None else None
+        if rows is None:
+            rows = project_display_cues(project, source)
+        if not speaker:
+            for row in source:
+                self.inputs.setdefault(row.speaker_id, []).append(row)
+            for row in rows:
+                self.shown.setdefault(row.speaker_id, []).append(row)
+        return rows
+
+
+def scope_translations(project):
+    from ..subtitle_rules import subtitle_translation as tr
+    from ..subtitle_rules.subtitle_translation import translation_view
+    if not hasattr(project, '_export_raw_view'):
+        return translation_view(project)
+    cached = getattr(project, '_export_translation_info', None)
+    if cached is None:
+        meta = project.generation_metadata
+        if tr.RECORDS_KEY not in meta and not tr._has_term_configuration(meta) and isinstance(meta.get(tr.RENDER_KEY), dict):
+            cached = {}
+            legacy = meta[tr.RENDER_KEY]
+            for cue in project.cues:
+                value = str(legacy.get(cue.id) or '')
+                cached[cue.id] = (dict(text=value, status=tr.MANUAL, origin=tr.ORIGIN_MANUAL, target=tr.DEFAULT_TARGET)
+                                  if value.strip() else dict(text='', status=tr.UNTRANSLATED, origin='', target=tr.DEFAULT_TARGET))
+        else:
+            cached = translation_view(project)
+        project._export_translation_info = cached
+    return cached
 
 
 def owned_export_project(project):
@@ -122,7 +211,11 @@ def owned_export_project(project):
                 raise SubtitleDataError(ValidationResult(errors=errors))
             selected = copy.copy(project)
             selected.cues = visible
-            require_consistent_view(project, projected_cues(selected, domain='timeline'))
+            # Independent captions already use the export clock; preserve
+            # pre-normalization evidence checks without rebuilding a view.
+            raw_view = (visible if project.render_settings.get("_cue_domain") == "timeline"
+                        else projected_cues(selected, domain="timeline"))
+            require_consistent_view(project, raw_view)
             # Normalization may initialize legacy media tracks and mutate
             # style/name records. Do it once on the detached document before
             # sharing it between scopes. Hidden invalid captions stay outside

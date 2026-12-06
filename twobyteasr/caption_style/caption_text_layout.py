@@ -73,7 +73,12 @@ def wrap_caption_text(text,measure,max_width):
     text=normalized_caption_text(text);limit=max(1.,float(max_width));lines=[]
     closing=set('，。！？；：、）】》」』,.!?;:)]}')
     opening=set('（【《「『([{')
-    for paragraph in text.split('\n'):
+    paragraphs = text.split('\n')
+    if len(paragraphs) == 1:
+        width = float(measure(text)) if text else 0.
+        if width <= limit:
+            return CaptionTextLayout(text, (text,), (width,), limit, False)
+    for paragraph in paragraphs:
         if not paragraph or measure(paragraph)<=limit:
             lines.append(paragraph);continue
         chars=graphemes(paragraph);start=0

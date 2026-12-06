@@ -247,7 +247,7 @@ def export_state(page) -> str:
     if current is not None and current is getattr(workspace, 'failure_page', None):
         reason = ' '.join(str(getattr(workspace, '_last_failure', '') or '').split())[:120]
         return '导出失败' + (f'：{reason}' if reason else '')
-    if current is not None and current is getattr(workspace, 'success_page', None):
+    if current is not None and current is not getattr(workspace, 'setup_page', None) and current is getattr(workspace, 'success_page', None):
         return '导出完成'
     from ..projects.project_range import range_problem
     problem = range_problem(page.project)
@@ -1156,9 +1156,53 @@ BACKGROUND = {
 }
 
 
+def _color_tool(window, args, action):
+    from ..studio import color_grading_ui as grading, plugin_manager_ui as plugins
+    try:
+        if action == 'list':
+            entries = plugins.catalog(); query = str(args.get('query') or '').casefold()
+            entries = [entry for entry in entries if query in (entry.name+' '+entry.kind+' '+entry.id).casefold()]
+            offset = max(0,int(args.get('offset',0)))
+            return f'扫描目录中匹配 {len(entries)} 项（不执行原生代码）：'+ '\n'.join(
+                f'{entry.id} | {entry.kind} | {entry.name}' for entry in entries[offset:offset+40])
+        page = _studio(window)
+        if action == 'color':
+            if not grading.open_color_panel(page).isVisible(): raise ToolError('调色面板未显示')
+            return '已打开调色工作区'
+        entry_id = str(args.get('id') or '')
+        if action == 'open':
+            panel = plugins.open_plugins(page)
+            if entry_id: panel.select(entry_id)
+            if not panel.isVisible(): raise ToolError('插件中心未显示')
+            known = panel.descriptors.get(entry_id,[]) if entry_id else []
+            ready = ', '.join(str(item['id']) for item in known if item.get('render'))
+            return '已打开插件中心'+('：'+panel.current().name if entry_id else '')+('；可挂载：'+ready if ready else '')
+        entry = next((item for item in plugins.catalog() if item.id == entry_id),None)
+        if not entry or (action=='lut' and entry.kind!='3D LUT'): raise ToolError('没有该已扫描的插件或 LUT；请先 list_studio_plugins')
+        descriptor = None
+        if entry.kind == 'OpenFX':
+            panel = getattr(page,'_color_plugin_manager',None)
+            known = panel.descriptors.get(entry_id,[]) if panel else []
+            available = [item for item in known if item.get('render')]
+            descriptor = next((item for item in available if item['id']==args.get('descriptor')),None) if args.get('descriptor') else available[0] if len(available)==1 else None
+        before = page.undo_stack.index()
+        receipt = plugins.mount_entry(page,entry,str(args.get('target','clip')),args.get('params'),args.get('strength',1.),descriptor)
+        return receipt, _pushed(page,before,'挂载插件')
+    except (ValueError, OSError, TypeError, KeyError) as exc:
+        raise ToolError(str(exc)) from None
+
+
 def _tools() -> dict:
     from .bunny_actions import PAGES
     from .bunny_subtitle_tools import tools as subtitle_tools
+    from .bunny_fx_tools import tools as fx_tools
+    color_tools = (
+        Tool('open_color_panel', '{}', '工作台：打开平铺的调色、LUT 和双示波器面板', lambda w,a:_color_tool(w,a,'color'), acts=True),
+        Tool('list_studio_plugins', '{"query":"", "offset":0}', '查询本机已启用目录中的 OpenFX、着色器、LUT 和 Premiere 预设；返回挂载 ID', lambda w,a:_color_tool(w,a,'list')),
+        Tool('open_studio_plugin', '{"id":"可省略"}', '打开插件中心并定位已安装的插件或预设，不执行原生插件', lambda w,a:_color_tool(w,a,'open'), acts=True),
+        Tool('apply_color_lut', '{"id":"扫描返回的 ID","strength":1,"target":"clip"}', '【修改】应用 LUT 到所选片段或 adjustment 调整层，可撤销', lambda w,a:_color_tool(w,a,'lut'), edit=True),
+        Tool('mount_studio_plugin', '{"id":"扫描返回的 ID","target":"clip","params":{}}', '【修改】挂载预设、着色器或 LUT；原生 OpenFX 需本机先授权；多个滤镜时传 descriptor ID，可撤销', lambda w,a:_color_tool(w,a,'mount'), edit=True),
+    )
     items = (
         Tool('look', '{}', '重新看一眼现在的软件状态（做完操作后会自动附上，一般不用单独叫）', _look),
         Tool('tool_help', '{"names": ["change_terms"], "text": ""}', '看工具的完整用法：names 填「更多工具」里的名字，'
@@ -1188,6 +1232,7 @@ def _tools() -> dict:
         Tool('remember', '{"text": "做原神实况，喜欢黄色描边"}', '记住小兔纸的一个长期习惯或喜好（一句话，最多 160 字）；不记密钥、密码、账号、一次性的小事', _remember),
         Tool('forget', '{"id": 3}', '忘掉一条记忆（编号见「兔白记住的小兔纸」）', _forget),
         *subtitle_tools(),
+        *fx_tools(),
         Tool('read_cues', '{"from": 37, "count": 10}', f'工作台：读字幕（第几条开始、几条，最多 {READ_LIMIT} 条；不填 from 就读播放头附近）：时间、说话人、原文、译文、是否待检查', _read_cues),
         Tool('find_cues', '{"text": "派门"}', '工作台：找包含某些字的字幕（原文或译文），列出第几条', _find_cues),
         Tool('project_info', '{}', '工作台：工程概况：说话人和各自条数、译文有多少、待检查几条、素材和音轨、词库、有没有没保存的修改', _project_info),
@@ -1230,7 +1275,7 @@ def _tools() -> dict:
     from .bunny_report import tools as report_tools                # 2026-11-18: a recognition's raw JSON, step by step
     from .bunny_pointing import tools as pointing_tools           # 2026-11-22: point at any control, checked first
     from .bunny_subtasks import tools as subtask_tools             # 2026-11-22: a big job split into clean-context parts
-    items = (*items, *harness_tools(), *nav_tools(), *control_tools(), *audit_tools(), *knowledge_tools(),
+    items = (*items, *color_tools, *harness_tools(), *nav_tools(), *control_tools(), *audit_tools(), *knowledge_tools(),
              *report_tools(), *pointing_tools(), *subtask_tools())
     return {tool.name: tool for tool in items}
 
@@ -1430,6 +1475,7 @@ def pending_summary(pending, window=None) -> str:
              'term_update': lambda a: f'《{a.get("library")}》{"从零整理词库" if a.get("mode") == "full" else "补新词"}',
              'write_file': lambda a: f'写新文件「{str(a.get("path") or "")[-24:]}」',
              'edit_file': lambda a: f'改文件「{str(a.get("path") or "")[-20:]}」',
+             'repair_json': lambda a: f'修好「{_tail_name(a.get("path"))}」另存一份（原文件不动）',
              'export_subtitles': lambda a: f'把字幕存成「{str(a.get("path") or "")[-20:]}」',
              'edit_script': lambda a: f'改扩展脚本 {a.get("id")}（改完先关着）',
              'import_terms_file': lambda a: f'把「{str(a.get("path") or "")[-20:]}」导进《{a.get("library")}》',
@@ -1487,6 +1533,12 @@ def pending_details(pending, window=None) -> str:
         if len(changes) > 20:
             lines.append(f'另有 {len(changes)-20} 条，请先在词库核对全部修改。')
     return '\n'.join(lines)
+def _tail_name(value) -> str:
+    """A path's file name for a confirmation line (2026-12-01)."""
+    text = str(value or '').replace('\\', '/').rstrip('/')
+    return (text.rsplit('/', 1)[-1] or text)[-24:]
+
+
 def _control_name(args) -> str:
     """The control a pending ui_press / ui_set means, by name (a ref alone says nothing to the user)."""
     from .bunny_ui_control import _REFS

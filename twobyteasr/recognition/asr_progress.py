@@ -27,6 +27,9 @@ class PrimaryProgress:
     def complete(self, index, rows, *, force=False):
         from .cache import record_run_event
         self.completed.add(index)
+        callback = getattr(self.context,'primary_ready_callback',None)
+        if self.publish_primary and callable(callback):
+            callback(dict(request_index=index,request_total=self.total,rows=rows))
         for ordinal, row in enumerate(rows):
             cue = dict(id=f'asr-{self.key}-{index:05d}-{ordinal:03d}',
                 start_ms=round(float(row['start'])*1000), end_ms=round(float(row['end'])*1000),

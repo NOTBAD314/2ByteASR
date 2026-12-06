@@ -69,7 +69,10 @@ def test_remote_acceptance_then_receipt_failure_never_posts_twice(tmp_path,monke
 def test_firered_checkpoint_identity_and_admission(tmp_path):
     from twobyteasr.recognition.firered_checkpoints import batch_budget,save_row,read_row,VERSION
     gib=1024**3
-    assert batch_budget(10*gib,10*gib)==4
+    assert batch_budget(10*gib,10*gib)==8
+    assert batch_budget(14*gib,14*gib)==12
+    assert batch_budget(14*gib,14*gib,requested=4)==4
+    assert batch_budget(6*gib,14*gib,requested=12)==4
     assert batch_budget(gib,10*gib)==1
     assert batch_budget(10*gib,gib)==1
     job=dict(audio_sha256='pcm-a',segment_id=12,duration=38.)

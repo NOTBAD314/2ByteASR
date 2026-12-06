@@ -132,10 +132,10 @@ def cmd_finish(args) -> None:
     version = str(parse_version(args.version))
     if (out / "setup" / f"2ByteASR-Setup-{version}.exe").exists():
         raise SystemExit("Setup already built for this output")
-    _finish(out, version)
+    _finish(out, version, skip_setup=args.skip_setup)
 
 
-def _finish(out: Path, version: str) -> None:
+def _finish(out: Path, version: str, *, skip_setup=False) -> None:
     stage, payload, evidence = out / "source", out / "payload" / "2ByteASR", out / "evidence"
     identity = json.loads((evidence / "2byteasr_build.json").read_text("utf-8"))
     if identity.get("app_version") != version:
@@ -157,6 +157,9 @@ def _finish(out: Path, version: str) -> None:
     _review_payload_scan(payload, evidence / "payload-scan.json", evidence / "payload-scan-review.json")
     _run([sys.executable, "-B", stage / "scripts" / "verify_studio_build_truth.py", payload / "2ByteASR.exe",
           "--output", evidence / "build-truth.json"], cwd=stage, log=evidence / "build-truth.log")
+    if skip_setup:
+        _write_json(evidence / 'local-build.json',dict(version=version,identity=identity,components=summary,setup=False))
+        return
     setup_dir = out / "setup"
     _run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", stage / "scripts" / "build_frozen_setup.ps1",
           "-PayloadDir", payload, "-ReleaseDir", setup_dir], log=evidence / "setup-build.log")
@@ -734,6 +737,7 @@ def main() -> None:
     p = sub.add_parser("finish", help="continue a freeze after a reviewed stop (no PyInstaller rerun)")
     p.add_argument("--version", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument('--skip-setup',action='store_true',help='finish local daily payload checks without an installer')
     p.set_defaults(func=cmd_finish)
     p = sub.add_parser("feed")
     p.add_argument("--build", required=True)

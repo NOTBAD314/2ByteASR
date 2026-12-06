@@ -28,6 +28,15 @@ Home, and a second bunny sat on the loading card): while the studio's loading ca
 does no errands, fidgets or pounces. She hops over and sits on the card's top edge where its own
 little bunny sat (that one steps aside while she is there), watches it, and is sad with the
 card when opening fails; when the card goes she is free again.
+
+2026-12-03 (user: entering the project library and opening a project were choppy, because she
+moved while the project loaded; then: waiting for her to sit down first is too much, loading speed
+comes first, she may simply stop where she is): she no longer goes to the card. The moment a
+project starts loading she stops where she is (``BunnyErrands._stop_for_loading``; mid-hop she
+lands straight down) and stands as one still picture (``BunnyMascot.hold_still``); the card's own
+little bunny steps aside while she is on screen, and is a still picture too when she is not.
+Nothing waits for her. When the card goes she stays still a little longer
+(``LOADING_SETTLE_S``) while the editor or the library settles in. Sad with a failed card.
 """
 from __future__ import annotations
 
@@ -40,8 +49,8 @@ from PySide6.QtCore import QPointF
 
 PROGRESS_PAGE, RESULT_PAGE = '识别进度', '识别完成的结果页'
 SCENES = ('progress', 'result', 'proofread', 'export')
-LOADING = 'loading'              # the studio's loading card: she sits on it and stays put
-LOADING_LOOK_S = 0.5             # how often she checks the card while sitting on it
+LOADING = 'loading'              # the studio's loading card: she stands still where she is
+LOADING_SETTLE_S = 2.0           # still this long after the card goes (the editor settles in)
 REPORT_GAP_S = 32.0              # between two "how far" reports while something runs
 EVENT_GAP_S = 7.0                # between two lines about events (a phase changed, a milestone)
 MILESTONES = (25, 50, 75, 90)
@@ -218,67 +227,6 @@ class SceneErrands:
         if view is None or getattr(session, 'state', '') not in ('preparing', 'failed'):
             return None
         return view if _shown(view) else None
-
-    def _loading_seat_spot(self, view):
-        """Her card-sized top-left sitting on the loading card's top edge where its bunny sits."""
-        from PySide6.QtCore import QPoint
-        from .bunny_errands import SEAT
-        card, perch = view.card, getattr(view, 'perch', None)
-        if not _shown(card):
-            return None
-        top_left = card.mapTo(self.window, QPoint(0, 0))
-        left, right = top_left.x(), top_left.x() + card.width()
-        if perch is not None:
-            x = perch.mapTo(self.window, QPoint(perch.width() // 2, 0)).x()
-        else:
-            x = right - 140
-        x = max(left + 60, min(x, right - 60))
-        spot = self.puck.spot_for(SEAT, QPointF(x, top_left.y() + 3))
-        # A card high in a small window leaves no room above it: she sits a little lower, over the
-        # card's empty top-right corner, rather than nowhere.
-        return spot if self._fits(spot) else self.puck._clamp(spot)
-
-    def _loading_seat(self, view):
-        """The 'loading' errand: over to the card, sit on it, stay there until the card goes."""
-        from .bunny_errands import Hop, Leap
-        mascot, puck = self.mascot, self.puck
-        session = getattr(self.window, '_studio_loading_session', None)
-        seated = False
-        sad = False
-        try:
-            while True:
-                spot = self._loading_seat_spot(view)
-                if spot is not None and math.hypot(spot.x() - puck.pos.x(), spot.y() - puck.pos.y()) > 3:
-                    if seated:                         # the card moved (the window was resized)
-                        mascot.stop_move('sit')
-                        view.set_live_bunny(False)
-                        seated = False
-                    if math.hypot(spot.x() - puck.pos.x(), spot.y() - puck.pos.y()) > 260:
-                        side = 1 if spot.x() >= puck.pos.x() else -1
-                        yield Hop(self, QPointF(spot.x() - 90 * side, spot.y() + 60))
-                    yield Leap(self, spot, height=36)
-                    self._face(False)
-                    mascot.play('sit')
-                    view.set_live_bunny(True)          # the card's own little bunny steps aside
-                    self.home = QPointF(puck.pos)
-                    seated = True
-                failed = getattr(session, 'state', '') == 'failed'
-                if failed != sad:
-                    sad = failed
-                    mascot.set_mood('sad' if failed else 'idle')
-                    if failed:
-                        self._line(random.choice(('没打开……按「重试」再试一次？', '呜，没能打开工程')))
-                self._focus((-.3, .55) if seated else None)   # looking down at the card
-                yield LOADING_LOOK_S
-        finally:
-            self._focus(None)
-            mascot.stop_move('sit')
-            mascot.set_mood('idle')
-            try:
-                view.set_live_bunny(False)
-            except RuntimeError:
-                pass
-            self.home = QPointF(puck.pos)
 
     def _proofread_page(self):
         return getattr(self.window, 'glossary_proofread_page', None)

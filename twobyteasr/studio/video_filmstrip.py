@@ -52,6 +52,7 @@ def filmstrip_tiles(left,right,visible_left,visible_right,source_in,source_out,h
 class FilmstripCache(QObject):
     updated=Signal(str)
     _ready=Signal(str,object,int)
+    _cutout_ready = Signal(object, QImage)
 
     # 一次超时/EOF 不该把格子判死刑：有限次数退避重试后才是永久失败。
     MAX_FAILED_ATTEMPTS=3
@@ -65,6 +66,8 @@ class FilmstripCache(QObject):
         self.condition=threading.Condition();self.wanted={};self.completed=set();self.failed=set()
         self.attempts={};self.retry_after={}
         self.closed=False;self.paused=False;self.generation=0;self.view_key=None
+        self._suspended=False;self._deferred_views=None
+        self._playing=False;self._worker_paused=False
         self.last_source=''
         self.trace=[];self.started=time.perf_counter();self.view_changed=self.started
         self.views=();self.refined=set();self.idle_cursor={};self.last_idle=0.;self.interacting=False
@@ -79,9 +82,19 @@ class FilmstripCache(QObject):
         self._cell_rasters=OrderedDict();self._cell_raster_bytes=0
         self._cell_raster_limit=8*1024*1024
         self.metrics=dict(decoded=0,disk_hits=0,memory_hits=0,cancelled=0,batches=0,errors=0,opens=0,source_frames=0,refined=0,idle_generated=0)
+        self._cutout_pool = None
+        self._cutout_revisions = OrderedDict()
+        self._cutout_serial = 0
+        self._cutout_images = OrderedDict()
+        self._cutout_jobs = {}
+        self._cutout_ready.connect(self._accept_cutout)
         self._ready.connect(self._accept)
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.setInterval(16)
         self.timer.timeout.connect(lambda:self.updated.emit('batch'))
+        self._quiet_timer=QTimer(self)
+        self._quiet_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._quiet_timer.setSingleShot(True);self._quiet_timer.setInterval(250)
+        self._quiet_timer.timeout.connect(self._resume_idle)
         self.thread=threading.Thread(target=self._work,daemon=True,name='viewport-filmstrip')
         self.thread.start();self.destroyed.connect(lambda *_:self.close())
 
@@ -116,7 +129,11 @@ class FilmstripCache(QObject):
         return f'{self.identity(source)}-t{max(0,int(source_ms))}-{width}x72-lod{int(lod_ms)}-srgb3'
 
     def get(self,source,source_ms,width=128,*,request_missing=True,lod_ms=1000):
-        identity=self.identity(source)
+        if self._suspended:
+            cached=self.identities.get(source)
+            if cached is None:return None
+            identity=cached[1]
+        else:identity=self.identity(source)
         key=f'{identity}-t{max(0,int(source_ms))}-{width}x72-lod{int(lod_ms)}-srgb3'
         image=self.memory.get(key)
         if image is None:
@@ -145,15 +162,34 @@ class FilmstripCache(QObject):
             self._sample_index[identity]=index
         times,ordered=index[2],index[3]
         position=bisect_left(times,source_ms)
-        best=None
-        for offset in range(max(0,position-8),min(len(ordered),position+8)):
-            ms,lod,candidate=ordered[offset]
-            distance=abs(ms-source_ms)
-            if candidate in self.memory and distance<=max(lod,lod_ms) and (best is None or distance<best[0]):
-                best=(distance,candidate)
-        return best[1] if best is not None else None
+        # Eviction removes the sample from this index. The predecessors and
+        # successors at the insertion point therefore include the nearest.
+        for ms, lod, key in sorted(ordered[max(0,position-1):position+1],
+                                   key=lambda item: abs(item[0]-source_ms)):
+            if key in self.memory:
+                return key
+        return None
+
+    @staticmethod
+    def _paint_zoom_cell(painter, cell, pixmap, empty, radius=0):
+        if pixmap is None or pixmap.isNull():
+            painter.fillRect(cell, empty)
+            return
+        bounds = QRectF(pixmap.rect())
+        ratio = cell.width() / max(1., cell.height())
+        w, h = min(bounds.width(), bounds.height()*ratio), min(bounds.height(), bounds.width()/ratio)
+        painter.save()
+        if radius:
+            clip=QPainterPath(); clip.addRoundedRect(cell,radius,radius)
+            painter.setClipPath(clip,Qt.ClipOperation.IntersectClip)
+        painter.drawPixmap(cell,pixmap,QRectF((bounds.width()-w)/2,(bounds.height()-h)/2,w,h))
+        painter.restore()
 
     def set_view(self,views):
+        if self.closed:return
+        if self._suspended:
+            self._deferred_views=tuple(views)
+            return
         # Compatibility for callers with explicit short source spans. Production
         # passes pixel-derived FilmstripView cells, never a whole second range.
         views=tuple(v if isinstance(v,FilmstripView) else FilmstripView(v[0],tuple(range(max(0,int(v[1])//1000)*1000,int(v[2]),1000))) for v in views)
@@ -167,6 +203,8 @@ class FilmstripCache(QObject):
                     self.wanted={k:(*job[:5],abs(job[2]-focus.get(job[4],0)),job[6]) for k,job in self.wanted.items()}
                     self.views=views
             return
+        for job in tuple(self._cutout_jobs.values()):
+            job.cancel()
         wanted={}
         for view in views:
             visible=tuple(dict.fromkeys(view.visible))
@@ -209,21 +247,46 @@ class FilmstripCache(QObject):
             pass
 
     def set_paused(self,paused):
+        """Pause the decoder only; inspection tools can still supply images explicitly."""
         with self.condition:
-            self.paused=bool(paused);self.note_activity();self.condition.notify_all()
-        if not paused:self.updated.emit('resume')
+            self._worker_paused=bool(paused)
+            self.paused=self._worker_paused or self._playing
+            self.note_activity();self.condition.notify_all()
+
+    def set_playing(self,playing):
+        self._set_busy('_playing',bool(playing))
 
     def note_activity(self):
         self.view_changed=time.perf_counter()
 
     def set_interacting(self,active):
-        self.interacting=bool(active)
-        self.note_activity()
+        self._set_busy('interacting',bool(active))
+
+    def _set_busy(self, field, active):
+        with self.condition:
+            if self.closed or getattr(self,field)==active:return
+            setattr(self,field,active)
+            self.note_activity()
+            self.paused=self._worker_paused or self._playing
+            if self._playing or self.interacting:
+                self._quiet_timer.stop();self.timer.stop()
+                if not self._suspended:
+                    self._suspended=True;self.generation+=1
+                    self.completed.intersection_update(self.memory)
+                self.condition.notify_all()
+            else:self._quiet_timer.start()
+
+    def _resume_idle(self):
+        with self.condition:
+            if self.closed or self._playing or self.interacting or not self._suspended:return
+            self._suspended=False
+            views,self._deferred_views=self._deferred_views,None
+            if views is not None:self.set_view(views)
+            self.condition.notify_all()
+        self.updated.emit('resume')
 
     def _accept(self,key,image,generation):
-        if self.closed or generation!=self.generation or key not in self.wanted:
-            with self.condition:self.completed.discard(key)
-            return
+        if self.closed or self._suspended or generation!=self.generation or key not in self.wanted:return
         if image.isNull():
             # 空图既不能显示也不能算成功（旧逻辑会把它留在 completed 里，
             # 该格子整会话占位且永不重试）。
@@ -253,13 +316,16 @@ class FilmstripCache(QObject):
 
     def close(self):
         with self.condition:self.closed=True;self.condition.notify_all()
+        if self._cutout_pool is not None:
+            self._cutout_pool.shutdown(wait=False, cancel_futures=True)
 
     def _cancelled(self,generation):
-        return self.closed or self.paused or generation!=self.generation
+        return self.closed or self._suspended or self._worker_paused or generation!=self.generation
 
     def _deliver(self,key,image,generation):
-        if self._cancelled(generation):return
-        with self.condition:self.completed.add(key)
+        with self.condition:
+            if self._cancelled(generation):return
+            self.completed.add(key)
         self._ready.emit(key,image,generation)
 
     def _idle_job(self):
@@ -301,14 +367,14 @@ class FilmstripCache(QObject):
         try:
             while True:
                 with self.condition:
+                    while (self._suspended or self._worker_paused) and not self.closed:self.condition.wait()
+                    if self.closed:return
                     now=time.perf_counter()
                     jobs=[(key,value) for key,value in self.wanted.items()
                           if key not in self.completed and key not in self.failed
                           and self.retry_after.get(key,0.0)<=now]
                     jobs.extend((key,(3,*value[1:])) for key,value in self.wanted.items()
                                 if value[0]<2 and key in self.completed and key not in self.refined and key not in self.failed)
-                    if self.closed:return
-                    if self.paused:self.condition.wait(.05);continue
                     if not jobs:
                         idle=self._idle_job()
                         if idle is None:self.condition.wait(.05);continue
@@ -386,6 +452,7 @@ class FilmstripCache(QObject):
                             container_leases.pop(old_handle).__exit__(None,None,None)
                             decoders.pop(old_handle,None)
                     containers.move_to_end(handle_key)
+                    if self._cancelled(generation):continue
                     container,stream=containers[handle_key]
                     exact = priority != 0
                     stream.codec_context.skip_frame='DEFAULT' if exact else 'NONKEY'
@@ -422,6 +489,7 @@ class FilmstripCache(QObject):
                     self.metrics['source_frames']+=1
                     from ..playback.video_decode_worker import display_bgra
                     w,h,pixels=display_bgra(frame,float(stream.sample_aspect_ratio or 1),(128,72))
+                    if self._cancelled(generation):continue
                     image=QImage(pixels,w,h,w*4,QImage.Format_ARGB32).copy()
                     # Deliver before JPEG/disk work, independently for each clip.
                     self.metrics['decoded']+=1
@@ -437,8 +505,6 @@ class FilmstripCache(QObject):
                         if image.save(str(temporary),'JPG',82):
                             temporary.replace(destination)
                             from ..storage.storage_service import register_cache
-                            register_cache(destination, 'thumbnail', producer='video_filmstrip', source=job[4])
-                            from ..storage.storage_service import register_cache
                             register_cache(destination,'thumbnail',source=source,producer='video_filmstrip')
                             destination.with_suffix('.json').write_text(json.dumps({'exact':exact,'requested_ms':job[2],'lod_ms':job[6],
                                 'pts_ms':round(float(frame.pts*frame.time_base)*1000-origin/1000)}),encoding='utf8')
@@ -450,6 +516,60 @@ class FilmstripCache(QObject):
         finally:
             for container,stream in containers.values():container.close()
             for lease in container_leases.values():lease.__exit__(None,None,None)
+
+    def paint_cutout(self, painter, source, clip_id, records, cells):
+        from concurrent.futures import ThreadPoolExecutor
+        from PySide6.QtGui import QBrush
+        from .cutout_thumbnail import checker_tile, cutout_sample
+        if self._cutout_pool is None:
+            self._cutout_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cutout-thumbnail')
+            self._checker = QBrush(QPixmap.fromImage(checker_tile()))
+        revision = self._cutout_revisions.get(clip_id)
+        if revision is None or revision[0] is not records:
+            self._cutout_serial += 1
+            revision = self._cutout_revisions[clip_id] = (records, self._cutout_serial)
+            if len(self._cutout_revisions) > 128:
+                self._cutout_revisions.popitem(last=False)
+        self._cutout_revisions.move_to_end(clip_id)
+        identity = self.identity(source)
+        for cell, stamp in cells:
+            painter.fillRect(cell, self._checker)
+            key = (clip_id, revision[1], identity, stamp)
+            image = self._cutout_images.get(key)
+            if image is not None:
+                self._cutout_images.move_to_end(key)
+                if not image.isNull():
+                    bounds = QRectF(image.rect())
+                    ratio = cell.width()/cell.height()
+                    w, h = min(bounds.width(), bounds.height()*ratio), min(bounds.height(), bounds.width()/ratio)
+                    painter.drawImage(cell, image, QRectF((bounds.width()-w)/2, (bounds.height()-h)/2, w, h))
+            elif (not self.closed and not self._suspended and not self._worker_paused
+                  and key not in self._cutout_jobs and len(self._cutout_jobs) < 48):
+                job = self._cutout_pool.submit(cutout_sample, source, records, stamp)
+                self._cutout_jobs[key] = job
+                job.add_done_callback(lambda result, k=key: self._finish_cutout(k, result))
+
+    def _finish_cutout(self, key, job):
+        try:
+            image = job.result() if not job.cancelled() else QImage()
+        except Exception:
+            image = QImage()
+        if not self.closed:
+            try:
+                self._cutout_ready.emit(key, image)
+            except RuntimeError:  # widget was destroyed while the last seek finished
+                pass
+
+    def _accept_cutout(self, key, image):
+        job = self._cutout_jobs.pop(key, None)
+        if self.closed or job is None:
+            return
+        if not job.cancelled():
+            self._cutout_images[key] = image
+            if len(self._cutout_images) > 192:
+                self._cutout_images.popitem(last=False)
+        if not self.timer.isActive():
+            self.timer.start()
 
     def paint(self,painter,block,source,left,right,source_in,source_out,cells=None,radius=0.0,placeholder=None):
         if cells is not None:
@@ -465,6 +585,8 @@ class FilmstripCache(QObject):
             width,height=max(1,round(cell.width())),max(1,round(cell.height()))
             key=(int(pixmap.cacheKey()) if pixmap is not None else None,width,height,dpr,hints.value)
             raster=self._cell_rasters.get(key)
+            if raster is None and self._suspended:
+                self._paint_zoom_cell(painter,cell,pixmap,QColor(255,255,255,12));continue
             if raster is None:
                 raster=QPixmap(max(1,round(width*dpr)),max(1,round(height*dpr)))
                 raster.setDevicePixelRatio(dpr);raster.fill(Qt.transparent)
@@ -503,6 +625,8 @@ class FilmstripCache(QObject):
             width,height=max(1,round(cell.width())),max(1,round(cell.height()))
             key=('cell',int(pixmap.cacheKey()) if pixmap is not None else empty.rgba(),width,height,dpr,round(float(radius)*4))
             raster=self._cell_rasters.get(key)
+            if raster is None and self._suspended:
+                self._paint_zoom_cell(painter,cell,pixmap,empty,radius);continue
             if raster is None:
                 raster=QPixmap(max(1,round(width*dpr)),max(1,round(height*dpr)))
                 raster.setDevicePixelRatio(dpr);raster.fill(Qt.transparent)

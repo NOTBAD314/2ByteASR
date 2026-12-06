@@ -384,6 +384,16 @@ class ApiSetupDialog(SpringDialog):
         self.qwen_site_box.setVisible(False)
         self.qwen_site_box.currentIndexChanged.connect(self._choose_qwen_site)
         names.addWidget(self.qwen_site_box)
+        # 2026-12-04: MAI-Transcribe 2.5 through OpenRouter / Azure Speech / Vercel AI Gateway.
+        self.mai_channel_box = QComboBox()
+        self.mai_channel_box.setObjectName('apiSetupMaiChannel')
+        bind_text(self.mai_channel_box, '调用 MAI-Transcribe 的通道', property='toolTip')
+        for key, label in catalog.MAI_CHANNELS:
+            self.mai_channel_box.addItem(tr(label), key)
+        self.mai_channel_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.mai_channel_box.setVisible(False)
+        self.mai_channel_box.currentIndexChanged.connect(self._choose_mai_channel)
+        names.addWidget(self.mai_channel_box)
         names.addStretch(1)
         about.addLayout(names)
         self.facts = QHBoxLayout()
@@ -532,6 +542,12 @@ class ApiSetupDialog(SpringDialog):
         self._qwen_site = site
         self._show(catalog.QWEN_SITE_GUIDES[site])
 
+    def _choose_mai_channel(self, index: int) -> None:
+        key = self.mai_channel_box.itemData(index)
+        if not key or self._guide is None or not self._guide.mai_channel or key == self._guide.key:
+            return
+        self.choose('asr', key)
+
     def _fill_provider_menu(self) -> None:
         """“换一家” (2026-10-18): the provider list only when asked for, with a few honest words each."""
         menu = self.provider_menu
@@ -592,6 +608,11 @@ class ApiSetupDialog(SpringDialog):
         self.name_label.setText(tr(guide.name))
         self.name_label.setToolTip(ui_literal(guide.title + '\n' + guide.role))
         self.site_label.setText(' · '.join(str(tr(part)) for part in (guide.site, KIND_LABELS[guide.kind]) if part))
+        self.mai_channel_box.setVisible(bool(guide.mai_channel))
+        if guide.mai_channel:
+            self.mai_channel_box.blockSignals(True)
+            self.mai_channel_box.setCurrentIndex(max(0, self.mai_channel_box.findData(guide.key)))
+            self.mai_channel_box.blockSignals(False)
         self.qwen_site_box.setVisible(bool(guide.site_variant))
         if guide.site_variant:
             self.qwen_site_box.blockSignals(True)
@@ -1500,6 +1521,10 @@ class ApiSetupDialog(SpringDialog):
         elif guide.key == 'mosi_moss_pro':
             from .mosi_asr import normalize_api_base
             values['url'] = normalize_api_base(values.get('url', ''))
+        elif guide.key == 'azure_speech_mai':
+            # The portal shows the resource endpoint; the request needs the full route.
+            from .mai_transcribe import azure_transcribe_url
+            values['url'] = azure_transcribe_url(values.get('url', ''))
         return values
 
     def _endpoint(self, values) -> dict:

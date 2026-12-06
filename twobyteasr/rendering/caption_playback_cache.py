@@ -522,9 +522,14 @@ class PlaybackCaptionCache(QObject):
         from ..projects.studio_revisions import FrozenMap
         from ..caption_style.bilingual_layout import COMPANION_SUFFIX
         state = revision.studio_state
+        cues = revision.timeline_cues if revision.timeline_cues is not None else revision.cues
+        reference=getattr(cues,'_transport_owner',None)
+        root=reference() if reference is not None else None
+        if root is not None:
+            from .caption_window_revision import for_ids
+            return for_ids(revision,root,cue_ids)
         if isinstance(state, FrozenMap) and dict(state.items).get('show_speaker_names'):
             return revision
-        cues = revision.timeline_cues if revision.timeline_cues is not None else revision.cues
         if cues is not self._window_input:
             self._window_input = cues
             self._window_cues = {cue.id: cue for cue in cues}
@@ -558,7 +563,13 @@ class PlaybackCaptionCache(QObject):
             with self._lock:
                 if self._closed:
                     return
-                window_revision = self._window_revision(revision, ids)
+            window_revision = self._window_revision(revision, ids)
+            if superseded():continue
+            with self._lock:
+                if self._closed:
+                    self._window_input=None
+                    self._window_cues={}
+                    return
             window_cues = (window_revision.timeline_cues if window_revision.timeline_cues is not None
                            else window_revision.cues)
             ready_ids = []

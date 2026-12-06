@@ -130,13 +130,13 @@ def test_studio_bar_moves_tracks_media_and_transitions_into_more_and_adds_plus(a
         options = page.timeline_options_button.menu()
         options.aboutToShow.emit()
         names = [action.text() for action in options.actions()]
-        assert names[:4] == ["波形", "缩略图", "跟随播放头", "自动吸附"]
+        assert names == [page.selection_center_toggle.accessibleName(), "波形", "缩略图", "跟随播放头", "自动吸附"]
         # Zoom commands appear only while folded off the bar; layout moved out.
         assert not any("缩小时间轴" in name or "排版" in name or "避让" in name for name in names)
         # Unchecking in the menu unchecks the switch.
-        options.actions()[3].setChecked(False)
+        options.actions()[names.index("自动吸附")].setChecked(False)
         assert not page.snap_toggle.isChecked()
-        assert set(page._timeline_command_bar._fold_groups) == {"display", "view"}
+        assert set(page._timeline_command_bar._fold_groups) == {"display", "cue"}
     finally:
         page.close_page()
         page.deleteLater()

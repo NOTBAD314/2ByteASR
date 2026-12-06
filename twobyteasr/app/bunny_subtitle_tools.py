@@ -413,7 +413,9 @@ def learned_pairs(page, limit: int = 6) -> list[dict]:
     except Exception:  # noqa: BLE001
         return []
     rows = []
-    texts = [cue.text for cue in getattr(getattr(page, 'project', None), 'cues', ())]
+    if not candidates:return []
+    from ..projects.document_read import read_cues
+    texts = [cue.text for cue in read_cues(getattr(page, 'project', None))]
     for item in candidates:
         if item.get('status') not in ('pending', 'collecting') or int(item.get('occurrence_count', 0)) < 2:
             continue

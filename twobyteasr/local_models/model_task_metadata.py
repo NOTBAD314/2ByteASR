@@ -94,6 +94,7 @@ MODEL_COPY = {
     "groq_api": ModelCopy("云端加速转写，适合多语言字幕与短块复核。"),
     "openai_api": ModelCopy("通用云端语音转写，适合多语言字幕识别。"),
     "mai_transcribe_2_word": ModelCopy("云端转写并提供字级时间戳，适合细化字幕时间轴。"),
+    "mai_transcribe_25": ModelCopy("云端多语言转写，字级时间与说话人一起返回。"),
     "qwen_audio_filetrans": ModelCopy("录音文件转写，提供词级时间戳与说话人信息。"),
     "custom_asr_api": ModelCopy("连接自备语音转写服务，能力取决于配置型号。"),
 }

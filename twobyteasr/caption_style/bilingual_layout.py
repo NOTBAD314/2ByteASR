@@ -15,6 +15,8 @@ Cue timing, speaker and the original text are never changed.
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_fields
+
 import copy
 import functools
 from dataclasses import dataclass, field
@@ -84,7 +86,9 @@ def settings_from_state(state: Mapping[str, Any] | None) -> BilingualSettings:
 
 
 def translations_of(metadata: Mapping[str, Any] | None) -> Mapping[str, str]:
-    value = (metadata or {}).get("translations") if isinstance(metadata, Mapping) else None
+    from ..projects.document_read import FieldDirectory
+    if isinstance(metadata,FieldDirectory):value=metadata.peek("translations")
+    else:value = (metadata or {}).get("translations") if isinstance(metadata, Mapping) else None
     return value if isinstance(value, Mapping) else {}
 
 
@@ -113,6 +117,8 @@ def _anchor(style, play_res_x, play_res_y):
 
 def _block_height(caption) -> float:
     import json
+    if hasattr(caption, "line_height"):
+        return caption.line_height * caption.line_count * float(caption.style.scale_y or 100) / 100.
     recipe = json.loads(caption.recipe_json) if getattr(caption, "recipe_json", "") else {}
     layout = recipe.get("layout") or {}
     style = caption.style
@@ -151,8 +157,8 @@ def motion_ink_block(caption, cue, language, effects):
 def breathing_scale(effect):
     loop=(effect or {}).get('loop') or {}
     if loop.get('type')!='loop_breathe':return 1.
-    from .motion_catalog import STRENGTH
-    return 1.+.065*STRENGTH.get(loop.get('strength','medium'),1.)
+    from .motion_catalog import strength_factor
+    return 1.+.065*strength_factor(loop.get('strength','medium'))
 
 
 def motion_layout_cue(cue,effect):
@@ -310,7 +316,7 @@ def layout_layer(cue, language):
 
 def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], settings: BilingualSettings,
                  styles, speakers, style_recipes, play_res_x: int = 1920, play_res_y: int = 1080,
-                  show_speaker_names: bool = False, cancel_check=None, effects=None) -> list:
+                  show_speaker_names: bool = False, cancel_check=None, effects=None, metrics=None) -> list:
     """Cues to draw for ``settings`` (originals possibly adjusted, plus companions)."""
     cues = list(cues)
     from .caption_layer_transform import materialize_layer
@@ -325,6 +331,8 @@ def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], setti
             out.append(materialize_layer(decorate(cue, speakers) if show_speaker_names else cue, 'original'))
         return out
     from .resolved_caption_style import resolve_caption_style
+    if metrics is not None:
+        resolve_caption_style = metrics.resolve
     out = []
     for cue in cues:
         _check_preparation_cancelled(cancel_check)
@@ -422,7 +430,7 @@ def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], setti
 
 
 def display_cues(cues, *, translations, settings, styles, speakers, style_recipes,
-                 play_res_x=1920, play_res_y=1080, show_speaker_names=False, cancel_check=None,effects=None):
+                 play_res_x=1920, play_res_y=1080, show_speaker_names=False, cancel_check=None,effects=None, metrics=None):
     source=list(cues)
     defaults=settings.group_transform.get('defaults',{})
     if defaults:
@@ -438,7 +446,7 @@ def display_cues(cues, *, translations, settings, styles, speakers, style_recipe
         source=updated
     rows=_display_cues(source,translations=translations,settings=settings,styles=styles,
         speakers=speakers,style_recipes=style_recipes,play_res_x=play_res_x,play_res_y=play_res_y,
-        show_speaker_names=show_speaker_names,cancel_check=cancel_check,effects=effects)
+        show_speaker_names=show_speaker_names,cancel_check=cancel_check,effects=effects,metrics=metrics)
     _check_preparation_cancelled(cancel_check)
     from .caption_group_transform import apply_display
     return apply_display(rows,source,settings.group_transform,styles,speakers,style_recipes,play_res_x,play_res_y)
@@ -455,7 +463,8 @@ def project_display_cues(project, cues=None, *, cancel_check=None) -> list:
     snapshot = getattr(project, '_visual_glossary_snapshot', None)
     if snapshot is None:
         snapshot = snapshot_active(project)
-    styled = visual_cues(styled, snapshot)
+    if getattr(snapshot, 'libraries', True):
+        styled = visual_cues(styled, snapshot)
     from .subtitle_visibility import layer_visible
     separated=[]
     for cue in styled:
@@ -465,11 +474,12 @@ def project_display_cues(project, cues=None, *, cancel_check=None) -> list:
         separated.append(cue)
     styled=separated
     shown = display_cues(styled,
-                        translations=style_translations(project.studio_state,
-                                                        translations_of(project.generation_metadata), protected_terms=protected_terms_of(project)),
-                        settings=settings_from_state(project.studio_state), styles=project.styles,
-                        show_speaker_names=enabled(project.studio_state),
+                        translations=style_translations(read_fields(project, 'studio_state'),
+                                                        translations_of(read_fields(project, 'generation_metadata')), metadata=read_fields(project,'generation_metadata'), protected_terms=protected_terms_of(project)),
+                        settings=settings_from_state(read_fields(project, 'studio_state')), styles=project.styles,
+                        show_speaker_names=enabled(read_fields(project, 'studio_state')),
                         speakers=project.speakers, style_recipes=project.style_recipes,effects=project.effects,
+                        metrics=getattr(project, '_export_caption_metrics', None),
                         play_res_x=int(project.render_settings.get("play_res_x", 1920)),
                         play_res_y=int(project.render_settings.get("play_res_y", 1080)), cancel_check=cancel_check)
     from .subtitle_visibility import display_layer_visible

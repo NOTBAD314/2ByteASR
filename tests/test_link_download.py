@@ -25,6 +25,76 @@ def test_errors_are_classified_and_credentials_redacted():
     assert "private" not in text and "secret" not in text and "password@" not in text
 
 
+@pytest.mark.parametrize("error, category", [
+    ("[WinError 10054] An existing connection was closed", "network"),
+    ("ConnectionResetError: connection reset by peer", "network"),
+    ("ProxyError: Tunnel connection failed: 403 Forbidden", "proxy"),
+])
+def test_network_failures_suggest_proxy_or_tun(error, category):
+    result = ld.classify_error(error)
+    assert result.category == category
+    assert "代理" in str(result) and "TUN" in str(result)
+
+
+@pytest.mark.parametrize("server, expected", [
+    ("127.0.0.1:7890", {"HTTP_PROXY": "http://127.0.0.1:7890", "HTTPS_PROXY": "http://127.0.0.1:7890"}),
+    ("http=proxy:8080;https=secure:8443", {"HTTP_PROXY": "http://proxy:8080", "HTTPS_PROXY": "http://secure:8443"}),
+    ("socks=127.0.0.1:1080", {"ALL_PROXY": "socks5h://127.0.0.1:1080"}),
+    ("socks=socks5h://[::1]:1080", {"ALL_PROXY": "socks5h://[::1]:1080"}),
+    ("ftp=proxy:21;https=http://user:password@x:1234;http=x:65536", {}),
+])
+def test_windows_proxy_normalizes_supported_endpoints(monkeypatch, server, expected):
+    monkeypatch.setattr(ld, "_windows_proxy_settings", lambda: (server, ""))
+    env = {}
+    ld._apply_windows_proxy(env, "https://example.org/video.mp4")
+    assert env == expected
+
+
+def test_windows_proxy_respects_environment_and_bypass(monkeypatch):
+    from urllib.request import proxy_bypass_environment
+    monkeypatch.setattr(ld, "_windows_proxy_settings",
+                        lambda: ("proxy:7890", "<local>;*.internal.test;192.168.*"))
+    env = {"https_proxy": "http://other:1234", "NO_PROXY": "ignored.test"}
+    ld._apply_windows_proxy(env, "https://example.org/video.mp4")
+    assert env == {"https_proxy": "http://other:1234", "NO_PROXY": "ignored.test"}
+    for url, host in (("http://intranet/video.mp4", "intranet"),
+                      ("http://127.0.0.1:8000/video.mp4", "127.0.0.1:8000"),
+                      ("https://cache.internal.test/video.mp4", "cache.internal.test"),
+                      ("http://192.168.10.1/video.mp4", "192.168.10.1")):
+        env = {"NO_PROXY": "ignored.test"}
+        ld._apply_windows_proxy(env, url)
+        assert proxy_bypass_environment(host, {"no": env["NO_PROXY"]})
+        assert proxy_bypass_environment("ignored.test", {"no": env["NO_PROXY"]})
+        assert not proxy_bypass_environment("example.org", {"no": env["NO_PROXY"]})
+
+
+@pytest.mark.parametrize("enabled", [0, 1])
+def test_windows_proxy_checks_registry_enable_without_writing(monkeypatch, enabled):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    values = {"ProxyEnable": enabled, "ProxyServer": "proxy:7890", "ProxyOverride": "<local>"}
+    registry = SimpleNamespace(HKEY_CURRENT_USER=object(),
+        OpenKey=lambda hive, path: nullcontext(path),
+        QueryValueEx=lambda path, name: (values[name], 1))
+    monkeypatch.setattr(ld, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setitem(sys.modules, "winreg", registry)
+    assert ld._windows_proxy_settings() == (("proxy:7890", "<local>") if enabled else ("", ""))
+
+
+def test_run_ytdlp_passes_system_proxy_to_child_unless_explicit(tmp_path, monkeypatch):
+    script = tmp_path / "proxy_environment.py"
+    script.write_text("import os\nprint(os.getenv('HTTPS_PROXY', 'no proxy'))\n", encoding="utf-8")
+    monkeypatch.setattr(ld, "base_arguments", lambda _: [sys.executable, str(script)])
+    env = {key: value for key, value in ld.sanitized_child_environment().items()
+           if not key.lower().endswith("_proxy")}
+    monkeypatch.setattr(ld, "sanitized_child_environment", lambda: env.copy())
+    monkeypatch.setattr(ld, "_windows_proxy_settings", lambda: ("proxy:7890", ""))
+    tools = {"ytdlp": sys.executable}
+    args = ["--", "https://example.org/video.mp4"]
+    assert ld.run_ytdlp(tools, args)[0].strip() == "http://proxy:7890"
+    assert ld.run_ytdlp(tools, args, proxy="http://explicit:1234")[0].strip() == "no proxy"
+
+
 def test_switch_to_video_only_discards_previous_subtitle_selection(tmp_path):
     catalog=dict(video_id="BaW_jenozKc",url="https://www.youtube.com/watch?v=BaW_jenozKc",
                  title="Video",tracks=[dict(track_id="en")])

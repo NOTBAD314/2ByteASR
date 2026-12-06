@@ -199,6 +199,9 @@ class SourceInsertCommand(QUndoCommand):
             video_clip = VideoClip('clip-' + uuid.uuid4().hex[:12], selection.asset_id,
                 selection.source_in_ms, selection.source_out_ms, start, end,
                 audio_enabled=selection.mode == 'av')
+            asset = next(a for a in working.media_pool if a.asset_id == selection.asset_id)
+            if (asset.video_metadata.get('generator') or {}).get('kind') == 'adjustment':
+                video_clip.effects['fxLayer'] = 'adjustment'
             video.clips.append(video_clip)
             sync_linked_av_contract(working)
         if selection.mode == 'av':

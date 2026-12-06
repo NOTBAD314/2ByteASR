@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..design.tool_menu import set_click_menu
+
 import json
 from pathlib import Path
 
@@ -209,7 +211,6 @@ class HighlightCandidateCard(QFrame):
         self.more_button.setText('•••')
         bind_text(self.more_button, '更多操作', property='accessibleName')
         bind_text(self.more_button, '更多操作', property='toolTip')
-        self.more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu=QMenu(self.more_button)
         self.details_action=menu.addAction(tr('查看依据'))
         self.details_action.triggered.connect(self.toggle_details)
@@ -218,7 +219,7 @@ class HighlightCandidateCard(QFrame):
         if candidate.status=='accepted':
             menu.addAction(tr('移出待生成'),lambda:self.remove_requested.emit(self.candidate_id))
         menu.addAction(tr('忽略（可撤销）'),lambda:self.ignore_requested.emit(self.candidate_id))
-        self.more_button.setMenu(menu)
+        set_click_menu(self.more_button, menu)
         self.preview_button.clicked.connect(lambda:self.preview_requested.emit(self.candidate_id))
         self.accept_button.clicked.connect(lambda:(self.accept_requested if candidate.clip_range
                                                    else self.edit_requested).emit(self.candidate_id))
@@ -410,7 +411,7 @@ class HighlightAssistantPanel(QWidget):
     autocut_preview_requested = Signal(int, int)
     _skill_ready = Signal(object)
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, parent=None, *, deferred=False) -> None:
         super().__init__(parent)
         self.setObjectName("highlightAssistant")
         self.setMinimumWidth(280)
@@ -427,11 +428,30 @@ class HighlightAssistantPanel(QWidget):
         self._shown_skill: HighlightSkillAdapter | None = None
         self._skill_search_pending = False
         self._skill_ready.connect(self._skill_found)
+        from .rough_cut_ui import RoughCutControlBar
+        self.rough_cut_bar = RoughCutControlBar(self)
+        self.controls_ready = False
+        self._pending_project_status = None
+        self.controls_created = None
+        if not deferred:
+            self.ensure_controls()
+
+    def ensure_controls(self):
+        if self.controls_ready:
+            return
+        self.controls_ready = True
+        self._build_controls()
+        if self.controls_created is not None:
+            callback, self.controls_created = self.controls_created, None
+            callback(self)
+        pending, self._pending_project_status = self._pending_project_status, None
+        if pending is not None:
+            self.set_project_status(*pending)
+
+    def _build_controls(self):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(7)
-        from .rough_cut_ui import RoughCutControlBar
-        self.rough_cut_bar = RoughCutControlBar(self)
         self.clip_tools = QWidget()
         tools_layout = QVBoxLayout(self.clip_tools)
         tools_layout.setContentsMargins(0, 0, 0, 0)
@@ -1248,6 +1268,10 @@ class HighlightAssistantPanel(QWidget):
             bind_text(self.skill_label, '切片分析使用内置规则；口播停顿使用本地音频检测。')
 
     def set_project_status(self, project: SubtitleProject | None, danmaku_path: str = "") -> None:
+        if not self.controls_ready:
+            self._pending_project_status = (project,danmaku_path)
+            self.rough_cut_bar.set_project(project)
+            return
         if hasattr(self, "rough_cut_bar"):
             self.rough_cut_bar.set_project(project)
         if project is not self._project:
@@ -1315,8 +1339,9 @@ class HighlightAssistantPanel(QWidget):
         self._refresh_data_mode()
 
     def _refresh_data_mode(self) -> None:
+        from ..projects.document_read import read_cues
         cue_count = (
-            (len(highlight_transcript_project(self._project).cues) if self.isVisible() else len(self._project.cues))
+            len(read_cues(highlight_transcript_project(self._project) if self.isVisible() else self._project))
             if self._project is not None
             else 0
         )
@@ -1594,6 +1619,7 @@ class HighlightAssistantPanel(QWidget):
         self.analysis_progress.setValue(percent)
 
     def showEvent(self, event) -> None:
+        self.ensure_controls()
         super().showEvent(event)
         if self._project is not None:
             self._refresh_data_mode()
@@ -1689,6 +1715,9 @@ class HighlightAssistantPanel(QWidget):
         self.cancel_button.hide()
 
     def refresh_theme_palette(self) -> None:
+        if not self.controls_ready:
+            self.rough_cut_bar.refresh_theme_palette()
+            return
         theme = theme_definition(theme_key())
         # One box per card: the list itself draws no frame or fill.
         list_qss = (

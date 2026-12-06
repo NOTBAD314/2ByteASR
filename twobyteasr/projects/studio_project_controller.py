@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_fields
+
+from twobyteasr.projects.document_read import read_records_only, read_lookup
+
 from ..diagnostics.studio_events import observed
 
 import json
@@ -13,7 +17,9 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
+from weakref import ref
 
+from PySide6.QtCore import QObject, Qt, Signal, Slot
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QToolTip
 
@@ -71,6 +77,18 @@ def _media_has_no_picture(project, media: Path) -> bool:
     if assets and all((asset.video_metadata or {}).get('has_video') is False for asset in assets):
         return True
     return _picture_key(media) in _NO_PICTURE_SOURCES
+
+
+class _QueuedExportSave(QObject):
+    completed = Signal(object, int)
+
+    def __init__(self, page):
+        super().__init__(page)
+        self.completed.connect(self.deliver, Qt.ConnectionType.QueuedConnection)
+
+    @Slot(object, int)
+    def deliver(self, project_ref, generation):
+        self.parent().project_controller.save_after_video_export(project_ref(), generation)
 
 
 class StudioProjectController:
@@ -258,7 +276,7 @@ class StudioProjectController:
             "created_at": project.created_at if project else "",
             "updated_at": project.updated_at if project else "",
             "duration_ms": project.media.duration_ms if project else 0,
-            "cue_count": len(project.cues) if project else 0,
+            "cue_count": len(read_records_only(project)) if project else 0,
             "cover_path": str(cover_path or ""),
             "status": "已保存",
             "pinned": bool(previous.get("pinned", False)),
@@ -267,7 +285,7 @@ class StudioProjectController:
             from .project_summary import summary_from_payload
             summary=summary_from_payload(path,dict(project_id=project.project_id,
                 media=vars(project.media),studio_state=project.studio_state,
-                generation_metadata=project.generation_metadata,cues=len(project.cues),
+                generation_metadata=project.generation_metadata,cues=len(read_records_only(project)),
                 created_at=project.created_at,updated_at=project.updated_at),current)
             # Preserve the existing settings contract; extra summary fields
             # belong only to the rebuildable library index.
@@ -393,7 +411,9 @@ class StudioProjectController:
         project = self.session.project
         if not project:
             return
-        asset = next((a for a in project.media_pool if a.canonical_source == project.media.path), None)
+        from .studio_project import _normalized_media_source
+        path = _normalized_media_source(project.media.path)
+        asset = next((a for a in project.media_pool if _normalized_media_source(a.canonical_source) == path), None)
         if asset is None:
             page.media_availability.show_media()
             return
@@ -637,11 +657,13 @@ class StudioProjectController:
             page._studio_trace("PROJECT_LOAD_BEGIN", official_path=str(requested_path))
             with self._studio_operation("project_deserialize", project_id=project_id):
                 project = loaded_project if loaded_project is not None else load_project(requested_path)
+            from .save_ownership import bind_studio_reader
+            bind_studio_reader(project)
             if expected_result_ref:
                 from ..recognition.recognition_result import verify_result_reference
                 verify_result_reference(expected_result_ref, project=project, project_path=requested_path)
             page._studio_trace("P74C_T0_PROJECT_SELECTED", project_path=str(requested_path.resolve()))
-            page._studio_trace("PROJECT_DESERIALIZED", cue_count=len(project.cues), media_path=project.media.path)
+            page._studio_trace("PROJECT_DESERIALIZED", cue_count=len(read_records_only(project)), media_path=project.media.path)
             if hasattr(page, "_studio_mark_startup_milestone"):
                 page._studio_mark_startup_milestone("MEDIA_METADATA_READY", media_path=str(project.media.path or ""))
             open_stage = "RECOVERY"
@@ -787,7 +809,7 @@ class StudioProjectController:
         page._overlay_cue_id = ""
         # Read-only migration of older projects: keep all raw MOSS labels in
         # the next explicit save/autosave, even if Stage 5 excluded them.
-        if not project.generation_metadata.get("speaker_recovery") and project.report_path:
+        if "speaker_recovery" not in project.generation_metadata and project.report_path:
             from ..recognition.speaker_recovery import load_candidate_snapshot
             try:
                 project.generation_metadata["speaker_recovery"] = load_candidate_snapshot(project)
@@ -817,13 +839,16 @@ class StudioProjectController:
             hydration_phases[phase] = round((now - hydration_mark) * 1000.0, 3)
             hydration_mark = now
 
-        page._studio_trace("PROJECT_ASSIGN", project_path=str(requested_path), cue_count=len(project.cues))
+        page._studio_trace("PROJECT_ASSIGN", project_path=str(requested_path), cue_count=len(read_records_only(project)))
         self.session.project_path = requested_path.resolve()
+        watch = getattr(page,'_watch_recognition_lyrics',None)
+        if watch is not None:
+            single_shot_fn(0,lambda path=self.session.project_path:watch(path))
         if not expected_result_ref:
             self._maybe_run_auto_pipeline(project, expected_result_ref=None, refresh_ui=False)
         yield from _gui_slice.checkpoint()
-        self.session._cue_lookup = {cue.id: cue for cue in project.cues}
-        page._manual_text_baselines = {cue.id: cue.text for cue in project.cues}
+        self.session._cue_lookup = read_lookup(project)
+        page._manual_text_baselines = {cue.id: cue.text for cue in read_records_only(project)}
         page._project_view_state = "open"
         page._studio_trace("VIEW_TRANSITION", source="loading", target="open")
         yield from _gui_slice.checkpoint()
@@ -1099,7 +1124,7 @@ class StudioProjectController:
         if hasattr(page, "_set_subtitle_editor_visible"):
             page._set_subtitle_editor_visible(False)
         yield from _gui_slice.checkpoint()
-        page._studio_trace("WORKSPACE_READY", project_path=str(self.session.project_path), cue_count=len(project.cues))
+        page._studio_trace("WORKSPACE_READY", project_path=str(self.session.project_path), cue_count=len(read_records_only(project)))
         if hasattr(page, "_studio_mark_startup_milestone"):
             page._studio_mark_startup_milestone("TIMELINE_INTERACTIVE")
         mark_hydration("timeline_interactive")
@@ -1109,7 +1134,7 @@ class StudioProjectController:
         page._studio_trace(
             "PROJECT_UI_HYDRATION",
             project_path=str(self.session.project_path),
-            cue_count=len(project.cues),
+            cue_count=len(read_records_only(project)),
             total_ms=round((perf_counter() - hydration_started) * 1000.0, 3),
             phases_ms=hydration_phases,
         )
@@ -1249,7 +1274,8 @@ class StudioProjectController:
         yield from _gui_slice.checkpoint()
         if hasattr(page, 'media_availability'):
             page.media_availability.refresh()
-        if hasattr(page, "highlight_panel"):
+        from ..studio.studio_analysis_request import highlight_surface
+        if highlight_surface(page) is not None:
             # Bind the clip assistant to THIS project now, then find/validate
             # the same-name XML beside the original source in the background.
             page._schedule_danmaku_discovery()
@@ -1258,7 +1284,7 @@ class StudioProjectController:
         profile["窗口打开总计"] = perf_counter() - profile_started
         yield from _gui_slice.checkpoint()
         page.last_open_profile = profile
-        page._studio_trace("OPEN_FINISHED", project_path=str(self.session.project_path), cue_count=len(project.cues), media_exists=media_exists)
+        page._studio_trace("OPEN_FINISHED", project_path=str(self.session.project_path), cue_count=len(read_records_only(project)), media_exists=media_exists)
         # A successful open settles any pending recognition reload; failures
         # keep it so the next Studio entry retries automatically.
         page._pending_recognition_reload = ""
@@ -1419,12 +1445,14 @@ class StudioProjectController:
     def _populate_speakers(self) -> None:
         page = self.page
         project = self.session.project
-        pending = bool(project and project.generation_metadata.get("speaker_recovery", {}).get("needs_confirmation"))
+        meta = read_fields(project,'generation_metadata') if project else {}
+        ref = getattr(meta,'refs',{}).get('speaker_recovery',{})
+        pending = ref['needs_confirmation'] if 'needs_confirmation' in ref else bool(meta.get('speaker_recovery',{}).get('needs_confirmation'))
         if hasattr(page, "speaker_manager_button"):
             bind_text(page.speaker_manager_button, '说话人管理')
             if pending:
                 from ..recognition.speaker_recovery import confirmation_message
-                bind_text(page.speaker_manager_button, confirmation_message(project.generation_metadata['speaker_recovery']), property='toolTip')
+                bind_text(page.speaker_manager_button, tr('说话人身份需要确认，点击打开说话人管理。') if ref else confirmation_message(meta['speaker_recovery']), property='toolTip')
             else:
                 bind_text(page.speaker_manager_button, '说话人管理与 MOSS 缓存恢复', property='toolTip')
         page.speaker.blockSignals(True)
@@ -1432,7 +1460,7 @@ class StudioProjectController:
         if project:
             values = list(dict.fromkeys(
                 [speaker.id for speaker in project.speakers]
-                + [cue.speaker_id for cue in project.cues]
+                + [cue.speaker_id for cue in read_records_only(project)]
             ))
             for speaker_id in values or ["S00"]:
                 name = next(
@@ -1451,3 +1479,35 @@ class StudioProjectController:
         from .studio_save import request_formal_save
         return request_formal_save(self, save_project_fn=save_project_fn,
                                    message_box_fn=message_box_fn, on_finished=on_finished)
+
+    def bind_export_saves(self, workspace):
+        """Queued jobs may outlive their export widget and the editing session."""
+        from shiboken6 import isValid
+
+        if not hasattr(self.page, '_queued_export_save'):
+            self.page._queued_export_save = _QueuedExportSave(self.page)
+        relay_ref = ref(self.page._queued_export_save)
+        project_ref = ref(self.session.project)
+        generation = self.session.generation
+
+        def queued_success():
+            relay = relay_ref()
+            if relay is not None and isValid(relay):
+                relay.completed.emit(project_ref, generation)
+
+        workspace.video_export_succeeded.connect(
+            lambda _path: self.save_after_video_export(project_ref(), generation))
+        workspace.on_queued_video_success = queued_success
+
+    def save_after_video_export(self, project, generation):
+        """Silently save the still-current exporting session through formal persistence."""
+        target = self.session.project_path
+        if (project is None or self.session.project is not project
+                or self.session.generation != generation or target is None
+                or Path(target).suffix.lower() != PROJECT_SUFFIX
+                or getattr(self.page, '_close_requested', False)
+                or (self.session.undo_stack.isClean() and not self.page._recovered_autosave_pending)):
+            return None
+        from .studio_save import request_formal_save
+        return request_formal_save(self, save_project_fn=save_project, message_box_fn=None,
+                                   interactive=False)

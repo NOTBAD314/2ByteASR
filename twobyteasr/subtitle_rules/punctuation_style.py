@@ -40,17 +40,19 @@ MODE_ADD = 'add'
 MODE_NONE = 'none'
 MODES = (MODE_ORIGINAL, MODE_ADD, MODE_NONE)
 STATE_KEY = 'punctuation'
-MODE_LABELS = {MODE_ORIGINAL: '不添加标点（去问叹号）', MODE_ADD: '添加标点', MODE_NONE: '不加标点'}
+MODE_LABELS = {MODE_ORIGINAL: '不添加标点（去问叹号）', MODE_ADD: '添加标点', MODE_NONE: '纯文字（去标点）'}
 MODE_HINTS = {
     MODE_ORIGINAL: '去掉语句问号和感叹号，其他标点与文稿保留',
     MODE_ADD: '停顿处加逗号，句末加句号',
     MODE_NONE: '去掉语句标点，用空格分开',
 }
 
-# General sentence marks (句读). Quotes, brackets, 《》, ·, ～ and dashes are
-# not removed: they carry names, titles or tone.
+# Sentence punctuation used by the original and pause-based display modes.
 EXPRESSIVE_MARKS = frozenset('?!？！‼⁇⁈⁉')
 SENTENCE_MARKS = frozenset('，。、；：！？,.;:!?｡､…') | EXPRESSIVE_MARKS
+# In a plain transcript, dialogue quotes, parentheses and title delimiters
+# are optional too. The glossary and lexical masks take precedence.
+PLAIN_MARKS = SENTENCE_MARKS | frozenset('“”‘’「」｢｣『』《》〈〉«»‹›（）()【】［］[]．⋯،؛؟—―"\'')
 TERMINAL_MARKS = frozenset('。！？.!?…｡')
 CLOSERS = frozenset('”’」』）)】]》〉"\'')
 SPACES = frozenset(' 　')
@@ -58,10 +60,10 @@ SPACES = frozenset(' 　')
 _PROTECTED = (
     re.compile(r'(?:https?://|www\.)[^\s，。！？；：、“”「」（）()<>]+', re.IGNORECASE),
     re.compile(r'[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+'),
-    re.compile(r'(?<![\w.])[vV]?\d+(?:[.,:：]\d+)+%?'),           # 3.14 1,000 12:30 v1.2.3
+    re.compile(r'(?<![0-9.])[vV]?\d+(?:[.．,:：]\d+)+%?'),        # 下午12:30  1,000  v1.2.3
     re.compile(r'(?<![\w\d])[-−]\d+(?:\.\d+)?%?'),                 # -5  −3.5
-    re.compile(r'\b(?:[A-Za-z]\.){2,}'),                          # U.S.A.  e.g.
-    re.compile(r'\b(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|etc|No|Vol|Ep|Lv|ver)\.(?=\s|$|[A-Za-z0-9])', re.IGNORECASE),
+    re.compile(r'(?<![A-Za-z])(?:[A-Za-z]\.){2,}'),               # U.S.A.  e.g. adjacent to Han
+    re.compile(r'(?<![A-Za-z])(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|etc|No|Vol|Ep|Lv|ver)\.', re.IGNORECASE),
     re.compile(r"[A-Za-z0-9]+(?:['’&+#/_.\-][A-Za-z0-9]+)+[+#]*"),  # don't  Node.js  AT&T  R&D
     re.compile(r'\b[A-Za-z][+#]{1,2}(?![A-Za-z0-9])'),             # C++  C#  F#
 )
@@ -105,7 +107,10 @@ def _protected_mask(text: str, terms=(), math: bool = False) -> list[bool]:
         mask = [False] * len(text)
     for pattern in _PROTECTED:
         for match in pattern.finditer(text):
-            for index in range(match.start(), match.end()):
+            end = match.end()
+            if pattern is _PROTECTED[0]:
+                end = match.start() + len(match.group().rstrip('.,;:!?'))
+            for index in range(match.start(), end):
                 mask[index] = True
     folded = None
     for term in terms or ():
@@ -132,7 +137,7 @@ def _identity(text: str) -> StyledText:
 
 
 def strip_sentence_punctuation(text: str, *, protected_terms=(), math: bool = False,
-                               marks=SENTENCE_MARKS, preserve_spacing: bool = False) -> StyledText:
+                               marks=PLAIN_MARKS, preserve_spacing: bool = False) -> StyledText:
     """不加标点: remove sentence marks outside protected spans."""
     text = str(text or '')
     mask = _protected_mask(text, protected_terms, math)
@@ -223,11 +228,11 @@ def add_pause_punctuation(text: str, *, language: str = '', protected_terms=(), 
 
 
 def style_text(text: str, mode: str, *, language: str = '', protected_terms=(), math: bool = False,
-               convert_math: bool = True) -> StyledText:
+               convert_math: bool = True, verbatim: bool = False) -> StyledText:
     """``math`` protects ``$…$`` formulas from punctuation changes and, unless
     ``convert_math`` is false (writing into the manuscript), shows them as Unicode."""
     mode = mode if mode in MODES else MODE_ORIGINAL
-    if mode == MODE_ORIGINAL and EXPRESSIVE_MARKS.isdisjoint(str(text or "")):
+    if (verbatim and mode != MODE_ADD) or (mode == MODE_ORIGINAL and EXPRESSIVE_MARKS.isdisjoint(str(text or ""))):
         styled = _identity(str(text or ""))
     elif mode == MODE_NONE:
         styled = strip_sentence_punctuation(text, protected_terms=protected_terms, math=math)
@@ -266,13 +271,35 @@ def state_value(mode: str) -> dict:
 
 def protected_terms_of(project) -> tuple[str, ...]:
     """Glossary spellings recorded in the project (kept exactly as written)."""
-    metadata = getattr(project, 'generation_metadata', None) or {}
+    from ..projects.document_read import read_fields
+    metadata = read_fields(project, 'generation_metadata') or {}
     terms = []
     for key in ('canonical_terms', 'glossary_terms'):
         value = metadata.get(key) if isinstance(metadata, dict) else None
         if isinstance(value, (list, tuple)):
             terms.extend(str(item) for item in value if isinstance(item, str))
+    snapshot = metadata.get('terminology_snapshot')
+    if isinstance(snapshot, dict):
+        # The recognition snapshot is replaced as a unit. Table painting can
+        # request these spellings for each visible row.
+        cache = getattr(project, '__dict__', {})
+        previous = cache.get('_punctuation_library_terms')
+        if previous is None or previous[0] is not snapshot:
+            previous = (snapshot, tuple(_library_terms(snapshot)))
+            cache['_punctuation_library_terms'] = previous
+        terms.extend(previous[1])
     return tuple(dict.fromkeys(terms))
+
+
+def _library_terms(snapshot):
+    for library in snapshot.get('libraries') or ():
+        if not isinstance(library, dict):
+            continue
+        for row in library.get('terms') or ():
+            if isinstance(row, dict) and row.get('confirmed', True):
+                for word in (row.get('canonical'), *(row.get('aliases') or ()), *(row.get('legal_aliases') or ())):
+                    if isinstance(word, str) and any(not ch.isalnum() for ch in word):
+                        yield word
 
 
 def _language_hint(project) -> str:
@@ -283,14 +310,71 @@ def _language_hint(project) -> str:
         return ''
 
 
-def _with_text(cue, text: str):
-    """A copy of ``cue`` carrying ``text`` (frozen render DTOs included)."""
+def punctuation_epoch(state):
+    policy = (state or {}).get(STATE_KEY)
+    return policy.get('edit_epoch', 0) if isinstance(policy, dict) else 0
+
+
+def cue_verbatim(state, cue):
+    from ..projects.studio_revisions import FrozenMap
+    data = cue.appearance_override or {}
+    if isinstance(data, FrozenMap):
+        epoch = next((v for k,v in data.items if k=='manual_punctuation_epoch'), None)
+    else:
+        epoch = data.get('manual_punctuation_epoch')
+    current=punctuation_epoch(state)
+    if epoch is None and current==0:
+        from ..timeline.studio_edit_sequence import source_cue_id_of
+        manual=(state or {}).get('manual_caption_text') or {}
+        return bool(manual) and manual.get(cue.id,manual.get(source_cue_id_of(cue.id)))==cue.text
+    return epoch == current
+
+
+def manual_translation_epochs(metadata):
+    records = ((metadata or {}).get('translation_records') or {}).get('records') or {}
+    return {key:r.get('manual_punctuation_epoch',0) for key,r in records.items()
+            if isinstance(r,dict) and r.get('origin')=='manual'}
+
+
+def translation_verbatim(state, metadata, key):
+    from ..timeline.studio_edit_sequence import source_cue_id_of
+    metadata = metadata or {}
+    epochs = metadata.get('manual_translation_epochs')
+    if epochs is not None:
+        return epochs.get(key,epochs.get(source_cue_id_of(key))) == punctuation_epoch(state)
+    records = (metadata.get('translation_records') or {}).get('records') or {}
+    record = records.get(key) or records.get(source_cue_id_of(key)) or {}
+    return record.get('origin') == 'manual' and record.get('manual_punctuation_epoch',0) == punctuation_epoch(state)
+
+
+def _style_cue(cue, mode, language, terms, math, state=None, metadata=None):
+    """Style a display copy, including the shared translation of a split cue."""
     import dataclasses
+    from ..projects.studio_revisions import FrozenMap, freeze_json, thaw_json
+    text = str(cue.text or '')
+    changes = {}
+    if mode != MODE_ORIGINAL or math or not EXPRESSIVE_MARKS.isdisjoint(text):
+        styled = style_text(text, mode, language=language, protected_terms=terms, math=math, verbatim=cue_verbatim(state,cue))
+        if styled.changed:
+            changes["text"] = styled.text
+    appearance = getattr(cue, "appearance_override", None)
+    if isinstance(appearance, FrozenMap):
+        group = next((thaw_json(value) for key, value in appearance.items if key == "translation_group"), None)
+    else:
+        group = (appearance or {}).get("translation_group")
+    if group and group.get("text"):
+        translated = style_translation(group["text"], mode, math=math, protected_terms=terms, verbatim=translation_verbatim(state,metadata,cue.id))
+        if translated != group["text"]:
+            updated = dict(thaw_json(appearance), translation_group=dict(group, text=translated))
+            changes["appearance_override"] = freeze_json(updated) if isinstance(appearance, FrozenMap) else updated
+    if not changes:
+        return cue
     params = getattr(type(cue), '__dataclass_params__', None)
     if params is not None and params.frozen:
-        return dataclasses.replace(cue, text=text)
+        return dataclasses.replace(cue, **changes)
     copied = copy.copy(cue)
-    copied.text = text
+    for key, value in changes.items():
+        setattr(copied, key, value)
     return copied
 
 
@@ -333,16 +417,7 @@ def style_cues(project, cues, *, mode: str | None = None, math: bool | None = No
         return cues
     hint = _language_hint(project)
     terms = protected_terms_of(project)
-    out = []
-    for cue in cues:
-        if mode == MODE_ORIGINAL and not math and EXPRESSIVE_MARKS.isdisjoint(str(cue.text or "")):
-            out.append(cue)
-            continue
-        styled = style_text(cue.text, mode, language=hint, protected_terms=terms, math=math)
-        if styled.changed:
-            cue = _with_text(cue, styled.text)
-        out.append(cue)
-    return out
+    return [_style_cue(cue, mode, hint, terms, math, project.studio_state,project.generation_metadata) for cue in cues]
 
 
 def style_cues_for_state(state, cues, *, language: str = '', metadata=None) -> list:
@@ -356,36 +431,27 @@ def style_cues_for_state(state, cues, *, language: str = '', metadata=None) -> l
     holder.studio_state = state
     holder.generation_metadata = metadata or {}
     terms = protected_terms_of(holder)
-    out = []
-    for cue in cues:
-        if mode == MODE_ORIGINAL and not math and EXPRESSIVE_MARKS.isdisjoint(str(cue.text or "")):
-            out.append(cue)
-            continue
-        styled = style_text(cue.text, mode, language=language, protected_terms=terms, math=math)
-        if styled.changed:
-            cue = _with_text(cue, styled.text)
-        out.append(cue)
-    return out
+    return [_style_cue(cue, mode, language, terms, math,state,metadata) for cue in cues]
 
 
-def style_translation(text: str, mode: str, *, math: bool = False, protected_terms=()) -> str:
+def style_translation(text: str, mode: str, *, math: bool = False, protected_terms=(), verbatim=False) -> str:
     """Translations already come punctuated; only 不加标点 changes them (formulas
     are converted when the math switch is on)."""
-    if mode == MODE_ADD or (mode == MODE_ORIGINAL and EXPRESSIVE_MARKS.isdisjoint(str(text or ""))):
+    if verbatim or mode == MODE_ADD or (mode == MODE_ORIGINAL and EXPRESSIVE_MARKS.isdisjoint(str(text or ""))):
         styled = _identity(str(text or ''))
     else:
         styled = strip_sentence_punctuation(text, math=math, protected_terms=protected_terms,
-            marks=SENTENCE_MARKS if mode == MODE_NONE else EXPRESSIVE_MARKS,
+            marks=PLAIN_MARKS if mode == MODE_NONE else EXPRESSIVE_MARKS,
             preserve_spacing=mode != MODE_NONE)
     return _with_math(styled).text if math else styled.text
 
 
-def style_translations(state, translations, *, protected_terms=()):
+def style_translations(state, translations, *, protected_terms=(), metadata=None):
     mode = mode_from_state(state)
     math = math_enabled_from_state(state)
     if (mode == MODE_ADD and not math) or not translations:
         return translations
-    return {key: style_translation(value, mode, math=math, protected_terms=protected_terms)
+    return {key: style_translation(value, mode, math=math, protected_terms=protected_terms, verbatim=translation_verbatim(state,metadata,key))
             for key, value in dict(translations).items()}
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 import qtawesome as qta
@@ -20,6 +21,11 @@ def _icon(name: str, color: str = INK) -> QIcon:
 
 
 def _app_icon() -> QIcon:
+    return QIcon(_cached_app_icon())
+
+
+@lru_cache(maxsize=1)
+def _cached_app_icon() -> QIcon:
     # Qt/Windows 对多尺寸 ICO 的窗口图标解析在部分显卡驱动上会退回空白
     # 文档图标；透明 PNG 用于窗口最稳定。app_icon.ico（脸部特写）保留给
     # EXE / 快捷方式 / 任务栏注册使用。

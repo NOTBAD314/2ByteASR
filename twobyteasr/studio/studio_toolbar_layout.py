@@ -72,6 +72,7 @@ class CommandFlowLayout(QLayout):
 
     def addItem(self, item):
         self.items.append(item)
+        self.invalidate()
 
     def count(self):
         return len(self.items)
@@ -80,7 +81,11 @@ class CommandFlowLayout(QLayout):
         return self.items[index] if 0 <= index < len(self.items) else None
 
     def takeAt(self, index):
-        return self.items.pop(index) if 0 <= index < len(self.items) else None
+        if 0 <= index < len(self.items):
+            item = self.items.pop(index)
+            self.invalidate()
+            return item
+        return None
 
     def expandingDirections(self):
         return Qt.Orientation.Horizontal
@@ -88,8 +93,15 @@ class CommandFlowLayout(QLayout):
     def hasHeightForWidth(self):
         return True
 
+    def invalidate(self):
+        self._height_hint = None
+        super().invalidate()
+
     def heightForWidth(self, width):
-        return self._arrange(QRect(0, 0, width, 0), False)
+        cached = getattr(self, "_height_hint", None)
+        if cached is None or cached[0] != width:
+            cached = self._height_hint = (width, self._arrange(QRect(0, 0, width, 0), False))
+        return cached[1]
 
     def minimumSize(self):
         # Claiming less than one complete group clips playback/timecode.
@@ -127,6 +139,8 @@ class CommandFlowLayout(QLayout):
         if row:
             rows.append(row)
         y = area.y()
+        if not apply:
+            return top + bottom + sum(max(size.height() for _, _, size in row) for row in rows) + 6 * max(0,len(rows)-1)
         for row_number, row in enumerate(rows):
             height = max(size.height() for _, _, size in row)
             if self._arrange_centered(row, area, y, height, apply):
@@ -222,11 +236,13 @@ def fold_plan(layout, width, groups):
     for role in FOLD_ORDER:
         if role in groups:
             plans.append(plans[-1] + (role,))
+    # All candidate folds in this pass use the same widget geometry.
+    widths_by_widget = {w:w.sizeHint().expandedTo(w.minimumSizeHint()).width() for w in order}
     fitting = None
     for plan in plans:
         folded = {groups[role] for role in plan}
         shown = [widget for widget in order if widget not in folded]
-        widths = [widget.sizeHint().expandedTo(widget.minimumSizeHint()).width() for widget in shown]
+        widths = [widths_by_widget[widget] for widget in shown]
         if centre_widget not in shown:
             if sum(widths) + spacing * max(0, len(widths) - 1) <= area.width():
                 return set(plan)

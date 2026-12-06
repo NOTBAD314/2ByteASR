@@ -1162,9 +1162,21 @@ def parsed_speaker_label(value, chunk_id):
     return label
 
 
+def read_task_pcm(path, offset=0, count=None):
+    import numpy as np
+    audio = np.load(path, mmap_mode="r", allow_pickle=False)
+    end = len(audio) if count is None else offset + count
+    if audio.ndim != 1 or audio.dtype != np.dtype("float32") or not 0 <= offset < end <= len(audio):
+        raise ValueError("任务音频必须是有效范围的 mono float32 PCM。")
+    return audio[offset:end]
+
+
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--audio")
+    parser.add_argument("--sample-offset", type=int, default=0)
+    parser.add_argument("--sample-count", type=int)
+    parser.add_argument("--sample-rate", type=int, choices=[16000], default=16000)
     parser.add_argument("--manifest")
     parser.add_argument("--output", required=True)
     parser.add_argument("--model", required=True)
@@ -1443,7 +1455,7 @@ def save_chunk_checkpoint(checkpoint_dir, run_signature, result):
     )
 
 
-def main():
+def main(cache=None):
     # numpy and scipy each load OpenBLAS, which commits about 24 MB per CPU
     # thread at import (1.5 GB on a 32-thread CPU). Audio comes through PyAV
     # and the model runs in torch; nothing here uses that BLAS (2026-10-15).
@@ -1457,6 +1469,11 @@ def main():
         if len(jobs) != 1 or float(jobs[0].get("offset", 0)) != 0:
             raise ValueError("MOSS full_context 仅允许一个从任务0秒开始的完整音频请求；旧分块清单已停用。")
         args.audio = jobs[0]["audio"]
+        if "sample_offset" in jobs[0]:
+            args.sample_offset = int(jobs[0]["sample_offset"])
+            args.sample_count = int(jobs[0]["sample_count"])
+            if int(jobs[0].get("sample_rate",16000)) != 16000:
+                raise ValueError("MOSS PCM 必须使用 16 kHz 时钟。")
     else:
         jobs = [{"audio": args.audio, "offset": 0}]
     if not args.audio:
@@ -1506,11 +1523,10 @@ def main():
         build_path = install_root / '2byteasr_build.json'
         if build_path.is_file():
             receipt['build_identity'] = json.loads(build_path.read_text('utf8'))
-        _vendored_verify_model_files("moss", model_source, install_root=install_root)
+        if cache is None or cache.key is None:
+            _vendored_verify_model_files("moss", model_source, install_root=install_root)
         if Path(args.audio).suffix.lower() == ".npy":
-            audio = np.load(args.audio, mmap_mode="r", allow_pickle=False)
-            if audio.ndim != 1 or audio.dtype != np.dtype("float32"):
-                raise ValueError("任务音频必须是完整 mono float32 PCM。")
+            audio = read_task_pcm(args.audio, args.sample_offset, args.sample_count)
         else:
             audio = load_audio_item(args.audio, sampling_rate=16000)
         if not len(audio) or not np.isfinite(audio).all():
@@ -1527,20 +1543,38 @@ def main():
         ops.empty_cache()
         ops.reset_peak()
         model_started = time.monotonic()
-        model, weights_loader = load_model(model_source, dtype, device, install_root, torch, progress)
+        def load_weights():
+            model, loader = load_model(model_source, dtype, device, install_root, torch, progress)
+            processor = AutoProcessor.from_pretrained(model_source, trust_remote_code=True)
+            return model, loader, processor
+        key = (str(model_source), str(device), str(dtype))
+        model, weights_loader, processor = cache.acquire(key,load_weights) if cache is not None else load_weights()
         progress.emit(weights_loader=weights_loader)
-        processor = AutoProcessor.from_pretrained(model_source, trust_remote_code=True)
         if int(processor.feature_extractor.sampling_rate) != 16000:
             raise ValueError("MOSS processor采样率不匹配任务16k时钟。")
         receipt.update(attention_backend={"model": model.config._attn_implementation,
                        "text": model.config.text_config._attn_implementation,
                        "audio": model.config.audio_config._attn_implementation},
                        model_load_seconds=round(time.monotonic() - model_started, 3))
-        install_prefill_attention_policy(model, dtype, receipt)
-        progress.emit(attention_policy=install_decode_attention(model, receipt), **progress.device_memory())
-        messages = build_transcription_messages(args.audio, prompt=DEFAULT_PROMPT)
-        run_windows(model, processor, audio, messages, device, dtype, progress, receipt, payload,
-                    parse_transcript, args.output)
+        from contextlib import ExitStack
+        with ExitStack() as restore:
+            if cache is not None:
+                from transformers import AttentionInterface
+                from transformers.integrations import sdpa_attention
+                encoder = model.model.whisper_encoder
+                for name in ("forward","_twobyteasr_original_forward"):
+                    if name in vars(encoder):
+                        restore.callback(setattr,encoder,name,vars(encoder)[name])
+                    else:
+                        restore.callback(vars(encoder).pop,name,None)
+                restore.callback(AttentionInterface.register, "sdpa", AttentionInterface._global_mapping["sdpa"])
+                if hasattr(sdpa_attention, "use_gqa_in_sdpa"):
+                    restore.callback(setattr,sdpa_attention,"use_gqa_in_sdpa",sdpa_attention.use_gqa_in_sdpa)
+            install_prefill_attention_policy(model, dtype, receipt)
+            progress.emit(attention_policy=install_decode_attention(model, receipt), **progress.device_memory())
+            messages = build_transcription_messages(args.audio, prompt=DEFAULT_PROMPT)
+            run_windows(model, processor, audio, messages, device, dtype, progress, receipt, payload,
+                        parse_transcript, args.output)
         progress.set_phase("handoff")
     except Exception as exc:
         receipt.update(failure_stage=progress.phase, end_reason=type(exc).__name__,
@@ -1573,4 +1607,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--resident" in sys.argv:
+        worker_root = Path(__file__).resolve().parent
+        sys.path.append(str(worker_root.parent if worker_root.name == "workers" else worker_root))
+        from twobyteasr.recognition.resident_protocol import serve
+        serve(main)
+    else:
+        main()

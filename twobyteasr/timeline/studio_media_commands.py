@@ -107,11 +107,96 @@ class MediaGraphCommand(QUndoCommand):
         self.after_audio_tracks = copy.deepcopy(after_audio_tracks)
         self.after_av_track_groups = copy.deepcopy(after_av_track_groups)
         after_state = project.studio_state if after_state is None else after_state
-        keys = {key for key in project.studio_state.keys() | after_state.keys()
+        keys = set() if after_state is project.studio_state else {key for key in project.studio_state.keys() | after_state.keys()
                 if project.studio_state.get(key) != after_state.get(key)}
         self.before_state = {key: copy.deepcopy(project.studio_state[key]) for key in keys if key in project.studio_state}
         self.after_state = {key: copy.deepcopy(after_state[key]) for key in keys if key in after_state}
         self.state_keys = keys
+        self.relink = self._capture_relink()
+        from .studio_edit_sequence import sequence_of
+        self.old_primary_lock = sequence_of(project).video_track_locked
+
+    def journal_delta(self, project, changes):
+        from ..projects.studio_project import borrowed_record
+        from .studio_edit_sequence import sequence_of
+        result = []
+        for name, a, b in [('video_tracks', self.before_tracks, self.after_tracks),
+                           ('audio_tracks', self.before_audio_tracks, self.after_audio_tracks),
+                           ('av_track_groups', self.before_av_track_groups, self.after_av_track_groups),
+                           ('media_pool', self.before_pool, self.after_pool)]:
+            if a != b:
+                changes(borrowed_record(a), borrowed_record(b), [name], result)
+        changes(self.before_state, self.after_state, ['studio_state'], result)
+        if self.relink:
+            changes(borrowed_record(self.relink[0][0]), borrowed_record(project.media), ['media'], result)
+            changes(self.relink[0][1].to_dict(), sequence_of(project).to_dict(), ['edit_sequence'], result)
+        else:
+            changes(self.old_primary_lock, sequence_of(project).video_track_locked,
+                    ['edit_sequence', 'video_track_locked'], result)
+        return result
+
+    def _capture_relink(self):
+        from ..projects.studio_project import _normalized_media_source
+        from .studio_edit_sequence import sequence_of
+        from .studio_media_pool import primary_video_track_id
+
+        old = {a.asset_id: a for a in self.before_pool}
+        changed = {a.asset_id: a for a in self.after_pool if a.asset_id in old and
+                   (a.canonical_source != old[a.asset_id].canonical_source or
+                    (a.relink_state == "relinked" and (a.fingerprint, a.duration_ms) !=
+                     (old[a.asset_id].fingerprint, old[a.asset_id].duration_ms)))}
+        if not changed:
+            return None
+        before = copy.deepcopy(self.project.media), copy.deepcopy(sequence_of(self.project))
+        media, seq = copy.deepcopy(before)
+        by_path = {_normalized_media_source(old[k].canonical_source): a for k, a in changed.items()}
+        primary = by_path.get(_normalized_media_source(media.path))
+        if primary:
+            media.path = seq.source_path = primary.canonical_source
+            media.duration_ms = seq.source_duration_ms = primary.duration_ms
+            media.width = int(primary.video_metadata.get("width") or 0)
+            media.height = int(primary.video_metadata.get("height") or 0)
+            media.display_name = primary.display_name
+            media.fingerprint = primary.fingerprint
+        track_id = primary_video_track_id(self.project)
+        before_clips = {c.id: c for t in self.before_tracks if t.id == track_id for c in t.clips}
+        after_clips = {c.id: c for t in self.after_tracks if t.id == track_id for c in t.clips}
+        tail = max((s.timeline_out_ms for s in seq.segments), default=0)
+        for segment in list(seq.segments):
+            clip = before_clips.get(segment.id)
+            asset = changed.get(clip.asset_id) if clip else by_path.get(_normalized_media_source(segment.source_path))
+            if asset is None:
+                continue
+            segment.source_path = asset.canonical_source
+            if clip:
+                updated = after_clips.get(clip.id)
+                if updated is None:
+                    seq.segments.remove(segment)
+                    continue
+                if updated.source_out_ms != clip.source_out_ms:
+                    segment.source_out_ms = updated.source_out_ms
+                    segment.timeline_out_ms = updated.timeline_out_ms
+            elif asset.duration_ms:
+                if segment.source_in_ms >= asset.duration_ms:
+                    seq.segments.remove(segment)
+                    continue
+                end = min(segment.source_out_ms, asset.duration_ms)
+                if segment.timeline_out_ms == tail and segment.source_out_ms == old[asset.asset_id].duration_ms:
+                    end = asset.duration_ms
+                scale = segment.duration_ms / max(1, segment.source_duration_ms)
+                segment.timeline_out_ms += round((end - segment.source_out_ms) * scale)
+                segment.source_out_ms = end
+        if primary and primary.duration_ms and seq.segments:
+            # Explicit full-length Out follows an untrimmed replacement.
+            previous_end = max((s.timeline_out_ms for s in before[1].segments), default=0)
+            new_end = max((c.timeline_out_ms for t in (*self.after_tracks, *self.after_audio_tracks)
+                           for c in t.clips), default=0)
+            if seq.out_point_ms is not None and (seq.out_point_ms == previous_end or seq.out_point_ms > new_end):
+                seq.out_point_ms = new_end
+            if seq.in_point_ms is not None and seq.in_point_ms >= new_end:
+                seq.in_point_ms = None
+        seq.empty_timeline = not seq.segments
+        return before, (media, seq)
 
     def _apply(self, media_pool, video_tracks, audio_tracks, av_track_groups, state=None) -> None:
         pool_changed = media_pool != self.project.media_pool
@@ -124,11 +209,8 @@ class MediaGraphCommand(QUndoCommand):
         if self.state_keys:dirty |= DirtyDomain.VIDEO_TRACKS
         if pool_changed:
             dirty |= DirtyDomain.MEDIA_POOL
-        old_sources = {asset.asset_id: asset.canonical_source for asset in self.project.media_pool}
-        relinks = {asset.asset_id: asset.canonical_source for asset in media_pool
-                   if asset.asset_id in old_sources and old_sources[asset.asset_id] != asset.canonical_source}
-        if relinks:
-            dirty |= DirtyDomain.MEDIA_TIMING | DirtyDomain.VIDEO_COMPOSITION | DirtyDomain.SEQUENCE_STRUCTURE
+        if self.relink:
+            dirty |= DirtyDomain.MEDIA_TIMING | DirtyDomain.VIDEO_COMPOSITION | DirtyDomain.SEQUENCE_STRUCTURE | DirtyDomain.AUDIO_TRACKS
         if tracks_changed:
             dirty |= DirtyDomain.VIDEO_TRACKS
             if _video_timing_signature(video_tracks) != _video_timing_signature(
@@ -152,9 +234,6 @@ class MediaGraphCommand(QUndoCommand):
             (track for track in video_tracks if track.id == primary_id),
             None,
         )
-        primary_clips = {clip.id: clip.asset_id for clip in primary_track.clips} if primary_track else {}
-        primary_asset_id = next((clip.asset_id for clip in primary_track.clips
-                                 if old_sources.get(clip.asset_id) == self.project.media.path), '') if primary_track else ''
         target_primary_lock = (
             bool(primary_track.locked)
             if primary_track is not None
@@ -164,7 +243,7 @@ class MediaGraphCommand(QUndoCommand):
             dirty |= DirtyDomain.SEQUENCE_STRUCTURE
         with state_for(self.project).transaction(
             self.project,
-            action_id=self.text(),
+            action_id="media_relink" if self.relink else self.text(),
             dirty=dirty,
         ):
             self.project.media_pool = copy.deepcopy(media_pool)
@@ -174,18 +253,18 @@ class MediaGraphCommand(QUndoCommand):
             for key in self.state_keys:
                 if key in (state or {}):self.project.studio_state[key] = copy.deepcopy(state[key])
                 else:self.project.studio_state.pop(key, None)
-            if relinks:
-                self.project.media.path = relinks.get(primary_asset_id, self.project.media.path)
-                primary_asset=next((a for a in self.project.media_pool if a.asset_id==primary_asset_id and a.asset_id in relinks),None)
-                if primary_asset:
-                    self.project.media.duration_ms=primary_asset.duration_ms
-                    self.project.media.width=int(primary_asset.video_metadata.get('width') or 0)
-                    self.project.media.height=int(primary_asset.video_metadata.get('height') or 0)
-                    self.project.media.fingerprint=primary_asset.fingerprint
-                    self.project.media.display_name=primary_asset.display_name
-                sequence.source_path = relinks.get(primary_asset_id, sequence.source_path)
-                for segment in sequence.segments:
-                    segment.source_path = relinks.get(primary_clips.get(segment.id), segment.source_path)
+            if self.relink:
+                from .studio_edit_sequence import store_sequence
+                media, seq = self.relink[int(media_pool is self.after_pool)]
+                # Consumers retain the canonical media and sequence objects.
+                vars(self.project.media).update(vars(media))
+                sequence.source_path = seq.source_path
+                sequence.source_duration_ms = seq.source_duration_ms
+                sequence.segments = copy.deepcopy(seq.segments)
+                sequence.in_point_ms = seq.in_point_ms
+                sequence.out_point_ms = seq.out_point_ms
+                sequence.empty_timeline = seq.empty_timeline
+                store_sequence(self.project, sequence)
             sequence_of(self.project).video_track_locked = target_primary_lock
 
     def redo(self) -> None:

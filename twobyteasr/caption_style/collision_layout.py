@@ -5,6 +5,8 @@ offsets; neither solving nor rendering modifies a cue, recipe or undo stack.
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_cues
+
 from collections import OrderedDict
 from dataclasses import dataclass, replace
 from time import monotonic
@@ -302,12 +304,18 @@ class ProjectCollisionLayout:
         cues=tuple(cues)
         if not cues or not project.studio_state.get('auto_subtitle_stacking',True):
             return CollisionLayout({})
+        tree=getattr(revision,'timeline_cues',None)
+        if hasattr(tree,'query_range') and all(
+                all(other.id==cue.id for other in tree.query_range(cue.start_ms,cue.end_ms)) for cue in cues):
+            # A group born with no simultaneous owner has no obstacle or
+            # inherited occupied slot. Its entire lifetime stays at baseline.
+            return CollisionLayout({cue.id:0. for cue in cues})
         key=component_index_key(project, revision)
         if key!=self.key:
             prepared = getattr(project, '_prepared_collision_components', None)
             if prepared is not None and prepared[0] == key:
                 components = prepared[1]
-            elif work_ms is not None and len(project.cues) > 128:
+            elif work_ms is not None and len(read_cues(project)) > 128:
                 try:
                     components = self._index_in_background(key, revision)
                 except Exception as exc:
@@ -379,7 +387,10 @@ class ProjectCollisionLayout:
 
         def run():
             try:
-                result.set_result(_detached_component_index(revision))
+                from ..system.resident_worker import shared_worker
+                worker=shared_worker() if hasattr(getattr(revision,'timeline_cues',None),'query_range') else None
+                data=worker.call('twobyteasr.caption_style.collision_layout:_detached_component_index',revision) if worker else None
+                result.set_result(data if data is not None else _detached_component_index(revision))
             except Exception as error:
                 result.set_exception(error)
 
@@ -397,7 +408,19 @@ def project_layout_schedule(project, cues=None):
         from .bilingual_layout import project_display_cues
         cues = project.cues if getattr(project, '_caption_display_materialized', False) else project_display_cues(project)
     from ..subtitle_rules.display_continuity import layout_cues
-    local.cues = layout_cues(project,visible_subtitle_cues(project, cues))
+    visible = visible_subtitle_cues(project, cues)
+    if getattr(project, '_subtitle_layout_schedule', None) is None:
+        # Separated owner intervals always keep the baseline, regardless of
+        # font, decorations or the two rows of one language pair.
+        active_owner, stop = None, -1
+        for cue in sorted(visible, key=lambda row: row.start_ms):
+            owner = cue.id.removesuffix('#tr')
+            if cue.start_ms < stop and owner != active_owner:
+                break
+            active_owner, stop = owner, max(stop, cue.end_ms)
+        else:
+            return {c.id: [(c.start_ms, c.end_ms, 0.)] for c in visible}
+    local.cues = layout_cues(project, visible)
     inherited=getattr(project,'_subtitle_layout_schedule',None)
     if inherited is not None and all(c.id in inherited for c in local.cues):
         return {c.id:inherited[c.id] for c in local.cues}
@@ -407,6 +430,10 @@ def project_layout_schedule(project, cues=None):
         return result
     from .continuity_layout import continuity_components
     for cluster in continuity_components(local.cues):
+        from .bilingual_layout import is_companion
+        owners = {c.id[:-3] if is_companion(c.id) else c.id for c in cluster}
+        if len(owners) == 1:
+            continue  # One bilingual group has no competing slot.
         snapshots = [build_visual_cue_snapshot(local, c.id) for c in cluster]
         result.update(layout_schedule(snapshots))
     return result

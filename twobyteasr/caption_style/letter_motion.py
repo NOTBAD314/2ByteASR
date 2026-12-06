@@ -82,6 +82,11 @@ def choreograph(plan):
         loop = {**plan['loop_effect'], 'offset': plan.get('clock_offset_ms', 0),
                 'start': plan.get('entry_ms', 0),
                 'end': plan.get('original_duration_ms', plan['duration_ms'])-plan.get('exit_ms', 0)}
+        strength = loop.get('strength')
+        if isinstance(strength, (int, float)) and not isinstance(strength, bool):
+            # A slider value: Python reads 'k'; the shipped renderer bundle only knows the three names.
+            from .motion_catalog import strength_name
+            loop.update(k=strength, strength=strength_name(strength))
         units = result.get('units', [])
         geo = geometry(plan['text'], units)
         result['units'] = [{**unit, 'loop': {**loop, 'i': i, 'a': round(geo[i][1], 5), 'b': round(geo[i][2], 5)}}

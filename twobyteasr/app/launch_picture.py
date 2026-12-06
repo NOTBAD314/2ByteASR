@@ -734,6 +734,11 @@ def showing() -> bool:
     return _SHELL is not None
 
 
+def covering() -> bool:
+    """The launch screen (ours, or a native launcher's skeleton) still hides the window (2026-12-01)."""
+    return _SHELL is not None or bool(_COVER_EVENT)
+
+
 # ---------------------------------------------------------------------------- keeping it
 def _conditions(window) -> dict:
     """What the picture depends on besides the window's place."""

@@ -416,7 +416,9 @@ def test_catalog_lists_one_key_route_first_and_qwen_cloud_with_official_links():
     from twobyteasr.app.ui import ASR_API_PRESETS
     guide = guide_for('qwen_cloud_filetrans')
     # ADR 0112: MOSS Pro (one key, local file upload) first, then Qwen Cloud.
-    assert ASR_GUIDES[0] is guide_for('mosi_moss_pro') and ASR_GUIDES[1] is guide
+    # 2026-12-04: the three MAI-Transcribe 2.5 channels now come before both.
+    assert [g.key for g in ASR_GUIDES[:3]] == ['openrouter_word', 'azure_speech_mai', 'vercel_ai_gateway']
+    assert ASR_GUIDES[3] is guide_for('mosi_moss_pro') and ASR_GUIDES[4] is guide
     always = [f.key for f in guide.fields if not f.advanced and not f.show_when]
     assert always == ['api_key', 'filetrans_upload']
     assert all(f.show_when == ('filetrans_upload', 'own_oss') for f in guide.fields if f.key.startswith('oss_'))

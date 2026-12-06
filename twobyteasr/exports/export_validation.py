@@ -33,7 +33,7 @@ def completion_statistics(path, metadata):
         'average_bitrate_bps': reported if verified else measured,
         'metadata_bitrate_bps': reported, 'calculated_bitrate_bps': measured,
         'bitrate_relative_error': difference,
-        'bitrate_source': ('ffprobe.format.bit_rate' if verified else
+        'bitrate_source': (metadata.get('metadata_backend','ffprobe')+'.format.bit_rate' if verified else
                            'file_bytes*8/container_duration' if measured else 'unavailable'),
     }
 
@@ -282,21 +282,33 @@ def validation_windows(duration, fps=30, cut_points=()):
 
 
 def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, preview_path='',
-                    mode='quick', expected_audio=None, cut_points=()):
+                    mode='quick', expected_audio=None, cut_points=(), reuse_decoders=False):
+    from contextlib import ExitStack
+    with ExitStack() as resources:
+        return _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expected_audio,cut_points,resources,reuse_decoders)
+
+
+def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expected_audio,cut_points,resources,reuse_decoders):
     """Inspect staged bytes before publication; quick sampling is never full proof."""
     from .export_run_log import note_export
     from fractions import Fraction
     if mode not in {'quick', 'full'}:
         raise ValueError('validation mode must be quick or full')
-    started = time.monotonic()
+    started = time.perf_counter()
     note_export('validation_started', {'stage': 'validate', 'mode': mode})
     ffmpeg, path = Path(ffmpeg), Path(path)
     _check_cancelled(cancelled)
-    result = run_hidden_subprocess([str(ffmpeg.with_name('ffprobe.exe' if os.name == 'nt' else 'ffprobe')),
-        '-v', 'error', '-show_format', '-show_streams', '-of', 'json', str(path)],
-        purpose='validate staged export metadata', capture_output=True, check=True, timeout=15)
-    _check_cancelled(cancelled)
-    data = json.loads(result.stdout)
+    from .av_validation import read_metadata, decode_sample, decode_indexed_anchors
+    data = read_metadata(path,sample_index=True,resources=resources,cancelled=cancelled) if mode == 'quick' else None
+    sample_keys = data.pop('_sample_keys',[]) if data else []
+    sample_mux = data.pop('_sample_mux',None) if data else None
+    in_process = data is not None
+    if not in_process:
+        result = run_hidden_subprocess([str(ffmpeg.with_name('ffprobe.exe' if os.name == 'nt' else 'ffprobe')),
+            '-v', 'error', '-show_format', '-show_streams', '-of', 'json', str(path)],
+            purpose='validate staged export metadata', capture_output=True, check=True, timeout=15)
+        _check_cancelled(cancelled)
+        data = json.loads(result.stdout)
     video = next((s for s in data.get('streams', []) if s.get('codec_type') == 'video'), None)
     if video is None:
         raise RuntimeError('导出验证失败：缺少视频流')
@@ -328,10 +340,30 @@ def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, pr
                            f'与工程范围 {duration:.3f} 秒不一致（可能存在速度异常），已停止发布')
     if video_duration is None:
         raise RuntimeError('导出验证失败：无法确认独立视频时间轴时长')
-    decode_started = time.monotonic()
+    decode_started = time.perf_counter()
     windows = [(0., video_duration)] if mode == 'full' else validation_windows(video_duration, rate, cut_points)
 
+    requested_windows = windows
+    if in_process and cut_points and fps:
+        cuts = sorted({float(c) for c in cut_points if 0<float(c)<video_duration})
+        if len(cuts)>9:
+            cuts = [cuts[round(i*(len(cuts)-1)/8)] for i in range(9)]
+        split = []
+        for start,end in windows:
+            edges = [start]
+            for cut in cuts:
+                if cut-edges[-1] >= 1/rate-1e-8 and end-cut >= 1/rate-1e-8:
+                    edges.append(cut)
+            edges.append(end)
+            split.extend(zip(edges,edges[1:]))
+        windows = split
+
+    workers = max(1,min(4,len(windows)))
+    threads_per_decoder = max(1,min(8,(os.cpu_count() or 2)//workers))
+
     def decode_window(window):
+        if in_process:
+            return decode_sample(path,window,cancelled,max_threads=threads_per_decoder)
         start, end = window
         command = [str(ffmpeg), '-v', 'error', '-xerror', '-nostdin']
         if mode == 'quick':
@@ -349,7 +381,7 @@ def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, pr
     preview_timing = {}
 
     def make_poster():
-        at = time.monotonic()
+        at = time.perf_counter()
         command = [str(ffmpeg), '-v', 'error', '-nostdin', '-y', '-ss', '0', '-t', f'{min(3., video_duration):.9f}',
             '-i', str(path), '-map', '0:v:0', '-an', '-vf',
             r'scale=w=min(iw\,3840):h=-2:flags=lanczos,blackframe=amount=0:threshold=24,metadata=mode=select:key=lavfi.blackframe.pblack:value=95:function=less',
@@ -357,21 +389,40 @@ def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, pr
             '-progress', 'pipe:1', '-nostats', str(preview_path)]
         _checked_decode(command, path, cancelled=cancelled, timeout=30,
             purpose='bounded export completion poster', require_frames=False)
-        preview_timing['seconds'] = time.monotonic() - at
+        preview_timing['seconds'] = time.perf_counter() - at
 
     # Bounded sample windows (and the poster) are independent short decodes;
     # one after another they cost seconds on every export.
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=max(1, min(4, len(windows))), thread_name_prefix='export-validation') as pool:
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='export-validation') as pool:
         poster = pool.submit(make_poster) if preview_path else None
-        decoded = list(pool.map(decode_window, windows))
-        decode_seconds = time.monotonic() - decode_started
+        decoded = decode_indexed_anchors(sample_mux,sample_keys,windows,pool,cancelled) if sample_keys else None
+        anchored = decoded is not None
+        if decoded is None and reuse_decoders and in_process and len(windows)>workers:
+            from .av_validation import decode_sample_batch
+            batches = [windows[i::workers] for i in range(workers)]
+            def check_batch(batch):
+                return decode_sample_batch(path,batch,cancelled,threads_per_decoder)
+            decoded = sorted((row for rows in pool.map(check_batch,batches) for row in rows),
+                             key=lambda row:row['start_seconds'])
+        elif decoded is None:
+            decoded = list(pool.map(decode_window, windows))
+        decode_seconds = time.perf_counter() - decode_started
         if poster is not None:
             poster.result()
+    interval_count = len(decoded)
+    if requested_windows is not windows:
+        compact = []
+        for a,b in requested_windows:
+            samples = [row for row in decoded if a<=row['start_seconds'] and row['end_seconds']<=b]
+            compact.append(dict(start_seconds=a,end_seconds=b,samples=samples,
+                                decoded_video_frames=sum(row['decoded_video_frames'] for row in samples)))
+        decoded = compact
     preview_seconds = preview_timing.get('seconds', 0.)
-    data['validation'] = dict(mode=mode, full_decode=mode == 'full',
+    data['validation'] = dict(mode=mode, backend='pyav' if in_process else 'ffmpeg', full_decode=mode == 'full',
         coverage='complete_video_and_audio_decode' if mode == 'full' else 'metadata_and_bounded_samples',
-        windows=decoded, decode_seconds=decode_seconds, preview_seconds=preview_seconds,
-        bitrate_seconds=data.get('bitrate_measurement_seconds', 0.), seconds=time.monotonic()-started)
+        sample_method='covering_keyframe_and_successor' if anchored else 'interval_decode',
+        windows=decoded, sample_intervals=interval_count, decode_seconds=decode_seconds, preview_seconds=preview_seconds,
+        bitrate_seconds=data.get('bitrate_measurement_seconds', 0.), seconds=time.perf_counter()-started)
     note_export('validation_finished', data['validation'])
     return data

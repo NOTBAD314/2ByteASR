@@ -27,13 +27,19 @@ def main():
     parser.add_argument('--profile', action='store_true', help='Separate diagnostic run: cProfile first operations')
     parser.add_argument('--regressions', action='store_true', help='Additional edit, settings and cancellation interactions')
     parser.add_argument('--categories', action='store_true', help='Separate painted settings-category benchmark')
+    parser.add_argument('--settings-only', action='store_true', help='Only Home settings, first visit then the requested warm cycles')
+    parser.add_argument('--fluidity-routes', action='store_true', help='Sample user-facing Home and Studio routes without a full waveform readiness wait')
     parser.add_argument('--zoom', type=int, help='Interface zoom percent for the isolated profile, e.g. 150')
     parser.add_argument('--language', help='Interface language for the isolated profile, e.g. en')
     parser.add_argument('--resource-soak', type=int, default=0, help='Extra paused round trips after the measured matrix')
     parser.add_argument('--timeout', type=int, default=900)
+    parser.add_argument('--strict-fluidity', action='store_true', help='Run fluidity routes and fail on absent paints or exceeded Qt budgets')
     args = parser.parse_args()
+    if args.strict_fluidity:
+        args.fluidity_routes = True
     out = args.output.resolve()
-    if not out.is_relative_to(ROOT/'tmp') or out.exists():
+    artifact_root = ROOT.parent.parent if ROOT.parent.name == 'sources' else ROOT
+    if not out.is_relative_to(artifact_root/'tmp') or out.exists():
         parser.error('Use a fresh directory under repository tmp')
     out.mkdir(parents=True)
     # Preserve the same installed CJK font bytes inside the isolated profile;
@@ -75,15 +81,19 @@ def main():
         fixture.write_bytes(data)
         source_sha = hashlib.sha256(data).hexdigest()
     else:
-        shared = ROOT/'tmp/ui-navigation-20261024/fixtures'
+        shared = out/'fixtures'
         shared.mkdir(parents=True, exist_ok=True)
         media = shared/'small.mp4'
         if not media.exists():
-            subprocess.run([str(ROOT/'tools/ffmpeg/bin/ffmpeg.exe'), '-v','error','-y',
+            bundled = artifact_root/'tools/ffmpeg/bin/ffmpeg.exe'
+            ffmpeg = str(bundled) if bundled.is_file() else shutil.which('ffmpeg')
+            if not ffmpeg:
+                parser.error('Fixture generation requires ffmpeg; alternatively supply --project')
+            subprocess.run([ffmpeg, '-v','error','-y',
                 '-f','lavfi','-i','testsrc2=size=1280x720:rate=30:duration=24',
                 '-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=24',
                 '-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-shortest',str(media)],
-                check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                check=True, timeout=35, creationflags=subprocess.CREATE_NO_WINDOW)
         save_project(SubtitleProject(media=StudioMedia(path=str(media), duration_ms=24000, width=1280,height=720),
             cues=[StudioCue(f'c{i}',i*600,i*600+500,f'导航性能测试 {i}') for i in range(40)]), fixture)
         source_sha = hashlib.sha256(fixture.read_bytes()).hexdigest()
@@ -95,27 +105,37 @@ def main():
         env.pop(key,None)
     env.update(TWOBYTEASR_ACCEPTANCE_SCENARIO='navigation-performance', TWOBYTEASR_ACCEPTANCE_DIR=str(out),
         TWOBYTEASR_STARTUP_PROJECT=str(entry), TWOBYTEASR_STARTUP_TRACE=str(out/'startup.jsonl'),
-        TWOBYTEASR_INVOKER_CWD=str(ROOT), TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',
+        TWOBYTEASR_INVOKER_CWD=str(artifact_root), TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',
         TWOBYTEASR_NAVIGATION_TRACE='1', TWOBYTEASR_NAVIGATION_CYCLES=str(args.cycles),
         TWOBYTEASR_NAVIGATION_PROFILE='1' if args.profile else '0',
         TWOBYTEASR_NAVIGATION_REGRESSIONS='1' if args.regressions else '0',
         TWOBYTEASR_NAVIGATION_CATEGORIES='1' if args.categories else '0',
+        TWOBYTEASR_NAVIGATION_SETTINGS_ONLY='1' if args.settings_only else '0',
+        TWOBYTEASR_FLUIDITY_ROUTES='1' if args.fluidity_routes else '0',
         TWOBYTEASR_NAVIGATION_SOAK=str(args.resource_soak),
         QT_QPA_PLATFORM='windows', PYTHONUTF8='1', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
     command=[str(args.exe.resolve())] if args.exe else [sys.executable,'-B',str(ROOT/'quick_start.py')]
     if args.regressions:
         env.update(TWOBYTEASR_AUDIT_TOP_LEVELS='1',TWOBYTEASR_AUDIT_TOP_LEVEL_PATH=str(out/'top-level-windows.jsonl'))
+    if args.fluidity_routes:
+        env['TWOBYTEASR_BUNNY_RESIDENT']='1'
     from isolated_windows_desktop import run_on_desktop
     code=run_on_desktop(command,cwd=ROOT,env=env,output=out/'process',timeout=args.timeout)
     result=json.loads((out/'navigation.json').read_text('utf8')) if (out/'navigation.json').exists() else {}
     result['exit_code']=code
+    if args.fluidity_routes:
+        from twobyteasr.acceptance.navigation_performance_audit import fluidity_breaches
+        result['qt_fluidity_breaches'] = fluidity_breaches(result.get('route_samples', []))
     result['input_sha256']=source_sha
     result['source_unchanged']=not args.project or hashlib.sha256(args.project.read_bytes()).hexdigest()==source_sha
     (out/'navigation.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),'utf8')
-    print(json.dumps(dict(output=str(out),exit_code=code,errors=result.get('errors'),
-        entries=len(result.get('entries',[])),summary=result.get('summary')),ensure_ascii=False))
+    print(json.dumps(dict(output=str(out),child_exit_code=code,errors=result.get('errors'),
+        entries=len(result.get('entries',[])),route_samples=len(result.get('route_samples',[])),
+        qt_fluidity_breaches=len(result['qt_fluidity_breaches']) if args.fluidity_routes else None,
+        summary=result.get('summary')),ensure_ascii=False))
     return 0 if (code==0 and result.get('finished') and result.get('gui_shutdown')
-                 and result['source_unchanged'] and not result.get('errors')) else 1
+                 and result['source_unchanged'] and not result.get('errors')
+                 and not (args.strict_fluidity and result['qt_fluidity_breaches'])) else 1
 
 
 if __name__=='__main__':

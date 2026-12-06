@@ -1274,7 +1274,7 @@ class StudioHubMixin:
         more = QToolButton()
         more.setObjectName("projectCardMore")
         install_themed_icon(more, "fa5s.ellipsis-h", "muted")
-        more.clicked.connect(lambda _checked=False, target=str(path): self._recent_project_menu(target))
+        self._bind_recent_menu(more, str(path))
         actions.addWidget(more)
         layout.addLayout(actions)
         if bool(getattr(self, "_library_selection_mode", False)):
@@ -1389,9 +1389,7 @@ class StudioHubMixin:
         install_themed_icon(more, "fa5s.ellipsis-h", "muted")
         more.setCursor(Qt.CursorShape.PointingHandCursor)
         bind_text(more, '更多操作', property='toolTip')
-        more.clicked.connect(
-            lambda _checked=False, target=str(path): self._recent_project_menu(target)
-        )
+        self._bind_recent_menu(more, str(path))
         layout.addWidget(more, 0, Qt.AlignmentFlag.AlignVCenter)
         if bool(getattr(self, "_library_selection_mode", False)):
             selected = getattr(self, "_library_selected_paths", None) or set()
@@ -2076,15 +2074,34 @@ class StudioHubMixin:
                 QMessageBox.StandardButton.Ok,
             )
 
-    def _recent_project_menu(self, target: str) -> None:
-        menu = create_studio_menu(self)
+    def _bind_recent_menu(self, button, target):
+        from ..design.tool_menu import set_click_menu
+        menu = create_studio_menu(button, theme_on_show=True)
+        def prepare():
+            if menu.actions():
+                return
+            actions = StudioHubMixin._recent_actions(menu)
+            menu.triggered.connect(lambda chosen: StudioHubMixin._run_recent_action(self, target, chosen, actions))
+        set_click_menu(button, menu, prepare)
+
+    @staticmethod
+    def _recent_actions(menu):
         details = menu.addAction("工程详情")
         rename = menu.addAction("重命名")
         menu.addSeparator()
         remove = menu.addAction("从最近记录移除")
         reveal = menu.addAction("打开所在目录")
         delete = menu.addAction("删除工程")
+        return details, rename, remove, reveal, delete
+
+    def _recent_project_menu(self, target: str) -> None:
+        menu = create_studio_menu(self)
+        actions = StudioHubMixin._recent_actions(menu)
         chosen = menu.exec(QCursor.pos())
+        StudioHubMixin._run_recent_action(self, target, chosen, actions)
+
+    def _run_recent_action(self, target, chosen, actions):
+        details, rename, remove, reveal, delete = actions
         path = Path(target)
         if chosen is details:
             self._show_recent_project_details(str(path))
@@ -2110,7 +2127,9 @@ class StudioHubMixin:
             self._remove_recent_project_metadata(str(path))
             self._refresh_studio_empty_state()
         elif chosen is reveal and path.exists():
-            os.startfile(str(path.parent))
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
         elif chosen is delete:
             answer = studio_message_box(
                 self, QMessageBox.Icon.Warning, tr('删除工程'), tr('确定删除 {value0}？', value0=path.name),

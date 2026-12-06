@@ -136,6 +136,54 @@ def test_primary_video_failure_does_not_retry_as_subtitle_failure(monkeypatch):
     assert len(calls) == 1
 
 
+@pytest.mark.parametrize("case", ["forbidden", "no_subtitles", "low_quality", "public"])
+def test_browser_authorization_retries_only_when_needed(monkeypatch, case):
+    from twobyteasr.media.link_authorization import from_browser
+
+    good = bili_info(2)
+    good["formats"][0]["height"] = 1080
+    url = media_url(good["webpage_url"] + "?p=2")
+    auth = from_browser(url, [dict(domain=".bilibili.com", path="/", name="SESSDATA",
+        value="fixture,token", secure=True, expires=0, http_only=True)])
+    calls = []
+
+    def run(tools, args, *, cookie_file, **options):
+        calls.append(cookie_file)
+        assert args[-1] == url
+        assert options["proxy"] == "http://proxy:7890"
+        if not cookie_file:
+            if case == "forbidden":
+                raise ld.classify_error("HTTP Error 403")
+            if case == "no_subtitles":
+                return json.dumps(dict(good, subtitles={})), []
+            if case == "low_quality":
+                return json.dumps(bili_info(2)), []
+        return json.dumps(good), []
+
+    monkeypatch.setattr(ld, "run_ytdlp", run)
+    result = ld.DownloadEngine(tools={}).analyze(url, cookie_file=auth, proxy="http://proxy:7890")
+    assert result["subtitle_status"] == "available" and result["formats"][0]["height"] == 1080
+    assert calls == ([""] if case == "public" else ["", auth])
+    assert bool(result.get("used_authorization")) == (case != "public")
+
+
+def test_public_youtube_with_no_subtitles_does_not_use_explicit_cookies(monkeypatch):
+    from twobyteasr.media.link_authorization import from_browser
+
+    url = "https://www.youtube.com/watch?v=BaW_jenozKc"
+    auth = from_browser(url, [dict(domain=".youtube.com", path="/", name="YSC",
+        value="fixture", secure=True, expires=0, http_only=True)])
+    calls = []
+
+    def run(*args, cookie_file, **kwargs):
+        calls.append(cookie_file)
+        return json.dumps(dict(id="BaW_jenozKc", subtitles={}, automatic_captions={})), []
+
+    monkeypatch.setattr(ld, "run_ytdlp", run)
+    result = ld.DownloadEngine(tools={}).analyze(url, cookie_file=auth)
+    assert result["subtitle_status"] == "none" and calls == [""]
+
+
 @pytest.mark.parametrize("changed", [dict(video_id="other"), dict(platform="Vimeo")])
 def test_download_rejects_identity_change_before_writing_media(tmp_path, monkeypatch, changed):
     catalog = video_catalog(bili_info())

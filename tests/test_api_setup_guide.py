@@ -67,11 +67,14 @@ def test_guide_links_are_official_and_dated():
     official = re.compile(r'^https://([a-z0-9.-]+\.)?(mosi\.cn|aliyun\.com|xfyun\.cn|groq\.com|openai\.com|'
                           r'openrouter\.ai|microsoft\.com|deepseek\.com|google\.dev|x\.ai|qwencloud\.com|'
                           r'alibabacloud\.com|azure\.com|google\.com|chatgpt\.com|antigravity\.google|'
-                          r'claude\.com|anthropic\.com)/')
+                          r'claude\.com|anthropic\.com|vercel\.com)/')
     for guide in catalog.ALL_GUIDES:
         for link in guide.links:
             assert official.match(link.url), link.url
-            assert link.checked == (guide.links[0].checked if guide.key == 'claude' else catalog.CHECKED)
+            expected = (guide.links[0].checked if guide.key == 'claude'
+                        else catalog.CHECKED)
+            # MAI 2.5 channels (2026-12-04): links rechecked that day carry the new date, older ones keep theirs.
+            assert link.checked == expected or (guide.mai_channel and link.checked == catalog.MAI_CHECKED)
 
 
 class Host:
@@ -203,7 +206,7 @@ def test_mosi_page_prefills_base_url_and_never_doubles_v1(qapp):
     assert dialog._value('url') == 'https://api.mosi.cn/v1'
     assert not dialog._fields['url'].isEnabled()  # prefilled, unlocked only on purpose
     assert 'filetrans_upload' not in dialog._fields  # MOSI takes the local file itself: one key is enough
-    assert dialog._guide is catalog_first_asr_guide()
+    assert dialog._guide.key == 'mosi_moss_pro'   # 2026-12-04: the MAI channels come first, MOSS Pro right after
     dialog._fields['url'].setText('https://api.mosi.cn/v1/audio/transcriptions')
     dialog._fields['api_key'].setText('sk-mosi')
     dialog._save(False)

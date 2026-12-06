@@ -15,9 +15,14 @@ import hashlib
 import json
 import os
 import time
+import queue
+import threading
+from operator import attrgetter
+from dataclasses import dataclass
+from collections import deque
 from pathlib import Path
 
-from .studio_runtime_state import DirtyDomain, state_for
+from .studio_runtime_state import DirtyDomain
 
 FOLDER = "timing-journal"
 _TIMING_WORK = DirtyDomain.CUE_TIMING | DirtyDomain.CUE_MODEL | DirtyDomain.TIMELINE_INDEX | DirtyDomain.SEQUENCE_STRUCTURE
@@ -30,79 +35,260 @@ def journal_path(project_path) -> Path:
     safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in stem)[:40] or "project"
     return user_data_root() / FOLDER / f"{safe}-{hashlib.sha256(source.encode('utf-8')).hexdigest()[:10]}.jsonl"
 
+_STRUCTURE = DirtyDomain.CUE_MODEL | DirtyDomain.SEQUENCE_STRUCTURE | DirtyDomain.TIMELINE_INDEX
+_fields = attrgetter("id", "start_ms", "end_ms", "text")
+
+
+@dataclass
+class _Batch:
+    revision: int
+    action: str
+    stamp: str
+    ids: frozenset
+    canonical: dict | None
+    rows: tuple | list
+    frozen_revision: bool
+    painted: object = None
+
+
+@dataclass
+class _Request:
+    path: object
+    batch: _Batch | None = None
+    done: threading.Event | None = None
+    stop: bool = False
+    result: str | None = None
+
 
 class TimingJournal:
-    def __init__(self, project, project_path=None):
-        """``project_path``: the project file, or a callable returning it (None while unsaved)."""
+    def __init__(self, project, project_path=None, *, frozen_cues=None):
         self.project = project
         self._path = project_path if callable(project_path) else (lambda: project_path)
-        self._times = {cue.id: (int(cue.start_ms), int(cue.end_ms)) for cue in project.cues}
-        self._pending: list[dict] = []
+        self._frozen_cues = frozen_cues
+        # Seeding needs four scalar fields. Keep the canonical mutable rows
+        # unborrowed so opening the editor can retain its save checkpoint.
+        attrs = vars(project)
+        root = attrs.get('_caption_revision')
+        rows = root.tree if root is not None and 'cues' not in attrs else project.cues
+        self._starts, self._ends = {}, {}
+        for cue in rows:
+            self._starts[cue.id] = int(cue.start_ms)
+            self._ends[cue.id] = int(cue.end_ms)
+        self._requests = queue.SimpleQueue()
+        # A managed request pins an existing root; mutable snapshots still
+        # have a bounded number of in-flight column buffers.
+        self._snapshot_slots = threading.BoundedSemaphore(16)
+        self._process = None
+        self._process_failed = False
+        self._remote_tree = None
+        self._pending = deque()
+        self._writer = None
+        self._stopping = threading.Event()
 
-    def consume(self, delta) -> None:
-        """A runtime-state subscriber: diff the affected captions' times, append what moved."""
-        if delta.action_id == 'caption_editor_preview':
-            return
-        if not delta.affected_cue_ids:
+    def _submit(self, request, timeout=None):
+        if self._writer is None:
+            self._writer = threading.Thread(target=self._run, name="caption-timing-journal", daemon=True)
+            self._writer.start()
+        if self._buffered(request):
+            self._snapshot_slots.acquire()
+        self._requests.put(request)
+
+    @staticmethod
+    def _buffered(request):
+        batch = request.batch
+        return batch is not None and not (batch.frozen_revision and hasattr(batch.ids, "after"))
+
+    def consume(self, delta):
+        ids = delta.affected_cue_ids
+        if delta.action_id == "caption_editor_preview" or not ids:
             return
         dirty = getattr(delta, "dirty", _TIMING_WORK)
         if not dirty & _TIMING_WORK:
-            if self._pending:
-                self.flush()
+            if self._writer is not None:
+                self.flush(wait=False)
             return
-        wanted = set(delta.affected_cue_ids)
-        if dirty & (DirtyDomain.CUE_MODEL | DirtyDomain.SEQUENCE_STRUCTURE | DirtyDomain.TIMELINE_INDEX):
-            current = {cue.id: cue for cue in self.project.cues}
-            # An undone split can name only the restored caption.
-            wanted |= self._times.keys() - current.keys()
-        else:
-            current = state_for(self.project).cue_by_id
+        runtime = getattr(self.project, "_studio_state_runtime", None)
+        if runtime is None:
+            # Standalone compatibility callers may dispatch outside a transaction.
+            from .studio_runtime_state import state_for
+            runtime = state_for(self.project)
+        keys = runtime._canonical_objects if dirty & _STRUCTURE else None
+        rows = None
+        if self._frozen_cues and getattr(delta, "cue_replacement_complete", False):
+            rows = self._frozen_cues(delta.revision)
+        frozen = rows is not None
+        if not frozen:
+            # Never queue live StudioCue references. Capture columns separately
+            # so GUI work doesn't allocate thousands of GC-tracked row tuples.
+            lookup = runtime.cue_by_id
+            cues = [cue for key in ids if (cue := lookup.get(key)) is not None
+                    and (keys is None or key in keys)]
+            rows = ([c.id for c in cues], [c.start_ms for c in cues],
+                    [c.end_ms for c in cues], [c.text for c in cues])
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-        for cue_id in sorted(wanted):
-            cue = current.get(cue_id)
-            after = (int(cue.start_ms), int(cue.end_ms)) if cue is not None else None
-            before = self._times.get(cue_id)
-            if before == after:
-                continue
-            self._pending.append({"t": stamp, "revision": int(delta.revision), "action": str(delta.action_id),
-                                  "cue": cue_id, "before": before, "after": after,
-                                  "text": str(cue.text)[:24] if cue is not None else ""})
-            if after is None:
-                self._times.pop(cue_id, None)
-            else:
-                self._times[cue_id] = after
-        self.flush()
+        fence=getattr(self.project,'_caption_paint_fence',None)
+        painted=fence[1] if fence and fence[0]==delta.revision and frozen else None
+        self._submit(_Request(self._path(), _Batch(delta.revision, delta.action_id, stamp, ids, keys, rows, frozen,painted)))
 
-    def flush(self) -> str | None:
-        """Append pending lines once the project has a path (kept in memory until then)."""
-        path = self._path()
-        if not self._pending or not path:
-            return None
-        target = journal_path(path)
-        try:
+    def _record(self, batch, path):
+        if batch.painted is not None:
+            batch.painted.wait(.065)  # closed/hidden pages cannot strand the writer
+        wanted = batch.ids
+        values = (map(_fields, batch.rows) if batch.frozen_revision else zip(*batch.rows))
+        complete = batch.frozen_revision and hasattr(wanted, "after")
+        if complete:
+            project_rows = getattr(batch.rows,"timing_rows",None)
+            if project_rows is not None:
+                values = project_rows()
+        elif batch.canonical is not None:
+            wanted = wanted.union(self._starts.keys() - batch.canonical.keys())
+
+        # Scalar columns and encoded fragments contain no GC-tracked graph.
+        # In particular a large undo must not run a generation-2 collection
+        # in the editor process just to journal the shifted suffix.
+        starts = {} if complete else self._starts
+        ends = {} if complete else self._ends
+        seen = None if complete else set()
+        entries = {}
+        header = _line_bytes(dict(t=batch.stamp, revision=batch.revision, action=batch.action))[:-1] + b","
+
+        def changed(key, before, after, text):
+            row = _line_bytes(dict(cue=key,before=before,after=after,text=text))
+            entries[key] = header + row[1:-1]
+        for i, (key,start,end,text) in enumerate(values):
+            if i and i % 256 == 0:
+                time.sleep(0)
+            if not complete:
+                if key not in wanted:
+                    continue
+                seen.add(key)
+            start, end = int(start), int(end)
+            old = self._starts.get(key)
+            if old != start or self._ends[key] != end:
+                before = None if old is None else (old,self._ends[key])
+                changed(key,before,(start,end),str(text)[:24])
+            starts[key], ends[key] = start,end
+        deleted = self._starts.keys()-starts.keys() if complete else wanted-seen
+        for key in deleted:
+            if key in self._starts:
+                changed(key,(self._starts[key],self._ends[key]),None,"")
+                if not complete:
+                    self._starts.pop(key)
+                    self._ends.pop(key)
+        self._starts,self._ends = starts,ends
+        if entries:
+            self._pending.append((path,b"\n".join(entries[k] for k in sorted(entries))))
+
+    def _persist(self, path):
+        last = None
+        while self._pending:
+            destination, rows = self._pending[0]
+            destination = destination or path
+            if not destination:
+                break
+            self._pending[0] = (destination, rows)
+            target = journal_path(destination)
             target.parent.mkdir(parents=True, exist_ok=True)
-            # One append for a whole committed delta keeps a long ripple's
-            # thousands of records together. Tuples encode as JSON arrays.
-            try:
-                from orjson import dumps
-            except ImportError:
-                encode = json.JSONEncoder(ensure_ascii=False, separators=(',', ':')).encode
-                def dumps(value):
-                    return encode(value).encode('utf8')
-            location = str(path)
-            newline = os.linesep.encode('ascii')
-            payload = bytearray()
-            for row in self._pending:
-                row['project'] = location
+            end = b',"project":' + _line_bytes(str(destination)) + b"}" + os.linesep.encode("ascii")
+            payload = rows.replace(b"\n",end) + end
+            with target.open("ab") as stream:
+                start = stream.tell()
                 try:
-                    encoded = dumps(row)
-                except (TypeError, UnicodeError):
-                    encoded = json.dumps(row, ensure_ascii=True).encode('ascii')
-                payload.extend(encoded)
-                payload.extend(newline)
-            with target.open('ab') as stream:
-                stream.write(payload)
-        except OSError:
+                    stream.write(payload)
+                    stream.flush()
+                except OSError:
+                    stream.truncate(start)
+                    raise
+            self._pending.popleft()
+            last = str(target)
+        return last
+
+    def _prepare(self,batch,path):
+        tree = batch.rows
+        owner_ref = getattr(tree,"_transport_owner",None)
+        root = owner_ref() if owner_ref is not None else None
+        if (root is not None and batch.frozen_revision and hasattr(batch.ids,"after")
+                and not self._process_failed and (self._process is not None or len(tree) >= 2048)):
+            from .timing_journal_process import JournalProcess
+            try:
+                if self._process is None:
+                    if batch.painted is not None:
+                        batch.painted.wait(.065)
+                    self._process = JournalProcess()
+                seed = None if self._remote_tree is not None else (self._starts,self._ends)
+                rows = self._process.record(root,batch,seed)
+            except (OSError, EOFError, ValueError, RuntimeError, AssertionError):
+                self._process_failed = True
+                if self._process is not None:
+                    self._process.close()
+                    self._process = None
+            else:
+                self._remote_tree = tree
+                if rows:
+                    self._pending.append((path,rows))
+                return
+        if self._remote_tree is not None:
+            self._starts,self._ends = {},{}
+            for key,start,end,_ in self._remote_tree.timing_rows():
+                self._starts[key],self._ends[key] = start,end
+            self._remote_tree = None
+        self._record(batch,path)
+
+    def _run(self):
+        while True:
+            request = self._requests.get()
+            try:
+                if request.batch is not None:
+                    self._prepare(request.batch, request.path)
+                request.result = self._persist(request.path)
+            except OSError:
+                pass  # Retain pending rows at the original destination for retry.
+            finally:
+                if self._buffered(request):
+                    self._snapshot_slots.release()
+                if request.done is not None:
+                    request.done.set()
+            if request.stop or (self._stopping.is_set() and self._requests.empty()):
+                if self._process is not None:
+                    self._process.close()
+                    self._process = None
+                return
+
+    def _barrier(self, wait, timeout, stop):
+        if self._writer is None or self._stopping.is_set():
             return None
-        self._pending.clear()
-        return str(target)
+        deadline = time.monotonic() + timeout
+        request = _Request(self._path(), done=threading.Event() if wait else None, stop=stop)
+        try:
+            self._submit(request, timeout)
+        except queue.Full:
+            if stop:
+                self._stopping.set()
+            return None
+        if stop:
+            self._stopping.set()
+        if wait:
+            request.done.wait(max(0, deadline-time.monotonic()))
+        return request.result
+
+    def flush(self, wait=True, timeout=3.0):
+        return self._barrier(wait, timeout, False)
+
+    def close(self, timeout=3.0):
+        return self._barrier(True, timeout, True)
+
+
+try:
+    from orjson import dumps as _encode
+except ImportError:
+    def _encode(row):
+        return json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode("utf8")
+
+
+
+
+def _line_bytes(value):
+    try:
+        return _encode(value)
+    except (TypeError, UnicodeError):
+        return json.dumps(value,ensure_ascii=True,separators=(",",":")).encode("ascii")

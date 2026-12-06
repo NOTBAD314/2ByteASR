@@ -70,7 +70,7 @@ def test_model_result_count_uses_canonical_segment_count():
     assert pipeline._model_result_count({"result_type": "ASRResult", "segments": [_seg(i) for i in range(19)]}) == 19
 
 
-def test_frozen_qwen_worker_result_survives_finally_without_torch(monkeypatch):
+def test_frozen_qwen_worker_result_survives_finally_without_torch(monkeypatch,tmp_path):
     """frozen 进程没有 torch；worker 路径的成功返回值不得被 finally 清理吞掉。"""
     import sys
 
@@ -88,11 +88,12 @@ def test_frozen_qwen_worker_result_survives_finally_without_torch(monkeypatch):
         "build_qwen_asr_chunks",
         lambda audio, regions, rate, **kwargs: [{"start": 0.0, "end": 1.0, "audio": audio}],
     )
-    monkeypatch.setattr(asr, "_transcribe_qwen_worker", lambda audio, chunks, model_path: list(references))
+    monkeypatch.setattr(asr, "_transcribe_qwen_worker", lambda audio, chunks, model_path, **kwargs: list(references))
     # sys.modules['torch'] = None 让任何 `import torch` 直接 ImportError，
     # 模拟冻结 GUI 里 torch 不存在的事实。
     monkeypatch.setitem(sys.modules, "torch", None)
 
-    result = asr.transcribe_qwen_reference("media.mp3", [], shared_audio=[0.0])
+    media=tmp_path/"media.mp3";media.write_bytes(b"identity fixture")
+    result = asr.transcribe_qwen_reference(str(media), [], shared_audio=[0.0])
 
     assert result == references

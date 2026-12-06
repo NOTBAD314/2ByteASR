@@ -3,6 +3,8 @@ import copy
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from tests.test_stage9_cache_and_budget import context
 from twobyteasr.recognition.transcript_data import SpeechSegment, WordUnit
 from twobyteasr.glossary.terminology import GlossaryLibrary, GlossarySnapshot, TermEntry, TermResolver, apply_to_segments
@@ -60,6 +62,24 @@ def test_home_game_field_names_an_enabled_library_domain_by_folded_name():
     blocked = TermResolver(game).resolve('守りますサメのこと', scene=other)
     assert blocked.text == '守りますサメのこと'
     assert any(hit.reason == 'alias_domain_conflict' for hit in blocked.skipped)
+
+
+@pytest.mark.parametrize('task_language,expected_language', [('zh', 'zh-CN'), ('ja', 'ja-JP')])
+def test_explicit_host_name_keeps_all_selected_glossary_domains(task_language, expected_language):
+    from twobyteasr.recognition.content_scene import resolve_content_scene
+    host = library('西園千草', '西園千草', '4', (TermEntry('西園チグサ', ('西园千草',), category='主播'),))
+    game_terms = tuple(TermEntry(f'鳴潮術語{i}', (f'游戏词{i}',), category='游戏') for i in range(873))
+    game = library('鳴潮', '鳴潮', '25', game_terms)
+    combined = GlossarySnapshot((game, host))
+    owner = SimpleNamespace(enable_domain_terms=True, game_name='西園千草', enabled_glossary_ids=['西園千草', '鳴潮'], task_language=task_language)
+
+    scene = resolve_content_scene(owner, combined)
+
+    assert scene.domain_ids == ('西園千草', '鳴潮')
+    assert scene.language == expected_language
+    result = TermResolver(combined).resolve('、'.join(term.aliases[0] for term in game_terms), scene=scene)
+    assert result.text == '、'.join(term.canonical for term in game_terms)
+    assert not any(hit.reason == 'alias_domain_conflict' for hit in result.skipped)
 
 
 def test_local_aliases_keep_canonical_case_original_pronunciation_and_ordinary_media(context):

@@ -21,7 +21,8 @@ def main():
     from .subtitle_export_task import SubtitleExportTask
     from .studio_subtitle_export import export_subtitle_artifacts, export_language_layers
     task = SubtitleExportTask(request['snapshot'], *request['parameters'],
-        export_subtitle_artifacts, export_language_layers)
+        export_subtitle_artifacts, export_language_layers,
+        label_combined_txt=request.get('label_combined_txt', False), punctuation_mode=request.get('punctuation_mode'))
     task.work.task_id = request['task_id']
     task.cancel = FileCancellation(request['cancel_path'])
     task.work.cancel = task.cancel

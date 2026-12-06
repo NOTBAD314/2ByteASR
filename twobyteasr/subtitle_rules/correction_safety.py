@@ -203,7 +203,7 @@ def apply_reference_consensus_corrections(segments):
                      'streaming_chunk_index','native_timestamp_source',
                      # 2026-10-13: provenance markers of display-estimate words
                      # must survive, or estimates are later read as measured.
-                     'word_timing','timing_degradation'):
+                     'word_timing','timing_degradation','provider_source'):
             if name in previous:
                 decision[name] = previous[name]
         if 'forced_alignment_window' in previous and not str(getattr(segment, 'primary_source', '') or '').startswith('moss'):
@@ -792,6 +792,29 @@ def broad_consensus_support_count(target, alternates):
     return supported
 
 
+def _two_source_spelling(source, target, grouped, media_title):
+    """A single changed syllable in a short Chinese name, vouched for locally."""
+    from ..recognition.run_context import get_runtime_context
+    context = get_runtime_context()
+    models = context.asr_settings_snapshot.get('models', {})
+    if (context.task_language not in ('', 'zh') or models.get('qwen_asr_backend') != 'off'
+            or models.get('firered_asr_backend') != 'local'
+            or models.get('primary_asr_backend') in (None, '', 'off', 'firered', 'firered_llm')
+            or set(grouped) - {'firered'} or len(source) != len(target)
+            or not re.fullmatch(r'[一-鿿]{2,4}', source) or not re.fullmatch(r'[一-鿿]{2,4}', target)):
+        return ''
+    changed = [(a, b) for a, b in zip(source, target) if a != b]
+    if len(changed) != 1:
+        return ''
+    left, right = (phonetic_text(c) for c in changed[0])
+    if left == right and (target in (media_title or '') or target in (context.game_name or '')):
+        return 'two_source_title_homophone'
+    if left == right or min(len(left), len(right)) >= 3 and levenshtein(left, right) == 1:
+        if any(target in reading for reading in grouped.get('firered', ())):
+            return 'two_source_firered_spelling'
+    return ''
+
+
 def apply_correction_edits(
     original,
     alternates,
@@ -809,6 +832,7 @@ def apply_correction_edits(
     contextual_term_candidates=(),
     cue_id=None,
     moss_text='',
+    media_title='',
     decisions=None,
 ):
     """只执行 Qwen 明确指出的唯一局部替换；每个补丁单独过安全门。
@@ -1026,7 +1050,8 @@ def apply_correction_edits(
             (content_only(item.get("from", "")), content_only(item.get("to", "")))
             for item in approved_global_mappings
         }
-        if (any(row.get('canonical') == target for row in contextual_term_candidates)
+        spelling_proof = _two_source_spelling(source_content, target_content, grouped, media_title)
+        if (not spelling_proof and any(row.get('canonical') == target for row in contextual_term_candidates)
                 and not context_supported and exact_target_support < 2 and not approved_pair):
             # An unsupported catalog suggestion cannot fall through a looser
             # legacy multi-character phonetic gate. The recall row itself
@@ -1057,6 +1082,7 @@ def apply_correction_edits(
         if (
             changed_chunk_sizes
             and max(changed_chunk_sizes) <= 1
+            and not spelling_proof
             and not target_is_verified
             and exact_target_support < 2
             and not approved_pair
@@ -1304,7 +1330,7 @@ def apply_correction_edits(
                 "basis": clean_subtitle_text(edit.get("basis", "")) or "未说明",
                 "reason": reason,
                 "rule_id": (normalization_evidence['rule_id'] if normalization_evidence
-                    else 'ongoing_aspect_spelling' if spelling_supported else 'existing_local_safety'),
+                    else 'ongoing_aspect_spelling' if spelling_supported else spelling_proof or 'existing_local_safety'),
                 **({'normalization_evidence': normalization_evidence} if normalization_evidence else {}),
                 **({'terminology_evidence': {'status': next(x['status'] for x in contextual_term_candidates
                     if x.get('canonical') == target), 'basis': (

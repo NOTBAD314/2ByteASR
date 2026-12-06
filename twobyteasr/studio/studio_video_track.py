@@ -188,6 +188,7 @@ def paint_folder_media_clip(
     selected: bool,
     offline: bool,
     thumbnails=None,
+    cutout=None,
     join_left: bool = False,
     join_right: bool = False,
     flush_left: bool = False,
@@ -217,8 +218,11 @@ def paint_folder_media_clip(
             visible = shape.body.intersected(
                 QRectF(header_width, shape.body.top(), max(0.0, content_right - header_width), shape.body.height())
             )
-            thumbnails.paint(painter, visible, source, left, right, source_in, source_out,
-                             cells, 0.0, mix(colors.base, colors.ink, 0.1))
+            if cutout:
+                thumbnails.paint_cutout(painter, source, *cutout, cells)
+            else:
+                thumbnails.paint(painter, visible, source, left, right, source_in, source_out,
+                                 cells, 0.0, mix(colors.base, colors.ink, 0.1))
             painter.restore()
     paint_video_card_finish(painter, shape, colors, palette, selected)
     paint_name_pill(painter, shape, colors, label, format_clip_duration(duration_ms), header_width, content_right)
@@ -299,7 +303,10 @@ def paint_video_track_header(
     from ..i18n import tr
     from .studio_track_header import CONTENT_LEFT, paint_track_tag, paint_track_title
 
-    x = paint_track_tag(painter, palette, str(track_id), CONTENT_LEFT, track.center().y()) + 7
+    # Legacy extracted lanes have a persistent UUID. Preserve its references on disk.
+    import re
+    tag = "V" if re.fullmatch(r"[0-9a-fA-F]{32}", track_id) else track_id
+    x = paint_track_tag(painter, palette, tag, CONTENT_LEFT, track.center().y()) + 7
     custom = track_name not in ("", track_id)
     title = str(track_name) if custom else (role_label or tr("视频"))
     paint_track_title(painter, palette, x, CONTROL_LEFT - 6, track, title,
@@ -531,6 +538,8 @@ def paint_project_video_track(
         previous, following = by_out.get(in_ms), by_in.get(out_ms)
         previous = None if previous is clip else previous
         following = None if following is clip else following
+        records = (clip.effects or {}).get('object_masks') or ()
+        cutout = (clip.id, records) if any(r.get('use') == 'cutout' for r in records) else None
         split_left = previous is not None and previous.asset_id == clip.asset_id and previous.source_out_ms == clip.source_in_ms
         split_right = following is not None and following.asset_id == clip.asset_id and clip.source_out_ms == following.source_in_ms
         paint_folder_media_clip(
@@ -538,7 +547,7 @@ def paint_project_video_track(
             header_width=header_width, content_right=content_right, source=source or clip.asset_id,
             source_in=clip.source_in_ms, source_out=clip.source_out_ms, label=label,
             duration_ms=out_ms - in_ms, selected=clip.id == selected_clip_id, offline=offline,
-            thumbnails=thumbnails if source else None, join_left=split_left, join_right=split_right,
+            thumbnails=thumbnails if source else None, cutout=cutout, join_left=split_left, join_right=split_right,
             flush_left=previous is not None and not split_left,
             flush_right=following is not None and not split_right,
         )

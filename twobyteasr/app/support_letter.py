@@ -72,6 +72,9 @@ QLabel#supportLetterSubtitle {{ font-size: 12.5px; color: {c['muted']}; backgrou
 QLabel#supportEmphasis {{ font-size: 14px; font-weight: 700; color: {c['highlight_ink']}; background: transparent; }}
 QLabel#supportLetterLine {{ font-size: 14.5px; color: {c['ink']}; background: transparent; }}
 QLabel#supportLetterSign {{ font-size: 14px; font-weight: 700; color: {c['sign']}; background: transparent; }}
+QLabel#supportThanksTitle {{ font-family: {TITLE_FONT_STACK}; font-size: 16px; font-weight: 900; color: {c['title']};
+    background: transparent; }}
+QLabel#supportThanksCaption {{ font-size: 12.5px; color: {c['muted']}; background: transparent; }}
 QPushButton#supportStamp {{ font-size: 17px; font-weight: 800; background: transparent; border: 0;
     min-height: 100px; max-height: 100px; padding: 0; }}
 """ + ("" if t.is_light else f"""
@@ -716,3 +719,107 @@ class LetterDialog(QDialog):
         super().resizeEvent(event)
         if event.oldSize().width() != event.size().width():
             self._fit_soon()
+
+
+class ThanksList(QWidget):
+    """The supporters' names on small tags, each with a heart, in the 爱发电 stamp's colour.
+
+    2026-12-05 (user, with pictures of the 爱发电 orders): 「給這幾個支持我的愛發電用戶都放在支持我的
+    特別感謝名單吧，可以單獨做一欄感謝他們」. Names are shown as they are (never translated),
+    rows centred and wrapped to the letter's width; only the names, no amounts or order numbers.
+    """
+
+    TAG_HEIGHT = 28
+    GAP = 8
+    PAD = 11
+
+    def __init__(self, names, parent=None):
+        super().__init__(parent)
+        self.names = tuple(names)
+        self.setObjectName('supportThanks')
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        self.setAccessibleName('、'.join(self.names))
+
+    def _font(self) -> QFont:
+        font = QFont(self.font())
+        font.setPixelSize(px(13))
+        font.setBold(True)
+        return font
+
+    def tags(self, width=None) -> list:
+        """[(QRectF, name)] laid out for ``width``: rows wrap and are centred."""
+        from PySide6.QtGui import QFontMetricsF
+        self.ensurePolished()                  # the letter's font, as the names are painted with
+        width = float(self.width() if width is None else width) or 480.0
+        metrics = QFontMetricsF(self._font(), self)
+        height, gap, pad = px(self.TAG_HEIGHT), px(self.GAP), px(self.PAD)
+        heart = height * 0.42
+        rows, row, x = [], [], 0.0
+        for name in self.names:
+            tag = min(width, metrics.horizontalAdvance(name) + 2 * pad + heart + px(5) + 2)
+            if row and x + tag > width:
+                rows.append((row, x - gap))
+                row, x = [], 0.0
+            row.append((x, tag, name))
+            x += tag + gap
+        if row:
+            rows.append((row, x - gap))
+        placed = []
+        for index, (items, used) in enumerate(rows):
+            shift = max(0.0, (width - used) / 2)
+            top = index * (height + gap)
+            placed.extend((QRectF(shift + left, top, tag, height), name) for left, tag, name in items)
+        return placed
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width) -> int:
+        tags = self.tags(width)
+        return int(round(tags[-1][0].bottom())) + 1 if tags else 0
+
+    def sizeHint(self):
+        width = self.width() or 480
+        return QSize(width, self.heightForWidth(width))
+
+    def minimumSizeHint(self):
+        return QSize(px(120), self.heightForWidth(self.width() or 480))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.updateGeometry()
+
+    def paintEvent(self, event):
+        from ..design.ui_theme import blend_hex
+        colors = letter_colors()
+        light = _theme().is_light
+        accent = colors['afdian']
+        fill = QColor(blend_hex(colors['paper'], accent, 0.12 if light else 0.32))
+        edge = QColor(blend_hex(colors['paper'], accent, 0.34 if light else 0.55))
+        ink = QColor(blend_hex(accent, '#2a1840', 0.25) if light else colors['title'])
+        heart_color = QColor(colors['squiggle'])
+        font = self._font()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        painter.setFont(font)
+        from PySide6.QtGui import QFontMetricsF
+        metrics = QFontMetricsF(font, self)
+        pad = px(self.PAD)
+        for rect, name in self.tags():
+            box = rect.adjusted(0.5, 0.5, -0.5, -0.5)
+            painter.setPen(QPen(edge, 1))
+            painter.setBrush(fill)
+            painter.drawRoundedRect(box, box.height() / 2, box.height() / 2)
+            side = rect.height() * 0.42
+            heart = QRectF(rect.left() + pad, rect.center().y() - side / 2, side, side)
+            draw_heart(painter, heart, heart_color)
+            text_left = heart.right() + px(5)
+            room = max(1.0, rect.right() - pad - text_left + 2)
+            painter.setPen(ink)
+            painter.drawText(QRectF(text_left, rect.top(), room, rect.height()),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                             metrics.elidedText(name, Qt.TextElideMode.ElideRight, room))
+        painter.end()

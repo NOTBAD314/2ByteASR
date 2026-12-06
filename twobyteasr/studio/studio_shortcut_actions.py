@@ -31,6 +31,30 @@ def _seek_by(page, delta_ms: int) -> None:
         _seek_ms(page, int(page.timeline.playhead_ms) + int(delta_ms))
 
 
+def _step_frames(page, frames: int) -> None:
+    """Shift+← / →: five frames at the project's frame rate (25 fps when unknown)."""
+    if not page.project:
+        return
+    from ..timeline.caption_frame_time import project_frame_rate
+    fps = float(project_frame_rate(page.project) or 25)
+    here = int(page.timeline.playhead_ms)
+    frame = round(here * fps / 1000.0) + int(frames)
+    _seek_ms(page, int(round(frame * 1000.0 / fps)))
+
+
+def _key_command(page, name: str):
+    def run():
+        if not page.project:
+            return False
+        from . import video_property_keys as keys
+        if name == 'toggle':
+            return keys.key_active(page)
+        if name == 'all':
+            return keys.key_all(page)
+        return keys.jump_to_key(page, keys.ALL_KEYS, -1 if name == 'previous' else 1)
+    return run
+
+
 def _nudge(page, delta_ms: int) -> None:
     """Move the selected subtitles together; one selection moves alone."""
     if not page.project:
@@ -85,6 +109,12 @@ def extra_command_callbacks(page) -> dict:
     return {
         'jump_start': lambda: _jump_edge(page, False),
         'jump_end': lambda: _jump_edge(page, True),
+        'frame_left_5': lambda: _step_frames(page, -5),
+        'frame_right_5': lambda: _step_frames(page, 5),
+        'key_toggle': _key_command(page, 'toggle'),
+        'key_all': _key_command(page, 'all'),
+        'key_previous': _key_command(page, 'previous'),
+        'key_next': _key_command(page, 'next'),
         'seek_back': lambda: _seek_by(page, -SEEK_STEP_MS),
         'seek_forward': lambda: _seek_by(page, SEEK_STEP_MS),
         'loop_cue': page._toggle_loop_current,

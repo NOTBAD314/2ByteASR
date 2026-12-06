@@ -210,6 +210,11 @@ class StorageService:
             raise OSError('存储索引路径在创建目录后变化')
         db = sqlite3.connect(self.db_path, timeout=5)
         db.execute('PRAGMA busy_timeout=5000')
+        try:
+            db.execute('PRAGMA journal_mode=WAL')
+            db.execute('PRAGMA synchronous=NORMAL')
+        except sqlite3.Error:
+            pass
         db.execute('CREATE TABLE IF NOT EXISTS entries(path TEXT PRIMARY KEY, category TEXT, producer TEXT, source TEXT, rebuild TEXT, protected TEXT, used REAL)')
         db.execute('CREATE TABLE IF NOT EXISTS leases(path TEXT, owner TEXT, token TEXT PRIMARY KEY)')
         return db

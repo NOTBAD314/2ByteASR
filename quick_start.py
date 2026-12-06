@@ -29,7 +29,7 @@ _native_browser_launch = len(sys.argv) >= 2 and (
 if len(sys.argv) >= 2 and (_native_browser_launch or sys.argv[1] in {
         '--mcp-stdio', '--playback-diagnostic', '--launch-motion', '--studio-audio-worker',
         '--studio-rolling-preview-worker', '--prepare-haas',
-        '--download-repository-artifact', '--mascot-audio'}):
+        '--download-repository-artifact', '--mascot-audio', '--bunny-loop'}):
     # No ordinary startup log before these isolated/windowless entry points.
     # The diagnostic coordinator installs its temporary profile first; audited
     # GUI children then use normal startup logging inside their own profiles.
@@ -137,7 +137,8 @@ def _show_error(title: str, message: str) -> None:
     # Try native Win32 first (works even without a QApplication and under pythonw)
     try:
         import ctypes  # type: ignore
-        ctypes.windll.user32.MessageBoxW(0, message, title, 0x10)  # MB_ICONERROR
+        # MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST so startup errors are never hidden behind other windows.
+        ctypes.windll.user32.MessageBoxW(0, message, title, 0x10 | 0x10000 | 0x40000)
         return
     except Exception:
         pass
@@ -265,6 +266,11 @@ def main() -> int:
     if len(sys.argv) == 2 and sys.argv[1] == '--mascot-audio':
         from twobyteasr.app.mascot_audio import child_main
         return child_main()
+    if len(sys.argv) == 3 and sys.argv[1] == '--bunny-loop':
+        # 2026-12-04: 兔白's resting loop while a project opens, played by a process of its own
+        # (plain Win32, no Qt) so the loading cannot stall her.
+        from twobyteasr.app.bunny_loop_player import child_main
+        return child_main(sys.argv[2])
     if len(sys.argv) == 2 and sys.argv[1] == '--recognition-queue-worker':
         import multiprocessing
         multiprocessing.freeze_support()
@@ -363,6 +369,11 @@ def main() -> int:
         # own executable so cloud-only users need no local model runtime.
         from twobyteasr.providers.cloud_api_worker import main as cloud_api_worker_main
         return cloud_api_worker_main()
+    # An empty second launch only needs the existing local socket and its ACK.
+    if len(sys.argv) == 1 and browser_request is None:
+        from twobyteasr.app.single_instance import SingleInstanceGuard
+        if SingleInstanceGuard.wake_existing(application_root()):
+            return 0
     import multiprocessing
 
     multiprocessing.freeze_support()
@@ -456,13 +467,38 @@ def main() -> int:
             startup_identity_lines,
             write_launch_identity,
         )
-        from twobyteasr.runtime_paths import bootstrap_runtime_paths
+        from pathlib import Path
+        from twobyteasr.runtime_paths import (
+            RuntimePathsError,
+            bootstrap_runtime_paths,
+            get_last_path_recovery_notice,
+        )
 
         if os.environ.get('TWOBYTEASR_ACCEPTANCE_DIR'):
             from twobyteasr.acceptance.studio_acceptance_audit import isolate_acceptance_settings
             isolate_acceptance_settings()
 
-        runtime_paths = bootstrap_runtime_paths(install_root=application_root(), persist=True)
+        try:
+            runtime_paths = bootstrap_runtime_paths(install_root=application_root(), persist=True)
+        except RuntimePathsError as path_exc:
+            launch_picture.dismiss(fade=False)
+            _append_startup_log(f"PATH_REGISTRATION_ERROR={path_exc}")
+            from twobyteasr.app.path_recovery_dialog import recover_runtime_paths_interactively
+
+            runtime_paths = recover_runtime_paths_interactively(
+                path_exc,
+                install_root=Path(application_root()),
+            )
+            if runtime_paths is None:
+                try:
+                    instance_guard.release()
+                except Exception:
+                    pass
+                _append_startup_log("PATH_RECOVERY_CANCELLED")
+                raise SystemExit(0)
+        recovery_notice = get_last_path_recovery_notice()
+        if recovery_notice:
+            _append_startup_log(f"PATH_AUTO_RECOVERY={recovery_notice}")
         def record_identity():
             identity = load_build_identity()
             if diagnostic_session is not None:
@@ -477,9 +513,12 @@ def main() -> int:
         if packaged:
             build_identity = record_identity()
         try:
-            import moss_firered_pipeline  # type: ignore
-            import subtitle_core  # type: ignore
-            subtitle_core.FIRERED_MODEL_DIR = subtitle_core._resolve_firered_model_dir()
+            from pathlib import Path
+            from twobyteasr.app.recognition_entry import RecognitionEntry
+            services = RecognitionEntry(
+                Path(application_root()), os.path.realpath(sys.executable if packaged else __file__),
+                PIPELINE_BUILD_ID, on_verified=_write_setup_marker,
+            )
             from twobyteasr.app.ui import after_startup_idle, run_desktop_app  # type: ignore
         finally:
             # On source launches the actual file scan overlaps imports. Its
@@ -501,17 +540,11 @@ def main() -> int:
 
         _startup_mark("IMPORTS_DONE")
 
-        moss_firered_pipeline.verify_pipeline_contract(
-            subtitle_core,
-            os.path.realpath(sys.executable if getattr(sys, "frozen", False) else __file__),
-            PIPELINE_BUILD_ID,
-        )
         _startup_mark("BOOTLOADER_DONE")
-        _write_setup_marker()
         _append_startup_log("imports ok; calling run_desktop_app (real cold-start path)")
         rc = run_desktop_app(
-            subtitle_core,
-            moss_firered_pipeline,
+            services.legacy,
+            services.pipeline,
             None,
             select_media=False,
             initial_paths=media_arguments,
@@ -532,6 +565,10 @@ def main() -> int:
             diagnostic_session.finish(clean=rc == 0)
     except Exception as exc:
         launch_picture.dismiss(fade=False)   # the error box is not hidden behind the kept picture
+        try:
+            instance_guard.release()
+        except Exception:
+            pass
         _write_full_traceback(exc)
         if diagnostic_session is not None:
             diagnostic_session.finish_source_identity()

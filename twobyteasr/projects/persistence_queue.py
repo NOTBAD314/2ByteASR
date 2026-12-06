@@ -23,6 +23,13 @@ def _write_lock(path, project_id):
 
 
 def same_content(left, right):
+    if left is right:
+        return True
+    a, b = getattr(left, 'content_token', None), getattr(right, 'content_token', None)
+    if a is not None or b is not None:
+        # dataclasses.replace can retain the token while replacing a field.
+        return a is b and all(getattr(left, key) is getattr(right, key) for key in left.__dataclass_fields__
+                              if key not in ('generation', 'updated_at', 'content_token'))
     return replace(left, generation=0, updated_at='') == replace(right, generation=0, updated_at='')
 
 
@@ -70,7 +77,7 @@ class SaveOutcome:
     refinement: dict | None = None
 
 
-def _verify_saved_refinement(path, revision):
+def _verify_saved_refinement(path, revision, previous=None, previous_revision=None):
     from .studio_revisions import FrozenMap, thaw_json
     frozen = revision.studio_state
     if not isinstance(frozen, FrozenMap):
@@ -82,8 +89,22 @@ def _verify_saved_refinement(path, revision):
         return None
     import json
     fields = ('id', 'text', 'start_ms', 'end_ms', 'speaker_id', 'evidence_refs')
-    expected = {cue.id: tuple(cue.to_dict().get(field) for field in fields)
-                for cue in revision.cues if cue.id in output_ids}
+    def refinement_rows(snapshot):
+        rows = snapshot.cues
+        if hasattr(rows, 'get_by_id'):
+            lookup = rows.get_by_id
+            rows = (lookup(key) for key in output_ids)
+        result = {}
+        for cue in rows:
+            if cue is not None and cue.id in output_ids:
+                row = cue.to_dict()
+                result[cue.id] = tuple(row.get(field) for field in fields)
+        return result
+    expected = refinement_rows(revision)
+    if (previous and previous.get('verified') and previous.get('task_id') == state['task_id']
+            and set(previous['output_ids']) == output_ids and previous_revision is not None
+            and (previous_revision.cues is revision.cues or refinement_rows(previous_revision) == expected)):
+        return previous
     saved = json.loads(Path(path).read_bytes())
     actual = {cue['id']: tuple(cue.get(field) for field in fields)
               for cue in saved['cues'] if cue['id'] in output_ids}
@@ -219,7 +240,11 @@ class PersistenceQueue(QObject):
                             outcome.updated_at = request.revision.updated_at
                             outcome.identity = file_identity(outcome.path)
                         if request.kind == 'formal':
-                            outcome.refinement = _verify_saved_refinement(outcome.path, request.revision)
+                            previous = (last_formal.refinement if last_formal and request.writer is None
+                                        and last_formal.request.writer is None and last_formal.path == outcome.path
+                                        and last_formal.request.revision.project_id == request.revision.project_id else None)
+                            outcome.refinement = _verify_saved_refinement(outcome.path, request.revision, previous,
+                                last_formal.request.revision if previous else None)
             except BaseException as exc:
                 outcome.error = exc
             try:

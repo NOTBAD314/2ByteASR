@@ -13,7 +13,7 @@ from typing import Any, Mapping
 
 
 from .letter_motion import PRESETS as LETTER_PRESETS, BEAT_MODES
-from .motion_catalog import RICH_ENTRY, RICH_EXIT, RICH_LOOP, DIRECTIONS, spec as motion_spec
+from .motion_catalog import RICH_ENTRY, RICH_EXIT, RICH_LOOP, DIRECTIONS, spec as motion_spec, strength_factor
 
 EFFECT_TYPES = {
     "none",
@@ -81,6 +81,17 @@ def _choice(value: Any, name: str, choices: set[str], default: str) -> str:
     return text
 
 
+def _strength(value: Any) -> str | float:
+    """'low' / 'medium' / 'high', or (2026-12-04, the 动效 slider) a factor kept to 0.01.
+
+    A number equal to one of the three is stored as its name, so untouched cues stay as before.
+    """
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = round(strength_factor(value), 2)
+        return next((name for name, factor in STRENGTH_PRESETS.items() if abs(factor - number) < .005), number)
+    return _choice(value, "strength", set(STRENGTH_PRESETS), "medium")
+
+
 def _color(value: Any, name: str, default: str) -> str:
     text = str(value or default).strip().upper()
     if not _HEX_COLOR.fullmatch(text):
@@ -130,9 +141,7 @@ def validate_effect_part(value: Mapping[str, Any] | None) -> dict[str, Any]:
     result["accel"] = _bounded_float(
         payload.get("accel", EASING_PRESETS[result["easing"]]), "accel", 0.1, 5.0
     )
-    result["strength"] = _choice(
-        payload.get("strength"), "strength", set(STRENGTH_PRESETS), "medium"
-    )
+    result["strength"] = _strength(payload.get("strength"))
 
     if effect_type in {"pop", "scale", "soft_pop", "punch", "bounce_lite", "emphasis"}:
         defaults = {
@@ -260,8 +269,8 @@ def _transform(start: int, end: int, accel: float, tags: str) -> str:
     return f"\\t({start},{end},{_number(accel)},{tags})"
 
 
-def _scaled(value: int, strength: str, origin: int = 100) -> int:
-    return round(origin + (int(value) - origin) * STRENGTH_PRESETS[strength])
+def _scaled(value: int, strength: str | float, origin: int = 100) -> int:
+    return round(origin + (int(value) - origin) * strength_factor(strength))
 
 
 def _scale_tags(value: int) -> str:
@@ -323,7 +332,7 @@ def compile_effect_override(
         target_x, target_y = target_position or (
             max(0, int(play_res_x) // 2), max(0, int(play_res_y) - 90)
         )
-        factor = STRENGTH_PRESETS[entry["strength"]]
+        factor = strength_factor(entry["strength"])
         offset_x = round(entry["offset_x"] * factor)
         offset_y = round(entry["offset_y"] * factor)
         delay = min(cue_duration, entry["delay"])
@@ -335,7 +344,7 @@ def compile_effect_override(
     elif entry_type == "blur_reveal":
         start = min(cue_duration, entry["delay"])
         end = min(cue_duration, start + entry["duration"])
-        blur = entry["blur"] * STRENGTH_PRESETS[entry["strength"]]
+        blur = entry["blur"] * strength_factor(entry["strength"])
         tags.extend((f"\\blur{_number(blur)}\\alpha&HFF&", _transform(start, end, entry["accel"], "\\blur0\\alpha&H00&")))
 
     if exit_effect["type"] == "soft_fade":
@@ -375,7 +384,7 @@ def compile_position_motion_segments(
     if duration <= 0:
         return []
     target_x, target_y = target_position
-    factor = STRENGTH_PRESETS[entry["strength"]]
+    factor = strength_factor(entry["strength"])
     origin_x = target_x + round(entry["offset_x"] * factor)
     origin_y = target_y + round(entry["offset_y"] * factor)
     boundaries = [0, round(duration * 0.24), round(duration * 0.52), round(duration * 0.78), duration]

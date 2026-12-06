@@ -40,12 +40,7 @@ def validate_job_id(value):
 
 
 def media_identity_for_task(media_path, context=None, *, selection=None, progress=None):
-    """Hash each source once per queue; stat checks catch later normal writes.
-
-    ``progress(text)`` gets a line about every ten seconds while a large file
-    is read (2026-11-27: an hour of recording on a slow disk took minutes with
-    nothing on screen).
-    """
+    """Reuse a verified full SHA-256. Small files are cheaper to hash directly."""
     path = Path(media_path).resolve()
     canonical = os.path.normcase(str(path))
     if selection is None and context is not None:
@@ -58,42 +53,72 @@ def media_identity_for_task(media_path, context=None, *, selection=None, progres
     cache = getattr(context, "media_identities", None)
     lock = getattr(context, "media_identity_lock", None)
 
+    stamps = getattr(context, "media_identity_stamps", None)
     def obtain():
+        from ..system.preparation_cache import change_time, read, receipt_path, save
         stat = path.stat()
         if cache is not None and key in cache:
             prior = cache[key]
             if (int(stat.st_size), int(stat.st_mtime_ns)) != (prior["size"], prior["mtime_ns"]):
                 raise RuntimeError(f"识别过程中素材已改变：{path}")
+            if stamps is not None and key in stamps:
+                with open(path, "rb") as stream:
+                    if (stat.st_dev, stat.st_ino, change_time(stream)) != stamps[key]:
+                        raise RecognitionSourceChanged(path, stat, path.stat())
             return dict(prior)
         sha = hashlib.sha256()
         token = getattr(context, "cancellation_token", None)
         import time
         started = last_report = time.monotonic()
         done = 0
+        receipt = signature = cached_digest = None
         with path.open("rb") as stream:
+            if token is not None:
+                token.raise_if_cancelled()
+            changed = change_time(stream)
+            if stat.st_size >= 16 * 1024**2 and changed is not None:
+                sample = hashlib.sha256(stream.read(65536))
+                stream.seek(-65536, os.SEEK_END)
+                sample.update(stream.read(65536))
+                stream.seek(0)
+                signature = [canonical, stat.st_size, stat.st_mtime_ns, stat.st_dev,
+                             stat.st_ino, changed, sample.hexdigest()]
+                receipt = receipt_path("source-sha256-v1", canonical)
+                entry = read(receipt)
+                if isinstance(entry, dict) and entry.get("signature") == signature:
+                    digest = entry.get("sha256")
+                    if isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest):
+                        cached_digest = digest
+                        done = stat.st_size
             # Hash the bytes observed at entry. Following a fast recorder's
             # moving EOF would let a single attempt run indefinitely.
             while done < stat.st_size:
                 if token is not None:
                     token.raise_if_cancelled()
-                chunk = stream.read(min(4 * 1024 * 1024, stat.st_size - done))
+                chunk = stream.read(min(16 * 1024 * 1024, stat.st_size - done))
                 if not chunk:
                     break
                 sha.update(chunk)
                 done += len(chunk)
                 now = time.monotonic()
-                if progress is not None and now - last_report >= 10.0:
+                if progress is not None and now - last_report >= 1.25:
                     last_report = now
                     share = int(100 * done / stat.st_size) if stat.st_size else 100
                     progress(f"正在核对素材「{path.name}」{share}%（{done / 2**30:.1f} / {stat.st_size / 2**30:.1f} GB，"
                              f"已用 {int(now - started)} 秒）")
+            changed_during_read = change_time(stream) != changed
         after = path.stat()
-        if done != stat.st_size or source_stat(stat) != source_stat(after):
+        if changed_during_read or done != stat.st_size or source_stat(stat) != source_stat(after):
             raise RecognitionSourceChanged(path, stat, after)
+        digest = cached_digest or sha.hexdigest()
+        if receipt is not None and cached_digest is None:
+            save(receipt, {"signature": signature, "sha256": digest})
         identity = {"path": canonical, "size": int(stat.st_size),
-                    "mtime_ns": int(stat.st_mtime_ns), "sha256": sha.hexdigest()}
+                    "mtime_ns": int(stat.st_mtime_ns), "sha256": digest}
         if cache is not None:
             cache[key] = dict(identity)
+            if stamps is not None:
+                stamps[key] = (stat.st_dev, stat.st_ino, changed)
         return identity
 
     if lock is not None:
@@ -245,16 +270,28 @@ def verify_result_reference(reference, *, project=None, project_path=None):
         raise RecognitionResultMismatch("识别结果版本摘要损坏。")
     if project_path is not None and path != Path(project_path).resolve():
         raise RecognitionResultMismatch("打开的工程路径与本次识别结果不一致。")
-    if project is None:
+    reading = project is None
+    if reading:
         from ..projects.studio_project import load_project
-        project = load_project(path)
+        project = load_project(path,apply_annotations=False)
     stored = dict(project.generation_metadata.get("recognition_result") or {})
     if any(stored.get(k) != reference.get(k) for k in (*fields, "cue_count")):
         raise RecognitionResultMismatch("工程任务身份或结果版本与本次识别不一致。")
     if project.project_id != reference["project_id"]:
         raise RecognitionResultMismatch("工程 ID 与本次识别结果不一致。")
     rows = cue_identity(project)
-    if not working and (len(rows) != reference["cue_count"] or digest_payload(rows) != reference["cue_digest"]):
+    initial_digest = digest_payload(rows) if not working else None
+    if not working and initial_digest != reference['cue_digest']:
+        # An automatically hidden lyric can already have been saved by Studio.
+        # Check its original ownership against the signed delivery digest.
+        from .background_lyrics import METADATA_KEY, SPEAKER_ID
+        mark = project.generation_metadata.get(METADATA_KEY) or {}
+        originals = {str(r.get('id')):r for r in mark.get('lines',()) if isinstance(r,dict)}
+        rows = [dict(r,speaker_id=originals[r['id']]['speaker_id'])
+                if r['speaker_id']==SPEAKER_ID and r['id'] in originals and 'speaker_id' in originals[r['id']]
+                and all(originals[r['id']].get(k)==r[k] for k in ('text','start_ms','end_ms')) else r for r in rows]
+        initial_digest = digest_payload(rows)
+    if not working and (len(rows) != reference['cue_count'] or initial_digest != reference['cue_digest']):
         raise RecognitionResultMismatch("工程字幕数量或文本时间摘要与已保存结果不一致。")
     if dict(project.generation_metadata.get("media_identity") or {}).get("fingerprint") != reference["media_fingerprint"]:
         raise RecognitionResultMismatch("工程媒体指纹与本次识别输入不一致。")
@@ -275,4 +312,9 @@ def verify_result_reference(reference, *, project=None, project_path=None):
             raise RecognitionResultMismatch("本次识别的媒体已不可用，无法确认 Studio 输入。") from exc
         if (int(stat.st_size), int(stat.st_mtime_ns)) != (expected.get("size"), expected.get("mtime_ns")):
             raise RecognitionResultMismatch("识别完成后媒体文件已改变，已停止打开过期结果。")
+    if reading:
+        from .background_lyrics import published,adopt
+        annotation = published(project,path)
+        if annotation:
+            adopt(project,annotation)
     return project

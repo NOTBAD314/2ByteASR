@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_fields
+
 from ..i18n import tr
 from ..diagnostics.playback_probe import measured
 
@@ -73,7 +75,6 @@ def _lazy(name: str):
 def _speaker_color(project: SubtitleProject | None, speaker_id: str, palette: TimelinePalette | None = None) -> QColor:
     active = palette or timeline_palette()
     fallbacks = active.speaker_accents or _FALLBACK_SPEAKER_COLORS
-    name = _speaker_name(project, speaker_id)
     if project:
         for speaker in project.speakers:
             if speaker.id == speaker_id and QColor.isValidColor(speaker.color):
@@ -106,10 +107,10 @@ def _cue_status(project: SubtitleProject | None, cue: StudioCue, risks: dict | N
     if project and _cue_review_level(project, cue, risks) != 'confident':
         return 'issue'
     if project:
-        reviewed = project.studio_state.get(DECISIONS, {}).get('reviewed:'+cue.id, {})
+        reviewed = read_fields(project, 'studio_state').get(DECISIONS, {}).get('reviewed:'+cue.id, {})
         if reviewed and reviewed.get('input_version') == reviewed_version(project, cue):
             return 'done'
-    statuses = project.studio_state.get("cue_statuses", {}) if project else {}
+    statuses = read_fields(project, 'studio_state').get("cue_statuses", {}) if project else {}
     if isinstance(statuses, dict):
         value = str(statuses.get(_review_key(project, cue), "") or "").strip().lower()
         if value in {"pending", "done"}:
@@ -152,7 +153,7 @@ def project_has_translations(project: SubtitleProject | None) -> bool:
     """True when the project carries at least one non-empty translation."""
     if project is None:
         return False
-    meta = getattr(project, 'generation_metadata', None)
+    meta = read_fields(project, 'generation_metadata')
     if not isinstance(meta, Mapping):
         return False
     translations = meta.get('translations')
@@ -171,7 +172,7 @@ def cue_translation_text(project: SubtitleProject | None, cue: StudioCue) -> str
     """Raw translation text for ``cue`` (render map first, record fallback)."""
     if project is None:
         return ''
-    meta = getattr(project, 'generation_metadata', None)
+    meta = read_fields(project, 'generation_metadata')
     if not isinstance(meta, Mapping):
         return ''
     key = _source_key(cue)
@@ -198,7 +199,8 @@ def cue_translation_needs_update(project: SubtitleProject | None, cue: StudioCue
     if project is None:
         return False
     from ..subtitle_rules.subtitle_translation import NEEDS_UPDATE, normalize_source, records_of, status_of
-    records = records_of(project)
+    from ..projects.document_read import read_records
+    records = read_records(project)
     key = _source_key(cue)
     record = records.get(key)
     if record is None and str(cue.id) != key:
@@ -279,6 +281,7 @@ class CueTableModel(QAbstractTableModel):
         return 'bilingual'
 
     def _rebuild_rows(self) -> None:
+        self._filtered_root=None
         self._rows = []
         self._cue_row_lookup = {}
         self._view_cues = []
@@ -289,6 +292,11 @@ class CueTableModel(QAbstractTableModel):
         # cue_at 全部走 _view_cues；状态/审核/QC 查找按源 id 解析。
         from ..timeline.studio_edit_sequence import projected_cues
 
+        from ..projects.document_read import root_of
+        from .published_caption_edit import install_table_root
+        root = root_of(self.project)
+        if root is not None and (root.tree.original_order is None) and install_table_root(self,root,initial=True):
+            return
         view = projected_cues(self.project, domain="timeline")
         self._view_cues = list(view)
         needle = self.query.casefold().strip()
@@ -323,6 +331,12 @@ class CueTableModel(QAbstractTableModel):
             self._view_cues[source_row].id: row
             for row, source_row in enumerate(self._rows)
         }
+        if root is not None and (self.filter_status!='all' or self.scope_ids is not None or self.query.strip()):
+            from .published_caption_edit import FilteredRoot,TableRows
+            from ..timeline.caption_revision import TimelineRowNumbers
+            self._filtered_root = FilteredRoot(self,root,(self._view_cues[i] for i in self._rows))
+            matched=self._filtered_root.tree
+            self._view_cues,self._rows,self._cue_row_lookup=TableRows(matched),range(len(matched)),TimelineRowNumbers(matched)
 
     def set_filter(self, status: str) -> None:
         self.beginResetModel()
@@ -348,18 +362,18 @@ class CueTableModel(QAbstractTableModel):
         text = str(cue.text or '')
         if not styled or self.project is None:
             return text
-        from ..subtitle_rules.punctuation_style import style_text, project_mode, math_enabled, protected_terms_of
+        from ..subtitle_rules.punctuation_style import cue_verbatim, style_text, project_mode, math_enabled, protected_terms_of
         from ..subtitle_rules.language_rules import project_language
         options = dict(math=math_enabled(self.project), protected_terms=protected_terms_of(self.project))
-        return style_text(text, project_mode(self.project), language=project_language(self.project) or '', **options).text
+        return style_text(text, project_mode(self.project), verbatim=cue_verbatim(self.project.studio_state,cue), language=project_language(self.project) or '', **options).text
 
     def translation_text(self, cue, *, styled=True) -> str:
         text = cue_translation_text(self.project, cue)
         if not styled or self.project is None or not text:
             return text
-        from ..subtitle_rules.punctuation_style import style_translation, project_mode, math_enabled, protected_terms_of
+        from ..subtitle_rules.punctuation_style import translation_verbatim, style_translation, project_mode, math_enabled, protected_terms_of
         options = dict(math=math_enabled(self.project), protected_terms=protected_terms_of(self.project))
-        return style_translation(text, project_mode(self.project), **options)
+        return style_translation(text, project_mode(self.project), verbatim=translation_verbatim(self.project.studio_state,self.project.generation_metadata,cue.id), **options)
 
     def needs_retranslate(self, cue) -> bool:
         return cue_translation_needs_update(self.project, cue)
@@ -473,6 +487,8 @@ class CueTableModel(QAbstractTableModel):
     def set_project(self, project: SubtitleProject | None) -> None:
         old_layer = self.text_layer
         self.beginResetModel()
+        if self.project is not project and hasattr(self,'_published_pages'):
+            self._published_pages.clear()
         self.project = project
         self.review_anchor_id = ''
         self._explicit_layer = False
@@ -506,8 +522,6 @@ class CueTableModel(QAbstractTableModel):
         self.beginResetModel()
         self._rebuild_rows()
         self.endResetModel()
-        if self.rowCount():
-            self.dataChanged.emit(self.index(0, 0), self.index(self.rowCount() - 1, 4))
         if self.text_layer != old_layer:
             self.text_layer_changed.emit(self.text_layer)
 
@@ -515,7 +529,11 @@ class CueTableModel(QAbstractTableModel):
         """Keep persistent Qt indexes for surviving captions in an ordinary ripple."""
         if self.filter_status != 'all' or self.scope_ids is not None or self.query.strip():
             return False
-        old_ids = [self._view_cues[row].id for row in self._rows]
+        from .published_caption_edit import TableRows
+        if isinstance(self._view_cues,TableRows) and self._rows==range(len(self._view_cues)):
+            old_ids=[r.id for r in self._view_cues.tree.query_range(float('-inf'),float('inf'))]
+        else:
+            old_ids=[self._view_cues[row].id for row in self._rows]
         view = list(self.project.cues)
         order = sorted(range(len(view)), key=lambda row: view[row].start_ms)
         new_ids = [view[row].id for row in order]
@@ -531,8 +549,8 @@ class CueTableModel(QAbstractTableModel):
             return False  # The edit also reordered surviving items.
         if old_end > first:
             self.beginRemoveRows(QModelIndex(), first, old_end-1)
-            del self._rows[first:old_end]
-            self._cue_row_lookup = {self._view_cues[row].id:i for i,row in enumerate(self._rows)}
+            self._rows=list(self._rows[:first])+list(self._rows[old_end:])
+            self._cue_row_lookup={key:i for i,key in enumerate(old_ids[:first]+old_ids[old_end:])}
             self.endRemoveRows()
         self._view_cues = view
         self._rows = order[:first] + order[new_end:]
@@ -645,7 +663,9 @@ class CueTableModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.UserRole:
             return cue.id
         if role == Qt.ItemDataRole.EditRole and index.column() == 3:
-            return self.display_text(cue, styled=False)
+            from ..subtitle_rules.punctuation_style import project_mode, MODE_ADD
+            styled = project_mode(self.project) != MODE_ADD
+            return self.translation_text(cue,styled=styled) if self.editing_translation(cue) else self.original_text(cue,styled=styled)
         if role == Qt.ItemDataRole.DisplayRole:
             column = index.column()
             if column == 0:
@@ -705,7 +725,7 @@ class CueTableModel(QAbstractTableModel):
             return False
         cue = self.cue_at(index.row())
         text = str(value)
-        if text != self.display_text(cue, styled=False):
+        if text != self.data(index,Qt.ItemDataRole.EditRole):
             if self.editing_translation(cue):
                 self.translation_edit_requested.emit(_source_key(cue), text)
             else:
@@ -827,11 +847,21 @@ class CueReadingDelegate(QStyledItemDelegate):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._layout_cache: dict[tuple, list[str]] = {}
+        self._metrics_cache = {}
         self._rough_cut_rects: dict[int, QRectF] = {}
         self._hidden_retranslate_rows: set[int] = set()
 
+    def _metrics(self, font):
+        key = font.key()
+        metrics = self._metrics_cache.get(key)
+        if metrics is None:
+            if len(self._metrics_cache) >= 32:
+                self._metrics_cache.clear()
+            metrics = self._metrics_cache[key] = QFontMetrics(font)
+        return metrics
+
     def _meta_line_height(self, option) -> int:
-        return max(22, QFontMetrics(self.meta_font(option.font)).height() + 6)
+        return max(22, self._metrics(self.meta_font(option.font)).height() + 6)
 
     @staticmethod
     def _show_retranslate_button(model, cue) -> bool:
@@ -850,7 +880,7 @@ class CueReadingDelegate(QStyledItemDelegate):
 
     def _confirm_rect(self, option, model, row) -> QRectF:
         """The ✓ left of the cue number on line one (risky cues only)."""
-        meta_metrics = QFontMetrics(self.meta_font(option.font))
+        meta_metrics = self._metrics(self.meta_font(option.font))
         line_h = self._meta_line_height(option)
         number_w = meta_metrics.horizontalAdvance(str(model.source_row(row) + 1)) + 2
         size = line_h - 4
@@ -859,7 +889,7 @@ class CueReadingDelegate(QStyledItemDelegate):
 
     def _retranslate_rect(self, option, model, row, *, level: str | None = None) -> QRectF:
         """Compact ``重翻此句`` pill on the right of line one (dirty translated cues)."""
-        meta_metrics = QFontMetrics(self.meta_font(option.font))
+        meta_metrics = self._metrics(self.meta_font(option.font))
         action_metrics = QFontMetrics(self.action_font(option.font))
         line_h = self._meta_line_height(option)
         cue = model.cue_at(row)
@@ -1000,7 +1030,7 @@ class CueReadingDelegate(QStyledItemDelegate):
         return QSize(option.rect.width(), self.row_height(option.font, bilingual=bilingual))
 
     def _text_rect(self, option) -> QRect:
-        meta = max(22, QFontMetrics(self.meta_font(option.font)).height() + 6)
+        meta = max(22, self._metrics(self.meta_font(option.font)).height() + 6)
         rect = option.rect.adjusted(self.PAD_X, self.PAD_Y + meta + 4, -self.PAD_X, -self.PAD_Y)
         return rect
 

@@ -1,4 +1,6 @@
 """Independent original-speaker and generated-translation visibility."""
+
+from twobyteasr.projects.document_read import read_fields
 from .bilingual_layout import settings_from_state, translations_of, translation_for_cue, is_companion
 
 
@@ -8,6 +10,16 @@ def translation_key(project):
 
 
 def layer_visible(project,cue,layer='original', *, hidden_speakers=None):
+    cache = getattr(project, '_export_track_visibility', None)
+    if cache is None:
+        return _layer_visible(project, cue, layer, hidden_speakers)
+    key = cue.speaker_id, layer, None if hidden_speakers is None else frozenset(hidden_speakers)
+    if key not in cache:
+        cache[key] = _layer_visible(project, cue, layer, hidden_speakers)
+    return cache[key]
+
+
+def _layer_visible(project, cue, layer, hidden_speakers):
     state=getattr(project,'studio_state',{}).get('subtitle_track_visibility',{})
     if not state.get('speaker:'+cue.speaker_id,True):
         return False
@@ -29,8 +41,8 @@ def any_layer_visible(project,cue,*,mode=None,hidden_speakers=None):
     layer=(cue.transform or {}).get('_language_materialized')
     if layer or is_companion(cue.id):
         return layer_visible(project,cue,layer or 'translation')
-    mode=mode or settings_from_state(project.studio_state).mode
-    translated=bool(translation_for_cue(translations_of(project.generation_metadata),cue.id))
+    mode=mode or settings_from_state(read_fields(project, 'studio_state')).mode
+    translated=bool(translation_for_cue(translations_of(read_fields(project, 'generation_metadata')),cue.id))
     return (layer_visible(project,cue,'original',hidden_speakers=hidden_speakers) and (mode!='translation' or not translated)
             or mode in {'bilingual','translation'} and translated and layer_visible(project,cue,'translation'))
 

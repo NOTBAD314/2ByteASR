@@ -7,6 +7,8 @@ never rewritten.
 
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_cues
+
 import bisect
 import copy
 import math
@@ -505,7 +507,7 @@ class EditSequence:
             expected_timeline = segment.timeline_out_ms
         return expected_source == self.source_duration_ms
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, *, borrow_lineage=False) -> dict[str, Any]:
         self.validate()
         return {
             "version": self.version,
@@ -520,7 +522,7 @@ class EditSequence:
             "selected_segment_id": self.selected_segment_id,
             "danmaku_path": self.danmaku_path,
             "empty_timeline": self.empty_timeline,
-            "segment_lineage": copy.deepcopy(self.segment_lineage),
+            "segment_lineage": self.segment_lineage if borrow_lineage else copy.deepcopy(self.segment_lineage),
         }
 
     @classmethod
@@ -845,10 +847,18 @@ def timeline_duration_ms(project: SubtitleProject) -> int:
     sequence = sequence_of(project)
     from .studio_media_pool import media_graph_duration_ms
 
+    attrs = vars(project)
+    root = attrs.get('_caption_revision')
+    if root is not None and 'cues' not in attrs:
+        caption_end = root.tree.max_end_ms
+    elif project.render_settings.get('_cue_domain') == 'timeline':
+        caption_end = max((c.end_ms for c in read_cues(project)), default=attrs.get('_caption_extent', 0))
+    else:
+        caption_end = 0
     return max(
         int(sequence.timeline_duration_ms),
         media_graph_duration_ms(project),
-        max((c.end_ms for c in project.cues), default=0) if project.render_settings.get('_cue_domain') == 'timeline' else 0,
+        caption_end,
         0,
     )
 
@@ -962,7 +972,7 @@ def projected_cues(
     """
     from ..recognition.recognition_input import project_recognized_cues
     if project.render_settings.get('_cue_domain') == 'timeline':
-        return [] if domain == 'source' else project.cues
+        return [] if domain == 'source' else read_cues(project)
     recognized = project_recognized_cues(project, domain=domain)
     if recognized is not None:
         return recognized
@@ -976,8 +986,8 @@ def projected_cues(
     same_source = all(_normalized_media_source(s.source_path or sequence.source_path) == cue_source
                       for s in sequence.segments)
     if (sequence.is_identity() and same_source) or not sequence.segments:
-        return project.cues
-    cues = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+        return read_cues(project)
+    cues = sorted(read_cues(project), key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
     output: list[StudioCue] = []
     seen_source: set[str] = set() if domain == "source" else None
     for cue in cues:

@@ -193,6 +193,8 @@ def build_soft_studio_qss(t) -> str:
 /* ---- caption inside the field (B) ---- */
 {caption} {{ background: {k.fill}; border: 1px solid transparent; border-radius: 10px; }}
 {caption}:hover {{ background: {k.fill_hover}; }}
+{caption}[slim="true"] {{ border-radius: 7px; }}
+{caption}[slim="true"] QLabel#softUnit {{ font-size: 11px; }}
 {caption}[focused="true"] {{ border-color: {t.accent}; }}
 {caption}:disabled, {caption}[off="true"] {{ background: {k.fill_disabled}; }}
 {card} {caption}[off="true"] {{ background: {k.fill_disabled}; }}
@@ -319,6 +321,7 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
 {panel} QLabel#softCardSummary {{ background: transparent; color: {t.text_muted}; font-size: 12px; font-weight: 600; }}
 {panel} QLabel#softMeta {{ background: transparent; color: {t.text_muted}; font-size: 12px; }}
 {panel} QLabel#softLabel {{ background: transparent; color: {t.text_secondary}; font-size: 13px; font-weight: 600; }}
+{panel} QLabel#motionSection {{ background: transparent; color: {t.text}; font-size: 14px; font-weight: 700; }}
 {panel} QLabel#softStep {{
     background: {t.accent}; color: {t.text_on_accent}; border-radius: 11px;
     min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; font-size: 12px; font-weight: 800;
@@ -354,14 +357,18 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
       "QPushButton#motionTimelineSegment:checked", "QPushButton#motionTimelineSegment:pressed")} {{
     background: transparent; border: 0; padding: 0; min-height: 0; max-height: 16777215;
 }}
+/* 2026-12-04 (user): the card is the moving picture with its name below, on the panel itself
+   (no dark box, no fixed 70 px height that pushed the name into the picture), like 画面效果. */
+/* 2026-12-04 (user: unlike the 画面效果 / 过渡 cards): the same as theirs (QListWidget#fxCards::item):
+   10 px ring, surface on hover, accent ring and tint when chosen, the name in the panel's own
+   font, not bold. */
 {panel} QPushButton#motionEffectTile {{
-    background: {k.fill}; border: 2px solid transparent; border-radius: 11px; padding: 0;
-    min-height: 70px; max-height: 70px;
+    background: transparent; border: 0; border-radius: 10px; padding: 0;
 }}
-{panel} QPushButton#motionEffectTile:hover {{ background: {k.fill_hover}; }}
-{panel} QPushButton#motionEffectTile:checked {{ background: {k.chip}; border-color: {t.accent}; }}
-{panel} QLabel#motionTileLabel {{ background: transparent; color: {t.text}; font-size: 12px; font-weight: 700; }}
-{panel} QLabel#motionTileLabel[selected="true"] {{ color: {t.accent_text}; font-weight: 700; }}
+{panel} QPushButton#motionEffectTile:hover, {panel} QPushButton#motionEffectTile:checked {{ background: transparent; }}
+{panel} QLabel#motionTileLabel {{ background: transparent; color: {t.text_secondary}; font-size: 13px; font-weight: 400; }}
+{panel} QPushButton#motionEffectTile:hover QLabel#motionTileLabel {{ color: {t.text}; }}
+{panel} QLabel#motionTileLabel[selected="true"] {{ color: {t.accent_text}; font-weight: 400; }}
 {panel} QLabel#motionTileCheck {{ background: {t.accent}; border-radius: 8px; }}
 {panel} QLabel#motionBadge {{
     font-size: 9px; font-weight: 700; color: #E8EEF5; background: rgba(9, 14, 20, 170);

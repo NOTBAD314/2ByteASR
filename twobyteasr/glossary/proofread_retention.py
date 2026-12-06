@@ -2,11 +2,28 @@
 from copy import deepcopy
 from uuid import uuid4
 
+from .proofread_constraints import issue_allowed
+from .proofread_rules import text_version
+
 REVIEW_KEY = 'glossary_proofread_review'
 ISSUE_FIELDS = ('kind', 'span', 'original', 'replacement', 'checked', 'default', 'reason',
                 'options', 'evidence', 'lexical', 'cleanup', 'provenance', 'ignored',
                 'reviewed', 'stale', 'context', 'anchor', 'proposal_id', 'application_parts',
                 'ai_generated', 'recognition_import', 'content_evidence_verified', 'issue_type', 'rule_source')
+_PLAIN_SCALARS = (str, bool, int, float, type(None))
+
+
+def _plain(value):
+    t = type(value)
+    if t in _PLAIN_SCALARS:
+        return value
+    if isinstance(value, str):
+        return str(value)
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value
 
 
 def review_state(project, *, create=False):
@@ -21,24 +38,26 @@ def review_state(project, *, create=False):
 
 
 def row_record(row):
-    from .proofread_rules import text_version
-    def plain(value):
-        if isinstance(value, str): return str(value)
-        if isinstance(value,dict):return {key:plain(item) for key,item in value.items()}
-        if isinstance(value,(list,tuple)):return [plain(item) for item in value]
-        return value
-    from .proofread_constraints import issue_allowed
-    policy = row.get('_edit_policy', dict(cleanup=False, punctuation=False))
-    enabled = [issue for issue in row['issues'] if issue_allowed(issue, row['base'], policy)]
+    policy = row.get('_edit_policy', {'cleanup': False, 'punctuation': False})
+    base = row['base']
+    enabled = [issue for issue in row['issues'] if issue_allowed(issue, base, policy)]
     for issue in enabled:
-        issue.setdefault('proposal_id', uuid4().hex)
-    target=row.get('target')
-    return dict(cue_id=row['cue_id'], layer=target.layer if target else 'original',
-                target=target.to_dict() if target else None, origin=row['origin'], base=row['base'],
-                text_sha=text_version(row['base']),
-                retained=bool(row.get('review_retained')), dismissed=bool(row.get('review_dismissed')),
-                issues=[{key: plain(issue[key]) for key in ISSUE_FIELDS if key in issue}
-                        for issue in enabled], edit_policy=policy)
+        if 'proposal_id' not in issue:
+            issue['proposal_id'] = uuid4().hex
+    target = row.get('target')
+    return {
+        'cue_id': row['cue_id'],
+        'layer': target.layer if target else 'original',
+        'target': target.to_dict() if target else None,
+        'origin': row['origin'],
+        'base': base,
+        'text_sha': text_version(base),
+        'retained': bool(row.get('review_retained')),
+        'dismissed': bool(row.get('review_dismissed')),
+        'issues': [{key: _plain(issue[key]) for key in ISSUE_FIELDS if key in issue}
+                   for issue in enabled],
+        'edit_policy': policy,
+    }
 
 
 def restore_row(project, row):

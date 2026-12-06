@@ -28,12 +28,53 @@ def distribution(values):
         p95=round(values[max(0,math.ceil(len(values)*.95)-1)],2),max=round(values[-1],2))
 
 
+def fluidity_breaches(rows):
+    """Qt route-only limits; never interpret absent frames as a passing distribution."""
+    roles = {'ai.open': 'dialog.surface.draw', 'ai.close': 'dialog.surface.draw',
+             'picker.open': 'dialog.surface.draw', 'picker.close': 'dialog.surface.draw',
+             'library': 'bunny.resident.', 'studio': 'bunny.resident.',
+             'library.steady': 'bunny.resident.', 'studio.steady': 'bunny.resident.',
+             'workshop': None, 'terms': None, 'history': None, 'export': None}
+    roles.update({name + suffix: 'Panel' for name in ('cues', 'tools') for suffix in ('.show', '.hide')})
+    breaches = []
+    for label, role in roles.items():
+        samples = [row for row in rows if row['label'] == label]
+        visits = 2 if label.startswith(('ai.', 'picker.')) or label in ('terms', 'history') else 1
+        if len(samples) < visits:
+            breaches.append((label, 'missing visit'))
+        for visit, sample in enumerate(samples, 1):
+            if role is None:
+                first = sample['target']['first_ms']
+                if first is None or (label != 'export' and first > 16.6):
+                    breaches.append((label, visit, 'target.first_ms', first))
+                if label == 'export' and sample.get('entry_states') != ['exportSetupPage']:
+                    breaches.append((label, visit, 'unexpected or missing export surface'))
+                continue
+            streams = [series for name, series in sample['motion'].items() if name.startswith(role)]
+            if not streams:
+                breaches.append((label, visit, 'no motion paints'))
+            for series in streams:
+                gaps = series['gaps_ms']
+                if gaps.get('n', 0) < 2:
+                    breaches.append((label, visit, 'insufficient motion paints'))
+                    continue
+                for metric, limit in [('p95', 16.6), ('max', 33.)]:
+                    if gaps[metric] > limit:
+                        breaches.append((label, visit, metric, gaps[metric]))
+                first = series['first_ms']
+                if role == 'Panel' and (first is None or first >= 16):
+                    breaches.append((label, visit, 'motion.first_ms', first))
+                elif label.endswith('.open') and (first is None or first > 16.6):
+                    breaches.append((label, visit, 'motion.first_ms', first))
+    return breaches
+
+
 def start(window,out):
     import psutil
     import PySide6
     from PySide6.QtCore import QCoreApplication,QEvent,QEventLoop,QObject,Qt,QTimer,qVersion
     from PySide6.QtGui import QKeyEvent
-    from PySide6.QtWidgets import QApplication,QDialog,QLabel,QLineEdit,QWidget
+    from PySide6.QtWidgets import QApplication,QDialog,QLabel,QLineEdit,QMessageBox,QWidget
     from ..diagnostics import navigation_timing,gui_stall_watchdog
     from ..projects.studio_project import load_project
     from .blank_project_audit import _capture
@@ -144,16 +185,36 @@ def start(window,out):
                     and bool(page._waveform_last_ready_media))
 
         def eventFilter(self,obj,event):
+            route=getattr(self,'route',None)
+            if route is not None and route['label']=='export' and event.type() in (QEvent.Type.Paint,QEvent.Type.Show) and isinstance(obj,QWidget):
+                name=obj.objectName()
+                if name in {'exportSetupPage','exportingPage','exportSuccessPage','exportFailurePage'} or isinstance(obj,QMessageBox):
+                    route['entry_states'].add(name or 'QMessageBox')
+            if route is not None and event.type()==QEvent.Type.Paint and isinstance(obj,QWidget):
+                name=type(obj).__name__
+                if name=='BunnyMascot':
+                    resident=getattr(getattr(window,'_bunny_resident',None),'mascot',None)
+                    chat_mascot=getattr(getattr(window,'_bunny_chat',None),'mascot',None)
+                    role='resident' if obj is resident or obj is chat_mascot else 'other'
+                    route['motion'].setdefault(f'bunny.{role}.{id(obj)}',[]).append(time.perf_counter())
+                if name in {'PageHold','PageCrossfade','PanelSlide','PanelMorph','_Ghost','BunnyMascot','StageCover'}:
+                    route['motion'].setdefault(name,[]).append(time.perf_counter())
+                target=route['target']()
+                if target is not None and obj is target:
+                    route['target_paints'].append(time.perf_counter())
             cur=self.cur
             if cur is None or event.type()!=QEvent.Type.Paint:return False
+            if cur.get('paint_pending') or cur.get('complete_paint') is not None:return False
             target=self.target(cur['kind'])
             if target is None:return False
             try:relevant=obj is target or (isinstance(obj,QWidget) and target.isAncestorOf(obj))
             except RuntimeError:return False
             if not relevant:return False
             useful=self.useful(cur['kind']);complete=self.complete(cur['kind'])
+            cur['paint_pending']=True
             def painted():
                 if self.cur is not cur:return
+                cur['paint_pending']=False
                 now=time.perf_counter()
                 if cur.get('feedback') is None:cur['feedback']=now
                 if useful and cur.get('content') is None:cur['content']=now
@@ -218,6 +279,9 @@ def start(window,out):
             # A real queued key in an existing control, beyond a responsive
             # heartbeat. No model or video state is changed by this probe.
             if kind=='settings':
+                motion=getattr(app,'_dialog_motion',None)
+                if motion is not None and category is None:
+                    yield lambda:not motion.flying(self.dialog()) or time.perf_counter()>deadline
                 editor=self.dialog().root_edit
                 if category is not None:
                     editor=next((w for w in self.dialog().pages.currentWidget().findChildren(QLineEdit)
@@ -255,6 +319,12 @@ def start(window,out):
                 max_gap_ms=round(max(gaps,default=0),2),max_lag_ms=round(max(0,max(gaps,default=0)-16),2),
                 over_100=sum(g>=100 for g in gaps),over_250=sum(g>=250 for g in gaps),
                 phases=navigation_timing.snapshot(cur['t0']))
+            paints = [phase['end'] for phase in row['phases'] if phase['phase']=='dialog.motion.paint']
+            if paints:
+                intervals = sorted((right-left)*1000 for left,right in zip(paints, paints[1:]))
+                row['surface_paint'] = dict(count=len(paints),first_ms=ms(paints[0]),
+                    p95_ms=round(intervals[(95*len(intervals)-1)//100],2) if intervals else None,
+                    max_ms=round(max(intervals),2) if intervals else None)
             if kind=='studio':
                 row['readiness']=dict(self.studio()._readiness.profile)
                 if first:row['construction_stages']=getattr(self.studio(),'_workspace_build_profile',[])
@@ -287,9 +357,59 @@ def start(window,out):
             # The actual Studio menu action, same route as its home command.
             page._request_return_home()
 
+        def sample_route(self,label,action,target,settle=.85):
+            start=time.perf_counter()
+            self.route=data=dict(label=label,target=target,target_paints=[],motion={},entry_states=set())
+            try:
+                action(); returned=time.perf_counter()
+                yield settle
+            finally:
+                self.route=None
+            def frames(values):
+                return dict(n=len(values),first_ms=round(1000*(values[0]-start),2) if values else None,
+                    gaps_ms=distribution([(b-a)*1000 for a,b in zip(values,values[1:])]))
+            widget=target()
+            draws=[phase['end'] for phase in navigation_timing.snapshot(start) if phase['phase']=='dialog.motion.paint']
+            if draws:data['motion']['dialog.surface.draw']=draws
+            row=dict(label=label,dispatch_ms=round(1000*(returned-start),2),target=frames(data['target_paints']),
+                visible=bool(widget is not None and widget.isVisible()),identity=id(widget) if widget is not None else None,
+                motion={name:frames(values) for name,values in data['motion'].items()})
+            self.result.setdefault('route_samples',[]).append(row);self.save()
+            if label=='export':
+                row['entry_states']=sorted(data['entry_states'])
+                self.check('only export setup shown or painted at entry',data['entry_states']=={'exportSetupPage'})
+
+        def fluidity_routes(self):
+            home=lambda:window.settings_scroll
+            ai=lambda:window.__dict__.get('_ai_settings_dialog')
+            for _ in range(2):
+                yield from self.sample_route('ai.open',window._open_ai_settings_dialog,ai)
+                yield from self.sample_route('ai.close',ai().reject,home)
+                yield from self.sample_route('picker.open',lambda:window._open_model_picker('primary'),lambda:window._modal_host.card)
+                yield from self.sample_route('picker.close',window._modal_host._request_close,home)
+            yield from self.sample_route('workshop',lambda:window._open_model_workshop(defer=True),lambda:window.built_page('workshop'))
+            for _ in range(2):
+                yield from self.sample_route('terms',window._manage_terms,lambda:window.term_library_page)
+                yield from self.sample_route('history',window._open_recognition_history,lambda:window.built_page('history'))
+            yield from self.sample_route('library',lambda:window.open_studio_project(None,source='navigation-audit'),self.studio,3.)
+            yield from self.sample_route('library.steady',lambda:None,self.studio,1.2)
+            yield from self.sample_route('studio',lambda:window.open_studio_project(fixture,source='navigation-audit'),self.studio,4.)
+            yield from self.sample_route('studio.steady',lambda:None,self.studio,1.2)
+            page=self.studio()
+            if page is None or not page.isVisible() or page.project is None:
+                self.check('studio visible for panel and export probes',False);return
+            for label,button,target in [('cues',page.cue_list_toggle_button,page.cue_table),('tools',page.context_expand_button,page.context_panel)]:
+                for _ in range(2):
+                    yield from self.sample_route(label+('.hide' if button.isChecked() else '.show'),button.click,lambda:target)
+            yield from self.sample_route('export',page.studio_render_button.click,lambda:page.export_workspace)
+            self.check('embedded export is visible',page.export_workspace is not None and page.export_workspace.isVisible())
+            if page.export_workspace is not None:page._close_export_workspace()
+
         def run(self):
             window.resize(1440,900);window.show()
             yield 3.0
+            if os.environ.get('TWOBYTEASR_FLUIDITY_ROUTES')=='1':
+                yield from self.fluidity_routes();return
             if categories:
                 yield from self.measure('settings.home','settings',window._open_application_settings)
                 dialog=self.dialog()
@@ -317,6 +437,10 @@ def start(window,out):
                 yield from self.construction_regression()
             self.resource('start')
             yield from self.settings('home')
+            if os.environ.get('TWOBYTEASR_NAVIGATION_SETTINGS_ONLY') == '1':
+                for self.cycle in range(cycles):
+                    yield from self.settings('home')
+                return
             yield from self.measure('studio.enter','studio',lambda:window.open_studio_project(fixture,source='navigation-audit'))
             self.studio().video.set_paused(True)
             yield .3
@@ -624,4 +748,3 @@ def start(window,out):
             self.save()
 
     audit=Audit();window._navigation_audit=audit
-

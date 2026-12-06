@@ -68,7 +68,7 @@ REASON_COLORS = {
     REASON_BACKGROUND: "#69cf9b",
     REASON_MANUAL: "#d48aa7",
 }
-WIDE_CARDS_AT = 430          # the panel is at least this wide: the three cards side by side
+WIDE_CARDS_AT = 720          # only a very wide panel puts the three cards side by side (2026-12-04: stacked at the docked 480)
 STEP_GUTTER = 34             # the numbered circles' column
 STEP_DOT = 24
 
@@ -339,12 +339,11 @@ class RoughCutControlBar(QWidget):
         self.background_button.setObjectName("roughCutSpeakerBtn")
         self.background_button.setText(tr("游戏背景声"))
         self.background_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        self.background_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.background_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.background_button.setToolTip(tr("选择要剪掉谁的声音"))
         self._speaker_menu = create_studio_menu(self.background_button)
-        self._speaker_menu.aboutToShow.connect(self._populate_speaker_menu)
-        self.background_button.setMenu(self._speaker_menu)
+        from ..design.tool_menu import set_click_menu
+        set_click_menu(self.background_button, self._speaker_menu, self._populate_speaker_menu)
         self.card_bg.extra.addWidget(self.background_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.cards = (self.card_ai, self.card_hl, self.card_bg)
         for card in self.cards:

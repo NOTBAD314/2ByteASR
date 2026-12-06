@@ -6,6 +6,8 @@ keys, and versions include only the inputs the particular rule consumes.
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_cues
+
 import hashlib
 import json
 import re
@@ -103,7 +105,7 @@ def legacy_scope(project,cue):
 
 def prepare_legacy_scopes(project):
     if project.studio_state.get(DECISIONS) and LEGACY_SCOPES not in project.studio_state:
-        project.studio_state[LEGACY_SCOPES]={c.id:legacy_scope(project,c) for c in project.cues}
+        project.studio_state[LEGACY_SCOPES]={c.id:legacy_scope(project,c) for c in read_cues(project)}
 
 
 def legacy_asr_decision(project,cue,layer,language,decisions):
@@ -358,9 +360,9 @@ def current_issue_view(project):
         changed.update(str(key) for key, rows in qc.issues_by_cue.items()
                        if str(key) not in inputs and any(
                            str(row.fix_metadata.get('previous_cue_id', '')) in inputs for row in rows))
-        if len(changed) > max(64, len(project.cues)//2):
+        if len(changed) > max(64, len(read_cues(project))//2):
             changed = None
-    cues = {str(c.id): c for c in project.cues}
+    cues = {str(c.id): c for c in read_cues(project)}
     legacy=legacy_review_inputs(project)
     active, diagnostics, records = defaultdict(list), defaultdict(list), []
     parts = [dict(part) for part in old_parts] if changed is not None else [{} for _ in range(4)]

@@ -9,11 +9,12 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtGui import QColor, QImage, QTransform
 
 from .cover_document import CoverDocument
 from .cover_render import CoverRenderer, text_font
@@ -36,7 +37,12 @@ def atomic_bytes(path, data):
 
 
 def _adapter(mode, source, target):
-    result = subprocess.run([str(ROOT/'tools/node/node.exe'), str(ROOT/'third_party/cover-psd.cjs'), mode, str(source), str(target)],
+    node = ROOT/'tools/node/node.exe'
+    if not node.is_file():
+        node = shutil.which('node')
+    if not node:
+        raise ValueError('PSD 导出需要本地 Node 运行时。')
+    result = subprocess.run([str(node), str(ROOT/'third_party/cover-psd.cjs'), mode, str(source), str(target)],
         capture_output=True, timeout=120, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     if result.returncode:
         raise ValueError('PSD 处理失败：'+result.stderr.decode('utf8', errors='replace')[-1200:])
@@ -67,12 +73,20 @@ def encode_psd(document):
             hidden=False,blendMode='normal',protected=dict(composite=True,position=True,transparency=True),imageData=_pixels(canvas)))
     for layer in document.layers:
         image = renderer.layer_image(document, layer)
-        if layer.kind == 'image':
-            image = image.scaled(max(1, round(layer.width)), max(1, round(layer.height)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        entry = dict(name=layer.name, id=psd_id(layer.id), left=round(layer.x), top=round(layer.y),
-                     opacity=layer.opacity, hidden=not layer.visible, blendMode='normal',
+        extent = renderer.image_target(renderer.layer_rect(document,layer),image)
+        if layer.kind == 'image' or 'layout_width' in layer.style:
+            image = image.scaled(max(1, round(extent.width())), max(1, round(extent.height())), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        left, top = layer.x+extent.x(), layer.y+extent.y()
+        if layer.style.get('rotation'):
+            old = image.size()
+            image = image.transformed(QTransform().rotate(layer.style['rotation']), Qt.SmoothTransformation)
+            left += (old.width()-image.width())/2
+            top += (old.height()-image.height())/2
+        mode = layer.style.get('blend_mode', 'normal')
+        entry = dict(name=layer.name, id=psd_id(layer.id), left=round(left), top=round(top),
+                     opacity=layer.opacity, hidden=not layer.visible, blendMode={'softlight':'soft light','hardlight':'hard light'}.get(mode, mode),
                      protected=dict(composite=layer.locked,position=layer.locked,transparency=layer.locked), imageData=_pixels(image))
-        if layer.kind == 'text':
+        if layer.kind == 'text' and not any(key in layer.style for key in ('effects', 'rotation', 'layout_width')):
             style = layer.style
             _, warning, face = text_font(style)
             if warning:

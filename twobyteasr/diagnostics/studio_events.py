@@ -5,6 +5,7 @@ import itertools
 import sys
 import time
 import uuid
+from collections.abc import Mapping
 
 from .event_log import context, current_context, emit, exception_info, operation, recorder
 
@@ -13,21 +14,57 @@ def revision(project):
     return getattr(getattr(project,"_studio_state_runtime",None),"revision",None)
 
 
+def _field_count(project, name):
+    from ..projects.document_read import root_of
+    raw = getattr(project, '__dict__', {})
+    if name == 'cues' and (root := root_of(project)) is not None:
+        return len(root.tree)
+    # A freshly loaded, small document can still own a plain list. Observe
+    # its length without asking the model to lend that list to the recorder.
+    value = raw[name] if name in raw else getattr(project, name, None)
+    return len(value) if value is not None else None
+
+
+def _recognition_task_id(project):
+    from ..projects.document_read import FieldDirectory, root_of
+    raw = getattr(project, '__dict__', {})
+    root = root_of(project)
+    if root is not None and 'generation_metadata' not in raw:
+        owner = raw.get('_formal_owner')
+        bank = owner.banks.get('generation_metadata') if owner is not None else None
+        if bank is None:
+            # The loader emits its event before the Studio controller binds
+            # the document. Read just this key from the sealed revision.
+            bank = FieldDirectory(root, 'generation_metadata', owner)
+        ref = bank.peek('recognition_result', {})
+    else:
+        meta = raw.get('generation_metadata') if 'generation_metadata' in raw else getattr(project, 'generation_metadata', None)
+        ref = meta.get('recognition_result') if isinstance(meta, Mapping) else None
+    return ref.get('job_id') if isinstance(ref, Mapping) else None
+
+
 def project_fields(project):
     if project is None:return dict(project_id=None,revision=None,cue_count=None)
     return dict(project_id=getattr(project,"project_id",None),revision=revision(project),
-                cue_count=len(project.cues),speaker_count=len(project.speakers),
-                video_track_count=len(project.video_tracks),audio_track_count=len(project.audio_tracks))
+                cue_count=_field_count(project,'cues'),speaker_count=_field_count(project,'speakers'),
+                video_track_count=_field_count(project,'video_tracks'),audio_track_count=_field_count(project,'audio_tracks'))
 
 
 def cue_summary(project, ids=(), *, lookup=None):
     """O(affected sample), no full-project thaw/hash/rebuild on an edit."""
+    from ..projects.document_read import read_fields, read_records_only, root_of
     if project is None:return {}
     runtime=getattr(project,"_studio_state_runtime",None)
-    lookup=lookup if lookup is not None else getattr(runtime,"cue_by_id",{})
     ids=list(itertools.islice(iter(ids or ()),32))
-    cues=[lookup[c] for c in ids if c in lookup] if ids else list(itertools.islice(iter(project.cues),32))
-    meta=project.generation_metadata
+    root=root_of(project)
+    if not ids:
+        cues=itertools.islice(read_records_only(project),32)
+    elif root is not None and lookup is None:
+        cues=(row for key in ids if (row:=root.tree.get_by_id(key)) is not None)
+    else:
+        lookup=lookup if lookup is not None else getattr(runtime,"cue_by_id",{})
+        cues=(lookup[key] for key in ids if key in lookup)
+    meta=read_fields(project,'generation_metadata')
     view=meta.get("translations") or {}
     records=(meta.get("translation_records") or {}).get("records",{})
     rows=[]
@@ -38,10 +75,10 @@ def cue_summary(project, ids=(), *, lookup=None):
                          characters=len(cue.text),translation_characters=len(str(view.get(cue.id) or "")),
                          translation_record=bool(record),translation_status=status_of(record,cue.text),
                          translation_target=record.get("target"),evidence_refs=list(cue.evidence_refs)[:8]))
-    return dict(cue_count=len(project.cues),translation_view_count=len(view),translation_record_count=len(records),
+    return dict(cue_count=_field_count(project,'cues'),translation_view_count=len(view),translation_record_count=len(records),
                 active_translation_sample_count=sum(bool(r['translation_characters']) for r in rows),
                 valid_translation_sample_count=sum(bool(r['translation_characters']) and r['translation_status'] in {'done','manual'} for r in rows),
-                sampled=len(cues),sample_limit=32,
+                sampled=len(rows),sample_limit=32,
                 coordinate="project" if project.render_settings.get("_cue_domain")=="timeline" else "source_media",unit="ms",cues=rows)
 
 
@@ -73,7 +110,8 @@ def page_context(page):
         result["render"]=controller.applied_visual_state() if controller else {"result":"not_available"}
         if project:
             from ..caption_style.bilingual_layout import settings_from_state
-            result["display_mode"]=settings_from_state(project.studio_state).mode
+            from ..projects.document_read import read_fields
+            result["display_mode"]=settings_from_state(read_fields(project,'studio_state')).mode
             result["selected_cues"]=cue_summary(project,[selected] if selected else [])
             runtime=getattr(project,"_edit_sequence_runtime",None)
             sequence=getattr(runtime,"sequence",None)
@@ -140,7 +178,7 @@ def begin_transaction(tx):
         ctx=context(operation_id=current_context().get("operation_id") or "op-"+uuid.uuid4().hex[:16],
                     project_id=tx.project.project_id,revision_before=tx.state.revision)
         ctx.__enter__()
-        before=cue_summary(tx.project,tx.affected_cue_ids,lookup=tx.state.cue_by_id)
+        before=cue_summary(tx.project,tx.affected_cue_ids,lookup=tx.state.read_by_id)
         handle=dict(context=ctx,started=time.perf_counter(),before=before,revision=tx.state.revision,action=caller)
         emit("data.begin",result="started",action=caller,before=before,
              subtitle_ids=list(itertools.islice(iter(tx.affected_cue_ids),32)),affected_count=len(tx.affected_cue_ids),
@@ -153,7 +191,7 @@ def begin_transaction(tx):
 def end_transaction(tx, handle, *, error=None, committed=False):
     if not handle:return
     try:
-        after=cue_summary(tx.project,tx.affected_cue_ids,lookup=tx.state.cue_by_id)
+        after=cue_summary(tx.project,tx.affected_cue_ids,lookup=tx.state.read_by_id)
         before=handle["before"]
         same_links=before.get("translation_view_count")==after.get("translation_view_count")
         decision="stored_link_count_unchanged; inspect_per_cue_validity" if same_links else "stored_link_count_changed; inspect_per_cue_validity"
@@ -216,17 +254,14 @@ def project_io(action):
                 # Persistence DTOs intentionally contain frozen JSON tuples. An
                 # observer must never turn a successful durable write into an error.
                 try:
-                    from collections.abc import Mapping
                     from pathlib import Path
-                    metadata=getattr(project,"generation_metadata",{})
-                    ref=(metadata.get("recognition_result") or {}) if isinstance(metadata,Mapping) else {}
                     stat=Path(target).stat()
                     emit("project.loaded" if action=="load" else "project.saved",result="completed",
                          project_id=getattr(project,"project_id",None),target_path=target,
-                         task_id=ref.get("job_id"),revision_after=revision(project),
+                         task_id=_recognition_task_id(project),revision_after=revision(project),
                          persisted_revision=getattr(subject,"generation",None),
                          file_version=dict(size_bytes=stat.st_size,modified_ns=stat.st_mtime_ns),
-                         cue_count=len(project.cues) if hasattr(project,"cues") else None,
+                         cue_count=_field_count(project,'cues'),
                          atomic_write_completed=action!="load")
                 except Exception as exc:
                     emit("diagnostics.observer",level="WARN",result="partial",boundary=action,exception=exception_info(exc))

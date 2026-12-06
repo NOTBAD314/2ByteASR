@@ -112,7 +112,77 @@ class UnixIPCStream:
         self.socket.close()
 
 
+class WindowsIPCStream:
+    """One outstanding event-driven read per actor connection."""
+    def __init__(self, path):
+        from threading import Lock
+        import _winapi as win
+        self._handle_lock = Lock()
+        self.handle = win.CreateFile(path, win.GENERIC_READ | win.GENERIC_WRITE, 0, 0,
+                                     win.OPEN_EXISTING, win.FILE_FLAG_OVERLAPPED, 0)
+        self.pending = None
+
+    def _begin_read(self):
+        import _winapi as win
+        with self._handle_lock:
+            if self.handle is None:
+                raise BrokenPipeError('mpv IPC closed')
+            if self.pending is None:
+                self.pending, _ = win.ReadFile(self.handle, 65536, True)
+            return self.pending
+
+    def wait_activity(self, wake_event, timeout):
+        import _winapi as win
+        import math
+        operation = self._begin_read()
+        win.WaitForMultipleObjects([wake_event, operation.event], False, max(0, math.ceil(timeout*1000)))
+
+    def read_ready(self, timeout):
+        import _winapi as win
+        import math
+        operation = self._begin_read()
+        if win.WaitForSingleObject(operation.event, max(0, math.ceil(timeout*1000))) == win.WAIT_TIMEOUT:
+            return None
+        with self._handle_lock:
+            if self.pending is not operation:
+                raise BrokenPipeError('mpv IPC closed during read')
+            count, error = operation.GetOverlappedResult(True)
+            self.pending = None
+        if error not in (0, win.ERROR_MORE_DATA) or not count:
+            raise BrokenPipeError(error, 'mpv IPC read failed')
+        return bytes(operation.getbuffer())
+
+    def write(self, data):
+        import _winapi as win
+        with self._handle_lock:
+            if self.handle is None:
+                raise BrokenPipeError('mpv IPC closed')
+            operation, _ = win.WriteFile(self.handle, data, True)
+        if win.WaitForSingleObject(operation.event, 1500) == win.WAIT_TIMEOUT:
+            operation.cancel()
+            operation.GetOverlappedResult(True)
+            raise TimeoutError('mpv IPC write timed out')
+        count, error = operation.GetOverlappedResult(True)
+        if error or count != len(data):
+            raise BrokenPipeError(error, 'mpv IPC short write')
+        return count
+
+    def close(self):
+        import _winapi as win
+        with self._handle_lock:
+            handle, pending = self.handle, self.pending
+            self.handle = self.pending = None
+        if handle is None:
+            return
+        try:
+            if pending is not None:
+                pending.cancel()
+                pending.GetOverlappedResult(True)
+        finally:
+            win.CloseHandle(handle)
+
+
 def open_mpv_ipc(path: str, *, timeout: float = 1.0):
     if os.name == "nt":
-        return open(path, "r+b", buffering=0)
+        return WindowsIPCStream(path)
     return UnixIPCStream(path, timeout)

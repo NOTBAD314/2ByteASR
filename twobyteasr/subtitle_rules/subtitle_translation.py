@@ -258,7 +258,7 @@ def _content(text: str) -> str:
 
 def _metadata(project) -> dict:
     meta = getattr(project, "generation_metadata", None)
-    if not isinstance(meta, dict):
+    if not isinstance(meta, MutableMapping):
         meta = {}
         project.generation_metadata = meta
     return meta
@@ -279,7 +279,8 @@ def records_of(project) -> dict[str, dict]:
 
 
 def container_target(project) -> str:
-    container = _metadata(project).get(RECORDS_KEY)
+    from ..projects.document_read import read_value
+    container = read_value(project,'generation_metadata',RECORDS_KEY)
     try:
         return normalize_target(container.get("target")) if _valid_container(container) else DEFAULT_TARGET
     except ValueError:
@@ -326,7 +327,7 @@ def _append_history(container: dict, entry: Mapping) -> None:
     container["history"] = history[-MAX_HISTORY:]
 
 
-def _migrated_container(meta: Mapping, cues: Sequence, *, copy_records=True) -> tuple[dict | None, bool]:
+def _migrated_container(meta: Mapping, cues: Sequence, *, copy_records=True, stamp=None) -> tuple[dict | None, bool]:
     """Container after legacy migration/reconciliation, on a copy.
 
     Returns ``(container_or_None, changed)``. ``None`` means the project has no
@@ -356,17 +357,17 @@ def _migrated_container(meta: Mapping, cues: Sequence, *, copy_records=True) -> 
         if not isinstance(record, Mapping):
             # Old {cue_id: text} data: origin unknown -> protected as manual.
             records[cue_id] = _record(text, texts.get(cue_id, ""), origin=ORIGIN_MANUAL, target=target,
-                                      legacy=True)
+                                      legacy=True, updated_at=stamp)
             adopted += 1
         elif cue_id in texts and str(record.get("text") or "") != text:
             # The render view was edited outside the records (legacy command
             # path): that is a manual translation of the current Japanese.
             records[cue_id] = _record(text, texts[cue_id], origin=ORIGIN_MANUAL, target=target,
-                                      previous=_pushed_previous(record))
+                                      previous=_pushed_previous(record), updated_at=stamp)
             adopted += 1
     if adopted:
         changed = True
-        _append_history(container, {"kind": "migrate", "records": adopted})
+        _append_history(container, {"kind": "migrate", "records": adopted, **({"at": stamp} if stamp else {})})
     return container, changed
 
 
@@ -505,11 +506,18 @@ def translation_view(project, *, target: str | None = None, include_status=True,
     Uses the migrated/reconciled records without writing them back, so it is
     safe for export and old projects.
     """
-    meta = getattr(project, "generation_metadata", None) or {}
-    cues = list(getattr(project, "cues", ()) or ())
+    from ..projects.document_read import read_cues, read_fields, root_of
+    meta = read_fields(project, "generation_metadata") or {}
     container = meta.get(RECORDS_KEY)
     wanted = None if cue_ids is None else set(cue_ids)
-    if wanted is not None and not include_status:cues=[c for c in cues if c.id in wanted]
+    root = root_of(project)
+    if wanted is not None and not include_status and root is not None:
+        from ..timeline.caption_revision import editable
+        cues = [editable(row) for key in wanted if (row := root.tree.get_by_id(key)) is not None]
+    else:
+        cues = list(read_cues(project))
+        if wanted is not None and not include_status:
+            cues = [c for c in cues if c.id in wanted]
     stored = container['records'] if _valid_container(container) else {}
     records = dict(stored) if wanted is None or include_status else {k:stored[k] for k in wanted if k in stored}
     default_target = container_target_value(container) if _valid_container(container) else DEFAULT_TARGET
@@ -845,7 +853,7 @@ def split_translation_text(left_source: str, right_source: str, translation: str
     return left, right
 
 
-def split_snapshot(project, parent, left, right) -> tuple[dict, dict]:
+def split_snapshot(project, parent, left, right, *, stamp=None) -> tuple[dict, dict]:
     """Translation records for splitting ``parent`` into ``left`` (same id) and ``right``.
 
     Like ``merged_snapshot``: prepared on a copy, installed by the split
@@ -859,7 +867,7 @@ def split_snapshot(project, parent, left, right) -> tuple[dict, dict]:
     from types import SimpleNamespace
     before = snapshot(project)
     shadow = SimpleNamespace(generation_metadata=_json_copy(before), cues=list(project.cues))
-    container, _ = _migrated_container(shadow.generation_metadata, shadow.cues)
+    container, _ = _migrated_container(shadow.generation_metadata, shadow.cues,stamp=stamp)
     if container is None:
         return before, _json_copy(before)
     records = container['records']
@@ -876,12 +884,12 @@ def split_snapshot(project, parent, left, right) -> tuple[dict, dict]:
     pieces = split_translation_text(left.text, right.text, text, target)
     left_text, right_text = pieces if pieces else (text, '')
     records[left.id] = _record(left_text, left.text, origin=origin, target=target, previous=_pushed_previous(old),
-                               split_estimate=True, split_from=reference)
+                               split_estimate=True, split_from=reference,updated_at=stamp)
     records[right.id] = _record(right_text, right.text, origin=origin, target=target,
-                                split_estimate=True, split_from=copy.deepcopy(reference))
+                                split_estimate=True, split_from=copy.deepcopy(reference),updated_at=stamp)
     shadow.cues = [cue for cue in shadow.cues if cue.id != parent.id] + [left, right]
     _append_history(container, {'kind': 'local_split', 'cue_id': parent.id, 'result_ids': [left.id, right.id],
-                                'divided': pieces is not None})
+                                'divided': pieces is not None, **({'at':stamp} if stamp else {})})
     _rebuild_view(shadow)
     return before, snapshot(shadow)
 
@@ -892,6 +900,11 @@ def translation_revisions(project) -> dict[str, int]:
     if revisions is None:
         revisions = {}
         project._translation_revisions = revisions
+    for a,b in vars(project).pop('_pending_translation_intents',()):
+        old=(a.field('generation_metadata').get(RECORDS_KEY) or {}).get('records',{})
+        new=(b.field('generation_metadata').get(RECORDS_KEY) or {}).get('records',{})
+        for key in old.keys() | new.keys():
+            if old.get(key)!=new.get(key):revisions[key]=revisions.get(key,0)+1
     return revisions
 
 
@@ -931,6 +944,8 @@ def set_manual(project, cue_id: str, text: str, *, target: str | None = None) ->
                               source_context_cues=3,source_context_basis='manual_edit_revision')
     version = _manual_term_version(translation_source(project) if _has_term_configuration(_metadata(project)) else None,
                                    cue_id, container_target_value(container))
+    from .punctuation_style import punctuation_epoch
+    records[cue_id]['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
     if version: records[cue_id]['terminology_version'] = version
     mark_manual_intent(project, cue_id)
     _append_history(container, {"kind": "manual", "cue_id": cue_id,
@@ -976,6 +991,8 @@ def manual_batch_state(project, values, *, source_values=None):
         if value:
             updated.pop("cleared", None)
         updated.pop("last_error", None)
+        from .punctuation_style import punctuation_epoch
+        updated["manual_punctuation_epoch"] = punctuation_epoch(project.studio_state)
         version = _manual_term_version(term_source, cue_id, expected, term_policy)
         if term_source is not None: updated['terminology_version'] = version
         else: updated.pop('terminology_version', None)

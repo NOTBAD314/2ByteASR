@@ -82,6 +82,12 @@ def start(window, out):
     def run():
         guard = QTimer(window)
         def modal_guard():
+            card = getattr(window, '_upload_confirm_card', None)
+            if card is not None and card.isVisible():
+                # 2026-12-04: the upload confirmation is a card inside the
+                # window now. Record what it says and start, as before.
+                result.setdefault('run_disclosures', []).append(card.full_text)
+                card.start_button.click(); return
             modal = QApplication.activeModalWidget()
             if isinstance(modal, QMessageBox):
                 from ..i18n import tr

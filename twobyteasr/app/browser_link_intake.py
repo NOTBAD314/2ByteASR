@@ -11,17 +11,18 @@ def setup(controller, pending):
         return
     url, mode, auth, target = pending.popleft()
     controller._browser_active = True
+    proxy = controller.network()["proxy"]
 
     def work():
         catalog = controller.engine.analyze(url, cancel=controller._browser_cancel.is_set,
-                                            cookie_file=auth or "")
-        return catalog, mode, auth, target
+                                            proxy=proxy, cookie_file=auth or "")
+        return catalog, mode, auth, target, proxy
 
     controller._background("browser_analysis", "", work, browser_url=url, browser_mode=mode)
 
 
 def enqueue(controller, result):
-    catalog, mode, auth, start_context = result
+    catalog, mode, auth, start_context, proxy = result
     actual_mode = "video" if mode == "recognize" else mode
     from .link_download_controller import link_preferences
     prefs = controller.dialog.preferences if controller.dialog else link_preferences()
@@ -45,7 +46,7 @@ def enqueue(controller, result):
     return controller.enqueue(catalog, controller.directory(), dict(selection, destination="new",
         auto_import=(actual_mode != "subtitles" and not start_context["project_id"]
                      and start_context == controller.context()), recognize=mode == "recognize"),
-        cookie_file=auth or "")
+        proxy=proxy, cookie_file=auth or "")
 
 
 def receive(controller, request):

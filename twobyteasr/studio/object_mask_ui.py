@@ -1,0 +1,2018 @@
+"""Sequence object masks: source-space gestures, picture effects and foreground over type."""
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+from dataclasses import replace
+from time import monotonic
+
+import numpy as np
+from PIL import Image, ImageFilter
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
+
+from ..media.smart_object_mask import Segmenter, VideoFrames, local_segment, propagate
+from ..playback.masked_picture import masked_picture as _picture
+from ..playback.video_composition_worker import VideoCompositionWorker
+from ..playback.video_compositor import VideoCompositionScene, layer_geometry
+from ..timeline.clip_time_mapper import project_to_source, source_to_project
+from ..timeline.object_masks import EFFECT_KEY, Key, ObjectMask, Shape, effect_patch, extract_command, mask_command, raster as mask_raster
+from ..timeline.studio_clip_edit import video_track_locked
+
+
+FOREGROUND_SLOT, GUIDE_SLOT = 6, 7
+TOOLS = dict(rect='矩形', ellipse='椭圆', pen='钢笔', positive='加选', negative='减选', box='AI 点选 / 框选')
+USES = dict(blur='局部模糊', adjust='限制调整图层', mosaic='打码', grade='局部黑白', cover='遮住局部', replace='色块替换', foreground='前景压字')
+DIRECTIONS = dict(forward='向前追', backward='向后追', both='双向追')
+# 2026-12-04 (user): a new mask is a selection only ('none'); it does nothing to the picture until
+# a use is picked. While editing, the selection is laid over the picture in one of these colours.
+UNUSED = '仅选区'
+TINTS = dict(red=(255, 68, 96), blue=(64, 156, 255))
+TINT_NAMES = dict(red='红', blue='蓝')
+TINT_ALPHA = 95
+# Tracking writes one contour key every N frames; the frames between are interpolated.
+TRACK_STEPS = (1, 'standard', 5)
+TRACK_REFRESH_MS = 120
+_quit_hooked = False
+
+
+def _close_engine_with_app():
+    """SAM 2.1 stays loaded when a project closes (2026-12-04) and goes when the application quits."""
+    global _quit_hooked
+    app = QApplication.instance()
+    if app is not None and not _quit_hooked:
+        _quit_hooked = True
+        from ..media import sam2_engine
+        app.aboutToQuit.connect(sam2_engine.shutdown)
+
+
+def tint_image(alpha, colour, strength=TINT_ALPHA):
+    """The selection as one translucent colour, premultiplied (at most 720 px on the long side)."""
+    plane = Image.fromarray(alpha)
+    plane.thumbnail((720, 720), Image.Resampling.BILINEAR)
+    cover = (np.asarray(plane, np.uint16)*strength+127)//255
+    pixels = np.empty((*cover.shape, 4), np.uint8)
+    for channel, value in zip((2, 1, 0), colour):          # ARGB32 is B, G, R, A in memory
+        pixels[:, :, channel] = (cover*value+127)//255
+    pixels[:, :, 3] = cover
+    return QImage(pixels.data, pixels.shape[1], pixels.shape[0], pixels.strides[0],
+                  QImage.Format_ARGB32_Premultiplied).copy()
+
+
+def pending_outline(alpha, colour):
+    """Immediately show the current frame while the subpixel path is in flight."""
+    plane = Image.fromarray(alpha)
+    plane.thumbnail((480, 480), Image.Resampling.BILINEAR)
+    core = plane.point(lambda x: 255 if x >= 128 else 0)
+    from PIL import ImageChops
+    rim = np.asarray(ImageChops.difference(core.filter(ImageFilter.MaxFilter(3)),
+                                           core.filter(ImageFilter.MinFilter(3)))) > 0
+    rgba = np.empty((plane.height, plane.width, 4), np.uint8)
+    rgba[:, :, :3] = colour or (73, 233, 208)
+    rgba[:, :, 3] = (np.asarray(plane, np.uint16)*TINT_ALPHA//255) if colour else 0
+    rgba[:, :, 3][rim] = 255
+    return QImage(rgba.data, plane.width, plane.height, rgba.strides[0], QImage.Format_RGBA8888).copy()
+
+
+def tracked_seconds(mask):
+    """Length covered by tracked (automatic) keys, rounded to 0.1 s."""
+    if mask is None or len(mask.keys) < 2 or all(key.manual for key in mask.keys):
+        return 0
+    return round((mask.keys[-1].ms - mask.keys[0].ms) / 1000, 1)
+
+
+def mask_detail(mask):
+    text = USES.get(mask.use, {'cutout': '抠出到新轨道', 'none': UNUSED}.get(mask.use, mask.use))
+    seconds = tracked_seconds(mask)
+    return f'{text} · 已追踪 {seconds:g} 秒' if seconds else text
+
+
+class TrackSpanBar(QWidget):
+    """Thin bar: the mask's range, the part covered by keys, the live tracking frame."""
+
+    def __init__(self, parent, theme):
+        super().__init__(parent)
+        self.setObjectName('maskTrackBar')
+        self.setFixedHeight(10)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.theme, self.span, self.live = theme, None, None
+
+    def set_span(self, span, live=None):
+        if (span, live) != (self.span, self.live):
+            self.span, self.live = span, live
+            self.update()
+
+    def fraction(self):
+        if not self.span:
+            return 0., 0.
+        low, high, first, last = self.span
+        total = max(1, high - low)
+        return (first - low) / total, (last - low) / total
+
+    def paintEvent(self, event):
+        from ..design.ui_theme import blend_hex
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        bar = QRectF(0, 3, self.width(), 4)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(blend_hex(self.theme.surface, self.theme.text, 0.14)))
+        painter.drawRoundedRect(bar, 2, 2)
+        start, end = self.fraction()
+        if end > start:
+            painter.setBrush(QColor('#4fd1b5'))
+            painter.drawRoundedRect(QRectF(bar.left() + start * bar.width(), bar.top(),
+                                           max(3., (end - start) * bar.width()), bar.height()), 2, 2)
+        if self.live is not None and self.span:
+            low, high = self.span[:2]
+            x = (self.live - low) / max(1, high - low) * bar.width()
+            painter.setBrush(QColor(self.theme.accent))
+            painter.drawEllipse(QPointF(min(max(x, 4.), bar.width() - 4.), 5.), 4., 4.)
+        painter.end()
+
+
+def _image(pixels):
+    array = np.ascontiguousarray(pixels, dtype=np.uint8)
+    return QImage(array.data, array.shape[1], array.shape[0], array.strides[0], QImage.Format_RGBA8888).copy()
+
+
+def foreground_raster(size, layers, images):
+    raster = QImage(size, QImage.Format_ARGB32_Premultiplied)
+    raster.fill(Qt.transparent)
+    painter = QPainter(raster)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+    started = False
+    for layer in layers:
+        started |= layer['clip_id'] in images
+        if not started:
+            continue
+        local, matrix = layer_geometry(size.width(), size.height(), layer,
+                                       layer.get('source_w') or 0, layer.get('source_h') or 0)
+        image = images.get(layer['clip_id'])
+        cutout = any(record.get('use')=='cutout' for record in layer.get('effects',{}).get(EFFECT_KEY, ()))
+        painter.save()
+        painter.setTransform(matrix)
+        painter.setOpacity(float(layer.get('transform', {}).get('opacity', 1.)))
+        painter.setCompositionMode(QPainter.CompositionMode_DestinationOut)
+        if not cutout:
+            painter.fillRect(local, Qt.black)
+        elif image is not None:
+            painter.drawImage(local, image)
+        painter.restore()
+        if image is not None:
+            from ..exports.video_export import paint_layer
+            from ..timeline.studio_transitions import transition_fx_active
+            fx = layer.get('transition_fx') or {}
+            paint_layer(painter, raster.width(), raster.height(), image, layer,
+                        fx if fx.get('catalog') or (fx.get('blur_x') is not None and transition_fx_active(fx)) else None)
+    painter.end()
+    return raster
+
+
+class MaskRecords:
+    """Undo replaces the records list. Never parse hundreds of keys on each clock tick."""
+
+    def __init__(self):
+        self.by_clip = {}
+
+    def get(self, clip_id, records):
+        entry = self.by_clip.get(clip_id)
+        if entry is None or entry[0] is not records:
+            values = []
+            for record in records or ():
+                try:
+                    values.append(ObjectMask.from_dict(record))
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    continue
+            entry = self.by_clip[clip_id] = (records, tuple(values))
+        return entry[1]
+
+
+class MaskFrameWorker(VideoCompositionWorker):
+    """Apply picture masks to immutable decoder frames before the existing track/blend stack."""
+
+    def __init__(self, publish):
+        self.records = MaskRecords()
+        self.edited = {}
+        self.foreground_sink = None
+        self.foreground_clip = None
+        super().__init__(publish)
+
+    def configure(self, state):
+        if state:
+            layers = []
+            for layer in state['layers']:
+                raw = layer['effects'].get(EFFECT_KEY, ())
+                masks = self.records.get(layer['clip_id'], raw)
+                layers.append(dict(layer, picture_masks=tuple(mask for mask in masks if mask.edits_picture),
+                                   shields=tuple(mask for mask in masks if mask.shields_text)))
+            state = dict(state, layers=layers)
+        with self.condition:
+            super().configure(state)
+            self.edited = {key: entry for key, entry in self.edited.items()
+                           if self._same_stream(key, entry[0])}
+
+    def _same_stream(self, key, frame):
+        current = self.frames.get(key)
+        return current and (current.path, current.generation, current.epoch) == (frame.path, frame.generation, frame.epoch)
+
+    def set_foreground_sink(self, sink, single_clip=None):
+        with self.condition:
+            self.foreground_sink = sink
+            self.foreground_clip = single_clip
+
+    def _only_foreground(self, state):
+        return (self.foreground_clip is not None and state and not state['base']
+                and len(state['layers']) == 1 and state['layers'][0]['clip_id'] == self.foreground_clip)
+
+    def _submit(self, image, rect, context):
+        if self._only_foreground(self.state):
+            # The video raster is already the finished transparent top layer.
+            # Publish it once above captions; a second copy darkens soft edges.
+            context['mask_overlay_slot'] = FOREGROUND_SLOT
+        return super()._submit(image, rect, context)
+
+    def foreground(self, state, current):
+        from PySide6.QtCore import QSize
+        sink = self.foreground_sink
+        if sink is None or self._only_foreground(state):
+            return None
+        size = QSize(*state['size'])
+        patches = {}
+        for layer, frame in current:
+            active = tuple(mask for mask in layer.get('shields', ()) if mask.active_at(frame.pts_ms))
+            if not active:
+                continue
+            key = layer['clip_id']
+            if any(mask.use == 'cutout' for mask in active):
+                patches[key] = self._pixels(layer, frame)
+            else:
+                pixels = super()._pixels(layer, frame)
+                # Several foreground masks form the union of their alpha.
+                alpha = np.maximum.reduce([mask.alpha(frame.pts_ms, (frame.width, frame.height)) for mask in active])
+                pixels = pixels.copy()
+                pixels.setAlphaChannel(QImage(alpha.data, frame.width, frame.height, alpha.strides[0], QImage.Format_Grayscale8).copy())
+                patches[key] = pixels
+        return sink, foreground_raster(size, [layer for layer, _ in current], patches)
+
+    def _pixels(self, layer, frame):
+        image = super()._pixels(layer, frame)
+        masks = layer.get('picture_masks', ())
+        if not masks:
+            return image
+        key = layer['clip_id']
+        with self.condition:
+            old = self.edited.get(key)
+        if old and old[0] is frame and old[1] == masks:
+            return old[2]
+        result = _picture(image, masks, frame.pts_ms, source_size=(layer.get('source_w'), layer.get('source_h')))
+        with self.condition:
+            if self._same_stream(key, frame):
+                self.edited[key] = frame, masks, result
+        return result
+
+
+class MaskCompositionScene(VideoCompositionScene):
+    """Leave normal playback alone. Masked pictures need the same full raster as transitions."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.records = MaskRecords()
+        self.mask_editor = None
+        self._feeding_masks = False
+        self._edit_still = None
+        self.prepared_mask_still = None
+        from ..playback.mpv_mask_pass import MpvMaskPass
+        self.mpv_mask = MpvMaskPass()
+        self._edited_images = {}
+        # 2026-12-03 (design ③ eye button): masks hidden in the preview only;
+        # never saved, export unchanged.
+        self.hidden_masks, self._visible_cache = set(), {}
+        # 2026-12-04 「独显抠出层」: while set, the preview shows this clip's layer alone so the
+        # transparent foreground can be checked. Preview only, like the eye buttons.
+        self.solo_clip = None
+
+    def _without_hidden(self, layers):
+        if self.solo_clip is not None:
+            alone = [layer for layer in layers if str(layer.get('clip_id') or '') == self.solo_clip]
+            layers = alone or layers
+        if not self.hidden_masks or not any((layer.get("effects") or {}).get(EFFECT_KEY) for layer in layers):
+            return layers
+        hidden, result = frozenset(self.hidden_masks), []
+        for layer in layers:
+            raw = (layer.get('effects') or {}).get(EFFECT_KEY)
+            if raw:
+                cached = self._visible_cache.get(layer['clip_id'])
+                if not cached or cached[0] is not raw or cached[1] != hidden:
+                    cached = self._visible_cache[layer['clip_id']] = (
+                        raw, hidden, [item for item in raw if item.get('id') not in hidden])
+                layer = dict(layer, effects=dict(layer['effects'], **{EFFECT_KEY: cached[2]}))
+            result.append(layer)
+        return result
+
+    def _picture(self, layers):
+        """A mask that cuts the picture: the lowest layer then joins the raster, like a transition."""
+        return any(any(mask.edits_picture for mask in self.records.get(layer['clip_id'], raw))
+                   for layer in layers if (raw := (layer.get('effects') or {}).get(EFFECT_KEY)))
+
+    def _raster_plan(self, layers, base_layer):
+        if len(layers) == 1 and base_layer is layers[0] and base_layer.get('mask_forced_base'):
+            native_layer = dict(base_layer, transition_active=False)
+            required, backdrop = super()._raster_plan([native_layer],native_layer)
+            masks = self.records.get(base_layer['clip_id'],base_layer['effects'].get(EFFECT_KEY))
+            if not required and self.mpv_mask.ready(getattr(self.parentWidget(),'controller',None),base_layer,masks):
+                if not self._paused or not (self.mask_editor and self.mask_editor.opened):
+                    return False, backdrop
+            elif required:
+                self.mpv_mask.clear()
+        else:
+            self.mpv_mask.clear()
+        # A normal cutout above an unchanged mpv base is already transparent.
+        # Let mpv carry V1, including on high-DPI screens. An actual transition,
+        # base effect, background or blend still uses the ordinary full stack.
+        if (not self._paused and len(layers) == 2 and base_layer is layers[0]
+                and layers[0].get('mask_forced_base') and not self._picture(layers[:1])
+                and self._picture(layers[1:]) and not layers[1].get('transition_fx')
+                and (not layers[1].get('transition_active') or layers[1].get('keyframe_source'))):
+            layers = [dict(layer, transition_active=False) for layer in layers]
+        required, backdrop = super()._raster_plan(layers, base_layer)
+        removing = self.mpv_mask.installed is not None and self.mpv_mask.request is None
+        return required or removing, backdrop
+
+    def retransform(self, layers):
+        layers = self._without_hidden(layers)
+        if layers and (self._picture(layers) or (self.mask_editor and self.mask_editor.opened)):
+            layers = [dict(layers[0], transition_active=True), *layers[1:]]
+        done = super().retransform(layers)
+        if done and self.mask_editor is not None:
+            self.mask_editor.sync(layers, self._project_ms, True)
+        return done
+
+    def set_composition(self, layers, **options):
+        editor = self.mask_editor
+        if (self.solo_clip is None and not any((layer.get('effects') or {}).get(EFFECT_KEY) for layer in layers)
+                and not (editor and (editor.opened or editor.desired is not None or editor.rasters or editor.foreground_owner))):
+            return super().set_composition(layers, **options)
+        layers = self._without_hidden(layers)
+        picture = self._picture(layers)
+        self._feeding_masks = True
+        try:
+            editing = layers and options['paused'] and self.mask_editor and self.mask_editor.opened
+            if picture or editing:
+                layers = [dict(layers[0], mask_forced_base=not layers[0].get('transition_active'),
+                               transition_active=True), *layers[1:]]
+                if not options['paused'] and not isinstance(self._async_compositor, MaskFrameWorker):
+                    if self._async_compositor is not None:
+                        self._async_compositor.close()
+                    self._async_compositor = MaskFrameWorker(self.parentWidget().queue_video_raster)
+            super().set_composition(layers, **options)
+        finally:
+            self._feeding_masks = False
+        if self.mask_editor is not None:
+            self.mask_editor.sync(layers, int(options.get('project_ms', 0)), options['paused'])
+
+    def _render_composition(self):
+        originals = []
+        tracked = self.mask_editor
+        override = None
+        try:
+            for layer in self._layers:
+                clip_id = str(layer['clip_id'])
+                raw = (layer.get('effects') or {}).get(EFFECT_KEY)
+                player = self._players.get(clip_id)
+                if (tracked and tracked.opened and tracked.paused and tracked.frame is not None
+                        and tracked.target and tracked.target[1].id == clip_id
+                        and (tracked.live_frame or tracked.frame.ms <= layer['source_ms'] < tracked.frame.ms + tracked.frame.duration_ms
+                             or tracked.target_token[1] == layer['source_ms'])):
+                    from types import SimpleNamespace
+                    current = tracked.frame
+                    if self._edit_still is None or self._edit_still[0] is not current:
+                        rgb = np.ascontiguousarray(current.rgb)
+                        self._edit_still = (current, QImage(rgb.data, rgb.shape[1], rgb.shape[0],
+                                                           rgb.strides[0], QImage.Format_RGB888).copy())
+                    frozen = self._edit_still[1]
+                    override = (clip_id, player)
+                    self._players[clip_id] = player = SimpleNamespace(image=frozen, pts_ms=current.ms,
+                                                                      frame_end_ms=current.ms+current.duration_ms)
+                    selected = tracked.current()
+                    if tracked.live_frame and selected:
+                        key = tracked.live_frame[1]
+                        raw = [replace(selected, keys=(key,), start_ms=key.ms, end_ms=key.ms+current.duration_ms).to_dict()
+                               if item['id'] == selected.id else item for item in raw or ()]
+                prepared = self.prepared_mask_still
+                if (prepared and tracked and tracked.paused and not tracked.live_frame and tracked.target
+                        and tracked.target[1].id == clip_id and prepared[0] is tracked.frame
+                        and prepared[1] is raw and player and player.pts_ms == tracked.frame.ms):
+                    originals.append((player, player.image))
+                    player.image = prepared[2]
+                    continue
+                if not raw or player is None or player.image.isNull():
+                    continue
+                masks = tuple(mask for mask in self.records.get(clip_id, raw) if mask.edits_picture)
+                if masks:
+                    image = player.image
+                    signature = (image.cacheKey(), int(player.pts_ms), id(raw))
+                    cached = self._edited_images.get(clip_id)
+                    if not cached or cached[0] != signature:
+                        cached = self._edited_images[clip_id] = (signature, _picture(image, masks, player.pts_ms, source_size=(layer.get('source_w'), layer.get('source_h'))))
+                    originals.append((player, image))
+                    player.image = cached[1]
+            super()._render_composition()
+        finally:
+            for player, original in originals:
+                player.image = original
+            if override:
+                clip_id, original = override
+                if original is None: self._players.pop(clip_id, None)
+                else: self._players[clip_id] = original
+
+    def suspend(self):
+        if not self._feeding_masks:
+            self.mpv_mask.clear()
+        super().suspend()
+        if not self._feeding_masks and self.mask_editor is not None:
+            self.mask_editor.sync([], 0, True)
+
+    def clear(self):
+        self.mpv_mask.clear()
+        if self.mask_editor is not None:
+            self.mask_editor.reset()
+        self._edit_still = self.prepared_mask_still = None
+        self.records.by_clip.clear()
+        self._edited_images.clear()
+        super().clear()
+
+
+def contour_path(plane, level=127):
+    """March a single alpha isovalue, stitching closed subpixel curves in unit source space."""
+    plane = Image.fromarray(plane)
+    plane.thumbnail((720, 720), Image.Resampling.BILINEAR)
+    width, height = plane.size
+    values = np.pad(np.asarray(plane), 1)
+    inside = (values > level).astype(np.uint8)
+    cells = inside[:-1,:-1] + 2*inside[:-1,1:] + 4*inside[1:,1:] + 8*inside[1:,:-1]
+    pairs = ((), ((3,0),), ((0,1),), ((3,1),), ((1,2),), ((3,0),(1,2)), ((0,2),),
+             ((3,2),), ((2,3),), ((0,2),), ((0,1),(2,3)), ((1,2),), ((1,3),), ((0,1),), ((3,0),), ())
+    links, positions = {}, {}
+    for row, col in zip(*np.nonzero((cells != 0) & (cells != 15))):
+        row, col = int(row), int(col)
+        edges = ((col,row,0),(col+1,row,1),(col,row+1,0),(col,row,1))
+        for first, second in pairs[cells[row,col]]:
+            start, end = edges[first], edges[second]
+            links.setdefault(start, []).append(end)
+            links.setdefault(end, []).append(start)
+    def point(edge):
+        if edge not in positions:
+            col,row,vertical = edge
+            left, right = int(values[row,col]), int(values[row+vertical,col+1-vertical])
+            ratio = (level+.5-left)/(right-left)
+            positions[edge] = QPointF((col-.5+(1-vertical)*ratio)/width,(row-.5+vertical*ratio)/height)
+        return positions[edge]
+    path = QPainterPath()
+    while links:
+        start = current = next(iter(links))
+        ring = []
+        while True:
+            ring.append(point(current))
+            following = links[current].pop()
+            if not links[current]: del links[current]
+            links[following].remove(current)
+            if not links[following]: del links[following]
+            current = following
+            if current == start: break
+        path.moveTo((ring[-1]+ring[0])*.5)
+        for index, vertex in enumerate(ring):
+            path.quadTo(vertex, (vertex+ring[(index+1)%len(ring)])*.5)
+        path.closeSubpath()
+    return path
+
+
+class MaskCanvas(QWidget):
+    def __init__(self, controller):
+        super().__init__(controller.page.video)
+        self.owner = controller
+        self.setObjectName('objectMaskCanvas')
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setMouseTracking(True)
+        self.start = self.end = None
+        self.knots, self.points = [], []
+        self.hover = self.pen_handle = None
+        self.box = None
+        self.fresh_pick = False
+        self.waiting_box = False
+        self.draft_alpha = None
+        self.drag_timer = QTimer(self, singleShot=True, interval=32)
+        self.drag_timer.timeout.connect(self.drag_preview)
+        self.parentWidget().installEventFilter(self)
+        # The tools on the picture (2026-12-04). Never shown as a widget: paint_layers renders it into the
+        # guide layer, and the mouse handlers below ask it which button a point is on.
+        from .object_mask_panel import CanvasDock
+        self.dock = CanvasDock(self, controller)
+        self.dock_shown, self._dock_down = False, None
+        # 2026-12-06 (user): with the object mask tool on, the pointer says it draws.
+        self.setCursor(Qt.CrossCursor)
+        self.hide()
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Resize, QEvent.Show) and watched is self.parentWidget():
+            self.owner.defer_paint()
+        return False
+
+    def event(self, event):
+        # Esc belongs to the mask tool while it is on (2026-12-06), not to a window shortcut. Qt asks
+        # the canvas first (ShortcutOverride); it is handled there, and the key press that may
+        # follow is not handled a second time.
+        kind = event.type()
+        if kind == QEvent.ShortcutOverride and event.key() == Qt.Key_Escape:
+            event.accept()
+            if not event.isAutoRepeat():
+                self.escape()
+                self._escaped = True
+            return True
+        if kind == QEvent.KeyPress and event.key() == Qt.Key_Escape and getattr(self, '_escaped', False):
+            self._escaped = False
+            event.accept()
+            return True
+        return super().event(event)
+
+    def escape(self):
+        """Esc first lets go of the mask (the next drag makes a new one), then leaves the tool."""
+        if self.owner.selected is not None or self.knots or self.points or self.box:
+            self.owner.new_mask()
+        else:
+            self.owner.page.object_mask_button.setChecked(False)
+
+    def clear_draft(self, prompts=True):
+        self.drag_timer.stop()
+        self.start = self.end = self.draft_alpha = None
+        self.knots.clear()
+        self.hover = self.pen_handle = None
+        self.waiting_box = False
+        if prompts:
+            self.points.clear()
+            self.box = None
+            self.fresh_pick = False
+
+    def normalized(self, pos, clamp=False):
+        mapping = self.owner.mapping()
+        if mapping is None:
+            return None
+        local, matrix = mapping
+        inverse, ok = matrix.inverted()
+        if not ok:
+            return None
+        mapped = inverse.map(pos)
+        if not clamp and not local.contains(mapped):
+            return None
+        return (float(np.clip((mapped.x()-local.x())/local.width(), 0, 1)),
+                float(np.clip((mapped.y()-local.y())/local.height(), 0, 1)))
+
+    def pixel_prompts(self, box=None):
+        width, height = self.owner.frame.rgb.shape[1::-1]
+        points = [(min(width-1, int(col*width)), min(height-1, int(row*height)), label)
+                  for col, row, label in self.points]
+        bounds = box if box is not None else self.box
+        if bounds is not None:
+            bounds = tuple(round(value*scale) for value, scale in zip(bounds, (width,height,width,height)))
+        return points, bounds
+
+    def _on_dock(self, event):
+        return self.dock_shown and self.dock.area().contains(event.position().toPoint())
+
+    def _near(self, point, pos, radius=8):
+        local, transform = self.owner.mapping()
+        screen = transform.map(QPointF(local.x()+point[0]*local.width(), local.y()+point[1]*local.height()))
+        return (screen-pos).manhattanLength() <= radius
+
+    def saved_knots(self):
+        mask = self.owner.current()
+        frame = self.owner.frame
+        if not mask or frame is None or not mask.active_at(frame.ms):
+            return ()
+        return next((key.shape.coords for key in mask.keys if key.ms == frame.ms and key.shape.kind == 'pen'), ())
+
+    def move_handle(self, pos):
+        index, offset = self.pen_handle
+        knot = list(self.knots[index])
+        if offset == 0:
+            dx, dy = pos[0]-knot[0], pos[1]-knot[1]
+            knot = [v+(dy if i%2 else dx) for i,v in enumerate(knot)]
+        else:
+            knot[offset:offset+2] = pos
+        self.knots[index] = tuple(knot)
+
+    def point_click(self, pos, screen, positive):
+        # A click on a marker removes just that prompt. With no positive seed left
+        # an existing object can still be refined from its saved bounding box.
+        for i, point in enumerate(self.points):
+            if self._near(point, screen):
+                self.points.pop(i)
+                break
+        else:
+            self.points.append((*pos, int(positive)))
+        if self.owner.frame is None:
+            self.waiting_box = True
+        else:
+            self.owner.segment()
+        self.owner.defer_paint()
+
+    def mousePressEvent(self, event):
+        if self._on_dock(event):
+            hit = self.dock.button_at(event.position().toPoint())
+            if event.button() == Qt.LeftButton and hit is not None and hit.isEnabled():
+                self._dock_down = hit
+                hit.setDown(True)
+                self.owner.defer_paint()
+            return
+        if event.button() == Qt.RightButton and self.owner.tool == 'pen':
+            self.close_pen()
+            return
+        ai = self.owner.tool in ('box', 'positive', 'negative')
+        if event.button() not in ((Qt.LeftButton, Qt.RightButton) if ai else (Qt.LeftButton,)) or not self.owner.editable(wait_for_frame=ai):
+            return
+        pos = self.normalized(event.position())
+        if pos is None:
+            return
+        self.setFocus()
+        tool = self.owner.tool
+        if tool == 'pen':
+            if len(self.knots) >= 3 and self._near(self.knots[0], event.position()):
+                self.close_pen()
+                return
+            saved = self.saved_knots() if not self.knots else ()
+            for i, knot in enumerate(saved):
+                for offset in (0, 2, 4):
+                    if self._near(knot[offset:], event.position()):
+                        self.knots = list(saved)
+                        self.pen_handle = (i, offset)
+                        self.start = self.end = pos
+                        self.owner.defer_paint()
+                        return
+        subtract = event.button() == Qt.RightButton      # 2026-12-06: Alt switches the shape now
+        if ai and (subtract or tool in ('positive', 'negative')):
+            if subtract and not (self.owner.current() or self.box or self.points):
+                self.owner.message('先用左键点选或拖框，再减去杂物。')
+                return
+            self.point_click(pos, event.position(), not subtract and tool != 'negative')
+        else:
+            self.start = self.end = pos
+        self.owner.defer_paint()
+
+    def mouseMoveEvent(self, event):
+        if self.start is not None:
+            self.end = self.normalized(event.position(), True) or self.start
+            if self.pen_handle is not None:
+                self.move_handle(self.end)
+            # With SAM 2.1 only the box is drawn while dragging (2026-12-04): the 176 px colour
+            # guess jumped about under the pointer and was not what the model returns on release.
+            if self.owner.tool == 'box' and not self.owner.model_selects() and not self.drag_timer.isActive():
+                self.drag_timer.start()
+            self.owner.defer_paint()
+        elif self._dock_down is None:
+            hit = self.dock.button_at(event.position().toPoint()) if self.dock_shown else None
+            if hit is not None and not hit.isEnabled():
+                hit = None
+            if self.owner.tool == 'pen' and self.knots:
+                self.hover = self.normalized(event.position(), True)
+                if len(self.knots) >= 3 and self._near(self.knots[0], event.position()):
+                    self.hover = self.knots[0][:2]
+                self.owner.defer_paint()
+            if self.dock.set_hot(hit):
+                if hit is not None:
+                    self.setCursor(Qt.PointingHandCursor)
+                    # Hover feedback belongs to the dock; preserve the segmentation status.
+                else:
+                    self.setCursor(Qt.CrossCursor)
+                self.owner.defer_paint()
+
+    def leaveEvent(self, event):
+        if self.dock.set_hot(None):
+            self.setCursor(Qt.CrossCursor)
+            self.owner.defer_paint()
+        super().leaveEvent(event)
+
+    def drag_preview(self):
+        if (self.owner.tool == 'box' and self.start and self.end and self.owner.frame is not None
+                and not self.owner.model_selects()):
+            points, box = self.pixel_prompts((*self.start, *self.end))
+            self.draft_alpha = local_segment(self.owner.frame.rgb, points, box, limit=176)
+            self.owner.paint_layers()
+
+    def mouseReleaseEvent(self, event):
+        if self._dock_down is not None:
+            button, self._dock_down = self._dock_down, None
+            button.setDown(False)
+            if event.button() == Qt.LeftButton and self.dock.button_at(event.position().toPoint()) is button:
+                button.click()
+            self.owner.defer_paint()
+            return
+        if event.button() != Qt.LeftButton or self.start is None:
+            return
+        start = self.start
+        finish = self.normalized(event.position(), True) or start
+        self.start = self.end = None
+        self.drag_timer.stop()
+        tool = self.owner.tool
+        if self.pen_handle is not None:
+            self.move_handle(finish)
+            self.pen_handle = None
+            self.close_pen()
+        elif tool == 'pen':
+            self.hover = start
+            self.knots.append((*start, 2*start[0]-finish[0], 2*start[1]-finish[1], *finish))
+        elif tool == 'box' and self._near(start, event.position(), radius=5):
+            self.point_click(finish, event.position(), True)
+        elif min(abs(finish[0]-start[0]), abs(finish[1]-start[1])) > .002:
+            if tool == 'box':
+                # A new box is a new selection: ± points left from the previous one would bend it.
+                self.points.clear()
+                self.box = (*start, *finish)
+                if self.owner.frame is None:
+                    self.waiting_box = True
+                    self.owner.message('正在读取暂停帧，框选将在就绪后开始。')
+                else:
+                    self.owner.segment()
+            elif tool in ('rect', 'ellipse'):
+                self.owner.commit_shape(Shape.box(tool, (*start, *finish)))
+        self.owner.defer_paint()
+
+    def close_pen(self):
+        if len(self.knots) >= 3:
+            shape = Shape.pen(self.knots)
+            self.clear_draft()
+            self.owner.commit_shape(shape)
+
+    def mouseDoubleClickEvent(self, event):
+        if self._on_dock(event):
+            return self.mousePressEvent(event)      # a quick second click on a dock button
+        if self.owner.tool == 'pen' and event.button() == Qt.LeftButton:
+            self.start = self.end = None
+            self.close_pen()
+
+    def keyPressEvent(self, event):
+        if event.matches(QKeySequence.Undo):
+            self.owner.page.undo_stack.undo()
+        elif event.matches(QKeySequence.Redo):
+            self.owner.page.undo_stack.redo()
+        elif event.key() in (Qt.Key_Backspace, Qt.Key_Delete) and self.knots:
+            self.knots.pop()
+            self.owner.defer_paint()
+        elif event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self.close_pen()
+        elif event.key() == Qt.Key_Escape:
+            self.escape()
+        else:
+            return super().keyPressEvent(event)
+        event.accept()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        for slot, image in self.owner.rasters.items():
+            if slot not in self.owner.native:
+                painter.drawImage(self.rect(), image)
+        painter.end()
+
+
+TOOL_ICONS = dict(rect='fa5s.square', ellipse='fa5s.circle', pen='fa5s.pen-nib', positive='fa5s.plus-circle',
+                  negative='fa5s.minus-circle', box='fa5s.vector-square')
+
+class MaskController(QObject):
+    arrived = Signal(str, object, object, str)
+    outlines_ready = Signal(object)
+
+    def __init__(self, page, layout):
+        super().__init__(page.video)
+        self.page, self.layout = page, layout
+        self.scene = page.video_compositor
+        self.scene.mask_editor = self
+        self.panel = self.canvas = None
+        self.opened = False
+        self.paused_edit_ms = None
+        # AI 框选 is what the panel recommends, so it is the tool a first drag uses (2026-12-04).
+        self.tool, self.selected = 'box', None
+        self.defaults = dict(use='none', strength=32, feather=0, edge=0, expand=0, invert=False, replacement_color=ObjectMask.replacement_color)
+        self.tint, self.track_step, self.track_profile = 'red', 1, 'standard'
+        self._pending_track = self._track_notice = None
+        self._model_checked, self._warming = (0., False), False
+        self.target = self.frame = self.target_token = self.desired = None
+        self.layers = ()
+        self.paused = True
+        self.frame_queue = self.frame_job = self.seg_job = self.seg_queue = None
+        self._frame_windows, self._displayed_stamps = {}, {}
+        self._read_cancel = threading.Event()
+        self._frame_pool = self._preview_decoder = None
+        self._seek_debounce = QTimer(self, singleShot=True, interval=12)
+        self._seek_debounce.timeout.connect(self._next_frame)
+        self.seg_epoch = 0
+        self._extract_after_track = None
+        self.tracking = self.cancel = None
+        self.live_frame = self.track_span = self._contours = self._guide_state = None
+        # Tracking leaves its newest frame here; the window picks it up a few times a second
+        # instead of being waited on for every frame (2026-12-04).
+        self._track_latest = self._track_shown = None
+        self.track_timer = QTimer(self, interval=TRACK_REFRESH_MS)
+        self.track_timer.timeout.connect(self._progress)
+        self.writing = False
+        self.rasters, self.native, self.foregrounds = {}, set(), {}
+        from .object_mask_panel import UsePreviews
+        self.previews, self._pictured = UsePreviews(), None
+        self.playing_foreground = None
+        self.foreground_owner = None
+        self.generation = 0
+        self.preview_timer = QTimer(self, singleShot=True, interval=32)
+        self.preview_timer.timeout.connect(self.paint_layers)
+        self._other_guides = {}
+        self._outlines_busy = False
+        self._outlines_wanted = None
+        self.outlines_ready.connect(self._accept_outlines, Qt.QueuedConnection)
+        self.arrived.connect(self._receive, Qt.QueuedConnection)
+        _close_engine_with_app()
+        getattr(page.undo_stack, 'documentIndexChanged', page.undo_stack.indexChanged).connect(self.history_changed)
+        page.object_mask_button.toggled.connect(self.open)
+
+    def message(self, text):
+        self._track_notice = None
+        if self.panel:
+            self.panel.status.setText(text)
+
+    def open(self, visible):
+        self.opened = bool(visible)
+        self.paused_edit_ms = int(self.page.timeline.playhead_ms) if visible and hasattr(self.page, 'timeline') else None
+        # 2026-12-03 (user, design ③): the panel lives in the tool panel's
+        # 蒙版 page instead of under the video; the top-bar button opens it.
+        host = getattr(self.page, 'mask_page', None)
+        if visible and self.panel is None:
+            from .object_mask_panel import MaskPanel
+            self.panel = MaskPanel(self)
+            if host is not None:
+                host.adopt(self.panel)
+            else:
+                self.layout.addWidget(self.panel)
+        if self.panel:
+            self.panel.setVisible(visible)
+        if host is not None:
+            host.set_editing(bool(visible))
+        # 2026-12-06 (user): editing is the timeline's object mask tool; the masks are listed in the
+        # 视频 page's 对象蒙版 card (show_tool_panel('mask') opens it there), like Premiere's effect controls.
+        from . import object_mask_tool
+        if visible and host is not None and callable(getattr(self.page, 'show_tool_panel', None)):
+            object_mask_tool.select_target(self.page)
+            self.page.show_tool_panel('mask')
+        object_mask_tool.install(self, bool(visible))
+        object_mask_tool.sync_buttons(self.page, bool(visible))
+        object_mask_tool.reflect_shape(self.page, self.tool)
+        if visible and self.canvas is not None:
+            self.canvas.setFocus()
+        if not visible:
+            self.abandon_tracking()
+            self.discard_input()
+            self.set_solo(False)
+        elif getattr(self.page, 'project', None):
+            self.page.video.set_paused(True)
+            self.warm_engine()
+        self._recompose()
+
+    # ---- SAM 2.1 process
+    def model_selects(self):
+        """SAM 2.1 will answer the next selection. Asked at most once a second: it looks at files."""
+        now = monotonic()
+        if now-self._model_checked[0] > 1:
+            from ..media import sam2_engine
+            self._model_checked = (now, sam2_engine.status() == 'ready')
+        return self._model_checked[1]
+
+    def engine_loaded(self):
+        from ..media import sam2_engine
+        return sam2_engine.loaded()
+
+    def engine_label(self, short=False):
+        from ..media import sam2_engine
+        status = sam2_engine.status()
+        if self.engine_loaded():
+            return 'SAM 2.1 · GPU'
+        if status == 'ready':
+            return 'SAM 2.1 · 加载中' if self._warming else 'SAM 2.1 · 待加载'
+        reason = {'no-model': '建议下载 SAM 2.1', 'no-runtime': '缺少模型运行环境',
+                  'unsupported': 'SAM 2.1 当前不可用'}.get(status, status)
+        return '基础颜色分割' if short else '基础颜色分割（' + reason + '）'
+
+    def warm_engine(self):
+        """Load SAM 2.1 in the background when the mask page opens, so it is usually ready by the
+        time a box has been drawn. Says nothing; a selection made before it finishes waits for it."""
+        from ..media import sam2_engine
+        if self._warming or sam2_engine.loaded() or not self.model_selects():
+            return
+        self._warming = True
+        self._work('warm', None, sam2_engine.warm)
+
+    def release_engine(self):
+        if self.tracking or self.seg_job is not None:
+            return
+        from ..media import sam2_engine
+        self.message('正在释放 SAM 2.1 占用的显存…')
+        self._work('unload', None, sam2_engine.shutdown)
+
+    def refresh(self):
+        page = self.page
+        if getattr(page, 'project', None) is None or not hasattr(page, 'timeline'):
+            self.sync([], 0, True)
+            return
+        stamp = int(page.timeline.playhead_ms)
+        # The same layers the scene draws: without eye-hidden masks, and one layer alone while 「独显」 is on.
+        layers = self.scene._without_hidden(page._multitrack_preview_layers(stamp))
+        self.sync(layers, stamp, bool(page.video.playback_position_snapshot().paused))
+
+    def _ensure_canvas(self):
+        if self.canvas is None:
+            self.canvas = MaskCanvas(self)
+        self.canvas.setGeometry(self.scene.geometry())
+
+    def _identity(self):
+        if self.target is None:
+            return None
+        track, clip, asset = self.target
+        return (id(self.page.project), track.id, clip.id, asset.asset_id, str(asset.canonical_source))
+
+    def masks(self):
+        if self.target is None:
+            return ()
+        clip = self.target[1]
+        return self.scene.records.get(clip.id, (clip.effects or {}).get(EFFECT_KEY))
+
+    def current(self):
+        return next((mask for mask in self.masks() if mask.id == self.selected), None)
+
+    def reflect(self):
+        if self.panel:
+            self.panel.reflect(self.masks(), self.current(), self.defaults, self.tracking is not None)
+        self.defer_paint()              # the dock on the picture shows the same state
+
+    def sync(self, layers, project_ms, paused):
+        relevant = self.opened or any((layer.get('effects') or {}).get(EFFECT_KEY) for layer in layers)
+        if not relevant and self.desired is None and not self.rasters and self.foreground_owner is None:
+            return
+        self.paused = paused
+        project = getattr(self.page, 'project', None)
+        self.layers = layers
+        previous = self.target_token
+        self.target = None
+        wanted, anchors = [], []
+        if project and layers and relevant:
+            from ..rendering.caption_scene import active_cues
+            show_foreground = True if paused else None
+            from ..playback.playback_plan import playback_plan
+            plan = playback_plan(project)
+            active = {clip.id:(track,clip,plan.assets.get(clip.asset_id)) for track,clip in plan.video_at(project_ms)}
+            selected_clip = getattr(self.page.timeline, 'selected_video_clip_id', None)
+            for layer in layers:
+                row = active.get(layer['clip_id'])
+                if not row or row[2] is None:
+                    continue
+                track, clip, asset = row
+                if self.opened and (self.target is None or clip.id == selected_clip):
+                    self.target = row
+                masks = tuple(mask for mask in self.scene.records.get(clip.id, (clip.effects or {}).get(EFFECT_KEY))
+                              if mask.shields_text and mask.id not in self.scene.hidden_masks)
+                if masks and show_foreground is None:
+                    show_foreground = bool(active_cues(self.page, project_ms))
+                if masks and show_foreground:
+                    source = project_to_source(clip, project_ms)
+                    if source is not None and (paused or any(mask.active_at(source) for mask in masks)):
+                        wanted.append((clip.id, str(asset.canonical_source), source, masks))
+                        anchors.append((clip.id, id(clip.effects.get(EFFECT_KEY)), str(asset.canonical_source)))
+        identity = self._identity()
+        source = project_to_source(self.target[1], project_ms) if self.target else None
+        still_generator = self.target and (self.target[2].video_metadata or {}).get('generator')
+        if (paused and not self.tracking and not still_generator and previous and previous[0] == identity and source is not None
+                and self.frame is not None and self.frame.ms <= source < self.frame.ms + self.frame.duration_ms
+                and self.frame.ms <= previous[1] < self.frame.ms + self.frame.duration_ms):
+            source = previous[1]
+        self.target_token = (identity, source) if identity is not None and source is not None else None
+        if self.target_token != previous:
+            self._pending_track = None
+            self.frame = None
+            self.discard_input(paint=False)
+            if (previous or (None,))[0] != identity:
+                self.abandon_tracking()
+                self.selected = None
+                self.track_span = None
+        solo = self.scene.solo_clip
+        if solo is not None and project is not None:
+            chosen = getattr(self.page.timeline, 'selected_video_clip_id', None) if hasattr(self.page, 'timeline') else None
+            if chosen not in (None, solo) or not any(clip.id == solo for track in project.video_tracks for clip in track.clips):
+                # Another clip was picked (or the layer is gone): the other tracks come back.
+                self.scene.solo_clip = None
+                QTimer.singleShot(0, self._recompose)
+        if self.live_frame and self.tracking and identity == self.tracking[1]:
+            self.frame = self.live_frame[0]
+        elif paused and self.target_token and not any(row[0] == identity[2] for row in wanted):
+            wanted.append((identity[2], identity[-1], source, ()))
+        worker = self.scene._async_compositor
+        sink_target = None
+        if (not paused and wanted and self.scene._async_video_active and isinstance(worker, MaskFrameWorker)
+                and all(key in {layer['clip_id'] for layer in self.scene._layers} for key, *_ in wanted)):
+            video = self.page.video
+            if callable(getattr(video.controller, 'post_raw_overlay', None)):
+                rect = self.scene.geometry()
+                dpr = video.devicePixelRatioF()
+                from PySide6.QtCore import QRect
+                device_rect = QRect(*(round(v*dpr) for v in rect.getRect()))
+                single = (wanted[0][0] if len(wanted) == 1 and len(self.scene._layers) == 1
+                          and not self.scene._composes_base and len(wanted[0][3]) == 1
+                          and wanted[0][3][0].use == 'cutout' else None)
+                if single and (not self.foreground_owner or self.foreground_owner[-1] != single):
+                    video.remove_compositor_overlay(video.VIDEO_OVERLAY_ID, force=True)
+                sink_target = (worker, video.controller, video._video_overlay_epoch, device_rect, tuple(anchors), single)
+        if sink_target != self.foreground_owner:
+            self._release_foreground()
+            if sink_target:
+                # Invalidate an outstanding paused read before giving the slot to playback.
+                self.desired = self.frame_queue = None
+                self.foregrounds.clear()
+                self._drop(FOREGROUND_SLOT)
+                from ..rendering.subtitle_raster_publisher import SubtitleRasterPublisher
+                if video._subtitle_raster_publisher is None:
+                    video._subtitle_raster_publisher = SubtitleRasterPublisher(video._compositor_overlay_dir)
+                publisher = video._subtitle_raster_publisher
+                controller = video.controller
+                worker.set_foreground_sink(lambda image: publisher.submit(FOREGROUND_SLOT, image, device_rect, 1., controller), single)
+                self.foreground_owner = sink_target
+                self.native.add(FOREGROUND_SLOT)
+        if sink_target:
+            wanted = []
+        if self.opened or wanted or self.rasters:
+            self._ensure_canvas()
+        signature = (self.generation, id(project), tuple(anchors), identity)
+        request = (signature, tuple((row[0],row[2]) for row in wanted)) if wanted else None
+        if self.desired != request:
+            stamps = dict(request[1]) if request else {}
+            jumped = any(not 0 <= stamps.get(key, -1)-ms <= 120 for key,ms in self._displayed_stamps.items())
+            if not request or not self.desired or self.desired[0] != signature or paused or jumped:
+                self.foregrounds.clear()
+                self._displayed_stamps.clear()
+                self._drop(FOREGROUND_SLOT)
+            if paused or request is None:
+                self._read_cancel.set()
+            self.desired = request
+            self.frame_queue = (request, wanted) if wanted else None
+            if paused and previous and self.target_token != previous:
+                self._seek_debounce.start()
+            else:
+                self._next_frame()
+        if self.opened and self.target is None:
+            self.message('播放头处没有可编辑的视频片段。')
+        if self.target_token != previous:
+            self.reflect()
+            if (paused and self.target_token and self.frame is None and not self.tracking
+                    and self._track_notice != (identity, self.selected, self.paused_edit_ms)):
+                self.message('正在读取暂停帧，可先框住对象。')
+        self.defer_paint()
+
+    def _work(self, kind, token, function):
+        def run():
+            try:
+                result, message = function(), ''
+            except Exception as error:
+                result, message = None, str(error)
+            try:
+                self.arrived.emit(kind, token, result, message)
+            except RuntimeError:
+                pass
+        if kind == 'frame':
+            self._frame_pool.submit(run)
+        else:
+            threading.Thread(target=run, name='object-mask-'+kind, daemon=True).start()
+
+    def _release_foreground(self):
+        if self.foreground_owner:
+            self.foreground_owner[0].set_foreground_sink(None)
+            self.foreground_owner = None
+            self._drop(FOREGROUND_SLOT)
+
+    def _next_frame(self):
+        if self.frame_job is not None or self.frame_queue is None:
+            return
+        request, wanted = self.frame_queue
+        self.frame_queue, self.frame_job = None, request
+        self._read_cancel = cancel = threading.Event()
+        if self._frame_pool is None:
+            from concurrent.futures import ThreadPoolExecutor
+            from ..media.smart_object_mask import PreviewDecoder
+            self._frame_pool = ThreadPoolExecutor(1, thread_name_prefix='mask-preview')
+            self._preview_decoder = PreviewDecoder()
+        decoder = self._preview_decoder
+        windows, paused = self._frame_windows, self.paused
+        stills = {}
+        if paused:
+            for key, path, stamp, _ in wanted:
+                player = self.scene._players.get(key)
+                if (player and getattr(player, '_pending_path', '') == str(Path(path))
+                        and player.pts_ms <= stamp < getattr(player, 'frame_end_ms', 0) and not player.image.isNull()
+                        and player._image_generation == player.generation):
+                    stills[key] = (QImage(player.image), player.pts_ms, player.frame_end_ms)
+
+        worker = self.scene._async_compositor if not paused else None
+        shared = {key: worker.latest_frame(key) for key, *_ in wanted
+                  if worker and key in self.scene._players and self.scene._async_video_active}
+
+        size = self.canvas.size() if self.canvas else None
+        layers = tuple(self.layers)
+        selected_id = self.target[1].id if paused and self.target else None
+        metadata = (self.target[2].video_metadata or {}) if self.target else {}
+        still_generator_kind = (metadata.get('generator') or {}).get('kind')
+        target_fps = float(metadata.get('fps') or 30)
+        raw = next(((layer.get('effects') or {}).get(EFFECT_KEY) for layer in layers if layer['clip_id'] == selected_id), None)
+        edits = tuple(m for m in self.scene.records.get(selected_id, raw) if m.edits_picture) if raw else ()
+
+        def read():
+            from ..media.smart_object_mask import Frame
+            frames, patches = {}, {}
+            for clip_id, path, stamp, masks in wanted:
+                if cancel.is_set():
+                    return None
+                if clip_id in stills:
+                    image, pts, end = stills[clip_id]
+                    rgb = image.convertToFormat(QImage.Format_RGB888)
+                    pixels = np.frombuffer(rgb.constBits(), np.uint8).reshape(rgb.height(), rgb.bytesPerLine())
+                    frame = Frame(pts, pixels[:, :rgb.width()*3].reshape(rgb.height(), rgb.width(), 3).copy(), end-pts)
+                elif clip_id in shared:
+                    decoded = shared[clip_id]
+                    if decoded is None or decoded.path != path or abs(decoded.pts_ms - stamp) > 120:
+                        continue
+                    pixels = np.frombuffer(decoded.pixels, np.uint8).reshape(decoded.height, decoded.width, 4)
+                    frame = Frame(decoded.pts_ms, pixels[:, :, 2::-1])
+                else:
+                    stat = Path(path).stat()
+                    cache_key = (path, stat.st_mtime_ns, stat.st_size, paused)
+                    batch = windows.get(cache_key, ())
+                    frame = next((item for item in batch if item.ms <= stamp < item.ms+item.duration_ms), None)
+                    if frame is None:
+                        source = VideoFrames(path, max_side=1440 if paused else 800)
+                        fresh = decoder.window(source, cache_key[:3], stamp, 2 if paused else 6, cancel.is_set)
+                        if cancel.is_set():
+                            return None
+                        frame = next((item for item in reversed(fresh) if item.ms <= stamp), fresh[0])
+                        if cache_key not in windows and len(windows) >= 2:
+                            windows.pop(next(iter(windows)))
+                        windows[cache_key] = (batch + fresh)[-6:]
+                if clip_id == selected_id and still_generator_kind == 'adjustment':
+                    from ..media.smart_object_mask import Frame
+                    frame = Frame(stamp,frame.rgb,max(1,round(1000 / target_fps)))
+                frames[clip_id] = frame
+                if masks:
+                    patch = Image.new('RGBA', frame.rgb.shape[1::-1])
+                    for mask in masks:
+                        patch.alpha_composite(Image.fromarray(effect_patch(frame.rgb, mask, frame.ms)))
+                    patches[clip_id] = _image(np.asarray(patch))
+            raster = foreground_raster(size, layers, patches) if not paused and size and patches else None
+            prepared = None
+            if edits and selected_id in frames and not cancel.is_set():
+                still = frames[selected_id]
+                rgb = np.ascontiguousarray(still.rgb)
+                image = QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], QImage.Format_RGB888)
+                prepared = (still, raw, _picture(image, edits, still.ms, source_size=(metadata.get('width'),metadata.get('height'))).copy())
+            return frames, patches, raster, prepared
+        self._work('frame', request, read)
+
+    def discard_input(self, paint=True):
+        self.seg_epoch += 1
+        self.seg_queue = None
+        if self.canvas:
+            self.canvas.clear_draft()
+        if paint:
+            self.defer_paint()
+
+    def cycle_shape(self):
+        """Alt (or Alt+click on the toolbar button): AI 框选 → 矩形 → 椭圆 → 钢笔 → AI 框选."""
+        from .object_mask_tool import SHAPE_NAMES, next_shape
+        shape = next_shape(self.tool)
+        self.set_tool(shape)
+        self.message(f'现在是「{SHAPE_NAMES[shape]}」：在画面上拖出来。Alt 换下一种。')
+
+    def set_tool(self, tool):
+        if tool != self.tool and not ({self.tool, tool} <= {'positive','negative','box'}):
+            self.discard_input()
+        self.tool = tool
+        from .object_mask_tool import reflect_shape
+        reflect_shape(self.page, tool)
+        if tool in ('positive', 'negative', 'box'):
+            self._restore_prompts()
+        if self.panel:
+            self.panel.controls[tool].setChecked(True)
+        self.defer_paint()
+        box = '左键点选物体或拖框，左键加选，右键减选；再拖一个框就是重选。Alt 换形状。'
+        self.message({'pen':'点击落锚，拖动拉切线；点击起点、右键、双击或 Enter 闭合。退格撤点，Esc 退出。', 'positive':'左键加选，右键减选；点击锚点可移除。',
+                      'negative':'点击多选的地方减去，点击锚点可移除。', 'box':box}.get(tool, '在画面上拖出形状；已有蒙版时，只替换当前帧。'))
+
+    def select(self, key):
+        if key != self.selected:
+            self.abandon_tracking()
+            self.discard_input()
+            self.selected = key
+            self._restore_prompts()
+            self.reflect()
+            self.defer_paint()
+
+    def new_mask(self):
+        self.select(None)
+        self.discard_input()
+        self.message('新蒙版：在画面上框选或画出另一个对象。再按 Esc 退出蒙版工具。')
+
+    def editable(self, *, wait_for_frame=False):
+        if not self.paused:
+            self.message('请暂停播放，在确定的素材帧上编辑。')
+            return False
+        if not self.opened or not self.target or (self.frame is None and not wait_for_frame) or self.tracking:
+            self.message('正在读取暂停帧，请稍候。' if self.opened and self.target and self.frame is None
+                         else '请先选中视频片段并暂停追踪。')
+            return False
+        if video_track_locked(self.page.project, self.target[0]):
+            self.message('此视频轨已锁定，请先解锁。')
+            return False
+        return True
+
+    def _write(self, value, label, *, key=None):
+        track, clip, _ = self.target
+        key = value.id if value else key
+        self.writing = True
+        try:
+            self.selected = value.id if value else None
+            self.page.undo_stack.push(mask_command(self.page.project, track.id, clip.id, key, value, label))
+        finally:
+            self.writing = False
+        self.reflect()
+        self.defer_paint()
+
+    def commit_shape(self, shape, *, prompts=None):
+        if not self.editable():
+            return
+        mask = self.current()
+        clip = self.target[1]
+        generated = (self.target[2].video_metadata or {}).get('generator') or {}
+        stamp = self.target_token[1] if generated.get('kind') == 'adjustment' else self.frame.ms
+        duration = max(1, min(self.frame.duration_ms, clip.source_out_ms-stamp))
+        if mask and mask.range_locked and not mask.active_at(stamp):
+            self.message('当前帧在蒙版范围外；请先调整 In / Out。')
+            return
+        value = (mask.with_keys([Key(stamp, shape, prompts=prompts)], frame_duration=duration) if mask else
+                 replace(ObjectMask.new(stamp,shape,stamp+duration), **self.defaults))
+        if mask is None and prompts is not None:
+            value = replace(value, keys=(replace(value.keys[0], prompts=prompts),))
+        self._write(value, '手修蒙版关键帧' if mask else '新建对象蒙版')
+        self.message(f'已保存素材 {stamp} ms 的手动关键帧。' + self._unused_note(value))
+
+    @staticmethod
+    def _unused_note(mask):
+        return ' 现在只是选区，画面不变；在画面工具条上点一个用途才生效，「追踪」让它跟着动。' if mask is not None and mask.use == 'none' else ''
+
+    def delete(self):
+        if self.editable() and self.current():
+            self.discard_input()
+            self._write(None, '删除对象蒙版', key=self.selected)
+
+    def _recompose(self):
+        if getattr(self.page, 'project', None) and hasattr(self.page, 'timeline'):
+            self.page._sync_video_compositor(int(self.page.timeline.playhead_ms))
+        self.refresh()
+        self.reflect()
+        self.defer_paint()
+
+    def set_hidden(self, key, hidden):
+        (self.scene.hidden_masks.add if hidden else self.scene.hidden_masks.discard)(key)
+        self._recompose()
+
+    def set_solo(self, enabled):
+        """「独显抠出层」: the preview shows the selected transparent-foreground clip alone, so the
+        cut-out can be checked at once. Preview only -- nothing is saved and the export is unchanged."""
+        mask = self.current()
+        clip = self.target[1].id if enabled and self.target and mask and mask.use == 'cutout' else None
+        if clip == self.scene.solo_clip:
+            self.reflect()
+            return
+        self.scene.solo_clip = clip
+        self._recompose()
+        self.message('正在单独显示抠出层：黑色的地方就是透明。再点一次恢复其他轨道（只影响预览）。' if clip
+                     else '已恢复显示其他轨道。')
+
+    def set_tint(self, name):
+        """Selection highlight colour while editing; the active colour pressed again leaves the outline only."""
+        self.tint = None if self.tint == name else name
+        self._contours = None
+        self.reflect()
+        self.defer_paint()
+
+    def set_step(self, step):
+        self.track_step = 5 if step == 5 else 1
+        self.track_profile = 'ultra' if step == 1 else 'fast' if step == 5 else 'standard'
+
+    def on_adjustment(self):
+        from ..timeline.object_masks import is_adjustment
+        return bool(self.target and is_adjustment(self.target[1], self.target[2]))
+
+    def choose_use(self, use):
+        """A use button: that use takes effect; pressed again, the mask is a selection only."""
+        mask = self.current()
+        adjustment = self.on_adjustment()
+        if (adjustment and use not in ('adjust', 'blur', 'mosaic')) or (use == 'adjust' and not adjustment):
+            return
+        wanted = 'none' if (mask.use if mask else self.defaults['use']) == use else use
+        self.style('use', wanted)
+        mask = self.current()
+        if (mask.use if mask else self.defaults['use']) == wanted:
+            self.message(f'已应用「{USES[wanted]}」。' if wanted != 'none' else '已取消用途：蒙版只保留选区，画面不变。')
+
+    def set_range(self, field, stamp):
+        mask = self.current()
+        if mask and self.editable():
+            clip = self.target[1]
+            start, end = max(clip.source_in_ms, mask.start_ms), min(clip.source_out_ms, mask.end_ms)
+            if field == 'start_ms': start = min(end-1, max(clip.source_in_ms, stamp))
+            else: end = max(start+1, min(clip.source_out_ms, stamp))
+            if (start,end) != (mask.start_ms,mask.end_ms):
+                self._write(replace(mask, start_ms=start, end_ms=end, range_locked=True), '调整蒙版生效区间')
+        self.reflect()
+
+    def extract(self):
+        mask = self.current()
+        if not mask or not self.editable() or mask.use == 'cutout' or self.on_adjustment(): return
+        if self.seg_job is not None or self.seg_queue is not None:
+            self.message('正在更新当前选区，请等轮廓保存后再抠出。')
+            return
+        if len(mask.keys) == 1 and not mask.range_locked:
+            if not mask.active_at(self.frame.ms):
+                self.message('当前帧在选区范围外，请回到选中物体的那一帧再抠出。')
+                return
+            from PySide6.QtWidgets import QMessageBox
+            dialog = QMessageBox(self.panel)
+            dialog.setWindowTitle('当前只有一帧选区')
+            dialog.setText('要让抠出层跟随整段视频吗？仅抠出当前帧会在这一帧结束后消失。')
+            track = dialog.addButton('先追踪整段再抠出（推荐）', QMessageBox.AcceptRole)
+            still = dialog.addButton('仅抠出当前帧', QMessageBox.ActionRole)
+            dialog.setDefaultButton(track)
+            dialog.addButton(QMessageBox.Cancel)
+            token = self.target_token
+            def choose(button):
+                if self.target_token != token or self.current() != mask or not self.editable():
+                    return
+                if button is track:
+                    self.track('both')
+                    self._extract_after_track = self.tracking
+                elif button is still:
+                    self._extract_layer(mask, single=True)
+            dialog.buttonClicked.connect(choose)
+            dialog.setAttribute(Qt.WA_DeleteOnClose)
+            dialog.open()
+        else:
+            self._extract_layer(mask)
+
+    def _extract_layer(self, mask, single=False):
+        command, track_id, clip_id = extract_command(self.page.project, self.target[0].id, self.target[1].id, mask.id,
+            frame_range=(self.frame.ms, min(self.frame.ms + self.frame.duration_ms, self.target[1].source_out_ms)) if single else None)
+        self.page.undo_stack.push(command)
+        self.page._video_clip_selected(track_id, clip_id)
+        # Selecting a clip opens its 变换 page, and leaving the mask page ends mask editing: the
+        # user was left on another page with no word about what had happened. Come back with the
+        # new layer selected, so the message and the layer's own switches are in front of them.
+        if not self.page.object_mask_button.isChecked():
+            self.page.object_mask_button.setChecked(True)
+        self.refresh()
+        self.select(mask.id)
+        # The new layer sits exactly on its source, so nothing looks different: say what happened.
+        self.set_solo(True)
+        text = ('仅抠出当前帧。' if single else '') + '已抠出到新轨道 · 独显抠出层已开启。点「单独看抠出层」可恢复底轨。'
+        self.message(text)
+        hint = getattr(self.page, '_show_studio_hint', None)
+        if callable(hint):
+            hint(text)
+
+    def style(self, field, value):
+        mask = self.current()
+        if mask and self.editable() and getattr(mask,field) != value:
+            self._write(replace(mask, **{field:value}), '修改对象蒙版样式')
+        elif not mask:
+            self.defaults[field] = value
+        self.reflect()
+
+    def history_changed(self, *_):
+        if not self.opened and self.desired is None:
+            return
+        if not self.writing:
+            self.discard_input()
+            self.abandon_tracking()
+            self._restore_prompts()
+        if self.page.project and hasattr(self.page, 'timeline'):
+            self.page._sync_video_compositor(int(self.page.timeline.playhead_ms))
+            self.refresh()
+        self.reflect()
+        self.defer_paint()
+
+    def _saved_prompts(self):
+        mask = self.current()
+        if mask and self.frame:
+            key = next((k for k in mask.keys if k.ms == self.frame.ms), None)
+            return key.prompts if key else None
+
+    def _restore_prompts(self):
+        if self.canvas and not (self.canvas.box or self.canvas.points or self.canvas.fresh_pick):
+            saved = self._saved_prompts()
+            if saved:
+                self.canvas.box, points = saved
+                self.canvas.points[:] = points
+
+    def segment(self):
+        if not self.editable():
+            return
+        points, box = self.canvas.pixel_prompts()
+        mask = self.current()
+        prior = None
+        if mask and not self.canvas.fresh_pick and mask.active_at(self.frame.ms):
+            prior = mask.alpha(self.frame.ms, self.frame.rgb.shape[1::-1], styled=False)
+        remembered = self._saved_prompts() is not None
+        if box is None and prior is not None and (not remembered or not any(p[2] for p in points)):
+            # Cards restored from disk have no prompts. Use the saved selection as the spatial prior.
+            bounds = Image.fromarray(prior).getbbox()
+            if bounds:
+                width, height = self.frame.rgb.shape[1::-1]
+                self.canvas.box = tuple(v/s for v, s in zip(bounds, (width, height, width, height)))
+                box = bounds
+        self.seg_epoch += 1
+        self.seg_queue = None
+        if not box and not any(point[2] for point in points):
+            self.message('先给一个前景正点或框，再添加背景负点。')
+            return
+        self.seg_queue = ((self.seg_epoch, self.target_token, self.selected), self.frame.rgb, points, box, prior)
+        if self.panel is not None:
+            self.panel.engine_offer.offer()
+        self._next_segment()
+
+    def _next_segment(self):
+        if self.seg_job is not None or self.seg_queue is None:
+            return
+        token, rgb, points, box, prior = self.seg_queue
+        self.seg_job, self.seg_queue = token, None
+        from ..media import sam2_engine
+        engine = sam2_engine.shared()
+        self.message('正在拟合轮廓…' if engine is None else
+                     ('正在等待显存并用 SAM 2.1 选取…' if engine.ready else '正在载入 SAM 2.1，第一次要十几秒…'))
+        self._work('segment', token, lambda: Segmenter().segment(rgb, points, box, prior=prior))
+
+    def track(self, direction):
+        mask = self.current()
+        if not self.editable(wait_for_frame=True) or mask is None:
+            return
+        if self.seg_job is not None or self.seg_queue is not None:
+            self.message('正在更新当前选区，请等轮廓保存后再追踪。')
+            return
+        if self.frame is None:
+            self._pending_track = (self.target_token, mask, direction)
+            self.message('正在读取暂停帧，帧就绪后将自动开始' + DIRECTIONS[direction] + '。')
+            if self.frame_job is None and self.frame_queue is None:
+                self.desired = None
+                self.refresh()
+            return
+        self._pending_track = None
+        self.page.video.set_paused(True)
+        self.discard_input()
+        if self.panel is not None:
+            self.panel.engine_offer.offer()
+        track, clip, asset = self.target
+        token = (object(), self._identity(), mask)
+        self.cancel = stop = threading.Event()
+        self.tracking = token
+        self._last_tracked = self._track_anchor = self.frame.ms
+        self._track_end = min(clip.source_out_ms,self.frame.ms+self.frame.duration_ms)
+        self._track_count = 0
+        self._track_started, self._track_step = monotonic(), self.track_step
+        self._track_latest = self._track_shown = None
+        self.track_span = (self.frame.ms,self.frame.ms,self.frame.ms)
+        self.reflect()
+        from ..media import sam2_engine
+        note = (' · 轻模型未就绪，使用 Base+' if self.track_profile != 'ultra'
+                and sam2_engine.status() == 'ready' and not sam2_engine.light_file_present() else '')
+        self.message(DIRECTIONS[direction]+'：正在跟踪…'+note)
+        source, stamp, low, high = VideoFrames(asset.canonical_source, max_side=1080), self.frame.ms, clip.source_in_ms, clip.source_out_ms
+        if mask.range_locked:
+            low, high = max(low, mask.start_ms), min(high, mask.end_ms)
+            if stamp >= high or stamp + self.frame.duration_ms <= low:
+                self.abandon_tracking(); self.reflect(); self.message('播放头在蒙版范围外，请先跳到范围内。'); return
+        step, profile = self.track_step, self.track_profile
+
+        def work():
+            final_stamp = stamp
+            seen = (stamp, stamp, 0, 0)        # lowest, highest, end of the last frame, keys written
+            def progress(count, when):
+                nonlocal final_stamp
+                final_stamp = when
+            def display(frame, key):
+                # 2026-12-04: tracking no longer waits for the window to seek and repaint on every
+                # frame (that wait cost as much as the model). The newest frame is left for
+                # _progress, which shows it a few times a second.
+                nonlocal seen
+                seen = (min(seen[0],frame.ms), max(seen[1],frame.ms), max(seen[2],frame.ms+frame.duration_ms), seen[3]+1)
+                self._track_latest = (token, frame, key, seen)
+                return not stop.is_set()
+            def reused(first, last, final, end):
+                nonlocal seen
+                seen = (first, last, end, 0)
+            result = propagate(source, stamp, mask, direction, low, high, cancel=stop.is_set, progress=progress,
+                               on_frame=display, step=step, on_reuse=reused, profile=profile)
+            return result, final_stamp, seen
+        self.track_timer.start()
+        self._work('track', token, work)
+
+    def _progress(self):
+        """Show the newest tracked frame, its contour and the progress bar (timer, about 8 times a second).
+
+        The players are not moved while tracking runs: the frame itself is drawn in the guide
+        layer (paint_layers) and the real seek happens once, when tracking ends.
+        """
+        latest, token = self._track_latest, self.tracking
+        if (token is None or latest is None or latest is self._track_shown or latest[0] is not token
+                or self.cancel.is_set() or self.target is None):
+            return
+        self._track_shown = latest
+        _, frame, key, (low, high, end, count) = latest
+        stamp = frame.ms
+        clip = self.target[1]
+        timeline = source_to_project(clip, max(clip.source_in_ms, stamp))
+        if timeline is None:
+            # A progress repaint does not own the lifetime of the tracking job.
+            return
+        timeline = min(timeline, clip.timeline_out_ms - 1)
+        self.live_frame = (frame, key)
+        self.frame = frame
+        self._last_tracked = stamp
+        self._track_end = max(self._track_end, min(self.target[1].source_out_ms, end))
+        self.track_span = (min(self.track_span[0],low), max(self.track_span[1],high), stamp)
+        self._track_count = count
+        self.paused_edit_ms = timeline
+        self.page.timeline.set_playhead(timeline)
+        self.paint_layers()
+        self.canvas.update()
+        if self.panel:
+            self.panel._reflect_tracking(self.masks(), self.current())
+        self.message(f'正在追踪 · 已到素材 {stamp} ms（序列 {timeline} ms）· 已写 {count} 个轮廓（每 {self._track_step} 帧）'
+                     f' · 素材 {self.track_span[0]}–{self.track_span[1]} ms')
+
+    def pause(self):
+        self.page.video.set_paused(True)
+        if self.tracking:
+            self.cancel.set()
+            self.message('正在暂停，将保留已经追到的帧。')
+        else:
+            self.message('选择几何、钢笔或 AI 重画本帧，然后可从该帧双向续追。')
+
+    def abandon_tracking(self):
+        self._pending_track = self._track_notice = None
+        if self.cancel:
+            self.cancel.set()
+        self.track_timer.stop()
+        self._extract_after_track = None
+        self.tracking = self.cancel = None
+        self.live_frame = self._track_latest = self._track_shown = None
+
+    def _receive(self, kind, token, result, error):
+        if kind == 'frame':
+            self.frame_job = None
+            eligible = self.desired == token
+            if not eligible and not self.paused and self.desired and self.desired[0] == token[0]:
+                latest = dict(self.desired[1])
+                eligible = all(0 <= latest.get(key, -10000)-stamp <= 120 for key,stamp in token[1])
+            if eligible and result is not None:
+                frames, self.foregrounds = result[:2]
+                self.scene.prepared_mask_still = result[3] if len(result) > 3 else None
+                self.playing_foreground = result[2] if len(result) > 2 else None
+                self._displayed_stamps = {key:ms for key,ms in token[1] if key in self.foregrounds}
+                if self.target_token and token == self.desired and self.live_frame is None:
+                    loaded = frames.get(self.target_token[0][2])
+                    if loaded is not None or self.frame is None or not (
+                            self.frame.ms <= self.target_token[1] < self.frame.ms + self.frame.duration_ms):
+                        self.frame = loaded
+                    if self.frame is not None and self.opened and self.paused:
+                        self._restore_prompts()
+                        self.scene._secondary_frame_arrived()
+                        if self.canvas.waiting_box:
+                            self.canvas.waiting_box = False
+                            self.segment()
+                        pending, self._pending_track = self._pending_track, None
+                        if pending and pending[:2] == (self.target_token, self.current()):
+                            self.track(pending[2])
+                    elif self._pending_track and self.frame is None:
+                        self._pending_track = None
+                        self.message('当前暂停帧不可用，未开始追踪。')
+                self.defer_paint()
+            elif eligible and error:
+                self._pending_track = None
+                self.message('读取当前素材帧失败：'+error)
+            elif eligible and self._pending_track and self.frame_queue is None:
+                self._pending_track = None
+                self.message('暂停帧读取已中断，未开始追踪。')
+            self._next_frame()
+        elif kind == 'segment':
+            self.seg_job = None
+            if token == (self.seg_epoch, self.target_token, self.selected) and self.opened:
+                self.canvas.draft_alpha = None
+                if result is not None and np.any(result.alpha):
+                    inputs = self.canvas.box, tuple(self.canvas.points)
+                    self.commit_shape(Shape.bitmap(result.alpha), prompts=inputs)
+                    self.canvas.fresh_pick = False
+                    self.message('轮廓已保存 · '+('本地颜色分割' if result.backend == 'local' else result.backend)
+                                 + self._unused_note(self.current()))
+                    self.panel.status.setToolTip(result.diagnostic)
+                else:
+                    self.message(error or '没有分离出前景；试着收紧框或添加正点。')
+                self.defer_paint()
+            self._next_segment()
+        elif kind == 'warm':
+            self._warming = False
+            self.reflect()
+        elif kind == 'unload':
+            self.message('已释放 SAM 2.1 的显存；下次 AI 选取或追踪时会重新载入（约十几秒）。')
+            self.reflect()
+        elif kind == 'track' and token is self.tracking:
+            extract_after = self._extract_after_track is token
+            self._extract_after_track = None
+            self.track_timer.stop()
+            latest = self._track_latest
+            self.tracking = self.cancel = None
+            last_frame = self.live_frame[0] if self.live_frame else self.frame
+            end_seen = 0
+            if latest is not None and latest[0] is token:
+                # What the timer had not shown yet still counts: the span, the end and the last frame.
+                last_frame, (low_seen, high_seen, end_seen, _) = latest[1], latest[3]
+                self.track_span = (min(self.track_span[0],low_seen), max(self.track_span[1],high_seen), last_frame.ms)
+            self.live_frame = self._track_latest = self._track_shown = None
+            self.reflect()
+            if (not self.opened or self._identity() != token[1] or self.current() != token[2]
+                    or video_track_locked(self.page.project, self.target[0])):
+                self.message('目标已更改，旧追踪结果未写入。')
+                return
+            if result is None:
+                self.message('追踪未写入：'+error)
+                self._track_notice = (self._identity(), self.selected, self.paused_edit_ms)
+                return
+            result, final_stamp, seen = result
+            low_seen, high_seen, end_seen, _ = seen
+            self.track_span = (low_seen, high_seen, final_stamp)
+            self._track_end = max(self._track_end, min(self.target[1].source_out_ms, end_seen))
+            if result.keys:
+                value = token[2].with_tracked(result.keys, self._track_anchor)
+                if not value.range_locked:
+                    value = replace(value, end_ms=max(value.end_ms, self._track_end))
+                self._write(value, '写入对象追踪关键帧')
+            clip = self.target[1]
+            timeline = source_to_project(clip, max(clip.source_in_ms, final_stamp))
+            if timeline is not None:
+                timeline = min(timeline, clip.timeline_out_ms-1)
+                self.paused_edit_ms = timeline
+                self.page._seek(timeline/1000)
+                self.page.timeline.set_playhead(timeline)
+                self.refresh()
+                if last_frame and last_frame.ms == final_stamp: self.frame = last_frame
+            detail = ('已暂停，可手修本帧后续追' if result.cancelled else
+                      '；'.join(result.stops) if result.stops else
+                      '目标失踪于素材 ' + ', '.join(map(str, result.lost)) + ' ms' if result.lost else
+                      '追踪完成' if result.keys else '当前方向已到范围边界，没有新的轮廓')
+            low, high, _ = self.track_span or (final_stamp,final_stamp,final_stamp)
+            elapsed = monotonic() - self._track_started
+            if result.cancelled:
+                detail += f'（停在 {final_stamp} ms）'
+            self.message(f'{detail}：已追踪 {(high-low)/1000:.1f} 秒（{len(result.keys)} 个轮廓关键帧，用时 {elapsed:.1f} 秒）')
+            self._track_notice = (self._identity(), self.selected, self.paused_edit_ms)
+            if result.stops:
+                import logging
+                logging.getLogger(__name__).info('对象蒙版追踪 %s · %s', token[2].id, '；'.join(result.stops))
+            diagnostics = [*result.stops, f'步长 {self._track_step} 帧', f'素材 {low}–{high} ms']
+            if result.lost:
+                diagnostics.append('失踪于 '+', '.join(map(str, result.lost))+' ms')
+            diagnostics.append('基础追踪' if result.backend == 'local' else result.backend)
+            backend_note = '基础追踪' if result.backend == 'local' else result.backend
+            self.panel.status.setText(self.panel.status.text() + ' · '+backend_note)
+            self.panel.status.setToolTip(' · '.join(diagnostics))
+            if extract_after:
+                if result.keys and not result.lost and not result.stops and not result.cancelled:
+                    self._extract_layer(self.current())
+                else:
+                    self.message(detail + '，未创建抠出层。可修正后继续追踪。')
+
+    def reset(self):
+        self._release_foreground()
+        self.scene.prepared_mask_still = None
+        self._other_guides.clear()
+        self.generation += 1
+        self._outlines_wanted = self._contours = self._guide_state = None
+        self._read_cancel.set()
+        self._seek_debounce.stop()
+        if self._frame_pool is not None:
+            self._frame_pool.submit(self._preview_decoder.close)
+            self._frame_pool.shutdown(wait=False)
+            self._frame_pool = self._preview_decoder = None
+        self.abandon_tracking()
+        self.target = self.target_token = self.desired = None
+        self.frame_queue = self.frame = None
+        self._frame_windows, self._displayed_stamps = {}, {}
+        self.layers = ()
+        self.foregrounds.clear()
+        self.playing_foreground = None
+        self.discard_input(paint=False)
+        self.opened = False
+        self.paused_edit_ms = None
+        self.scene.solo_clip = None
+        if self.panel:
+            self.panel.hide()
+        button = self.page.object_mask_button
+        button.blockSignals(True)
+        button.setChecked(False)
+        button.blockSignals(False)
+        for slot in tuple(self.rasters):
+            self._drop(slot)
+        if self.canvas:
+            self.canvas.hide()
+
+    def _accept_outlines(self, result):
+        self._outlines_busy = False
+        wanted = self._outlines_wanted
+        if wanted and result[0] is wanted[0] and result[1] == wanted[1]:
+            self._contours = result
+            self._guide_state = None
+        elif wanted:
+            self._request_outlines(*wanted)
+        self.defer_paint()
+
+    def _request_outlines(self, identity, signature, alpha, feather, tint):
+        self._outlines_wanted = identity, signature, alpha, feather, tint
+        if self._contours and self._contours[0] is identity and self._contours[1] == signature:
+            return self._contours
+        if not self._outlines_busy:
+            self._outlines_busy = True
+            pixels = alpha.copy()
+            def build():
+                try:
+                    outer = contour_path(pixels, 32) if feather else None
+                    paths = (identity, signature, contour_path(pixels), outer, tint_image(pixels, tint) if tint else None)
+                except Exception:
+                    paths = (identity, signature, None, None, pending_outline(pixels, tint))
+                try:
+                    self.outlines_ready.emit(paths)
+                except RuntimeError:
+                    pass  # The editor closed before the immutable paths were ready.
+            threading.Thread(target=build, name='mask-display-outline', daemon=True).start()
+        return (identity, signature, None, None, pending_outline(alpha, tint))
+
+    def defer_paint(self):
+        if self.canvas and not self.preview_timer.isActive():
+            self.preview_timer.start()
+
+    def mapping(self, layer=None):
+        if layer is None and self.target:
+            layer = next((item for item in self.layers if item['clip_id'] == self.target[1].id), None)
+        if layer is None or self.canvas is None:
+            return None
+        return layer_geometry(self.canvas.width(), self.canvas.height(), layer,
+                              layer.get('source_w') or 0, layer.get('source_h') or 0)
+
+    def _drop(self, slot):
+        if slot in self.native:
+            self.page.video.remove_compositor_overlay(slot, context={'caller':'ObjectMasks'}, force=True)
+            self.native.discard(slot)
+        self.rasters.pop(slot, None)
+
+    def _put(self, slot, raster):
+        previous = self.rasters.get(slot)
+        if not self.paused and slot in self.native and previous is raster:
+            return
+        self.rasters[slot] = raster
+        if self.page.video.publish_compositor_overlay(slot, raster, self.canvas.geometry(), context={'caller':'ObjectMasks'}):
+            self.native.add(slot)
+        else:
+            self.native.discard(slot)
+
+    def paint_layers(self):
+        canvas = self.canvas
+        if canvas is None:
+            return
+        if (not self.opened and not self.paused and self.foregrounds and
+                self.playing_foreground is not None and self.scene._async_video_active):
+            self._put(FOREGROUND_SLOT, self.playing_foreground)
+            if FOREGROUND_SLOT in self.native:
+                self._drop(GUIDE_SLOT)
+                canvas.hide()
+                return
+        canvas.setGeometry(self.scene.geometry())
+        canvas.setAttribute(Qt.WA_TransparentForMouseEvents, not self.opened)
+        canvas.setVisible(bool(self.opened and self.target or self.foregrounds))
+        if canvas.isHidden() or canvas.size().isEmpty():
+            for slot in tuple(self.rasters):
+                self._drop(slot)
+            return
+        canvas.raise_()
+
+        # Drawn at screen pixels: the words on the dock stay sharp at 125 % / 150 % display scaling.
+        ratio = min(2., max(1., canvas.devicePixelRatioF()))
+
+        def blank():
+            raster = QImage(canvas.size()*ratio, QImage.Format_ARGB32_Premultiplied)
+            raster.setDevicePixelRatio(ratio)
+            raster.fill(Qt.transparent)
+            return raster
+
+        if self.foregrounds:
+            raster = None if self.paused else self.playing_foreground
+            if raster is None or raster.size() != canvas.size():
+                raster = foreground_raster(canvas.size(), self.layers, self.foregrounds)
+            self._put(FOREGROUND_SLOT, raster)
+        elif self.foreground_owner is None:
+            self._drop(FOREGROUND_SLOT)
+        mapping = self.mapping()
+        # The selection highlight belongs to editing a still frame: it goes when the mask page is
+        # closed and while the video plays, leaving the real effect (2026-12-04).
+        if self.opened and mapping and self.paused and self.frame is None and canvas.start and canvas.end:
+            local, matrix = mapping
+            raster = blank()
+            painter = QPainter(raster)
+            painter.setTransform(matrix)
+            painter.setPen(QPen(QColor('#49e9d0'), 1.5, Qt.DashLine))
+            box = QRectF(QPointF(local.x()+canvas.start[0]*local.width(), local.y()+canvas.start[1]*local.height()),
+                         QPointF(local.x()+canvas.end[0]*local.width(), local.y()+canvas.end[1]*local.height()))
+            painter.drawRect(box.normalized())
+            painter.end()
+            canvas.dock_shown = False
+            self._guide_state = None
+            self._put(GUIDE_SLOT, raster)
+        elif self.opened and mapping and self.frame is not None and (self.paused or self.live_frame):
+            local, matrix = mapping
+            mask = self.current()
+            video = self.page.video
+            guide_state = (id(self.frame), self.frame.ms, id(mask), tuple(id(m) for m in self.masks()),
+                           frozenset(self.scene.hidden_masks), self.tool, self.tint,
+                           canvas.start, canvas.end, tuple(canvas.knots), tuple(canvas.points), canvas.hover,
+                           canvas.pen_handle, canvas.fresh_pick, id(canvas.draft_alpha), id(self.live_frame), self.tracking is not None,
+                           canvas.dock.hot, canvas._dock_down, self.panel.controls['feather_guide'].isChecked(),
+                           self.panel.engine_badge.text(), self.page.undo_stack.canUndo(), canvas.geometry(), ratio, local, matrix, getattr(video, '_video_overlay_epoch', 0),
+                           getattr(video.controller, 'running', False),
+                           GUIDE_SLOT in getattr(video, '_active_compositor_overlays', ()))
+            if GUIDE_SLOT in self.rasters and guide_state == self._guide_state:
+                canvas.update()
+                return
+            self._guide_state = guide_state
+            raster = blank()
+            painter = QPainter(raster)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setTransform(matrix)
+            if self.live_frame:
+                # Tracking: the frame it has reached, drawn here because the players stay put.
+                rgb = np.ascontiguousarray(self.frame.rgb)
+                painter.setRenderHint(QPainter.SmoothPixmapTransform)
+                painter.drawImage(local, QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], QImage.Format_RGB888).copy())
+            def placed(point):
+                return QPointF(local.left()+point[0]*local.width(), local.top()+point[1]*local.height())
+            if mask and not self.live_frame:
+                # Other enabled objects remain recognisable without obscuring the active one.
+                h, w = self.frame.rgb.shape[:2]
+                scale = min(1., 480 / max(w, h))
+                small = max(1, round(w*scale)), max(1, round(h*scale))
+                others = {}
+                for obj in self.masks():
+                    if obj.id == mask.id or obj.id in self.scene.hidden_masks or not obj.active_at(self.frame.ms):
+                        continue
+                    key = id(obj), self.frame.ms, small
+                    old = self._other_guides.get(key)
+                    guide = old[1] if old and old[0] is obj else pending_outline(
+                        obj.alpha(self.frame.ms, small, styled=False), (93, 209, 192))
+                    others[key] = obj, guide
+                    painter.save()
+                    painter.setOpacity(.45)
+                    painter.drawImage(local, guide)
+                    painter.restore()
+                self._other_guides = others
+            alpha = canvas.draft_alpha
+            live_shape = self.live_frame[1].shape if self.live_frame else None
+            if (live_shape and live_shape.kind == 'bitmap' and live_shape.data
+                    and not (mask and (mask.feather or mask.expand or mask.edge or mask.invert))):
+                # The next progress tick replaces this overlay. Paint just the
+                # occupied source rectangle, without queuing a second vector pass.
+                from ..timeline.object_masks import _alpha_crop
+                x,y,r,b = live_shape.crop
+                w,h = live_shape.size
+                tile = np.pad(np.asarray(_alpha_crop(live_shape)),1)
+                rect = QRectF(local.x()+(x-1)*local.width()/w,local.y()+(y-1)*local.height()/h,
+                              (r-x+2)*local.width()/w,(b-y+2)*local.height()/h)
+                painter.drawImage(rect,pending_outline(tile,TINTS.get(self.tint)))
+                alpha = None
+            elif self.live_frame:
+                alpha = mask_raster(self.live_frame[1].shape, self.frame.rgb.shape[1::-1])
+                if mask and (mask.feather or mask.expand or mask.edge or mask.invert):
+                    from ..timeline.object_masks import style_alpha
+                    alpha = style_alpha(alpha, mask.feather, mask.expand, mask.invert, mask.edge)
+            elif alpha is None and mask and mask.id not in self.scene.hidden_masks:
+                alpha = mask.alpha(self.frame.ms, self.frame.rgb.shape[1::-1])
+            if alpha is not None:
+                feather = int(mask.feather) if mask and self.panel.controls['feather_guide'].isChecked() else 0
+                identity = (canvas.draft_alpha if canvas.draft_alpha is not None else
+                            self.live_frame[1] if self.live_frame else mask)
+                colour = tint = TINTS.get(self.tint)
+                signature = (self.frame.ms, alpha.shape, feather, self.tint)
+                contours = self._request_outlines(identity, signature, alpha, feather, tint)
+                if contours[4] is not None:
+                    # The whole selection in translucent red / blue, so what was picked is plain to see.
+                    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+                    painter.drawImage(local, contours[4])
+                painter.save()
+                painter.translate(local.topLeft())
+                painter.scale(local.width(),local.height())
+                line = QColor(*colour) if colour else QColor('#49e9d0')
+                for path,width,color,style in ((contours[3],1,'#f2f6fa',Qt.DashLine),
+                         (contours[2],4,'#0b1016',Qt.SolidLine),(contours[2],2,line,Qt.SolidLine)):
+                    if path is not None:
+                        pen = QPen(QColor(color),width,style); pen.setCosmetic(True)
+                        painter.setPen(pen); painter.drawPath(path)
+                painter.restore()
+            painter.setPen(QPen(QColor('#49e9d0'), 1.5, Qt.DashLine))
+            if canvas.start and canvas.end:
+                bounds = QRectF(placed(canvas.start), placed(canvas.end)).normalized()
+                if self.tool == 'ellipse':
+                    painter.drawEllipse(bounds)
+                elif self.tool == 'pen':
+                    painter.drawLine(placed(canvas.start), placed(canvas.end))
+                else:
+                    painter.drawRect(bounds)
+            knots = list(canvas.knots)
+            closed = canvas.pen_handle is not None
+            if self.tool == 'pen':
+                if canvas.start and not closed:
+                    x,y = canvas.start
+                    u,v = canvas.end
+                    knots.append((x,y,2*x-u,2*y-v,u,v))
+                elif knots and canvas.hover and not closed:
+                    knots.append((*canvas.hover, *canvas.hover, *canvas.hover))
+                elif not knots:
+                    knots = list(canvas.saved_knots())
+                    closed = bool(knots)
+            if knots:
+                painter.setPen(QPen(QColor('#49e9d0'), 2))
+                path = QPainterPath(placed(knots[0]))
+                for earlier, later in zip(knots, knots[1:] + (knots[:1] if closed else [])):
+                    path.cubicTo(placed(earlier[4:]), placed(later[2:]), placed(later))
+                painter.drawPath(path)
+                if canvas.knots and canvas.hover == canvas.knots[0][:2] and len(canvas.knots) >= 3:
+                    painter.drawEllipse(placed(canvas.knots[0]), 7., 7.)
+                for knot in knots:
+                    painter.drawLine(placed(knot[2:]), placed(knot[4:]))
+                    painter.drawEllipse(placed(knot), 3., 3.)
+                    for offset in (2, 4):
+                        painter.drawEllipse(placed(knot[offset:]), 2., 2.)
+            for col,row,positive in canvas.points:
+                painter.setPen(QPen(Qt.white, 1))
+                painter.setBrush(QColor('#008c77' if positive else '#ae3454'))
+                centre = placed((col,row))
+                painter.drawEllipse(centre, 5., 5.)
+                painter.drawLine(centre+QPointF(-3,0), centre+QPointF(3,0))
+                if positive:
+                    painter.drawLine(centre+QPointF(0,-3), centre+QPointF(0,3))
+            self._paint_dock(painter)
+            painter.end()
+            self._put(GUIDE_SLOT, raster)
+        else:
+            canvas.dock_shown = False
+            self._drop(GUIDE_SLOT)
+        canvas.update()
+
+    def mode_label(self):
+        """What the label on the picture says, and the colour of its dot."""
+        from .object_mask_panel import USE_TITLES
+        masks, mask = self.masks(), self.current()
+        if mask is None:
+            return {'box': '点选物体或拖框', 'rect': '矩形 · 在画面上拖出来', 'ellipse': '椭圆 · 在画面上拖出来',
+                    'pen': '钢笔 · 点击落锚，双击或 Enter 闭合'}.get(self.tool, '先框选一个对象'), '#56d8c8'
+        number = next((index for index, item in enumerate(masks, 1) if item.id == mask.id), 1)
+        if self.tracking is not None:
+            return f'蒙版 {number} · 追踪中 · 已写 {getattr(self, "_track_count", 0)} 个轮廓', '#f08fb2'
+        extra = {'positive': ' · 补一块：点漏掉的地方', 'negative': ' · 去一块：点多选的地方'}.get(self.tool, '')
+        if self.frame is not None and not mask.active_at(self.frame.ms):
+            seq = source_to_project(self.target[1], mask.keys[0].ms)
+            where = f'序列 {seq / 1000:.3f} 秒' if seq is not None else f'素材 {mask.keys[0].ms} ms'
+            return f'蒙版 {number} · 当前帧在范围外，移到{where}查看', '#efb968'
+        if mask.use == 'none':
+            return f'蒙版 {number} · 仅选区　画面还没变' + extra, '#56d8c8'
+        return f'蒙版 {number} · {USE_TITLES.get(mask.use, mask.use)}' + extra, '#f08fb2'
+
+    def _paint_dock(self, painter):
+        """The tools and the state label on the picture, into the guide layer being painted."""
+        canvas, mask, busy = self.canvas, self.current(), self.tracking is not None
+        dock = canvas.dock
+        if not self.live_frame:
+            fresh = self.previews.set_frame(self.frame)
+            pictured = (mask, self.tint, self.masks())
+            previous = self._pictured
+            if fresh or previous is None or previous[0] is not mask or previous[1] != self.tint or len(previous[2]) != len(pictured[2]) \
+                    or any(old is not new for old, new in zip(previous[2], pictured[2])):
+                self._pictured = pictured
+                if self.panel:
+                    self.panel.set_previews(self.previews)
+        painter.resetTransform()
+        dock.reflect(mask, self.tool, busy)
+        canvas.dock_shown = canvas.start is None and dock.place(canvas.size(), True)
+        if canvas.dock_shown:
+            dock.draw(painter)

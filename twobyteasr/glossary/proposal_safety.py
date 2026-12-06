@@ -37,8 +37,12 @@ def weak_proposal_reason(text, span, replacement, *, evidence=False, confirmed_a
     return ''
 
 
+def quantity_spans(text):
+    return (m.span() for m in _QUANTITY.finditer(str(text)))
+
+
 def numeric_expression_at(text, start, end):
-    return any(a < end and start < b for a, b in (m.span() for m in _QUANTITY.finditer(str(text))))
+    return any(a < end and start < b for a, b in quantity_spans(text))
 
 
 @lru_cache(maxsize=24)

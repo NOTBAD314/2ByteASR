@@ -43,6 +43,9 @@ def capture_audio_graph(project):
                        for c in getattr(audio.get(g.audio_track_id), 'clips', ()) if c.linked_video_clip_id}
     from ..timeline.studio_transitions import transition_windows, transition_records
     windows = transition_windows(project, 'audio')
+    from ..timeline.audio_keyframes import KINDS, track_curve
+    automation = {track.id: [curve for kind in KINDS if (curve := track_curve(project, track.id, kind)).points]
+                  for track in project.audio_tracks} if project.studio_state.get('audio_keyframes') else {}
     layers = []
     tracks = [t for t in project.video_tracks if t.id in linked or t.id not in associated]
 
@@ -60,7 +63,9 @@ def capture_audio_graph(project):
             stream_start_ms=_stream_start_ms(asset, int(getattr(linked_clip,'stream_index',0))),
             timeline_in_ms=geometry.get('timeline_in_ms',clip.timeline_in_ms),timeline_out_ms=geometry.get('timeline_out_ms',clip.timeline_out_ms),
             source_in_ms=geometry.get('source_in_ms',clip.source_in_ms),source_out_ms=geometry.get('source_out_ms',clip.source_out_ms),
-            audio_envelopes=envelopes,
+            audio_envelopes=envelopes + [{'role': 'track_gain', 'points': curve.window(
+                geometry.get('timeline_in_ms', clip.timeline_in_ms), geometry.get('timeline_out_ms', clip.timeline_out_ms)).rows()}
+                for curve in automation.get(sound.id, ())],
             playback_rate=float(getattr(clip,'playback_rate',1.)),gain_db=track_gain_db(project,sound.id) + float(getattr(linked_clip,'gain_db',0.)),
             project_gain_db=project_gain_db(project),
             # A linked waveform is the video's audio component, never a
@@ -116,7 +121,10 @@ def capture_audio_graph(project):
         if end > start:
             entering[start].append(index)
             leaving[end].append(index)
-    boundaries = sorted(entering.keys() | leaving.keys())
+    replacements = [row for row in project.studio_state.get('audio_stem_replacements', ())
+                    if row['source'] in audio and any(key in audio for key in row['lanes'])]
+    cuts = {pos for row in replacements for pos in (row['start'], row['end'])}
+    boundaries = sorted(entering.keys() | leaving.keys() | cuts)
     graph = AudioPlaybackGraph()
     resolved = []
     solos = solo_track_ids(project)
@@ -131,6 +139,16 @@ def capture_audio_graph(project):
         graph.configure(master_track_id='' if solos else master,solo_track_ids=solos)
         choice = graph.decide(active)
         ids = choice.mix_track_ids if choice.mix_mode else (choice.audible_track_id,)
+        if replacements and not solos:
+            ids = set(ids)
+            for replacement in replacements:
+                if not replacement['start'] <= start < replacement['end']:
+                    continue
+                originals = {row['track_id'] for row in active if row['audio_track_id'] == replacement['source']}
+                if not originals.intersection(ids):
+                    continue
+                ids.difference_update(originals)
+                ids.update(replacement['lanes'])
         for layer in active:
             if layer['track_id'] not in ids or not layer['audio_enabled'] or layer['track_muted']:
                 continue
@@ -183,6 +201,7 @@ def capture_lane_audio_graph(project, lane_id):
     state = working.studio_state
     state['audio_solo_track_ids'] = []
     state['audio_master_mode'] = 'mix_all'
+    state.pop('audio_stem_replacements', None)
     graph = capture_audio_graph(working)
     route_id = next((video for audio, video in audio_lane_ids(working) if audio == lane_id), lane_id)
     graph['segments'] = [s for s in graph['segments'] if s['track_id'] in {lane_id, route_id}

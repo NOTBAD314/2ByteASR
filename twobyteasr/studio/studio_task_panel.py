@@ -11,6 +11,8 @@ The full record stays one click away.
 
 from __future__ import annotations
 
+from ..design.tool_menu import set_click_menu
+
 import html
 import json
 from collections import Counter
@@ -541,7 +543,9 @@ class SubtitleTaskPanel(QDialog):
         top.addLayout(self.pills)
         self.more_tasks = QToolButton()
         self.more_tasks.setObjectName('taskMore')
-        self.more_tasks.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        older_menu = QMenu(self.more_tasks)
+        self._older_task_keys = []
+        set_click_menu(self.more_tasks, older_menu, self._fill_older_tasks)
         self.more_tasks.hide()
         top.addWidget(self.more_tasks)
         top.addStretch(1)
@@ -749,16 +753,18 @@ class SubtitleTaskPanel(QDialog):
             pill.setIcon(mark_icon(status, 16))
             pill.setIconSize(QSize(16, 16))
             self.pills.addWidget(pill)
-        older = [key for key in self._order if key not in recent]
+        older = self._older_task_keys = [key for key in self._order if key not in recent]
         self.more_tasks.setVisible(bool(older))
         if older:
             self.more_tasks.setText(f'更早 {len(older)} 项')
-            menu = QMenu(self.more_tasks)
-            for key in reversed(older):
-                task = self._models[key]
-                action = menu.addAction(mark_icon(self._task_state(task), 16), self._task_label(task))
-                action.triggered.connect(lambda _=False, key=key: self._pick(key))
-            self.more_tasks.setMenu(menu)
+
+    def _fill_older_tasks(self):
+        menu = self.more_tasks.menu()
+        menu.clear()
+        for key in reversed(self._older_task_keys):
+            task = self._models[key]
+            action = menu.addAction(mark_icon(self._task_state(task), 16), self._task_label(task))
+            action.triggered.connect(lambda _=False, key=key: self._pick(key))
 
     # ── counts and filters ──
     def _counts(self, task):

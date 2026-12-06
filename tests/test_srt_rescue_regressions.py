@@ -90,7 +90,9 @@ def test_s02_failure_cannot_replace_s00_s01_or_existing_s02(tmp_path, monkeypatc
         originals[path] = path.read_bytes()
     writer = export._atomic_text_write
     def corrupt(path, content):
-        writer(path, content.replace("第二句话", "损坏") if "S02" in path.name else content)
+        writer(path, content)
+        if "S02" in path.name:
+            path.write_text(path.read_text("utf8").replace("第二句话", "损坏"), encoding="utf8")
     monkeypatch.setattr(export, "_atomic_text_write", corrupt)
     with pytest.raises(export.SubtitleVerificationError) as caught:
         export.export_subtitle_artifacts(p, tmp_path, "已有", export.SubtitleExportOptions(frozenset({"srt"}), "per_speaker"))

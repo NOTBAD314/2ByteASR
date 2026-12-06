@@ -20,6 +20,8 @@ Strict safety guarantees:
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_records_only
+
 import copy
 import json
 import os
@@ -681,7 +683,7 @@ def maybe_run_auto_pipeline(
         return None
     if load_receipt(project) is not None:
         return None
-    if not getattr(project, "cues", ()):
+    if not read_records_only(project):
         return None
     if getattr(project, "edit_history", None):
         return None

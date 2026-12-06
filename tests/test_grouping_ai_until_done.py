@@ -20,7 +20,7 @@ from twobyteasr.subtitle_rules.language_rules import language_scope
 from twobyteasr.subtitle_rules.grouping import GROUPING_SCHEMA
 from twobyteasr.subtitle_rules.grouping_quality import BoundaryQuality
 from twobyteasr.subtitle_rules.ai_boundary_policy import (
-    blocking_issues, break_candidates, inspect, must_retain_source, place_on_marks,
+    blocking_issues, boundary_structure_violations, break_candidates, inspect, must_retain_source, place_on_marks,
     preserve_rejected_windows, select_model_boundary_domain)
 from twobyteasr.subtitle_rules.grouping_quality_request import (
     MAX_QUALITY_ROUNDS, QualityRetryBudget, retry_quality_windows)
@@ -83,15 +83,86 @@ def test_a_pick_between_marks_moves_to_the_nearest_mark():
     assert place_on_marks([5, 20], [5, 20], right=20) == ([5, 20], [])
 
 
+@pytest.mark.parametrize('source_edge', [True, False])
+def test_evidenced_break_outweighs_cross_sentence_pseudo_word(source_edge):
+    quality = quality_of('只是多抽了四十抽出了一个凯撒')
+    edge = len('只是多抽了四十抽')
+    if source_edge:
+        quality.source_edges.add(edge)
+    else:
+        quality.pauses[edge] = .5
+    quality.known_word_interiors.add(edge)  # tokenizer joined 抽|出 as 抽出
+    boundaries = [edge, quality.total]
+    assert edge in break_candidates(quality)
+    assert not [issue for issue in inspect(quality, boundaries, advisory=True)
+                if issue.get('reason') == 'known_word_split']
+
+
+@pytest.mark.parametrize('parts', [
+    ['再来一个', '八十'],
+    ['抽一个', '八十'],
+    ['还是没有再吃满一个', '八十'],
+    ['又吃满了一个', '一百四十多抽的大保底啊'],
+])
+def test_spoken_object_before_new_number_keeps_source_boundary(parts):
+    quality = quality_of(''.join(parts))
+    edge = len(parts[0])
+    assert not [issue for issue in inspect(quality, [edge, quality.total], advisory=True)
+                if issue.get('reason') == 'measure_without_noun']
+
+
+def test_numeric_measure_and_verb_object_regressions_are_structural_damage():
+    numeric = quality_of('又吃满了一个一百四十多抽的大保底啊')
+    bad_numeric = len('又吃满了一个一百四十')
+    assert (bad_numeric + 1, 'number_measure_split') in boundary_structure_violations(numeric, [bad_numeric + 1])
+    assert (bad_numeric, 'number_measure_split') in boundary_structure_violations(
+        numeric, [bad_numeric, numeric.total])
+
+    verb = quality_of('只是多抽了四十抽出了一个凯撒')
+    edge = len('只是多抽了四十抽出了')
+    verb.tagged_tokens = [
+        {'text': '出了', 'pos': 'v', 'start': edge - 2, 'end': edge},
+        {'text': '一个', 'pos': 'mq', 'start': edge, 'end': edge + 2},
+    ]
+    assert (edge, 'verb_object_split') in boundary_structure_violations(verb, [edge, verb.total])
+
+
+@pytest.mark.parametrize('parts,bad', [
+    (('只是多抽了四十抽', '出了一个凯撒'), '只是多抽了四十抽出了'),
+    (('又吃满了一个', '一百四十多抽的大保底啊'), '又吃满了一个一百四十'),
+    (('还是没有 再吃满一个', '八十'), None),
+])
+def test_recorded_model_boundaries_through_snap_and_retry_gates(parts, bad):
+    from twobyteasr.subtitle_rules.grouping_quality import quality_for_segments
+    from twobyteasr.subtitle_rules.grouping_quality_request import correction_regression
+    if bad is None:
+        parts = (*parts, '这要是歪的话 那我们炸了')
+    rows = [SpeechSegment(i, i, i + 1., s, 1., []) for i, s in enumerate(parts)]
+    quality = quality_for_segments(rows)
+    select_model_boundary_domain(quality)
+    edge = len(parts[0].replace(' ', ''))
+    original = sorted(quality.source_edges - {0})
+    assert edge in break_candidates(quality)
+    assert not [issue for issue in inspect(quality, original, advisory=True)
+                if issue.get('start') == edge and issue.get('kind') in
+                {'word_or_dependency_split', 'semantic_boundary', 'dangling_edge'}]
+    if bad:
+        proposed = [len(bad), quality.total]
+        assert place_on_marks(original, proposed, quality=quality) == (original, [])
+        assert correction_regression(quality, original, proposed, 0, quality.total)
+    else:
+        assert correction_regression(quality, original, original[1:], 0, quality.total)
+
+
 def test_every_batch_gets_a_request_per_round():
     budget = QualityRetryBudget()
     budget.register_batches(range(1, 41))
-    assert budget.share() >= MAX_QUALITY_ROUNDS == 4
+    assert budget.share() == MAX_QUALITY_ROUNDS == 1
     for batch in range(1, 41):
         assert all(budget.take(2048, batch_index=f'{batch}.quality-{n}') for n in range(MAX_QUALITY_ROUNDS))
 
 
-def test_failing_window_goes_back_until_the_ai_gets_it_right():
+def test_unresolved_hard_window_is_not_requested_three_times():
     text = '不同的是你们的钓饵是一颗微不足道的头颅而他的钓饵则是你们每个人的欲望'
     quality = quality_of(text)
     good = [len('不同的是你们的钓饵'), len('不同的是你们的钓饵是一颗微不足道的头颅'),
@@ -109,8 +180,9 @@ def test_failing_window_goes_back_until_the_ai_gets_it_right():
     result = retry_quality_windows(quality, [quality.total], [quality.total],
         provider=SimpleNamespace(complete=complete), snapshot=snapshot(), schema=GROUPING_SCHEMA,
         budget=QualityRetryBudget(), record=lambda *a, **k: None)
-    assert calls == [1, 2, 3]
-    assert pieces(quality, result) == ['不同的是你们的钓饵', '是一颗微不足道的头颅', '而他的钓饵', '则是你们每个人的欲望']
+    assert calls == [1]
+    assert result == [quality.total]  # uncorrected answer remains visible for review
+
 
 
 def test_the_ai_best_answer_stands_instead_of_the_asr_sentence():
@@ -229,9 +301,10 @@ def test_window_carries_the_reference_and_a_kept_note_is_not_asked_again():
         return json.dumps({'windows': [{'id': w['id'], 'boundaries': [9, w['total_length']]}
                                        for w in body['windows']]})
 
+    events = []
     result = retry_quality_windows(quality, [quality.total], [quality.total],
         provider=SimpleNamespace(complete=complete), snapshot=snapshot(), schema=GROUPING_SCHEMA,
-        budget=QualityRetryBudget(), record=lambda *a, **k: None)
+        budget=QualityRetryBudget(), record=lambda name,**p:events.append((name,p)))
     assert bodies[0]['windows'][0]['reference_answer']['texts'] == ['现在终于轮到', '无敌的飞飞狐登场啦！']
-    # Round 2 shows the new 的｜ note once; the AI keeps its answer; no third ask.
-    assert len(bodies) == 2 and pieces(quality, result) == ['现在终于轮到无敌的', '飞飞狐登场啦！']
+    assert len(bodies)==1 and result==[quality.total]
+    assert any(p.get('reason')=='new_structural_damage' for _,p in events)

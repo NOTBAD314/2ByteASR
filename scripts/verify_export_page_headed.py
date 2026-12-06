@@ -36,9 +36,11 @@ def main() -> int:
     parser.add_argument('--size', default='1600x830')
     parser.add_argument('--langs', default='', help='interface languages to capture too, e.g. en,ru')
     parser.add_argument('--timeout', type=int, default=600)
+    parser.add_argument('--daily-ux-smoke', action='store_true')
     args = parser.parse_args()
     out = args.output.resolve()
-    if out.exists() or not out.is_relative_to(ROOT / 'tmp'):
+    root_tmp = Path(os.environ.get('TWOBYTEASR_AUDIT_TMP_ROOT', ROOT / 'tmp')).resolve()
+    if root_tmp.name.lower() != 'tmp' or out.exists() or not out.is_relative_to(root_tmp):
         raise ValueError('A fresh output directory under the repository tmp/ is required')
     out.mkdir(parents=True)
     profile = out / 'profile'
@@ -50,6 +52,14 @@ def main() -> int:
     ui_zoom.set_zoom_percent(args.zoom)   # isolated QSettings shared with the app (same test root)
     from verify_ui_polish_headed import _fixture
     fixture = _fixture(out)   # the acceptance runner requires its own copied project
+    if args.daily_ux_smoke:
+        from twobyteasr.projects.studio_project import load_project
+        import subprocess
+        cover = fixture.parent / 'preview' / 'project-cover.jpg'
+        cover.parent.mkdir(exist_ok=True)
+        subprocess.run([str(ROOT / 'tools' / 'ffmpeg' / 'bin' / 'ffmpeg.exe'), '-loglevel', 'error',
+                        '-ss', '1', '-i', load_project(fixture).media.path, '-frames:v', '1', str(cover)],
+                       check=True, timeout=15)
     local, roaming = out / 'local', out / 'roaming'
     local.mkdir()
     roaming.mkdir()
@@ -62,13 +72,15 @@ def main() -> int:
                TWOBYTEASR_STARTUP_PROJECT=str(fixture), TWOBYTEASR_TEST_ROOT=str(profile), PYTHONUTF8='1',
                HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONFAULTHANDLER='1',
                TWOBYTEASR_ACCEPTANCE_DIR=str(out), TWOBYTEASR_ACCEPTANCE_SCENARIO='export-page',
-               TWOBYTEASR_INVOKER_CWD=str(ROOT), TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1', QT_QPA_PLATFORM='windows',
+               TWOBYTEASR_INVOKER_CWD=str(root_tmp.parent), TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1', QT_QPA_PLATFORM='windows',
                NO_PROXY='127.0.0.1,localhost', HTTP_PROXY='http://127.0.0.1:9', HTTPS_PROXY='http://127.0.0.1:9',
                TWOBYTEASR_EXPORT_PAGE_THEME=args.theme, TWOBYTEASR_EXPORT_PAGE_SIZE=args.size,
                TWOBYTEASR_EXPORT_PAGE_LANGS=args.langs)
+    if args.daily_ux_smoke:
+        env['TWOBYTEASR_DAILY_UX_SMOKE'] = '1'
     command = [str(args.exe.resolve())] if args.exe else [sys.executable, '-B', str(ROOT / 'quick_start.py')]
     from isolated_windows_desktop import run_on_desktop
-    code = run_on_desktop(command, cwd=ROOT, env=env, output=out / 'process', timeout=args.timeout)
+    code = run_on_desktop(command, cwd=root_tmp.parent, env=env, output=out / 'process', timeout=args.timeout)
     path = out / 'result.json'
     result = json.loads(path.read_text('utf-8')) if path.exists() else dict(passed=False, error='no result')
     summary = dict(passed=bool(result.get('passed')) and code == 0 and bool(result.get('gui_shutdown')), exit=code,

@@ -183,10 +183,14 @@ def resolve_provider_snapshot(settings, *, timeout_policy=None, stage="group") -
     capabilities = tuple(str(x) for x in values.get("capabilities", ("text", "structured_output")))
     json_mode = bool(models.get(f'{prefix}_json_mode', values.get('json_mode', True)))
     structured_output = bool(models.get(f'{prefix}_structured_output', values.get('structured_output', True)))
+    if 'relay_stream' in endpoint:
+        structured_output = False
     public = {"profile": profile_id, "provider": endpoint["provider"], "model": endpoint["model"],
               "endpoint": endpoint_identity(endpoint.get("base_url", "")),
               "protocol": endpoint["protocol"], "transport": transport, "capabilities": capabilities,
               "json_mode": json_mode, "structured_output": structured_output}
+    if 'relay_stream' in endpoint:
+        public['stream'] = endpoint['relay_stream']
     from .subtitle_request_policy import settings_policy
     policy = settings_policy(frozen, stage, endpoint)
     policy["reasoning_profile"] = endpoint.get("reasoning_profile", "")

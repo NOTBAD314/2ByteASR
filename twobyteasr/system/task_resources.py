@@ -151,6 +151,17 @@ class AdaptiveGate:
 
 LOCAL_ALIGNMENT_GATE = AdaptiveGate(1)
 CPU_ALIGNMENT_GATE = AdaptiveGate(max(1, min(2, (os.cpu_count() or 2)//4)))
+PYTHON_CPU_GATE = threading.Semaphore(1)
+
+
+@contextmanager
+def python_cpu_section():
+    """Serialize pure-Python CPU bursts (jieba/regex/difflib) so HTTP I/O threads stay responsive."""
+    PYTHON_CPU_GATE.acquire()
+    try:
+        yield
+    finally:
+        PYTHON_CPU_GATE.release()
 
 
 def cloud_request_workers(snapshot, configured):

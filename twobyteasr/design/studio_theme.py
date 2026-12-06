@@ -188,6 +188,9 @@ QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 
 def _secondary_theme_override(theme: ThemeDefinition) -> str:
     return f"""
+QWidget#stylePresetManager, QWidget#stylePresetManager QLabel {{ color: {theme.text}; }}
+QWidget#stylePresetManager QLabel#studioSaveState {{ color: {theme.text_muted}; }}
+QTreeWidget#stylePresetTree, QTreeWidget#stylePresetTree::item {{ color: {theme.text}; }}
 QDialog, QMessageBox, QMenu {{ background: {theme.surface}; color: {theme.text}; border-color: {theme.border}; }}
 QDialog QLabel, QMessageBox QLabel, QMenu::item {{ color: {theme.text}; }}
 QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit,

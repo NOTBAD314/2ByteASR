@@ -21,6 +21,10 @@ class PaintedMotion:
         self.last = None
         self.pending = True
 
+    def first_interval(self) -> float:
+        self.elapsed_ms = min(self.refresh_ms, self.duration_ms)
+        return self.elapsed_ms / self.duration_ms
+
     def painted(self) -> None:
         if not self.pending:
             return

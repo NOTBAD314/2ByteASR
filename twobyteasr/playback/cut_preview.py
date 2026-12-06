@@ -66,6 +66,30 @@ def single_source_cut_stops(spec):
     return (path, tuple(project_stops), tuple(source_stops)) if len(source_stops)>1 else None
 
 
+def eligible_automatic_cut_preview(project, plan, spec):
+    """Bound the speculative render and leave authored processing on the canonical route."""
+    if (spec is None or spec.duration_ms > 30_000 or len(spec.runs) > 12
+            or single_source_cut_stops(spec) is None
+            or any(run.gain_db or run.end_ms > 60_000 for run in spec.runs)
+            or any(left.end_ms >= right.start_ms for left, right in zip(spec.runs, spec.runs[1:]))):
+        return False
+    path = Path(spec.runs[0].path)
+    if path.suffix.lower() not in {'.mp4', '.mkv', '.mov'}:
+        return False
+    clips = [clip for track, index, _ in plan.tracks if track.id == spec.track_id
+             for _, clip, _ in index.rows]
+    if not clips or any(clip.effects.keys() - {'blendMode', 'chromaKey'} for clip in clips):
+        return False
+    metadata = plan.assets[clips[0].asset_id].video_metadata
+    try:
+        width = int(metadata.get('width') or project.media.width or 0)
+        height = int(metadata.get('height') or project.media.height or 0)
+        fps = float(Fraction(str(metadata.get('fps') or 0)))
+    except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+        return False
+    return 0 < width <= 1920 and 0 < height <= 1080 and 0 <= fps <= 60
+
+
 def describe_primary_cut_preview(project, plan) -> PrimaryCutPreview | None:
     """Use the canonical path for graphs the prepared renderer cannot match."""
     from ..projects.studio_project import VideoTransform
@@ -264,7 +288,7 @@ def _prepare_pcm(fragments, ffmpeg, scratch, cancelled, verify_budget):
     return targets, pcm_bytes
 
 
-def prepare_primary_cut_preview(spec, ffmpeg, root, cancelled, *, retain=()):
+def prepare_primary_cut_preview(spec, ffmpeg, root, cancelled, *, retain=(), automatic=False):
     """Build verified fragments and publish the complete preview with replace()."""
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -278,7 +302,10 @@ def prepare_primary_cut_preview(spec, ffmpeg, root, cancelled, *, retain=()):
         if run.path not in formats:
             stat = Path(run.path).stat()
             stamps[run.path] = (stat.st_size, stat.st_mtime_ns)
-            formats[run.path] = (_probe(run.path, ffprobe, cancelled), stat)
+            fmt = _probe(run.path, ffprobe, cancelled)
+            if automatic and (fmt.width > 1920 or fmt.height > 1080 or fmt.rate > 60):
+                raise ValueError('source exceeds automatic cut preview format limits')
+            formats[run.path] = (fmt, stat)
         fmt, stat = formats[run.path]
         if fmt != next(iter(formats.values()))[0]:
             raise ValueError('cut preview sources differ in geometry or frame format')

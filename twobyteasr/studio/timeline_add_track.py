@@ -10,6 +10,7 @@ from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QToolButton
 
 from ..design.studio_theme import create_studio_menu
+from ..design.tool_menu import set_click_menu
 from ..design.themed_icons import install_themed_icon
 from ..i18n import tr
 from ..i18n_widgets import bind_text
@@ -22,7 +23,6 @@ def install_add_track_button(page) -> QToolButton:
     install_themed_icon(button, "fa5s.plus", "secondary")
     button.setIconSize(QSize(12, 12))
     button.setFixedSize(QSize(26, 24))
-    button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
     bind_text(button, '新建轨道：字幕轨或视频轨', property='toolTip')
     menu = create_studio_menu(button)
 
@@ -34,8 +34,7 @@ def install_add_track_button(page) -> QToolButton:
         for action in (subtitle, video):
             action.setEnabled(page.project is not None)
 
-    menu.aboutToShow.connect(fill)
-    button.setMenu(menu)
+    set_click_menu(button, menu, fill)
     button.move(10, (timeline.RULER_HEIGHT - button.height()) // 2)
     button.show()
     page.timeline_add_track_button = button

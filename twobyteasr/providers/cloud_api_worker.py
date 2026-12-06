@@ -64,7 +64,7 @@ def run(request: dict) -> list:
 
     def event(kind, payload):
         if kind not in {'cue_delta', 'asr_progress', 'asr_reference_delta', 'api_usage', 'asr_request_retry',
-                        'asr_retry_sweep', 'cloud_asr_timing_repaired', 'asr_phase_timing', 'asr_language_request',
+                        'asr_retry_sweep', 'asr_request_split', 'asr_batch_stopped', 'cloud_asr_timing_repaired', 'asr_phase_timing', 'asr_language_request',
                         'asr_shard_ready', 'mosi_scheduler', 'remote_submission_intent', 'remote_task_accepted'}:
             return
         if kind == 'api_usage' and payload.get('stage') == 'asr':
@@ -76,6 +76,8 @@ def run(request: dict) -> list:
                              requested_language=request.get('requested_language', 'auto'))
     with activate_runtime_context(context), run_event_observer(event):
         if not request.get('native_job'):
+            if request.get('stream_ready_rows'):
+                context.primary_ready_callback=lambda payload:event('asr_shard_ready',payload)
             return asr._transcribe_qwen_api(request['source_path'], chunks, publish_primary=request['publish_primary'],
                                             _endpoint=request['endpoint'], _context=request['context'])
         from .cloud_asr_jobs import filetrans, transcribe_chunks
@@ -144,7 +146,7 @@ def run(request: dict) -> list:
                                    resplit_blocked=bool(request.get('resplit_blocked')),
                                    on_timing=lambda data: event('asr_phase_timing', data))
         return transcribe_chunks(audio, endpoint, cache, progress=progress, check=check, on_rows=on_rows,
-                                 workers=request['workers'])
+                                 workers=request['workers'], restart_terminal=bool(request.get('restart_terminal')))
 
 
 def filetrans_storage(request: dict, endpoint: dict):

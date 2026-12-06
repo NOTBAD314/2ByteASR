@@ -422,3 +422,30 @@ def test_legal_repeat_merge_uses_source_spans_not_reindexed_cue_ids():
     joined=dict(row(0,4,'はいはい'),cue_id=1,source_spans=[dict(source_id=7,char_start=0,char_end=4,raw_text='はいはい')])
     coverage.checkpoint(state,'segmentation',[a,b]);coverage.checkpoint(state,'final_cues',[joined])
     assert not state['gaps']
+
+
+def test_pause_layout_preserves_source_identity_and_detects_each_changed_character():
+    source = '重复重复甲乙'
+    def lost(text, owner=7, speaker='S00'):
+        state = dict(gaps=[], stages=[], speech_ranges=[[0, 4]])
+        coverage.checkpoint(state, 'prepared_source', [dict(row(0, 4, source), segment_id=7, speaker='S00')])
+        parts = [text[:3], text[3:]]
+        cues = [dict(row(i, i+1, part.strip()), cue_id=i, speaker=speaker,
+                     source_spans=[dict(source_id=owner, char_start=start, raw_text=part)])
+                for i, (start, part) in enumerate(zip((0, 3), parts))]
+        coverage.checkpoint(state, 'segmentation', cues)
+        return [gap['reason'] for gap in state['gaps']]
+    assert not lost('重复 重复甲乙')
+    for i in range(len(source)):
+        assert lost(source[:i]+source[i+1:]) == ['downstream_text_loss']
+    assert lost('重复重复乙甲') and lost(source, owner=8) and lost(source, speaker='other')
+
+
+def test_stale_spans_cannot_borrow_repeated_text_from_the_next_source():
+    state = dict(gaps=[], stages=[], speech_ranges=[[0, 4]])
+    sources = [dict(row(0, 2, '甲乙'), segment_id=1), dict(row(2, 4, '甲乙'), segment_id=2)]
+    coverage.checkpoint(state, 'prepared_source', sources)
+    cue = dict(row(0, 4, '甲甲乙'), cue_id=1,
+               source_spans=[dict(source_id=i, char_start=0, raw_text='甲乙') for i in (1, 2)])
+    coverage.checkpoint(state, 'segmentation', [cue])
+    assert state['gaps'][0]['reason'] == 'downstream_text_loss'

@@ -21,9 +21,10 @@ DEEPSEEK = dict(ai_service='deepseek', polish_provider='deepseek', group_provide
 
 
 @pytest.fixture
-def keys(monkeypatch):
+def keys(monkeypatch, tmp_path):
     """The DeepSeek key as the scoped DPAPI store would return it."""
-    from twobyteasr.providers import llm_config
+    from twobyteasr.providers import ai_connection_record, llm_config
+    monkeypatch.setattr(ai_connection_record, 'record_path', lambda: tmp_path / ai_connection_record.FILE_NAME)
     stored = {}
     monkeypatch.setattr(llm_config, 'read_scoped_api_key',
                         lambda provider, base_url='': (stored.get(provider, ''), 'test' if stored.get(provider) else ''))
@@ -84,14 +85,17 @@ def test_the_card_shows_only_the_way_to_set_it_up_until_connected(window, keys):
     w._refresh_home_process_facts()
     assert card.view.state == record.FAILED and card.test_button.text() == '重新测试'
     record.remember(w.legacy.RUNTIME_SETTINGS, 'polish', True)
-    card.set_compact(False)      # a tall window (short ones drop the feature row)
     w._refresh_home_process_facts()
     _settle()
     assert card.view.state == record.READY
     assert w.home_process_card.property('aiLock') is False and w.content_profile_card.property('aiLock') is False
     assert not w.content_frost.isVisible()
     assert 'deepseek-chat' in card.title_label.text() and '测试通过' in card.summary_label.text()
-    assert not card.feature_row.isHidden() and card.test_button.isHidden() and not card.settings_button.isHidden()
+    assert card.test_button.isHidden() and not card.settings_button.isHidden()
+    assert card.feature_row.isHidden() == (w._home_tier[0] == 0)
+    for compact in (False, True):
+        card.set_compact(compact)
+        assert card.feature_row.isHidden() == compact
     assert w.terms.isEnabled()
 
 

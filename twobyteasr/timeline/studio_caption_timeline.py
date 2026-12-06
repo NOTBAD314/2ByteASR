@@ -6,6 +6,7 @@ or denies caption editing. All destructive interval edits use [start, end).
 """
 from __future__ import annotations
 import copy
+import marshal
 import uuid
 from dataclasses import asdict
 from PySide6.QtGui import QUndoCommand
@@ -393,6 +394,24 @@ def ripple_caption_range(project, start, end, *, locked=(), shared_cues=False, r
     once in the surviving compressed interval and mark it for manual review.
     This never distributes text proportionally or duplicates a whole sentence.
     """
+    from .caption_revision import available
+    # Explicit legacy callers asking for each shifted ID own that expansion.
+    owner=vars(project).get('_formal_owner')
+    if owner is not None and owner.snapshot is not None and not owner.read_depth:
+        # An unversioned caller asked to mutate the live document directly.
+        # Managed commands use CaptionRevision.cut inside their transaction.
+        owner.retire()
+    revision = available(project) if rigid_shifts is None else None
+    if revision is not None and end > start:
+        disabled = marshal.loads(revision.light).get(DISABLED_KEY, ())
+        skipped = set(revision.tree.lanes) & (set(locked) | set(disabled))
+        after = revision.cut(start, end, skipped)
+        after.install(project)
+        return skipped
+    return _ripple_rows(project, start, end, locked=locked, shared_cues=shared_cues, rigid_shifts=rigid_shifts)
+
+
+def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shifts=None):
     ensure_independent_captions(project)
     delta = end-start
     from ..projects.studio_project import StudioCue
@@ -656,13 +675,16 @@ def restore_generated_edit_captions(project, media_path):
     receipts = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     wanted = _normalized_media_source(media_path)
     restored = 0
-    cues = list(project.cues)
+    removed = set()
+    restored_rows = []
+    last_removal = {}
     for entry in stash.get('entries', ()):
         anchor = entry.get('anchor') or {}
         if anchor.get('source_path') != wanted:
             continue
         parts = set(entry.get('parts') or ())
-        cues = [cue for cue in cues if cue.id not in parts]
+        removed.update(parts)
+        last_removal.update((part, restored) for part in parts)
         for part in parts:
             receipts.pop(part, None)
         original = StudioCue(**entry['cue'])
@@ -679,8 +701,10 @@ def restore_generated_edit_captions(project, media_path):
             if CLOCK in receipt:
                 receipt[CLOCK] = int(receipt[CLOCK]) + delta
             receipts[original.id] = receipt
-        cues.append(original)
+        restored_rows.append(original)
         restored += 1
+    cues = [cue for cue in project.cues if cue.id not in removed]
+    cues.extend(cue for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i)
     project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
     return restored
 

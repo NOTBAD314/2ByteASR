@@ -41,7 +41,7 @@ class FairRequestQueue:
         transport=str(item.runtime.transport)
         key=hashlib.sha256((transport+'\0'+host+'\0'+credential).encode()).hexdigest()
         from ..system.task_resources import live_budget
-        ceiling=min(self.workers,live_budget().ai_requests) if host in {'api.deepseek.com'} else min(4,self.workers)
+        ceiling=min(self.workers, live_budget().ai_requests)
         return key,max(1,ceiling)
 
     def put(self,item,block=True,timeout=None):

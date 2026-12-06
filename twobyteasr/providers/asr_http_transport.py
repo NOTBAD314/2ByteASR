@@ -56,6 +56,8 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
         body = {"model": model, "input": list(messages), "max_output_tokens": max_tokens}
         if json_schema:
             body["text"] = {"format": {"type": "json_schema", "name": "asr", "schema": json_schema, "strict": True}}
+        elif response_format == {"type": "json_object"}:
+            body["text"] = {"format": response_format}
     else:
         body = {"model": model, "messages": list(messages), "max_tokens": max_tokens, "temperature": temperature}
         if response_format is not None:
@@ -107,8 +109,13 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
             observe(diag, 'request_started', {})
             dispatch(diag)
             from .network_policy import post
-            response = post(url, headers=headers, json=body, timeout=timeout, stream=True,
-                            allow_redirects=False, retry_allowed=lambda: not stop.is_set())
+            from .http_pools import check_admission
+            def active():
+                if stop.is_set():
+                    raise LLMRequestError("HTTP 请求已取消。", category="cancelled")
+            with check_admission(active):
+                response = post(url, headers=headers, json=body, timeout=timeout, stream=True,
+                                allow_redirects=False)
             state["response"] = response
             diag["http_status"] = response.status_code
             response_headers = response.headers
@@ -120,7 +127,7 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
             diag["headers_received_ms"] = round((time.perf_counter()-activity_started)*1000, 3)
             chunks=[]
             length=0
-            for chunk in response.iter_content(chunk_size=1):
+            for chunk in response.iter_content(chunk_size=8192):
                 if stop.is_set():
                     return
                 if not chunk:

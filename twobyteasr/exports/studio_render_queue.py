@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -150,12 +151,13 @@ class StudioRenderQueue:
         self._cancel_current = threading.Event()
         self._thread: threading.Thread | None = None
         self._jobs = self.store.load(recover=True)
+        self._on_success: dict[str, Callable] = {}
 
     def jobs(self) -> list[QueuedRenderJob]:
         with self._condition:
             return [QueuedRenderJob.from_dict(item.to_dict()) for item in self._jobs]
 
-    def enqueue(self, job: RenderJob) -> QueuedRenderJob:
+    def enqueue(self, job: RenderJob, *, on_success: Callable | None = None) -> QueuedRenderJob:
         from copy import deepcopy
         from dataclasses import replace
         # QObject-bound preview callbacks cannot be deep-copied or persisted.
@@ -164,6 +166,8 @@ class StudioRenderQueue:
         with self._condition:
             self._jobs.append(queued)
             self.store.save(self._jobs)
+            if on_success is not None:
+                self._on_success[queued.id] = on_success
             self._ensure_worker_locked()
             self._condition.notify_all()
         return QueuedRenderJob.from_dict(queued.to_dict())
@@ -235,6 +239,12 @@ class StudioRenderQueue:
             queued.updated_at = _now()
             with self._condition:
                 self.store.save(self._jobs)
+                callback = self._on_success.pop(queued.id, None)
+            if callback is not None and queued.status == "Completed":
+                try:
+                    callback()
+                except Exception:
+                    logging.getLogger(__name__).exception("Render completion listener failed")
 
 
 _QUEUE: StudioRenderQueue | None = None

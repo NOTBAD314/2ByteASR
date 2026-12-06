@@ -36,7 +36,7 @@ def key(widget, value):
 def seed_candidates(page, monkeypatch):
     from twobyteasr.studio import caption_editor as module
     monkeypatch.setattr(module, 'review_suggestions', lambda *args, **kwargs: [])
-    monkeypatch.setattr(module, 'current_issue_view', lambda *args: SimpleNamespace(for_cue=lambda *a, **kw: ()))
+    monkeypatch.setattr(module, 'published_issue_view', lambda *args: SimpleNamespace(for_cue=lambda *a, **kw: ()))
     monkeypatch.setattr(page, '_review_suggestions_for', lambda *args, **kwargs: ())
     text = page.subtitle_edit_input.toPlainText()
     def row(word, *options):

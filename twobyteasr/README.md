@@ -17,6 +17,7 @@
 | `timeline/` | 時間軸的資料與規則：時間換算、剪輯序列、可撤銷的編輯指令、選取與吸附 | [timeline/README.md](timeline/README.md) |
 | `studio/` | 工作台畫面：`SubtitleStudioPage` 與它的分工混入、時間軸元件、影片畫布、面板、快捷鍵 | [studio/README.md](studio/README.md) |
 | `playback/` | 工作台播放：mpv 程序、單一播放時鐘、音訊引擎、視訊解碼與多軌合成 | `playback_clock.py`、`studio_mpv.py` |
+| `plugins/` | 隔離探測 OpenFX 描述器、載入單通道 GLSL／ISF 效果 | `openfx_host.py`、`shader_plugins.py` |
 | `media/` | 媒體檔：匯入、探測、索引、相容副本、可用性檢查、彈幕檔 | `media_service.py` |
 | `exports/` | 匯出：字幕檔、壓制成片、單幀、音訊混音，以及匯出工作區 | `studio_subtitle_export.py`、`studio_render.py`、`studio_export_ui.py` |
 | `caption_style/` | 字幕外觀（手動設定）：樣式配方、預設、字型、效果 DSL、動效庫、每條字幕的樣式解析 | `style_recipe.py`、`studio_style_controller.py` |

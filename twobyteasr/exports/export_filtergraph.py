@@ -61,7 +61,20 @@ def _transform(clip):
     return dict(_DEFAULTS, **(clip.get('transform') or {}))
 
 
+def legacy_curves(effects):
+    """True when every keyframe segment uses one of the four curves the FFmpeg expressions know.
+
+    2026-12-04 merge: ``bezier:`` and ``hold`` keys (keyframe tools) are sampled by the raster
+    compositor only; an FFmpeg expression would play them as straight lines.
+    """
+    from ..timeline.easing import LEGACY
+    return all(len(point) < 3 or point[2] in LEGACY
+               for points in ((effects or {}).get('video_keyframes') or {}).values() for point in points)
+
+
 def _default_geometry(clip):
+    if (clip.get("effects") or {}).get("video_keyframes"):
+        return False
     transform = clip.get('transform') or {}
     return all(transform.get(k, v) == v for k, v in _DEFAULTS.items())
 
@@ -78,6 +91,10 @@ def direct_video_layout(graph):
     (z_index, id), clips in track order.
     """
     if not graph or graph.get('audio_mix') is None or any(t.get('media') == 'video' for t in graph.get('clip_transitions', [])):
+        return None
+    from ..playback.canvas_background import normalized, shows
+    if shows(normalized(graph.get('canvas_background'))):
+        # 画布背景 (blur / colours / image) is painted by the raster compositor only.
         return None
     assets = {a['asset_id']: a for a in graph.get('media_pool', [])}
     from ..media.animated_gif import is_frame_image
@@ -96,15 +113,19 @@ def direct_video_layout(graph):
             effects = clip.get('effects') or {}
             if effects.get('blendMode', 'normal') != 'normal' or (effects.get('chromaKey') or {}).get('enabled'):
                 return None
-            if effects.keys() - {'blendMode', 'chromaKey'}:
+            from .native_video_effects import native_mask
+            masks = effects.get('object_masks', ())
+            metadata = asset.get('video_metadata') or {}
+            if masks and (not metadata.get('width') or not metadata.get('height') or not all(map(native_mask, masks))):
+                return None
+            if effects.keys() - {'blendMode', 'chromaKey', 'redactions', 'object_masks', 'video_keyframes'}:
+                return None
+            if not legacy_curves(effects):
                 return None
             if float(clip.get('playback_rate', 1)) <= 0:
                 return None
             transform = _transform(clip)
             if transform['fit_mode'] not in {'contain', 'cover', 'stretch'}:
-                return None
-            if float(transform['rotation']) % 360 and (transform['anchor_x'] != .5 or transform['anchor_y'] != .5):
-                # FFmpeg rotates about the picture centre; QPainter about the anchor.
                 return None
             ordered.append((track_index, clip))
     clips = [clip for _, clip in ordered]
@@ -130,18 +151,49 @@ def simple_video_clips(graph):
     return None if layout is None else layout['base'] + layout['layers']
 
 
-def _scale_expression(transform, width, height):
-    sx = max(.01, float(transform['scale_x']))
-    sy = max(.01, float(transform['scale_y']))
+def _scale_expression(transform, width, height, *, sx=None, sy=None, dynamic=False):
+    sx = sx or str(max(.01, float(transform['scale_x'])))
+    sy = sy or str(max(.01, float(transform['scale_y'])))
     source_w = 'iw*sar'
     if transform['fit_mode'] == 'stretch':
-        w, h = f'{width}*{sx:.9g}', f'{height}*{sy:.9g}'
+        w, h = f'{width}*{sx}', f'{height}*{sy}'
     else:
         pick = 'max' if transform['fit_mode'] == 'cover' else 'min'
         factor = f'{pick}({width}/({source_w}),{height}/ih)'
-        w, h = f'{source_w}*{factor}*{sx:.9g}', f'ih*{factor}*{sy:.9g}'
+        w, h = f'{source_w}*{factor}*{sx}', f'ih*{factor}*{sy}'
     # Quoted: the expressions contain commas.
-    return f"scale=w='max(2,round({w}))':h='max(2,round({h}))':eval=init"
+    return f"scale=w='max(2,round({w}))':h='max(2,round({h}))':eval={'frame' if dynamic else 'init'}"
+
+
+# Windows limits a whole command line to 32767 characters. Redaction tracks
+# carry one command per keyframe segment, so a long graph goes into a file.
+INLINE_GRAPH_LIMIT = 12000
+
+
+def script_long_filtergraph(command):
+    """Move an over-long ``-filter_complex`` value into a per-run script file."""
+    if '-filter_complex' not in command:
+        return command
+    at = command.index('-filter_complex')
+    if len(command[at + 1]) <= INLINE_GRAPH_LIMIT:
+        return command
+    import tempfile
+    import time
+    import uuid
+    from pathlib import Path
+    folder = Path(tempfile.gettempdir()) / '2ByteASR-filtergraphs'
+    folder.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    for old in folder.glob('*.ffgraph'):
+        try:
+            if now - old.stat().st_mtime > 2 * 86400:
+                old.unlink()
+        except OSError:
+            pass
+    target = folder / f'{uuid.uuid4().hex}.ffgraph'
+    target.write_text(command[at + 1], encoding='utf-8')
+    # FFmpeg 7+: a leading slash reads the option value from the named file.
+    return [*command[:at], '-/filter_complex', str(target), *command[at + 2:]]
 
 
 def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), caption_filter=None, video_overlays=()):
@@ -150,13 +202,16 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
     from .timeline_media import resolve_video_graph
     from .studio_render import video_input_acceleration
     graph = resolve_video_graph(job.direct_video_graph, ffmpeg)
+    if job.export_context.get('native_windows'):
+        from .native_frame_windows import compile_windows
+        return compile_windows(ffmpeg, job, graph, ass_filter)
     layout = direct_video_layout(graph)
     if layout is None:
         raise ValueError('Unsupported direct video graph')
     fps = Fraction(str(job.settings.fps or graph.get('fps') or 30)).limit_denominator(100100)
-    start = Fraction(str(job.start_seconds or 0))
+    start = Fraction(str(job.export_context.get('_native_start', job.start_seconds or 0)))
     duration = Fraction(str(job.duration_seconds or graph['duration_ms']/1000))
-    count = math.ceil(duration * fps)
+    count = job.export_context.get('_native_count') or math.ceil(duration * fps)
     width = int(job.settings.width or graph['width'])
     height = int(job.settings.height or graph['height'])
     assets = {a['asset_id']: a for a in graph['media_pool']}
@@ -198,13 +253,29 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         inputs.extend(['-t', f'{float(source_window):.9f}', '-i', source_path])
         index = input_count
         input_count += 1
+        stream = f'[{index}:v:0]'
+        from ..media.redaction import active_redactions, ffmpeg_redaction_filters
+        boxes = active_redactions(clip.get('effects'))
+        if boxes:
+            # 2026-11-30: boxes are drawn on the source frames, in source time
+            # (the input's timestamps start at the seek point), before trim,
+            # retime and fit: the same chain mpv draws in the preview.
+            metadata = assets[clip['asset_id']].get('video_metadata') or {}
+            filters.extend(ffmpeg_redaction_filters(
+                boxes, int(metadata.get('width') or graph['width']), int(metadata.get('height') or graph['height']),
+                in_label=f'{index}:v:0', out_label=f'redacted{index}', tag=f'r{index}x', time_offset_s=float(seek)))
+            stream = f'[redacted{index}]'
         # A container/clip can outlast its video stream while real audio and
         # captions remain. Hold this input's last decoded frame before trimming
         # so a range starting in that tail still has a frame. The finite window
         # and exact end_frame bound each isolated piece; no frame can spill into
         # a gap or the next source, and an input with no frames still fails.
-        return (f'[{index}:v:0]tpad=stop_mode=clone:stop_duration={float(source_window):.9f},'
+        prefix = (f'{stream}tpad=stop_mode=clone:stop_duration={float(source_window):.9f},'
                 f'trim=start={float(trim):.9f},setpts=(PTS-{float(trim):.9f}/TB)/({rate}),fps={fps}:round=up:start_time=0')
+
+        from .native_video_effects import apply_masks
+        return apply_masks(filters, prefix, clip, assets[clip['asset_id']], source, fps, last-first, f'input{index}',
+                           mattes=job.export_context.get('_native_mask_mattes'))
 
     for clip in layout['base']:
         first, last = frame_window(clip)
@@ -217,38 +288,46 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
                        f'scale={width}:{height}:force_original_aspect_ratio=decrease,'
                        f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,'
                        f'tpad=stop_mode=clone:stop_duration=0.1,trim=end_frame={last-first},'
-                       f'settb=AVTB,setpts=N/({fps}*TB)[{label}]')
+                       f'settb=1/({fps}),setpts=N,settb=AVTB[{label}]')
         pieces.append(f'[{label}]')
         cursor = last
-    if cursor < count:
+    info = job.export_context.get('effect_stream')
+    complete_raster = bool(info and info['spans'] == [(0, count)] and not pieces and not layout['layers'])
+    if cursor < count and not complete_raster:
         blank(count-cursor)
-    filters.append(''.join(pieces)+f'concat=n={len(pieces)}:v=1:a=0,settb=AVTB,setpts=N/({fps}*TB)[timeline0]')
-    timeline = '[timeline0]'
+    if not complete_raster:
+        filters.append(''.join(pieces)+f'concat=n={len(pieces)}:v=1:a=0,settb=1/({fps}),setpts=N,settb=AVTB[timeline0]')
+    timeline = None if complete_raster else '[timeline0]'
     for i, clip in enumerate(layout['layers']):
         first, last = frame_window(clip)
         if last <= first:
             continue
         transform = _transform(clip)
-        steps = [clip_input(clip, first, last), _scale_expression(transform, width, height), 'setsar=1', 'format=yuva420p']
-        opacity = max(0., min(1., float(transform['opacity'])))
-        if opacity < 1:
-            steps.append(f"lut=a='val*{opacity:.6f}'")
-        rotation = float(transform['rotation']) % 360
-        if rotation:
-            radians = f'{math.radians(rotation):.12f}'
-            steps.append(f"rotate=a={radians}:ow='rotw({radians})':oh='roth({radians})':c=none")
+        from .native_video_effects import layer_steps
+        steps, x, y = layer_steps(clip, transform, width, height, project_to_source_exact(clip, start+first/fps),
+                                  first, fps, f'opacity{i}')
+        steps.insert(0, clip_input(clip, first, last))
         steps.append(f'tpad=stop_mode=clone:stop_duration=0.1,trim=end_frame={last-first},'
-                     f'settb=AVTB,setpts=(N+{first})/({fps}*TB)')
+                     f'settb=1/({fps}),setpts=N+{first},settb=AVTB')
         filters.append(','.join(steps) + f'[layer{i}]')
         # Anchor point lands on the position (rotation only about the centre).
-        x = f"{float(transform['position_x']):.9g}*W-{float(transform['anchor_x']):.9g}*w"
-        y = f"{float(transform['position_y']):.9g}*H-{float(transform['anchor_y']):.9g}*h"
         # AVTB rounds fractional frame timestamps to microseconds. Use the frame
         # number to preserve the exact first and excluded last frame.
-        filters.append(f"{timeline}[layer{i}]overlay=x='{x}':y='{y}':eof_action=pass:format=auto:"
+        blend_format = 'yuv420' if job.settings.pixel_format == 'yuv420p' and (clip.get('effects') or {}).get('video_keyframes') else 'auto'
+        filters.append(f"{timeline}[layer{i}]overlay=x='{x}':y='{y}':eof_action=pass:format={blend_format}:"
                        f"enable='gte(n,{first})*lt(n,{last})'[stack{i}]")
         timeline = f'[stack{i}]'
-    filters.append(f'{timeline}setpts=PTS+{float(start):.9f}/TB,{ass_filter},setpts=PTS-{float(start):.9f}/TB[vout]')
+    if info:
+        from .effect_stream import attach_stream
+        timeline = attach_stream(inputs, filters, timeline, job, fps, width, height)
+        input_count += 1
+    if info and info['shield']:
+        timeline += 'format=yuv444p,'
+    clock = f'setpts=PTS+{float(start):.9f}/TB'
+    if job.export_context.get('_roughcut_part'):
+        from .native_frame_windows import _caption_clock
+        clock = _caption_clock(start,fps)
+    filters.append(f'{timeline}{clock},{ass_filter},setpts=PTS-STARTPTS[vout]')
     audio_label = None
     if job.settings.audio_codec != 'none':
         audio_inputs, audio_filters, audio_label = compile_audio_mix(
@@ -283,6 +362,10 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         video_label=append_region_overlay(filters,video_label,f'[movingpixels{i}]',bounds=bounds,
             width=width,height=height,pixel_format=job.settings.pixel_format,tag=f'moving{i}',
             eof_action='pass',enable=f"enable='{window}'",full_canvas=True)
+    if info and info['shield']:
+        filters.append(f'{video_label}format=gbrp[lettered];[unlettered]format=gbrp[original];'
+                       '[lettered][original][textguard]maskedmerge[shielded]')
+        video_label='[shielded]'
     if job.preview_url:
         filters.append(f'{video_label}split=2[vfinal][previewfull]')
         filters.append('[previewfull]fps=2:round=up:start_time=0:eof_action=pass,scale=640:-2[exportpreview]')

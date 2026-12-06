@@ -121,7 +121,7 @@ def run_window(output, theme='grape', *, embedded=False):
             if key == 'push_in':
                 check('direction offered', inspector.direction_buttons['left'].isVisible())
                 QTest.mouseClick(inspector.direction_buttons['right'], Qt.LeftButton)
-                QTest.mouseClick(inspector.strength_buttons['high'], Qt.LeftButton)
+                inspector.strength_slider.setValue(128)   # 2026-12-04: a slider; 128% is stored as 'high'
                 yield .3
                 check('direction chosen', inspector.direction('entry') == 'right')
                 _capture(page, output/'curated-entry-direction.png')

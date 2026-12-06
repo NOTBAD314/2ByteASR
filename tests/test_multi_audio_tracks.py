@@ -30,8 +30,9 @@ from twobyteasr.timeline.audio_stream_lanes import (has_multitrack_source, recog
                                                     split_waveform_job, waveform_job)
 
 ROOT = Path(__file__).resolve().parents[1]
-FFMPEG = ROOT / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
-FFPROBE = ROOT / "tools" / "ffmpeg" / "bin" / "ffprobe.exe"
+_MEDIA_BIN = Path(os.environ.get("TWOBYTEASR_TEST_FFMPEG_BIN", ROOT / "tools" / "ffmpeg" / "bin"))
+FFMPEG = _MEDIA_BIN / "ffmpeg.exe"
+FFPROBE = _MEDIA_BIN / "ffprobe.exe"
 needs_ffmpeg = pytest.mark.skipif(not (FFMPEG.is_file() and FFPROBE.is_file()), reason="bundled FFmpeg missing")
 
 
@@ -222,6 +223,26 @@ def test_late_stream_is_padded_only_before_its_first_sample():
     assert "0:a:1" in command and any("adelay=3000:all=1" in part for part in command)
     # The first stream keeps its earlier command exactly.
     assert not any("adelay" in part for part in build_audio_decode_command("ffmpeg", "x.mkv", source_ms=0, rate=1.0))
+
+
+def test_export_mix_reuses_exact_input_windows_without_merging_lanes():
+    from types import SimpleNamespace
+    from twobyteasr.exports.audio_export import compile_audio_mix
+
+    first = dict(source_path='clip.mp4', source_in_ms=1000, timeline_in_ms=0,
+                 timeline_out_ms=500, playback_rate=1.0, stream_index=0, gain_db=0)
+    layers = [first, dict(first, stream_index=1, gain_db=-6),
+              dict(first, timeline_in_ms=500, timeline_out_ms=1000, gain_db=-12),
+              dict(first, source_in_ms=2000)]
+    job = SimpleNamespace(start_seconds=0., duration_seconds=1.)
+    inputs, filters, label = compile_audio_mix('ffmpeg', job, layers, input_offset=3,
+                                               audio_only=True, audio_verified=True)
+    assert inputs == ['-ss', '1.000000', '-t', '0.500000', '-i', 'clip.mp4',
+                      '-ss', '2.000000', '-t', '0.500000', '-i', 'clip.mp4']
+    assert [item.split(']', 1)[0] for item in filters[:4]] == ['[3:a:0', '[3:a:1', '[3:a:0', '[4:a:0']
+    assert 'adelay=24000S' in filters[2]
+    assert 'volume=0.501187234' in filters[1]
+    assert label
 
 
 def test_flv_seek_copy_is_used_for_the_first_stream_only(tmp_path):

@@ -40,7 +40,8 @@ def completion_shell(monkeypatch):
     monkeypatch.setattr(shell, '_switch_page', lambda *args: None)
     monkeypatch.setattr(shell, '_show_task_notification', lambda *args: None)
     page = shell._result_page()
-    page.setParent(shell)
+    from tests.completion_window_fixture import bind_completion
+    bind_completion(shell,page)
     yield shell
     shell.deleteLater()
 

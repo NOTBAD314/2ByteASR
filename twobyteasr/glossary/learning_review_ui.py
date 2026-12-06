@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFormLayout,
     QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
     QVBoxLayout)
@@ -12,11 +12,17 @@ from .learning_review import suspected_legacy
 
 
 class LearningReviewPanel(QFrame):
+    prepared = Signal(int, object)
+
     def __init__(self, owner):
         super().__init__(owner)
         self.owner = owner
         self.store = owner._learning_store
         self.entries = {}
+        self.names = {}
+        self._request = 0
+        self._running = False
+        self.prepared.connect(self._received)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 10, 8)
         # 2026-11-13 (plan 2026-11-13-glossary-library-redesign-c): one 待处理
@@ -132,17 +138,52 @@ class LearningReviewPanel(QFrame):
             destination = self.entries.get(current[0], {}).get("glossary_id", "")
             self.single.setToolTip(f"明确确认 1 条，加入《{self.names.get(destination, destination) or '请先编辑目标词库'}》")
 
+    def _read(self):
+        self.store.sync_legacy(self.owner.legacy)
+        return self._libraries(), self.store.pending()
+
+    def refresh_async(self):
+        self._request += 1
+        QTimer.singleShot(0,self,self._start_read)
+
+    def _start_read(self):
+        if self._running:
+            return
+        import threading
+        request, signal = self._request, self.prepared
+        self._running = True
+        def run():
+            try:
+                value = self._read()
+            except (OSError,ValueError,TypeError) as exc:
+                value = exc
+            try: signal.emit(request,value)
+            except RuntimeError: pass
+        threading.Thread(target=run,name="term-candidate-read",daemon=True).start()
+
+    def _received(self, request, value):
+        self._running = False
+        if request != self._request:
+            self._start_read()
+        else:
+            self._apply_read(value)
+
     def refresh(self):
+        self._request += 1
         try:
-            self.store.sync_legacy(self.owner.legacy)
-            self.names = self._libraries()
-            pending = self.store.pending()
-        except (OSError, ValueError, TypeError) as exc:
+            result = self._read()
+        except (OSError,ValueError,TypeError) as exc:
+            result = exc
+        self._apply_read(result)
+
+    def _apply_read(self, result):
+        if isinstance(result,Exception):
             self.count.setText("候选读取失败")
-            self.summary.setText(str(exc))
+            self.summary.setText(str(result))
             self.box.show()
             self.show()
             return
+        self.names, pending = result
         checked, current = set(self.checked_ids()), self.current_ids()
         self.entries = {row['id']: row for row in pending}
         self.listing.blockSignals(True)
@@ -197,7 +238,8 @@ class LearningReviewPanel(QFrame):
                 groups.setdefault(destination, []).append(key)
             for destination, keys in groups.items():
                 count += self.store.accept(keys, destination,
-                    add_mapping=self.owner.legacy.confirm_learning_candidate)
+                    add_mapping=self.owner.legacy.confirm_learning_candidate,
+                    add_mappings=getattr(self.owner.legacy,"confirm_learning_candidates",None))
                 added += self.store.added_count
                 errors.extend(self.store.errors)
         except (OSError, ValueError, TypeError) as exc:

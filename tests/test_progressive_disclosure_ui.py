@@ -161,12 +161,15 @@ def test_run_summary_explains_local_vs_cloud_and_next_action():
 
 def test_workshop_canonical_order_leads_with_moss_pro_cloud():
     # 2026-11-10 (user): MOSS Pro 云端 is the first, recommended 主力转写 card.
-    assert CANONICAL_MODEL_ORDER[0] == "mosi_moss_pro"
+    # 2026-12-04 (user): MAI-Transcribe 2.5 goes first; MOSS Pro stays recommended right after it.
+    assert CANONICAL_MODEL_ORDER[:2] == ("mai_latest", "mosi_moss_pro")
     assert CANONICAL_MODEL_ORDER.index("moss") < CANONICAL_MODEL_ORDER.index("firered")
     assert CANONICAL_MODEL_ORDER.index("firered") < CANONICAL_MODEL_ORDER.index("qwen_local")
     moss_pro = next(m for m in MODELS if m.key == "mosi_moss_pro")
     assert _browser_groups(moss_pro) == ("primary", "api")
-    other_api = [m for m in MODELS if m.api_preset and m.key != "mosi_moss_pro"]
+    mai = next(m for m in MODELS if m.key == "mai_latest")
+    assert _browser_groups(mai) == ("primary", "api")
+    other_api = [m for m in MODELS if m.api_preset and m.key not in {"mosi_moss_pro", "mai_latest"}]
     assert other_api and all(_browser_groups(m) == ("api",) for m in other_api)
 
 
@@ -213,6 +216,7 @@ def test_model_card_has_badges_and_traceable_metrics_without_fake_scores():
 
 def test_only_workflow_recommended_models_get_recommendation_badge():
     assert {model.key for model in MODELS if model.recommended} == {
+        "mai_latest",
         "mosi_moss_pro",
         "moss",
         "firered",

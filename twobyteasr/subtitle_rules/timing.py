@@ -411,8 +411,14 @@ def pull_late_starts_to_vad_onsets(cues, speech_regions, timeline_fps=TIMELINE_F
     cue_starts = [float(c.start) for c in ordered]
     limit = _max_cue_seconds()
     pulls = []
+    by_speaker = {}
     for cue in ordered:
-        if getattr(cue, "timing_locked", False):
+        previous = dict(by_speaker)
+        by_speaker[cue.speaker] = max(by_speaker.get(cue.speaker,0),cue.end)
+        if (getattr(cue, "timing_locked", False)
+                or getattr(cue,"start_timing_basis","") in {"provider_words","aligner_words","forced_aligner_word"}
+                or any(label != cue.speaker and end >= cue.start-LATE_START_MAX_SECONDS
+                       for label,end in previous.items())):
             continue
         start = float(cue.start)
         index = bisect_right(region_starts, start) - 1
@@ -480,7 +486,8 @@ def extend_cue_tails_by_speaker(
         rows.sort(key=lambda cue: (cue.start, cue.end, cue.cue_id))
         for index, current in enumerate(rows):
             receipt = getattr(current, "display_timing_receipt", {})
-            if getattr(current, 'timing_locked', False) or receipt.get("measured_pause_after_ms"):
+            if (getattr(current, 'timing_locked', False) or receipt.get("measured_pause_after_ms")
+                    or getattr(current,'end_timing_basis','') in {'provider_words','aligner_words'}):
                 continue
             start_frame = int(round(current.start * timeline_fps))
             end_frame = int(round(bases[id(current)] * timeline_fps))
@@ -576,10 +583,15 @@ def bridge_short_display_gaps(
         previous[cue.speaker] = index
     from .segmentation_profiles import current_profile
     maximum = current_profile().max_seconds * timeline_fps
-    for index, end_frame in short_gap_bridges(frames, bridge_frames, full_track=full_track,
+    from .display_continuity import AUTO_GAP_MS
+    frame_speakers = {}
+    for _, speaker, start, _ in frames:
+        frame_speakers.setdefault(start,set()).add(speaker)
+    for index, end_frame in short_gap_bridges(frames, min(bridge_frames, int(AUTO_GAP_MS*timeline_fps/1000)), full_track=full_track,
             blocked=blocked, continuous=continuous,
             micro_threshold=MICRO_GAP_MS*timeline_fps/1000, max_duration=maximum).items():
         cue = rows[index]
+        if frame_speakers.get(end_frame) != {cue.speaker or "S00"}: continue
         receipt = getattr(cue, "display_timing_receipt", {})
         cap = ((receipt["pre_display_ms"][1] + 500) * timeline_fps / 1000
                if receipt else audio_end_frame)
@@ -644,6 +656,11 @@ def finish_display_handoffs(cues, *, stage="", moved_to_frame_grid=0, protected_
     cuts = sorted(protected_boundaries)
 
     def protection(left, right, end, start):
+        from .display_continuity import AUTO_GAP_MS
+        if cues[left].speaker != cues[right].speaker:
+            return "speaker_change"
+        if start-end > AUTO_GAP_MS:
+            return "audible_pause"
         for cue, edge in ((cues[left], "end"), (cues[right], "start")):
             reason = display_boundary_reason(cue, edge, getattr(cue, "display_timing_receipt", {}))
             if reason:

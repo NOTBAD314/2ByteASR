@@ -44,7 +44,8 @@ def capture_video_graph(project) -> dict:
     return dict(media_pool=[asdict(x) for x in project.media_pool],
                 audio_mix=capture_audio_mix(project),
                 clip_transitions=__import__("copy").deepcopy(project.studio_state.get("clip_transitions", [])),
-                video_tracks=[asdict(x) for x in project.video_tracks],
+                **_canvas_background(project),
+                video_tracks=_without_unused_masks([asdict(x) for x in project.video_tracks]),
                 audio_tracks=[asdict(x) for x in project.audio_tracks],
                 width=project.media.width or metadata.get('width') or 1920,
                 height=project.media.height or metadata.get('height') or 1080,
@@ -52,12 +53,56 @@ def capture_video_graph(project) -> dict:
                 duration_ms=timeline_duration_ms(project))
 
 
+def _without_unused_masks(tracks: list) -> list:
+    """Drop object masks that have no use yet (use 'none', 2026-12-04): a selection the user has
+    only drawn or tracked changes no pixel, so no export path has to know about it."""
+    for track in tracks:
+        for clip in track.get('clips') or ():
+            effects = clip.get('effects') or {}
+            rows = effects.get('object_masks')
+            if rows and any(row.get('use') == 'none' for row in rows):
+                kept = [row for row in rows if row.get('use') != 'none']
+                if kept:
+                    effects['object_masks'] = kept
+                else:
+                    del effects['object_masks']
+    return tracks
+
+
+def _canvas_background(project) -> dict:
+    """The project's 画布背景 as a graph entry; nothing at all for the plain black canvas."""
+    from ..playback.canvas_background import KEY, of_project, shows
+    setting = of_project(project)
+    return {KEY: setting} if shows(setting) else {}
+
+
 def requires_video_composition(graph: dict) -> bool:
     # Even a single V1 may be hidden, transformed, keyed or use another asset.
     return bool(graph.get("video_tracks") or graph.get('audio_mix'))
 
 
-def paint_layer(painter: QPainter, width: int, height: int, image: QImage, clip: dict, fx: dict | None = None) -> None:
+def _redacted_read(result, clip: dict, asset: dict, source_ms: float):
+    """Draw the clip's redaction boxes into a decoded BGRA frame (2026-11-30)."""
+    from ..media.redaction import active_redactions, apply_redactions_array
+    boxes = active_redactions(clip.get("effects"))
+    if not boxes:
+        return result
+    import numpy as np
+    (fw, fh, pixels), receipt = result
+    array = np.frombuffer(pixels, dtype=np.uint8).reshape(fh, fw, 4).copy()
+    metadata = asset.get("video_metadata") or {}
+    if apply_redactions_array(array, source_ms, boxes, int(metadata.get("width") or fw),
+                              int(metadata.get("height") or fh), channel_order="BGRA"):
+        return (fw, fh, array.tobytes()), receipt
+    return result
+
+
+def paint_layer(painter: QPainter, width: int, height: int, image: QImage, clip: dict, fx: dict | None = None,
+                under=None) -> None:
+    """Paint one clip's frame. ``under`` (``canvas_background.Backdrop.frame()``) lays the project's
+    画布背景 first, once per output frame, using this -- the lowest -- layer's picture."""
+    if under is not None:
+        under.lay(painter, width, height, image)
     effects = clip.get("effects") or {}
     chroma = effects.get("chromaKey") or {}
     if chroma.get("enabled"):
@@ -197,13 +242,15 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
     frame_count, clips, assets, indexes = plan['frame_count'], plan['clips'], plan['assets'], plan['indexes']
     heartbeat = heartbeat if heartbeat is not None else [time.monotonic()]
     fits = {clip['id']: _painted_fit(clip, width, height) for clip in clips}
+    from ..playback.canvas_background import for_graph
+    backdrop = for_graph(job.video_graph)        # None: the canvas stays black, as before
     decoders = {}
     job_id = uuid.uuid4().hex
     clock_file = Path(job.output_path).with_suffix('.composition-frame-clock.json')
     clock_file.write_text(json.dumps(dict(plan['frame_clock'], status='planned', written_frames=0),
         ensure_ascii=False, indent=2), encoding='utf8')
     receipt_file = Path(job.output_path).with_suffix('.decode-requests.jsonl')
-    receipts = receipt_file.open('w',encoding='utf-8')
+    receipts = receipt_file.open('w',encoding='utf-8') if os.environ.get('TWOBYTEASR_EXPORT_DECODE_TRACE') == '1' else None
     preview_at = 0.
     canvases = queue.Queue()
     for _ in range(3):
@@ -266,10 +313,11 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
         def read(clip):
             source_seconds = project_to_source_exact(clip, timeline_seconds)
             fit, fit_key = fits[clip['id']]
-            return decoders[clip["id"]].read(source_seconds,context=dict(export_job_id=job_id,
+            result = decoders[clip["id"]].read(source_seconds,context=dict(export_job_id=job_id,
                 clip_id=clip['id'],timeline_frame_index=i,timeline_pts=str(timeline_seconds),
                 clip_local_pts=str(timeline_seconds-Fraction(clip['timeline_in_ms'],1000)),
                 clip_in=clip['source_in_ms'],clip_out=clip['source_out_ms']), fit=fit, fit_key=fit_key)
+            return _redacted_read(result, clip, assets[clip['asset_id']], float(source_seconds) * 1000)
         return [decode_pool.submit(read, clip) for clip in active]
 
     pending = None
@@ -313,11 +361,13 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
                 image.fill(Qt.GlobalColor.black)
             painter = QPainter(image)
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            under = backdrop.frame() if backdrop is not None and not first_opaque else None
             try:
                 for layer_index, (clip, ((fw,fh,pixels), receipt)) in enumerate(zip(active, reads)):
-                    json_started = time.perf_counter()
-                    receipts.write(json.dumps(receipt)+'\n')
-                    frame_json += time.perf_counter()-json_started
+                    if receipts is not None:
+                        json_started = time.perf_counter()
+                        receipts.write(json.dumps(receipt)+'\n')
+                        frame_json += time.perf_counter()-json_started
                     if layer_index == 0 and first_opaque:
                         continue
                     layer = QImage(pixels, fw, fh, fw * 4,
@@ -325,7 +375,8 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
                     sampled = dict(clip, transform=dict(clip.get("transform") or {}))
                     fx = transition_effect(clip.get("envelopes",[]),timeline_ms)
                     sampled["transform"]["opacity"] = float(sampled["transform"].get("opacity",1.)) * fx["opacity"]
-                    paint_layer(painter, width, height, layer, sampled, fx if transition_fx_active(fx) else None)
+                    paint_layer(painter, width, height, layer, sampled, fx if transition_fx_active(fx) else None,
+                                under=under)
             finally:
                 painter.end()
             timings['decoder_read_seconds'] += frame_decode
@@ -352,6 +403,8 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
         if not isinstance(exc, InterruptedError) and not (cancelled and cancelled()):
             details = dict(getattr(exc, 'receipt', {}), export_job_id=job_id,
                 timeline_frame_index=index, log_path=str(receipt_file))
+            if receipts is None:
+                receipts = receipt_file.open('w', encoding='utf-8')
             receipts.write(json.dumps(dict(error=details),ensure_ascii=False)+'\n')
             exc.compose_details = details
         raise
@@ -372,7 +425,8 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
         decode_pool.shutdown(wait=True)
         for decoder in decoders.values():
             decoder.close()
-        receipts.close()
+        if receipts is not None:
+            receipts.close()
     timings.update(wall_seconds=time.perf_counter()-started,
                    decoder_read_seconds_note='wait for frames decoded ahead, not decode CPU')
     return timings
@@ -449,7 +503,9 @@ _STREAMS = {}
 
 def composed_stream_feeder(job):
     """The stdin writer for a job prepared with ``stream=True``, else None."""
-    token = ((job.export_context or {}).get('raw_video_input') or {}).get('token')
+    if job.export_context.get('_matte_feeder'):
+        return job.export_context['_matte_feeder']
+    token = (job.export_context.get('effect_stream') or job.export_context.get('raw_video_input') or {}).get('token')
     return _STREAMS.get(token) if token else None
 
 
@@ -476,6 +532,20 @@ def _stream_feeder(ffmpeg, job, plan, *, cancelled=None):
         from .export_run_log import note_export
         note_export('video_composition_timings', timings)
     return feed
+
+
+def composed_input_args(job, overlays):
+    """Keep overlay indices stable by placing an optional PCM source last."""
+    raw = (job.export_context or {}).get('raw_video_input')
+    if raw is None:
+        from .studio_render import video_input_acceleration
+        return [*video_input_acceleration(job), '-i', str(Path(job.media_path).resolve()), *overlays], '0:a?'
+    args = ['-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f"{raw['width']}x{raw['height']}",
+            '-framerate', f"{float(raw['fps']):.9f}", '-thread_queue_size', '4', '-i', 'pipe:0', *overlays]
+    if raw.get('audio'):
+        index = args.count('-i')
+        return [*args, '-i', str(Path(job.media_path).resolve())], f'{index}:a'
+    return args, None
 
 
 def composed_video_frame_count(job):

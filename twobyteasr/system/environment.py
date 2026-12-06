@@ -12,11 +12,9 @@ Two levels:
   interpreter (subprocess, bounded timeout, process tree terminated on
   timeout) and compare installed versions against the exact contract.
 
-Fingerprint semantics (Phase B: in-memory only — persistent location is a
-Phase C concern together with install/portable detection): a cached result
-means "this environment passed deep preflight under this lock", never
-"this environment can never change".  It is invalidated when the interpreter
-path disappears or the environments section hash changes.
+Successful probes are shared with new recognition workers. Their keys follow
+the dependency lock, interpreter and package directory identities. Explicit
+repair changes a generation shared by the UI and workers.
 """
 
 from __future__ import annotations
@@ -406,6 +404,19 @@ def _run_probe_process(role, contract, *, interpreter=None, package_presence=Non
             stop_process_tree(process)
 
 
+def _probe_epoch():
+    from .preparation_cache import receipt_path, read
+    value = read(receipt_path("ready-probes-v2", "generation"))
+    return value if isinstance(value, str) else None
+
+
+def _role_key(role):
+    from .python_startup import interpreter_chain
+    runtime = environment_interpreter(role)
+    return (environments_hash(), runtime_identity(runtime), str(interpreter_chain(runtime)["identity"]),
+            os.environ.get("CUDA_VISIBLE_DEVICES", ""), _probe_epoch())
+
+
 def _cache_valid(role, current_hash):
     entry = _CACHE.get(role)
     if not entry:
@@ -421,7 +432,7 @@ def _cache_valid(role, current_hash):
 
 def fast_preflight(role):
     """Cheap check: interpreter exists + cached deep result matches lock hash."""
-    current_hash = environments_hash()
+    current_hash = _role_key(role)
     interpreter = environment_interpreter(role)
     if not os.path.isfile(interpreter):
         return PreflightResult(
@@ -448,11 +459,18 @@ def deep_preflight(role, *, interpreter=None, use_cache=True):
     ``interpreter`` overrides the live role path (used to verify a staging
     venv).  Staging / override probes are never written into the live cache.
     """
-    current_hash = environments_hash()
+    current_hash = _role_key(role)
     if use_cache and interpreter is None and _cache_valid(role, current_hash):
         return _CACHE[role][1]
     contract = environments_contract(role)
-    result = _run_probe_process(role, contract, interpreter=interpreter)
+    if interpreter is None and use_cache:
+        from dataclasses import asdict
+        value, _ = reuse_ready_probe(("role", role, current_hash),
+            lambda: asdict(_run_probe_process(role, contract, interpreter=None)),
+            lambda item: isinstance(item, dict) and item.get("role") == role and item.get("ok") is True)
+        result = PreflightResult(**value)
+    else:
+        result = _run_probe_process(role, contract, interpreter=interpreter)
     if interpreter is None and use_cache:
         if result.ok:
             with _LOCK:
@@ -538,7 +556,10 @@ def check_worker_dependencies(role, interpreter, packages, *, timeout_seconds=15
 
 
 def reset_preflight_cache():
+    from .preparation_cache import receipt_path, save
+    import uuid
     with _LOCK:
+        save(receipt_path("ready-probes-v2", "generation"), uuid.uuid4().hex)
         _CACHE.clear()
         _READY_PROBES.clear()
 
@@ -570,7 +591,7 @@ def runtime_identity(interpreter):
 
 
 def reuse_ready_probe(key, probe, is_ready):
-    """Run a child-process readiness probe once per app session per ``key``.
+    """Reuse successful child-process probes across workers for this identity.
 
     Each such probe starts the model interpreter and imports torch (2-6 s).
     Only ready results are kept, so a failure is probed again next time and a
@@ -580,12 +601,24 @@ def reuse_ready_probe(key, probe, is_ready):
     """
     import copy
 
+    from .preparation_cache import receipt_path, read, save
+    epoch = _probe_epoch()
+    key = (key, epoch)
+    path = receipt_path("ready-probes-v2", key)
     with _LOCK:
         cached = _READY_PROBES.get(key)
+    if cached is None:
+        cached = read(path)
+        try:
+            if not isinstance(cached, dict) or not is_ready(cached):
+                cached = None
+        except (KeyError, TypeError, ValueError):
+            cached = None
     if cached is not None:
         return copy.deepcopy(cached), True
     result = probe()
     if is_ready(result):
         with _LOCK:
             _READY_PROBES[key] = copy.deepcopy(result)
+            save(path, result)
     return result, False

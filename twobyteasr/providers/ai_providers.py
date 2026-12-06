@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from .provider_diagnostics import redact_diagnostics, command_phase, cli_failure
-from .llm_adapter import post_chat_completion, post_responses
 from .llm_config import (
     endpoint_from_settings,
     fetch_openai_compatible_models,
@@ -32,11 +31,36 @@ _LOGIN_URL_PATTERN = re.compile(r"https?://[^\s\"'<>\x00-\x1f]+")
 _ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
+def nex_visual_base(settings):
+    from .mosi_asr import API_BASE, normalize_api_base
+    models = (settings or {}).get('models') or {}
+    return normalize_api_base(models.get('qwen_asr_api_url') or API_BASE) if (
+        models.get('qwen_asr_api_provider') == 'mosi_moss_pro') else API_BASE
+
+
+def nex_visual_client(settings):
+    from .llm_config import read_asr_api_key
+    from .nex_multimodal import NexMultimodalClient
+    base = nex_visual_base(settings)
+    key, _ = read_asr_api_key('mosi_moss_pro', base)
+    return NexMultimodalClient(key, base)
+
+
 def extract_login_url(text: str) -> str:
     """First http(s) URL in CLI login output, ANSI escapes stripped."""
     clean = _ANSI_ESCAPE_PATTERN.sub("", str(text or ""))
     match = _LOGIN_URL_PATTERN.search(clean)
     return match.group(0) if match else ""
+
+
+def post_chat_completion(*args, **kwargs):
+    from .llm_adapter import post_chat_completion as send
+    return send(*args, **kwargs)
+
+
+def post_responses(*args, **kwargs):
+    from .llm_adapter import post_responses as send
+    return send(*args, **kwargs)
 
 
 class AITransport(str, Enum):
@@ -233,7 +257,7 @@ class OpenAICompatibleProvider(AIProvider):
 
     def structured_output_mode(self) -> StructuredOutputMode:
         protocol = str(self.endpoint.get("protocol") or "openai_compatible_chat")
-        if protocol == "responses":
+        if protocol == "responses" and "relay_stream" not in self.endpoint:
             return StructuredOutputMode.STRICT_JSON_SCHEMA
         provider = str(self.endpoint.get("provider") or "custom").casefold()
         if provider in {"deepseek", "openai", "bailian", "gemini", "xai", "custom"}:
@@ -325,6 +349,11 @@ class OpenAICompatibleProvider(AIProvider):
         self.last_invocation_trace = dict(provider_id=self.provider_id,model=self.model,reported_usage=None)
         operation=kwargs.pop('operation_kind',None)
         scope=kwargs.pop('input_scope',None)
+        relay_stream = self.endpoint.get('relay_stream') if operation in {'polish', 'group'} else None
+        if relay_stream == 'on' and on_stream_event is None:
+            on_stream_event = lambda *_: None
+        elif relay_stream == 'off':
+            on_stream_event = None
         # Plan full visual compositions; precision patches retain fast mode.
         design_thinking=(operation=='generate' and isinstance(scope,dict)
             and scope.get('kind') in {'three_new_candidates','one_full_creative_redo','design_directions','one_candidate','render_repair'}
@@ -457,7 +486,7 @@ class OpenAICompatibleProvider(AIProvider):
             raise AIProviderError("AI 请求已取消。", category="cancelled")
         protocol = str(self.endpoint.get("protocol") or "openai_compatible_chat")
         if protocol == "responses":
-            if kwargs.get("request_diagnostics") is not None:
+            if kwargs.get("request_diagnostics") is not None and relay_stream != 'on':
                 from .llm_adapter import audited_bounded_request
                 return audited_bounded_request(list(messages), stage=stage, request_mode="responses",
                     key_source=str(self.endpoint.get("key_source") or ""),
@@ -479,7 +508,7 @@ class OpenAICompatibleProvider(AIProvider):
                 json_schema=dict(json_schema) if isinstance(json_schema, Mapping) else None,
                 json_mode=operation is not None,
                 cancel_check=cancel_check,
-                on_stream_event=on_stream_event or ((lambda *_: None) if operation is not None else None),
+                on_stream_event=on_stream_event or ((lambda *_: None) if operation is not None and relay_stream != 'off' else None),
                 provider=self.endpoint.get("provider", "openai"),
                 base_url=self.endpoint.get("base_url", ""),
                 stage=stage,
@@ -490,6 +519,8 @@ class OpenAICompatibleProvider(AIProvider):
             finally:
                 from .llm_adapter import get_last_llm_response_diagnostics
                 diagnostics = get_last_llm_response_diagnostics()
+                if isinstance(kwargs.get('request_diagnostics'), dict):
+                    kwargs['request_diagnostics'].update(diagnostics)
                 self.last_invocation_trace = dict(provider_id=self.provider_id, model=self.model,
                     request_id=diagnostics.get('request_id'), response_boundary=diagnostics,
                     reported_usage={key: diagnostics[key] for key in ('prompt_tokens', 'completion_tokens', 'total_tokens', 'reasoning_tokens')

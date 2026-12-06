@@ -449,3 +449,19 @@ def test_studio_run_result_opens_after_open_time_preparation(tmp_path, owned_lib
     opened.project_id = "someone-else"
     with pytest.raises(RecognitionResultMismatch):
         verify_result_reference(ref, project=opened, project_path=path)
+
+
+def test_large_source_same_size_mtime_and_sample_middle_change(tmp_path):
+    import hashlib
+    src = tmp_path / "large.bin"
+    with src.open("wb") as stream:
+        stream.truncate(17*1024**2)
+    before = src.stat()
+    first = media_identity_for_task(src)
+    assert media_identity_for_task(src)["fingerprint"] == first["fingerprint"]
+    with src.open("r+b") as stream:
+        stream.seek(8*1024**2)
+        stream.write(b"middle")
+    os.utime(src, ns=(before.st_atime_ns, before.st_mtime_ns))
+    new = media_identity_for_task(src)
+    assert new["sha256"] == hashlib.sha256(src.read_bytes()).hexdigest() != first["sha256"]

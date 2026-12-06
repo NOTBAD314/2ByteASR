@@ -164,15 +164,16 @@ def _positive(value: object) -> bool:
 
 def _enabled_effect(value: object) -> bool:
     if isinstance(value, Mapping):
-        if value.get("enabled") is False:
+        if value.get("enabled") is False or ("opacity" in value and not _positive(value["opacity"])):
             return False
-        return any(
-            _positive(value.get(key))
-            for key in (
-                "strength", "opacity", "blur", "radius", "spread",
-                "distance", "offset_x", "offsetX", "offset_y", "offsetY",
-            )
-        )
+        for key in ("strength", "blur", "blur_radius", "radius", "spread", "distance",
+                    "offset_x", "offsetX", "offset_y", "offsetY"):
+            try:
+                if float(value.get(key) or 0) != 0:
+                    return True
+            except (TypeError, ValueError):
+                continue
+        return False
     return _positive(value)
 
 
@@ -224,9 +225,11 @@ def recipe_capability_requirements(
 
     shadow = outline.get("shadow", effects.get("shadow"))
     if _enabled_effect(shadow):
-        # The Studio slider compiles blur/opacity/offset semantics. Native ASS
-        # distance alone is only LIMITED and cannot satisfy that contract.
-        require(VisualCapability.SHADOW, _FULL, "canonical soft glyph shadow")
+        fields = _mapping(shadow)
+        opacity = float(fields.get("opacity", 1))
+        soft = any(_positive(fields.get(k)) for k in ("blur", "blur_radius", "spread")) or opacity not in (1, 100)
+        require(VisualCapability.SHADOW, _FULL if soft else _LIMITED,
+                "soft glyph shadow" if soft else "solid hard shadow")
 
     glow = effects.get("glow")
     if _enabled_effect(glow):

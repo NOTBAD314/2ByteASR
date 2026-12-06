@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from pathlib import Path
-from PySide6.QtCore import (QSize, QTimer, Qt)
+from PySide6.QtCore import (QItemSelectionModel, QSize, QTimer, Qt)
 from PySide6.QtGui import (QFontDatabase, QKeySequence, QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QToolButton, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .font_system import RECOMMENDED_OPEN_SOURCE_FONTS
@@ -656,7 +656,7 @@ class StudioStylePanelMixin:
         layout = QVBoxLayout(content)
         layout.setContentsMargins(10, 8, 10, 10)
         layout.setSpacing(8)
-        hint = QLabel("内置预设可从当前资料库隐藏并恢复；自定义与 AI 预设还可收藏、重命名、导入或导出。")
+        hint = QLabel("选中一个预设后可上移或下移，顺序会同步到预设下拉列表并自动保存。内置预设可隐藏并恢复。")
         hint.setObjectName("studioSaveState")
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -685,6 +685,13 @@ class StudioStylePanelMixin:
         batch_hint.hide()
         batch_row.addWidget(batch_hint)
         batch_row.addStretch(1)
+        move_up = QPushButton("上移")
+        move_down = QPushButton("下移")
+        for button, name in ((move_up, 'stylePresetMoveUp'), (move_down, 'stylePresetMoveDown')):
+            button.setObjectName(name)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setToolTip("在当前列表中调整位置，自动保存排序")
+            batch_row.addWidget(button)
         layout.addLayout(batch_row)
 
         filter_row = QHBoxLayout()
@@ -727,6 +734,7 @@ class StudioStylePanelMixin:
 
         def refresh() -> None:
             view_state["loading"] = True
+            selection = {item.data(0, Qt.ItemDataRole.UserRole) for item in tree.selectedItems()}
             tree.clear()
             styles = store.all()
             metadata = store.load_metadata()
@@ -744,10 +752,9 @@ class StudioStylePanelMixin:
                     continue
                 if active_filter not in {"all", "favorite"} and source != active_filter:
                     continue
-                rows.append((not favorite, source != "builtin", style.name.casefold(), style_id, style, source, favorite))
-            rows.sort()
+                rows.append((style_id, style, source, favorite))
             source_labels = {"builtin": "内置", "custom": "自定义", "ai": "AI 生成"}
-            for _not_favorite, _not_builtin, _name, style_id, style, source, favorite in rows:
+            for style_id, style, source, favorite in rows:
                 item = QTreeWidgetItem(
                     tree,
                     [f"{'★' if favorite else '☆'}  {style.name}\n     {source_labels[source]} · {style.font_family} · {style.font_size}px"],
@@ -755,6 +762,9 @@ class StudioStylePanelMixin:
                 item.setData(0, Qt.ItemDataRole.UserRole, style_id)
                 item.setData(0, Qt.ItemDataRole.UserRole + 1, source)
                 item.setData(0, Qt.ItemDataRole.UserRole + 2, favorite)
+                if style_id in selection and not view_state['batch']:
+                    tree.setCurrentItem(item, 0, QItemSelectionModel.SelectionFlag.NoUpdate)
+                    item.setSelected(True)
                 if view_state["batch"]:
                     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                     item.setCheckState(0, Qt.CheckState.Unchecked)
@@ -765,6 +775,7 @@ class StudioStylePanelMixin:
             bind_text(count_label, '{value0} 个预设', value0=len(rows))
             tree.setEnabled(bool(rows))
             view_state["loading"] = False
+            update_actions()
 
         def selected_ids() -> list[str]:
             if view_state["batch"]:
@@ -846,6 +857,8 @@ class StudioStylePanelMixin:
         layout.addLayout(actions)
 
         def update_actions() -> None:
+            if view_state['loading']:
+                return
             ids = selected_ids()
             selected = [
                 tree.topLevelItem(index)
@@ -863,6 +876,28 @@ class StudioStylePanelMixin:
             delete_selected.setEnabled(bool(ids))
             export_button.setEnabled(bool(ids) or not view_state["batch"])
             hide_builtins.setEnabled(bool(ids) and all(item in BUILTIN_PRESETS for item in ids))
+            row = tree.indexOfTopLevelItem(one) if one is not None else -1
+            move_up.setEnabled(not view_state['batch'] and row > 0)
+            move_down.setEnabled(not view_state['batch'] and 0 <= row < tree.topLevelItemCount() - 1)
+
+        def move_current(step: int) -> None:
+            ids = selected_ids()
+            if view_state['batch'] or len(ids) != 1:
+                return
+            visible = [tree.topLevelItem(index).data(0, Qt.ItemDataRole.UserRole)
+                       for index in range(tree.topLevelItemCount())]
+            try:
+                moved = store.move(ids[0], step, within=visible)
+            except (OSError, ValueError) as exc:
+                self._show_studio_hint(tr('预设排序保存失败：{error}', error=str(exc)))
+                return
+            if moved:
+                refresh()
+                tree.scrollToItem(tree.currentItem())
+                self._refresh_style_presets()
+
+        move_up.clicked.connect(lambda: move_current(-1))
+        move_down.clicked.connect(lambda: move_current(1))
 
         def toggle_favorite() -> None:
             ids = selected_ids()
@@ -980,6 +1015,10 @@ class StudioStylePanelMixin:
         self._style_preset_manager_favorite = favorite
         self._style_preset_manager_batch_toggle = batch_toggle
         self._style_preset_manager_hide_builtins = hide_builtins
+        # This content is reparented into MainWindow's modal host, outside the
+        # Studio page stylesheet. Own its theme so light rows stay readable.
+        from ..design.studio_theme import apply_secondary_surface_theme
+        apply_secondary_surface_theme(content)
         modal = getattr(host, "_modal_host", None)
         if modal is not None:
             modal.show_content(content, title="管理样式预设", size=(760, 650), min_size=(620, 520))

@@ -102,6 +102,10 @@ class ExportPreview:
 
 def run_streaming_with_preview(command, job, runner, *, warning=None, **kwargs):
     """Sample the final composite in static/animated export using the same transport."""
+    from .video_export import composed_stream_feeder
+    feeder = composed_stream_feeder(job)
+    if feeder:
+        kwargs['stdin_feeder'] = feeder
     if not job.preview_callback:
         return runner(command, **kwargs)
     preview = ExportPreview(job.preview_callback, job.start_seconds or 0, job=job, warning=warning)

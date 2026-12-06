@@ -77,13 +77,34 @@ def move_selection_command(project, selection, delta_ms, *, page=None, locked_sp
         # complete AV edit snapshot and structural model reset for unchanged
         # video/audio, while keeping word clocks and one undo step.
         from .studio_commands import BatchTimingCommand
-        targets = [c for c in project.cues if c.id in selection.cue_ids and c.speaker_id not in locked_speakers]
+        from ..projects.document_read import read_cue_by_id
+        targets = []
+        for cid in selection.cue_ids:
+            try: row=read_cue_by_id(project,cid)
+            except KeyError: continue
+            if row.speaker_id not in locked_speakers: targets.append(row)
         if not targets:
             raise ValueError('没有可移动的未锁定片段')
         delta = max(-min(c.start_ms for c in targets), int(delta_ms))
+        from .managed_caption_splice import prepare_intervals
+        cmd=prepare_intervals(project,{c.id:(c.start_ms+delta,c.end_ms+delta,c.speaker_id) for c in targets},
+                              '移动选中片段',getattr(page,'_changed',None))
+        if cmd is not None:return cmd
         return BatchTimingCommand(project, {c.id:(c.start_ms+delta,c.end_ms+delta) for c in targets},
                                   text='移动选中片段', changed=getattr(page, '_changed', None))
-    working = _working_copy(project)
+    from .studio_clip_edit import _split_preserves_captions
+    local = _split_preserves_captions(project)
+    working = _working_copy(project, independent=not local, preserve_captions=local)
+    if local and selection.cue_ids:
+        from copy import deepcopy
+        from .studio_caption_timeline import KEY
+        ids=selection.cue_ids
+        working._media_only_captions=False
+        working.cues=[deepcopy(c) if c.id in ids else c for c in project.cues]
+        source=project.studio_state.get(KEY)
+        if source is not None:
+            rows=source.get('instances',{})
+            working.studio_state[KEY]=dict(source,instances={**rows,**{k:deepcopy(rows[k]) for k in ids if k in rows}})
     ensure_independent_captions(working)
     intervals = [(c.timeline_in_ms,c.timeline_out_ms) for t in working.video_tracks for c in t.clips if c.id in selection.video_ids]
     intervals += [(c.timeline_in_ms,c.timeline_out_ms) for t in working.audio_tracks for c in t.clips if c.id in selection.audio_ids]

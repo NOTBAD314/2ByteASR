@@ -58,6 +58,7 @@ DEFAULT_SETTINGS = {
         "polish_capabilities": ["text", "structured_output"],
         "polish_json_mode": True,
         "polish_structured_output": True,
+        "polish_stream": True,
         "group_transport": "openai_compatible",
         "group_protocol": "auto",
         "group_provider": "bailian",
@@ -66,6 +67,7 @@ DEFAULT_SETTINGS = {
         "group_capabilities": ["text", "structured_output"],
         "group_json_mode": True,
         "group_structured_output": True,
+        "group_stream": True,
         "group_max_output_tokens": 10000,
         "polish_max_output_tokens": 10000,
         "group_enable_thinking": False,
@@ -91,6 +93,7 @@ DEFAULT_SETTINGS = {
     "switches": {
         "enable_qwen_asr_reference": True,
         "enable_firered_boundary_refinement": True,
+        "firered_full_pass_for_api": False,
         "show_speaker_labels_in_srt": False,
         "output_review_track": False,
         "output_jianying_txt": False,
@@ -342,7 +345,7 @@ def _merge_known_settings(defaults, payload):
                        ("provider", "model", "transport", "base_url")):
                     continue
                 endpoint = active_service_values(payload, stage=role)
-                for key in ("provider", "model", "transport", "base_url", "protocol", "capabilities"):
+                for key in ("provider", "model", "transport", "base_url", "protocol", "capabilities", "stream"):
                     result["models"][f"{role}_{key}"] = copy.deepcopy(endpoint[key])
                 warnings.append(f"models.{role}_* migrated from the saved legacy AI service")
     allowed_backends = {
@@ -417,6 +420,9 @@ def _merge_known_settings(defaults, payload):
         "dashscope_asr_flash",
         "spark_wss",
         "mosi_transcriptions",
+        # 2026-12-04: MAI-Transcribe through Azure Speech / Vercel AI Gateway.
+        "azure_speech_transcribe",
+        "vercel_gateway_transcription",
     }
     # 三十八轮：旧 openrouter multipart 通道已删除——存量配置迁移到字级通道
     # （同模型同端点，请求体升级为 JSON input_audio + word 粒度）。

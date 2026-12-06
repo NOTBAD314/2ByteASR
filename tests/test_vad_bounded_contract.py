@@ -182,6 +182,7 @@ def test_ready_pcm_cache_rejects_fallback_and_retries_model(tmp_path):
 def test_processed_ready_cache_never_saves_degraded_vad(tmp_path):
     from twobyteasr.recognition.streaming_recognition import LongMediaPipeline,ShardResult
     graph=object.__new__(LongMediaPipeline)
+    graph.context=SimpleNamespace(asr_settings_snapshot={})
     graph.vad_execution_by_index={0:vad.receipt('firered_vad','lightweight_vad',65,reason='bad allocation')}
     graph.vad_execution={}
     graph.legacy=SimpleNamespace(serialize_cues=lambda value:value,serialize_segments=lambda value:value,record_run_event=lambda *a,**k:None,

@@ -21,6 +21,30 @@ def duration_text(ms):
     return f'{hours}:{minutes:02d}:{seconds:02d}' if hours else f'{minutes:02d}:{seconds:02d}'
 
 
+def asset_kind(asset):
+    generator = asset.video_metadata.get('generator', {}).get('kind')
+    if generator in ('adjustment', 'matte'):
+        return generator
+    if is_frame_image(asset.canonical_source):
+        return 'image'
+    return 'video' if source_capabilities(asset)[0] else 'audio'
+
+
+from PySide6.QtCore import QSortFilterProxyModel
+
+
+class BinFilter(QSortFilterProxyModel):
+    kind = ''
+    bin_id = ''
+    organization = None
+
+    def filterAcceptsRow(self, row, parent):
+        asset = self.sourceModel().index(row, 0, parent).data(Qt.ItemDataRole.UserRole+1)
+        return bool(asset and (not self.kind or asset_kind(asset) == self.kind)
+                    and (not self.bin_id or (self.organization or {}).get('members', {}).get(asset.asset_id) == self.bin_id)
+                    and super().filterAcceptsRow(row, parent))
+
+
 class MediaPoolModel(QAbstractListModel):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -49,6 +73,7 @@ class MediaPoolModel(QAbstractListModel):
         kind = '视频+音频' if video and audio else '视频 · 无音轨' if video else '音频'
         if is_frame_image(asset.canonical_source):
             kind = '图片' if is_still_image(asset.canonical_source) else 'GIF 动图'
+        kind = {'adjustment': '调整图层', 'matte': '色块'}.get(asset_kind(asset), kind)
         if role == Qt.ItemDataRole.DisplayRole:
             return asset.display_name
         if role == Qt.ItemDataRole.UserRole:
@@ -118,6 +143,10 @@ class MediaPoolDelegate(QStyledItemDelegate):
             painter.drawRoundedRect(badge, 4, 4)
             painter.setPen(QColor(theme.surface))
             painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, state)
+        organization = getattr(self.view.model(), 'organization', None) or {}
+        tag = organization.get('tags', {}).get(asset.asset_id)
+        if tag and QColor(tag).isValid():
+            painter.fillRect(QRectF(rect.left(), rect.top()+5, 4, rect.height()-10), QColor(tag))
         hovered = QPersistentModelIndex(index) == self.view.hover_index
         if (hovered or selected) and not asset.offline:
             # 2026-11-18: one click adds the source at the playhead (as in 剪映).
@@ -158,6 +187,7 @@ class MediaPoolView(QListView):
         self.hover_index = QPersistentModelIndex(); self.hover_plus = False
         self._plus_press = QPersistentModelIndex()
         self.setMouseTracking(True)
+        self.scrub = None
         self.wave_keys = {}
         self.thumbnails = FilmstripCache(self, memory_bytes=16*1024*1024)
         self.thumbnails.updated.connect(lambda *_: self.viewport().update())
@@ -196,8 +226,9 @@ class MediaPoolView(QListView):
         self.setGridSize(QSize(size, round((size-16)*9/16)+62) if thumbnails else QSize())
         self.doItemsLayout(); self.viewport().update(); self.timer.start()
 
-    @staticmethod
-    def sample_time(asset):
+    def sample_time(self, asset):
+        if self.scrub and self.scrub[0] == asset.asset_id:
+            return round(max(0, asset.duration_ms-1)*self.scrub[1]/32)
         return max(0, min(max(0, asset.duration_ms-100), round(asset.duration_ms*.2), 10000))
 
     def _publish_visible(self):
@@ -255,10 +286,23 @@ class MediaPoolView(QListView):
     def mouseMoveEvent(self, event):
         if self._plus_press.isValid():
             return  # a press on "+" is a click, never the start of a drag
-        self._set_hover(*self._on_plus(event.position().toPoint()))
+        point = event.position().toPoint()
+        index, plus = self._on_plus(point)
+        self._set_hover(index, plus)
+        asset = index.data(Qt.ItemDataRole.UserRole+1)
+        scrub = None
+        if asset and not plus and asset_kind(asset) == 'video':
+            rect = self.visualRect(index)
+            scrub = (asset.asset_id, round(32*max(0., min(1., (point.x()-rect.left())/max(1, rect.width()-1)))))
+        if scrub != self.scrub:
+            self.scrub = scrub
+            if not self.timer.isActive(): self.timer.start(45)
+            self.viewport().update()
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event):
+        self.scrub = None
+        self.timer.start(60)
         self._set_hover(QModelIndex(), False)
         super().leaveEvent(event)
 
@@ -297,26 +341,25 @@ class MediaPoolView(QListView):
         super().keyPressEvent(event)
 
     def contextMenuEvent(self, event):
+        # 2026-12-03 (合并版 ③): one menu for a card and for empty space —
+        # the panel adds 新建 ▸ / 导入 / 移除未使用 to the card's own actions.
         index = self.indexAt(event.pos())
         asset = index.data(Qt.ItemDataRole.UserRole+1) if index.isValid() else None
+        if asset is not None:
+            self.setCurrentIndex(index)
+        panel = getattr(self.page, 'media_pool_panel', None)
+        if panel is not None and hasattr(panel, 'show_context_menu'):
+            panel.show_context_menu(asset, event.globalPos())
+            return
         if asset is None:
             return
-        self.setCurrentIndex(index)
         from ..design.studio_theme import create_studio_menu
         from ..i18n import tr
         from .studio_widgets import _icon
-        video, audio = source_capabilities(asset)
         menu = create_studio_menu(self)
-        add = menu.addAction(_icon('fa5s.plus'), tr('加到时间线（播放头处）'),
-                             lambda: self.add_requested.emit(asset.asset_id, 'auto'))
-        add.setEnabled(not asset.offline)
-        if video and audio:
-            for mode, icon, label in (('video', 'fa5s.film', '只加画面'), ('audio', 'fa5s.music', '只加声音')):
-                action = menu.addAction(_icon(icon), tr(label),
-                                        lambda mode=mode: self.add_requested.emit(asset.asset_id, mode))
-                action.setEnabled(not asset.offline)
-        menu.addSeparator()
-        menu.addAction(_icon('fa5s.play'), tr('预览 / 选一段再加'), lambda: self.preview_requested.emit(asset.asset_id))
+        menu.addAction(_icon('fa5s.plus'), tr('加到时间线（播放头处）'),
+                       lambda: self.add_requested.emit(asset.asset_id, 'auto')).setEnabled(not asset.offline)
+        menu.addAction(_icon('fa5s.play'), tr('预览 / 选段'), lambda: self.preview_requested.emit(asset.asset_id))
         menu.addAction(_icon('fa5s.link'), tr('重新定位…'), lambda: self.relink_requested.emit(asset.asset_id))
         menu.exec(event.globalPos())
 

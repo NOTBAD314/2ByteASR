@@ -567,7 +567,7 @@ class StudioAssFlowMixin:
         # 2026-10-18: the dialog writes, verifies and shows the result itself
         # (打开文件夹 / 复制路径); a failure stays in the dialog with the choices.
         try:
-            dialog = SubtitleExportDialog(self.project, self.project_path, self, export_on_accept=True)
+            dialog = SubtitleExportDialog(self.project, self.project_path, self, export_on_accept=True, defer_setup=True)
             self._studio_trace("EXPORT_ENTRY_OPENED", entry="studio_subtitles")
             try:
                 if dialog.exec():

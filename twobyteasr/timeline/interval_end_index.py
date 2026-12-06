@@ -5,8 +5,8 @@ from itertools import pairwise
 
 class IntervalEndIndex:
     """Range-max tree: skip whole groups whose intervals have all ended."""
-    def __init__(self, ends=()):
-        ends = tuple(map(int, ends))
+    def __init__(self, ends=(), *, numeric=int):
+        ends = tuple(map(numeric, ends))
         self.count = len(ends)
         self.ordered_ends = ends if all(left <= right for left,right in pairwise(ends)) else None
         if self.ordered_ends is not None:

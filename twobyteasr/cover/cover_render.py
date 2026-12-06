@@ -14,6 +14,7 @@ from PySide6.QtGui import (QColor, QFont, QImage, QImageReader, QImageWriter, QP
                           QTextDocument, QTextOption)
 
 from .cover_document import MAX_PIXELS, MAX_ASSET_BYTES, valid_size
+from .cover_blend_styles import blend_mode, effect_padding, number, style_glyphs
 
 
 def read_image_bytes(data):
@@ -30,6 +31,8 @@ def read_image_bytes(data):
     image = reader.read()
     if image.isNull():
         raise ValueError('无法读取图片：'+reader.errorString())
+    if image.text('cover-effect-pad'):
+        image.setText('cover-effect-pad','')
     image.setDevicePixelRatio(1)
     return image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
 
@@ -76,7 +79,12 @@ def render_text(layer):
     dx = float(style.get('shadow_x', 0)) if style.get('shadow') else 0
     dy = float(style.get('shadow_y', 0)) if style.get('shadow') else 0
     padding = math.ceil(stroke + blur*3 + max(abs(dx), abs(dy)) + 4)
-    width = max(padding*2+16, math.ceil(layer.width))
+    effects = style.get('effects')
+    if effects:
+        stroke = 0
+        padding = effect_padding(effects) + math.ceil(abs(math.tan(math.radians(
+            number(effects.get('skew'), low=-35, high=35)))) * font.pixelSize()/2)
+    width = max(padding*2+16, math.ceil(style.get('layout_width', layer.width)))
     document = QTextDocument()
     document.setDocumentMargin(0)
     document.setDefaultFont(font)
@@ -90,7 +98,7 @@ def render_text(layer):
     cursor.select(QTextCursor.Document)
     char_format = QTextCharFormat()
     char_format.setFont(font)
-    char_format.setForeground(QColor(style.get('color', '#ffffff')))
+    char_format.setForeground(QColor('#ffffff' if effects else style.get('color', '#ffffff')))
     if stroke:
         pen = QPen(QColor(style.get('stroke_color', '#152c28')), stroke*2)
         pen.setJoinStyle(Qt.RoundJoin)
@@ -107,6 +115,14 @@ def render_text(layer):
     painter = QPainter(ink)
     painter.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
     painter.translate(padding, padding)
+    if stroke:
+        # Warm Qt's glyph cache before its first outlined draw on a cold font engine.
+        warm = QImage(1, 1, QImage.Format_ARGB32_Premultiplied)
+        warm.fill(Qt.transparent)
+        with QPainter(warm) as primer:
+            primer.setRenderHints(painter.renderHints())
+            primer.setFont(font)
+            primer.drawText(0, 0, layer.text)
     document.drawContents(painter)
     if stroke:
         # QTextDocument paints an outline centered over the glyph edge. Restore
@@ -115,6 +131,8 @@ def render_text(layer):
         cursor.setCharFormat(char_format)
         document.drawContents(painter)
     painter.end()
+    if effects:
+        return style_glyphs(ink, style), warning
     if not style.get('shadow'):
         return ink, warning
     # Straight RGBA conversion before blur avoids dark fringes on transparent
@@ -141,6 +159,8 @@ def render_text(layer):
 class CoverRenderer:
     def __init__(self, *, preview=False):
         self.images = {}
+        self.grades = OrderedDict()
+        self.pixel_scales = {}
         self.texts = OrderedDict()
         self.warnings = {}
         self.preview = preview
@@ -148,6 +168,7 @@ class CoverRenderer:
     def release_unused(self, document):
         used = {layer.asset for layer in document.layers}
         self.images = {key: value for key, value in self.images.items() if key in used}
+        self.grades = OrderedDict((key,value) for key,value in self.grades.items() if key[0] in used)
 
     def layer_image(self, document, layer):
         if layer.kind == 'image':
@@ -155,7 +176,24 @@ class CoverRenderer:
                 if layer.asset not in document.assets:
                     raise ValueError('素材缺失，请选择该图层并重新定位素材。')
                 self.remember_image(layer.asset, read_image_bytes(document.assets[layer.asset]))
-            return self.images[layer.asset]
+            source = self.images[layer.asset]
+            filters, strokes = layer.style.get('filters', {}), layer.style.get('retouch', [])
+            effects = layer.style.get('effects')
+            if not filters and not strokes and not effects:
+                return source
+            key = layer.asset, json.dumps([filters,strokes,effects],sort_keys=True)
+            if key not in self.grades:
+                from .cover_filters import apply_filters
+                scale = self.pixel_scales.get(layer.asset,1)
+                image = apply_filters(source,filters,strokes,pixel_scale=scale)
+                if effects:
+                    from .cover_blend_styles import style_photo
+                    image = style_photo(image,effects,scale)
+                self.grades[key] = image
+                while len(self.grades)>1 and (len(self.grades)>8 or sum(i.sizeInBytes() for i in self.grades.values())>96*1024*1024):
+                    self.grades.popitem(last=False)
+            self.grades.move_to_end(key)
+            return self.grades[key]
         key = json.dumps([layer.text, layer.width, layer.style], ensure_ascii=False, sort_keys=True)
         if key not in self.texts:
             self.texts[key], self.warnings[layer.id] = render_text(layer)
@@ -165,8 +203,6 @@ class CoverRenderer:
         return self.texts[key]
 
     def remember_image(self, asset, image):
-        if self.preview and max(image.width(), image.height()) > 2560:
-            image = image.scaled(2560, 2560, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         self.images[asset] = image
 
     def prepare(self, document):
@@ -186,10 +222,31 @@ class CoverRenderer:
             self.texts.popitem(last=False)
 
     def layer_rect(self, document, layer):
-        if layer.kind == 'image':
+        if layer.kind == 'image' or 'layout_width' in layer.style:
             return QRectF(0, 0, layer.width, layer.height)
         image = self.layer_image(document, layer)
         return QRectF(0, 0, image.width(), image.height())
+
+    @staticmethod
+    def image_target(target,image):
+        pad = int(image.text('cover-effect-pad') or 0) if image is not None else 0
+        if not pad:
+            return target
+        dx = pad*target.width()/max(1,image.width()-2*pad)
+        dy = pad*target.height()/max(1,image.height()-2*pad)
+        return target.adjusted(-dx,-dy,dx,dy)
+
+    @staticmethod
+    def paint_layer(painter, layer, target, image):
+        painter.save()
+        painter.setCompositionMode(blend_mode(layer.style))
+        if layer.style.get('rotation'):
+            painter.translate(target.center())
+            painter.rotate(layer.style['rotation'])
+            painter.translate(-target.center())
+        painter.setOpacity(layer.opacity)
+        painter.drawImage(CoverRenderer.image_target(target,image), image, QRectF(image.rect()))
+        painter.restore()
 
     def render(self, document, *, jpeg=False, max_side=None):
         width, height = valid_size(document.width, document.height)
@@ -198,7 +255,9 @@ class CoverRenderer:
         result = QImage(out_width, out_height, QImage.Format_ARGB32_Premultiplied)
         if result.isNull():
             raise MemoryError('无法分配画布内存，请减小画布尺寸。')
-        result.fill(QColor(document.jpeg_background if jpeg else document.background))
+        flatten = jpeg and any(layer.visible and layer.style.get('blend_mode','normal')!='normal'
+                               for layer in document.layers)
+        result.fill(QColor(document.jpeg_background if jpeg and not flatten else document.background))
         painter = QPainter(result)
         painter.scale(out_width / width, out_height / height)
         painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform | QPainter.TextAntialiasing)
@@ -209,10 +268,16 @@ class CoverRenderer:
                     continue
                 image = self.layer_image(document, layer)
                 target = self.layer_rect(document, layer).translated(layer.x, layer.y)
-                painter.setOpacity(layer.opacity)
-                painter.drawImage(target, image, QRectF(image.rect()))
+                self.paint_layer(painter, layer, target, image)
         finally:
             painter.end()
+        if flatten:
+            flat = QImage(result.size(),QImage.Format_RGB32)
+            flat.fill(QColor(document.jpeg_background))
+            painter = QPainter(flat)
+            painter.drawImage(0,0,result)
+            painter.end()
+            return flat
         return result
 
 

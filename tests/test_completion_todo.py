@@ -146,7 +146,8 @@ def completion_shell(monkeypatch):
     for name in ('_release_run_state', '_refresh_progress_cards', '_switch_page', '_show_task_notification'):
         monkeypatch.setattr(shell, name, lambda *args: None)
     page = shell._result_page()
-    page.setParent(shell)
+    from tests.completion_window_fixture import bind_completion
+    bind_completion(shell,page)
     return shell
 
 

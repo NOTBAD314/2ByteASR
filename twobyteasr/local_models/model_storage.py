@@ -130,8 +130,11 @@ class _HistoryCleanupThread(QThread):
         self.action = action
 
     def run(self):
-        try: self.completed.emit((self.action(), ''))
-        except Exception as exc: self.completed.emit((None, str(exc)))
+        try:
+            self.result = (self.action(), '')
+        except Exception as exc:
+            self.result = (None, str(exc))
+        self.completed.emit(self.result)
 
 
 _UNSCANNED = object()
@@ -391,12 +394,27 @@ class ModelStorageDialog(QDialog):
         self.refresh()
 
     def _scan_existing_models(self) -> None:
-        from ..runtime_paths import build_runtime_paths, persist_runtime_paths, reset_runtime_paths
+        from ..app.path_recovery_dialog import choose_discovered_model_root
+        from .model_associations import restore_model_association
+        from .model_root_settings import save_model_download_root
+        from ..runtime_paths import model_folder_name
 
-        reset_runtime_paths()
-        paths = build_runtime_paths(install_root=self.root, persist=True)
-        persist_runtime_paths(paths)
-        self.model_root_edit.setText(str(paths.model_root))
+        chosen = choose_discovered_model_root(self, install_root=self.root)
+        if chosen is None:
+            return
+        owner = self.parentWidget().window() if self.parentWidget() else None
+        try:
+            save_model_download_root(str(chosen), owner=owner)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, tr('无法使用这个位置'), str(exc))
+            return
+        try:
+            lock = json.loads((self.root / 'dependencies.lock.json').read_text('utf-8-sig'))
+            for spec in lock.get('models', {}).values():
+                restore_model_association(Path(chosen) / model_folder_name(str(spec.get('path', ''))))
+        except (OSError, ValueError, TypeError):
+            pass
+        self.model_root_edit.setText(str(get_runtime_paths().model_root))
         self.refresh()
 
     def _set_filter(self, mode: str):
@@ -450,14 +468,15 @@ class ModelStorageDialog(QDialog):
         self.runtime_cleanup_button.setEnabled(False)
         worker = _HistoryCleanupThread(action, self)
         self._history_worker = worker
-        def completed(payload):
+        def completed():
+            payload = worker.result
             self._history_worker = None
             self.history_cleanup_button.setEnabled(True)
             self.residual_button.setEnabled(True)
             self.runtime_cleanup_button.setEnabled(True)
             callback(payload)
             if self._close_after_scan: QDialog.reject(self)
-        worker.completed.connect(completed)
+        worker.finished.connect(completed)
         worker.finished.connect(worker.deleteLater)
         worker.start()
 
@@ -715,7 +734,15 @@ class ModelStorageDialog(QDialog):
         self._history_action(lambda: [remove_mfa_runtime(plan, busy=self._storage_busy)], self._history_cleanup_completed)
 
     def _verify(self, entry: StorageEntry):
-        ok, message = verify_model_files(self.root, entry.key)
+        if self._history_worker is not None:
+            return
+        self._history_action(lambda: verify_model_files(self.root, entry.key), self._verified)
+
+    def _verified(self, payload):
+        if self._close_after_scan:
+            return
+        result, error = payload
+        ok, message = (False, error) if error else result
         box = QMessageBox.information if ok else QMessageBox.warning
         box(self, "校验通过" if ok else "校验失败", message)
         self.refresh()

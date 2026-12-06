@@ -24,7 +24,7 @@ def _optional_metadata_review(details, unassigned):
         'invalid_scoped_new_suspect_rows': sum(row.get('validation_state') == 'invalid' for row in scoped)}
 
 
-def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_token=None, use_ai=True, progress=None):
+def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_token=None, use_ai=True, progress=None, write_diagnostic=True):
     from ..studio.subtitle_text_targets import text_entries, review_project, bind_occurrence
     from ..recognition.service import CancellationToken
     token = cancel_token or CancellationToken()
@@ -71,6 +71,7 @@ def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_
     receipt['review_input_key'] = policy_key(edit_policy, entries)
     # A final shared gate also covers the established Chinese/ASR pipeline.
     lookup = {entry.key: entry for entry in entries}
+    cue_by_id = {cue.id: cue for cue in project.cues}
     accepted = []
     from .proposal_safety import weak_proposal_reason
     excluded = []
@@ -87,7 +88,7 @@ def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_
             evidence = bool(getattr(hit, 'content_evidence_verified', False))
             if not evidence and entry.target.layer == 'original':
                 from ..recognition.cue_evidence_slice import cue_evidence
-                owner = next((c for c in project.cues if c.id == entry.key), None)
+                owner = cue_by_id.get(entry.key)
                 if owner is not None:
                     references = {field:cue_evidence(project,owner,field) for field in ('firered_text','qwen_asr_text')}
                     support = [f'{field} 文字稿：{text}' for field,text in references.items()
@@ -108,13 +109,17 @@ def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_
     receipt['proposed_cues'] = len({hit.target.cue_id if hit.target else hit.cue_id for hit in accepted})
     receipt['automatic_changes'] = sum(hit.default_selected for hit in accepted)
     receipt['confirmation_changes'] = sum(not hit.default_selected for hit in accepted)
+    from collections import defaultdict
+    hits_by_key = defaultdict(list)
+    for hit in accepted:
+        hits_by_key[hit.target_key].append(hit)
     for segment in receipt.get('segments', ()):
         segment['final_diff'] = [dict(span=list(h.span), **{'from':h.original, 'to':h.replacement}, source=h.source)
-                                 for h in accepted if h.target_key == segment.get('cue_id')]
+                                 for h in hits_by_key[segment.get('cue_id')]]
         entry = lookup.get(segment.get('cue_id'))
         if entry is not None:
             final = entry.text
-            for hit in sorted((h for h in accepted if h.target_key==entry.key),key=lambda h:h.span,reverse=True):
+            for hit in sorted(hits_by_key[entry.key],key=lambda h:h.span,reverse=True):
                 a,b=hit.span;final=final[:a]+hit.replacement+final[b:]
             if 'final_text' in segment and segment['final_text'] != final:
                 segment['candidate_before_edit_policy']=segment['final_text']
@@ -127,11 +132,17 @@ def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_
                               'changes_ready' if accepted else 'needs_confirmation' if receipt.get('pending_rows') else 'no_changes')
     import uuid
     receipt.setdefault('job_id', uuid.uuid4().hex)
+    token.raise_if_cancelled()
+    if write_diagnostic:
+        save_review_diagnostic(receipt)
+    return GlossaryReviewPreview(tuple(accepted), receipt)
+
+
+def save_review_diagnostic(receipt):
     from ..runtime_paths import user_data_root
     from ..recognition.cache import atomic_write_json
     diagnostic = user_data_root() / 'logs' / 'glossary-review' / f"{receipt['job_id']}.json"
     receipt['diagnostic_path'] = str(diagnostic)
-    token.raise_if_cancelled()
     try:
         diagnostic.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_json(str(diagnostic), receipt)
@@ -139,7 +150,6 @@ def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_
         register_cache(diagnostic, 'log', producer='studio_glossary_review', rebuild='local')
     except OSError as exc:
         receipt['diagnostic_error'] = str(exc)
-    return GlossaryReviewPreview(tuple(accepted), receipt)
 
 
 def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_token=None, use_ai=True, progress=None):
@@ -148,8 +158,8 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
     from ..recognition.run_context import RuntimeContext, activate_runtime_context
     from ..providers.asr_provider_snapshot import resolve_provider_snapshot
     from ..recognition.transcript_data import SpeechSegment
-    from concurrent.futures import ThreadPoolExecutor
-    from ..subtitle_rules.polishing import call_correction_api, correction_batches, correction_task_budget, prepare_correction_request
+    from ..recognition.run_context import ContextExecutor, bounded_results
+    from ..subtitle_rules.polishing import call_correction_api, correction_batches, correction_task_budget
     from .terminology import prepared_resolver, GlossarySnapshot
     from ..studio.studio_text_tools import TextOccurrence, cue_locked
     from ..subtitle_rules.correction import split_items_for_api
@@ -232,47 +242,42 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
     details = {}
     with activate_runtime_context(context):
         batches = correction_batches(segments) if provider else []
-        # One task deadline for the sequential batches below (ADR 0083).
-        retry_budget = correction_task_budget(provider.timeout_policy, len(batches)) if provider else None
+        from ..system.task_resources import cloud_request_workers
+        from ..providers.provider_service import GLOBAL_PROVIDER_SERVICE
+        workers = 1
+        if len(batches) > 1 and subtitle_core.PARALLEL_CLOUD_BATCHES:
+            configured = cloud_request_workers(provider, subtitle_core.CLOUD_BATCH_WORKERS)
+            capacity = GLOBAL_PROVIDER_SERVICE.scheduling_capacity()['effective_workers']
+            workers = max(1, min(len(batches), configured, capacity))
+        retry_budget = correction_task_budget(provider.timeout_policy, len(batches), workers) if provider else None
         report = progress if callable(progress) else (lambda *_args: None)
         report(0, len(batches))
         evidence = snapshot.evidence()
+        terms = list(snapshot.canonical_terms)
 
         def request_args(batch):
             first, last = batch[0].segment_id-1, batch[-1].segment_id
-            return (batch, list(snapshot.canonical_terms),
+            return (batch, terms,
                 "".join(s.text for s in segments[max(0, first-20):first])[-300:],
                 "".join(s.text for s in segments[last:last+20])[:300],
                 project.media.display_name or project.media.path, "", [], [], [])
 
-        def prepare(args):
-            # Best effort: a failure here is rebuilt and reported by the real call.
+        def request(item):
+            number, batch = item
+            token.raise_if_cancelled()
             try:
-                prepare_correction_request(*args, glossary_evidence=evidence)
-            except Exception:
-                pass
+                result = call_correction_api(*request_args(batch), glossary_evidence=evidence,
+                    batch_index=number, batch_total=len(batches), _retry_budget=retry_budget)
+                return number, batch, result, None
+            except Exception as exc:
+                return number, batch, None, exc
 
-        # The next batch's request is built while the current one is with the
-        # provider; call_correction_api then reuses it instead of rebuilding.
-        preparer = ThreadPoolExecutor(max_workers=1, thread_name_prefix='glossary-review-prepare')
-        pending = None
-        try:
-            for number, batch in enumerate(batches, 1):
-                token.raise_if_cancelled()
-                if number > 1:
-                    report(number - 1, len(batches))
-                args = request_args(batch)
-                if pending is None:
-                    prepare(args)
-                else:
-                    pending.result()
-                pending = (preparer.submit(prepare, request_args(batches[number]))
-                           if number < len(batches) else None)
-                try:
-                    result = call_correction_api(*args,
-                        glossary_evidence=evidence, batch_index=number, batch_total=len(batches),
-                        _retry_budget=retry_budget)
-                except Exception as exc:
+        with ContextExecutor(max_workers=workers, thread_name_prefix='glossary-review') as pool:
+            completed = bounded_results(pool, request, enumerate(batches, 1), limit=workers,
+                                        before_submit=token.raise_if_cancelled)
+            for done, (number, batch, result, exc) in enumerate(completed, 1):
+                report(done, len(batches))
+                if exc is not None:
                     token.raise_if_cancelled()
                     receipt['request_errors'].append(str(exc))
                     receipt['fallback_cues'] += len(batch)
@@ -289,10 +294,6 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
                     'source_project_cue_ids': [cues[segment.segment_id-1].id for segment in batch]}
                     for row in getattr(result, 'unassigned_new_suspects', ()))
                 details.update(getattr(result,"details",{}))
-        finally:
-            if pending is not None:
-                pending.cancel()
-            preparer.shutdown(wait=True)
         report(len(batches), len(batches))
         token.raise_if_cancelled()
     from .terminology_retrieval import retrieve_candidates
@@ -415,16 +416,5 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
         else 'changes_ready' if hits else 'no_changes')
     receipt['pending_optional_metadata'] = _optional_metadata_review(
         [row['detail'] for row in receipt['segments']], receipt['unassigned_new_suspects'])
-    from ..runtime_paths import user_data_root
-    from ..recognition.cache import atomic_write_json
-    diagnostic=user_data_root()/'logs'/'glossary-review'/f'{context.job_id}.json'
-    receipt['diagnostic_path']=str(diagnostic)
-    receipt = json.loads(json.dumps(receipt, ensure_ascii=False))
-    try:
-        diagnostic.parent.mkdir(parents=True,exist_ok=True)
-        atomic_write_json(str(diagnostic),receipt)
-        from ..storage.storage_service import register_cache
-        register_cache(diagnostic,'log',producer='studio_glossary_review',rebuild='local')
-    except OSError as exc:
-        receipt['diagnostic_error']=str(exc)
+    token.raise_if_cancelled()
     return GlossaryReviewPreview(tuple(hits), receipt)

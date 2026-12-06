@@ -30,15 +30,12 @@ class QualityRetryBudget:
     does not depend on thread completion order. Totals stay capped.
     """
 
-    # 2026-11-22 (崩铁 2-hour job, 40 batches): a 64-request ceiling gave each
-    # batch one request; 31 failed ranges were never sent back and kept the ASR
-    # sentence. Every batch now has one request per correction round.
-    MIN_SHARE = 4       # MAX_QUALITY_ROUNDS: one request per round
-    MAX_SHARE = 6       # a short task with one batch never needs more
-    MAX_REQUESTS = 400  # absolute ceiling (100 batches × 4 rounds)
+    MIN_SHARE = 1
+    MAX_SHARE = 1       # one combined hard-error repair per original remote batch
+    MAX_REQUESTS = 96
     RESERVE_CAP = 1024  # output tokens reserved for one multi-window request
 
-    def __init__(self, *, requests=16, tokens=4096, seconds=600., clock=time.monotonic):
+    def __init__(self, *, requests=16, tokens=4096, seconds=120., clock=time.monotonic):
         self.base_requests = int(requests)
         self.base_tokens = int(tokens)
         self.seconds = seconds
@@ -223,7 +220,9 @@ def candidate_answer(quality, result, left, right, marks):
         return None
     flagged = flagged_edges(quality, result)
     fixed = {x for x in result if left < x < right and x not in flagged}
-    inner = sorted(set(inner) | fixed)
+    from .ai_boundary_policy import boundary_structure_violations, is_flash_fragment
+    damaged = {edge for edge, _ in boundary_structure_violations(quality, set(inner) - set(result))}
+    inner = sorted(set(inner) - damaged | fixed)
     outside = [x for x in result if not left < x <= right]
     starts = {t['start']: t for t in getattr(quality, 'tagged_tokens', ()) or ()}
     clause = set(getattr(quality, 'clause_edges', ())) | set(getattr(quality, 'source_edges', ()))
@@ -235,10 +234,9 @@ def candidate_answer(quality, result, left, right, marks):
         token = starts.get(mark, {})
         # A natural seam is cheap: after punctuation, before a conjunction,
         # a subject pronoun or a time word, or at a clause/source edge.
-        raw_edge = quality.index.raw_edges[mark]
         if (left_raw.endswith(('。', '！', '？', '，', '、', '；', '…', '.', '!', '?', ',', ';'))
                 or quality.pauses.get(mark, 0.) >= CLAUSE_PAUSE_SECONDS
-                or pause_space(quality.index.text, raw_edge)):
+                or mark in getattr(quality, 'pause_edges', ())):
             base = 0.
         elif (str(token.get('pos', '')).startswith(('c', 'r', 't')) or mark in clause
               or token.get('text') in DANGLING_PREPOSITIONS):
@@ -257,6 +255,8 @@ def candidate_answer(quality, result, left, right, marks):
         options = []
         for previous in points:
             if previous >= point or previous not in best or quality.length_cost(previous, point) > quality.max_chars:
+                continue
+            if is_flash_fragment(quality, previous, point):
                 continue
             if any(previous < cut < point for cut in fixed):
                 continue  # a fixed cut is never joined over
@@ -358,6 +358,11 @@ def correction_regression(quality, before, candidate, left, right):
         if added - set(quality.allowed) or added & blocked_evidence_edges(quality):
             return 'new_disallowed_boundary'
     content = quality.index.content
+    from .ai_boundary_policy import boundary_structure_violations, flash_fragments, spoken_object_edge
+    if flash_fragments(quality, candidate, left, right) - flash_fragments(quality, before, left, right):
+        return 'new_short_display_fragment'
+    if boundary_structure_violations(quality, added):
+        return 'new_structural_damage'
     # Only a line opening with a particle that completes the previous words.
     # Local word/POS sets are not used here: they also flag real fixes
     # (都一直在更新｜记得在主页…, 快速移动｜到上一条…). 的确, 地刺 and 过来
@@ -393,6 +398,8 @@ def correction_regression(quality, before, candidate, left, right):
         if any(quality.pauses.get(cut, 0.) >= .5 and cut not in flagged_edges(quality, before)
                for cut in removed):
             return "removed_measured_clause_pause"
+    if any(cut in quality.source_edges and spoken_object_edge(quality, cut) for cut in removed):
+        return 'removed_spoken_quantity_boundary'
     if removed:
         flagged = flagged_edges(quality, sorted(before))
         edges = [0, *sorted(candidate)]
@@ -431,6 +438,9 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
     request_number = 0
     exhausted = False
     rejected = {}
+    if not any(issue['kind'] in {'length','semantic_boundary','protected_boundary_missing'}
+               for issue in inspect(quality,result,advisory=False)):
+        return result
     marks = break_candidates(quality)
     guarded_edges = set(quality.hard_lexical_interiors)
     if getattr(quality, 'strict_model_boundaries', False):
@@ -439,26 +449,15 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
     shown = set()     # issues already sent to the AI as failed_constraints
     stubborn = set()  # windows where the AI repeated a rejected answer
     for round_number in range(1, MAX_QUALITY_ROUNDS+1):
-        targets = [w for w in owned_windows(quality, result)
+        targets = [w for w in owned_windows(quality, result, advisory=False)
                    if statuses.get(w) not in {'not_allocated', 'input_budget_conflict'}]
+        hard = [issue for issue in inspect(quality, result, advisory=False)
+                if issue['kind'] in {'length', 'semantic_boundary', 'protected_boundary_missing'}]
+        targets = [w for w in targets if any(w[0] <= issue['start'] <= w[1] for issue in hard)]
         for window in targets[:]:
             if indivisible_spans(quality, *window) == [window]:
                 statuses[window] = 'indivisible_unit'
                 targets.remove(window)
-        if round_number > 1:
-            # A later round sends back a window whose answer failed, or whose
-            # current lines have an issue the AI has not been shown yet:
-            # 2026-11-22 (real DeepSeek run) an answer that fixed an over-long
-            # line but left 无敌的｜飞飞狐 was never sent back. An issue the AI
-            # has seen and kept, or a rejected answer it repeated, is its decision.
-            current = inspect(quality, result, advisory=True)
-            hard_windows = {w for w in targets if any(w[0] <= x['start'] < w[1] and x['kind'] in HARD_KINDS
-                                                      for x in current)}
-            # A hard issue keeps going back every round (user: AI until it succeeds).
-            targets = [w for w in targets if w in hard_windows or w not in stubborn and (
-                any(w[0] <= x['start'] < w[1] and _issue_key(x) not in shown for x in current)
-                or any(a < w[1] and w[0] < b and status in {'rejected_by_gate', 'no_answer',
-                       'request_failed', 'improved_pending'} for (a, b), status in statuses.items()))]
         if not targets or exhausted:
             break
         groups = [targets[i:i+MAX_WINDOWS_PER_REQUEST]
@@ -530,8 +529,8 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                 + ("逐条比较修改后的整个窗口。保留量词或数量主语和它所属的谓语、修饰语和中心语、上一句的疑问尾。"
                  "measured_pauses 的 offset 是窗口内的标记，时间仅供参考。gap_ms 是相邻字词的实测间隔，"
                  "VAD 和左右语义共同决定是不是气口。不要返回时间戳。"
-                 if getattr(quality, "commercial_rules", False) else
-                 "source_text里两个汉字之间的空格是已标出的句内停顿（相当于逗号），需要换行时优先选在空格处。"))),
+                 if getattr(quality, "commercial_rules", False) else "")
+                + "source_text里两个汉字之间的空格是已标出的句内停顿。需要换行时优先比较这些位置，保留完整意群。")),
                 dict(role="user", content=json.dumps(request, ensure_ascii=False, separators=(",",":")))]
             try:
                 prepare_input(messages, schema=WINDOW_SCHEMA, max_tokens=QualityRetryBudget.RESERVE_CAP,
@@ -610,7 +609,7 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                     # A pick between marks goes to the nearest mark; a cut one or
                     # two characters off a word edge is a count miss (2026-11-22).
                     candidate, off_marks = place_on_marks(
-                        candidate, marks, left=left, right=right, immutable=guarded_edges)
+                        candidate, marks, left=left, right=right, immutable=guarded_edges, quality=quality)
                     if off_marks:
                         record('grouping_boundary_snapped', batch_index=batch_index, rule='nearest_offered_mark',
                                moves=[dict(model=a, final=b) for a, b in off_marks])
@@ -624,6 +623,7 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                                     if left <= x["start"] < right]
                     hard_issues = [x for x in inspect(quality, candidate) if left <= x["start"] < right]
                     old_issues = [x for x in inspect(quality, result, advisory=True) if left <= x["start"] < right]
+                    original_score = answer_score(quality, result, left, right)
                     regression = correction_regression(quality, result, candidate, left, right)
                     if not regression and (window not in best or score < best[window][0]):
                         best[window] = (score, window_cuts)
@@ -637,8 +637,7 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                         reason = status
                     elif regression:
                         status, reason = 'rejected_by_gate', regression
-                    elif (getattr(quality, "commercial_rules", False)
-                          and score >= answer_score(quality, result, left, right)):
+                    elif score > original_score or (getattr(quality, "commercial_rules", False) and score == original_score):
                         status, reason = 'rejected_by_gate', 'window_quality_not_improved'
                     elif (len(hard_issues) > 0 and len(hard_issues) >= sum(x['kind'] in HARD_KINDS for x in old_issues)
                           or len(local_issues) > len(old_issues)
@@ -702,7 +701,7 @@ def _issue_key(issue):
 # 2026-11-22 (user: failed ranges go back to the AI until they succeed): two
 # rounds left 196 ranges on the ASR sentence. Each round is one request per
 # batch carrying all of its failing windows.
-MAX_QUALITY_ROUNDS = 4
+MAX_QUALITY_ROUNDS = 1
 
 
 def _record_window(record, budget, batch_index, retry_batch_id, window, body, before, after, quality,

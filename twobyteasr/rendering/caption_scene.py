@@ -3,6 +3,8 @@
 Track order determines compositing only. Each authored cue keeps its own
 placement, scale, theme and cue-local animation time.
 """
+
+from twobyteasr.projects.document_read import lookup_for_runtime
 from collections import OrderedDict
 from dataclasses import replace
 import copy
@@ -63,7 +65,7 @@ def active_cues(page, milliseconds):
     timing=getattr(page,'_cue_timing_preview',None)
     if timing is not None and timing.active:
         candidates={c.id:c for c in cues}
-        by_id=runtime.cue_by_id if runtime else {c.id:c for c in project.cues}
+        by_id=lookup_for_runtime(runtime) if runtime else {c.id:c for c in project.cues}
         for key,value in timing.values.items():
             candidates.pop(key,None)
             if key in by_id and value.start_ms<=milliseconds<value.end_ms:
@@ -291,6 +293,10 @@ class SceneRasterizer:
                 if image.isNull():
                     raise ValueError('empty raster')
                 gesture=getattr(prepared,'interaction_transform',None)
+                if getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
+                    from ..caption_style.caption_keyframes import snapshot_pose
+                    gesture = {**snapshot_pose(snapshot, relative), **(gesture or {})}
+                    row['position'] = [gesture['position_x'], gesture['position_y'] - offset]
                 if (share_single and image.width() == width and image.height() == height
                         and image.format() == QImage.Format_ARGB32_Premultiplied
                         and image.devicePixelRatio() == 1.0 and not image.colorSpace().isValid()):
@@ -301,18 +307,30 @@ class SceneRasterizer:
                     output = QImage(image)
                 else:
                     paint = canvas()
+                    measured = None
+                    if gesture and measure_cue_geometry:
+                        measured = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
+                        measured.fill(Qt.transparent)
+                        paint = QPainter(measured)
                     paint.save()
                     if gesture:
                         px=width/max(1,snapshot.playres_x);py=height/max(1,snapshot.playres_y)
-                        paint.translate(gesture['position_x']*px,gesture['position_y']*py)
+                        paint.setRenderHint(QPainter.SmoothPixmapTransform)
+                        paint.setOpacity(gesture.get('opacity', 1.))
+                        anchor_y = snapshot.position_y - (0 if prepared.web else offset)
+                        paint.translate(gesture['position_x']*px,(gesture['position_y']-(0 if prepared.web else offset))*py)
                         paint.rotate(gesture.get('rotation',snapshot.rotation)-snapshot.rotation)
                         paint.scale(gesture['scale_x']/100/max(.0001,snapshot.scale_x),
                                       gesture['scale_y']/100/max(.0001,snapshot.scale_y))
-                        paint.translate(-snapshot.position_x*px,-snapshot.position_y*py)
+                        paint.translate(-snapshot.position_x*px,-anchor_y*py)
                     if prepared.web:
                         paint.translate(0, -offset*height/snapshot.playres_y)
                     paint.drawImage(output.rect(), image)
                     paint.restore()
+                    if measured is not None:
+                        paint.end()
+                        canvas().drawImage(0, 0, measured)
+                        image = measured
                 row.update(status='rendered', viewport=[image.width(),image.height()])
                 if measure_cue_geometry:
                     from .alpha_geometry import alpha_metrics
@@ -375,6 +393,8 @@ def animated_caption(prepared):
     from .caption_playback_cache import FailedCaption
     if prepared is None or isinstance(prepared,FailedCaption):return False
     snapshot=prepared.snapshot
+    if getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
+        return True
     if any((getattr(snapshot, 'word_animation', None) or {}).get(key) for key in ('spans','units')):
         return True
     if prepared.web:
@@ -552,7 +572,8 @@ class CaptionScene(QObject):
         from ..timeline.studio_caption_timeline import independent_captions
         independent = independent_captions(page.project)
         from ..caption_style.word_animation import word_part
-        timed = any(word_part(page.project.effects.get(c.effect_id, {})) for c in cues)
+        from ..caption_style.caption_keyframes import animated as keyed
+        timed = any(keyed(c) or word_part(page.project.effects.get(c.effect_id, {})) for c in cues)
         if not self.active and len(cues) < 2 and not raster_only and not audio_tail and not independent and not timed and not getattr(page,'_caption_transform_preview',{}):
             return False
         if not self.active:
@@ -854,7 +875,7 @@ class CaptionScene(QObject):
         runtime=self.page.session.runtime
         if runtime is None:return
         following=bisect_right(runtime._cue_starts,int(milliseconds))
-        upcoming=[runtime.cue_by_id[key] for key in runtime._cue_order[following:following+12]]
+        upcoming=[lookup_for_runtime(runtime)[key] for key in runtime._cue_order[following:following+12]]
         # The window is media time: at 4x one wall second covers four media
         # seconds, so a fixed 1000 ms window left 250 ms of real time to draw
         # the next set. Always include the next boundaries, however far.
@@ -1131,7 +1152,7 @@ class CaptionScene(QObject):
             page.save_state.setToolTip('')
         if failed:
             bind_text(page.save_state, '{value0} 条字幕主题异常 · 使用基础预览', value0=len(failed))
-            by_id=page.session.runtime.cue_by_id
+            by_id=lookup_for_runtime(page.session.runtime)
             bind_text(page.save_state, '\n'.join((f"轨道 {getattr(by_id.get(row['cue_id']), 'speaker_id', '?')} · {row['cue_id']}：{row['error']}" for row in failed)), property='toolTip')
         elif '使用基础预览' in page.save_state.text():
             (bind_text(page.save_state, '已保存') if page.undo_stack.isClean() else bind_text(page.save_state, '未保存'))

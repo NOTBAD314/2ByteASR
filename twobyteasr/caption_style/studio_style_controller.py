@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_cues
+
 import copy
 import hashlib
 import json
@@ -9,7 +11,7 @@ import uuid
 import weakref
 from collections.abc import Mapping
 
-from PySide6.QtCore import Qt, QTimer, QSignalBlocker
+from PySide6.QtCore import Qt, QTimer, QSignalBlocker, QObject, QEvent
 from PySide6.QtGui import QColor, QFontDatabase, QImage
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -40,6 +42,44 @@ from ..i18n import bind_text, tr
 LAYER_TITLES = {"original": "原文", "translation": "译文", "group": "整组"}
 
 
+
+def strength_data(page):
+    """The 强度 the motion draft holds: 'low' / 'medium' / 'high', or a slider factor (2026-12-04)."""
+    value = page.effect_strength.currentData()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return str(value or "medium")
+
+
+def set_strength_data(page, value) -> None:
+    """Put a strength into the draft combo; a factor off the three names goes in a fourth item.
+
+    Changing only the fourth item's number still reports ``currentIndexChanged`` (unless signals
+    are blocked), so the motion page sees every slider step.
+    """
+    combo = page.effect_strength
+    name = None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = round(strength_factor(value), 2)
+        name = next((key for key, factor in _STRENGTH_PRESETS.items() if abs(factor - number) < .005), None)
+    else:
+        number, name = None, str(value or "medium")
+        if combo.findData(name) < 0:
+            name = "medium"
+    if name is not None:
+        combo.setCurrentIndex(combo.findData(name))
+        return
+    previous = combo.currentData()
+    if combo.count() <= 3:
+        combo.addItem(tr("自定义"), number)
+    combo.setItemData(3, number)
+    combo.setItemText(3, f"{round(number * 100)}%")
+    if combo.currentIndex() != 3:
+        combo.setCurrentIndex(3)
+    elif previous != number:
+        combo.currentIndexChanged.emit(3)
+
+
 class _PromptEdit(QPlainTextEdit):
     """二十八轮：AI 修改意见输入框——多行大输入（用户要求"更明显+更大"）。
 
@@ -60,6 +100,7 @@ from .effect_dsl import (
     validate_effect,
 )
 from .motion_library import MotionPreset, MotionPresetStore
+from .motion_catalog import STRENGTH as _STRENGTH_PRESETS, strength_factor
 from ..caption_design.studio_ai import AIDesignSuggestion
 from ..projects.studio_project import SubtitleStyle
 from ..timeline.studio_commands import (
@@ -268,6 +309,33 @@ def _refresh_appearance_summaries(page) -> None:
         _sync_appearance_switches(page)
 
 
+class _VisibleRefresh(QObject):
+    """Coalesce selection updates and service a hidden panel on its next show."""
+    def __init__(self, widget, refresh):
+        super().__init__(widget)
+        self.widget, self.refresh = widget, refresh
+        self.pending = True
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.flush)
+        widget.installEventFilter(self)
+
+    def request(self):
+        self.pending = True
+        if self.widget.isVisible():
+            self.timer.start(16)
+
+    def eventFilter(self, widget, event):
+        if event.type() == QEvent.Show and self.pending:
+            self.timer.start(0)
+        return False
+
+    def flush(self):
+        if self.pending and self.widget.isVisible():
+            self.pending = False
+            self.refresh()
+
+
 class StudioStyleController:
     """Coordinate Style/Motion UI against canonical ``StudioSession`` state."""
 
@@ -308,6 +376,7 @@ class StudioStyleController:
         _gui_slice = GuiSlice()
         page = self.page
         panel = QWidget()
+        page._selection_style_panel = panel
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(10, 8, 10, 12)
         yield from _gui_slice.checkpoint()
@@ -912,13 +981,13 @@ class StudioStyleController:
         page.style_shadow.setDecimals(1)
         yield from _gui_slice.checkpoint()
         page.style_shadow.setSingleStep(0.1)
-        page.style_shadow_opacity = ScrubDoubleSpinBox(); page.style_shadow_opacity.setRange(0, 100); page.style_shadow_opacity.setDecimals(0); page.style_shadow_opacity.setValue(45)
+        page.style_shadow_opacity = ScrubDoubleSpinBox(); page.style_shadow_opacity.setRange(0, 100); page.style_shadow_opacity.setDecimals(0); page.style_shadow_opacity.setValue(100)
         yield from _gui_slice.checkpoint()
-        page.style_shadow_offset_x = ScrubDoubleSpinBox(); page.style_shadow_offset_x.setRange(-100, 100); page.style_shadow_offset_x.setDecimals(2); page.style_shadow_offset_x.setValue(4)
+        page.style_shadow_offset_x = ScrubDoubleSpinBox(); page.style_shadow_offset_x.setRange(-100, 100); page.style_shadow_offset_x.setDecimals(2); page.style_shadow_offset_x.setValue(0)
         yield from _gui_slice.checkpoint()
-        page.style_shadow_offset_y = ScrubDoubleSpinBox(); page.style_shadow_offset_y.setRange(-100, 100); page.style_shadow_offset_y.setDecimals(2); page.style_shadow_offset_y.setValue(4)
+        page.style_shadow_offset_y = ScrubDoubleSpinBox(); page.style_shadow_offset_y.setRange(-100, 100); page.style_shadow_offset_y.setDecimals(2); page.style_shadow_offset_y.setValue(0)
         yield from _gui_slice.checkpoint()
-        page.style_shadow_blur = ScrubDoubleSpinBox(); page.style_shadow_blur.setRange(0, 40); page.style_shadow_blur.setDecimals(0); page.style_shadow_blur.setValue(8)
+        page.style_shadow_blur = ScrubDoubleSpinBox(); page.style_shadow_blur.setRange(0, 40); page.style_shadow_blur.setDecimals(0); page.style_shadow_blur.setValue(0)
         yield from _gui_slice.checkpoint()
         page.style_shadow_spread = ScrubDoubleSpinBox(); page.style_shadow_spread.setRange(0, 20); page.style_shadow_spread.setDecimals(0); page.style_shadow_spread.setValue(0)
         yield from _gui_slice.checkpoint()
@@ -1194,7 +1263,7 @@ class StudioStyleController:
         page.style_shadow_switch = QCheckBox()
         page.style_shadow_switch.setObjectName("styleSwitch")
         bind_text(page.style_shadow_switch, '开启或关闭阴影', property='toolTip')
-        page._shadow_last_opacity = 45.0
+        page._shadow_last_opacity = 100.0
         yield from _gui_slice.checkpoint()
 
         def shadow_enabled(_page=page) -> bool:
@@ -1210,7 +1279,7 @@ class StudioStyleController:
         def toggle_shadow(checked: bool, _page=page) -> None:
             if checked:
                 if _page.style_shadow_opacity.value() <= 0:
-                    _page.style_shadow_opacity.setValue(_page._shadow_last_opacity or 45)
+                    _page.style_shadow_opacity.setValue(_page._shadow_last_opacity or 100)
                 if _page.style_shadow_blur.value() <= 0 and _page.style_shadow_distance.value() <= 0:
                     _page.style_shadow_distance.setValue(6)
             else:
@@ -1589,7 +1658,16 @@ class StudioStyleController:
         margin_host.setLayout(margin_row)
         yield from _gui_slice.checkpoint()
         position_layout.addLayout(in_control_column(margin_host))
-        layout.addWidget(position_card)
+        # 2026-12-05 (user): 高级位置与对齐 and 当前字幕 left the 样式 page. Other code still reads
+        # their controls (alignment, margins, the cue editors), so they wait in a hidden holder:
+        # showing a card again (style_native_hosts) cannot bring it back on screen.
+        page.style_retired_sections = QWidget()
+        page.style_retired_sections.setObjectName('styleRetiredSections')
+        retired_layout = QVBoxLayout(page.style_retired_sections)
+        retired_layout.setContentsMargins(0, 0, 0, 0)
+        page.style_retired_sections.hide()
+        layout.addWidget(page.style_retired_sections)
+        retired_layout.addWidget(position_card)
 
         yield '字幕位置'
         current_card, current_layout = page._style_section("当前字幕", expanded=False)
@@ -1622,7 +1700,7 @@ class StudioStyleController:
         page.translation_style_button.hide()
         current_layout.addWidget(page.translation_style_button)
         current_layout.addWidget(page.editor_metadata)
-        layout.addWidget(current_card)
+        retired_layout.addWidget(current_card)
         yield from _gui_slice.checkpoint()
         # 二十七轮：原生参数分区宿主登记——当前 cue 是 AI 特效字幕时整组
         # 隐藏（_update_web_adjust_visibility 反转可见性），面板只留 AI 调整卡。
@@ -2058,7 +2136,7 @@ class StudioStyleController:
             page.effect_accel.setValue(float(entry.get("accel", 1.0)))
             if include_other_stages:
                 page._set_combo_data(page.effect_exit, str(exit_part.get("type") or "none"))
-            page._set_combo_data(page.effect_strength, str(entry.get("strength") or "medium"))
+            set_strength_data(page, entry.get("strength") or "medium")
             page._set_combo_data(page.effect_curve, str(entry.get("easing") or "soft"))
         finally:
             for control in controls:
@@ -2189,7 +2267,7 @@ class StudioStyleController:
             "delay": page.effect_delay.value(),
             "easing": str(page.effect_curve.currentData() or "soft"),
             "accel": page.effect_accel.value(),
-            "strength": str(page.effect_strength.currentData() or "medium"),
+            "strength": strength_data(page),
         })
         if entry_type in {"pop", "scale", "soft_pop", "punch", "bounce_lite", "emphasis"}:
             entry["scale_from"] = page.effect_scale.value()
@@ -2212,11 +2290,11 @@ class StudioStyleController:
             if exit_type == "scale": exit_part["scale_from"] = 65
             exit_part["easing"] = str(page.effect_curve.currentData() or "soft")
             exit_part["accel"] = page.effect_accel.value()
-            exit_part["strength"] = str(page.effect_strength.currentData() or "medium")
+            exit_part["strength"] = strength_data(page)
         payload = {"entry": entry, "exit": exit_part,
                    "loop": {"type": str(page.effect_loop.currentData() or "none"),
                             "duration": page.effect_loop_duration.value(),
-                            "strength": str(page.effect_strength.currentData() or "medium")}}
+                            "strength": strength_data(page)}}
         if "word_highlight" in effect:
             payload["word_highlight"] = copy.deepcopy(effect["word_highlight"])
         return validate_effect(payload)
@@ -2360,7 +2438,6 @@ class StudioStyleController:
         if strength > 0 and not (offset_x or offset_y):
             offset_x = offset_y = strength
         return normalize_shadow_contract({
-            "strength": strength,
             "enabled": strength > 0 or (opacity > 0 and bool(offset_x or offset_y or blur or spread)),
             "color": color or "#FF000000",
             "opacity": opacity,
@@ -3235,7 +3312,7 @@ class StudioStyleController:
             return
         # Pure display refresh: clear()/addItem()/setCurrentIndex() must not
         # emit currentIndexChanged into the preset-apply transaction.
-        page.style_preset.blockSignals(True)
+        was_blocked = page.style_preset.blockSignals(True)
         try:
             page.style_preset.clear()
             page._style_preset_base_labels = {}
@@ -3243,19 +3320,10 @@ class StudioStyleController:
             styles = store.all()
             recipes = store.load_recipes()
             metadata = store.load_metadata()
-            builtin_ids = [style_id for style_id in BUILTIN_PRESETS if style_id in styles]
-            custom_ids = sorted(
-                (style_id for style_id in styles if style_id not in BUILTIN_PRESETS and str(metadata.get(style_id, {}).get("source") or "") != "ai"),
-                key=lambda style_id: styles[style_id].name.casefold(),
-            )
-            ai_ids = sorted(
-                (style_id for style_id in styles if str(metadata.get(style_id, {}).get("source") or "") == "ai"),
-                key=lambda style_id: str(metadata.get(style_id, {}).get("created_at") or ""),
-                reverse=True,
-            )
-            ai_set = set(ai_ids)
+            ai_set = {style_id for style_id in styles
+                      if str(metadata.get(style_id, {}).get("source") or "") == "ai"}
             project_recipes = self.session.project.style_recipes if self.session.project is not None else {}
-            for style_id in [*builtin_ids, *custom_ids, *ai_ids]:
+            for style_id in styles:
                 style = styles[style_id]
                 is_ai = style_id in ai_set
                 label = f"AI · {style.name}" if is_ai else style.name
@@ -3289,7 +3357,7 @@ class StudioStyleController:
             if index >= 0:
                 page.style_preset.setCurrentIndex(index)
         finally:
-            page.style_preset.blockSignals(False)
+            page.style_preset.blockSignals(was_blocked)
 
     def _restore_automatic_bilingual_layout(self):
         from ..studio.presentation_scope import capture_scope,report_scope
@@ -3466,7 +3534,8 @@ class StudioStyleController:
         if cue is not None and layer is not None:
             from .scoped_style import effective_layer_style
             style = effective_layer_style(self.session.project, cue, layer.currentData())
-            paired = bool(self.session.project.generation_metadata.get('translations', {}).get(cue.id))
+            from ..projects.document_read import read_value
+            paired = bool(read_value(self.session.project,'generation_metadata','translations',{}).get(cue.id))
             for name in ('style_position_x','style_position_y','style_alignment','style_margin_l','style_margin_r','style_margin_v'):
                 control = getattr(page,name,None)
                 if control is not None:
@@ -3586,13 +3655,13 @@ class StudioStyleController:
             shadow_source = shadow_payload if isinstance(shadow_payload, Mapping) and shadow_payload else style.shadow
             shadow_payload = normalize_shadow_contract(shadow_source)
             page.style_shadow_color.setText(str(shadow_payload.get("color") or "#FF000000"))
-            page.style_shadow_opacity.setValue(round(float(shadow_payload.get("opacity", 0.45) or 0) * 100))
+            page.style_shadow_opacity.setValue(round(float(shadow_payload.get("opacity", 1.0) or 0) * 100))
             page.style_shadow_offset_x.setValue(float(shadow_payload.get("offset_x", style.shadow) or 0))
             page.style_shadow_offset_y.setValue(float(shadow_payload.get("offset_y", style.shadow) or 0))
             sync_polar = getattr(page, "_sync_shadow_polar_from_offsets", None)
             if callable(sync_polar):
                 sync_polar()
-            page.style_shadow_blur.setValue(float(shadow_payload.get("blur_radius", style.shadow * 1.5) or 0))
+            page.style_shadow_blur.setValue(float(shadow_payload.get("blur_radius", 0) or 0))
             page.style_shadow_spread.setValue(float(shadow_payload.get("spread", 0) or 0))
             page.style_background.setChecked(style.border_style == 3)
             page._background_edited = False
@@ -3676,12 +3745,18 @@ class StudioStyleController:
             if isinstance(recipe, Mapping) and recipe:
                 self._load_advanced_motion_controls(recipe)
             if hasattr(self, "_motion_workflow"):
-                self._motion_workflow.load()
+                if not hasattr(page, "_motion_selection_refresh"):
+                    page._motion_selection_refresh = _VisibleRefresh(page.motion_panel, self._motion_workflow.load)
+                page._motion_selection_refresh.request()
         finally:
             for blocker in blocked:
                 blocker.unblock()
             page._updating_style_ui = False
-            _refresh_appearance_summaries(page)
+            rows = getattr(page,'_appearance_rows',{})
+            if rows:
+                if not hasattr(page,'_appearance_selection_refresh'):
+                    page._appearance_selection_refresh = _VisibleRefresh(next(iter(rows.values())),lambda: _refresh_appearance_summaries(page))
+                page._appearance_selection_refresh.request()
             if hasattr(page,'caption_transform_panel'):
                 panel = page.caption_transform_panel
                 panel._needs_refresh = True
@@ -3708,7 +3783,7 @@ class StudioStyleController:
         from ..studio.presentation_scope import capture_scope
         scope = capture_scope(page)
         chosen = set(scope.cue_ids)
-        cues = (cue for cue in self.session.project.cues if cue.id in chosen)
+        cues = (cue for cue in read_cues(self.session.project) if cue.id in chosen)
         selected_count = len(chosen)
         if selected_count < 2 and scope.layer!='group':
             return
@@ -4198,7 +4273,7 @@ class StudioStyleController:
             return ""
         from ..timeline.studio_edit_sequence import source_cue_id_of
         source = source_cue_id_of(cue_id)
-        cue = next((item for item in project.cues if item.id == source), None)
+        cue = next((item for item in read_cues(project) if item.id == source), None)
         return str(cue.text) if cue is not None else ""
 
     def _update_style_dirty_label(self) -> None:

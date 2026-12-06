@@ -5,7 +5,8 @@ import copy
 import hashlib
 import json
 
-from .effect_dsl import validate_effect, STRENGTH_PRESETS
+from .effect_dsl import validate_effect
+from .motion_catalog import strength_factor
 from .word_animation import WORD_MODES, word_part
 from ..timeline.studio_commands import SetCuesPresentationCommand
 
@@ -93,7 +94,7 @@ def native_motion_graph(effect, duration_ms):
         if fade_out:
             points += curve(max(delay+enter, out_start), out_end, 1, 0, leave.get('accel',1))
         track('opacity', points)
-    strength = STRENGTH_PRESETS[entry.get('strength', 'medium')]
+    strength = strength_factor(entry.get('strength', 'medium'))
     scale_points = []
     if active and entry['type'] in {'soft_pop', 'pop', 'punch', 'bounce_lite', 'scale'}:
         start = round(100+(entry.get('scale_from',90)-100)*strength)/100
@@ -112,7 +113,7 @@ def native_motion_graph(effect, duration_ms):
             else:
                 scale_points += curve(first,delay+enter,peak,target,1.55)
     if leave['type'] in {'scale','pop','soft_pop','punch','bounce_lite'}:
-        target = round(100+(leave['scale_from']-100)*STRENGTH_PRESETS[leave['strength']])/100
+        target = round(100+(leave['scale_from']-100)*strength_factor(leave['strength']))/100
         scale_points += curve(out_start,out_end,1,target,leave['accel'])
     if scale_points:
         track('scale', scale_points)

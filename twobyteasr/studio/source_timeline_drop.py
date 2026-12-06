@@ -197,7 +197,7 @@ class SourceTimelineDrop(QObject):
         event.accept()
 
     def _say(self, text):
-        self.page.source_monitor.status.setText(text)
+        self.page.source_monitor.set_status(text)
         if hasattr(self.page, 'save_state'):
             self.page.save_state.setText(text)
 

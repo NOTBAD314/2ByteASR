@@ -157,7 +157,7 @@ class FinishChecklistPanel(QFrame):
     pipeline_config_changed = Signal(object)      # AutoPipelineConfig from the card's switches
     apply_now_requested = Signal()                # 「现在套用到本片」
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, *, deferred=False):
         super().__init__(parent)
         self.setObjectName("finishChecklistPanel")
         self._plan: MissionPlan | None = None
@@ -169,6 +169,12 @@ class FinishChecklistPanel(QFrame):
         self._syncing_switches = False
         self._scheme_borrowed = False
 
+        self._controls_ready = False
+        if not deferred:
+            self._build_controls()
+
+    def _build_controls(self):
+        self._controls_ready = True
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(8)
@@ -238,7 +244,15 @@ class FinishChecklistPanel(QFrame):
             self._scheme_counts = {str(k): int(v or 0) for k, v in dict(scheme_counts).items()}
         self._render()
 
+    def showEvent(self, event):
+        if not self._controls_ready:
+            self._build_controls()
+            self._render()
+        super().showEvent(event)
+
     def _render(self) -> None:
+        if not self._controls_ready:
+            return
         self._clear_cards()
         plan = self._plan
         if plan is None:

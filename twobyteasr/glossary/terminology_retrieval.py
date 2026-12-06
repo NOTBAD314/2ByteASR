@@ -136,7 +136,6 @@ def _shared(left, right):
 def retrieve_candidates(snapshot, segments, context_before='', context_after='', *, scene=None):
     """Complete enabled recall with per-position evidence; fuzzy rows never edit."""
     catalog, variant_sounds = _catalog_index(snapshot)
-    catalog = copy.deepcopy(catalog)
     texts = []
     primary_texts = []
     latin_tokens = defaultdict(list)
@@ -252,6 +251,7 @@ def retrieve_candidates(snapshot, segments, context_before='', context_after='',
                         best[key] = match
         if not best:
             continue
+        row = copy.deepcopy(row)
         row['matches'] = list(best.values())
         row['score'] = max(x['score'] for x in row['matches'])
         row['weak_only'] = all(x['method'] == 'single_hanzi_weak' for x in row['matches'])
@@ -271,26 +271,27 @@ def retrieve_candidates(snapshot, segments, context_before='', context_after='',
             and any(s['library_id'] in active_libraries for s in row['sources'])]
         # Large general catalogs are not match rosters; do not take a first-N.
         if len(peers) <= 48:
-            for row in peers:
+            for template in peers:
+                row = copy.deepcopy(template)
                 row.update(matches=[{'cue_id': None, 'asr_source': 'context',
                     'heard': '', 'score': .50, 'method': 'enabled_roster_context',
                     'authority': 'review_only'}], score=.50, weak_only=True, ambiguous=False)
                 retrieved.append(row)
     # Legal Chinese nouns after an ability/item verb can still be misheard.
     # Entity role only recalls options; no spelling/phonetic authority is added.
-    present = {row['canonical'] for row in retrieved}
+    by_name = {row['canonical']: row for row in retrieved}
+    options = [row for row in catalog.values() if any(kind in row['entity_types'] for kind in ('skill', 'item'))]
     for segment in segments:
         for mention in re.finditer(r'交出(?:了)?(?P<object>[\u4e00-\u9fff]{2,4})', str(segment.text)):
-            options = [row for row in catalog.values()
-                if any(kind in row['entity_types'] for kind in ('skill', 'item'))]
             if len(options) > 24:
                 continue
             for row in options:
-                if row['canonical'] not in present:
+                if row['canonical'] not in by_name:
+                    row = copy.deepcopy(row)
                     row.update(matches=[], score=.35, weak_only=True, ambiguous=False)
-                    retrieved.append(row); present.add(row['canonical'])
+                    retrieved.append(row); by_name[row['canonical']] = row
                 else:
-                    row = next(value for value in retrieved if value['canonical'] == row['canonical'])
+                    row = by_name[row['canonical']]
                 row['matches'].append({'cue_id': segment.segment_id, 'asr_source': 'text',
                     'heard': mention['object'], 'start': mention.start('object'), 'end': mention.end('object'),
                     'score': .35, 'method': 'entity_role_context', 'entity_role': 'skill_or_item',

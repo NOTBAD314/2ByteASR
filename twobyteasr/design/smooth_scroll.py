@@ -172,7 +172,10 @@ class SmoothScroller(QObject):
     def _frame_ms(widget) -> int:
         screen = widget.screen() if widget is not None else None
         rate = screen.refreshRate() if screen is not None else 60.0
-        return max(4, int(1000 / max(30.0, min(240.0, rate or 60.0))))
+        interval = int(1000 / max(30.0, min(240.0, rate or 60.0)))
+        # Large raster views need a small paint/flush margin before vsync.
+        margin = widget.property("scrollPaintMarginMs") if widget is not None else None
+        return max(4, interval - int(margin or 0))
 
     # ------------------------------------------------------------------ glide
     def _step(self):

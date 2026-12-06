@@ -1,3 +1,5 @@
+import pytest
+
 from PySide6.QtGui import QUndoStack
 from PySide6.QtWidgets import QApplication
 
@@ -74,24 +76,55 @@ def test_only_timeline_ordinary_cut_can_be_overridden():
     assert row["reason"] == "protected_start" and not row["bridged"]
 
 
-def test_startup_native_recovery_preserves_focus_and_only_runs_once(monkeypatch):
+@pytest.mark.parametrize('iconic,cloak,owner,expected', [
+    (False, 0, None, [('position', 0x57)]),
+    (False, 1, None, [('uncloak', True), ('position', 0x57)]),
+    (True, 0, None, []), (False, 2, None, []), (False, 3, None, []),
+    (False, 4, None, []), (False, 0, 77, []),
+])
+def test_startup_native_recovery_respects_desktop_and_focus(monkeypatch, iconic, cloak, owner, expected):
     import os
     from PySide6.QtWidgets import QWidget
     from twobyteasr.app import startup_window
     if os.name != "nt":
-        return
+        pytest.skip("Win32 native recovery")
     app = QApplication.instance() or QApplication([])
     window = QWidget()
     calls = []
-    state = dict(hwnd=101, visible=True, minimized=False, native_minimized=False,
-                 native_cloaked=0, native_owner=None, native_visible=False)
+    state = dict(hwnd=101, visible=True, minimized=False, native_minimized=iconic,
+                 native_cloaked=cloak, native_owner=owner, native_visible=False)
     monkeypatch.setattr(startup_window, "window_state", lambda _window: state)
     monkeypatch.setattr(startup_window, "trace", lambda request, **payload: None)
-    monkeypatch.setattr(startup_window.ctypes.windll.user32, "SetWindowPos",
-                        lambda _hwnd, *args: calls.append(args[-1]) or 1)
+    user = startup_window.ctypes.windll.user32
+    monkeypatch.setattr(user, "ShowWindow", lambda _hwnd, command: calls.append(("show", command)) or 1)
+    monkeypatch.setattr(user, "SetWindowPos",
+                        lambda _hwnd, *args: calls.append(("position", args[-1])) or 1)
+    monkeypatch.setattr(user, "SetForegroundWindow",
+                        lambda _hwnd: calls.append(("foreground", True)) or 1)
+    monkeypatch.setattr(startup_window.ctypes.windll.dwmapi, "DwmSetWindowAttribute",
+                        lambda *_args: calls.append(("uncloak", True)) or 0)
     controller = startup_window.StartupWindow(window, lambda: None)
     controller.phase = startup_window.StartupPhase.PRESENTING
     controller.recovery_available = True
     controller._validate_native_visibility()
+    assert calls == expected
+    window.close()
+
+
+def test_startup_native_recovery_does_not_override_user_minimize(monkeypatch):
+    import os
+    from PySide6.QtWidgets import QWidget
+    from twobyteasr.app import startup_window
+    app = QApplication.instance() or QApplication([])
+    window = QWidget()
+    state = dict(hwnd=101, visible=True, minimized=True, native_minimized=True,
+                 native_cloaked=0, native_owner=None, native_visible=True)
+    monkeypatch.setattr(startup_window, "window_state", lambda _window: state)
+    if os.name == "nt":
+        monkeypatch.setattr(startup_window.ctypes.windll.user32, "ShowWindow",
+                            lambda *_args: pytest.fail("user minimize must not be restored"))
+    controller = startup_window.StartupWindow(window, lambda: None)
+    controller.phase = startup_window.StartupPhase.PRESENTING
+    controller.recovery_available = True
     controller._validate_native_visibility()
-    assert calls == [0x57]
+    window.close()

@@ -3,7 +3,7 @@ import copy
 import time
 from types import SimpleNamespace
 import pytest
-from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtCore import QEvent, QObject, QTimer, Qt
 from PySide6.QtGui import QUndoStack
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication,QWidget
@@ -41,6 +41,36 @@ def search(d,needle='勇者',mode='translation'):
     d.replace_edit.setText('新文字')
     d._do_preview()
     drain(d)
+
+
+@pytest.mark.parametrize('focus', ['main', 'field'])
+def test_embedded_repeat_find_applies_once_and_escape_cancels(focus):
+    project = make_project(30, 2, 0)
+    page = Page(project)
+    page.show()
+    dialog = FindReplaceDialog(page, defer_project=True)
+    try:
+        dialog.present()
+        APP.processEvents()
+        assert dialog.find_edit.hasFocus()
+        search(dialog)
+        assert dialog.all_button.isEnabled()
+        target = page if focus == 'main' else dialog.find_edit
+        target.setFocus()
+        QTest.keyClick(target, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+        assert not dialog.isVisible()
+        assert page.session.undo_stack.count() == 1
+        page.session.undo_stack.undo()
+        dialog.present()
+        QTest.keyClick(page, Qt.Key.Key_Escape)
+        assert not dialog.isVisible() and page.session.undo_stack.index() == 0
+        dialog.present()
+        dialog.replace_edit.clear()
+        QTest.keyClick(dialog.find_edit, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+        assert not dialog.isVisible() and page.session.undo_stack.index() == 0
+    finally:
+        dialog.reject()
+        page.close()
 
 
 def test_text_reads_never_compute_status_even_with_terms(monkeypatch):

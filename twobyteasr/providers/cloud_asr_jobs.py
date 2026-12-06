@@ -176,7 +176,7 @@ def chunk_ranges(audio, max_seconds=55):
 
 
 def transcribe_chunks(audio, endpoint, cache_root, *, check=lambda:None, progress=lambda *a:None, caller=None,
-                      on_rows=None, workers=1):
+                      on_rows=None, workers=1, restart_terminal=False):
     from ..recognition.asr import _api_transcription_rows
     from ..recognition.speaker_evidence import scope_request_speakers
     validate_speaker_strategy(endpoint)
@@ -185,30 +185,58 @@ def transcribe_chunks(audio, endpoint, cache_root, *, check=lambda:None, progres
     total = len(ranges)
     workers = 1 if endpoint['model'] == SPARK else max(1, min(5, int(workers), total))
 
-    def load_or_request(job):
+    from ..recognition.task_journal import FileLease
+    from .adaptive_chunks import dispatch
+    from .qwen31_asr import flash
+    from .spark_asr import transcribe
+    run = caller or (transcribe if endpoint['model'] == SPARK else flash)
+
+    def uncertain():
+        return ASRProtocolError('分片已派发，是否受理未知；核对服务商后才能明确重新提交。', 'submission_uncertain')
+
+    def load_or_request(job, active):
         index, (start, end) = job
-        check()
         path = root/f'chunk-{start}-{end}.json'
-        if path.is_file():
-            return index, json.loads(path.read_text('utf8')), 'cached', None
-        else:
-            from .qwen31_asr import flash
-            from .spark_asr import transcribe
-            run=caller or (transcribe if endpoint['model']==SPARK else flash)
-            chunk_endpoint={**endpoint,'audit_root':str(root/'evidence'),'audit_request':f'chunk-{index}',
-                            'language_request_index':index,'language_request_range':[start/16000,end/16000]}
+        marker = path.with_suffix('.pending')
+        active()
+        with FileLease(path.with_suffix('.lock')):
+            if path.is_file():
+                return index, json.loads(path.read_text('utf8')), 'cached', None
+            if marker.exists() and not restart_terminal:
+                return index, None, 'failed', uncertain()
+            chunk_endpoint = {**endpoint,'audit_root':str(root/'evidence'),'audit_request':f'chunk-{index}',
+                              'language_request_index':index,'language_request_range':[start/16000,end/16000]}
+            def before_send():
+                active()
+                save(marker, {'state':'dispatching','chunk':index})
+
+            if caller is None and endpoint['model'] in FLASH_MODELS:
+                chunk_endpoint['_before_chunk_post'] = before_send
+            else:
+                before_send()
             try:
-                payload=run(audio[start:end],chunk_endpoint,check=check)
+                payload = run(audio[start:end],chunk_endpoint,check=active)
             except Exception as exc:
-                if (isinstance(exc, ASRProtocolError) and exc.category == 'CLIENT_ERROR'
-                        and str(exc) == 'ASR_RESPONSE_HAVE_NO_WORDS'):
-                    # Keep the provider's empty-window receipt for gap review.
-                    payload = {'no_words': str(exc)}
+                if isinstance(exc, ASRProtocolError) and exc.category == 'CLIENT_ERROR' and str(exc) == 'ASR_RESPONSE_HAVE_NO_WORDS':
+                    payload = {'no_words':str(exc)}
                 else:
+                    refused = getattr(exc,'transport_not_dispatched',False) or getattr(exc,'definite_rejection',False) or getattr(exc,'category','') in {
+                        'input_limit','configuration_error','authentication','invalid_language'}
+                    if refused or (caller is not None and getattr(exc,'category','') != 'submission_uncertain'):
+                        marker.unlink(missing_ok=True)
+                    elif marker.exists() and getattr(exc,'category','') != 'submission_uncertain':
+                        exc = uncertain()
                     return index, None, 'failed', exc
-            check();save(path,payload)
+            # Commit completed responses even if cancellation raced their arrival.
+            save(path,payload)
+            marker.unlink(missing_ok=True)
             return index, payload, 'received', None
 
+    if not restart_terminal:
+        for start,end in ranges:
+            path = root/f'chunk-{start}-{end}.json'
+            if path.with_suffix('.pending').exists() and not path.exists():
+                raise uncertain()
     rows = {}
     failures = {}
 
@@ -236,36 +264,13 @@ def transcribe_chunks(audio, endpoint, cache_root, *, check=lambda:None, progres
         if on_rows is not None:on_rows(index,total,converted)
         progress('completed',len(rows),total)
 
-    if workers == 1:
-        for job in enumerate(ranges):
-            progress('request',len(rows),total)
-            consume(load_or_request(job))
-            if failures:
-                break
-    else:
-        from concurrent.futures import FIRST_COMPLETED, wait
-        from ..recognition.run_context import ContextExecutor
-        jobs = iter(enumerate(ranges))
-        with ContextExecutor(max_workers=workers, thread_name_prefix='qwen-flash') as pool:
-            pending = set()
+    def limit_changed(limit,reason):
+        from ..recognition.cache import record_run_event
+        record_run_event('cloud_asr_concurrency',limit=limit,reason=reason,model=endpoint['model'])
+        progress('concurrency_'+reason,len(rows),total)
 
-            def schedule():
-                job = next(jobs, None)
-                if job is not None:
-                    progress('request',len(rows),total)
-                    pending.add(pool.submit(load_or_request, job))
-
-            for _ in range(workers):
-                schedule()
-            while pending:
-                check()
-                done, pending = wait(pending, timeout=.1, return_when=FIRST_COMPLETED)
-                for future in done:
-                    consume(future.result())
-                if not failures:
-                    for _ in done:
-                        schedule()
-
+    dispatch(enumerate(ranges), workers, load_or_request, consume, check,
+             lambda: progress('request',len(rows),total), limit_changed)
     if failures:
         first = min(failures)
         error = failures[first]

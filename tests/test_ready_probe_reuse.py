@@ -120,3 +120,34 @@ def test_free_vram_telemetry_is_never_reused(monkeypatch):
     first = hardware.collect_gpu_telemetry()["free_memory_mb"]
     second = hardware.collect_gpu_telemetry()["free_memory_mb"]
     assert (first, second, len(probes)) == (2000, 3000, 3)
+
+
+def test_ready_receipt_survives_worker_exit_but_not_repair():
+    key = ("incident", "interpreter identity", "model identity")
+    calls = []
+    def probe():
+        calls.append(1)
+        return {"ok": True}
+    environment.reuse_ready_probe(key, probe, lambda row: row.get("ok"))
+    environment._READY_PROBES.clear()
+    assert environment.reuse_ready_probe(key, probe, lambda row: row.get("ok"))[1]
+    environment.reset_preflight_cache()
+    assert not environment.reuse_ready_probe(key, probe, lambda row: row.get("ok"))[1]
+    assert len(calls) == 2
+
+
+def test_queue_aed_hint_invalidates_same_stat_rewrite(tmp_path, monkeypatch):
+    import hashlib
+    from twobyteasr import model_integrity as integrity
+    path = tmp_path / "model.pth.tar"
+    path.write_bytes(b"valid")
+    spec = {"required_files":[path.name], "sha256":{path.name:hashlib.sha256(b"valid").hexdigest()}}
+    monkeypatch.setattr(integrity, "load_dependency_lock", lambda root=None: {"models":{"firered_aed":spec}})
+    integrity.verify_aed_for_queue(tmp_path)
+    environment._READY_PROBES.clear()
+    integrity.verify_aed_for_queue(tmp_path)
+    st = path.stat()
+    path.write_bytes(b"wrong")
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    with pytest.raises(integrity.ModelIntegrityError):
+        integrity.verify_aed_for_queue(tmp_path)

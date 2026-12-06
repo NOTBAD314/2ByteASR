@@ -14,6 +14,16 @@ def start(window, output):
     require_isolated_paths('ui-daily-merge')
     output=Path(output); mode=os.environ['TWOBYTEASR_UI_MERGE_AUDIT']
     result=dict(mode=mode,passed=False,checks=[],identity=load_build_identity().to_dict(),pid=os.getpid(),executable=sys.executable)
+    if mode=='perf-merged':
+        from PySide6.QtCore import qInstallMessageHandler
+        warnings = result['qss_warnings'] = []
+        def qt_message(kind,context,message):
+            if 'parse' in message.lower() and 'stylesheet' in message.lower().replace(' ',''):
+                warnings.append(message)
+            if previous:
+                previous(kind,context,message)
+        previous = qInstallMessageHandler(qt_message)
+        QApplication.instance().aboutToQuit.connect(lambda: qInstallMessageHandler(previous))
 
     def write():
         (output/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2,default=str),encoding='utf-8')
@@ -107,6 +117,10 @@ def start(window, output):
             if modal is not None:
                 modal.hide_content()
                 yield 1.
+        elif mode=='perf-merged':
+            from .perf_daily_audit import run
+            yield from run(window,output,check,wait_for)
+            check('QSS parsing',not warnings,warnings)
         else:raise ValueError(mode)
         result['passed']=True
         write();window.close()

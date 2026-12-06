@@ -9,6 +9,8 @@ organisation sits behind “多选”. Recognition data is never re-requested.
 
 from __future__ import annotations
 
+from ..design.tool_menu import set_click_menu
+
 import copy
 import hashlib
 from collections.abc import Mapping
@@ -144,7 +146,7 @@ class SpeakerManagerDialog(QDialog):
     SURFACE_MOTION = True
     WIDTH, HEIGHT = 1100, 780
 
-    def __init__(self, page: "SubtitleStudioPage"):
+    def __init__(self, page: "SubtitleStudioPage", *, defer_board=False):
         super().__init__(page)
         self.page = page
         self.cards = _LazyCards(self)
@@ -186,20 +188,65 @@ class SpeakerManagerDialog(QDialog):
         self.setObjectName("speakerManager")
         apply_secondary_surface_theme(self)
         theme = _active_theme(None)
-        self.setStyleSheet(build_secondary_surface_qss(theme) + build_speaker_manager_qss(theme)
-                           + build_speaker_board_qss(theme))
+        self._board_stylesheet = (build_secondary_surface_qss(theme) + build_speaker_manager_qss(theme)
+                                  + build_speaker_board_qss(theme))
+        self.setStyleSheet((f'QWidget#speakerManagerRoot {{ background: {theme.surface}; }} '
+                            f'QLabel#speakerTitle {{ color: {theme.text}; font-size: 18px; }}')
+                           if defer_board else self._board_stylesheet)
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
         self._preview_timer.timeout.connect(self._stop_preview)
         self.finished.connect(self._stop_preview)
-        self._build_ui()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.root = QWidget()
+        self.root.setObjectName("speakerManagerRoot")
+        self.root.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        outer.addWidget(self.root)
+        column = QVBoxLayout(self.root)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        self._loading_board = None
+        if defer_board:
+            self._loading_board = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+            self._loading_board.setObjectName('speakerTitle')
+            bind_text(self._loading_board, '正在读取说话人…')
+            column.addWidget(self._loading_board)
+        else:
+            self._build_ui()
         from ..app.rounded_window import RoundedWindow
-        self.chrome = RoundedWindow(self, self.root, title_areas=[self.header], radius=26)
+        self.chrome = RoundedWindow(self, self.root,
+                                    title_areas=[self._loading_board if defer_board else self.header], radius=26)
         self.setMinimumSize(980, 600)
         screen = (page.screen() if hasattr(page, "screen") else None) or QApplication.primaryScreen()
         area = screen.availableGeometry() if screen is not None else None
         self.resize(min(self.WIDTH, area.width() - 40) if area else self.WIDTH,
                     min(self.HEIGHT, area.height() - 40) if area else self.HEIGHT)
+        if not defer_board:
+            self._initialize_board()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self._loading_board is not None and not getattr(self, '_board_scheduled', False):
+            self._board_scheduled = True
+            QTimer.singleShot(32, self, self._load_board_after_paint)
+
+    def _load_board_after_paint(self):
+        if not self.isVisible() or self.page.project is not self._role_project:
+            self._board_scheduled = False
+            return
+        self.setStyleSheet(self._board_stylesheet)
+        self._loading_board.hide()
+        self._loading_board.deleteLater()
+        self._build_ui()
+        self.chrome.title_areas = [self.header]
+        self.header.installEventFilter(self.chrome)
+        self._initialize_board()
+        self._loading_board = None
+
+    def _initialize_board(self):
+        page = self.page
         from ..projects.low_share_speakers import apply_low_share_policy
         grouped = apply_low_share_policy(page.project)
         if grouped is not None and grouped.generation_metadata['speaker_organization']['low_share_policy']['ignored']:
@@ -212,9 +259,9 @@ class SpeakerManagerDialog(QDialog):
         if self._snapshot:
             report = self._snapshot.get('processing', {}).get('voiceprint_review')
             if isinstance(report, dict) and report.get('groups'):
-                from ..recognition.scoped_voiceprint import VERSION, cue_signature
+                from ..recognition.scoped_voiceprint import READABLE_REVIEWS, cue_signature
                 # An earlier version's candidates cannot be applied; compare again.
-                if (report.get('version') == VERSION
+                if (report.get('version') in READABLE_REVIEWS
                         and report.get('cue_signature') == cue_signature(self.page.project.cues)):
                     report = self._undecided_groups(report)
                     if report['groups']:
@@ -227,7 +274,7 @@ class SpeakerManagerDialog(QDialog):
             self._tile_clicked(order[0], Qt.KeyboardModifier.NoModifier)
         for button in self.findChildren(QPushButton):
             button.setAutoDefault(False)
-        page.undo_stack.indexChanged.connect(self._undo_index_changed)
+        getattr(page.undo_stack, 'captionsIndexChanged', page.undo_stack.indexChanged).connect(self._undo_index_changed)
         for sequence, slot in ((QKeySequence.StandardKey.Undo, page.undo_stack.undo),
                                (QKeySequence.StandardKey.Redo, page.undo_stack.redo),
                                (QKeySequence("Ctrl+Y"), page.undo_stack.redo)):
@@ -255,16 +302,7 @@ class SpeakerManagerDialog(QDialog):
         return button
 
     def _build_ui(self) -> None:
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-        self.root = QWidget()
-        self.root.setObjectName("speakerManagerRoot")
-        self.root.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        outer.addWidget(self.root)
-        column = QVBoxLayout(self.root)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(0)
+        column = self.root.layout()
 
         # -- header: badge, title, counts, tools, close -------------------
         self.header = QFrame()
@@ -341,7 +379,6 @@ class SpeakerManagerDialog(QDialog):
         toolbar.addStretch(1)
         self.sort_button = QToolButton()
         self.sort_button.setObjectName("speakerGhostButton")
-        self.sort_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.sort_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.sort_button.setIcon(themed_icon("fa5s.sort-amount-down", "secondary"))
         self.sort_menu = create_studio_menu(self.sort_button)
@@ -349,7 +386,7 @@ class SpeakerManagerDialog(QDialog):
             action = self.sort_menu.addAction(tr(label))
             action.setData(key)
             action.triggered.connect(lambda _=False, value=key: self._set_sort(value))
-        self.sort_button.setMenu(self.sort_menu)
+        set_click_menu(self.sort_button, self.sort_menu)
         toolbar.addWidget(self.sort_button)
         self.voiceprint_button = QPushButton()
         self.voiceprint_button.setObjectName("speakerPillButton")
@@ -369,15 +406,13 @@ class SpeakerManagerDialog(QDialog):
         toolbar.addWidget(self.remember_cast_button)
         self.apply_cast_button = QToolButton()
         self.apply_cast_button.setObjectName("speakerPillButton")
-        self.apply_cast_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.apply_cast_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.apply_cast_button.setIcon(themed_icon("fa5s.user-check", "secondary"))
         self.apply_cast_button.setIconSize(QSize(13, 13))
         bind_text(self.apply_cast_button, "套用常用名")
         bind_text(self.apply_cast_button, "从常用方案里一键套用已记住的说话人名字和颜色（可按 Ctrl+Z 撤销）。", property="toolTip")
         self.apply_cast_menu = create_studio_menu(self.apply_cast_button)
-        self.apply_cast_menu.aboutToShow.connect(self._fill_apply_cast_menu)
-        self.apply_cast_button.setMenu(self.apply_cast_menu)
+        set_click_menu(self.apply_cast_button, self.apply_cast_menu, self._fill_apply_cast_menu)
         toolbar.addWidget(self.apply_cast_button)
         lcol.addLayout(toolbar)
 
@@ -422,10 +457,8 @@ class SpeakerManagerDialog(QDialog):
         main_box, secondary_box = self.boxes["main"], self.boxes["secondary"]
         self.cap_button = QToolButton()
         self.cap_button.setObjectName("speakerGhostButton")
-        self.cap_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.cap_menu = create_studio_menu(self.cap_button)
-        self.cap_menu.aboutToShow.connect(self._fill_cap_menu)
-        self.cap_button.setMenu(self.cap_menu)
+        set_click_menu(self.cap_button, self.cap_menu, self._fill_cap_menu)
         main_box.add_action(self.cap_button)
         self.organize_button = secondary_box.add_action(self._button(
             "按说话量整理", "speakerPillButton", lambda: self._organize(None),
@@ -443,10 +476,8 @@ class SpeakerManagerDialog(QDialog):
         self.group_more_button = QToolButton()
         self.group_more_button.setObjectName("speakerGhostButton")
         self.group_more_button.setIcon(themed_icon("fa5s.ellipsis-h", "secondary"))
-        self.group_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.group_more_menu = create_studio_menu(self.group_more_button)
-        self.group_more_menu.aboutToShow.connect(self._fill_group_menu)
-        self.group_more_button.setMenu(self.group_more_menu)
+        set_click_menu(self.group_more_button, self.group_more_menu, self._fill_group_menu)
         secondary_box.add_action(self.group_more_button)
 
         self.inspector_frame = QFrame()
@@ -639,6 +670,8 @@ class SpeakerManagerDialog(QDialog):
             self._staged_roles = {label: state["roles"].get(label, "unconfirmed") for label in self._stats}
 
     def _roles(self) -> dict[str, str]:
+        if getattr(self,"_refresh_roles",None) is not None:
+            return self._refresh_roles
         if self._snapshot is None:
             return {}
         if not self._snapshot_in_project:
@@ -654,7 +687,10 @@ class SpeakerManagerDialog(QDialog):
 
     def _anonymous(self) -> bool:
         from ..recognition.speaker_recovery import anonymous_snapshot
-        return bool(self._snapshot and anonymous_snapshot(self._snapshot))
+        if getattr(self,"_anonymous_input",object()) is not self._snapshot:
+            self._anonymous_input = self._snapshot
+            self._anonymous_value = bool(self._snapshot and anonymous_snapshot(self._snapshot))
+        return self._anonymous_value
 
     def _representative(self, label: str) -> tuple[int, int, str] | None:
         from ..recognition.speaker_recovery import representative_row
@@ -778,6 +814,8 @@ class SpeakerManagerDialog(QDialog):
         if self.isVisible() and not self._applying:
             from ..projects.studio_runtime_state import state_for
             delta = state_for(self.page.project).last_delta
+            if delta is getattr(self,'_displayed_speaker_delta',None) and delta is not None:
+                return
             if self._snapshot_in_project and getattr(delta, 'action_id', '') != 'speaker_edit':
                 self._load_snapshot()
             self.refresh()
@@ -797,10 +835,27 @@ class SpeakerManagerDialog(QDialog):
             return
         self._refreshing = True
         try:
+            self.setUpdatesEnabled(False)
+            self._refresh_roles = self._roles()
+            self._refresh_speakers = {s.id:s for s in project.speakers}
             keys = self._card_keys()
             self._group = self._group_members()
-            self._data = {key: self._card_data(key) for key in keys}
+            cue_groups = {}
+            for cue in project.cues:
+                cue_groups.setdefault(cue.speaker_id, []).append(cue)
+            aliases = project.generation_metadata.get('speaker_organization',{}).get('current_speaker_ids',{})
+            self._data = {key: ({**self._data[key], 'present': False, 'pending': False}
+                          if key in self._data and key in aliases and key not in self._refresh_speakers
+                          and aliases[key] in self._refresh_speakers and key not in self.cards.made
+                          else self._card_data(key, cue_groups.get(key, ()))) for key in keys}
             self._box_index = {key: box for key in keys if (box := self._box_of(key))}
+            if len(project.speakers)>32:
+                from ..projects.studio_runtime_state import state_for
+                from ..projects.speaker_organization import prepare_merge_edges
+                revision = state_for(project).revision
+                if getattr(self,'_gap_revision',None)!=(id(project),revision):
+                    self._gap_candidates = prepare_merge_edges(project)
+                    self._gap_revision = id(project),revision
             self._sync_views(keys)
             self._layout_boxes()
             self._filter_rows(self.speaker_filter.text())
@@ -819,6 +874,9 @@ class SpeakerManagerDialog(QDialog):
             if selected_id in self.tiles and not self.tiles[selected_id].isHidden():
                 self.scroll.ensureWidgetVisible(self.tiles[selected_id], 20, 20)
         finally:
+            self.setUpdatesEnabled(True)
+            self._displayed_speaker_delta = getattr(vars(project).get("_studio_state_runtime"),"last_delta",None)
+            self._refresh_roles = self._refresh_speakers = None
             self._refreshing = False
 
     # ------------------------------------------------------------- the board
@@ -840,6 +898,9 @@ class SpeakerManagerDialog(QDialog):
         if data.get("present"):
             return "secondary" if key in self._group and key != UNIFIED else "main"
         if key not in self._stats:
+            return None
+        role = str(self._roles().get(key,""))
+        if role.startswith("merge:") and self._speaker(role[6:]) is not None:
             return None
         destination = candidate_destination(self._roles(), key, self._anonymous())
         if destination is None:
@@ -872,7 +933,8 @@ class SpeakerManagerDialog(QDialog):
         return [view for view in (self.tiles.get(key), self.cards.made.get(key)) if view is not None]
 
     def _sync_views(self, keys: list[str]) -> None:
-        removed = [key for key in self.cards.order if key not in keys]
+        known = set(keys)
+        removed = [key for key in self.cards.order if key not in known]
         self.cards.order = list(keys)
         for key in removed:
             card = self.cards.made.pop(key, None)
@@ -886,14 +948,12 @@ class SpeakerManagerDialog(QDialog):
         for key in list(self.tiles):
             box = self._box_index.get(key)
             tile = self.tiles[key]
-            if key not in keys or box is None or tile.main != (box == "main"):
+            if key not in known or box is None or tile.main != (box == "main"):
                 if self._preview_card is tile:
                     self._stop_preview()
                 self.tiles.pop(key)
-                for owner in self.boxes.values():
-                    if tile in owner.tiles:
-                        owner.tiles.remove(tile)
-                        owner.flow.removeWidget(tile)
+                # set_tiles replaces each changed flow once after this pass.
+                # Removing each child by index scans every Qt layout item.
                 tile.hide()
                 tile.deleteLater()
         for key in keys:
@@ -995,6 +1055,27 @@ class SpeakerManagerDialog(QDialog):
         menu.addSeparator()
         menu.addAction(tr("重新判断主要和次要（可撤销）"), lambda: self._organize(None))
         menu.addAction(tr("取消分组，全部显示为独立轨（可撤销）"), self._ungroup)
+        recovery = self.page.project.generation_metadata.get('speaker_recovery') or {}
+        if recovery.get('segment_reassignments'):
+            menu.addAction(tr("还原逐段声纹纠偏"), self._restore_segment_speakers)
+
+    def _restore_segment_speakers(self):
+        from ..timeline.studio_commands import SetCueFieldsCommand
+        project=self.page.project
+        cues={c.id:c for c in project.cues}
+        available={s.id for s in project.speakers}
+        records=(project.generation_metadata.get('speaker_recovery') or {}).get('segment_reassignments',())
+        changes=[(cue,r['old']) for r in records if (cue:=cues.get(str(r['cue_id']))) is not None
+                 and cue.speaker_id==r['new'] and cue.text==r['text'] and r['old'] in available]
+        if not changes: return
+        stack=self.page.undo_stack
+        stack.beginMacro(tr("还原逐段声纹纠偏"))
+        try:
+            for cue,label in changes:
+                stack.push(SetCueFieldsCommand(project,cue.id,{'speaker_id':label},'还原逐段声纹纠偏'))
+        finally:
+            stack.endMacro()
+        self.refresh()
 
     # -------------------------------------------------------------- selection
     def _visible_order(self) -> list[str]:
@@ -1071,8 +1152,11 @@ class SpeakerManagerDialog(QDialog):
     def _mergeable(self, keys: list[str]) -> tuple[list[str], list[str]]:
         """(speakers that can be merged, targets every other one can merge into)."""
         mergeable = [key for key in keys if self._data.get(key, {}).get("present")]
-        targets = [target for target in mergeable
-                   if all(target in self._merge_targets(other) for other in mergeable if other != target)]
+        present = {speaker.id for speaker in self.page.project.speakers}
+        roles = self._roles()
+        staged = set(mergeable) & self._stats.keys() if self._snapshot is not None and not self._snapshot_in_project else set()
+        targets = [key for key in mergeable if key in present and
+                   (not staged or roles.get(key) == "main" or (len(staged)==1 and key in staged))]
         targets.sort(key=lambda key: (-int(self._data[key].get("ms") or 0), -int(self._data[key].get("count") or 0)))
         return mergeable, targets
 
@@ -1158,7 +1242,9 @@ class SpeakerManagerDialog(QDialog):
 
     def _can_merge(self, keys: list[str], target: str) -> bool:
         sources = [key for key in keys if key != target]
-        return bool(sources) and all(target in self._merge_targets(key) for key in sources)
+        present = {s.id for s in self.page.project.speakers}
+        roles,anonymous = self._roles(),self._anonymous()
+        return bool(sources) and all(self._can_merge_target(key,target,present,roles,anonymous) for key in sources)
 
     def _move_effect(self, key: str, kind: str):
         """What dropping ``key`` into box ``kind`` does, or None."""
@@ -1251,20 +1337,22 @@ class SpeakerManagerDialog(QDialog):
         if target == BACKGROUND:
             self._apply_move(keys, 'game')
             return
-        keys = [key for key in dict.fromkeys(keys) if key != target and target in self._merge_targets(key)]
+        roles_now = self._roles()
+        anonymous = self._anonymous()
+        present = {speaker.id for speaker in self.page.project.speakers}
+        keys = [key for key in dict.fromkeys(keys) if
+                self._can_merge_target(key,target,present,roles_now,anonymous)]
         if not keys:
             return
         speaker = self._speaker(target)
         if (speaker is not None and (self._snapshot_in_project or self._snapshot is None)
-                and all(self._speaker(key) is not None for key in keys)):
+                and all(key in present for key in keys)):
             self._edit_board(keys, target=target, rename=name.strip(),
                              label=tr("合并到 {name}", name=name.strip() or self._display_name(target)))
             return
         roles, batch = [], set()
         current = self._roles()
         for key in keys:
-            if key == target or target not in self._merge_targets(key):
-                continue
             if key in self._stats and self._snapshot is not None:
                 if target in self._stats and (not self._snapshot_in_project
                                               or candidate_destination(current, target, self._anonymous()) == target):
@@ -1290,7 +1378,11 @@ class SpeakerManagerDialog(QDialog):
 
     def _edit_board(self, keys, *, target=None, category=None, rename='', label):
         from ..projects.speaker_organization import speaker_edit_command
-        command = speaker_edit_command(self.page.project, keys, target=target, category=category,
+        from ..projects.studio_runtime_state import state_for
+        project = self.page.project
+        plan = self._gap_candidates if getattr(self,"_gap_revision",None)==(id(project),state_for(project).revision) else None
+        self._gap_revision=None  # detached templates may now be owned by an undo command
+        command = speaker_edit_command(project, keys, target=target, category=category,gap_plan=plan,
                                        rename=rename, label=label, refreshed=self.page._populate_speakers)
         if command is None:
             return
@@ -1302,6 +1394,8 @@ class SpeakerManagerDialog(QDialog):
             self._applying = False
         # The fast command changes only editorial aliases and categories.
         # The raw recovery snapshot and its statistics remain identical.
+        if target and not command.error:
+            self._selection.difference_update(keys)
         self.refresh(target or '')
         if not command.error:
             self._set_status(tr("{label}。可按 Ctrl+Z 撤销。", label=label))
@@ -1421,7 +1515,8 @@ class SpeakerManagerDialog(QDialog):
         self.refresh()
 
     def _speaker(self, key: str) -> StudioSpeaker | None:
-        return next((item for item in self.page.project.speakers if item.id == key), None)
+        cache = getattr(self,"_refresh_speakers",None)
+        return cache.get(key) if cache is not None else next((item for item in self.page.project.speakers if item.id == key), None)
 
     def _display_name(self, key: str) -> str:
         project = self.page.project
@@ -1435,7 +1530,7 @@ class SpeakerManagerDialog(QDialog):
             (self._snapshot or {}).get("display_labels", {}).get(key)) or key
         return display_speaker_name(project, StudioSpeaker(key, name=name))
 
-    def _card_data(self, key: str) -> dict:
+    def _card_data(self, key: str, cues=None) -> dict:
         from ..recognition.speaker_recovery import candidate_destination
         project = self.page.project
         speaker = self._speaker(key)
@@ -1448,7 +1543,8 @@ class SpeakerManagerDialog(QDialog):
         data: dict = {"present": present, "group": key in _GROUPS, "name": self._display_name(key),
                       "color": _speaker_color(project, key).name(), "duration_ms": duration}
         if present:
-            cues = [cue for cue in project.cues if cue.speaker_id == key]
+            if cues is None:
+                cues = [cue for cue in project.cues if cue.speaker_id == key]
             total = sum(max(0, cue.end_ms - cue.start_ms) for cue in cues)
             data["meta"] = tr("{count} 条字幕 · {duration}", count=len(cues), duration=_duration_text(total))
             data["intervals"] = [(cue.start_ms, cue.end_ms) for cue in cues]
@@ -1511,7 +1607,10 @@ class SpeakerManagerDialog(QDialog):
             data.setdefault("pill_tone", "quiet")
         if key == BACKGROUND and present:
             data["status"] = tr("标成「游戏声」的人都并在这里，可以整组隐藏不输出。")
-        data["can_merge"] = bool(self._merge_targets(key))
+        if present and (self._snapshot_in_project or stats is None or self._snapshot is None):
+            data["can_merge"] = len(project.speakers)>1
+        else:
+            data["can_merge"] = bool(self._merge_targets(key))
         data["count"] = len(cues) if present else int((stats or {}).get("segments") or 0)
         data["ms"] = (sum(max(0, cue.end_ms - cue.start_ms) for cue in cues) if present
                       else int(float((stats or {}).get("seconds") or 0) * 1000))
@@ -1620,6 +1719,9 @@ class SpeakerManagerDialog(QDialog):
         return True
 
     def done(self, result):
+        if self._loading_board is not None:
+            super().done(result)
+            return
         if getattr(self, '_closing_board', False):
             return
         self._role_timer.stop()
@@ -1636,7 +1738,7 @@ class SpeakerManagerDialog(QDialog):
         # delayed drops before Qt draws the first closing frame.
         self._closing_board = True
         try:
-            self.page.undo_stack.indexChanged.disconnect(self._undo_index_changed)
+            getattr(self.page.undo_stack,"captionsIndexChanged",self.page.undo_stack.indexChanged).disconnect(self._undo_index_changed)
         except (RuntimeError, TypeError):
             pass
         self._voiceprint_cancel.set()
@@ -1648,7 +1750,7 @@ class SpeakerManagerDialog(QDialog):
             super().done(result)
 
     def _voiceprint_clicked(self):
-        from ..recognition.scoped_voiceprint import cue_signature, sample_windows
+        from ..recognition.scoped_voiceprint import acoustic_rows, cue_signature, sample_windows
         project = self.page.project
         if self._voiceprint_report:
             if self._voiceprint_report.get('cue_signature') != cue_signature(project.cues):
@@ -1684,8 +1786,10 @@ class SpeakerManagerDialog(QDialog):
             self._set_status(tr('素材缺失或已变化，未执行声纹比对。'))
             return
         rows = [{'id':c.id,'speaker':c.speaker_id,'start':c.start_ms/1000,
-                 'end':c.end_ms/1000,'text':c.text} for c in project.cues]
-        samples = sample_windows(rows)
+                 'end':c.end_ms/1000,'text':c.text,
+                 'display_timing_receipt':copy.deepcopy(c.transform.get('display_timing_receipt')),
+                 'display_handoff':copy.deepcopy(c.transform.get('display_handoff'))} for c in project.cues]
+        samples = sample_windows(acoustic_rows(rows))
         if len({item['label'] for item in samples}) < 2:
             self._set_status(tr('分片中可用的独立语音样本不足，请试听后手动处理。'))
             return
@@ -1915,22 +2019,21 @@ class SpeakerManagerDialog(QDialog):
 
     def _merge_targets(self, key: str) -> list[str]:
         """Speakers this card can merge into, in track order."""
-        from ..recognition.speaker_recovery import candidate_destination
-        present = self._speaker(key) is not None
-        candidate = key in self._stats and self._snapshot is not None
+        present = {speaker.id for speaker in self.page.project.speakers}
         roles, anonymous = self._roles(), self._anonymous()
-        targets = []
-        for target in (speaker.id for speaker in self.page.project.speakers if speaker.id != key):
-            if candidate and not self._snapshot_in_project:
-                # A cache rebuild can only merge into a label kept as 主要.
-                if roles.get(target) == "main":
-                    targets.append(target)
-            elif candidate and target in self._stats:
-                if present or candidate_destination(roles, target, anonymous) == target:
-                    targets.append(target)
-            elif present or (candidate and target == BACKGROUND):
-                targets.append(target)
-        return targets
+        return [speaker.id for speaker in self.page.project.speakers
+                if self._can_merge_target(key,speaker.id,present,roles,anonymous)]
+
+    def _can_merge_target(self,key,target,present,roles,anonymous):
+        from ..recognition.speaker_recovery import candidate_destination
+        if key == target or target not in present:
+            return False
+        candidate = key in self._stats and self._snapshot is not None
+        if candidate and not self._snapshot_in_project:
+            return roles.get(target) == 'main'
+        if candidate and target in self._stats:
+            return key in present or candidate_destination(roles,target,anonymous) == target
+        return key in present or (candidate and target == BACKGROUND)
 
     def _card_fill_merge_menu(self, card: SpeakerCard, menu) -> None:
         menu.clear()

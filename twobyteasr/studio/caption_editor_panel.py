@@ -861,8 +861,8 @@ class CaptionEditorPanel(QFrame):
         self.more_button.setToolTip('更多')
         self.more_menu = QMenu(self.more_button)
         self.more_menu.setObjectName('captionMoreMenu')
-        self.more_menu.aboutToShow.connect(self._fill_more_menu)
-        self.more_button.clicked.connect(self._show_more_menu)
+        from ..design.tool_menu import set_click_menu
+        set_click_menu(self.more_button, self.more_menu, self._fill_more_menu)
         self.cancel_button = CaptionStripButton("取消", "Esc", parent=self.strip_row)
         self.cancel_button.setToolTip("Esc · 取消并还原草稿")
         self.confirm_button = CaptionStripButton("确认", "↵", parent=self.strip_row, primary=True)
@@ -1021,6 +1021,14 @@ class CaptionEditorPanel(QFrame):
     def prepare_geometry(self, width, maximum_height):
         self.setFixedWidth(max(120, int(width)))
         self.resize_editor(max(80, width-2*self.FACE_GUTTER))
+        strip_margins = self.strip.layout().contentsMargins()
+        strip_width = max(1, width-strip_margins.left()-strip_margins.right())
+        strip_height = self._controls.heightForWidth(strip_width)
+        self.strip_row.setFixedHeight(strip_height)
+        face_layout = self.face.layout()
+        face_height = (face_layout.totalHeightForWidth(width) if face_layout.hasHeightForWidth() else
+                       face_layout.sizeHint().height())
+        self.face.setFixedHeight(face_height)
         self._card_layout.activate()
         content_height = self._card_layout.totalHeightForWidth(width) if self._card_layout.hasHeightForWidth() else self.card.sizeHint().height()
         available = max(38, maximum_height-max(80, content_height)-24)
@@ -1029,10 +1037,15 @@ class CaptionEditorPanel(QFrame):
         readable_rows = self.suggestions.fontMetrics().lineSpacing()*5+16
         self.suggestions.set_budget(max(48, width-24), min(available, max(38,readable_rows)))
         self.bubble.adjustSize()
-        lane = max(self.TAG_OVERHANG+1, self.bubble.sizeHint().height()+self.TAG_OVERHANG+9) if self.suggestions.has_rows() else self.TAG_OVERHANG+1
+        lane = self._bubble_lane_height()
         if self.lane.height() != lane: self.lane.setFixedHeight(lane)
         self._outer.invalidate()
         self._outer.activate()
+
+    def _bubble_lane_height(self):
+        if self.suggestions.has_rows() and not self.suggestions.isHidden():
+            return self.bubble.height() + self.TAG_OVERHANG + 9
+        return self.TAG_OVERHANG + 1
 
     def place_bubble(self):
         """Put the tag on the face edge and the bubble over the suspect word."""
@@ -1045,7 +1058,6 @@ class CaptionEditorPanel(QFrame):
         self.tag.move(face.left() + 16, tag_y)
         self.tag.raise_()
         row = self.suggestions.current_row() if self.suggestions.has_rows() else None
-        lane = self.TAG_OVERHANG + 1
         if row is None or self.suggestions.isHidden():
             if not self.bubble.isHidden():
                 self.bubble.hide()
@@ -1077,11 +1089,11 @@ class CaptionEditorPanel(QFrame):
             # Reserve the complete measured bubble before window placement.
             # This is independent of the previous lane/window geometry.
             tag_space = self.TAG_OVERHANG+5
-            lane = max(lane, height + tag_space + 4)
             y = face.top() - height - tag_space
             self.bubble.move(x, y)
             self.bubble.show()
             self.bubble.raise_()
+        lane = self._bubble_lane_height()
         if self.lane.height() != lane:
             self.lane.setFixedHeight(lane)
             self.updateGeometry()
@@ -1098,7 +1110,7 @@ class CaptionEditorPanel(QFrame):
         self._queue_place()
 
     def _show_more_menu(self):
-        self.more_menu.popup(self.more_button.mapToGlobal(QPoint(0, self.more_button.height() + 4)))
+        self.more_button.click()
 
     def _fill_more_menu(self):
         menu = self.more_menu

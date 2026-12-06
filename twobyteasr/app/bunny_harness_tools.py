@@ -358,6 +358,84 @@ def _edit_file(_window, args):
     return receipt, UndoRecord('call', undo, 0)
 
 
+# ------------------------------------------------------------------ JSON check and repair (2026-12-01)
+def _check_json(_window, args):
+    """Read only: what is wrong with a JSON (syntax error with line/column, would 「导入字幕」 take it)."""
+    from . import bunny_files, bunny_json_repair
+    path, shown, _handed = bunny_files.locate_json(args.get('path'))
+    try:
+        report = bunny_json_repair.diagnose_file(path, shown)
+    except bunny_json_repair.RepairError as exc:
+        raise ToolError(str(exc)) from None
+    except OSError as exc:
+        raise ToolError(f'读不了「{shown}」：{exc.strerror or exc}') from None
+    return f'【JSON 检查：{shown}】\n{report}'
+
+
+def _off_gui(work):
+    """Run ``work()`` on a worker thread; on the GUI thread the window keeps painting meanwhile (a
+    repair of a 5 MB JSON takes seconds). Returns its result or raises its exception."""
+    import threading
+    from PySide6.QtCore import QCoreApplication, QEventLoop, QThread
+    app = QCoreApplication.instance()
+    if app is None or QThread.currentThread() is not app.thread():
+        return work()
+    box = {}
+
+    def run():
+        try:
+            box['value'] = work()
+        except BaseException as exc:  # noqa: BLE001 - handed back to the caller
+            box['error'] = exc
+    thread = threading.Thread(target=run, name='bunny-json-repair', daemon=True)
+    thread.start()
+    while thread.is_alive():
+        app.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 30)
+        thread.join(0.02)
+    if 'error' in box:
+        raise box['error']
+    return box.get('value')
+
+
+def _repair_json(_window, args):
+    """Write a repaired copy beside the file (never over it) and read it back with the program's importer."""
+    from . import bunny_files, bunny_json_repair
+    path, shown, was_handed = bunny_files.locate_json(args.get('path'))
+    mode = str(args.get('as') or args.get('mode') or 'auto')
+    try:
+        value, changes, kind = _off_gui(lambda: bunny_json_repair.repair_data(
+            bunny_json_repair.read_bytes(path), mode=mode, language=str(args.get('language') or '')))
+        target = bunny_json_repair.output_path(path)
+    except bunny_json_repair.RepairError as exc:
+        raise ToolError(f'「{shown}」修不了：{exc}') from None
+    except OSError as exc:
+        raise ToolError(f'读不了「{shown}」：{exc.strerror or exc}') from None
+    if was_handed:
+        bunny_files.check_handed(target, write=True)
+    else:
+        target, _root = bunny_files.resolve(target, must_exist=False, write=True)
+
+    def write_and_verify():
+        bunny_files._atomic_write(target, bunny_json_repair.serialise(value, kind), None)
+        return bunny_json_repair.verify(target, kind, value)
+    try:
+        problem = _off_gui(write_and_verify)
+    except FileExistsError:
+        raise ToolError('同名的修复文件刚刚出现了，再试一次') from None
+    except OSError as exc:
+        raise ToolError(f'修好的文件没写成：{exc.strerror or exc}') from None
+    what = {'subtitle': '字幕 JSON', 'project': '工程文件', 'plain': 'JSON'}[kind]
+    done = '；'.join(changes) if changes else '原文件语法和格式本来就没问题，原样另存了一份'
+    count = f'，{len(value.get("cues", []))} 条字幕' if kind == 'subtitle' and isinstance(value, dict) else ''
+    if problem:
+        return (f'写了一份修复版「{target}」（{what}{count}），原文件没动。改了：{done}。'
+                f'但读回检查没通过：{problem}——照实告诉小兔纸，不要说修好了')
+    tail = '；软件的「导入字幕」已经读回确认能导入' if kind == 'subtitle' else '；读回确认是合格 JSON'
+    if kind == 'project':
+        tail = '；读回确认软件能读出工程结构（用「打开工程」打开这份修复版）'
+    return f'修好了：另存为「{target}」（{what}{count}），原文件没动。改了：{done}{tail}'
+
+
 EXPORT_FORMATS = ('txt', 'srt', 'ass', 'json')
 EXPORT_LAYERS = {'shown': '照工作台现在显示的', 'original': '只要原文', 'translation': '只要译文', 'bilingual': '原文加译文'}
 
@@ -498,6 +576,16 @@ def tools() -> list[Tool]:
              '【修改】授权文件夹：改一个已经有的文字文件：find 写文件里一字不差的原文（先 read_file 看），replace 写换成什么；'
              '出现好几次就多带前后文，或 all=true 全换；也可以给 content 整份重写，或给 append 追加。原文有备份，可撤销',
              _edit_file, edit=True, persistent=True),
+        Tool('check_json', '{"path": "字幕/第一集.json"}',
+             '检查一个 JSON（小兔纸拖进聊天的文件填它的完整路径，或授权文件夹里的文件）：程序读完整份，指出语法错在第几行第几列、'
+             '附近原文，以及当字幕看「导入字幕」收不收、为什么。JSON 坏了、导入报错、问 JSON 哪里错时先叫它，不要自己逐段 read_file 猜',
+             _check_json, background=True),
+        Tool('repair_json', '{"path": "字幕/第一集.json", "as": "auto"}',
+             '【修改】修一个 JSON：程序整份读（几十 MB 也行），修好尾逗号、注释、中文/单引号、全角符号、缺逗号、截断、'
+             'NaN 等语法问题；as=auto 时字幕列表（Whisper segments、B 站 body、start/end 秒或毫秒、时间码……）'
+             '会改写成软件能导入的 2ByteASR 字幕 JSON（as=subtitle 强制当字幕、plain 只修语法）；'
+             '另存为「原名.修复.json」不覆盖原文件，并用软件自己的导入读回核验。修 JSON 一定用它，不要用 edit_file 一段段改',
+             _repair_json, {'auto': '自动判断', 'subtitle': '当字幕修', 'plain': '只修语法'}, edit=True, persistent=True),
         Tool('export_subtitles', '{"path": "字幕/第一集.txt", "format": "txt", "layer": "shown"}',
              '【修改】工作台：把现在这个工程的字幕直接存成文件（txt/srt/ass/json），存到授权文件夹；'
              'layer：shown 照现在显示的、original 只要原文、translation 只要译文、bilingual 原文加译文（只对 txt/srt）。'

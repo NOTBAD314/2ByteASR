@@ -29,7 +29,7 @@ WORKER_IMPORTED = ("model_integrity", "read_only_weights", "forced_alignment",
                    "python_runtime_identity", "optional_speaker_evidence", "runtime_paths")
 PACKAGES = {
     "app", "recognition", "providers", "glossary", "subtitle_rules", "projects", "timeline",
-    "studio", "playback", "media", "exports", "caption_style", "caption_design", "rendering",
+    "studio", "playback", "media", "exports", "caption_style", "caption_design", "rendering", "plugins",
     "cover", "design", "local_models", "system", "storage", "diagnostics", "local_mcp", "acceptance", "container",
 }
 # Packages whose modules must not load Qt at import time, with the named

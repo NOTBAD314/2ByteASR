@@ -148,3 +148,11 @@ Remotion4.0.513已回复：**所请求覆盖GPL下游的特殊豁免已拒绝**�
 助手的 Manifest V3、Windows Native Messaging 宿主及扩展界面为项目新增的 GPL-3.0-only 源码，图标沿用 2ByteASR 应用资源。调查了 imsyy/yt-dlp-gui 的 MIT 扩展、HTTP 桥接与协议入口。本次未引入其扩展源码、桌面运行时或新的第三方运行依赖。既有 yt-dlp、EJS、Node 及之前引入的 MIT 材料继续使用本清单与随包许可。
 
 [上游浏览器助手](https://github.com/imsyy/yt-dlp-gui/tree/master/browser-extension) · [MIT 许可](https://github.com/imsyy/yt-dlp-gui/blob/master/LICENSE)
+
+## 2026-12-04 Studio「AI 对象蒙版」的 SAM 2.1
+
+`third_party/sam2/` 是 Meta 的 SAM 2 模型代码（Apache-2.0），取自 Zarxrax/Sammie-Roto-2（GPL-3.0，与本项目相同）提交 `13b532496531b57faca5537bf1c7cb3c41a8188a` 的 `sam2/` 目录，只带视频预测器用到的文件；其中连通域部分源自 cc_torch（BSD 3-Clause）。2ByteASR 改了一处：`sam2/utils/misc.py` 里 torchvision 和 Pillow 缺了也能导入。逐项说明、许可全文见 `third_party/sam2/NOTICE.md`、`LICENSE`、`LICENSE_cctorch`。
+
+模型权重 `sam2.1_hiera_base_plus.pt`（SAM 2.1 base+，Meta 以 Apache-2.0 发布，约 309 MB）不随安装包或更新分发：用户在蒙版面板点「下载」后，应用才从 hf-mirror.com、dl.fbaipublicfiles.com 或 huggingface.co 下载，并核对固定的大小与 SHA-256。没有引入 Sammie-Roto 2 的抠像模型（MatAnyone 等，权重有商用限制）。
+
+[SAM 2](https://github.com/facebookresearch/sam2) · [Sammie-Roto 2](https://github.com/Zarxrax/Sammie-Roto-2) · [权重页](https://huggingface.co/facebook/sam2.1-hiera-base-plus)

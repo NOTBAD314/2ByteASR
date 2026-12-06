@@ -315,10 +315,6 @@ def test_review_dialog_large_table_and_detail_pane(dialog):
 def test_unified_rows_merge_quote_variants_and_self_alias(dialog):
     game = "绝区零"
     dialog.state["game"] = game
-    dialog.state["mappings"] = [
-        {"from": "11号", "to": "11号", "category": "角色", "origin": "用户确认",
-         "reason": "", "sources": [], "updated": "2026-09-01"},
-    ]
     dialog.state["builtin_names"] = ["「11号」", "11号", "席德"]
     dialog.state["loaded"] = [("profile", 3, 3)]
     dialog._builtin_cache[game] = (
@@ -329,12 +325,15 @@ def test_unified_rows_merge_quote_variants_and_self_alias(dialog):
         {"name": "11号", "category": "角色", "source": "官方资料", "aliases": ["11号", "爱溪"], "hidden": False},
         {"name": "席德", "category": "角色", "source": "官方资料", "aliases": ["席德"], "hidden": False},
     ]
+    reference = next(row for row in dialog._builtin_entry_cache[game] if row['name'] == '11号')
+    assert legacy.confirm_reference_terms(game, [reference]) == 1
+    dialog.state['mappings'] = legacy.user_confirmed_mappings_for_game(game)
     rows = dialog._unified_term_rows()
     terms = [row["term_text"].split("（")[0] for row in rows]
     assert terms.count("11号") == 1          # 「11号」/11号 合并为一行
     assert "「11号」" not in terms
     row_11 = next(row for row in rows if row["term_text"].startswith("11号"))
-    assert "爱溪" in row_11["term_text"]     # 引号变体的别名被合并保留
+    assert row_11["heard"] == ["爱溪"]       # 名称卡单独保存已确认的误听写法
     assert "别名 席德" not in " ".join(       # 自重复别名不展示
         row["term_text"] for row in rows if row["term_text"].startswith("席德")
     )

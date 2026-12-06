@@ -59,7 +59,7 @@ def _tokens(cue, words):
 
 
 def _language(project) -> str:
-    meta = project.generation_metadata.get("language") if isinstance(project.generation_metadata, dict) else None
+    meta = project.generation_metadata.get("language") if hasattr(project.generation_metadata, "get") else None
     return str((meta or {}).get("code") or "") if isinstance(meta, dict) else str(meta or "")
 
 

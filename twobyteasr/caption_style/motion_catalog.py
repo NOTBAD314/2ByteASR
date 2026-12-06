@@ -19,6 +19,23 @@ from dataclasses import dataclass
 from math import cos, exp, pi, radians, sin, tan
 
 STRENGTH = {'low': .72, 'medium': 1., 'high': 1.28}
+#: 2026-12-04 (user): the 动效 page sets 强度 with a slider; a number is the factor itself.
+STRENGTH_LIMITS = (.2, 2.)
+
+
+def strength_factor(value) -> float:
+    """How strong a stage plays: 'low' / 'medium' / 'high', or a number between the limits."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return min(STRENGTH_LIMITS[1], max(STRENGTH_LIMITS[0], float(value)))
+    return STRENGTH.get(str(value or 'medium'), 1.)
+
+
+def strength_name(value) -> str:
+    """The nearest of the three names, for readers that only know them (the shipped renderer bundle)."""
+    if isinstance(value, str) and value in STRENGTH:
+        return value
+    factor = strength_factor(value)
+    return min(STRENGTH, key=lambda name: abs(STRENGTH[name] - factor))
 DIRECTIONS = {'left': (-1., 0.), 'right': (1., 0.), 'up': (0., -1.), 'down': (0., 1.)}
 #: Channels a pose may set, with their resting values. Appended after the
 #: original sixteen letter-motion channels; renderers read them by name.
@@ -361,7 +378,7 @@ def loop_apply(state, loop, t):
     if ramp <= 0:
         return state
     kind = loop['type']
-    amount = STRENGTH.get(loop.get('strength', 'medium'), 1.)*ramp
+    amount = strength_factor(loop.get('k', loop.get('strength', 'medium')))*ramp
     phase = 2*pi*(t-start)/period
     wave = (1-sin(phase+pi/2))/2
     i, a, b = loop.get('i', 0), loop.get('a', 0.), loop.get('b', 1.)
@@ -516,7 +533,7 @@ def compose(plan, units, base_sample):
         cx, a, b, width = geo[i]
         direction = part.get('direction') or motion.directional or 'left'
         fx, fy = DIRECTIONS.get(direction, (-1., 0.))
-        return Ctx(i=i, n=count, cx=cx, a=a, b=b, w=width, k=STRENGTH.get(part.get('strength', 'medium'), 1.),
+        return Ctx(i=i, n=count, cx=cx, a=a, b=b, w=width, k=strength_factor(part.get('strength', 'medium')),
                    fx=fx, fy=fy, seed=units[i]['char_start']+1, t=t)
     from .letter_motion import CHANNELS
     result = []

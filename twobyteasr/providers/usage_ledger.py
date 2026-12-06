@@ -232,6 +232,14 @@ class Attempt:
         self.row["reasoning"] = {key: evidence.get(key) for key in (
             "thinking_requested", "thinking_mode", "reasoning_dialect",
             "thinking_compatibility", "reasoning_parameters_sent", "reasoning_tokens")}
+        from .reasoning_adapter import disable_guidance
+        advice = disable_guidance(evidence.get('thinking_compatibility'), evidence.get('reasoning_tokens'))
+        if advice:
+            self.row['reasoning']['guidance'] = advice
+            from ..recognition.cache import record_run_event
+            record_run_event('provider_thinking_warning', stage=self.row['stage'], model=self.row['model'],
+                             reasoning_tokens=evidence['reasoning_tokens'], message=advice)
+            print(f"[AI 文字服务] {advice}")
         self.row["duration_ms"] = round((time.perf_counter() - self.started_at) * 1000, 1)
         self.row["retry_reason"] = diag.get("retry_reason")
         self.row['cost'] = estimate(raw, self.row['price'])

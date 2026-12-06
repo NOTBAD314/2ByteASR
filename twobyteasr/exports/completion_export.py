@@ -17,6 +17,7 @@ from ..design.studio_theme import _active_theme, apply_secondary_surface_theme, 
 from ..recognition.background_lyrics import SPEAKER_ID as LYRICS_SPEAKER_ID
 from ..timeline.studio_edit_sequence import projected_cues
 from .studio_subtitle_export import SubtitleExportOptions, export_subtitle_artifacts, planned_subtitle_files
+from .subtitle_text_options import SubtitleTextOptions
 from .subtitle_export_widgets import (SPEAKER_CHOICES, ChipFlowLayout, FileList, SegmentedChoice,
                                       build_subtitle_export_qss, chip, footer_frame, format_grid, section_label)
 
@@ -64,7 +65,8 @@ class CompletionExportDialog(QDialog):
 
         body.addWidget(section_label("说话人"))
         counts = Counter(c.speaker_id for c in projected_cues(self.project))
-        names = {s.id: s.name for s in self.project.speakers}
+        from ..projects.speaker_names import transcript_speaker_names
+        names = transcript_speaker_names(self.project)
         hidden_lyrics = LYRICS_SPEAKER_ID in self.project.hidden_speaker_ids()
         chips_host = QWidget()
         chips = ChipFlowLayout(chips_host)
@@ -74,8 +76,6 @@ class CompletionExportDialog(QDialog):
         self.speaker_chips: dict[str, QPushButton] = {}
         for sid, count in counts.items():
             label = names.get(sid, sid) or tr("未判定")
-            if sid == "S00":
-                label = tr("未判定")
             button = chip("")
             button.setChecked(sid != LYRICS_SPEAKER_ID or not hidden_lyrics)
             button.setText(tr("{name} · {count} 条", name=label, count=count))
@@ -109,6 +109,9 @@ class CompletionExportDialog(QDialog):
         self.mode.set_value("combined")
         self.mode.group.buttonToggled.connect(lambda *_args: self._refresh_preview())
         body.addWidget(self.mode)
+        self.text_options = SubtitleTextOptions(self.project)
+        self.text_options.changed.connect(self._refresh_preview)
+        body.addWidget(self.text_options)
         self.file_list = FileList()
         body.addWidget(self.file_list)
         self.status = QLabel("")
@@ -157,14 +160,16 @@ class CompletionExportDialog(QDialog):
         self._refresh_preview()
 
     def _options(self) -> SubtitleExportOptions:
-        return SubtitleExportOptions(frozenset(f for f, box in self.formats.items() if box.isChecked()),
-                                     self.mode.value() or "combined")
+        return self.text_options.options(self.project, (f for f, box in self.formats.items() if box.isChecked()),
+                                         self.mode.value() or "combined")
 
     def _refresh_preview(self):
         options = self._options()
         selected = self._selected_speakers()
         ready = bool(selected and options.formats and self.name.text().strip())
-        planned = planned_subtitle_files(selected_result(self.project, selected), None, self.name.text(), options) \
+        scoped = selected_result(self.project, selected)
+        self.text_options.refresh(scoped, options.formats, options.speaker_mode, selection=frozenset(selected))
+        planned = planned_subtitle_files(scoped, None, self.name.text(), options) \
             if ready else ()
         self.file_list.set_files(planned)
         if not ready:
@@ -188,9 +193,11 @@ class CompletionExportDialog(QDialog):
         import time
         began = time.perf_counter()
         snapshot = SubtitleSnapshot.capture(selected_result(self.project, selected))
+        self.text_options.remember()
         self._subtitle_task = SubtitleExportTask(snapshot, folder, self.name.text(), options.formats,
             (), options.speaker_mode, True, export_subtitle_artifacts, export_language_layers,
-            time.perf_counter() - began)
+            time.perf_counter() - began, label_combined_txt=options.label_combined_txt,
+            punctuation_mode=options.punctuation_mode)
         self.export_button.setEnabled(False)
         self._subtitle_poll = QTimer(self)
         self._subtitle_poll.setInterval(30)

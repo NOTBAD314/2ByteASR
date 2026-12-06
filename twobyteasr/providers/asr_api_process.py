@@ -53,7 +53,9 @@ def cloud_request_hints(endpoint, settings, requested_language=None):
         return hints
     if endpoint.get('model') == MOSI_MODEL:
         return keyterm_hints(recognition_hotwords(runtime_snapshot()))
-    if endpoint.get('protocol') == 'openrouter_verbose_json' and endpoint.get('model') == MAI_TRANSCRIBE_2:
+    from .mai_transcribe import is_mai_endpoint
+    if is_mai_endpoint(endpoint):
+        # 2026-12-04: MAI-Transcribe 2.5 and 2, on OpenRouter, Azure Speech or Vercel.
         return mai_phrase_hints(recognition_hotwords(runtime_snapshot()))
     return {}
 
@@ -72,7 +74,7 @@ def qwen_diarize_hint(endpoint, settings):
     return {'filetrans_diarize': bool(models.get('qwen_audio_diarize', False))}
 
 
-def cache_hint_signature(endpoint, settings, requested_language=None):
+def cache_hint_signature(endpoint, settings, requested_language=None, *, expected_speakers=None):
     """Cache identity of the new hint keys only (empty for routes that predate them)."""
     import hashlib
     from .qwen31_asr import is_filetrans_model
@@ -82,14 +84,23 @@ def cache_hint_signature(endpoint, settings, requested_language=None):
     if is_filetrans_model(endpoint.get('model')):
         hints = cloud_request_hints(endpoint, settings, requested_language)
         return {'api_hints_v2': hashlib.sha256(json.dumps(hints, ensure_ascii=False, sort_keys=True).encode('utf8')).hexdigest()}
-    if endpoint.get('model') not in {MOSI_MODEL, MAI_TRANSCRIBE_2}:
+    from .mai_transcribe import REQUEST_VERSION, is_mai_endpoint, speaker_limit, uses_fast_requests
+    mai = is_mai_endpoint(endpoint)
+    if endpoint.get('model') != MOSI_MODEL and not mai:
         signature = {'source_language_constraint':language_control['request_language']} if language_control['parameter_sent'] else {}
         return signature
     hints = cloud_request_hints(endpoint, settings, requested_language)
     keep = {k: hints.get(k) for k in ('filetrans_language', 'mosi_keyterms', 'mosi_diarize', 'azure_phrases') if k in hints}
-    if endpoint.get('model') == MAI_TRANSCRIBE_2:
+    if endpoint.get('model') == MAI_TRANSCRIBE_2 and endpoint.get('protocol') == 'openrouter_verbose_json':
         # Results from before 2026-10-25 were asked with an ignored style option.
         keep['mai_request'] = 'enhanced-mode-style-v1'
+    elif mai:
+        # Same audio through another channel or model is a different request.
+        keep['mai_request'] = f"{endpoint.get('protocol')}:{endpoint.get('model')}:v1"
+    if uses_fast_requests(endpoint):
+        keep['mai_request_ranges'] = REQUEST_VERSION
+    if mai and (limit := speaker_limit(expected_speakers)) is not None:
+        keep['mai_max_speakers'] = limit
     return {'api_hints_v1': hashlib.sha256(json.dumps(keep, ensure_ascii=False, sort_keys=True).encode('utf8')).hexdigest()}
 
 
@@ -120,7 +131,11 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
             from .qwen31_asr import filetrans_hints_for_model
             endpoint.update(filetrans_hints_for_model(endpoint['model'], (), language=context.requested_language))
     else:
+        from .mai_transcribe import is_mai_endpoint, speaker_limit
+
         endpoint.update(cloud_request_hints(endpoint, settings, context.requested_language))
+        if is_mai_endpoint(endpoint) and (limit := speaker_limit(getattr(context, 'expected_speakers', None))) is not None:
+            endpoint['expected_speakers'] = limit
     from .asr_language_control import hints as language_hints,policy as language_policy
     endpoint.update(language_hints(endpoint,context.requested_language))
     control=language_policy(endpoint,context.requested_language)
@@ -190,6 +205,8 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
             native_job=native_job,speaker_source=endpoint['speaker_source'],
             cancel_file=str(root/'cancel'),
             job_id=context.job_id,requested_language=context.requested_language,
+            stream_ready_rows=bool(publish_primary and callable(context.primary_ready_callback) and
+                                   getattr(context.long_pipeline,'recording_mode',False)),
             publish_primary=publish_primary,workers=max(1,min(6,int(asr.CLOUD_BATCH_WORKERS))))
         if prepared_source is not None:request['prepared_source']=prepared_source
         if storage_credentials: request['storage_credentials'] = storage_credentials

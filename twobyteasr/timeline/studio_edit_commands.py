@@ -223,6 +223,10 @@ def ripple_trim_command(
     changed: ChangedCallback | None = None,
 ) -> EditSequenceCommand:
     sequence = sequence_of(project)
+    if edge not in {'start', 'end'}:
+        raise ValueError('Unknown ripple trim edge: ' + str(edge))
+    if _primary_video_locked(project) or not 0 <= playhead_ms <= sequence.timeline_duration_ms:
+        return EditSequenceCommand(project, sequence, None, '波纹修剪', changed)
     if edge == "start":
         left = previous_edit_ms(sequence, playhead_ms)
         right = int(playhead_ms)
@@ -528,9 +532,8 @@ def add_marker_command(
     marker: TimelineMarker,
     changed: ChangedCallback | None = None,
 ) -> EditSequenceCommand:
-    sequence = copy.deepcopy(sequence_of(project))
-    sequence.markers.append(marker)
-    return EditSequenceCommand(project, sequence, project.cues, "添加标记", changed)
+    from .timeline_markers import marker_command
+    return marker_command(project, marker, changed)
 
 
 def ensure_project_sequence(project: SubtitleProject) -> EditSequence:

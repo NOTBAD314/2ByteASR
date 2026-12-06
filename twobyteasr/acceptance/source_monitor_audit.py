@@ -413,7 +413,7 @@ def start(window, out):
             self.check('200 assets use virtualized model',panel.model.rowCount()==200 and panel.assets.uniformItemSizes())
             self.check('bounded thumbnails memory',panel.assets.thumbnails.bytes<=panel.assets.thumbnails.limit)
             self.check('bounded waveform memory',len(m.wave_cache.memory)<=64)
-            m.open_asset(long.asset_id); p.source_tabs.setCurrentIndex(1)
+            m.open_asset(long.asset_id); p.source_tabs.setCurrentWidget(p.source_monitor)
             yield from self.wait(lambda:m.asset_id==long.asset_id and not m.loading,20,'two hour source opens')
             m.seek(7190000); yield .8
             self.check('long source seeks near tail',abs(m.position_ms-7190000)<1500)

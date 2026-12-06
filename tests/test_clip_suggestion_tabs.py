@@ -4,7 +4,9 @@ from twobyteasr.studio.studio_context_tabs import (
 
 
 def test_every_current_page_saves_and_restores_including_last_media_page():
-    assert len(CONTEXT_TAB_IDS) == 6
+    # 2026-12-03: 蒙版 / 调色 / 关键帧 appended after the original six.
+    assert CONTEXT_TAB_IDS[:6] == ('ai', 'style', 'motion', 'video', 'highlight', 'media')
+    assert CONTEXT_TAB_IDS[6:] == ('mask', 'color', 'keyframes')
     for index, name in enumerate(CONTEXT_TAB_IDS):
         saved = context_tab_state(index)
         assert saved['context_tab_id'] == name

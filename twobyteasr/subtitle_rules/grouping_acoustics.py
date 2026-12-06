@@ -84,9 +84,15 @@ def _measured_source_words(segment):
 
     timing = segment.caption_arbitration.get("word_timing", {})
     basis = timing.get("basis")
+    words = timing.get("measured_words") or ()
+    provider_words = segment.caption_arbitration.get("provider_source", {}).get("valid_word_times")
+    if provider_words:
+        basis = "provider_words"
+        words = [dict(text=w.get("text", ""), start_ms=w["start"] * 1000, end_ms=w["end"] * 1000)
+                 for w in provider_words if isinstance(w.get("start"), (int, float))
+                 and isinstance(w.get("end"), (int, float))]
     if basis not in {"aligner_words", "provider_words"}:
         return []
-    words = timing.get("measured_words") or ()
     text = content_exact(segment.text)
     if "".join(content_exact(w.get("text", "")) for w in words) != text:
         return []
@@ -97,7 +103,7 @@ def _measured_source_words(segment):
         start, end = word.get("start_ms"), word.get("end_ms")
         if (not spoken or not isinstance(start, (int, float)) or not isinstance(end, (int, float))
                 or not isfinite(start + end) or end <= start
-                or (result and result[-1]["end_ms"] > start)):
+                or (result and result[-1]["end_ms"] > start + .001)):
             return []
         result.append(dict(start=pos, end=pos+len(spoken), text=spoken,
                            start_ms=start, end_ms=end, basis=basis))

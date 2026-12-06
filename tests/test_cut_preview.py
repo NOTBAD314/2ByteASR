@@ -4,7 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from twobyteasr.playback.cut_preview import CutRun, _probe, _write_source_pcm, describe_primary_cut_preview
+from twobyteasr.playback.cut_preview import (
+    CutRun, _probe, _write_source_pcm, describe_primary_cut_preview, eligible_automatic_cut_preview,
+)
 from twobyteasr.playback.playback_plan import playback_plan
 from twobyteasr.projects.studio_project import (
     MediaAsset, StudioMedia, SubtitleProject, VideoClip, VideoTrack,
@@ -44,6 +46,21 @@ def test_primary_plan_coalesces_contiguous_pictures_and_preserves_order(tmp_path
 def test_zero_seek_razor_keeps_the_normal_source(tmp_path):
     project = project_for(tmp_path / 'source.mp4', [(100, 300), (300, 700)])
     assert describe_primary_cut_preview(project, playback_plan(project)) is None
+
+
+@pytest.mark.parametrize('suffix,ranges,effects,expected', [
+    ('.mp4', [(0, 300), (300, 700), (900, 1100)], {}, True),
+    ('.mp4', [(0, 300), (300, 700)], {}, False),
+    ('.mp4', [(900, 1100), (300, 700)], {}, False),
+    ('.flv', [(0, 300), (900, 1100)], {}, False),
+    ('.mp4', [(0, 300), (900, 1100)], {'opacity': 0.6}, False),
+])
+def test_automatic_preview_only_for_bounded_forward_deletions(tmp_path, suffix, ranges, effects, expected):
+    project = project_for(tmp_path / ('test' + suffix), ranges)
+    project.video_tracks[0].clips[0].effects.update(effects)
+    plan = playback_plan(project)
+    spec = describe_primary_cut_preview(project, plan)
+    assert eligible_automatic_cut_preview(project, plan, spec) is expected
 
 
 def test_flv_candidate_validates_timestamp_clock_in_worker(tmp_path, monkeypatch):

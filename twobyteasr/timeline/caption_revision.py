@@ -1,0 +1,475 @@
+"""Frozen caption roots and their compatibility projections.
+
+Geometry lives in CaptionTree. Receipt clocks can be evaluated for one ID at
+an edit boundary, or expanded into the existing document schema by a reader.
+The backing evidence and original metadata consist solely of immutable bytes.
+"""
+from __future__ import annotations
+
+import marshal
+from dataclasses import dataclass
+from collections.abc import Mapping, Set
+from types import MappingProxyType, SimpleNamespace
+
+from .caption_interval_tree import CaptionTree, EditCost
+from .studio_caption_timeline import KEY
+from ..projects.studio_project import StudioCue
+from ..projects.studio_revisions import CaptionField, FrozenMap, RenderCueDTO, freeze_json
+
+_FIELDS = ('cues', 'studio_state', 'generation_metadata')
+_PACK = lambda value: marshal.dumps(value, 2)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class PackedRows(Mapping):
+    data: Mapping
+
+    def __init__(self, rows, *, reader_rows=None):
+        if reader_rows:
+            data = {}
+            for key, row in rows.items():
+                original = reader_rows.get(key)
+                data[key] = original[1] if original is not None and original[0] is row else _PACK(row)
+        else:
+            data = {key: _PACK(row) for key, row in rows.items()}
+        object.__setattr__(self, 'data', MappingProxyType(data))
+
+    def __getitem__(self, key):
+        return marshal.loads(self.data[key])
+
+    def __len__(self):
+        return len(self.data)
+
+    def __iter__(self):
+        return iter(self.data)
+
+
+class TreeLookup(Mapping):
+    def __init__(self, tree):
+        self.tree = tree
+
+    def __getitem__(self, key):
+        row = self.tree.get_by_id(key)
+        if row is None:
+            raise KeyError(key)
+        return editable(row)
+
+    def __contains__(self, key):
+        return self.tree.get_by_id(key) is not None
+
+    def __len__(self):
+        return len(self.tree)
+
+    def __iter__(self):
+        return (row.id for row in self.tree)
+
+
+class TimelineRowNumbers(TreeLookup):
+    def __getitem__(self, key):
+        return self.tree.row_number(key)
+
+
+class TimeColumn:
+    def __init__(self, tree, column):
+        self.tree, self.column = tree, column
+
+    def __len__(self):
+        return len(self.tree)
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            return tuple(getattr(self.tree.at_rank(i), self.column) for i in range(*key.indices(len(self))))
+        index = key + len(self) if key < 0 else key
+        return getattr(self.tree.at_rank(index), self.column)
+
+
+class TimelineRows:
+    def __init__(self, tree, *, chronological=False):
+        self.tree, self.chronological = tree, chronological
+
+    def __len__(self):
+        return len(self.tree)
+
+    def __iter__(self):
+        rows = self.tree.query_range(float('-inf'), float('inf')) if self.chronological else self.tree
+        return (editable(row) for row in rows)
+
+    def __getitem__(self, key):
+        if self.chronological:
+            if isinstance(key, slice):
+                return [editable(self.tree.at_rank(i)) for i in range(*key.indices(len(self)))]
+            return editable(self.tree.at_rank(key + len(self) if key < 0 else key))
+        if isinstance(key, slice):
+            return [editable(row) for row in self.tree[key]]
+        return editable(self.tree[key])
+
+
+class ChangedIds(Set):
+    """A pinned delta. Enumeration belongs to a consumer that needs all IDs."""
+    def __init__(self, before, after):
+        self.before, self.after = before, after
+
+    def __contains__(self, key):
+        return self.before.get_by_id(key) != self.after.get_by_id(key)
+
+    def __iter__(self):
+        for row in self.before:
+            if self.after.get_by_id(row.id) != row:
+                yield row.id
+        for row in self.after:
+            if self.before.get_by_id(row.id) is None:
+                yield row.id
+
+    def __bool__(self):
+        return self.before is not self.after
+
+    def __len__(self):
+        return sum(1 for _ in self)
+
+    def union(self, other):
+        return frozenset(self).union(other)
+
+    @classmethod
+    def _from_iterable(cls, it):
+        return frozenset(it)
+
+
+def editable(row):
+    return StudioCue(**row.to_dict())
+
+
+def _merge_borrowed(old, live, target):
+    """Keep unrelated legacy edits across an inverse root switch."""
+    if live == old:
+        return target
+    if target == old:
+        return live
+    if isinstance(live, dict) and isinstance(old, dict) and isinstance(target, dict):
+        result = dict(target)
+        for key in live.keys() - old.keys():
+            result.setdefault(key, live[key])
+        for key in old.keys() - live.keys():
+            if result.get(key) == old[key]:
+                result.pop(key, None)
+        for key in live.keys() & old.keys() & target.keys():
+            result[key] = _merge_borrowed(old[key], live[key], target[key])
+        return result
+    return target
+
+
+class CaptionRevision:
+    def __setattr__(self, name, value):
+        if vars(self).get('_sealed'):
+            raise AttributeError('caption revision is immutable')
+        object.__setattr__(self, name, value)
+
+    def seal(self):
+        if not vars(self).get('_sealed'):
+            from weakref import ref
+            object.__setattr__(self.tree,'_transport_owner',ref(self))
+        object.__setattr__(self, '_sealed', True)
+        return self
+
+    def __reduce__(self):
+        from .caption_revision_wire import reduce_revision
+        return reduce_revision(self)
+
+    def __deepcopy__(self, memo):
+        return self
+
+    parent = None
+    metadata_patch = None
+
+    @classmethod
+    def capture(cls, project):
+        from .studio_caption_timeline import independent_captions
+        if not independent_captions(project) or project.studio_state.get("link_imports"):
+            return None
+        timeline = project.studio_state.get(KEY)
+        # Domain migration and editorial handoff reconciliation have separate
+        # source-clock semantics. Keep the established transaction for those.
+        if timeline is None:
+            if project.asr_evidence or project.studio_state.get('term_word_overrides'):
+                return None
+            timeline = {'instances': {}}
+        if (not isinstance(timeline, dict) or not isinstance(timeline.get('instances'), dict)
+                or project.studio_state.get('intentional_empty_sources')):
+            return None
+        rows = project.cues
+        if any(type(c) is not StudioCue or c.transform.get('display_handoff') or
+               vars(c).keys() != StudioCue.__dataclass_fields__.keys() for c in rows):
+            return None
+        evidence = project.asr_evidence
+        if any(any(k in v for k in ('acoustic_start_ms','moss_start','firered_start','independent_speech_intervals'))
+               for v in evidence.values() if isinstance(v, dict)):
+            return None
+        root = cls()
+        root.tree = CaptionTree.capture(RenderCueDTO.capture(c) for c in rows)
+        root.wire_cues=marshal.dumps([vars(row) for row in rows],4)
+        if KEY not in project.studio_state and root.tree.original_order is not None:
+            return None
+        root.evidence = PackedRows(evidence, reader_rows=getattr(project, '_reader_evidence', None))
+        root.receipts = PackedRows(timeline['instances'])
+        root.timeline_header = _PACK({k:v for k,v in timeline.items() if k!='instances'})
+        meta=project.generation_metadata
+        if meta.get('translations') is not None and not isinstance(meta['translations'],Mapping):
+            return None
+        root.translation_view=PackedRows(meta.get('translations') or {})
+        stored=meta.get('translation_records')
+        valid=isinstance(stored,dict) and isinstance(stored.get('records'),dict)
+        root.translation_bank=PackedRows(stored['records'] if valid else {})
+        root.translation_header=_PACK({k:v for k,v in stored.items() if k!='records'}) if valid else None
+        root.overrides = PackedRows(project.studio_state.get('term_word_overrides', {}))
+        root.state_blobs = MappingProxyType({k:_PACK(v) for k,v in project.studio_state.items()})
+        root.metadata_blobs = MappingProxyType({k:_PACK(v) for k,v in project.generation_metadata.items()})
+        root.base_state = _PACK(project.studio_state)
+        root.base_metadata = _PACK(dict(project.generation_metadata))
+        root.state_keys = frozenset(project.studio_state)
+        root.light = _PACK({k:v for k,v in project.studio_state.items()
+                            if k not in (KEY, 'term_word_overrides', 'cue_statuses')})
+        root.cost = EditCost()
+        return root.seal()
+
+    def _mini(self, identity, receipt, override):
+        timeline = dict(version=1, instances={identity:receipt} if receipt is not None else {})
+        state = {KEY:timeline, 'term_word_overrides':{identity:override} if override else {}}
+        return SimpleNamespace(studio_state=state, render_settings={'_cue_domain':'timeline'},
+                               asr_evidence=self.evidence)
+
+    def row_state(self, identity):
+        from .studio_caption_timeline import shift_caption
+        steps = []
+        node = self
+        while node.parent is not None and identity not in node.boundaries:
+            parent = node.parent
+            row = parent.tree.get_by_id(identity)
+            if row is not None and row.speaker_id not in node.locked and row.start_ms >= node.end:
+                steps.append((row, node.start-node.end))
+            node = parent
+        if node.parent is None:
+            receipt, override = node.receipts.get(identity), node.overrides.get(identity)
+        else:
+            receipt, override = marshal.loads(node.boundaries[identity])
+        for row, delta in reversed(steps):
+            mini = self._mini(identity, receipt, override)
+            shift_caption(mini, editable(row), delta)
+            receipt = mini.studio_state[KEY]['instances'][identity]
+            override = mini.studio_state['term_word_overrides'].get(identity)
+        return receipt, override
+
+    def cut(self, start, end, locked):
+        from .studio_caption_timeline import _ripple_rows
+        after = type(self)()
+        after.parent, after.start, after.end = self.seal(), start, end
+        after.base = getattr(self,'base',None) or self
+        after.locked = frozenset(locked)
+        after.light, after.evidence = self.light, self.evidence
+        after.cost = EditCost()
+        boundaries, statuses, geometry = {}, {}, {}
+        first = self.tree.first_writer(start, end, after.locked) if KEY not in self.state_keys else None
+        def boundary(row):
+            mini = self._mini(row.id, *self.row_state(row.id))
+            mini.cues = [editable(row)]
+            if first is not None and row.id == first.id:
+                del mini.studio_state[KEY]
+            _ripple_rows(mini, start, end)
+            statuses.update(mini.studio_state.get('cue_statuses', {}))
+            for cue in mini.cues:
+                boundaries[cue.id] = _PACK((mini.studio_state[KEY]['instances'].get(cue.id),
+                                            mini.studio_state['term_word_overrides'].get(cue.id)))
+            geometry[row.id]=marshal.dumps([vars(c) for c in mini.cues],4)
+            return [RenderCueDTO.capture(c) for c in mini.cues]
+        after.tree, _, after.dirty_ranges = self.tree.apply(start, end, after.locked, boundary, after.cost)
+        if first is not None and first.start_ms >= end:
+            from .studio_caption_timeline import shift_caption
+            mini = self._mini(first.id, None, None)
+            del mini.studio_state[KEY]
+            mini.cues = [editable(first)]
+            shift_caption(mini, mini.cues[0], start - end)
+            boundaries[first.id] = _PACK((mini.studio_state[KEY]['instances'][first.id], None))
+        after.wire_geometry=MappingProxyType(geometry)
+        after.boundaries = MappingProxyType(boundaries)
+        after.statuses = MappingProxyType(statuses)
+        after.state_keys = self.state_keys | ({'cue_statuses'} if statuses else set()) | ({KEY} if first else set())
+        return after
+
+    def render_state(self):
+        existing=vars(self).get('_frozen_view_state')
+        if existing is not None:return existing
+        light = marshal.loads(self.light)
+        value=FrozenMap(tuple((key, freeze_json(light[key]) if key in light else CaptionField(self, 'studio_state', key))
+                              for key in sorted(self.state_keys)))
+        vars(self)['_frozen_view_state']=value
+        return value
+
+    def field(self, name):
+        if name == 'cues':
+            return [editable(row) for row in self.tree]
+        if name == 'generation_metadata':
+            current = self
+            while current.parent is not None and current.metadata_patch is None:
+                current = current.parent
+            return marshal.loads(current.metadata_patch.result[0] if current.parent is not None else current.base_metadata)
+        if name == 'render_metadata':
+            meta = self.field('generation_metadata')
+            from ..subtitle_rules.punctuation_style import protected_terms_of
+            language = meta.get('language') or {}
+            from ..subtitle_rules.punctuation_style import manual_translation_epochs
+            return dict(speaker_names=meta.get('speaker_names', {}), translations=meta.get('translations', {}),
+                        manual_translation_epochs=manual_translation_epochs(meta),
+                        canonical_terms=protected_terms_of(SimpleNamespace(generation_metadata=meta)),
+                        language=language.get('code','') if isinstance(language,dict) else language)
+        steps = []
+        current = self
+        while current.parent is not None:
+            steps.append(current)
+            current = current.parent
+        state = marshal.loads(current.base_state)
+        from .studio_caption_timeline import shift_caption
+        mini = SimpleNamespace(studio_state=state, render_settings={'_cue_domain':'timeline'}, asr_evidence=self.evidence)
+        for step in reversed(steps):
+            if KEY in step.state_keys:
+                state.setdefault(KEY, {'version': 1, 'instances': {}})
+            for lane, tree in step.parent.tree.lanes.items():
+                if lane in step.locked or tree is None:
+                    continue
+                from .caption_interval_tree import _walk
+                for row in _walk(tree, step.end, float('inf')):
+                    if row.start_ms >= step.end:
+                        shift_caption(mini, editable(row), step.start-step.end)
+            for key, packed in step.boundaries.items():
+                receipt, override = marshal.loads(packed)
+                if receipt is not None:
+                    state[KEY]['instances'][key] = receipt
+                elif hasattr(step, 'splice_ids') and KEY in state:
+                    state[KEY]['instances'].pop(key, None)
+                if override is not None:
+                    state.setdefault('term_word_overrides', {})[key] = override
+            if step.statuses:
+                state.setdefault('cue_statuses', {}).update(step.statuses)
+        return state
+
+    def translation_record_header(self):
+        node=self
+        while node.parent is not None:
+            change=node.metadata_patch
+            if change is not None and change.creates_records:
+                from ..subtitle_rules.subtitle_translation import DEFAULT_TARGET
+                return {'version':1,'target':DEFAULT_TARGET,'history':[]}
+            node=node.parent
+        return marshal.loads(node.translation_header) if node.translation_header is not None else None
+
+    def translation_keys(self, *, record=False):
+        base=getattr(self,'base',self)
+        seen=set()
+        sources=[base.translation_bank] if record else []
+        sources.append(base.translation_view)
+        node=self
+        while node.parent is not None:
+            if node.metadata_patch is not None:sources.append(node.metadata_patch.added_ids)
+            node=node.parent
+        for source in sources:
+            for key in source:
+                if key not in seen:
+                    seen.add(key)
+                    yield key
+
+    def translation_at(self, key, *, record=False):
+        node=self
+        while node.parent is not None:
+            change=node.metadata_patch
+            if change is not None:
+                if key in getattr(change,'changed_ids',change.added_ids):
+                    rows=change.narrow
+                    return rows[1 if record else 0].get(key)
+                if change.geometry.get_by_id(key) is None and change.before.tree.get_by_id(key) is not None:
+                    return None
+                if record and change.creates_records:
+                    from ..subtitle_rules import subtitle_translation as tr
+                    text=change.before.translation_at(key)
+                    if not str(text or '').strip():return None
+                    row=change.before.tree.get_by_id(key)
+                    return tr._record(text,row.text if row else '',origin=tr.ORIGIN_MANUAL,
+                                      legacy=True,updated_at=change.stamp)
+            node=node.parent
+        return (node.translation_bank if record else node.translation_view).get(key)
+
+    def bind_translations(self, before, *, stamp=None):
+        from .caption_translation_revision import TranslationChange, TranslatedCue
+        added = set()
+        step = self
+        cuts = []
+        while step is not before:
+            cuts.append((step.parent.tree,step.start,step.end,step.locked))
+            added.update(key for key in step.boundaries if before.tree.get_by_id(key) is None)
+            step = step.parent
+        added = sorted((k for k in added if self.tree.get_by_id(k) is not None),
+                       key=lambda k: (self.tree.get_by_id(k).start_ms, self.tree.get_by_id(k).end_ms, k))
+        if added or len(self.tree) != len(before.tree):
+            change = TranslationChange(before, self.tree, added, tuple(reversed(cuts)),stamp=stamp)
+            self.metadata_patch = change
+            if added:
+                self.tree = self.tree.map_rows({k: TranslatedCue(self.tree.get_by_id(k), change) for k in added}, self.cost)
+
+    def install(self, project, previous=None):
+        self.seal()
+        attrs = vars(project)
+        retained = {}
+        if previous is not None and attrs.get('_caption_revision') is not None:
+            for name in _FIELDS:
+                if name not in attrs:
+                    continue
+                old, live = previous.field(name), attrs[name]
+                if live == old:
+                    continue
+                if name == 'cues':
+                    original = {row.id:vars(row) for row in old}
+                    edits = {row.id:vars(row) for row in live if row.id in original and vars(row) != original[row.id]}
+                    selected = self.field(name)
+                    for row in selected:
+                        if row.id in edits:
+                            vars(row).update(_merge_borrowed(original[row.id], edits[row.id], vars(row)))
+                    retained[name] = selected
+                else:
+                    retained[name] = _merge_borrowed(old, live, self.field(name))
+        attrs['_caption_revision'] = self
+        for field in _FIELDS:
+            attrs.pop(field, None)
+        attrs.update(retained)
+        owner=attrs.get('_formal_owner')
+        if owner is not None and not owner.legacy:
+            for bank in owner.banks.values():bank.bind(self)
+
+
+def current(project):
+    attrs = vars(project)
+    if any(k in attrs for k in _FIELDS):
+        return None
+    return attrs.get('_caption_revision')
+
+
+def available(project):
+    owner = vars(project).get('_formal_owner')
+    if owner is not None and not owner.legacy:
+        state=owner.banks.get('studio_state')
+        if (any(bank.structural_change() for bank in owner.banks.values()) or
+                state is not None and (state.peek('link_imports') or state.peek('intentional_empty_sources'))):
+            owner.retire()
+    if owner is not None and owner.legacy:
+        return None  # A legacy editor may still own a mutable prefix row.
+    existing = current(project)
+    if existing is not None and vars(project).get('render_settings', {}).get('_cue_domain') == 'timeline':
+        owner = vars(project).get('_formal_owner')
+        if owner is not None and not owner.legacy and 'asr_evidence' not in owner.exposed:
+            return existing
+        live = vars(project).get('asr_evidence', {})
+        if len(live) == len(existing.evidence) and all(existing.evidence.data.get(k) == _PACK(v) for k,v in live.items()):
+            return existing
+        if owner is not None and not owner.legacy:
+            owner.retire()
+            return None
+    # Tiny documents avoid the fixed cost of creating an interval index.
+    rows = vars(project).get('cues')
+    if rows is not None and len(rows) < 64:
+        return None
+    return CaptionRevision.capture(project)

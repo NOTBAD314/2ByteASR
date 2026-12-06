@@ -175,8 +175,8 @@ class CaptionProxyStore:
                     if used >= MAX_DISK_BYTES:
                         raise ValueError('代理缓存已到512MiB上限，继续HTML预览')
                     if service is None:
-                        from .renderer_service import RendererService
-                        service = self._factory() if self._factory else RendererService()
+                        from .renderer_service import GLOBAL_RENDERER_SERVICE, LiveRendererSession
+                        service = self._factory() if self._factory else LiveRendererSession(GLOBAL_RENDERER_SERVICE)
                     staging.mkdir()
                     service.live_set(prepared.html,width=width,height=height)
                     service.live_text(text=prepared.text,speaker=prepared.speaker,duration_ms=prepared.duration*1000,placement=prepared.placement, **({'translation':prepared.translation} if getattr(prepared,'translation','') else {}))
@@ -215,7 +215,11 @@ class CaptionProxyStore:
                     with self._lock: self._pending.discard(key)
                     self._jobs.task_done()
         finally:
-            if service is not None: service.shutdown()
+            if service is not None:
+                if self._factory:
+                    service.shutdown()
+                else:
+                    service.close()
 
 
 _store = None

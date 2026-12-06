@@ -29,8 +29,11 @@ def recover_grouping_windows(project, report=None):
             or not identity.get('fingerprint') or identity['fingerprint'] != ref.get('media_fingerprint')
             or report.get('job_id') != metadata.get('job_id')):
         return []
+    if not any(e.get('event') in {'grouping_minimal_fallback','grouping_source_range_retained'} for e in report.get('events',())):
+        return []
+    from ..recognition.reporting import detail_events
     traces = {}
-    for event in report.get('events', []):
+    for event in detail_events(report,project.report_path,'grouping_trace'):
         if event.get('event') == 'grouping_trace' and event.get('job_id') == report['job_id']:
             traces.setdefault(str(event.get('batch_id')), []).append(event)
     current = metadata.get('segmentation_source_spans', {}).get('cues', {})
@@ -84,7 +87,7 @@ def import_grouping_history(project):
     windows = list(state.get('historical_windows') or recover_grouping_windows(project))
     known = {row['range_id'] for row in windows}
     fingerprint = metadata.get('media_identity', {}).get('fingerprint')
-    spans = metadata.get('segmentation_source_spans', {}).get('cues', {})
+    spans = metadata.get('segmentation_source_spans', {}).get('cues', {}) if metadata.get('grouping_pending') else {}
     from ..providers.asr_provider_snapshot import strip_boundary_space
     for index, pending in enumerate(metadata.get('grouping_pending') or (), 1):
         if not isinstance(pending, dict):

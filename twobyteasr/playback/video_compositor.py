@@ -39,6 +39,7 @@ from ..media.animated_gif import is_frame_image
 from .audio_playback_graph import AudioPlaybackDecision, AudioPlaybackGraph
 from .secondary_video import SecondaryVideoSource, SourceState
 from .studio_mpv import VIDEO_OVERLAY_ID, VIDEO_TRANSFORM_OVERLAY_ID
+from . import transform_gizmo
 
 
 # ADR-0005（四十五轮）：混合模式 → QPainter 合成模式。
@@ -87,6 +88,25 @@ def apply_chroma_key(image: QImage, chroma: Mapping[str, Any]) -> QImage:
 
 
 _CHROMA_POOL = None
+
+
+def redacted_frame(image: QImage, effects: object, pts_ms: float, source_w: float = 0., source_h: float = 0.) -> QImage:
+    """Draw a clip's redaction boxes into a decoded overlay frame (2026-11-30).
+
+    The mpv base gets the FFmpeg graph as a ``vf``; layers composited here
+    (overlay tracks, or a base the raster must include) get the numpy route.
+    """
+    from ..media.redaction import active_redactions, apply_redactions_array
+    boxes = active_redactions(effects)
+    if not boxes or image.isNull():
+        return image
+    result = image.convertToFormat(QImage.Format.Format_ARGB32).copy()
+    width, height = result.width(), result.height()
+    pixels = np.ndarray((height, width, 4), dtype=np.uint8, buffer=result.bits(),
+                        strides=(result.bytesPerLine(), 4, 1))
+    apply_redactions_array(pixels, pts_ms, boxes, int(source_w or width), int(source_h or height),
+                           channel_order="BGRA")
+    return result
 
 
 def _chroma_bands(height, width):
@@ -197,6 +217,8 @@ class VideoCompositionScene(QWidget):
 
     transform_preview = Signal(str, str, object)
     transform_committed = Signal(str, str, object)
+    # 2026-12-05: right-click on the selected clip (global position) — the page offers 适应画布 / 铺满画布.
+    context_menu_requested = Signal(object)
 
     HANDLE_SIZE = 14.0
     # 渲染合帧下限：多轨播放时每个播放器独立供帧（2x 下合计可达 N×120 次/秒），
@@ -220,10 +242,18 @@ class VideoCompositionScene(QWidget):
         if parent is not None:
             parent.installEventFilter(self)
         self._layer_polygons: dict[str, QPolygonF] = {}
+        # 2026-12-05: the selected clip's local rectangle and matrix, for the transform box
+        # (transform_gizmo). ``scale_linked`` reads the 视频 page's 等比 link.
+        self._layer_frames: dict[str, tuple[QRectF, QTransform]] = {}
+        self.scale_linked = lambda: True
         # 五十轮：mpv 承载的主轨层（served_by_mpv）不参与叠加绘制，但要保留
         # 引用——选中主轨片段时画布也要有变换框（此前只有叠加层可框选/拖拽）。
         self._base_layer: dict[str, Any] | None = None
         self._composes_base = False
+        # 2026-12-04 画布背景: the project's setting when it is not plain black, and whether
+        # the composition in hand actually lets it show (the lowest layer leaves canvas open).
+        self._canvas_background: dict[str, Any] | None = None
+        self._backdrop: dict[str, Any] | None = None
         self._async_compositor = None
         self._async_video_active = False
         self._drag: dict[str, Any] | None = None
@@ -267,6 +297,7 @@ class VideoCompositionScene(QWidget):
         if not self.isVisible() or frames is None or not callable(publish):
             return
         start = perf_counter()
+        shown = []
         for slot, frame in zip((VIDEO_OVERLAY_ID, VIDEO_TRANSFORM_OVERLAY_ID), frames):
             if slot == VIDEO_OVERLAY_ID and self._async_video_active:
                 continue
@@ -276,10 +307,18 @@ class VideoCompositionScene(QWidget):
                     continue
                 self._published_handles_signature = signature
             if frame.isNull():
+                if slot == VIDEO_OVERLAY_ID and self._layers:
+                    continue  # pending base decode; keep the last presented frame
                 owner.remove_compositor_overlay(slot, force=True)
             else:
-                publish(slot, frame, self.geometry(), source_bounds=frame.rect(),
-                        context={"caller": "video_compositor", "project_ms": self._project_ms})
+                shown.append((slot, frame))
+        # Removals first, pictures after. Taking a video overlay away starts a new publication
+        # epoch on the canvas, and the publisher thread drops pictures queued in an older one.
+        # Removing the empty handles after queueing the picture cancelled the first (paused: the
+        # only) picture of a composition that had just appeared, e.g. a mask use (2026-12-04).
+        for slot, frame in shown:
+            publish(slot, frame, self.geometry(), source_bounds=frame.rect(),
+                    context={"caller": "video_compositor", "project_ms": self._project_ms})
         self._last_native_publish = perf_counter()
         self._native_publish_times.append(self._last_native_publish)
         self._native_publish_ms.append((self._last_native_publish - start) * 1000)
@@ -292,7 +331,7 @@ class VideoCompositionScene(QWidget):
         self._native_publish_timer.stop()
         self._render_timer.stop()
         self._render_dirty = False
-        self._native_frames = None
+        self._native_frames = self._rendered_frames = None
         self._published_handles_signature = None
         remove = getattr(self.parentWidget(), "remove_compositor_overlay", None)
         if callable(remove):
@@ -405,6 +444,8 @@ class VideoCompositionScene(QWidget):
             'composition_thread': 'worker' if self._async_video_active else 'gui',
             'worker_composition_p95_ms': percentile95(row['composition_ms'] for row in async_samples),
             'worker_submitted_frames': len(async_samples),
+            'worker_invalidated_rate': (getattr(self._async_compositor, 'invalidated_count', 0)
+                                        / max(1, getattr(self._async_compositor, 'rendered_count', 0))),
             'worker_submitted_total': self._async_compositor.submitted_count if self._async_compositor else 0,
             'composition_submission': submission,
             "frame_count": len(timestamps),
@@ -433,7 +474,11 @@ class VideoCompositionScene(QWidget):
 
     def prewarm(self, layers: list[Mapping[str, Any]]) -> None:
         """Decode imminent clip entry frames without presenting or playing audio."""
-        upcoming = list(layers[:2])
+        upcoming = [layer for layer in layers if not any(
+            old.get('track_id') == layer.get('track_id') and old.get('source_path') == layer.get('source_path')
+            and old.get('source_out_ms') == layer.get('source_ms') and 'timeline_in_ms' in layer
+            and old.get('timeline_out_ms') == layer['timeline_in_ms'] and old.get('clip_id') in self._players
+            for old in self._layers)][:2]
         self._warm_ids = {str(layer['clip_id']) for layer in upcoming}
         for layer in upcoming:
             clip_id = str(layer['clip_id'])
@@ -511,6 +556,109 @@ class VideoCompositionScene(QWidget):
             self.update()
         return super().eventFilter(watched, event)
 
+    def set_canvas_background(self, setting) -> None:
+        """The project's 画布背景; None or black keeps the plain canvas and every fast path."""
+        from .canvas_background import normalized, shows
+        setting = normalized(setting)
+        setting = setting if shows(setting) else None
+        if setting != self._canvas_background:
+            self._canvas_background = setting
+            self._rendered_frames = None
+            self.update()
+
+    def _open_canvas(self, lowest: Mapping[str, Any]) -> bool:
+        """The lowest layer leaves part of the canvas showing, as the export's raster decides it."""
+        from .canvas_background import covers
+        effects = lowest.get("effects") or {}
+        if (lowest.get("transition_active") or effects.get("blendMode", "normal") != "normal"
+                or (effects.get("chromaKey") or {}).get("enabled")):
+            return True
+        transform = _transform_dict(lowest.get("transform"))
+        local, matrix = self._layer_geometry(
+            lowest, float(lowest.get("source_w") or 0.0), float(lowest.get("source_h") or 0.0))
+        return not covers(matrix.mapRect(local), self.width(), self.height(), slack=1.,
+                          rotation=transform.get("rotation", 0.), opacity=transform.get("opacity", 1.))
+
+    def _native_motion(self, layers, base):
+        controller = getattr(self.parentWidget(), 'controller', None)
+        post = getattr(controller, 'post_video_geometry', None)
+        if not callable(post):
+            return False
+        effects = (base or {}).get('effects') or {}
+        t = (base or {}).get('transform') or {}
+        eligible = bool(base and len(layers) == 1 and effects.get('video_keyframes')
+            and not base.get('transition_active') and not base.get('transition_fx')
+            and not self._canvas_background and t.get('rotation', 0.) == 0.
+            and t.get('opacity', 1.) == 1. and t.get('fit_mode', 'contain') == 'contain'
+            and effects.get('blendMode', 'normal') == 'normal'
+            and not (effects.get('chromaKey') or {}).get('enabled')
+            and not any(v for k, v in effects.items() if k not in
+                        ('chromaKey', 'blendMode', 'video_keyframes', 'video_keyframe_modifiers')))
+        geometry = (1., 1., 0., 0.)
+        if eligible:
+            w, h = max(1, self.width()), max(1, self.height())
+            sw, sh = base.get('source_w') or w, base.get('source_h') or h
+            fit = min(w / sw, h / sh)
+            sx, sy = max(.01, t.get('scale_x', 1.)), max(.01, t.get('scale_y', 1.))
+            geometry = (sx, sy, (.5 - t.get('anchor_x', .5)) + (t.get('position_x', .5)-.5)*w/(fit*sw*sx),
+                        (.5 - t.get('anchor_y', .5)) + (t.get('position_y', .5)-.5)*h/(fit*sh*sy))
+        return post(geometry) and eligible
+
+    def _raster_plan(self, all_layers, base_layer):
+        """(the base picture is painted in this raster, the canvas background under it or None)."""
+        base_effects = (base_layer or {}).get("effects") or {}
+        base_transform = _transform_dict((base_layer or {}).get("transform"))
+        default_transform = dict(position_x=.5, position_y=.5, scale_x=1., scale_y=1.,
+                                 rotation=0., opacity=1., anchor_x=.5, anchor_y=.5, fit_mode="contain")
+        composes_base = bool(
+            any(layer.get("transition_active") for layer in all_layers)
+            or any((layer.get("effects") or {}).get("blendMode", "normal") != "normal" for layer in all_layers)
+            or (base_effects.get("chromaKey") or {}).get("enabled")
+            or any(base_transform.get(key, value) != value for key, value in default_transform.items())
+        )
+        backdrop = self._canvas_background if (
+            self._canvas_background is not None and self._open_canvas(all_layers[0])) else None
+        if backdrop is not None:
+            # mpv's own picture cannot have anything painted under it: the base joins the raster.
+            composes_base = True
+        return composes_base, backdrop
+
+    def retransform(self, layers: list[Mapping[str, Any]]) -> bool:
+        """Repaint the frames already on screen with new transforms / effects.
+
+        For a value dragged while the playhead stands still (2026-12-04: curve
+        handles and influence sliders at 60 fps): nothing is asked of a decoder,
+        the pictures decoded for this frame are drawn again where the new
+        values put them. False when ``layers`` are not the composition on
+        screen (other clips, another frame, the base picture joining or leaving
+        the raster); the caller then sets the composition as usual.
+        """
+        if not self._paused or self._async_video_active or not layers:
+            return False
+        fresh = [dict(layer) for layer in layers]
+        name = lambda layer: str(layer.get("clip_id") or "")
+        base_id = name(self._base_layer) if self._base_layer is not None else None
+        base = next((layer for layer in fresh if name(layer) == base_id), None)
+        if (base is None) != (self._base_layer is None):
+            return False
+        overlays = fresh if self._composes_base else [layer for layer in fresh if name(layer) != base_id]
+        same_frame = lambda new, old: (str(new.get("source_path") or "") == str(old.get("source_path") or "")
+                                       and int(new.get("source_ms") or 0) == int(old.get("source_ms") or 0))
+        if len(overlays) != len(self._layers) or not all(
+                name(new) == name(old) and same_frame(new, old) for new, old in zip(overlays, self._layers)):
+            return False
+        if base is not None and not same_frame(base, self._base_layer):
+            return False
+        composes_base, backdrop = self._raster_plan(fresh, base)
+        if composes_base != self._composes_base:
+            return False
+        self._backdrop = backdrop
+        self._base_layer = base
+        self._layers = overlays
+        if self.isVisible():
+            self.update()
+        return True
+
     def set_composition(
         self,
         layers: list[Mapping[str, Any]],
@@ -540,9 +688,8 @@ class VideoCompositionScene(QWidget):
             master_track_id=str(audio_master_track_id or ""),
             solo_track_ids=solo_track_ids,
         )
-        routing_layers = [dict(layer) for layer in (audio_layers or all_layers)]
         self.audio_decision = audio_decision or self.audio_graph.decide(
-            routing_layers,
+            audio_layers or all_layers,
             base_track_id=base_id,
             volume=volume,
         )
@@ -580,27 +727,45 @@ class VideoCompositionScene(QWidget):
         # Native mpv pixels are not a QPainter destination. Non-normal blends
         # must include V1 in the same raster; otherwise multiply/screen operate
         # against transparency and differ from the exported composite.
-        base_effects = (self._base_layer or {}).get("effects") or {}
-        base_transform = _transform_dict((self._base_layer or {}).get("transform"))
-        default_transform = dict(position_x=.5, position_y=.5, scale_x=1., scale_y=1.,
-                                 rotation=0., opacity=1., anchor_x=.5, anchor_y=.5, fit_mode="contain")
-        self._composes_base = bool(
-            any(layer.get("transition_active") for layer in all_layers)
-            or any((layer.get("effects") or {}).get("blendMode", "normal") != "normal" for layer in all_layers)
-            or (base_effects.get("chromaKey") or {}).get("enabled")
-            or any(base_transform.get(key, value) != value for key, value in default_transform.items())
-        )
+        self._composes_base, self._backdrop = self._raster_plan(all_layers, self._base_layer)
+        native = self._native_motion(all_layers, self._base_layer)
+        if native:
+            self._composes_base = False
         if self._composes_base:
             overlays = all_layers
         base_selected = (
-            self._base_layer is not None
+            (paused or not native) and self._base_layer is not None
             and str(self._base_layer.get("clip_id") or "") == self._selected_clip_id
         )
         if not overlays and not base_selected:
-            self.suspend()
+            if native:
+                # No overlays or editing handles. Release followers without
+                # resetting the geometry of the still-visible mpv base.
+                self._keeping_native_geometry = True
+                try:
+                    self.suspend()
+                finally:
+                    self._keeping_native_geometry = False
+            else:
+                self.suspend()
             return
         decoder_layers = list(overlays)
         active_ids = {str(layer["clip_id"]) for layer in decoder_layers}
+        # A split changes clip identity but not the continuous source stream.
+        # Do not steal a concurrently visible or prewarmed layer's decoder.
+        for layer in decoder_layers:
+            key = str(layer['clip_id'])
+            if key in self._players:
+                continue
+            prior = next((str(old['clip_id']) for old in self._layers
+                          if old.get('track_id') == layer.get('track_id')
+                          and old.get('source_path') == layer.get('source_path')
+                          and old.get('source_out_ms') == layer.get('source_in_ms')
+                          and old.get('timeline_out_ms') == layer.get('timeline_in_ms')
+                          and str(old['clip_id']) in self._players
+                          and str(old['clip_id']) not in active_ids | self._warm_ids), None)
+            if prior is not None:
+                self._players[key] = self._players.pop(prior)
         for clip_id in tuple(self._players):
             if clip_id not in active_ids and clip_id not in self._warm_ids:
                 self._players[clip_id].suspend()
@@ -615,7 +780,13 @@ class VideoCompositionScene(QWidget):
             # 1.25x screen sampling retains detail through rotation/resizing
             # without piping two full-HD rasters for tiny picture-in-picture.
             scale = max(abs(float(transform.get('scale_x',1))),abs(float(transform.get('scale_y',1))))
-            sampling = self.devicePixelRatioF()*scale*1.25
+            if not paused and (layer.get('effects') or {}).get('video_keyframes'):
+                scale = 1.0
+            # The worker paints the composed base in logical canvas pixels;
+            # high-DPI upscaling happens on mpv's output quad.
+            density = 1. if self._composes_base and not paused else self.devicePixelRatioF()
+            has_mask = bool((layer.get('effects') or {}).get('object_masks'))
+            sampling = density*scale*(1.0 if has_mask and (not paused or seeking) else 1.25)
             # A reduced preview shrinks what full preview would decode (after
             # the follower's 1920x1080 transport cap), like the main track.
             runtime.set_preview_size(min(1920., self.width()*sampling)*self._preview_scale,
@@ -645,6 +816,7 @@ class VideoCompositionScene(QWidget):
             owner._ensure_video_overlay_publisher()
             dpr=owner.devicePixelRatioF();rect=self.geometry()
             state=dict(size=(self.width(),self.height()),base=self._composes_base,project_ms=self._project_ms,
+                background=self._backdrop,
                 publication_epoch=int(owner._video_overlay_epoch),
                 display_rect=(round(rect.x()*dpr),round(rect.y()*dpr),round(rect.width()*dpr),round(rect.height()*dpr)),
                 layers=[])
@@ -687,6 +859,8 @@ class VideoCompositionScene(QWidget):
             self.update()
 
     def suspend(self) -> None:
+        if not getattr(self, '_keeping_native_geometry', False):
+            self._native_motion([], None)
         self._async_video_active=False
         if self._async_compositor is not None:self._async_compositor.configure(None)
         for key, runtime in self._players.items():
@@ -694,11 +868,13 @@ class VideoCompositionScene(QWidget):
                 runtime.suspend()
         self._layers.clear()
         self._layer_polygons.clear()
+        self._layer_frames.clear()
         self._base_layer = None
         self._drag = None
         self.hide()
 
     def clear(self) -> None:
+        self._native_motion([], None)
         self._async_video_active=False
         if self._async_compositor is not None:
             self._async_compositor.close();self._async_compositor=None
@@ -720,6 +896,7 @@ class VideoCompositionScene(QWidget):
         self._warm_ids.clear()
         self._layers.clear()
         self._layer_polygons.clear()
+        self._layer_frames.clear()
         self._base_layer = None
         self._drag = None
         self._secondary_frame_timestamps_ns.clear()
@@ -785,8 +962,10 @@ class VideoCompositionScene(QWidget):
         selected_polygon = None
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         self._layer_polygons.clear()
+        self._layer_frames.clear()
         now = perf_counter()
         painted_overlays = 0
+        backdrop = self._backdrop if self._composes_base else None
         for layer in self._layers:
             clip_id = str(layer.get("clip_id") or "")
             runtime = self._players.get(clip_id)
@@ -821,9 +1000,18 @@ class VideoCompositionScene(QWidget):
                     local, matrix = self._layer_geometry(layer, image.width(), image.height())
                     polygon = matrix.map(QPolygonF(local))
                     self._layer_polygons[clip_id] = polygon
+                    self._layer_frames[clip_id] = (QRectF(local), QTransform(matrix))
                     transform = _transform_dict(layer.get("transform"))
                     effects = layer.get("effects") if isinstance(layer.get("effects"), Mapping) else {}
                     chroma = effects.get("chromaKey") if isinstance(effects, Mapping) else None
+                    if effects.get("redactions"):
+                        image = redacted_frame(image, effects, pts if pts >= 0 else requested,
+                                               layer.get("source_w") or 0, layer.get("source_h") or 0)
+                    if backdrop is not None:
+                        # Same painter as the export, under the lowest layer that has a picture.
+                        from .canvas_background import paint as paint_backdrop
+                        paint_backdrop(painter, raster_size.width(), raster_size.height(), backdrop, image)
+                        backdrop = None
                     if isinstance(chroma, Mapping) and chroma.get("enabled"):
                         image = self._chroma_keyed_image(clip_id, image, chroma, pts)
                     blend = _BLEND_COMPOSITION_MODES.get(
@@ -890,6 +1078,7 @@ class VideoCompositionScene(QWidget):
                 )
                 polygon = matrix.map(QPolygonF(local))
                 self._layer_polygons[self._selected_clip_id] = polygon
+                self._layer_frames[self._selected_clip_id] = (QRectF(local), QTransform(matrix))
                 selected_polygon = polygon
         painter.end()
         handle_key = (self.width(), self.height(), self._selected_clip_id,
@@ -899,19 +1088,17 @@ class VideoCompositionScene(QWidget):
             if not handles.isNull():
                 handles.fill(Qt.GlobalColor.transparent)
                 gizmo = QPainter(handles)
-                gizmo.setPen(QPen(QColor("#50E3A4"), 2.0))
-                gizmo.setBrush(Qt.BrushStyle.NoBrush)
-                gizmo.drawPolygon(selected_polygon)
-                handle = selected_polygon.boundingRect().bottomRight()
-                gizmo.fillRect(QRectF(handle.x()-self.HANDLE_SIZE/2, handle.y()-self.HANDLE_SIZE/2,
-                                     self.HANDLE_SIZE, self.HANDLE_SIZE), QColor("#50E3A4"))
+                frame_of = self._layer_frames.get(self._selected_clip_id)
+                if frame_of is not None:
+                    transform_gizmo.paint(gizmo, *frame_of)
                 gizmo.end()
             self._handle_raster_key, self._handle_raster = handle_key, handles
         handles = self._handle_raster
-        self._native_frames = (
-            frame if painted_overlays else QImage(),
-            handles,
-        )
+        pending = bool(self._layers) and not painted_overlays
+        picture = frame if painted_overlays else QImage()
+        if pending and self._rendered_frames is not None:
+            picture = self._rendered_frames[0]
+        self._native_frames = (picture, handles)
         self._rendered_frames = self._native_frames
         self._composition_render_ms.append((perf_counter() - render_start) * 1000)
 
@@ -924,59 +1111,73 @@ class VideoCompositionScene(QWidget):
             return base
         return None
 
+    def _selected_frame(self):
+        layer = self._selected_layer()
+        frame_of = self._layer_frames.get(self._selected_clip_id)
+        if layer is None or frame_of is None or bool(layer.get("track_locked")):
+            return None, None
+        return layer, frame_of
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if not self._interaction_enabled or event.button() != Qt.MouseButton.LeftButton:
             return
-        layer = self._selected_layer()
-        polygon = self._layer_polygons.get(self._selected_clip_id)
-        if layer is None or polygon is None:
-            return
-        if bool(layer.get("track_locked")):
+        layer, frame_of = self._selected_frame()
+        if layer is None:
             return
         point = event.position()
-        bounds = polygon.boundingRect()
-        handle = bounds.bottomRight()
-        handle_rect = QRectF(
-            handle.x() - self.HANDLE_SIZE,
-            handle.y() - self.HANDLE_SIZE,
-            self.HANDLE_SIZE * 2,
-            self.HANDLE_SIZE * 2,
-        )
-        if handle_rect.contains(point):
-            mode = "resize"
-        elif polygon.containsPoint(point, Qt.FillRule.WindingFill):
-            mode = "move"
-        else:
+        hit = transform_gizmo.hit_test(*frame_of, point)
+        if hit is None:
             return
         self._drag = {
-            "mode": mode,
+            "hit": hit,
             "start": QPointF(point),
             "transform": _transform_dict(layer.get("transform")),
-            "bounds": QRectF(bounds),
+            "frame": (QRectF(frame_of[0]), QTransform(frame_of[1])),
             "track_id": str(layer.get("track_id") or ""),
             "clip_id": str(layer.get("clip_id") or ""),
         }
         self.grabMouse()
         event.accept()
 
+    def _hover(self, point: QPointF) -> None:
+        layer, frame_of = self._selected_frame() if self._interaction_enabled else (None, None)
+        hit = transform_gizmo.hit_test(*frame_of, point) if layer is not None else None
+        cursor = transform_gizmo.cursor_for(hit, *frame_of) if hit is not None else None
+        if cursor is None:
+            if getattr(self, "_gizmo_cursor", False):
+                self.unsetCursor()
+                self._gizmo_cursor = False
+            return
+        self.setCursor(cursor)
+        self._gizmo_cursor = True
+
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._drag is None:
+            self._hover(event.position())
             return
-        values = dict(self._drag["transform"])
-        delta = event.position() - self._drag["start"]
-        if self._drag["mode"] == "move":
-            values["position_x"] = float(values.get("position_x", 0.5)) + delta.x() / max(1, self.width())
-            values["position_y"] = float(values.get("position_y", 0.5)) + delta.y() / max(1, self.height())
-        else:
-            bounds = self._drag["bounds"]
-            values["scale_x"] = max(0.01, float(values.get("scale_x", 1.0)) * (bounds.width() + delta.x()) / max(1.0, bounds.width()))
-            values["scale_y"] = max(0.01, float(values.get("scale_y", 1.0)) * (bounds.height() + delta.y()) / max(1.0, bounds.height()))
+        modifiers = event.modifiers()
+        local, matrix = self._drag["frame"]
+        try:
+            linked = bool(self.scale_linked())
+        except Exception:
+            linked = True
+        values = transform_gizmo.drag(
+            self._drag["transform"], local, matrix, self._drag["hit"], self._drag["start"], event.position(),
+            (self.width(), self.height()),
+            shift=bool(modifiers & Qt.KeyboardModifier.ShiftModifier),
+            alt=bool(modifiers & Qt.KeyboardModifier.AltModifier), linked=linked)
         layer = self._selected_layer()
         if layer is not None:
             layer["transform"] = values
         self.transform_preview.emit(self._drag["track_id"], self._drag["clip_id"], values)
         self.update()
         event.accept()
+
+    def leaveEvent(self, event) -> None:
+        if self._drag is None and getattr(self, "_gizmo_cursor", False):
+            self.unsetCursor()
+            self._gizmo_cursor = False
+        super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if self._drag is None or event.button() != Qt.MouseButton.LeftButton:
@@ -985,9 +1186,20 @@ class VideoCompositionScene(QWidget):
         values = _transform_dict(layer.get("transform")) if layer else dict(self._drag["transform"])
         track_id = self._drag["track_id"]
         clip_id = self._drag["clip_id"]
+        unchanged = values == self._drag["transform"]
         self._drag = None
         self.releaseMouse()
-        self.transform_committed.emit(track_id, clip_id, values)
+        self._hover(event.position())
+        if not unchanged:
+            self.transform_committed.emit(track_id, clip_id, values)
+        event.accept()
+
+    def contextMenuEvent(self, event) -> None:
+        layer, frame_of = self._selected_frame() if self._interaction_enabled else (None, None)
+        if layer is None or self._drag is not None or transform_gizmo.hit_test(*frame_of, QPointF(event.pos())) is None:
+            event.ignore()
+            return
+        self.context_menu_requested.emit(event.globalPos())
         event.accept()
 
     def closeEvent(self, event) -> None:

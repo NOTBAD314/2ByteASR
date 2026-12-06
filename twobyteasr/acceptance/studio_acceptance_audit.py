@@ -76,6 +76,12 @@ def _ini_qsettings_before_ui() -> None:
 
 
 def isolate_acceptance_settings() -> None:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'mask-perf-r2':
+        output = audit_directory()
+        if output is None or Path(os.environ.get('TWOBYTEASR_TEST_ROOT', '')).resolve() != output / 'profile':
+            raise ValueError('Mask audit requires its own isolated profile')
+        # quick_start already installed this profile before importing the GUI.
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'history-journal':
         from .blank_project_audit import install_offline_guards
         install_offline_guards()
@@ -579,6 +585,12 @@ def isolate_acceptance_settings() -> None:
         StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'mask-perf-r2':
+        output = audit_directory()
+        if output is not None:
+            from .mask_perf_r2_audit import start
+            start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'history-journal':
         from .history_journal_audit import start
         output = audit_directory()
@@ -1110,6 +1122,31 @@ def start_acceptance(window) -> None:
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'home-ai-card':
         from .home_ai_card_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'smooth-dialogs-bunny':
+        from .smooth_dialogs_bunny_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'recognition-sheet-handoff':
+        from .recognition_sheet_handoff_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'mask-keyframes':
+        from .mask_keyframes_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'video-panel-color':
+        from .video_panel_color_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'caption-transform-keyframes':
+        from .caption_transform_keyframes_audit import start
         output = audit_directory()
         if output is not None: start(window, output)
         return

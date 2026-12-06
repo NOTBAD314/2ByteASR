@@ -103,6 +103,10 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
         0xBC: Qt.Key.Key_Comma,
         0xBE: Qt.Key.Key_Period,
         0x08: Qt.Key.Key_Backspace,
+        # 2026-12-05: [ / ] jump between keyframes. VK_OEM_4 / VK_OEM_6 are the bracket keys on
+        # the US and Chinese layouts this app is used with.
+        0xDB: Qt.Key.Key_BracketLeft,
+        0xDD: Qt.Key.Key_BracketRight,
     }
 
     def __init__(self, page):

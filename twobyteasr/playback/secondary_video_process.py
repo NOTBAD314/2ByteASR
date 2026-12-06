@@ -149,19 +149,19 @@ class SecondaryVideoSource(QObject):
         pipe.watchdog()
         frame = pipe.take_frame()
         if frame is None:
-            stats = pipe.snapshot()
             now = perf_counter()
             if (not self._suspended and self.playback_state == 'PlayingState'
                     and now-getattr(self,'_playing_since',now) > .25
                     and self.frame_age_ms > 250 and now-self._last_stall_at > .25):
                 self._last_stall_at = now
+                stats = pipe.snapshot()
                 self.stall_events.append(dict(at=now, requested_ms=self.requested_ms,
                     pts_ms=self.pts_ms, frame_age_ms=self.frame_age_ms,
                     reason='heartbeat_missing' if stats.get('heartbeat_age_ms',0)>5000 else
                            'worker_failed' if stats['state']=='FAILED' else 'awaiting_current_frame',
                     decoder={k:stats.get(k) for k in ('pid','state','epoch','queue_frames','decoded',
                         'converted','read_ms','write_ms','decode_ms','error','heartbeat_age_ms')}))
-            if stats["state"] == "FAILED" and self.state != SourceState.FAILED:
+            if pipe.failed() and self.state != SourceState.FAILED:
                 self.state = SourceState.FAILED
                 self.prepared.emit(self.path, False)
             return

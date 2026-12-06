@@ -76,7 +76,7 @@ class WaveformTileWorker(QObject):
         parent.destroyed.connect(retired)
 
     def submit(self,jobs,epoch):
-        signature=(id(epoch),tuple(jobs))
+        signature=(id(epoch),tuple((key,id(job[0])) for key,job in jobs.items()))
         if self.closed or signature==self.signature:
             return
         self.signature=signature;self.serial+=1;serial=self.serial
@@ -101,7 +101,7 @@ class WaveformTileWorker(QObject):
                         while len(self.readers)>8:self.readers.popitem(last=False)
                     result=build_envelope(reader,start,end,pixels,width)
                 except (OSError,ValueError):result=None
-                if self.closed:return
+                if self.closed or serial != self.serial:return
                 try:self.ready.emit(epoch,key,cache,result)
                 except RuntimeError:return
             if serial==self.serial:self.signature=None

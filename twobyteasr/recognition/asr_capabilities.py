@@ -99,6 +99,13 @@ CLOUD = {
     'microsoft/mai-transcribe-2': replace(GATEWAY, auto=True, timing='word_opt_in', native_speakers=True,
                                          mixed=True, context=False, hotwords=True),
 }
+# 2026-12-04: MAI-Transcribe-2.5 (and 2) on every MAI channel: automatic
+# language with code switching, word times, speakers, phrase list; one
+# ``locales`` code is the documented manual hint (sent as ``language`` on
+# OpenRouter, ``locales`` on Azure Speech / the Vercel AI Gateway).
+MAI = CLOUD['microsoft/mai-transcribe-2']
+for _mai_id in ('microsoft/mai-transcribe-2.5', 'MAI-Transcribe-2.5', 'MAI-Transcribe-2'):
+    CLOUD[_mai_id] = MAI
 
 UNKNOWN = Capability('unconfirmed', repair=False)
 
@@ -112,6 +119,8 @@ def cloud_capability(endpoint):
         return CLOUD['spark_asr_v2']
     if protocol in {'dashscope_asr_flash', 'dashscope_filetrans', 'dashscope_multimodal'}:
         return CLOUD.get(model, UNKNOWN)
+    if protocol in {'azure_speech_transcribe', 'vercel_gateway_transcription'}:
+        return MAI
     if protocol in {'openai_transcription', 'azure_transcription', 'openrouter_verbose_json'}:
         return CLOUD.get(model, GATEWAY) if model not in CLOUD or CLOUD[model].manual_field == 'language' else GATEWAY
     return UNKNOWN

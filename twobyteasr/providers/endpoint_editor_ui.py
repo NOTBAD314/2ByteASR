@@ -710,8 +710,8 @@ class EndpointEditor(QFrame):
         self.stream_output = QCheckBox("stream")
         self.json_mode.setChecked(active.get('json_mode', models.get(f'{prefix}_json_mode', True)))
         self.structured_output.setChecked(active.get('structured_output', models.get(f'{prefix}_structured_output', True)))
-        self.stream_output.setEnabled(False)
-        bind_text(self.stream_output, '当前字幕处理后端使用非流式结构化响应', property='toolTip')
+        self.stream_output.setChecked(active.get('stream', True))
+        bind_text(self.stream_output, '中转站字幕请求使用流式传输；关闭后等待完整响应。', property='toolTip')
         advanced.addWidget(self.json_mode)
         advanced.addWidget(self.structured_output)
         advanced.addWidget(self.stream_output)
@@ -965,7 +965,7 @@ class EndpointEditor(QFrame):
         self.key.textChanged.connect(self._invalidate_model_discovery)
         for signal in (self.model.currentTextChanged, self.base_url.textChanged,
                 self.key.textChanged, self.protocol.currentIndexChanged,
-                self.json_mode.toggled, self.structured_output.toggled, self.reasoning_mode.currentIndexChanged,
+                self.json_mode.toggled, self.structured_output.toggled, self.stream_output.toggled, self.reasoning_mode.currentIndexChanged,
                 self.reasoning_custom.textChanged,
                 self.max_output_tokens.valueChanged, self.thinking_protocol.currentIndexChanged):
             signal.connect(self._invalidate_endpoint_tasks)
@@ -1158,6 +1158,7 @@ class EndpointEditor(QFrame):
             self._last_key_scope = (provider, values["base_url"])
             self.json_mode.setChecked(values.get('json_mode', True))
             self.structured_output.setChecked(values.get('structured_output', True))
+            self.stream_output.setChecked(values.get('stream', True))
             self.refresh_secret_status()
             self._queue_model_discovery()
         self._refresh_model_retirement_warning(service_id)
@@ -1276,8 +1277,20 @@ class EndpointEditor(QFrame):
         return prov, burl
 
     def _refresh_endpoint_hint(self):
-        from .llm_config import default_protocol, endpoint_url
+        from .llm_config import default_protocol, endpoint_url, is_relay_endpoint
         base = normalize_base_url(self.base_url.text())
+        relay = is_relay_endpoint(base) and self.transport.currentData() == 'openai_compatible'
+        if getattr(self, '_output_base', None) != base:
+            if getattr(self, '_output_base', None) is not None:
+                saved = resolved_service_values(self._settings_ref, str(self.service.currentData() or 'custom'))
+                self.stream_output.setChecked(saved.get('stream', True) if base == saved['base_url'] else True)
+                self.structured_output.setChecked(saved.get('structured_output', True) if base == saved['base_url'] else True)
+            self._output_base = base
+        self.stream_output.setVisible(relay)
+        self.structured_output.setEnabled(not relay)
+        if relay:
+            self.structured_output.setChecked(False)
+            bind_text(self.json_capability_status, '中转站的原生 Schema 尚未验证，使用兼容 JSON 与本地校验。')
         provider = str(self.provider.currentData() or "custom")
         selected = self.protocol.currentData()
         protocol = default_protocol(provider, base) if selected == "auto" or provider == "anthropic" else selected
@@ -1349,6 +1362,7 @@ class EndpointEditor(QFrame):
                 'transport': snapshot.transport, 'model': snapshot.model,
                 'base_url': endpoint.get('base_url', ''), 'protocol': snapshot.protocol,
                 'json_mode': snapshot.json_mode, 'structured_output': snapshot.structured_output,
+                'stream': endpoint.get('relay_stream') != 'off',
             }, settings)
         tester = getattr(self, '_tester', None)
         if tester is not None and fingerprint(tester.settings, self.stage) != fingerprint(self._provider_settings(), self.stage):
@@ -1478,7 +1492,7 @@ class EndpointEditor(QFrame):
             "protocol": str(self.protocol.currentData() or "auto"),
             "json_mode": self.json_mode.isChecked(),
             "structured_output": self.structured_output.isChecked(),
-            "stream": False,
+            "stream": self.stream_output.isChecked(),
             "max_output_tokens": self.max_output_tokens.value(),
             "enable_thinking": self.reasoning_mode.currentData() in {"low", "high"},
             "reasoning_scope": self._reasoning_scope,
@@ -1496,7 +1510,7 @@ class EndpointEditor(QFrame):
         self._discovery_pending = False
         self._settings_ref = settings
         controls = (self.service, self.provider, self.transport, self.model, self.base_url,
-                    self.protocol, self.key, self.custom_name, self.json_mode, self.structured_output)
+                    self.protocol, self.key, self.custom_name, self.json_mode, self.structured_output, self.stream_output)
         blockers = [QSignalBlocker(control) for control in controls]
         try:
             index = self.service.findData(values["service"])
@@ -1509,6 +1523,8 @@ class EndpointEditor(QFrame):
             self.protocol.setCurrentIndex(max(0, self.protocol.findData(values.get("protocol") or "auto")))
             bind_text(self.custom_name, values.get('provider_name') or '自定义服务')
             self.json_mode.setChecked(values.get("json_mode", True))
+            self._output_base = normalize_base_url(values["base_url"])
+            self.stream_output.setChecked(values.get("stream", True))
             self.structured_output.setChecked(values.get("structured_output", True))
             self.key.clear()
             self._key_state = "unchanged"
@@ -1561,7 +1577,7 @@ class EndpointEditor(QFrame):
         overlay["models"][f"{self.stage}_base_url"] = values["base_url"]
         update_active_profile(overlay, stage=self.stage, base_url=values['base_url'],
                               model=values['model'], protocol=values['protocol'],
-                              json_mode=values['json_mode'], structured_output=values['structured_output'])
+                              json_mode=values['json_mode'], structured_output=values['structured_output'], stream=values['stream'])
         # Ephemeral only: persist_ai_configuration never serializes this key.
         overlay["models"][f"{self.stage}_api_key"] = values["key"]
         if overlay.get('switches',{}).get('unified_glm_processing'):
@@ -1959,7 +1975,7 @@ class EndpointEditor(QFrame):
             from .ai_connection_record import remember
             tester = getattr(self, '_tester', None)
             tested = tester.settings if tester is not None else self._provider_settings()
-            remember(tested, self.stage, ok)
+            remember(tested, self.stage, ok, reasoning=(getattr(tester, 'diagnostics', {}) or {}).get('reasoning_receipt'))
         except Exception:  # noqa: BLE001 - a record that cannot be written only means "test again"
             pass
         self.connection_tested.emit(bool(ok))
@@ -1994,7 +2010,9 @@ class EndpointEditor(QFrame):
             }
             count = "未知" if reasoning_tokens is None else str(reasoning_tokens)
             receipt = labels.get(state, "请求完成")
-            self.reasoning_status.setText(f"{receipt} · 思考 Token {count}")
+            from .reasoning_adapter import disable_guidance
+            advice = disable_guidance(state, reasoning_tokens)
+            self.reasoning_status.setText(f"{receipt} · 思考 Token {count}" + (f"。{advice}" if advice else ""))
             warning = state in {"reasoning_returned_despite_disable", "disable_unverified",
                                 "disable_not_configured", "disable_not_supported", "request_rejected"}
             if warning:

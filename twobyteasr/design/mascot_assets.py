@@ -119,8 +119,9 @@ class MascotAssets(QObject):
     def _schedule_prewarm(self):
         # The first actor requests the exact size for its current screen.
         # Speculative sizes wait for that atlas and the actual widget requests.
-        if self.cache and not self.pending and self._warm_queue and not self._closed.is_set():
-            self._warm_timer.start()
+        if (not self.pending and self._warm_queue and not self._closed.is_set()
+                and not self._warm_timer.isActive()):
+            self._warm_timer.start(100 if self.cache else 350)
 
     def _warm_next(self):
         if self._warm_queue and not self.pending and not self._closed.is_set():

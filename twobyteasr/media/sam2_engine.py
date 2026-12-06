@@ -1,0 +1,476 @@
+"""SAM 2.1 for Studio's object masks: where its files live and the process that runs it.
+
+2026-12-04 (user): 「AI 对象蒙版」 should cut out like a real object mask. The model is SAM 2.1
+(base+), run by ``scripts/sam2_mask_worker.py`` with the model runtime's Python, so the Studio
+window never loads torch. The weights are one file the user downloads when they first reach
+for the feature (``scripts/prepare_sam2_model.py``); nothing here ships with the app or an
+update. Without the file, a CUDA runtime, or the worker, callers keep their older methods.
+"""
+from __future__ import annotations
+
+import atexit
+import os
+import json
+from functools import lru_cache
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+import time
+
+import numpy as np
+
+LABEL = 'SAM 2.1'
+MODEL_FOLDER = 'SAM2'
+MODEL_NAME = 'sam2.1_hiera_base_plus.pt'
+MODEL_SIZE = 323_606_802
+MODEL_SHA256 = 'a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5'
+_HF = '/facebook/sam2.1-hiera-base-plus/resolve/b7320756a13354e7530a63935656d35b2f91a290/' + MODEL_NAME
+MODEL_URLS = ('https://hf-mirror.com' + _HF,
+              'https://dl.fbaipublicfiles.com/segment_anything_2/092824/' + MODEL_NAME,
+              'https://huggingface.co' + _HF)
+EFFICIENT_NAME = 'efficienttam_s_512x512.pt'
+EFFICIENT_SIZE = 136379145
+EFFICIENT_SHA256 = '67b5840012737ed2c94a4cb8787c5c1b27b3a946045d2e602e65ef77230b6085'
+_EFFICIENT_URL = '/yunyangx/efficient-track-anything/resolve/9bdd8ab585b19ef95f9c9ed847ac9478301890b4/' + EFFICIENT_NAME
+EFFICIENT_URLS = tuple(host + _EFFICIENT_URL for host in ('https://hf-mirror.com', 'https://huggingface.co'))
+EFFICIENT_LABEL = 'EfficientTAM-S 512'
+VRAM_MB = 1536
+# The worker (and its video memory) goes away after this long unused. 2026-12-04 (user): 150 s
+# meant another ten-second load after a short while on another page; half an hour now, and the
+# panel has a 「释放显存」 button for giving the memory back sooner.
+IDLE_SECONDS = 1800
+START_SECONDS = 180
+REPLY_SECONDS = 120
+
+_lock = threading.Lock()
+_engine = None
+_refused = ''               # why this machine cannot run it; decided once per app run
+_exit_hooked = False
+
+
+def _paths():
+    from ..runtime_paths import get_runtime_paths
+    return get_runtime_paths()
+
+
+def model_path() -> Path:
+    return Path(_paths().model_root) / MODEL_FOLDER / MODEL_NAME
+
+
+def efficient_model_path():
+    return model_path().with_name(EFFICIENT_NAME)
+
+
+@lru_cache(maxsize=4)
+def _valid_light(path, size, mtime):
+    import hashlib
+    with path.open('rb') as file:
+        digest = hashlib.sha256()
+        for block in iter(lambda:file.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest() == EFFICIENT_SHA256
+
+
+def light_file_present():
+    try:
+        p = efficient_model_path()
+        return p.stat().st_size == EFFICIENT_SIZE and p not in _bad_light_files
+    except OSError:
+        return False
+
+
+_bad_light_files = set()
+
+
+def tracking_weights(profile):
+    if profile != 'ultra':
+        path = efficient_model_path()
+        try:
+            stat = path.stat()
+            if stat.st_size == EFFICIENT_SIZE:
+                if _valid_light(path, stat.st_size, stat.st_mtime_ns):
+                    _bad_light_files.discard(path)
+                    return path
+                _bad_light_files.add(path)
+        except OSError:
+            pass
+    return None
+
+
+def worker_script() -> Path:
+    return Path(_paths().install_root) / 'scripts' / 'sam2_mask_worker.py'
+
+
+def runtime_python() -> str:
+    from ..system.runtime_registry import resolve_runtime_python
+    try:
+        return resolve_runtime_python('main') or ''
+    except Exception:
+        return ''
+
+
+def status() -> str:
+    """'ready', or why not: 'unsupported' (this machine), 'no-runtime', 'no-model'."""
+    if _refused or not worker_script().is_file():
+        return 'unsupported'
+    if not runtime_python():
+        return 'no-runtime'
+    try:
+        model = model_path()
+        if not model.is_file() or model.stat().st_size != MODEL_SIZE:
+            return 'no-model'
+    except OSError:
+        return 'no-model'
+    return 'ready'
+
+
+class EngineError(RuntimeError):
+    pass
+
+
+class Engine:
+    """One worker process; requests are answered in order, one at a time."""
+
+    presence_reasons = True
+
+    def __init__(self, command, *, environment=None, cwd=None):
+        self.command = [str(part) for part in command]
+        self.environment, self.cwd = environment, cwd
+        self.process = None
+        self.batch_supported = False
+        self.batch_size = 3
+        self.shared_input = None
+        self.shared_supported = False
+        self.resized_output = False
+        self.device = ''
+        self.ready = False          # the model is loaded and the worker has said so
+        self.cached = False         # the last selection reused the picture's encoded features
+        self.busy = threading.RLock()
+        self.used = time.monotonic()
+        self.log = None
+        self._reaper = None
+
+    # ---- process
+    def _start(self):
+        from ..system.processes import popen_hidden_subprocess
+        self.log = tempfile.TemporaryFile(prefix='2byteasr-sam2-')
+        self.process = popen_hidden_subprocess(
+            self.command, purpose='SAM 2.1 object mask worker', log_command=['SAM 2.1 object mask worker'],
+            cwd=self.cwd, env=self.environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log)
+        try:
+            header, _ = self._read(START_SECONDS)
+        except Exception:
+            self.close()
+            raise
+        if not header.get('ok'):
+            reason = str(header.get('error') or 'failed to start')
+            self.close()
+            raise EngineError(reason)
+        self.device = str(header.get('device') or '')
+        self.batch_supported = bool(header.get('batch'))
+        self.batch_size = max(1, min(16, int(header.get('batch_size', 3))))
+        self.resized_output = bool(header.get('resized_output'))
+        self.shared_supported = os.name == 'nt' and bool(header.get('shared_input'))
+        self.ready = True
+
+    def start(self):
+        """Make sure the worker is running; loading the model takes around ten seconds."""
+        with self.busy:
+            if self.process is None or self.process.poll() is not None:
+                self.close()
+                self._start()
+            self.used = time.monotonic()
+            self._watch_idle()
+
+    def _read(self, seconds):
+        process = self.process
+        watchdog = threading.Timer(seconds, self._kill)
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            line = process.stdout.readline()
+            if not line:
+                raise EngineError('SAM 2.1 进程已退出' + self._tail())
+            header = json.loads(line)
+            count = int(header.get('bytes', 0))
+            payload = process.stdout.read(count) if count else b''
+            if len(payload) != count:
+                raise EngineError('SAM 2.1 进程中途退出' + self._tail())
+            return header, payload
+        finally:
+            watchdog.cancel()
+
+    def _tail(self):
+        try:
+            self.log.seek(0, 2)
+            self.log.seek(max(0, self.log.tell() - 600))
+            words = self.log.read().decode('utf-8', 'replace').strip().splitlines()
+            return '：' + words[-1][:200] if words else ''
+        except Exception:
+            return ''
+
+    def _kill(self):
+        process = self.process
+        if process is not None and process.poll() is None:
+            try:
+                from ..system.processes import stop_process_tree
+                stop_process_tree(process)
+            except Exception:
+                process.kill()
+
+    def _ask(self, header, payload=b'', seconds=REPLY_SECONDS):
+        with self.busy:
+            self.start()
+            try:
+                parts = payload if isinstance(payload, tuple) else (payload,)
+                length = sum(len(part) for part in parts)
+                if self.shared_supported and length >= 65536:
+                    from multiprocessing.shared_memory import SharedMemory
+                    if self.shared_input is None or self.shared_input.size < length:
+                        self._close_input()
+                        self.shared_input = SharedMemory(create=True, size=length)
+                    offset = 0
+                    for part in parts:
+                        self.shared_input.buf[offset:offset + len(part)] = part
+                        offset += len(part)
+                    header = dict(header, shared_input=self.shared_input.name, shared_bytes=length)
+                    parts, length = (), 0
+                self.process.stdin.write(json.dumps(dict(header, bytes=length)).encode('utf-8') + b'\n')
+                for part in parts:
+                    self.process.stdin.write(part)
+                self.process.stdin.flush()
+                reply, body = self._read(seconds)
+            except (OSError, ValueError) as error:
+                self.close()
+                raise EngineError('SAM 2.1 进程没有回应' + self._tail()) from error
+            self.used = time.monotonic()
+            self._watch_idle()
+            if not reply.get('ok'):
+                raise EngineError(str(reply.get('error') or 'SAM 2.1 failed'))
+            return reply, body
+
+    def _watch_idle(self):
+        if self._reaper is not None:
+            self._reaper.cancel()
+        self._reaper = threading.Timer(IDLE_SECONDS, self._idle)
+        self._reaper.daemon = True
+        self._reaper.start()
+
+    def _idle(self):
+        if self.busy.acquire(blocking=False):
+            try:
+                if time.monotonic() - self.used >= IDLE_SECONDS - 1:
+                    self.close()
+            finally:
+                self.busy.release()
+
+    def _close_input(self):
+        if self.shared_input is not None:
+            self.shared_input.close()
+            self.shared_input.unlink()
+            self.shared_input = None
+
+    def close(self):
+        self._viewport = self._last_view_seed = None
+        self._close_input()
+        process, self.process = self.process, None
+        self.ready = False
+        if self._reaper is not None:
+            self._reaper.cancel()
+            self._reaper = None
+        if process is None:
+            return
+        try:
+            if process.poll() is None:
+                process.stdin.write(b'{"op": "quit", "bytes": 0}\n')
+                process.stdin.flush()
+                process.wait(3)
+        except Exception:
+            pass
+        if process.poll() is None:
+            self.process = process
+            self._kill()
+            self.process = None
+        for pipe in (process.stdin, process.stdout):
+            try:
+                pipe.close()
+            except Exception:
+                pass
+
+    # ---- requests
+    @staticmethod
+    def _picture(rgb):
+        rgb = np.ascontiguousarray(rgb, dtype=np.uint8)
+        if rgb.ndim != 3 or rgb.shape[2] != 3:
+            raise ValueError('expected RGB uint8 frame')
+        return rgb, int(rgb.shape[1]), int(rgb.shape[0])
+
+    def segment(self, rgb, points=(), box=None):
+        rgb, width, height = self._picture(rgb)
+        header = dict(op='segment', width=width, height=height,
+                      points=[[float(x), float(y), bool(positive)] for x, y, positive in points],
+                      box=[float(value) for value in box] if box is not None else None)
+        payload = (memoryview(rgb).cast('B'),)
+        reply, body = self._ask(header, payload)
+        self.cached = bool(reply.get('cached'))
+        return np.frombuffer(body, np.uint8).reshape(height, width)
+
+    def seed(self, rgb, alpha, *, side=None, light=None):
+        self._viewport = None
+        self._last_view_seed = None
+        self._light = light
+        if light:
+            from PIL import Image
+            box = Image.fromarray(np.asarray(alpha,np.uint8)).getbbox()
+            h,w = rgb.shape[:2]
+            if box:
+                l,t,r,b = box
+                extent = max(224, round(max(r-l,b-t)*2.5))
+                if extent < .85*min(h,w):
+                    x = min(max(0,(l+r-extent)//2), w-extent)
+                    y = min(max(0,(t+b-extent)//2), h-extent)
+                    self._send_seed(rgb[y:y+extent,x:x+extent],alpha[y:y+extent,x:x+extent],side=512,light=light)
+                    if self.tracking_label == EFFICIENT_LABEL:
+                        self._viewport = (x,y,x+extent,y+extent)
+                        self._last_view_seed = rgb,alpha
+                        return
+                    self._send_seed(rgb,alpha,side=side)
+                    self.tracking_label = LABEL+' · 轻模型回退'
+                    return
+        self._send_seed(rgb,alpha,side=side,light=light)
+
+    def _send_seed(self, rgb, alpha, *, side=None, light=None):
+        rgb, width, height = self._picture(rgb)
+        alpha = np.ascontiguousarray(alpha, dtype=np.uint8)
+        if alpha.shape != (height, width):
+            raise ValueError('mask and frame sizes differ')
+        reply, _ = self._ask(dict(op='seed', width=width, height=height, side=side, light=str(light or '')), (memoryview(rgb).cast('B'), memoryview(alpha).cast('B')))
+
+        self.tracking_label = reply.get('backend') or LABEL
+        self.batch_size = max(1,min(16,int(reply.get('batch_size',self.batch_size))))
+
+    def next_batch(self, images, *, output_size=None, with_reasons=False):
+        box = getattr(self,'_viewport',None)
+        if box is None:
+            return self._next_batch(images,output_size=output_size,with_reasons=with_reasons)
+        from .mask_alpha_region import AlphaRegion
+        x,y,r,b = box
+        w,h = images[0].shape[1::-1]
+        if output_size and tuple(output_size)!=(w,h):
+            raise ValueError('viewport needs native mask coordinates')
+        group = self._next_batch([rgb[y:b,x:r] for rgb in images],with_reasons=True)
+        result = []
+        for i,(region,present,code) in enumerate(group):
+            l,t,u,v = region.box
+            margin = max(12, min(r-x,b-y)//12)
+            near_edge = (x>0 and l<margin or y>0 and t<margin or r<w and u>r-x-margin or b<h and v>b-y-margin)
+            if not present or near_edge:
+                # Reject the clipped prediction. Restart on the last accepted
+                # image in full source coordinates and recompute only the suffix.
+                old_rgb,old_mask = self._last_view_seed
+                if isinstance(old_mask, AlphaRegion):
+                    old_mask = old_mask.at((0,0,w,h))
+                self._viewport = self._last_view_seed = None
+                self._send_seed(old_rgb,old_mask,side=512,light=self._light)
+                result.extend(self._next_batch(images[i:],output_size=output_size,with_reasons=with_reasons))
+                break
+            full = AlphaRegion((w,h),(l+x,t+y,u+x,v+y),region.pixels)
+            self._last_view_seed = images[i],full
+            result.append((full,present,code) if with_reasons else (full.at((0,0,w,h)),present))
+        return result
+
+    def _next_batch(self, images, *, output_size=None, with_reasons=False):
+        first, width, height = self._picture(images[0])
+        if not 1 <= len(images) <= self.batch_size or any(image.shape != first.shape for image in images):
+            raise ValueError('tracking batch dimensions differ')
+        w, h = output_size or (width, height)
+        reply, body = self._ask(dict(op='batch', width=width, height=height, count=len(images), output_size=[w,h], regions=with_reasons),
+                                tuple(memoryview(np.ascontiguousarray(image)).cast('B') for image in images))
+        if 'regions' in reply:
+            from .mask_alpha_region import unpack_regions
+            planes = unpack_regions((w,h),reply['regions'],body)
+        else:
+            planes = np.frombuffer(body, np.uint8).reshape(len(images), h, w)
+        if with_reasons and 'reasons' in reply:
+            return list(zip(planes, reply['present'], reply['reasons'], strict=True))
+        return list(zip(planes, reply['present'], strict=True))
+
+    def next(self, rgb, *, output_size=None):
+        """Mask of the seeded object on the next frame, and whether the model still sees it."""
+        rgb, width, height = self._picture(rgb)
+        w, h = output_size or (width, height)
+        reply, body = self._ask(dict(op='next', width=width, height=height, output_size=[w,h]), memoryview(rgb).cast('B'))
+        return np.frombuffer(body, np.uint8).reshape(h, w), bool(reply.get('present', True))
+
+    def end(self):
+        self._viewport = self._last_view_seed = None
+        if self.process is not None and self.process.poll() is None:
+            try:
+                self._ask(dict(op='end'), seconds=20)
+            except EngineError:
+                pass
+
+
+def shared():
+    """The app's engine when SAM 2.1 can run here, else None. Starting it is left to first use."""
+    global _engine, _exit_hooked
+    if status() != 'ready':
+        return None
+    with _lock:
+        if not _exit_hooked:
+            _exit_hooked = True
+            atexit.register(shutdown)
+        if _engine is None:
+            from ..system.processes import sanitized_child_environment
+            paths = _paths()
+            environment = sanitized_child_environment()
+            environment['TQDM_DISABLE'] = '1'
+            _engine = Engine([runtime_python(), '-B', '-X', 'utf8', '-I', worker_script(), '--model', model_path()],
+                             environment=environment, cwd=str(paths.install_root))
+        return _engine
+
+
+def loaded() -> bool:
+    """The app's worker is running with the model in video memory."""
+    engine = _engine
+    return bool(engine is not None and engine.ready and engine.process is not None
+                and engine.process.poll() is None)
+
+
+def warm() -> bool:
+    """Load the model ahead of the first selection (the mask page calls this from a thread when
+    it opens), so the ten seconds are spent while the user is still drawing. Quiet: a failure
+    here is found again, and reported, by the selection itself."""
+    engine = shared()
+    if engine is None:
+        return False
+    try:
+        engine.start()
+    except Exception as error:
+        if str(error) == 'no-gpu':
+            refuse('no-gpu')
+        return False
+    return True
+
+
+def refuse(reason):
+    """Remember that this machine cannot run it (no CUDA in the runtime), so nobody asks again."""
+    global _refused
+    _refused = str(reason or 'unsupported')
+    shutdown()
+
+
+def shutdown():
+    global _engine
+    with _lock:
+        engine, _engine = _engine, None
+    if engine is not None:
+        engine.close()
+
+
+def lease(*, timeout=.25):
+    """Video memory for one click or one tracking run; other GPU work waits its turn."""
+    from ..system.vram_scheduler import shared_scheduler
+    return shared_scheduler().lease('object-mask:SAM2', VRAM_MB, timeout=timeout)
+

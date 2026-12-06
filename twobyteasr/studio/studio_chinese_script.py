@@ -15,6 +15,10 @@ alone.
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_fields
+
+from twobyteasr.projects.document_read import read_cues
+
 import copy
 from dataclasses import dataclass
 
@@ -271,17 +275,22 @@ def build_menu(page, menu) -> None:
     stack = getattr(page, 'undo_stack', None)
     if stack is not None:
         # Undo/redo of a conversion (and project reloads) keep the label right.
-        stack.indexChanged.connect(lambda _index: sync_controls(page))
+        from .published_caption_edit import after_stack
+        def sync_after_edit(_index):
+            delta = getattr(getattr(page.project,'_studio_state_runtime',None),'last_delta',None)
+            if getattr(delta,'action_id',None)!='speaker_edit':
+                after_stack(page,'script',lambda:sync_controls(page))
+        getattr(stack,'captionsIndexChanged',stack.indexChanged).connect(sync_after_edit)
     sync_controls(page)
 
 
 def _has_chinese_translation(project):
     if project is None:
         return False
-    from ..subtitle_rules.subtitle_translation import records_of
-    records = records_of(project)
-    view = project.generation_metadata.get('translations', {}) or {}
-    for cue in project.cues:
+    from ..projects.document_read import read_records
+    records = read_records(project)
+    view = read_fields(project, 'generation_metadata').get('translations', {}) or {}
+    for cue in read_cues(project):
         record = records.get(cue.id) or {}
         text = str(record.get('text') or view.get(cue.id) or '')
         target = str(record.get('target') or '')

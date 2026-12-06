@@ -95,9 +95,15 @@ class _ScrubMixin:
             return False
         delta = point.x() - self._scrub_origin.x()
         step = float(self.singleStep())
-        multiplier = 0.25 if modifiers & Qt.KeyboardModifier.ShiftModifier else 1.0
-        if modifiers & Qt.KeyboardModifier.ControlModifier:
-            multiplier = 5.0
+        if getattr(self, 'scrub_shift_fast', False):
+            # 2026-12-05 视频 page numbers (user's draft): Shift fast, Alt fine; Ctrl stays fast.
+            multiplier = 0.25 if modifiers & Qt.KeyboardModifier.AltModifier else 1.0
+            if modifiers & (Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier):
+                multiplier = 5.0
+        else:
+            multiplier = 0.25 if modifiers & Qt.KeyboardModifier.ShiftModifier else 1.0
+            if modifiers & Qt.KeyboardModifier.ControlModifier:
+                multiplier = 5.0
         value = self._scrub_value + delta * step * multiplier / 4.0
         if isinstance(self, QSpinBox):
             value = round(value)

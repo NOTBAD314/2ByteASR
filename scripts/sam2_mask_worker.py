@@ -1,0 +1,364 @@
+"""SAM 2.1 object masks for Studio, run by the model runtime's Python (torch + CUDA).
+
+Started by ``twobyteasr.media.sam2_engine``; it is never imported by the app. One process
+serves one Studio window: a click or box gives the object's mask on that frame, and a tracking
+session follows the object through frames the app decodes and sends one at a time, so a long
+clip never has to sit in memory.
+
+Messages both ways are one JSON line followed by ``bytes`` raw bytes:
+
+    {"op": "segment", "width", "height", "points": [[x, y, positive]], "box": [l, t, r, b] | null}
+        + RGB bytes -> {"ok": true, "cached": bool} + soft alpha bytes (0..255)
+    {"op": "seed", "width", "height"}    + RGB bytes + mask bytes  -> {"ok": true}
+    {"op": "next", "width", "height"}    + RGB bytes  -> {"ok": true, "present": bool} + mask bytes
+    {"op": "end"} / {"op": "quit"}
+
+The model code is ``third_party/sam2`` (Meta's SAM 2, Apache-2.0, as carried by Sammie-Roto 2);
+the weights are a file the user downloads on request, never shipped with the app.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import OrderedDict
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+
+KEEP_FRAMES = 24          # tracked frames whose memory stays; SAM 2.1 looks back 7 (16 object pointers)
+CONFIG = 'configs/sam2.1/sam2.1_hiera_b+.yaml'
+
+
+def _reply(pipe, header, payload=b''):
+    header = dict(header, bytes=len(payload))
+    pipe.write(json.dumps(header, ensure_ascii=False).encode('utf-8') + b'\n')
+    if payload:
+        pipe.write(payload)
+    pipe.flush()
+
+
+def _exactly(pipe, count):
+    data = pipe.read(count) if count else b''
+    if len(data) != count:
+        raise EOFError('the app closed the pipe mid-message')
+    return data
+
+
+class Masks:
+    def __init__(self, model_path, config=CONFIG):
+        import torch
+        if not torch.cuda.is_available():
+            raise RuntimeError('no-gpu')
+        from sam2.build_sam import build_sam2_video_predictor
+        self.torch = torch
+        self.predictor = build_sam2_video_predictor(config, str(model_path), device='cuda')
+        self.full_side = self.side = int(self.predictor.image_size)
+        self.mean = torch.tensor((0.485, 0.456, 0.406), device='cuda').view(3, 1, 1)
+        self.std = torch.tensor((0.229, 0.224, 0.225), device='cuda').view(3, 1, 1)
+        self.state = None
+        self.index = 0
+        # Transport six frames at once but retain the validated BF16 encoder
+        # batch geometry: six-wide kernels produced different soft boundaries.
+        self.batch_limit = 8 if self.full_side == 512 else 3
+        # (size and hash of the last picture selected on, its encoded features) -- see segment().
+        self.still = None
+        self.cached = False
+        self.crop_output = False
+        if self.full_side == 512:
+            from mask_cuda_graph import fixed_shape
+            ready = lambda: self.index >= 20
+            attn = self.predictor.memory_attention
+            attn.forward = fixed_shape(attn.forward,ready)
+            self.predictor._forward_sam_heads = fixed_shape(self.predictor._forward_sam_heads,ready)
+            self.predictor.memory_encoder.to(memory_format=torch.channels_last)
+            self.predictor._encode_new_memory = fixed_shape(self.predictor._encode_new_memory,ready)
+
+    def _set_side(self, side):
+        # The same weights serve both grids. Tracking sessions are reseeded after a size change.
+        grid = side // self.predictor.backbone_stride
+        prompt = self.predictor.sam_prompt_encoder
+        self.side = self.predictor.image_size = side
+        self.predictor.sam_image_embedding_size = grid
+        prompt.input_image_size = (side, side)
+        prompt.image_embedding_size = (grid, grid)
+        prompt.mask_input_size = (4*grid, 4*grid)
+
+    def _image(self, rgb, width, height, *, guided=False):
+        torch = self.torch
+        pixels = torch.frombuffer(rgb if isinstance(rgb, memoryview) else bytearray(rgb), dtype=torch.uint8).view(height, width, 3)
+        raw = pixels.to('cuda')
+        image = raw.permute(2, 0, 1).float().div_(255.)
+        image = torch.nn.functional.interpolate(image[None], size=(self.side, self.side), mode='bilinear',
+                                                align_corners=False, antialias=True)[0]
+        normalized = (image - self.mean) / self.std
+        return (normalized, raw) if guided else normalized
+
+    def _state(self, image, width, height):
+        device = self.predictor.device
+        return {'images': {0: image}, 'num_frames': 1, 'offload_video_to_cpu': False,
+                'offload_state_to_cpu': False, 'video_height': height, 'video_width': width,
+                'device': device, 'storage_device': device, 'point_inputs_per_obj': {},
+                'mask_inputs_per_obj': {}, 'cached_features': {}, 'constants': {},
+                'obj_id_to_idx': OrderedDict(), 'obj_idx_to_id': OrderedDict(), 'obj_ids': [],
+                'output_dict_per_obj': {}, 'temp_output_dict_per_obj': {}, 'frames_tracked_per_obj': {}}
+
+    def _run(self):
+        torch = self.torch
+        return torch.inference_mode(), torch.autocast('cuda', dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16)
+
+    def _guided_alpha(self, logits, guide):
+        from mask_rgb_refine import refine
+        return refine(logits, guide)
+
+    @staticmethod
+    def _bytes(alpha):
+        return (alpha[0, 0] * 255).round().byte().cpu().numpy().tobytes()
+
+    def segment(self, rgb, width, height, points, box):
+        import numpy as np
+        no_grad, cast = self._run()
+        # 2026-12-04: nudging the box or adding a point sends the same picture again. Its image
+        # features are kept, so only the small mask decoder runs. Every request still starts from
+        # a clean state: the answer depends on the prompts sent, never on the previous answer.
+        self._set_side(self.full_side)
+        key = (width, height, hashlib.blake2b(rgb, digest_size=16).digest())
+        self.cached = self.still is not None and self.still[0] == key
+        with no_grad, cast:
+            if self.cached:
+                features, guide = self.still[1:]
+                state = self._state(features[0][0], width, height)
+                state['cached_features'] = {0: features}
+            else:
+                image, guide = self._image(rgb, width, height, guided=True)
+                state = self._state(image, width, height)
+            # A fresh single positive point uses the bundled predictor's multimask head.
+            # It returns the candidate with the highest predicted IoU. Refinements replay
+            # the complete prompt set without a binary mask conditioning the decoder.
+            prompt = {}
+            if points:
+                prompt['points'] = np.array([[x, y] for x, y, _ in points], np.float32)
+                prompt['labels'] = np.array([1 if positive else 0 for _, _, positive in points], np.int32)
+            if box is not None:
+                prompt['box'] = np.array(box, np.float32)
+            _, _, logits = self.predictor.add_new_points_or_box(state, frame_idx=0, obj_id=1,
+                                                                clear_old_points=True, **prompt)
+            self.still = (key, state['cached_features'][0], guide)
+            return self._bytes(self._guided_alpha(logits, guide))
+
+    def seed(self, rgb, mask, width, height, side=None):
+        self._set_side(side if side in (512, 768) else self.full_side)
+        torch = self.torch
+        no_grad, cast = self._run()
+        with no_grad, cast:
+            key = (width, height, hashlib.blake2b(rgb, digest_size=16).digest())
+            if self.side == self.full_side and self.still is not None and self.still[0] == key:
+                features = self.still[1]
+                self.state = self._state(features[0][0], width, height)
+                self.state['cached_features'] = {0: features}
+            else:
+                self.state = self._state(self._image(rgb, width, height), width, height)
+            self.index = 0
+            shape = torch.frombuffer(bytearray(mask), dtype=torch.uint8).view(height, width) > 127
+            self.predictor.add_new_mask(self.state, frame_idx=0, obj_id=1, mask=shape)
+            for _ in self.predictor.propagate_in_video(self.state, start_frame_idx=0, max_frame_num_to_track=0):
+                pass
+
+    def next(self, rgb, width, height, *, image=None, features=None, guide=None, output_size=None):
+        state = self.state
+        if state is None or (width, height) != (state['video_width'], state['video_height']):
+            raise RuntimeError('tracking has not been seeded for this frame size')
+        no_grad, cast = self._run()
+        with no_grad, cast:
+            self.index += 1
+            index = self.index
+            if image is None:
+                image, guide = self._image(rgb, width, height, guided=True)
+            state['images'][index] = image
+            if features is not None:
+                state['cached_features'] = {index: (image.unsqueeze(0), features)}
+            state['num_frames'] = index + 1
+            # Seed already consolidated frame zero. Each following index is new,
+            # single-object, and unprompted; mirror the predictor's recurrent step.
+            obj = state['output_dict_per_obj'][0]
+            out, prediction = self.predictor._run_single_frame_inference(
+                inference_state=state, output_dict=obj, frame_idx=index, batch_size=1,
+                is_init_cond_frame=False, point_inputs=None, mask_inputs=None,
+                reverse=False, run_mem_encoder=True)
+            obj['non_cond_frame_outputs'][index] = out
+            state['frames_tracked_per_obj'][0][index] = {'reverse':False}
+            _, logits = self.predictor._get_orig_video_res_output(state, prediction)
+            outputs = state['output_dict_per_obj'][0]['non_cond_frame_outputs']
+            score = outputs[index].get('object_score_logits')
+            # Only what the model can still look back at stays in memory.
+            state['images'].pop(index - 1, None)
+            for old in [key for key in outputs if key < index - KEEP_FRAMES]:
+                del outputs[old]
+            tracked = state['frames_tracked_per_obj'].get(0, {})
+            for old in [key for key in tracked if 0 < key < index - KEEP_FRAMES]:
+                del tracked[old]
+            alpha = self._guided_alpha(logits, guide)
+            # Keep the original presence threshold in source pixels even
+            # when only a downsampled mask is returned to the UI.
+            reason = (self.torch.count_nonzero(alpha > .5) < 16).byte() * 2
+            if score is not None:
+                reason += (~(score.reshape(-1)[0] > 0)).byte()
+            if output_size and tuple(output_size) != (width, height):
+                w, h = output_size
+                if not 0 < w <= width or not 0 < h <= height:
+                    raise ValueError('invalid output mask dimensions')
+                alpha = self.torch.nn.functional.interpolate(alpha.float(), size=(h,w), mode='bilinear',
+                    align_corners=False, antialias=True)
+            if self.crop_output:
+                # Reduce to two short projections before copying any pixels off GPU.
+                torch = self.torch
+                plane = (alpha[0,0]*255).round().byte()
+                h,w = plane.shape
+                xs,ys = torch.arange(w,device=plane.device),torch.arange(h,device=plane.device)
+                cols,rows = plane.any(0).bool(),plane.any(1).bool()
+                l,t,r,b,code = torch.stack((torch.where(cols,xs,w).min(),torch.where(rows,ys,h).min(),
+                    torch.where(cols,xs+1,0).max(),torch.where(rows,ys+1,0).max(),reason.long())).tolist()
+                if r<=l or b<=t:
+                    return b'',code,(0,0,0,0)
+                # Keep a one-pixel exterior border for connected-component cleanup.
+                l,t,r,b = max(0,l-1),max(0,t-1),min(w,r+1),min(h,b+1)
+                return plane[t:b,l:r].contiguous().cpu().numpy().tobytes(),code,(l,t,r,b)
+            # Read presence and soft alpha together, with one CUDA synchronization.
+            plane = (alpha[0,0]*255).round().byte().reshape(-1)
+            packed = self.torch.cat((plane, reason.view(1))).cpu().numpy()
+            return packed[:-1].tobytes(), int(packed[-1])
+
+    def batch(self, payload, width, height, count, output_size=None):
+        if not 1 <= count <= 16 or len(payload) != width*height*3*count:
+            raise ValueError('invalid tracking batch')
+        size = width*height*3
+        guard, cast = self._run()
+        outputs = []
+        with guard, cast:
+            offset = 0
+            while offset < count:
+                n = min(self.batch_limit, count-offset)
+                # Retry only preparation/encoding. No recurrent state has been
+                # advanced when this allocation fails.
+                inputs = images = features = None
+                try:
+                    inputs = [self._image(payload[i*size:(i+1)*size], width, height, guided=True)
+                              for i in range(offset, offset+n)]
+                    images = self.torch.stack([image for image,_ in inputs])
+                    features = self.predictor.forward_image(images)
+                except self.torch.cuda.OutOfMemoryError:
+                    if n == 1:
+                        raise
+                    self.batch_limit = max(1, n//2)
+                if features is None:
+                    del inputs, images
+                    self.torch.cuda.empty_cache()
+                    continue
+                for i, image in enumerate(images):
+                    single = {k: [level[i:i+1] for level in features[k]]
+                              for k in ('backbone_fpn', 'vision_pos_enc')}
+                    outputs.append(self.next(None, width, height, image=image, features=single,
+                                             guide=inputs[i][1], output_size=output_size))
+                del single, image, inputs, images, features
+                offset += n
+        return outputs
+
+    def end(self):
+        self.state = None
+        self.torch.cuda.empty_cache()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--model', required=True)
+    arguments = parser.parse_args()
+    # Replies own the real stdout; anything a library prints goes to stderr instead.
+    pipe = os.fdopen(os.dup(sys.stdout.fileno()), 'wb')
+    sys.stdout = sys.stderr
+    os.environ.setdefault('TQDM_DISABLE', '1')
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'third_party' / 'sam2'))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    source = sys.stdin.buffer
+    try:
+        masks = Masks(arguments.model)
+    except Exception as error:        # no CUDA, unreadable weights, missing runtime parts
+        _reply(pipe, {'ok': False, 'error': str(error) or type(error).__name__})
+        return 2
+    import torch
+    _reply(pipe, {'ok': True, 'device': torch.cuda.get_device_name(0), 'torch': torch.__version__, 'batch': True, 'batch_size': 6, 'shared_input': True, 'resized_output': True})
+    base = active = masks
+    light_engine = None
+    shared_input = None
+    while True:
+        line = source.readline()
+        if not line:
+            return 0
+        try:
+            message = json.loads(line)
+            payload = _exactly(source, int(message.get('bytes', 0)))
+            if name := message.get('shared_input'):
+                from multiprocessing.shared_memory import SharedMemory
+                if shared_input is None or shared_input.name != name:
+                    if shared_input is not None:
+                        shared_input.close()
+                    shared_input = SharedMemory(name=name)
+                size = int(message['shared_bytes'])
+                if not 0 < size <= shared_input.size:
+                    raise ValueError('invalid shared input size')
+                payload = shared_input.buf[:size]
+            operation = message.get('op')
+            width, height = int(message.get('width', 0)), int(message.get('height', 0))
+            picture = width * height * 3
+            if operation == 'quit':
+                return 0
+            if operation == 'segment':
+                mask = masks.segment(payload[:picture], width, height,
+                                     message.get('points') or [], message.get('box'))
+                _reply(pipe, {'ok': True, 'cached': masks.cached}, mask)
+            elif operation == 'seed':
+                active = base
+                light_path = message.get('light')
+                backend = 'SAM 2.1'
+                if light_path:
+                    try:
+                        if light_engine is None:
+                            light_engine = Masks(light_path, 'efficienttam_s_512x512.yaml')
+                        active = light_engine
+                        active.seed(payload[:picture], payload[picture:], width, height, 512)
+                        backend = 'EfficientTAM-S 512'
+                    except (RuntimeError, OSError, ValueError) as error:
+                        print(f'EfficientTAM unavailable: {error}', file=sys.stderr, flush=True)
+                        active, light_engine = base, None
+                        import gc
+                        gc.collect()
+                        torch.cuda.empty_cache()
+                        backend = 'SAM 2.1 · 轻模型回退'
+                if active is base:
+                    active.seed(payload[:picture], payload[picture:], width, height, base.full_side if light_path else message.get('side'))
+                _reply(pipe, {'ok': True, 'backend': backend, 'batch_size':8 if active is not base else 6})
+            elif operation == 'batch':
+                active.crop_output = bool(message.get('regions'))
+                outputs = active.batch(payload, width, height, int(message['count']), message.get('output_size'))
+                header = {'ok':True, 'present':[o[1]==0 for o in outputs], 'reasons':[o[1] for o in outputs]}
+                if active.crop_output:
+                    header['regions'] = [o[2] for o in outputs]
+                _reply(pipe,header,b''.join(o[0] for o in outputs))
+            elif operation == 'next':
+                active.crop_output = False
+                mask, reason = active.next(payload[:picture], width, height, output_size=message.get('output_size'))
+                _reply(pipe, {'ok': True, 'present': reason == 0, 'reason': reason}, mask)
+            elif operation == 'end':
+                active.end()
+                _reply(pipe, {'ok': True})
+            else:
+                _reply(pipe, {'ok': False, 'error': f'unknown operation {operation!r}'})
+        except EOFError:
+            return 0
+        except Exception as error:
+            import traceback
+            traceback.print_exc()
+            _reply(pipe, {'ok': False, 'error': f'{type(error).__name__}: {error}'})
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

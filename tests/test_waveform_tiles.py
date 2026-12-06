@@ -39,6 +39,44 @@ def _timeline():
     return WaveformTimeline()
 
 
+def test_arriving_tile_fades_from_prior_pixels_without_touching_neighbours(monkeypatch):
+    from PySide6.QtCore import QRect, Qt
+    from PySide6.QtGui import QPainter, QPixmap, QRegion
+    from twobyteasr.studio import studio_timeline
+
+    timeline = _timeline()
+    timeline.resize(800, 220)
+    timeline.show()
+    area = QRect(timeline.TRACK_HEADER_WIDTH + 20, 120, 40, 18)
+    baseline = QPixmap(timeline.size())
+    baseline.fill(Qt.GlobalColor.black)
+    clock = [0.0]
+    monkeypatch.setattr(studio_timeline, 'perf_counter', lambda: clock[0])
+    monkeypatch.setattr(timeline, '_audio_track_rects', lambda: {'audio': QRectF(0, 110, 800, 50)})
+    def render(painter, *args, **kwargs):
+        assert kwargs['media_partition'] == 'audio'
+        assert painter.device().size() == area.size()
+        painter.fillRect(area, Qt.GlobalColor.white)
+        timeline._wave_arrivals.append(area)
+    monkeypatch.setattr(timeline, '_render_static', render)
+    timeline._wave_patch_region = QRegion(area)
+    try:
+        assert timeline._patch_waveform_rows((None, baseline, None, (0, 0, 0, 0, 0)), None, 1)
+        levels = []
+        for clock[0] in (0, .030, .060, .090, .121):
+            frame = baseline.copy()
+            with QPainter(frame) as painter:
+                timeline._paint_wave_reveals(painter, 0)
+            image = frame.toImage()
+            levels.append(image.pixelColor(area.center()).red())
+            assert image.pixelColor(area.right()+1, area.center().y()).red() == 0
+        assert levels[0] == 0 and levels[-1] == 255
+        assert all(a < b for a, b in zip(levels, levels[1:]))
+    finally:
+        timeline.close()
+        timeline.deleteLater()
+
+
 def test_scrolling_at_one_zoom_reuses_tiles():
     timeline = _timeline()
     cache = _Cache()
@@ -109,5 +147,18 @@ def test_lane_height_changes_reuse_tiles():
         for (low, _x), (high, _x2) in zip(short, tall):
             assert abs(high.boundingRect().height() - 2 * low.boundingRect().height()) < 0.01
             assert abs(high.boundingRect().width() - low.boundingRect().width()) < 0.01
+    finally:
+        timeline.deleteLater()
+
+
+def test_incomplete_retry_never_erases_or_shortens_displayed_waveform():
+    timeline = _timeline()
+    cache = _Cache(covered_until_ms=11_300)
+    args = (cache, 10_000, 15_000, 0, 800, QRectF(0, 0, 800, 40), 10_000, 15_000)
+    try:
+        original = timeline._waveform_envelope_tiles(*args)[0][0]
+        assert not original.isEmpty()
+        for cache.covered_until_ms in (10_600, 10_000):
+            assert timeline._waveform_envelope_tiles(*args)[0][0] == original
     finally:
         timeline.deleteLater()

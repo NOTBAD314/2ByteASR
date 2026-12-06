@@ -686,6 +686,12 @@ def _run_media_queue(
         with legacy.run_event_observer(forward_event):
             log_path = legacy.begin_run_event_log()
             print(f"[运行日志] {log_path}")
+            def preparing_step(step, label):
+                elapsed = time.perf_counter() - queue_started
+                legacy.record_run_event("queue_preparation", phase=step, label=label,
+                                        elapsed_seconds=elapsed)
+
+            preparing_step("startup_self_test", "复用本次会话字幕护栏检查" if _startup_self_test else "正在检查字幕护栏")
             startup_self_test = _startup_self_test or legacy.run_startup_self_test()
             legacy.record_run_event('queue_startup_timing', phase='startup_self_test_finished',
                                     elapsed_seconds=time.perf_counter()-queue_started)
@@ -710,8 +716,7 @@ def _run_media_queue(
             snapshot = runtime_context.recognition_snapshot or {}
             try:
                 token.raise_if_cancelled()
-                if snapshot:
-                    legacy.record_run_event("queue_preparation", phase=phase, label="检查模型与运行环境")
+                preparing_step(phase, "正在检查运行环境")
                 runtime_settings = (json.loads(run_options.settings_snapshot_json)
                     if run_options.settings_snapshot_json else getattr(legacy, "RUNTIME_SETTINGS", None))
                 if isinstance(runtime_settings, dict):
@@ -752,15 +757,52 @@ def _run_media_queue(
                 # 环境必须在真正启动 ASR/MOSS worker/FireRed pipeline 之前
                 # 被拒绝（UI 按钮检查只是更好展示，不是唯一保护）。
                 from .delivery_checkpoint import all_ready as all_deliveries_ready
-                delivery_only = not run_options.audio_streams_json and all_deliveries_ready(runtime_context, normalized_paths)
-                if not _skip_environment_preflight and not delivery_only:
-                    runtime_settings = runtime_context.asr_settings_snapshot
-                    if isinstance(runtime_settings, dict):
-                        from twobyteasr.system.environment import ensure_environment_ready
+                delivery_only = not run_options.audio_streams_json and all_deliveries_ready(runtime_context, normalized_paths,
+                    progress=lambda msg: preparing_step("input_identity", msg))
+                from .recognition_result import media_identity_for_task
+                from .run_context import ContextExecutor
+                from concurrent.futures import wait, FIRST_COMPLETED
 
-                        ensure_environment_ready(runtime_settings)
+                def identify(paths):
+                    for path in paths:
+                        token.raise_if_cancelled()
+                        preparing_step("input_identity", f"正在核对素材指纹「{Path(path).name}」")
+                        media_identity_for_task(path, runtime_context,
+                            progress=lambda msg: preparing_step("input_identity", msg))
+
+                # Original file identity does not depend on the picked audio stream.
+                # Studio validates its submitted graph and growing FLVs separately.
+                with ContextExecutor(max_workers=3, thread_name_prefix="queue-preflight") as pool:
+                    pending = {}
+                    if not snapshot and not delivery_only:
+                        pending[pool.submit(identify, tuple(normalized_paths))] = "核对素材指纹"
+                    env_check = None
+                    settings = runtime_context.asr_settings_snapshot
+                    if not _skip_environment_preflight and not delivery_only and isinstance(settings, dict):
+                        from twobyteasr.system.environment import ensure_environment_ready
+                        env_check = pool.submit(ensure_environment_ready, settings)
+                        pending[env_check] = "检查运行环境"
+                    if not delivery_only:
+                        preparing_step(phase, "正在检查模型与云端接口配置")
+                        def model_check():
+                            if env_check is not None and not getattr(pipeline.check_runtime, "parallel_preflight", False):
+                                env_check.result()
+                            pipeline.check_runtime(legacy)
+                        pending[pool.submit(model_check)] = "检查模型与云端接口配置"
+                    while pending:
+                        done, _ = wait(pending, timeout=1.5, return_when=FIRST_COMPLETED)
+                        token.raise_if_cancelled()
+                        for future in done:
+                            label = pending.pop(future)
+                            if future.exception() is not None:
+                                if env_check is not None:
+                                    env_check.result()  # Prefer the actionable environment failure.
+                                if label == "核对素材指纹":
+                                    phase = "input_identity"
+                            future.result()
+                        if not done:
+                            preparing_step(phase, "正在" + "、".join(pending.values()))
                 if not delivery_only:
-                    pipeline.check_runtime(legacy)
                     legacy.record_run_event('queue_startup_timing', phase='runtime_preflight_finished',
                                             elapsed_seconds=time.perf_counter()-queue_started)
                 if runtime_context.recognition_snapshot:
@@ -854,15 +896,14 @@ def _run_media_queue(
                         for path, choice in zip(normalized_paths, entry_streams)])
                 from .recognition_result import media_identity_for_task
                 phase = "input_identity"
-                for path in normalized_paths:
-                    media_identity_for_task(path, runtime_context)
+                if snapshot or delivery_only:
+                    identify(normalized_paths)
                 legacy.cleanup_old_cache()
                 token.raise_if_cancelled()
                 try:
                     if not delivery_only:
-                        if snapshot:
-                            phase = "model_preparation"
-                            legacy.record_run_event("queue_preparation", phase=phase, label="准备启动识别模型")
+                        phase = "model_preparation"
+                        preparing_step(phase, "准备启动识别模型")
                         pipeline.precompute_moss_batch_cache(normalized_paths, legacy)
                 except CancelledError:
                     raise

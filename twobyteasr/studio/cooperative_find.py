@@ -200,6 +200,7 @@ class CooperativeFind:
         if (generation!=self._search_generation or project is not self._page.session.project
                 or self._query()!=query or self._preview_binding is None):return
         if action=='apply':self._do_apply_preview()
+        elif action=='apply_close':self.apply_and_close()
         elif action=='next':self._replace_next_ready()
 
     def hideEvent(self,event):

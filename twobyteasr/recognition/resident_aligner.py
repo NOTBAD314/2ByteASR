@@ -37,6 +37,20 @@ class ResidentAligner:
             pipe.close()
 
     def run(self, command, manifest, output, *, check):
+        from .model_lease import lane
+        lane.enter(("forced_alignment",id(self)), True, check)
+        try:
+            from .run_context import get_runtime_context
+            task = get_runtime_context()
+            token = task.cancellation_token
+            lane.keep_warm = lambda: bool(task.identity_task_active and self.process is not None and not getattr(token,"is_cancelled",False))
+            lane.retire = self.close
+            lane.alive = lambda: self.process is not None and self.process.poll() is None
+            return self._run(command,manifest,output,check=check)
+        finally:
+            lane.leave()
+
+    def _run(self, command, manifest, output, *, check):
         from .cache import record_run_event
         from ..system.processes import popen_hidden_subprocess
         queued = time.perf_counter()
@@ -50,7 +64,9 @@ class ResidentAligner:
             for flag in ('--manifest', '--output'):
                 index = command_identity.index(flag)
                 command_identity[index+1] = '<request-file>'
-            signature = fingerprint(dict(command=command_identity, identity=request.get('policy', {}).get('alignment_identity')))
+            from .alignment_backend import loaded_model_identity
+            identity = loaded_model_identity(request.get('policy', {}).get('alignment_identity') or {})
+            signature = fingerprint(dict(command=command_identity, identity=identity))
             reuse = self.process is not None and self.process.poll() is None and signature == self.loaded_signature
             if not reuse:
                 self._close_locked()

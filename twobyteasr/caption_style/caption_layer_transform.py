@@ -6,6 +6,8 @@ Only presentation lives here: no text, timing or translation records are edited.
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_fields
+
 import copy
 import math
 from collections.abc import Mapping
@@ -43,6 +45,10 @@ def materialize_layer(cue, language):
     result.transform.pop(LAYER_KEY, None)
     result.transform.pop(MOTION_KEY, None)
     result.transform.update({k:v for k,v in values.items() if k in GEOMETRY})
+    if values.get('keyframes'):
+        result.transform['caption_keys'] = values['keyframes']
+    if 'opacity' in values:
+        result.transform['caption_opacity'] = values['opacity']
     if values.get('style_id'):
         result.style_id=str(values['style_id'])
     result.transform['_language_materialized'] = language
@@ -58,11 +64,11 @@ def materialize_layer(cue, language):
 
 def displayed_layer(project, cue, language):
     from .bilingual_layout import display_cues, translations_of, settings_from_state, companion_id
-    settings = settings_from_state(project.studio_state)
+    settings = settings_from_state(read_fields(project, 'studio_state'))
     # Inspect the real bilingual layout even if the other language is hidden.
     from dataclasses import replace
     settings = replace(settings, mode='bilingual')
-    rows = display_cues([cue], translations=translations_of(project.generation_metadata), settings=settings,
+    rows = display_cues([cue], translations=translations_of(read_fields(project, 'generation_metadata')), settings=settings,
         styles=project.styles, speakers=project.speakers, style_recipes=project.style_recipes,effects=project.effects,
         play_res_x=int(project.render_settings.get('play_res_x',1920)),
         play_res_y=int(project.render_settings.get('play_res_y',1080)))
@@ -81,7 +87,7 @@ def _geometry_original(project, cue):
     from .bilingual_layout import (settings_from_state, translations_of, translation_for_cue,
                                   theme_owns_translation, _anchor)
     from .style_resolution import resolve_cue_visual
-    settings = settings_from_state(project.studio_state)
+    settings = settings_from_state(read_fields(project, 'studio_state'))
     if settings.group_transform:
         return None
     from .bilingual_layout import automatic_group_layout
@@ -89,7 +95,7 @@ def _geometry_original(project, cue):
         # A tall automatic pair may need the small viewport correction made
         # by group_positions; the raw single-line anchor is not its position.
         return None
-    translated = translation_for_cue(translations_of(project.generation_metadata), cue.id)
+    translated = translation_for_cue(translations_of(read_fields(project, 'generation_metadata')), cue.id)
     if not translated:
         return materialize_layer(cue, 'original')
     if settings.legacy or settings.layout != 'ink_v1' or theme_owns_translation(project.style_recipes, cue):

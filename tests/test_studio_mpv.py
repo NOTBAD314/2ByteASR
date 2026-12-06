@@ -532,6 +532,7 @@ def test_transform_chrome_posts_are_deferred_behind_foreground(tmp_path):
 
 def test_actor_keeps_foreground_fifo_ahead_of_deferred_chrome():
     actor = object.__new__(_MpvCommandActor)
+    actor._submitted_count = actor._queue_peak = actor._coalesced_count = 0
     actor._condition = threading.Condition()
     actor._requests = deque()
     actor._stopping = False

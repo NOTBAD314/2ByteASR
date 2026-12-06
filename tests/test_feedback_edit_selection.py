@@ -41,6 +41,7 @@ def test_clock_does_not_replace_active_inline_edit():
     page = SimpleNamespace(_canvas_editor=object(), _text_input_in_progress=False)
     controller = SimpleNamespace(page=page, session=SimpleNamespace(
         observed_playhead_target_id='', playhead_target_id='new', selected_cue_id='new'))
+    controller._video_edit_mode = lambda: False
     controller.resolve_playhead_target = lambda _: SimpleNamespace(id='old')
     controller._mirror_clock_selection = lambda cue_id: setattr(controller.session, 'selected_cue_id', cue_id)
     StudioCueController.sync_playhead_target(controller, 1000)
@@ -57,6 +58,7 @@ def test_delayed_clock_keeps_inserted_target_after_commit_until_explicit_seek():
                          _inserted_selection_target=(id(p),'new'))
     controller=SimpleNamespace(page=page,session=SimpleNamespace(project=p,
         observed_playhead_target_id='',playhead_target_id='new',selected_cue_id='new'))
+    controller._video_edit_mode=lambda:False
     controller.resolve_playhead_target=lambda _:SimpleNamespace(id='old')
     controller._mirror_clock_selection=lambda key:setattr(controller.session,'selected_cue_id',key)
     StudioCueController.sync_playhead_target(controller,2000)

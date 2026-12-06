@@ -110,8 +110,7 @@ def test_retry_reconsiders_local_stable_boundary_and_current_constraints():
         return '{"boundaries":[8,16]}'
     result=retry_quality_windows(q,[14,16],[14,16],provider=SimpleNamespace(complete=complete),
         snapshot=snapshot(),schema=GROUPING_SCHEMA,budget=QualityRetryBudget(),record=lambda *a,**k:None)
-    assert result==[8,16]
-    assert calls and 14 not in calls[0]['windows'][0]['required_boundaries']
+    assert result==[14,16] and not calls  # a soft suggestion does not dispatch a repair
 
 
 def test_unchanged_invalid_retry_remains_unresolved():
@@ -134,21 +133,21 @@ def test_task_retry_budget_is_independent_of_thread_completion_order():
     # 2026-11-22: one request per correction round for every batch.
     budget=QualityRetryBudget(requests=16)
     budget.register_batches(range(1,9))
-    assert budget.share()==QualityRetryBudget.MIN_SHARE==4
+    assert budget.share()==QualityRetryBudget.MIN_SHARE==1
     with ThreadPoolExecutor(max_workers=8) as pool:
         grants=list(pool.map(lambda b:[budget.take(2048,batch_index=f'{b}.quality-{n}') for n in range(5)],
                              reversed(range(1,9))))
     for taken in grants:
-        assert all(grant is not None for grant in taken[:4]) and taken[4] is None
+        assert taken[0] is not None and all(grant is None for grant in taken[1:])
     assert budget.refusal_reason(1)=='batch_share_used'
-    assert budget.summary()['requests_used']==32
+    assert budget.summary()['requests_used']==8
 
 
 def test_long_task_budget_scales_but_stays_capped():
     budget=QualityRetryBudget()
     budget.register_batches(range(1,41))
     # 2026-11-22: 40 batches used to get one request each (64 cap).
-    assert budget.requests==160<=QualityRetryBudget.MAX_REQUESTS and budget.share()==4
+    assert budget.requests==40<=QualityRetryBudget.MAX_REQUESTS and budget.share()==1
     many=QualityRetryBudget()
     many.register_batches(range(1,201))
     assert many.requests==QualityRetryBudget.MAX_REQUESTS

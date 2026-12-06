@@ -186,15 +186,16 @@ _EMPHASIS_CACHE: dict[str, str] = {}
 
 
 def _rule_weight(body: str) -> int | None:
-    found = _WEIGHT.findall(_COMMENT.sub("", body))
+    if "/*" in body:
+        body = _COMMENT.sub("", body)
+    found = _WEIGHT.findall(body)
     if not found:
         return None
     value = found[-1].casefold()
     return _WEIGHT_WORDS.get(value) or int(value)
 
 
-def _declarations(body: str) -> str:
-    weight = _rule_weight(body)
+def _declarations(body: str, weight: int | None) -> str:
     if weight is None:
         return body
     family = _FAMILY.search(body)
@@ -233,9 +234,10 @@ def _checked_mirror(selector: str) -> str:
 
 def _emphasis_rules(sheet: str) -> str:
     def rule(match):
-        selector, body = match.group(1), _declarations(match.group(2))
+        selector, source = match.groups()
+        weight = _rule_weight(source)
+        body = _declarations(source, weight)
         text = selector + "{" + body + "}"
-        weight = _rule_weight(body)
         if weight is not None and weight >= EMPHASIS_WEIGHT and ":checked" in selector:
             mirrored = _checked_mirror(selector)
             mirror = f"\n{mirrored} {{{body}}}" if mirrored else ""
@@ -271,7 +273,7 @@ def emphasis_qss(sheet: str) -> str:
     cached = _EMPHASIS_CACHE.get(sheet)
     if cached is not None:
         return cached
-    result = _emphasis_rules(sheet) if "{" in sheet else _declarations(sheet)
+    result = _emphasis_rules(sheet) if "{" in sheet else _declarations(sheet, _rule_weight(sheet))
     if len(_EMPHASIS_CACHE) > 256:
         _EMPHASIS_CACHE.clear()
     _EMPHASIS_CACHE[sheet] = result

@@ -3,11 +3,20 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 
 from twobyteasr.exports.studio_export_ui import ExportTarget, StudioExportWorkspace
 from twobyteasr.projects.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, save_project
 from twobyteasr.studio.studio_ui import SubtitleStudioPage
+
+
+@pytest.fixture(autouse=True)
+def drain_export_widgets():
+    app = QApplication.instance() or QApplication([])
+    yield app
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def test_export_target_is_single_source_of_truth(tmp_path):
@@ -74,15 +83,18 @@ def test_studio_render_action_enters_embedded_export_workspace(tmp_path, monkeyp
     preview_path = tmp_path / "preview.ass"
     preview_path.write_text("[Script Info]\n", encoding="utf-8")
     page._preview_path = preview_path
-    page._open_render_dialog()
-    page.show()
-    app.processEvents()
-    assert type(page.export_workspace).__name__ == "StudioExportWorkspace"
-    assert not page.workspace_splitter.isVisible()
-    assert page.export_workspace.isVisible()
-    page._close_export_workspace()
-    page.deleteLater()
-    app.processEvents()
+    try:
+        page._open_render_dialog()
+        page.show()
+        app.processEvents()
+        assert type(page.export_workspace).__name__ == "StudioExportWorkspace"
+        assert not page.workspace_splitter.isVisible()
+        assert page.export_workspace.isVisible()
+        page._close_export_workspace()
+    finally:
+        page.close_page()
+        page.hide()
+        page.deleteLater()
 
 
 def test_export_workspace_21_exposes_range_rich_settings_and_state_pages(tmp_path, monkeypatch):
@@ -93,6 +105,8 @@ def test_export_workspace_21_exposes_range_rich_settings_and_state_pages(tmp_pat
     )
     workspace = StudioExportWorkspace(project, str(tmp_path / "preview.ass"))
     assert workspace.preset.count() >= 5
+    assert workspace._success_panel is None and workspace.pages.count() == 4
+    assert workspace.pages.currentWidget() is workspace.setup_page
     assert workspace.quality.count() >= 4
     assert workspace.resolution.count() >= 4
     assert workspace.fps.count() >= 4
@@ -113,6 +127,7 @@ def test_export_workspace_21_exposes_range_rich_settings_and_state_pages(tmp_pat
     workspace._settings.setValue("render/last_export_directory", previous_dir)
     workspace._settings.sync()
     assert workspace.pages.currentWidget() is workspace.success_page
+    assert workspace.pages.indexOf(workspace.success_page) == 2 and workspace.pages.count() == 4
     assert not workspace.setup_page.isVisible()
     workspace.deleteLater()
     app.processEvents()

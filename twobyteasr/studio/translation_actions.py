@@ -1,6 +1,8 @@
 """Explicit selected-cue translation actions and settings continuation."""
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import lookup_for_runtime
+
 from ..i18n import tr
 
 
@@ -37,7 +39,7 @@ def intent_current(page, intent, target):
         return False
     from ..projects.studio_runtime_state import state_for
     state = state_for(project)
-    return all((cue := state.cue_by_id.get(cue_id)) is not None and cue.text == text
+    return all((cue := lookup_for_runtime(state).get(cue_id)) is not None and cue.text == text
                and state.content_revisions.get(cue_id, 0) == revision
                for cue_id, text, revision in rows)
 

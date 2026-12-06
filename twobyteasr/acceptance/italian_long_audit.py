@@ -51,9 +51,15 @@ def install(Audit, window, out):
             self.result.setdefault('italian_save_feedback_ms', (time.perf_counter()-self._italian_save_start)*1000)
         if (getattr(self, '_italian_bulk_start', None) is not None and event.type()==QEvent.Paint
                 and watched.objectName()=='studioBulkTransformProgress'):
-            self.result.setdefault('italian_bulk_feedback_ms', (time.perf_counter()-self._italian_bulk_start)*1000)
+            self.result['italian_bulk_progress_window'] = True   # must never appear (2026-12-04)
         return False
     Audit.eventFilter = event_filter
+
+    def committed(self, panel, seconds=60.):
+        """Wait for a position / scale edit to reach the undo stack (it is published after the call returns)."""
+        deadline = time.perf_counter()+seconds
+        yield lambda: not panel.committing() or time.perf_counter() > deadline
+    Audit.committed = committed
 
     def identity(self):
         page = self.page
@@ -161,6 +167,7 @@ def install(Audit, window, out):
         count = page.undo_stack.index()
         before = {c.id: asdict(c) for c in page.project.cues}
         yield from self.track('italian-selected-position', lambda: panel.apply({'position_x': 1000.}))
+        yield from self.committed(panel)
         after = {c.id: asdict(c) for c in page.project.cues}
         touched = {key for key in before if before[key] != after[key]}
         self.result['checks']['selected_position_exact_scope'] = touched == set(chosen)
@@ -263,8 +270,20 @@ def install(Audit, window, out):
         before = presentation(page.project)
         count = page.undo_stack.index()
         self._italian_bulk_start = time.perf_counter()
-        yield from self.track('bulk-position-all', lambda: panel.apply({'position_x': 1000.}))
+        panel.apply({'position_x': 1.})     # first use: nothing is remembered yet
+        yield from self.committed(panel)
+        page.undo_stack.undo()
+        yield .2
+        count = page.undo_stack.index()
+        began = time.perf_counter()
+        def edit():                         # the picture is drawn inside the call
+            panel.apply({'position_x': 1000.})
+            self.result['italian_bulk_feedback_ms'] = (time.perf_counter()-began)*1000
+        yield from self.track('bulk-position-all', edit)
+        yield from self.committed(panel)
+        self.result['italian_bulk_committed_ms'] = (time.perf_counter()-began)*1000
         self._italian_bulk_start = None
+        self.result['checks']['bulk_position_no_progress_window'] = not self.result.get('italian_bulk_progress_window')
         self.result['checks']['bulk_position_all_one_undo'] = page.undo_stack.index()==count+1
         yield from self.track('bulk-position-all-undo', page.undo_stack.undo)
         self.result['checks']['bulk_position_all_undo_restores'] = presentation(page.project)==before

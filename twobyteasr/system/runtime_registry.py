@@ -354,3 +354,13 @@ __all__ = [
     "runtimes_root",
     "stable_runtime_root",
 ]
+
+
+def main_worker_python():
+    runtime = resolve_runtime_python("main")
+    if runtime:
+        return runtime
+    if (not getattr(sys, "frozen", False) and os.environ.get('TWOBYTEASR_DEVELOPER_RUNTIMES') == '1'
+            and os.environ.get('TWOBYTEASR_MANAGED_RUNTIME_ONLY') != '1'):
+        return sys.executable
+    raise RuntimeError("模型运行库未准备完成，请在模型工坊准备该模型。应用会自行安装专用 Python。")

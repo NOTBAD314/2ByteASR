@@ -76,7 +76,7 @@ def test_short_handles_constrain_or_prompt():
     p.video_tracks[1].clips[1].source_in_ms=0;p.video_tracks[1].clips[1].source_out_ms=4000
     with pytest.raises(ValueError,match='余量不足'):set_transition(p,'video','V2','v2a','v2b')
 
-def test_real_qt_forward_and_marquee_match_move(app):
+def test_real_qt_forward_and_marquee_match_move(app,tmp_path):
     p=project();t=WaveformTimeline();t.thumbnail_requests_enabled=False;t.resize(1200,500);t.set_project(p);t.set_visible_window(0,10000);t.show();app.processEvents()
     t.set_tool_mode('track_forward');x=round(t._time_to_x(2000));row=t._video_track_rect('V2')
     point=QPoint(x,round(row.center().y()));QTest.mouseClick(t,Qt.LeftButton,Qt.NoModifier,point)
@@ -87,7 +87,7 @@ def test_real_qt_forward_and_marquee_match_move(app):
     end=QPoint(round(t._time_to_x(800)),round(row.top()+8))
     QTest.mousePress(t,Qt.LeftButton,Qt.NoModifier,empty);QTest.mouseMove(t,end)
     during=t.clip_selection();assert during.video_ids=={'v2a','v2b'} and during.cue_ids=={'c1'}
-    assert t.grab().save('tmp/studio-workflow-20261004/selection-marquee.png')
+    assert t.grab().save(str(tmp_path/'selection-marquee.png'))
     QTest.mouseRelease(t,Qt.LeftButton,Qt.NoModifier,end);assert t.clip_selection()==during
     emitted=[];t.group_move_committed.connect(lambda s,d:emitted.append((s,d)))
     point=QPoint(round(t._time_to_x(2000)),round(row.center().y()));QTest.mousePress(t,Qt.LeftButton,Qt.NoModifier,point)
@@ -199,7 +199,7 @@ def test_escape_cancels_group_before_shortcut_dispatch_and_preserves_forward_cur
     t.set_tool_mode('track_forward');row=t._video_track_rect('V2');point=QPoint(round(t._time_to_x(2000)),round(row.center().y()))
     state=[];commits=[];t.interaction_changed.connect(state.append);t.group_move_committed.connect(lambda *_:commits.append(True))
     QTest.mousePress(t,Qt.LeftButton,Qt.NoModifier,point);QTest.mouseMove(t,point+QPoint(35,0))
-    dummy=SimpleNamespace(timeline=t,_editing_has_focus=lambda:False)
+    dummy=SimpleNamespace(project=None,timeline=t,_editing_has_focus=lambda:False)
     assert SubtitleStudioPage._dispatch_shortcut_sequence(dummy,'Esc')
     QTest.mouseRelease(t,Qt.LeftButton,Qt.NoModifier,point+QPoint(35,0))
     assert t._group_drag is None and not commits and state[-1] is False

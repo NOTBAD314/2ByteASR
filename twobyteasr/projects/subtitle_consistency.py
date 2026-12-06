@@ -55,6 +55,10 @@ class SubtitleConsistencyError(ValueError):
 
 
 def _get(value: Any, key: str, default: Any = None) -> Any:
+    if type(value) is dict:
+        return value.get(key, default)
+    if hasattr(type(value), '__dataclass_fields__'):
+        return getattr(value, key, default)
     return value.get(key, default) if isinstance(value, Mapping) else getattr(value, key, default)
 
 
@@ -76,6 +80,8 @@ def _millisecond(value: Any) -> bool:
 
 
 def _interval(start: Any, end: Any) -> bool:
+    if type(start) is int and type(end) is int:
+        return 0 <= start < end < 2**53
     return _millisecond(start) and _millisecond(end) and 0 <= start < end
 
 

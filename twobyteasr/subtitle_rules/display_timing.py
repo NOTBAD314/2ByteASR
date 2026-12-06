@@ -4,6 +4,10 @@ Unknown evidence is retained for review. No text, speaker, or cue is removed.
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_fields
+
+from twobyteasr.projects.document_read import read_cues
+
 import math
 import re
 import statistics
@@ -18,6 +22,11 @@ def _speaker_view(project, speaker_id, views=None):
     if views is not None and speaker_id in views:
         return views[speaker_id]
     view = copy(project)
+    from ..projects.document_read import root_of
+    if root_of(project) is not None:
+        view.cues = read_cues(project)
+        view.studio_state = read_fields(project,'studio_state')
+        view.generation_metadata = read_fields(project,'generation_metadata')
     view.asr_evidence = {ref: row for ref, row in project.asr_evidence.items()
                         if not row.get('speaker_id') or row['speaker_id'] == speaker_id}
     if views is not None:
@@ -25,23 +34,27 @@ def _speaker_view(project, speaker_id, views=None):
     return view
 
 
-def project_word_boundaries(project, cue, *, views=None):
+def project_word_boundaries(project, cue, *, views=None, cue_by_id=None):
     """Read measured cue boundaries in the current display clock.
 
     A saved complete alignment can still prove an unchanged first/last token
     after a spelling edit in the middle. A lone raw word or estimated spacing
     cannot. This never writes back to the immutable recognition evidence.
     """
-    if not all(hasattr(project, key) for key in ('cues', 'render_settings', 'studio_state')):
+    if not all(hasattr(project, key) for key in ('render_settings', 'studio_state')) or (
+            'cues' not in vars(project) and not getattr(project, '_caption_revision', None)
+            and not hasattr(type(project), 'cues')):
         return None, None
     from ..recognition.cue_word_alignment import cue_words, content_positions
     from ..recognition.word_timing_provenance import estimated_word_timing
     view = _speaker_view(project, cue.speaker_id, views)
     # A display-tail suggestion is a read path, not an implicit alignment job.
-    words, reason = cue_words(view, cue, allow_realign=False)
+    from ..timeline.studio_edit_sequence import source_cue_id_of
+    canonical = cue_by_id.get(source_cue_id_of(cue.id), cue) if cue_by_id is not None else None
+    words, reason = cue_words(view, cue, allow_realign=False, source_cue=canonical)
     if words and reason in ('exact_token_text', 'derived_term_source_span'):
         return min(w.start_ms for w in words), max(w.end_ms for w in words)
-    receipt = project.studio_state.get('caption_timeline', {}).get('instances', {}).get(cue.id, {})
+    receipt = read_fields(project, 'studio_state').get('caption_timeline', {}).get('instances', {}).get(cue.id, {})
     rows = receipt.get('words') or []
     if not rows or receipt.get('word_alignment') not in ('exact_token_text', 'derived_term_source_span'):
         return None, None
@@ -104,7 +117,7 @@ def _verified_overlap_pairs(project):
     Sweeps cues by start time: only time-overlapping pairs can qualify, so
     this is O(cues + overlaps) instead of checking every pair (50 million at
     10,000 captions). The check is symmetric; callers test both orders."""
-    ordered = sorted(project.cues, key=lambda c: (c.start_ms, c.end_ms))
+    ordered = sorted(read_cues(project), key=lambda c: (c.start_ms, c.end_ms))
     verified = set()
     for index, a in enumerate(ordered):
         for later in range(index+1, len(ordered)):
@@ -119,22 +132,22 @@ def _verified_overlap_pairs(project):
 
 def project_display_tail_plan(project, *, editorial_only=False):
     from .display_continuity import visible_display_cues, boundary_blocked, continuity_successors, layout_cues
-    receipts=project.studio_state.get('caption_timeline',{}).get('instances',{})
+    receipts=read_fields(project, 'studio_state').get('caption_timeline',{}).get('instances',{})
     visible=visible_display_cues(project)
     successors=continuity_successors(layout_cues(project,visible),positions=False)
     by_visible={c.id:c for c in visible}
     rows=[dict(continuity_successor_start_ms=by_visible[successors[c.id]].start_ms if c.id in successors else None,
                id=c.id,start_ms=c.start_ms,end_ms=c.end_ms,speaker=c.speaker_id,text=c.text,
-               timing_locked=boundary_blocked(c,receipts.get(c.id,{})) or c.speaker_id in project.studio_state.get('locked_speakers',()),
+               timing_locked=boundary_blocked(c,receipts.get(c.id,{})) or c.speaker_id in read_fields(project, 'studio_state').get('locked_speakers',()),
                preserve_overlap=bool(c.transform.get('position_locked') or c.transform.get('preserve_overlap')
                                      or c.transform.get('protected_start') or receipts.get(c.id,{}).get('protected_start')),
                display_handoff=c.transform.get('display_handoff',{})) for c in visible]
+    by_id={c.id:c for c in read_cues(project)}
     views = {}
-    boundaries = {} if editorial_only else {c.id: project_word_boundaries(project, c, views=views) for c in project.cues}
-    acoustic={c.id:project_acoustics(project,c,boundaries=boundaries.get(c.id,(None,None))) for c in project.cues}
+    boundaries = {} if editorial_only else {c.id: project_word_boundaries(project, c, views=views, cue_by_id=by_id) for c in by_id.values()}
+    acoustic={c.id:project_acoustics(project,c,boundaries=boundaries.get(c.id,(None,None))) for c in read_cues(project)}
     verified = set() if editorial_only else _verified_overlap_pairs(project)
     changes,audit=protect_intervals(rows,acoustic,word_boundaries=boundaries,verified_pairs=verified)
-    by_id={c.id:c for c in project.cues}
     frame=project_frame_ms(project)
     labels={}  # the first speaker entry with that id names it
     for speaker in project.speakers:
@@ -378,7 +391,7 @@ def project_acoustics(project, cue, *, boundaries=None):
             continue
         if b > a:
             spans.append((a, b))
-    receipt = getattr(project, 'studio_state', {}).get('caption_timeline', {}).get('instances', {}).get(getattr(cue, 'id', ''), {})
+    receipt = read_fields(project, 'studio_state').get('caption_timeline', {}).get('instances', {}).get(getattr(cue, 'id', ''), {})
     if getattr(project, 'render_settings', {}).get('_cue_domain') == 'timeline' and receipt:
         source_spans = receipt.get('source_spans') or []
         base = receipt.get('word_base_interval')
@@ -553,7 +566,9 @@ def protect_runtime_display_tails(cues, segments):
             start_ms=round(cue.start*1000), end_ms=round(cue.end*1000), speaker_id=cue.speaker,
             evidence_refs=[str(i) for i,s in enumerate(segments) if s.speaker==cue.speaker
                            and s.end>cue.start and s.start<cue.end]))
-    boundaries = {c.id: project_word_boundaries(view,c) for c in view.cues}
+    by_id = {c.id: c for c in view.cues}
+    views = {}
+    boundaries = {c.id: project_word_boundaries(view, c, views=views, cue_by_id=by_id) for c in by_id.values()}
     for key, cue in zip(keys, cues):
         spans = []
         for segment in segments:

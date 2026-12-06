@@ -483,6 +483,67 @@ def _hang(k, t):          # 挂在按钮下面荡（loops: she swings from her k
                 layer_shift={'双手': (0, -18)}, mouth_open=abs(swing) > .92, base=False)
 
 
+# 2026-12-01 (user: missing the pointer she jumped straight back — "fall on the floor and then say
+# something, like mischief that failed"; more to do in Subtitle Studio than sleeping).
+FLOP_S = 3.0
+FLOP_DOWN, FLOP_UP = .1, .74      # tipped over by FLOP_DOWN, starts getting up at FLOP_UP
+
+
+def _flop_angle(k: float) -> float:
+    """Degrees she is tipped over (about her feet) at ``k`` of the flop."""
+    if k < FLOP_DOWN:                                   # falls: slow, then faster (gravity)
+        u = k / FLOP_DOWN
+        return 84 * u * u
+    if k < FLOP_DOWN + .07:                             # a little bounce off the floor
+        u = (k - FLOP_DOWN) / .07
+        return 84 - 9 * math.sin(math.pi * u)
+    if k < FLOP_UP:
+        return 84.0
+    u = (k - FLOP_UP) / (1 - FLOP_UP)                   # pushes herself up
+    return 84 * (1 - ease(min(1.0, u * 1.15)))
+
+
+def _flop(k, t):          # 扑空倒地：脸朝下摔倒（侧躺），趴一会儿，脚抽一抽，再撑着爬起来
+    a = _flop_angle(k)
+    s = math.sin(math.radians(a))
+    lying = FLOP_DOWN + .07 <= k < FLOP_UP
+    twitch = math.sin(t * 2 * math.pi * 2.2) if lying and (k * 7) % 1 < .35 else 0.0
+    rising = max(0.0, (k - FLOP_UP) / (1 - FLOP_UP))
+    push = math.sin(math.pi * min(1.0, rising * 1.15))
+    return Pose(turn=a, dx=-250 * s, dy=-120 * s + 8 * push, sy=1 - .05 * s, sx=1 + .03 * s,
+                eyes_closed=k > FLOP_DOWN * .6 and rising < .55, mouth_open=k < FLOP_DOWN + .07,
+                layer_turn={**_ears(-60 * s + 8 * twitch, -48 * s - 8 * twitch), '脚': 22 * twitch},
+                paws={'left': (-40 * s + 30 * push, -10 * s + 40 * push, -50 * s),
+                      'right': (40 * s, -60 * s - 30 * push, 40 * s, 1.1)},
+                layer_shift={'眉毛': (0, 10 * s)}, blush=1 + .8 * s, base=False)
+
+
+def _dust_off(k, t):      # 爬起来拍拍灰：两爪轮流拍身上，身子抖一抖
+    w = window(k, 0, .12, .82, 1)
+    a = math.sin(k * 2 * math.pi * 3)
+    shake = math.sin(k * 2 * math.pi * 7) * window(k, .62, .7, .88, .96)
+    return Pose(turn=3 * shake, dx=4 * shake, sy=1 - .02 * w,
+                paws={'left': (-14 + 10 * max(0.0, a), 16 * w - 20 * max(0.0, a) * w, -30 * w),
+                      'right': (14 - 10 * max(0.0, -a), 16 * w - 20 * max(0.0, -a) * w, 30 * w)},
+                layer_turn=_ears(-8 * w + 14 * shake, 8 * w - 14 * shake), eyes_closed=.62 < k < .9, base=False)
+
+
+def _rub_head(k, t):      # 揉揉摔疼的头：一只爪按在头上转圈，皱眉眯眼
+    w = window(k, 0, .18, .8, 1)
+    a = k * 2 * math.pi * 2.5
+    return Pose(turn=-5 * w, dy=6 * w, eyes_closed=w > .4, blush=1 + .6 * w,
+                paws={'right': (-30 + 14 * math.cos(a) * w, -360 * w + 10 * math.sin(a) * w, -30 * w, 1.15)},
+                layer_turn=_ears(-30 * w, 20 * w), layer_shift={'眉毛': (0, 14 * w)}, base=False)
+
+
+def _drum(k, t):          # 陪你打字：两爪轮流在桌边敲敲敲（loops）
+    a = math.sin(k * 2 * math.pi)
+    nod = math.sin(k * 4 * math.pi)
+    return Pose(dy=6 + 3 * nod, turn=2 * a,
+                paws={'left': (-22, -28 + 16 * max(0.0, a), -10, 1.1), 'right': (22, -28 + 16 * max(0.0, -a), 10, 1.1)},
+                layer_turn=_ears(-6 + 6 * a, 6 + 6 * a), layer_shift={'眉毛': (0, 4)}, base=False)
+
+
 MOVES = {
     'tilt': Move(1.6, _tilt, title='歪头疑惑'),
     'ears_up': Move(1.0, _ears_up, title='耳朵竖直抖一抖'),
@@ -535,6 +596,10 @@ MOVES = {
     'sit': Move(2.0, _sit, loop=True, title='坐着晃脚'),
     'hang': Move(1.8, _hang, loop=True, title='挂着荡秋千'),
     'cling': Move(1.0, _cling, loop=True, title='抓住光标挂着'),
+    'flop': Move(FLOP_S, _flop, title='扑空摔倒再爬起来'),
+    'dust_off': Move(1.4, _dust_off, title='拍拍身上的灰'),
+    'rub_head': Move(1.6, _rub_head, title='揉揉摔疼的头'),
+    'drum': Move(0.42, _drum, loop=True, title='陪你敲键盘'),
 }
 
 

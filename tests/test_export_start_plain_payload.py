@@ -86,7 +86,7 @@ def make_workspace(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     settings = QSettings(str(tmp_path / 'config.ini'), QSettings.IniFormat)
     monkeypatch.setattr(studio_export_ui, 'QSettings', lambda *args: settings)
-    monkeypatch.setattr(studio_export_ui, 'cached_encoder_choices', lambda *args: ['libx264'])
+    monkeypatch.setattr(studio_export_ui, 'encoder_choices_from_snapshot', lambda *args: ['libx264'])
     made = []
 
     def make(project):

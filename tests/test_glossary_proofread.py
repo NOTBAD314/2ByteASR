@@ -275,7 +275,9 @@ def test_every_caption_is_listed_readable_and_editable_without_a_library(tmp_pat
         assert [cue.text for cue in saved.cues] == ["嗯 然后骨龙首发", "非常尴尬的一幕", "我们看下一局"]
         receipt = saved.generation_metadata["glossary_review_jobs"][-1]
         assert receipt["changes"] == [{"cue_id": "c1", "from": "嗯 然后古龙首发", "to": "嗯 然后骨龙首发",
-                                       "manual": True, "kinds": []}]
+                                       "manual": True, "kinds": [], "target": {
+                                           "cue_id": "c1", "layer": "original", "storage": "cue",
+                                           "language": "", "track_id": "S00"}}]
         assert saved.studio_state["manual_caption_text"] == {"c1": "嗯 然后骨龙首发"}
         page.filter_buttons["changed"].click()
         assert page.list.visible == [0]
@@ -420,7 +422,8 @@ def test_changed_subtitles_are_never_overwritten_by_a_stale_review(tmp_path):
         page._toggle_issue("c1", 0)
         assert "已在别处改变" in page.status_label.text()
         assert page._project.cues[0].text == "用户刚刚改过这一句"
-        assert _row(page, "c1")["base"] == "用户刚刚改过这一句" and _row(page, "c1")["issues"][0]["stale"]
+        assert _row(page, "c1")["base"] == "用户刚刚改过这一句"
+        assert _row(page, "c1")["issues"] == []  # the obsolete proposal was removed
         page._flush_save()
         assert load_project(path).cues[0].text == "用户刚刚改过这一句"  # canonical edit is preserved; old proposal never overwrites it
     finally:
@@ -525,6 +528,8 @@ def test_conflicting_spellings_are_decided_per_project_without_touching_glossari
     before = snapshot_glossaries(legacy, [first, second]).digest
     page = _page()
     try:
+        page.resize(1440, 900)
+        page.show()  # the wide layout owns the visible library sidebar
         page.open_task(str(path), load_project(path))
         assert _wait(page)
         assert not any(row["issues"] for row in page._rows if any(i["kind"] == "term" for i in row["issues"]))
@@ -539,6 +544,7 @@ def test_conflicting_spellings_are_decided_per_project_without_touching_glossari
         assert _wait(page)
         page._set_all(True)
         page._flush_save()
+        assert _wait_saved(page)
         assert load_project(path).cues[0].text == "而且CHICHOO能奶自己"
         receipt = load_project(path).generation_metadata["glossary_review_jobs"][-1]
         assert receipt["spelling_choices"] == [{"key": "chiochoo", "library_id": second, "target": "CHICHOO",
@@ -638,8 +644,8 @@ def test_completion_title_pill_is_a_button_only_with_an_action():
 
 def test_completion_task_line_names_a_changed_project_count():
     from twobyteasr.app.completion_summary import completion_summary
-    outcome = SimpleNamespace(final_cues=49, polish_status="completed", polish_label="", core_errors=(),
-                              review_issue_count=0, search_label="")
+    from twobyteasr.recognition.recognition_outcome import normalize_recognition_outcome
+    outcome = normalize_recognition_outcome({'status': 'success', 'result': {'cue_count': 49}})
     same = completion_summary({}, outcome, project_loaded=True, project_cues=49)
     # 2026-11-11: a project that saved and loaded normally is not written out.
     assert "49 条字幕" in same.task_lines
@@ -763,12 +769,8 @@ def test_one_spelling_per_sound_follows_the_first_or_the_users_edit(tmp_path):
         assert _row(page, "c3")["issues"] == [] and _row(page, "c4")["issues"] == []  # 攻势/公式 are different words
         # The user's own spelling spreads to the other captions.
         page._edit_committed("c5", "嗯然后骨龙首发")
-        page._local_timer.setInterval(0)
+        page._schedule_local_checks()  # check the other captions too, beyond the edited row
         page._local_timer.start(0)
-        end = time.monotonic() + 10
-        while time.monotonic() < end and not _row(page, "c6")["issues"]:
-            APP.processEvents()
-            time.sleep(0.02)
         assert _wait(page)
         [issue] = _row(page, "c6")["issues"]
         assert (issue["kind"], issue["original"], issue["replacement"], issue["default"]) == (
@@ -780,11 +782,11 @@ def test_one_spelling_per_sound_follows_the_first_or_the_users_edit(tmp_path):
 
 
 def test_two_recognizers_readings_are_offered(tmp_path, monkeypatch):
-    """2026-10-10 (user): FireRed and Qwen heard 今天运气站/在, the caption kept 天命之暗."""
+    """Two alternative readings and an agreed spelling, without adding unverified words."""
     from types import SimpleNamespace
     import twobyteasr.subtitle_rules.studio_qc as studio_qc
     from twobyteasr.projects.studio_project import load_project
-    readings = {"c1": ("就是那个什么今天运气站我这边暴风雪", "就是那个什么今天运气在我这边暴风雪"),
+    readings = {"c1": ("这条线索指向荒古石门里面还有机关", "这条线索指向荒古石墙里面还有机关"),
                 "c2": ("这个阵容上分好爽啊", "这个阵容上分好爽啊")}
 
     def evidence(project, cue, **_kw):
@@ -795,20 +797,20 @@ def test_two_recognizers_readings_are_offered(tmp_path, monkeypatch):
                 SimpleNamespace(label="Qwen", text=qwen))
 
     monkeypatch.setattr(studio_qc, "model_evidence", evidence)
-    path = _save(tmp_path, "evidence", [("c1", 0, 3000, "就是那个什么天命之暗我这边暴风雪"),
+    path = _save(tmp_path, "evidence", [("c1", 0, 3000, "这条线索指向黑曜王城里面还有机关"),
                                         ("c2", 3000, 5000, "这个阵容上风好爽啊")])
     page = _page()
     try:
         page.open_task(str(path), load_project(path))
         assert _wait(page)
         options = [(i["kind"], i["original"], i["replacement"], i["default"]) for i in _row(page, "c1")["issues"]]
-        assert options == [("evidence", "天命之暗", "今天运气站", False), ("evidence", "天命之暗", "今天运气在", False)]
+        assert options == [("evidence", "黑曜王城", "荒古石门", False), ("evidence", "黑曜王城", "荒古石墙", False)]
         [agreed] = _row(page, "c2")["issues"]
         assert (agreed["kind"], agreed["replacement"], agreed["default"]) == ("evidence", "分", True)
         page._toggle_issue("c1", 1)  # pick Qwen's reading
-        assert _row(page, "c1")["base"] == "就是那个什么今天运气在我这边暴风雪"
-        first, second = _row(page, "c1")["issues"]
-        assert second["checked"] and not first["checked"]
+        assert _row(page, "c1")["base"] == "这条线索指向荒古石墙里面还有机关"
+        [chosen] = _row(page, "c1")["issues"]
+        assert chosen["checked"] and chosen["replacement"] == "荒古石墙"
     finally:
         _close(page)
 
@@ -965,8 +967,10 @@ def test_proposals_inside_one_whole_name_are_one_group():
     assert second["parts"] == [1, 2] and second["formed"] == "布克棱岩" and second["recommended"]
     # Readings of the same characters are options of one decision.
     text = "什么天命之暗我这边"
-    row = dict(base=text, issues=[dict(_issue(text, "天命之暗", "今天运气站", kind="evidence"), default=False),
-                                  dict(_issue(text, "天命之暗", "今天运气在", kind="evidence"), default=False)])
+    row = dict(base=text, issues=[dict(_issue(text, "天命之暗", "今天运气站", kind="evidence"), default=False,
+                                       content_evidence_verified=True),
+                                  dict(_issue(text, "天命之暗", "今天运气在", kind="evidence"), default=False,
+                                       content_evidence_verified=True)])
     [group] = issue_groups(row, terms)
     assert group["options"] and group["pending"] and group["after"] is None
     # A library spelling chosen over another library spelling is not "breaking a name".
@@ -1376,9 +1380,9 @@ def test_find_steps_through_hits_and_replaces_one_at_a_time(tmp_path):
         page._apply_filter()
         assert page.hit_label.text() == "3 处" and not page.replace_one.isEnabled()
         QTest.keyClick(page.search, Qt.Key.Key_Return)
-        assert page.list.find["current"] == ("c1", 0) and page.hit_label.text() == "第 1 / 3 处"
+        assert page.list.find["current"] == ("c1", 0) and page.hit_label.text() == "第 1 / 3 处 · 原文 · 未指定语言"
         QTest.keyClick(page.search, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
-        assert page.list.find["current"] == ("c3", 2) and page.hit_label.text() == "第 3 / 3 处"
+        assert page.list.find["current"] == ("c3", 2) and page.hit_label.text() == "第 3 / 3 处 · 原文 · 未指定语言"
         page._step_hit(1)
         assert page.list.find["current"] == ("c1", 0)
         page.replace_input.setText("祈愿")
@@ -1386,7 +1390,7 @@ def test_find_steps_through_hits_and_replaces_one_at_a_time(tmp_path):
         assert page.replace_one.isEnabled() and page.replace_go.text() == "全部替换 3 处"
         page._replace_current()
         assert _row(page, "c1")["base"] == "祈愿抽卡" and page.list.find["current"] == ("c1", 2)
-        assert page.hit_label.text() == "第 1 / 2 处"
+        assert page.hit_label.text() == "第 1 / 2 处 · 原文 · 未指定语言"
         page._toggle_hit("c1", 2)  # excluded: 替换 skips it
         page._replace_current()
         assert page.list.find["current"] == ("c3", 2) and _row(page, "c1")["base"] == "祈愿抽卡"

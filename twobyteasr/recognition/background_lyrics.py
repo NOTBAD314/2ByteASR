@@ -55,7 +55,7 @@ def _ask(provider, snapshot, rows, cancel_check):
     return {int(x) for x in json.loads(raw).get('lyrics', ()) if str(x).isdigit() and int(x) in ids}
 
 
-def classify(lines, snapshot, *, provider, cancel_check=lambda: False):
+def classify(lines, snapshot, *, provider, cancel_check=lambda: False, failed_batches=None):
     """Indices of lyric lines among ``lines`` = [(start_seconds, text)]; None when a request failed."""
     rows = [(i, float(start), str(text).strip()) for i, (start, text) in enumerate(lines)]
     if not rows:
@@ -64,15 +64,32 @@ def classify(lines, snapshot, *, provider, cancel_check=lambda: False):
     def reading(offset):
         starts = range(-offset, len(rows), BATCH)
         chunks = [rows[max(0, s):s+BATCH] for s in starts if rows[max(0, s):s+BATCH]]
-        with ThreadPoolExecutor(max_workers=min(8, len(chunks))) as pool:
+        from .run_context import ContextExecutor
+        from .service import CancelledError
+        def ask(chunk):
+            for attempt in range(2):
+                if cancel_check():
+                    raise CancelledError('歌词检测已取消')
+                try:
+                    return _ask(provider,snapshot,chunk,cancel_check), set()
+                except CancelledError:
+                    raise
+                except Exception:
+                    if attempt:
+                        return set(), {r[0] for r in chunk}
+        unavailable = set()
+        with ContextExecutor(max_workers=min(8, len(chunks))) as pool:
             found = set()
-            for got in pool.map(lambda chunk: _ask(provider, snapshot, chunk, cancel_check), chunks):
+            for got, failed in pool.map(ask, chunks):
+                unavailable.update(failed)
+                if failed and failed_batches is not None:
+                    failed_batches.append([min(failed),max(failed)])
                 found |= got
-        return found
+        return found,unavailable
 
-    first, second = reading(0), reading(BATCH // 2)
+    (first,failed1), (second,failed2) = reading(0), reading(BATCH // 2)
     both = first & second
-    single = (first | second) - both
+    single = (first | second) - both - failed1 - failed2
     chosen = set(both)
     for i in single:
         if any(j in both and abs(rows[j][1]-rows[i][1]) <= NEIGHBOUR_SECONDS for j in (i-1, i+1)):
@@ -132,3 +149,84 @@ def apply_to_project(project):
         project.speakers.append(StudioSpeaker(SPEAKER_ID, name=SPEAKER_NAME, style_id=style, hidden=True))
     metadata['moved_cues'] = moved
     return moved
+
+
+def pending_request(context):
+    switches = (getattr(context,'asr_settings_snapshot',None) or {}).get('switches') or {}
+    return bool(getattr(context,"provider_snapshot",None) is not None and switches.get('use_ai_grouping')
+                and switches.get('background_lyrics') is not False and str(getattr(context,'task_language','')).split('-')[0]=='zh'
+                and getattr(context,'recognition_purpose','final')!='analysis')
+
+
+def schedule(path, project_id, request, records, snapshot, token):
+    """Only publish an annotation file. Never overwrite a possibly open document."""
+    import threading
+    from pathlib import Path
+    from ..storage.atomic_files import write_text_atomic
+    from ..providers.ai_providers import provider_for_stage
+    from ..providers.llm_adapter import post_chat_completion
+    from .service import CancelledError
+    from .run_context import get_runtime_context,local_runtime_context
+    from dataclasses import replace
+    parent = get_runtime_context()
+    context = replace(parent,review_items=[],primary_ready_callback=None,task_journal=None,
+                      aligner_sessions={},long_pipeline=None,input_session=None)
+    def work():
+        try:
+            with local_runtime_context(context):
+                provider = provider_for_stage(snapshot.execution_settings(),'group',sender=post_chat_completion)
+                failed = []
+                chosen = classify([(r['start_ms']/1000,r['text']) for r in records],snapshot,provider=provider,
+                    cancel_check=lambda: bool(token and token.is_cancelled),failed_batches=failed)
+                receipt = dict(status='partial' if failed else 'completed',failed_batches=failed,
+                               lines=[records[i] for i in sorted(chosen)])
+        except CancelledError:
+            return
+        except Exception as exc:
+            receipt = dict(status='failed',error_type=type(exc).__name__,lines=[])
+        if token and token.is_cancelled:
+            return
+        destination = Path(path).parent / ('background_lyrics.'+request+'.json')
+        write_text_atomic(destination,json.dumps(dict(receipt,request=request,project_id=project_id),ensure_ascii=False))
+    threading.Thread(target=work,name='background-lyrics',daemon=True).start()
+
+
+def published(project,path):
+    """Return only the receipt for this exact project and recognition request."""
+    import re
+    from pathlib import Path
+    mark = project.generation_metadata.get(METADATA_KEY) or {}
+    request = mark.get('request','')
+    if mark.get('status')!='pending' or not re.fullmatch('[a-f0-9]{32}',request):
+        return None
+    side = Path(path).parent / ('background_lyrics.'+request+'.json')
+    try:
+        receipt = json.loads(side.read_bytes())
+    except (OSError,ValueError):
+        return None
+    return receipt if isinstance(receipt,dict) and receipt.get('project_id')==project.project_id and receipt.get('request')==request else None
+
+
+def adopt(project, receipt):
+    """A later manual change of text, clock, lock or speaker wins."""
+    from dataclasses import replace
+    from ..projects.studio_project import StudioSpeaker
+    proposed = {r['id']:r for r in receipt.get('lines',())}
+    speakers = {s.id:s for s in project.speakers}
+    locked = project.studio_state.get('locked_speakers',())
+    moved = []
+    cues = list(project.cues)
+    for n,c in enumerate(cues):
+        r = proposed.get(str(c.id))
+        if not r or any(getattr(c,k)!=r.get(k) for k in ('text','start_ms','end_ms','speaker_id')):
+            continue
+        if c.speaker_id in locked or c.speaker_id==SPEAKER_ID or c.transform.get('manual_timing'):
+            continue
+        cues[n] = replace(c,speaker_id=SPEAKER_ID)
+        moved.append(r)
+    if moved:
+        project.cues = cues
+        if SPEAKER_ID not in speakers:
+            project.speakers = [*project.speakers,StudioSpeaker(SPEAKER_ID,name=SPEAKER_NAME,hidden=True)]
+    project.generation_metadata[METADATA_KEY] = dict(receipt,lines=moved,moved_cues=len(moved),speaker_id=SPEAKER_ID)
+    return len(moved)

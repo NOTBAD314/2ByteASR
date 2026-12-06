@@ -60,7 +60,7 @@ def qwen_routes(monkeypatch, tmp_path):
             target.write_text('fixture', encoding='utf8')
         routes[key] = str(folder)
     monkeypatch.setattr(alignment_backend, 'model_directory', routes.get)
-    monkeypatch.setattr(asr, '_main_worker_python', lambda: 'isolated-python.exe')
+    monkeypatch.setattr('twobyteasr.system.runtime_registry.main_worker_python', lambda: 'isolated-python.exe')
     packages = dict.fromkeys(('qwen-asr', 'torch', 'transformers', 'numpy', 'safetensors', 'nagisa'), '0.0.6')
     monkeypatch.setattr(readiness, 'runtime_identity', lambda python: {'packages': packages})
     monkeypatch.setattr(readiness, '_read_receipt', lambda key: {})

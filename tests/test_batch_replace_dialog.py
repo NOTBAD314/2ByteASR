@@ -201,7 +201,7 @@ def test_soft_card_frame_title_and_short_empty_window(app, page):
         _await(lambda: dialog.height() == empty_height and dialog.preview.isHidden())
         assert dialog.height() == empty_height and dialog.preview.isHidden()
         dialog.close_button.click()
-        assert not dialog.isVisible()
+        _await(lambda: not dialog.isVisible())
     finally:
         dialog.close()
 
@@ -313,12 +313,20 @@ def test_ai_cleanup_dialog_previews_and_applies(app, page, monkeypatch):
 
 def test_cleanup_beside_proofread_script_in_overflow_report_has_words(app, page):
     # 2026-11-09 (user, redesign): AI 校对 and AI 清理 share one「AI」menu in the list title row.
-    actions = page.cue_ai_button.menu().actions()
+    # 2026-12-03 (user, 合并版 ③): the button opens the left AI page; the old menu stays
+    # built but unattached (page.cue_ai_menu) so its actions keep their names.
+    assert page.cue_ai_button.menu() is None
+    page.cue_ai_button.click()
+    assert page.source_tabs.currentWidget() is page.ai_actions_page
+    page.source_tabs.setCurrentIndex(0)
+    actions = page.cue_ai_menu.actions()
     assert actions.index(page.cue_cleanup_action) == actions.index(page.cue_proofread_action) + 1
     # 2026-11-10 (user): the menu holds every AI command, grouped by scope.
     texts = [a.text() for a in actions if not a.isSeparator()]
     assert texts[:5] == ["整个工程", "AI 校对", "AI 清理", "AI 断句", "翻译整个工程…"]
-    assert texts[5] == "当前 / 选中的字幕" and "智能修轴" in texts and "翻译所选字幕…" in texts
+    selected = texts.index("当前 / 选中的字幕")
+    assert "AI 生动标记" in texts[5:selected]
+    assert {"智能修轴", "翻译所选字幕…", "AI 生动标记（选中字幕）"} <= set(texts[selected + 1:])
     bar = page.studio_toolbar
     # 2026-10-22 (user, later than this round): 简繁 is a submenu of 双语 / 翻译, no button.
     assert not hasattr(page, "chinese_script_button")

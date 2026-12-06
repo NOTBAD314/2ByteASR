@@ -316,9 +316,7 @@ def normalize_shadow_contract(value: Any) -> dict[str, Any]:
                     "blur_radius", "blur", "spread",
                 )
             )
-            opacity = min(0.78, strength * 0.24) if strength > 0 else (
-                color_alpha if has_shape else 0.0
-            )
+            opacity = color_alpha if strength or has_shape else 0.0
         else:
             opacity = float(opacity or 0)
             if opacity > 1.0:
@@ -330,7 +328,7 @@ def normalize_shadow_contract(value: Any) -> dict[str, Any]:
             0.0,
             min(
                 40.0,
-                float(raw.get("blur_radius", raw.get("blur", strength * 1.5)) or 0),
+                float(raw.get("blur_radius", raw.get("blur", 0)) or 0),
             ),
         )
         spread = max(0.0, min(20.0, float(raw.get("spread", 0) or 0)))
@@ -339,9 +337,9 @@ def normalize_shadow_contract(value: Any) -> dict[str, Any]:
         )
     else:
         strength = max(0.0, float(value or 0))
-        opacity = min(0.78, strength * 0.24)
+        opacity = 1.0 if strength else 0.0
         offset_x = offset_y = strength
-        blur = min(40.0, strength * 1.5)
+        blur = 0.0
         spread = 0.0
         enabled = strength > 0
         color = "#FF000000"
@@ -976,6 +974,8 @@ def _route_recipe_uncached(recipe: StyleRecipe | VisualStyleRecipe | Mapping[str
         return RecipeRoute("remotion" if reasons else "native", tuple(reasons))
     value = recipe if isinstance(recipe, StyleRecipe) else StyleRecipe.from_dict(recipe)
     value.validate()
+    if value.web_theme:
+        return RecipeRoute("remotion", ("web theme requires the browser",))
     if value.engine == "remotion":
         return RecipeRoute("remotion", ("recipe explicitly requests the advanced renderer",))
     # Gradient fill or advanced visual features force the advanced renderer.

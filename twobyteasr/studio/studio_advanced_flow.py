@@ -3,6 +3,8 @@ publishing, fidelity gates, and subtitle renderer activation for
 Subtitle Studio."""
 
 from __future__ import annotations
+
+from twobyteasr.projects.document_read import lookup_for_runtime
 from ..diagnostics.playback_probe import measured
 from ..timeline.caption_frame_time import caption_sample_transaction
 
@@ -226,7 +228,7 @@ class StudioAdvancedFlowMixin:
             cache.request(key,prepared.snapshot,prepared.web,*self._caption_pixel_target(prepared))
             pixels=cache.get(key)
             snapshot=prepared.snapshot
-            cue=self.session.runtime.cue_by_id.get(snapshot.cue_id)
+            cue=lookup_for_runtime(self.session.runtime).get(snapshot.cue_id)
             if (direct and pixels is not None and pixels.raw_path is not None and cue is not None
                     and self._subtitle_track_visibility.get(cue.speaker_id,True)
                     and cue.speaker_id not in getattr(self.timeline,'hidden_speakers',set())):
@@ -1527,7 +1529,7 @@ class StudioAdvancedFlowMixin:
         index = bisect_right(runtime._cue_starts, cue.start_ms)
         upcoming: list[str] = []
         for item in runtime._cue_order[index:index+lookahead]:
-            cue = runtime.cue_by_id[item]
+            cue = lookup_for_runtime(runtime)[item]
             payload = self.project.style_recipes.get(cue.style_id)
             if payload and route_recipe(payload).engine == "remotion":
                 upcoming.append(cue.id)

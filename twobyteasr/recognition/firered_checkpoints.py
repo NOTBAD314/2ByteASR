@@ -44,10 +44,14 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
 
-def batch_budget(free_vram, available_ram, *, requested=0, maximum=4):
-    gib=1024**3
-    capacity = 4 if free_vram>=6*gib and available_ram>=6*gib else 2 if free_vram>=3*gib and available_ram>=3*gib else 1
-    return max(1,min(maximum,int(requested) if requested>0 else capacity))
+def batch_budget(free_vram, available_ram, *, requested=0, maximum=12):
+    gib = 1024 ** 3
+    available = min(free_vram, available_ram) / gib
+    capacity = next((size for minimum, size in ((12, 12), (8, 8), (6, 4), (3, 2))
+                     if available >= minimum), 1)
+    if maximum == 16 and available >= 7:
+        capacity = 16 if available >= 10 else 12
+    return max(1, min(maximum, int(requested) if requested > 0 else capacity, capacity))
 
 
 def read_row(root, job, identity):

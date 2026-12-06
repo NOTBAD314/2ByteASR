@@ -152,12 +152,14 @@ class VideoCursor:
             raise
         self.frames = None
         self.before = self.after = None
+        self._scale_input = self._scale_output = self._scale_size = None
         self.seeks = 0
 
     def close(self):
         self.container.close()
 
     def seek(self, milliseconds):
+        self._scale_input = self._scale_output = self._scale_size = None
         self.container.seek(self.origin_us+milliseconds*1000)
         self.frames = iter(self.container.decode(self.stream))
         self.before = self.after = None
@@ -199,6 +201,14 @@ class VideoCursor:
         return selected[1]
 
     def scale(self, frame, width, height):
+        # A 30 fps source at a 60 Hz project cadence needs one conversion
+        # per source picture. Keep ownership of that picture until replaced.
+        if self._scale_input is not frame or self._scale_size != (width,height):
+            self._scale_output = self._scale(frame,width,height)
+            self._scale_input, self._scale_size = frame,(width,height)
+        return self._scale_output
+
+    def _scale(self, frame, width, height):
         if frame.color_trc not in (1, 2) or frame.color_primaries not in (1, 2):
             raise UnsupportedStream('source requires a transfer or gamut conversion')
         source_matrix = {1: 'ITU709', 5: 'ITU601', 6: 'ITU601'}.get(frame.colorspace)
@@ -298,10 +308,17 @@ def stream_primary_preview(preview, target, *, start_ms=0, width=640, height=360
             source_time = run.start_ms+Fraction(cursor-origin,48)
             selected = video.at(source_time, run.start_ms, run.end_ms, cancelled)
             frame = video.scale(selected, width, height)
-            frame.pts = frames
-            frame.time_base = Fraction(1,fps)
-            for packet in image_stream.encode(frame):
-                mux.mux(packet)
+            # reformat may return the original AVFrame. Keep its input PTS
+            # intact for the next request at the same source picture.
+            old_pts,old_base=frame.pts,frame.time_base
+            try:
+                frame.pts=frames
+                frame.time_base=Fraction(1,fps)
+                for packet in image_stream.encode(frame):
+                    mux.mux(packet)
+            finally:
+                frame.pts=old_pts
+                if old_base is not None:frame.time_base=old_base
             if first_picture_ms is None:
                 first_picture_ms = (perf_counter()-began)*1000
             if sound_stream is not None:

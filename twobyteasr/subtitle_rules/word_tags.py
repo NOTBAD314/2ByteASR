@@ -14,13 +14,25 @@ changes jieba's dictionary at runtime must call clear_pos_tags() afterwards.
 from __future__ import annotations
 
 from functools import lru_cache
+from threading import Lock
 
 _posseg = None
 
 
 @lru_cache(maxsize=8192)
-def _tags(text, hmm, cut):
+def _compute(text, hmm, cut):
     return tuple(cut(text, HMM=hmm))
+
+
+# lru_cache releases its lock during the expensive tagger call. Prevent
+# concurrent first misses for the same text without serializing other texts.
+_locks = tuple(Lock() for _ in range(32))
+
+
+@lru_cache(maxsize=8192)
+def _tags(text,hmm,cut):
+    with _locks[hash(text)%len(_locks)]:
+        return _compute(text,hmm,cut)
 
 
 def pos_tags(text, HMM=True):
@@ -40,6 +52,7 @@ def pos_tags(text, HMM=True):
 
 def clear_pos_tags():
     _tags.cache_clear()
+    _compute.cache_clear()
 
 
 __all__ = ["clear_pos_tags", "pos_tags"]

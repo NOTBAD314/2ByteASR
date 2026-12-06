@@ -571,6 +571,15 @@
     ]
   },
   {
+    "name": "opencv-python-headless",
+    "version": "4.11.0.86",
+    "license": "Apache 2.0",
+    "license_files": [
+      "licenses/python/opencv-python-headless-4.11.0.86/LICENSE-3RD-PARTY.txt",
+      "licenses/python/opencv-python-headless-4.11.0.86/LICENSE.txt"
+    ]
+  },
+  {
     "name": "opentelemetry-api",
     "version": "1.45.1",
     "license": "Apache-2.0",

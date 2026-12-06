@@ -400,6 +400,8 @@ GROUPS: tuple[ComparisonGroup, ...] = (
 REFERENCE_INDEX_VERSION = "ref-v2-2026-09-18"
 
 _AA_URL = "https://artificialanalysis.ai/speech-to-text/non-streaming"
+_MAI25_BLOG = "https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/mai-transcribe-2-5-1-on-multilingual-accuracy-and-speed-at-0-10-per-hour-of-audi/4578746"
+_MAI_DOC = "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe"
 _AA_NOTE = "Artificial Analysis 非流式榜单（AA-WER v2；英语 ~8h：AgentTalk 50%+VoxPopuli 25%+Earnings22 25%，whisper 归一化；Speed Factor=音频时长/API 响应耗时，含网络，7 天中位）"
 # 跨榜校准锚：whisper-large-v3-turbo 同时出现在 OpenASR 与 AA。
 # OpenASR Mean WER 7.83 vs AA 4.6 → 同模型跨榜 WER 比 1.70；RTFx 200.19 vs SF 170.9 → 1.17。
@@ -848,6 +850,36 @@ _REFERENCE_INDEX: dict[tuple[str, str], dict] = {
         },
         "default": None, "unsupported": {}, "gap": "",
     },
+    # 2026-12-04: MAI-Transcribe-2.5 (Microsoft, 2026-12-03). Only the vendor's
+    # own numbers exist so far; no independent board has listed it yet.
+    ("mai_transcribe_25", "accuracy"): {
+        "scenes": {
+            "en": _ref(100, "tier", "微软自报（未独立验证）",
+                "FLEURS 64 种语言平均 WER 4.5%（榜首）；上一版 2 在 AA 英语榜 WER 2.0% 最佳",
+                "微软公布 MAI-Transcribe-2.5 在 FLEURS 64 种语言平均 WER 4.5%（第一），DavidAI 21 种语言榜第一；"
+                "上一版 MAI-Transcribe-2 在 Artificial Analysis 英语榜 WER 2.0%（最佳）。2.5 尚无独立第三方成绩。",
+                [_MAI25_BLOG, _AA_URL]),
+            "zh": _ref(88, "tier", "微软自报（未独立验证）",
+                "中文会议转写+说话人联合评测（cpWER）第一；未公布普通话 WER",
+                "微软称 MAI-Transcribe-2.5 在中文会议的 cpWER（文字与说话人一起算错）排名第一、英文会议第二；"
+                "没有公布普通话单独的 WER，也没有独立评测。按厂商成绩给档位 88（区间 80-92）。",
+                [_MAI25_BLOG]),
+            "zh_dialect": _ref(72, "tier", "方言未验证",
+                "粤语在支持列表；其他方言没有成绩",
+                "官方语言表列出粤语（yue），其他方言没有单独成绩，档位估 72。",
+                [_MAI_DOC]),
+        },
+        "default": None, "unsupported": {}, "gap": "只有厂商自报成绩",
+    },
+    ("mai_transcribe_25", "speed"): {
+        "scenes": {},
+        "default": _ref(98, "tier", "微软自报",
+            "1 小时音频约 6 秒（微软内部测量），比上一版快一倍",
+            "微软称 MAI-Transcribe-2.5 一小时音频不到 6 秒转完，是 Gemini 3.5 Transcribe 的 4 倍、GPT Transcribe 的近 9 倍；"
+            "上一版在 AA 实测 Speed Factor 323.6。经 OpenRouter / Vercel 中转会多一些网络延迟，兔白按 3 分钟一段请求。",
+            [_MAI25_BLOG, _AA_URL]),
+        "unsupported": {}, "gap": "中转路由速度未实测",
+    },
     ("mai_transcribe_2_word", "speed"): {
         "scenes": {},
         "default": _ref(95, "direct_aa", "AA 实测",
@@ -895,9 +927,15 @@ API_MODEL_ALIASES: dict[str, tuple[str, str]] = {
     "gpt-transcribe": ("openai_api", "accuracy"),
     "gpt-4o-transcribe": ("openai_api", "accuracy"),
     "gpt-4o-mini-transcribe": ("openai_api", "accuracy"),
+    # 2.5 before 2: matching is by substring and "mai-transcribe-2" is inside "…-2.5".
+    "microsoft/mai-transcribe-2.5": ("mai_transcribe_25", "accuracy"),
+    "mai-transcribe-2.5": ("mai_transcribe_25", "accuracy"),
     "microsoft/mai-transcribe-2": ("mai_transcribe_2_word", "accuracy"),
     "mai-transcribe-2": ("mai_transcribe_2_word", "accuracy"),
 }
+# 2026-12-04: the workshop's MAI card (default MAI-Transcribe 2.5) shows the 2.5 reference.
+_REFERENCE_INDEX[("mai_latest", "accuracy")] = _REFERENCE_INDEX[("mai_transcribe_25", "accuracy")]
+_REFERENCE_INDEX[("mai_latest", "speed")] = _REFERENCE_INDEX[("mai_transcribe_25", "speed")]
 
 
 def _speed_key(accuracy_key: tuple[str, str]) -> tuple[str, str]:

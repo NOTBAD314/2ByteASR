@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -20,7 +21,8 @@ from ..app.main_ui_helpers import _active_theme_definition
 from ..design.ui_navigation import NAVIGATION_QSS
 from ..design.ui_theme import GREEN, MUTED
 from ..design.ui_widgets import AnimatedButton
-from ..i18n import apply_ui_language, bind_text, current_language
+from ..i18n import apply_ui_language, bind_text, current_language, tr
+from ..i18n_widgets import bind_item
 from .main_ui_glossary import TermLibraryDialog
 from ..design.typography import emphasized
 
@@ -35,17 +37,21 @@ class GlossaryPickerDialog(QWidget):
     Content shows at final size immediately; only backdrop fades.
     """
 
+    _counts_ready = Signal(object)
+
     def __init__(self, owner: "MainWindow", container: QWidget | None = None):
         parent = container if container is not None else owner
         super().__init__(parent)
         self.owner = owner
         self.legacy = owner.legacy
         self._selected: set[str] = set(owner._enabled_glossary_ids())
+        self._feedback = {}
+        self._counts_ready.connect(self._show_counts)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 4, 6, 4)
         layout.setSpacing(8)
-        hint = QLabel("本批字幕同时使用选中的词库；关闭一个不会影响其它词库。")
+        hint = bind_text(QLabel(), '选择本批要使用的词库。')
         hint.setObjectName("muted")
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -56,7 +62,14 @@ class GlossaryPickerDialog(QWidget):
         layout.addWidget(self.search)
         self.list_widget = QListWidget()
         self.list_widget.setObjectName("glossaryPickerList")
+        self.list_widget.setProperty("i18nItems", True)
+        self.list_widget.itemChanged.connect(self._selection_changed)
         layout.addWidget(self.list_widget, 1)
+        self.selection_note = QLabel()
+        self.selection_note.setObjectName("statusWarn")
+        self.selection_note.setWordWrap(True)
+        self.selection_note.hide()
+        layout.addWidget(self.selection_note)
         self.select_all = AnimatedButton("全选")
         self.select_all.setObjectName("flat")
         self.select_all.clicked.connect(self._toggle_select_all)
@@ -126,8 +139,6 @@ class GlossaryPickerDialog(QWidget):
         self._result = None
         return r
 
-    # Keep the rest of the behavior identical.
-
     def _available_entries(self) -> list[tuple[str, str]]:
         """(display_name, identity) 可用词库：profiles + learned + history。"""
         catalog = getattr(self.legacy, "glossary_catalog", None)
@@ -147,14 +158,67 @@ class GlossaryPickerDialog(QWidget):
 
     def _populate(self):
         self.list_widget.clear()
-        for name, identity in self._available_entries():
-            item = QListWidgetItem(name)
+        entries = {identity: name for name, identity in self._available_entries()}
+        for identity in sorted(self._selected - entries.keys()):
+            entries[identity] = identity
+        for identity, name in entries.items():
+            item = bind_item(QListWidgetItem(), '{name} · 正在统计词数…', name=name)
             item.setData(Qt.ItemDataRole.UserRole, identity)
+            item.setData(Qt.ItemDataRole.UserRole + 1, name)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(
                 Qt.CheckState.Checked if identity in self._selected else Qt.CheckState.Unchecked
             )
             self.list_widget.addItem(item)
+        # Counting large built-ins builds their matching rules. Keep selection
+        # and search responsive while the immutable snapshots are counted.
+        legacy, deliver = self.legacy, self._counts_ready
+        cancelled = threading.Event()
+        self.destroyed.connect(lambda *_: cancelled.set())
+
+        def count_terms():
+            from .selection_feedback import SelectionFeedback, excluded_entries
+            from .terminology import GlossarySnapshot, snapshot_glossaries
+            try:
+                libraries = snapshot_glossaries(legacy, entries).libraries
+                excluded = excluded_entries(legacy, [lib.id for lib in libraries if not (lib.terms or lib.reference_terms)])
+                result = {}
+                for lib in libraries:
+                    if cancelled.is_set():
+                        return
+                    result[lib.id] = SelectionFeedback.from_summary(GlossarySnapshot((lib,)).summary(), excluded=excluded)
+            except (OSError, ValueError):
+                result = {}
+            try:
+                deliver.emit(result)
+            except RuntimeError:  # picker was closed while counting
+                pass
+
+        threading.Thread(target=count_terms, name='glossary-picker-counts', daemon=True).start()
+
+    def _show_counts(self, feedback):
+        self._feedback = feedback
+        self.list_widget.blockSignals(True)
+        for index in range(self.list_widget.count()):
+            item = self.list_widget.item(index)
+            info = feedback.get(item.data(Qt.ItemDataRole.UserRole))
+            label = info.picker_label() if info else tr('词数暂时无法读取')
+            bind_item(item, '{name} · {count_label}', name=item.data(Qt.ItemDataRole.UserRole + 1), count_label=label)
+            item.setToolTip(item.text())
+            if info and info.warns:
+                font = item.font()
+                font.setBold(True)
+                item.setFont(font)
+        self.list_widget.blockSignals(False)
+        self._apply_filter(self.search.text())
+        self._selection_changed()
+
+    def _selection_changed(self, *_args):
+        selected = [self._feedback.get(identity) for identity in self.selected_ids()]
+        empty = any(info and info.empty for info in selected)
+        if empty:
+            bind_text(self.selection_note, '空词库不会参与匹配。请到「管理术语库」添加词条。')
+        self.selection_note.setVisible(empty)
 
     def _apply_filter(self, text=""):
         query = text.strip().casefold()
@@ -168,8 +232,11 @@ class GlossaryPickerDialog(QWidget):
             for i in range(self.list_widget.count())
         )
         state = Qt.CheckState.Unchecked if all_checked else Qt.CheckState.Checked
+        self.list_widget.blockSignals(True)
         for i in range(self.list_widget.count()):
             self.list_widget.item(i).setCheckState(state)
+        self.list_widget.blockSignals(False)
+        self._selection_changed()
 
 
 TERM_LIBRARY_PAGE_QSS = NAVIGATION_QSS + f"""
@@ -405,7 +472,8 @@ class TermLibraryPage(QWidget):
         library = self._ensure_library()
         current = library.game_list.currentItem()
         target = library._canonical(library.game_box_text())
-        if target:
+        if target and (current is None or library._game_identity(
+                current.data(Qt.ItemDataRole.UserRole)) != library._game_identity(target)):
             target_identity = library._game_identity(target)
             matching = None
             for index in range(library.game_list.count()):
@@ -423,4 +491,4 @@ class TermLibraryPage(QWidget):
         if current is None and library.game_list.count():
             library.game_list.setCurrentRow(0)
             return
-        QTimer.singleShot(0, library.refresh_current_game)
+        QTimer.singleShot(0, library, library.refresh_on_entry)

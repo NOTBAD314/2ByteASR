@@ -26,6 +26,7 @@ from ..design.studio_theme import apply_secondary_surface_theme, refresh_seconda
 from ..design.presentation import field_width
 from ..design.soft_widgets import SegmentedControl, WrapLayout
 from ..media.link_catalog import SOURCES, language_matches, preferred_track
+from ..media.link_download import normalize_proxy
 from ..media import link_choices as choices
 from .link_download_controller import link_preferences, save_link_preferences, default_directory
 from .link_download_widgets import (STAGES, FILTERS, CoverView, TaskCard, apply_link_sheet, button, divider,
@@ -752,8 +753,21 @@ class LinkDownloadDialog(QDialog):
 
     # ----------------------------------------------------------------- parsing
     def _network(self):
-        return dict(proxy=self.proxy.text().strip() if self.advanced.isChecked() else "",
+        if not self.advanced.isChecked():
+            return dict(proxy="", cookie_file=self._authorization or "")
+        address = self.proxy.text().strip()
+        return dict(proxy=normalize_proxy(address, allow_credentials=True) or address,
                     cookie_file=self._authorization or "")
+
+    def _save_proxy(self, *_):
+        proxy = normalize_proxy(self.proxy.text()) if self.advanced.isChecked() else ""
+        if proxy != self.preferences.get("proxy", ""):
+            self.preferences["proxy"] = proxy
+            save_link_preferences(self.preferences)
+
+    def show_browser_link(self, url):
+        self.url.setText(url)
+        self._auto_parse.stop()
 
     def parse(self):
         self._auto_parse.stop()
@@ -779,6 +793,8 @@ class LinkDownloadDialog(QDialog):
         self.cancel_parse.setEnabled(False)
         self.cancel_parse.hide()
         self.parse_button.setEnabled(bool(self.url.text().strip()))
+        if self.controller._browser_choices and self.pages.currentIndex() == PAGES.index("home"):
+            QTimer.singleShot(0, self, self.controller.show_browser_choices)
 
     def set_thumbnail(self, data: bytes):
         """The cover, when it arrives after the choices (2026-10-26)."""
@@ -1088,7 +1104,7 @@ class LinkDownloadDialog(QDialog):
                           or self.preferences.get("languages", []))
             save_link_preferences(self.preferences)
             self.message.setText(tr("已加入队列") + " · " + task["video_id"])
-            self.controller.browser_choice_submitted(self.catalog["url"])
+            self.controller.browser_choice_submitted(task)
             self.update_tasks(self.controller.queue.snapshots(), {})
         except (ValueError, OSError) as exc:
             self.message.setText(str(exc))
@@ -1299,7 +1315,7 @@ class LinkDownloadDialog(QDialog):
         network_rows.setSpacing(10)
         advanced = QCheckBox(tr("本次使用代理（可选）"))
         advanced.setObjectName("linkSectionCheck")
-        advanced.setChecked(False)
+        advanced.setChecked(bool(normalize_proxy(self.preferences.get("proxy", ""))))
         network_rows.addWidget(advanced)
         advanced_body = QWidget()
         network_rows.addWidget(advanced_body)
@@ -1309,13 +1325,15 @@ class LinkDownloadDialog(QDialog):
         form.setVerticalSpacing(8)
         advanced.toggled.connect(advanced_body.setVisible)
         advanced.toggled.connect(self.fit_height_later)
-        advanced_body.hide()
-        self.proxy = QLineEdit()
+        advanced_body.setVisible(advanced.isChecked())
+        self.proxy = QLineEdit(normalize_proxy(self.preferences.get("proxy", "")))
+        self.proxy.editingFinished.connect(self._save_proxy)
         self.proxy.setPlaceholderText(tr("留空沿用现有网络；例如 http://127.0.0.1:7890"))
-        form.addWidget(named_label(tr("本次代理"), "linkHint"), 0, 0)
+        form.addWidget(named_label(tr("下载代理"), "linkHint"), 0, 0)
         form.addWidget(self.proxy, 0, 1, 1, 3)
         form.setColumnStretch(1, 1)
         self.advanced = advanced
+        advanced.toggled.connect(self._save_proxy)
         column.addWidget(network)
         column.addStretch(1)
         self._refresh_directory_link()

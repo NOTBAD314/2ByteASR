@@ -30,6 +30,8 @@ from twobyteasr.recognition.run_context import get_runtime_context
 
 _EVENT_LOG_LOCK = threading.Lock()
 _EVENT_LOG_SESSION_LEASE = None
+_EVENT_LOG_SESSION_PATH = ""
+_EVENT_LOG_SESSION_FILE = None
 _EVENT_OBSERVER_LOCK = threading.RLock()
 _EVENT_OBSERVERS = []
 _VALIDATED_GROUP_PRODUCERS = frozenset({"ai", "mixed", "local_fast"})
@@ -133,7 +135,7 @@ def _redact_runtime_payload(value):
 
 def begin_run_event_log():
     """为本次队列建立内部 JSONL 日志，不在素材目录生成辅助文件。"""
-    global RUN_EVENT_LOG_PATH, _EVENT_LOG_SESSION_LEASE
+    global RUN_EVENT_LOG_PATH, _EVENT_LOG_SESSION_LEASE, _EVENT_LOG_SESSION_PATH, _EVENT_LOG_SESSION_FILE
     end_run_event_log()
     runtime_context = get_runtime_context()
     log_root = RUN_LOG_ROOT
@@ -158,8 +160,15 @@ def begin_run_event_log():
     try:
         lease = cache_lease(RUN_EVENT_LOG_PATH)
         lease.__enter__()
+        try:
+            handle = open(RUN_EVENT_LOG_PATH, "a", encoding="utf-8", buffering=1)
+        except OSError:
+            lease.__exit__(None, None, None)
+            raise
         with _EVENT_LOG_LOCK:
             _EVENT_LOG_SESSION_LEASE = lease
+            _EVENT_LOG_SESSION_PATH = RUN_EVENT_LOG_PATH
+            _EVENT_LOG_SESSION_FILE = handle
     except OSError:
         pass
     record_run_event(
@@ -174,9 +183,16 @@ def begin_run_event_log():
 
 def end_run_event_log():
     """Release the queue's diagnostic file after its final event, retaining its path."""
-    global _EVENT_LOG_SESSION_LEASE
+    global _EVENT_LOG_SESSION_LEASE, _EVENT_LOG_SESSION_PATH, _EVENT_LOG_SESSION_FILE
     with _EVENT_LOG_LOCK:
         lease, _EVENT_LOG_SESSION_LEASE = _EVENT_LOG_SESSION_LEASE, None
+        _EVENT_LOG_SESSION_PATH = ""
+        handle, _EVENT_LOG_SESSION_FILE = _EVENT_LOG_SESSION_FILE, None
+    if handle is not None:
+        try:
+            handle.close()
+        except OSError:
+            pass
     if lease is not None:
         try:
             lease.__exit__(None, None, None)
@@ -260,13 +276,27 @@ def _record_run_event(event, payload):
         "event": str(event),
         **safe_payload,
     }
+    line = redact_runtime_secrets(json.dumps(row, ensure_ascii=False)) + "\n"
     try:
+        global _EVENT_LOG_SESSION_FILE
         with _EVENT_LOG_LOCK:
-            from ..storage.storage_service import cache_lease, touch_cache
-            with cache_lease(event_log_path):
-                with open(event_log_path, "a", encoding="utf-8") as file:
-                    file.write(redact_runtime_secrets(json.dumps(row, ensure_ascii=False)) + "\n")
-                touch_cache(event_log_path)
+            if _EVENT_LOG_SESSION_LEASE is not None and event_log_path == _EVENT_LOG_SESSION_PATH:
+                if _EVENT_LOG_SESSION_FILE is None or _EVENT_LOG_SESSION_FILE.closed:
+                    _EVENT_LOG_SESSION_FILE = open(event_log_path, "a", encoding="utf-8", buffering=1)
+                _EVENT_LOG_SESSION_FILE.write(line)
+                session_owned = True
+            else:
+                session_owned = False
+        if session_owned:
+            from ..storage.storage_service import touch_cache
+            touch_cache(event_log_path)
+        else:
+            with _EVENT_LOG_LOCK:
+                from ..storage.storage_service import cache_lease, touch_cache
+                with cache_lease(event_log_path):
+                    with open(event_log_path, "a", encoding="utf-8") as file:
+                        file.write(line)
+                    touch_cache(event_log_path)
     except OSError:
         pass
 
@@ -409,7 +439,7 @@ def decode_audio_to_array(media_path, cancellation_token=None, _stall_limit=None
     if process.returncode != 0:
         detail = stderr.decode("utf-8", errors="replace")[-1200:]
         raise RuntimeError(f"ffmpeg 音频解码失败：{detail}")
-    audio = np.frombuffer(stdout, dtype="<f4").astype(np.float32, copy=True)
+    audio = np.frombuffer(stdout, dtype="<f4")
     if audio.ndim != 1 or audio.size == 0:
         raise RuntimeError("统一音频解码没有得到有效的单声道采样。")
     return align_samples(audio, audio_stream, AUDIO_SAMPLE_RATE)
@@ -639,7 +669,10 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
         vocabulary_snapshot = runtime_snapshot()
         frozen_vocabulary = getattr(runtime_context, 'glossary_snapshot', None) is not None
         base['provider_snapshot'] = snapshot.cache_identity()
-        base.update(glossary_snapshot_digest=vocabulary_snapshot.digest,
+        from ..glossary.source_review_policy import VERSION as review_policy
+        from .polish_input_windows import MAX_SECONDS, MAX_CHARACTERS
+        base.update(polish_input_limits=(MAX_SECONDS, MAX_CHARACTERS),
+            review_policy=review_policy, glossary_snapshot_digest=vocabulary_snapshot.digest,
             terminology_retrieval_rules=TERM_RETRIEVAL_VERSION, correction_protocol=POLISH_PROMPT_VERSION,
             number_rules=NUMBER_RULE_VERSION, prefer_arabic_numbers=preference())
         base.update(

@@ -14,6 +14,7 @@ declarations, which become the elevated surface color.
 
 from __future__ import annotations
 
+from functools import lru_cache
 import re
 
 from .ui_theme import ThemeDefinition, theme_definition
@@ -352,15 +353,35 @@ def _ink_on_fills(qss: str, theme: ThemeDefinition) -> str:
 def retheme_qss(qss: str, theme: ThemeDefinition | None = None) -> str:
     """Rewrite warm/plum color literals in ``qss`` into ``theme`` tokens."""
     active = theme or theme_definition()
-    table = {hexvalue: getattr(active, token) for hexvalue, token in _HEX_TOKENS.items()}
-    result = _BACKGROUND_WHITE.sub(lambda m: m.group(1) + ": " + active.surface_elevated, qss)
-    for hexvalue, replacement in _KEEP_WHITE.items():
-        result = result.replace(hexvalue, replacement)
-    for hexvalue, color in table.items():
-        if hexvalue == "#ffffff":
-            continue
-        result = result.replace(hexvalue, color)
-        upper = hexvalue.upper()
-        if upper != hexvalue:
-            result = result.replace(upper, color)
-    return _ink_on_fills(result, active)
+    colors = tuple(getattr(active, token) for token in _COLOR_NAMES)
+    return _cached_sheet(qss, colors)
+
+
+_COLOR_NAMES = tuple(dict.fromkeys((*_HEX_TOKENS.values(), *_ACCENT_TOKENS, *_VIVID_TOKENS,
+                                   'text_on_accent', 'on_vivid')))
+_HEX_LITERAL = re.compile(r'#[0-9a-fA-F]{6}')
+
+
+@lru_cache(maxsize=32)
+def _replacement_table(colors):
+    palette = dict(zip(_COLOR_NAMES, colors))
+    replacements = {}
+    # Resolve the authored replacement order once per theme, including colors
+    # that were themselves literals later in the warm palette.
+    for literal, token in reversed(tuple(_HEX_TOKENS.items())):
+        if literal != '#ffffff':
+            target = palette[token]
+            mapped = replacements.get(target, target)
+            replacements[literal] = replacements[literal.upper()] = mapped
+    replacements.update(_KEEP_WHITE)
+    return palette, replacements
+
+
+@lru_cache(maxsize=96)
+def _cached_sheet(qss, colors):
+    from types import SimpleNamespace
+    palette, replacements = _replacement_table(colors)
+    theme = SimpleNamespace(**palette)
+    result = _BACKGROUND_WHITE.sub(lambda m: m.group(1) + ': ' + theme.surface_elevated, qss)
+    result = _HEX_LITERAL.sub(lambda m: replacements.get(m[0], m[0]), result)
+    return _ink_on_fills(result, theme)

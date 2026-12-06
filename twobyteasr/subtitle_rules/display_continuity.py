@@ -4,8 +4,13 @@ All values use the caller's time unit. Speech observations are read-only.
 """
 from __future__ import annotations
 
+from twobyteasr.projects.document_read import read_fields
+
+from twobyteasr.projects.document_read import read_cues
+
 VERSION = 'display-continuity-v1'
 MICRO_GAP_MS = 200
+AUTO_GAP_MS = 500  # automatic recognition only; explicit repair keeps its own threshold
 MAX_GAP_MS = 500
 MAX_DISPLAY_MS = 5000
 FINAL_HANDOFF_VERSION = "display-half-open-gap500-v3"
@@ -236,13 +241,23 @@ def handoff_ends(rows, threshold=MAX_GAP_MS, *, micro=None, full_track=True,
 def visible_display_cues(project, cues=None, *, mode=None):
     from ..caption_style.subtitle_visibility import any_layer_visible
     from ..caption_style.bilingual_layout import settings_from_state
-    mode = mode or settings_from_state(project.studio_state).mode
+    mode = mode or settings_from_state(read_fields(project, 'studio_state')).mode
     hidden_speakers = getattr(project, 'hidden_speaker_ids', lambda: ())()
+    from ..caption_style.bilingual_layout import is_companion
+    from ..caption_style.subtitle_visibility import layer_visible
     result=[]
-    for cue in project.cues if cues is None else cues:
+    original_visibility = {}
+    for cue in read_cues(project) if cues is None else cues:
         transform=getattr(cue,'transform',{}) or {}
-        if (not transform.get('hidden') and transform.get('visible', True)
-                and any_layer_visible(project, cue, mode=mode, hidden_speakers=hidden_speakers)):
+        if transform.get('hidden') or not transform.get('visible',True):
+            continue
+        if mode not in ('bilingual','translation') and not transform.get('_language_materialized') and not is_companion(cue.id):
+            if cue.speaker_id not in original_visibility:
+                original_visibility[cue.speaker_id] = layer_visible(project,cue,'original',hidden_speakers=hidden_speakers)
+            visible = original_visibility[cue.speaker_id]
+        else:
+            visible = any_layer_visible(project,cue,mode=mode,hidden_speakers=hidden_speakers)
+        if visible:
             result.append(cue)
     return result
 
@@ -265,7 +280,7 @@ def source_cut(left,right,left_receipt,right_receipt):
 def layout_cues(project,cues):
     """Read-only proxies carry persisted manual/cut boundaries into layouts."""
     from copy import copy
-    receipts=project.studio_state.get('caption_timeline',{}).get('instances',{})
+    receipts=read_fields(project, 'studio_state').get('caption_timeline',{}).get('instances',{})
     rows=[]
     previous={}
     for cue in sorted(cues,key=lambda c:(c.start_ms,c.end_ms,c.id)):

@@ -88,10 +88,10 @@ class CoverLayerDelegate(QStyledItemDelegate):
             key=index.data(Qt.UserRole)
             layer=self.editor.session.document.layer(key)
             if layer and lock.contains(point):
-                self.editor.session.edit('图层锁定',lambda doc:setattr(doc.layer(key),'locked',not layer.locked))
+                self.editor.session.set_group_flag({key}, 'locked', not layer.locked)
                 return True
             if layer and eye.contains(point):
-                self.editor.session.edit('图层名称 / 显示',lambda doc:setattr(doc.layer(key),'visible',not layer.visible))
+                self.editor.session.set_group_flag({key}, 'visible', not layer.visible)
                 return True
         return super().editorEvent(event,model,option,index)
 
@@ -139,6 +139,7 @@ class CoverEditor(QDialog):
         self._layer_icons = {}
         self._font_weight_inputs = None
         self._refreshing = False
+        self._had_selection = False
         self._close_after_save = False
         self._after_save = None
         self._closing_with_motion = False
@@ -196,14 +197,16 @@ class CoverEditor(QDialog):
         QTimer.singleShot(0, self.view.fit_canvas)
 
     def _build(self):
-        # 2026-11-27 (user picked draft 「A 圓角工具箱」): the same layout as before, in the app's
-        # rounded frame. Top: 檔案 / 模板 menus and undo / redo in rounded groups, then on the
-        # right only 換一幀畫面, 儲存 PSD and the primary 匯出圖片. Left: a rail of round tool
-        # buttons. Middle: the canvas on a soft mat with a floating zoom pill and the 「在首頁
-        # 看起來」 preview. Right: the layer list (thumbnail, eye, lock) and the properties as
-        # sliders, colour dots and segmented choices. 開啟圖片 / 開啟資料夾 appear after an export.
+        # 2026-12-03 (user: 「封面設計的窗口也很多選項但太麻煩太雜了」, picked design A 「工具欄 +
+        # 右側分頁」): top bar keeps only 文件 / 模板 menus, undo / redo / 历史 and, on the right,
+        # 換一幀畫面 / 保存 PSD / 匯出圖片. Left: a labelled tool strip (移動 文字 圖片 摳圖 馬賽克
+        # 塗抹 變換) with the view options behind an eye button at its foot. Middle: the canvas
+        # with the zoom pill bottom-right. Right: three tabs — 圖層 / 屬性 / 畫布 — instead of
+        # every option at once, then the 「在首頁看起來」 preview. The old 「工作台」 menu is gone:
+        # its commands moved to the tool strip, the view menu, the layer tab and folded
+        # 「進階」 sections. Every action key in ``cover_actions`` still exists.
         from ..app.candy_chrome import CandyChrome
-        from .cover_widgets import FeedPreview, ZoomPill, icon_button, text_button
+        from .cover_widgets import FeedPreview, Segmented, ZoomPill, icon_button, text_button
         self.chrome = CandyChrome(self, '未命名封面 · 2ByteASR 封面', 'fa5s.image')
         layout = self.chrome.layout
         layout.setContentsMargins(0, 0, 0, 0)
@@ -221,6 +224,7 @@ class CoverEditor(QDialog):
         action('open', '打开', self.open_dialog, QKeySequence.Open)
         action('image', '添加图片', lambda: self.add_images())
         action('text', '添加文字', self.add_text)
+        action('background', '更换底图…', lambda: self.add_images(background=True))
         action('undo', '撤销', self.undo, QKeySequence.Undo)
         action('redo', '重做', self.redo, QKeySequence.Redo)
         action('save', '保存 PSD', self.save_dialog, QKeySequence.Save)
@@ -234,6 +238,8 @@ class CoverEditor(QDialog):
             action('restore', '恢复草稿', lambda:self.open_document(self.library.root/draft['file'],draft=True))
         action('lock', '锁定 / 解锁', self.toggle_lock)
         action('sidebar', '图层 / 属性', lambda: self.sidebar.setVisible(not self.sidebar.isVisible()))
+        from .cover_pro_menu import install_workbench
+        install_workbench(self, action)
 
         top = QHBoxLayout()
         top.setContentsMargins(14, 2, 14, 10)
@@ -258,22 +264,26 @@ class CoverEditor(QDialog):
             install_themed_icon(button, icon, 'secondary')
             button.setIconSize(QSize(14, 14))
             button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            button.setPopupMode(QToolButton.InstantPopup)
             button.setCursor(Qt.PointingHandCursor)
             menu = QMenu(button)
             for key in keys:
-                if key in self.cover_actions:
+                if key is None:
+                    menu.addSeparator()
+                elif key in self.cover_actions:
                     menu.addAction(self.cover_actions[key])
-            button.setMenu(menu)
+            from ..design.tool_menu import set_click_menu
+            set_click_menu(button, menu)
             return button
-        self.file_button = menu_button('文件', 'fa5s.file', ('new', 'open', 'save_as', 'export_jpeg'))
+        self.file_button = menu_button('文件', 'fa5s.file', ('new', 'open', 'save_as', None, 'background', 'export_jpeg'))
         self.template_button = menu_button('模板', 'fa5s.th-large', ('templates', 'save_template', 'restore'))
         self.toolbar.addWidget(group(self.file_button, self.template_button))
         self.undo_button = icon_button('fa5s.undo', '撤销 Ctrl+Z', size=30, icon_size=14)
         self.undo_button.clicked.connect(self.undo)
         self.redo_button = icon_button('fa5s.redo', '重做 Ctrl+Y', size=30, icon_size=14)
         self.redo_button.clicked.connect(self.redo)
-        self.toolbar.addWidget(group(self.undo_button, self.redo_button))
+        self.history_button = icon_button('fa5s.history', '历史步骤…', size=30, icon_size=13)
+        self.history_button.clicked.connect(self.cover_actions['history'].trigger)
+        self.toolbar.addWidget(group(self.undo_button, self.redo_button, self.history_button))
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.toolbar.addWidget(spacer)
@@ -294,29 +304,7 @@ class CoverEditor(QDialog):
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
         layout.addLayout(body, 1)
-        self.tools = QFrame()
-        self.tools.setObjectName('coverRail')
-        rail = QVBoxLayout(self.tools)
-        rail.setContentsMargins(8, 2, 8, 8)
-        rail.setSpacing(4)
-        self.rail_buttons = {}
-        for key, icon, tip, slot in [('text', 'fa5s.font', '添加文字', self.cover_actions['text'].trigger),
-                                     ('image', 'fa5s.image', '添加图片', self.cover_actions['image'].trigger),
-                                     ('background', 'fa5s.exchange-alt', '更换底图（保留标题和贴图）', lambda: self.add_images(background=True)),
-                                     (None, None, None, None),
-                                     ('lock', 'fa5s.lock', '锁定 / 解锁选中的图层', self.toggle_lock)]:
-            if key is None:
-                line = QFrame()
-                line.setObjectName('coverRailSeparator')
-                line.setFixedSize(24, 1)
-                rail.addWidget(line, 0, Qt.AlignHCenter)
-                continue
-            button = icon_button(icon, tip, size=42, icon_size=17)
-            button.clicked.connect(slot)
-            self.rail_buttons[key] = button
-            rail.addWidget(button, 0, Qt.AlignHCenter)
-        rail.addStretch(1)
-        body.addWidget(self.tools)
+        yield from self._build_tool_strip(body)
         self.splitter = QSplitter(Qt.Horizontal)
         self.splitter.setChildrenCollapsible(False)
         body.addWidget(self.splitter, 1)
@@ -326,13 +314,15 @@ class CoverEditor(QDialog):
         stack = QGridLayout(canvas_host)
         stack.setContentsMargins(0, 0, 0, 0)
         self.view = CoverView(self.session, preview_job_type=CoverJob)
-        self.view.fit_padding = (30, 26, 30, 168)
+        self.view.smart_snap = True
+        self.view.fit_padding = (30, 26, 30, 64)
         # Room to centre the canvas in the free area above the floating bar; no scroll bars
         # (pan with Space + drag or the middle button, zoom with the wheel or the pill).
         self.view.scene_margin = 1.0
         self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.view.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.view.sync_document()
+        self.view.installEventFilter(self)
         stack.addWidget(self.view, 0, 0)
         def floating(widget, alignment):
             holder = QWidget()
@@ -344,7 +334,7 @@ class CoverEditor(QDialog):
             stack.addWidget(holder, 0, 0, alignment)
             return holder
         self.zoom_pill = ZoomPill(self.view)
-        floating(self.zoom_pill, Qt.AlignLeft | Qt.AlignBottom)
+        floating(self.zoom_pill, Qt.AlignRight | Qt.AlignBottom)
         try:
             from .cover_snap.qt import install
         except ModuleNotFoundError as exc:
@@ -352,71 +342,78 @@ class CoverEditor(QDialog):
                 raise
         else:
             self._cover_snap = install(self.view, self.zoom_pill.tail)
-        self.feed_preview = FeedPreview(self.session)
-        floating(self.feed_preview, Qt.AlignRight | Qt.AlignBottom)
         self.splitter.addWidget(canvas_host)
         yield
 
-        sidebar = self.sidebar = QWidget()
+        sidebar = self.sidebar = QFrame()
+        sidebar.setObjectName('coverSidebar')
         sidebar.setMinimumWidth(300)
         self.splitter.addWidget(sidebar)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(10, 0, 14, 10)
+        side.setContentsMargins(12, 0, 14, 10)
         side.setSpacing(10)
-        layers_card = QFrame(sidebar)
-        layers_card.setObjectName('coverCard')
-        layers_box = QVBoxLayout(layers_card)
-        layers_box.setContentsMargins(10, 10, 10, 10)
-        layers_box.setSpacing(6)
-        head = QHBoxLayout()
-        head.setSpacing(6)
-        layers_title = QLabel()
-        layers_title.setObjectName('coverSectionTitle')
-        bind_text(layers_title, '图层')
-        head.addWidget(layers_title)
-        head.addStretch(1)
-        hint = QLabel()
-        hint.setObjectName('coverHint')
-        bind_text(hint, '拖动排序')
-        head.addWidget(hint)
-        layers_box.addLayout(head)
+        self.side_tabs = Segmented([('图层', 'layers', 'fa5s.layer-group'), ('属性', 'properties', 'fa5s.sliders-h'),
+                                    ('画布', 'canvas', 'fa5s.crop-alt')])
+        self.side_tabs.setObjectName('coverSideTabs')
+        self.side_tabs.changed.connect(self.show_side_tab)
+        side.addWidget(self.side_tabs)
+        self.side_pages = CoverPropertyStack()
+        side.addWidget(self.side_pages, 1)
+        self._side_keys = ('layers', 'properties', 'canvas')
+
+        layers_page = QWidget()
+        layers_box = QVBoxLayout(layers_page)
+        layers_box.setContentsMargins(0, 0, 0, 0)
+        layers_box.setSpacing(8)
         self.layers = QListWidget()
         self.layers.setObjectName('coverLayers')
         self.layers.setItemDelegate(CoverLayerDelegate(self))
         self.layers.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.layers.setEditTriggers(QAbstractItemView.EditKeyPressed | QAbstractItemView.DoubleClicked)
         self.layers.setMinimumHeight(120)
-        self.layers.setMaximumHeight(212)
         self.layers.setIconSize(QSize(40, 26))
         self.layers.setMouseTracking(True)
         self.layers.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.layers.setDragDropMode(QAbstractItemView.InternalMove)
         self.layers.setDefaultDropAction(Qt.MoveAction)
+        bind_text(self.layers, '拖动排序；双击改名；眼睛 = 显示，锁 = 锁定', property='toolTip')
         self.layers.model().rowsMoved.connect(lambda: QTimer.singleShot(0, self.reorder_from_list))
         self.layers.itemSelectionChanged.connect(self.layer_selection)
         self.layers.itemChanged.connect(self.layer_item_changed)
         self.layers.installEventFilter(self)
-        layers_box.addWidget(self.layers)
+        layers_box.addWidget(self.layers, 1)
+        self.layers_empty = QLabel('还没有图层。用左边的「文字」「图片」添加，或从「模板」开始。')
+        self.layers_empty.setObjectName('coverHint')
+        self.layers_empty.setWordWrap(True)
+        layers_box.addWidget(self.layers_empty)
         layer_buttons = QHBoxLayout()
         layer_buttons.setSpacing(6)
-        for text, icon, slot in [('复制', 'fa5s.copy', self.session.duplicate_selected), ('删除', 'fa5s.trash-alt', self.session.delete_selected)]:
-            button = text_button(text, icon=icon)
+        for text, icon, slot in [('复制', 'fa5s.copy', self.session.duplicate_selected),
+                                 ('编组', 'fa5s.object-group', self.cover_actions['group'].trigger),
+                                 ('删除', 'fa5s.trash-alt', self.session.delete_selected)]:
+            button = text_button(text, icon=icon, kind='ghost')
             button.setMinimumHeight(30)
             button.clicked.connect(slot)
-            layer_buttons.addWidget(button)
+            layer_buttons.addWidget(button, 1)
+        self.layer_more = icon_button('fa5s.ellipsis-h', '更多图层操作', size=30, icon_size=13)
+        more = QMenu(self.layer_more)
+        for key in ('duplicate_here', 'ungroup', 'lock'):
+            more.addAction(self.cover_actions[key])
+        from ..design.tool_menu import set_click_menu
+        set_click_menu(self.layer_more, more)
+        layer_buttons.addWidget(self.layer_more)
         layers_box.addLayout(layer_buttons)
-        side.addWidget(layers_card)
+        self.side_pages.addWidget(layers_page)
         yield
 
-        properties_card = QFrame(sidebar)
-        properties_card.setObjectName('coverCard')
-        properties_box = QVBoxLayout(properties_card)
-        properties_box.setContentsMargins(12, 10, 4, 6)
+        properties_page = QWidget()
+        properties_box = QVBoxLayout(properties_page)
+        properties_box.setContentsMargins(0, 0, 0, 0)
         properties_box.setSpacing(4)
-        self.property_title = QLabel('画布')
+        self.property_title = QLabel('未选中图层')
         self.property_title.setObjectName('coverSectionTitle')
         properties_box.addWidget(self.property_title)
-        self.scroll = QScrollArea(properties_card)
+        self.scroll = QScrollArea(properties_page)
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QScrollArea.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -428,10 +425,34 @@ class CoverEditor(QDialog):
         # Attach an empty container so Qt does not repolish the finished tree.
         self.scroll.setWidget(property_host)
         properties_box.addWidget(self.scroll, 1)
-        side.addWidget(properties_card, 1)
-        yield from self._build_properties(properties)
+        self.side_pages.addWidget(properties_page)
+
+        canvas_page = QWidget()
+        canvas_box = QVBoxLayout(canvas_page)
+        canvas_box.setContentsMargins(0, 0, 0, 0)
+        canvas_box.setSpacing(4)
+        self.canvas_title = QLabel('画布')
+        self.canvas_title.setObjectName('coverSectionTitle')
+        canvas_box.addWidget(self.canvas_title)
+        canvas_scroll = QScrollArea(canvas_page)
+        canvas_scroll.setWidgetResizable(True)
+        canvas_scroll.setFrameShape(QScrollArea.NoFrame)
+        canvas_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        canvas_host_widget = QWidget()
+        canvas_column = QVBoxLayout(canvas_host_widget)
+        canvas_column.setContentsMargins(0, 4, 6, 6)
+        canvas_column.setSpacing(6)
+        canvas_scroll.setWidget(canvas_host_widget)
+        canvas_box.addWidget(canvas_scroll, 1)
+        self.side_pages.addWidget(canvas_page)
+        yield from self._build_properties(properties, canvas_column)
         properties.addStretch()
+        canvas_column.addStretch()
         yield
+
+        self.feed_preview = FeedPreview(self.session)
+        side.addWidget(self.feed_preview, 0, Qt.AlignHCenter)
+        self.show_side_tab('layers')
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
         self.splitter.setSizes([930, 320])
@@ -455,15 +476,112 @@ class CoverEditor(QDialog):
         bottom.addWidget(self.open_folder)
         layout.addWidget(status_bar)
 
-    def _build_properties(self, properties):
+    # Tools that put the canvas into a mode light up; the others run once.
+    _MODE_TOOLS = ('pointer', 'mosaic', 'smear', 'transform')
+
+    def _build_tool_strip(self, body):
+        from ..design.themed_icons import install_themed_icon
+        from .cover_widgets import icon_button
+        self.tools = QFrame()
+        self.tools.setObjectName('coverRail')
+        rail = QVBoxLayout(self.tools)
+        rail.setContentsMargins(6, 2, 6, 10)
+        rail.setSpacing(4)
+        self.rail_buttons = {}
+        for key, label, icon, tip in [
+                ('pointer', '移动', 'fa5s.arrows-alt', '移动 / 选择图层（Esc 退出笔刷）'),
+                ('text', '文字', 'fa5s.font', '添加文字'),
+                ('image', '图片', 'fa5s.image', '添加图片（贴图、立绘）'),
+                ('matte', '抠图', 'fa5s.magic', '抠出主体置顶压字（选中图片；未选时用底图）'),
+                ('mosaic', '马赛克', 'fa5s.th', '马赛克笔刷：在选中的图片上拖动；[ / ] 调笔刷'),
+                ('smear', '涂抹', 'fa5s.paint-brush', '涂抹笔刷：在选中的图片上拖动；[ / ] 调笔刷'),
+                ('transform', '变换', 'fa5s.vector-square', '自由变换 Ctrl+T')]:
+            button = QToolButton()
+            button.setObjectName('coverToolStripButton')
+            bind_text(button, label)
+            bind_text(button, tip, property='toolTip')
+            install_themed_icon(button, icon, 'secondary')
+            button.setIconSize(QSize(17, 17))
+            button.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            button.setFixedSize(52, 50)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setCheckable(key in self._MODE_TOOLS)
+            button.clicked.connect(lambda checked=False, value=key: self._use_tool(value))
+            self.rail_buttons[key] = button
+            rail.addWidget(button, 0, Qt.AlignHCenter)
+        rail.addStretch(1)
+        self.view_button = icon_button('fa5s.eye', '视图：参考线、安全框、网格、标尺、屏幕吸管', size=34, icon_size=15)
+        menu = QMenu(self.view_button)
+        for key in ('smart_snap', 'safe_frame', 'grid', 'rulers', None, 'eyedrop'):
+            if key is None:
+                menu.addSeparator()
+            else:
+                menu.addAction(self.cover_actions[key])
+        from ..design.tool_menu import set_click_menu
+        set_click_menu(self.view_button, menu)
+        rail.addWidget(self.view_button, 0, Qt.AlignHCenter)
+        body.addWidget(self.tools)
+        yield
+
+    def _use_tool(self, key):
+        if key == 'pointer' and self.view.free_mode:
+            self.view.toggle_transform()
+        self.cover_actions[key].trigger()
+        self._sync_tools()
+
+    def _sync_tools(self):
+        view = getattr(self, 'view', None)
+        if view is None or not hasattr(self, 'rail_buttons'):
+            return
+        current = 'transform' if view.free_mode else view.brush if view.brush in ('mosaic', 'smear') else 'pointer'
+        for key in self._MODE_TOOLS:
+            button = self.rail_buttons[key]
+            if button.isChecked() != (key == current):
+                button.setChecked(key == current)
+
+    def show_side_tab(self, key):
+        """Show the 图层 / 属性 / 画布 tab ``key``."""
+        index = self._side_keys.index(key) if key in self._side_keys else 0
+        self.side_pages.setCurrentIndex(index)
+        self.side_tabs.set_value(self._side_keys[index])
+
+    def side_tab(self):
+        return self._side_keys[self.side_pages.currentIndex()]
+
+    def _fold(self, title, content, *, opened=False):
+        """A 「標題 ▸」 line that shows or hides ``content`` (folded by default)."""
+        button = QPushButton()
+        button.setObjectName('coverFold')
+        button.setCheckable(True)
+        button.setCursor(Qt.PointingHandCursor)
+        button.setAutoDefault(False)
+        def sync(on):
+            bind_text(button, '{name} ▾' if on else '{name} ▸', name=tr(title))
+            content.setVisible(on)
+        button.toggled.connect(sync)
+        button.setChecked(opened)
+        sync(opened)
+        return button
+
+    def _build_properties(self, properties, canvas):
         from .cover_widgets import Segmented, SliderRow, SwatchRow, form_row, icon_button, text_button
         self.common = QWidget()
         common = QVBoxLayout(self.common)
         common.setContentsMargins(0, 0, 0, 6)
         common.setSpacing(6)
+        self.opacity = SliderRow(0, 100, suffix=' %')
+        self.opacity.moved.connect(lambda value: self.change_layer('opacity', value/100, '不透明度', 'opacity'))
+        self.opacity.committed.connect(lambda value: self.change_layer('opacity', value/100, '不透明度', 'opacity'))
+        common.addWidget(form_row('不透明', self.opacity))
+        # Name, X / Y / W / H, 等比 and 锁定 are rarely typed (the canvas handles and the layer
+        # row do the same), so they wait behind 「位置与尺寸 ▸」.
+        self.placement = QWidget()
+        placement = QVBoxLayout(self.placement)
+        placement.setContentsMargins(0, 0, 0, 0)
+        placement.setSpacing(6)
         self.name_edit = QLineEdit()
         self.name_edit.editingFinished.connect(lambda: self.change_layer('name', self.name_edit.text(), '重命名'))
-        common.addWidget(form_row('名称', self.name_edit))
+        placement.addWidget(form_row('名称', self.name_edit))
         self.geometry = {}
         geometry_host = QWidget()
         geometry_grid = QGridLayout(geometry_host)
@@ -483,7 +601,7 @@ class CoverEditor(QDialog):
             title.setFixedWidth(14 if index % 2 else 46)
             geometry_grid.addWidget(title, index//2, (index%2)*2)
             geometry_grid.addWidget(box, index//2, (index%2)*2+1)
-        common.addWidget(geometry_host)
+        placement.addWidget(geometry_host)
         self.aspect = QCheckBox('等比缩放')
         bind_text(self.aspect, '勾选时：拖动角点、边柄或修改宽高都保持比例。取消后可单独拉宽或拉高。', property='toolTip')
         self.aspect.toggled.connect(lambda checked: self.change_layer('keep_aspect', checked, '保持比例'))
@@ -496,25 +614,28 @@ class CoverEditor(QDialog):
         checks_row.addWidget(self.aspect)
         checks_row.addWidget(self.locked)
         checks_row.addStretch(1)
-        common.addWidget(checks)
-        self.opacity = SliderRow(0, 100, suffix=' %')
-        self.opacity.moved.connect(lambda value: self.change_layer('opacity', value/100, '不透明度', 'opacity'))
-        self.opacity.committed.connect(lambda value: self.change_layer('opacity', value/100, '不透明度', 'opacity'))
-        common.addWidget(form_row('不透明', self.opacity))
+        placement.addWidget(checks)
+        self.placement_more = self._fold('位置与尺寸', self.placement)
         properties.addWidget(self.common)
         self.pages = CoverPropertyStack()
         properties.addWidget(self.pages)
         yield
 
+        self.no_selection_page = QLabel('在画布上点选，或到「图层」分页选一个图层，这里就会出现它的设置。\n'
+                                        '画布尺寸、底图和背景色在「画布」分页。')
+        self.no_selection_page.setObjectName('coverHint')
+        self.no_selection_page.setWordWrap(True)
+        self.no_selection_page.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.pages.addWidget(self.no_selection_page)
         self.canvas_page = QWidget()
-        self.pages.addWidget(self.canvas_page)
-        canvas = QVBoxLayout(self.canvas_page)
-        canvas.setContentsMargins(0, 0, 0, 0)
-        canvas.setSpacing(8)
+        canvas.addWidget(self.canvas_page)
+        canvas_layout = QVBoxLayout(self.canvas_page)
+        canvas_layout.setContentsMargins(0, 0, 0, 0)
+        canvas_layout.setSpacing(8)
         self.preset = Segmented([('16:9', (1920, 1080)), ('1:1', (1080, 1080)), ('9:16', (1080, 1920))])
         bind_text(self.preset, '常用尺寸；其他尺寸直接改下面的宽高，再点“应用”', property='toolTip')
         self.preset.changed.connect(lambda _value: self.canvas_preset())
-        canvas.addWidget(form_row('尺寸', self.preset))
+        canvas_layout.addWidget(form_row('尺寸', self.preset))
         self.canvas_width = self.number(16, 16384, ' px')
         self.canvas_height = self.number(16, 16384, ' px')
         for box in (self.canvas_width, self.canvas_height):
@@ -530,15 +651,15 @@ class CoverEditor(QDialog):
         times.setObjectName('coverRowLabel')
         size_row.addWidget(times)
         size_row.addWidget(self.canvas_height, 1)
-        canvas.addWidget(form_row('', size_host))
+        canvas_layout.addWidget(form_row('', size_host))
         self.fit_mode = Segmented([('适应', 'fit'), ('填满', 'fill'), ('原尺寸', 'original')])
         self.fit_mode.changed.connect(lambda _value: self.resize_canvas())
         bind_text(self.fit_mode, '适应：完整显示底图；填充：居中裁切铺满；原尺寸：居中不缩放', property='toolTip')
-        canvas.addWidget(form_row('底图', self.fit_mode))
+        canvas_layout.addWidget(form_row('底图', self.fit_mode))
         resize = text_button('应用尺寸', kind='soft')
         bind_text(resize, '应用画布尺寸与底图布局', property='toolTip')
         resize.clicked.connect(self.resize_canvas)
-        canvas.addWidget(resize)
+        canvas_layout.addWidget(resize)
         buttons = QHBoxLayout()
         buttons.setSpacing(6)
         replace = text_button('换张底图…', icon='fa5s.image')
@@ -549,12 +670,22 @@ class CoverEditor(QDialog):
         bind_text(self.background_button, '设置画布背景色 / 透明度', property='toolTip')
         self.background_button.clicked.connect(self.canvas_background)
         buttons.addWidget(self.background_button)
-        canvas.addLayout(buttons)
+        canvas_layout.addLayout(buttons)
         self.source_label = QLabel()
         self.source_label.setObjectName('coverHint')
         self.source_label.setWordWrap(True)
-        canvas.addWidget(self.source_label)
-        canvas.addStretch(1)
+        canvas_layout.addWidget(self.source_label)
+        canvas_more = QWidget()
+        canvas_more_box = QVBoxLayout(canvas_more)
+        canvas_more_box.setContentsMargins(0, 0, 0, 0)
+        canvas_more_box.setSpacing(6)
+        for key, icon in (('frames', 'fa5s.film'), ('models', 'fa5s.cube')):
+            button = text_button(self.cover_actions[key].text(), icon=icon, kind='ghost')
+            button.clicked.connect(self.cover_actions[key].trigger)
+            canvas_more_box.addWidget(button)
+        self.canvas_more = self._fold('进阶', canvas_more)
+        canvas_layout.addWidget(self.canvas_more, 0, Qt.AlignLeft)
+        canvas_layout.addWidget(canvas_more)
         yield
 
         self.image_page = QWidget()
@@ -646,23 +777,6 @@ class CoverEditor(QDialog):
         shadow_row.addWidget(self.shadow_color)
         shadow_row.addStretch(1)
         text_layout.addWidget(form_row('阴影', shadow_host))
-        self.shadow_more = QPushButton()
-        self.shadow_more.setObjectName('coverGhost')
-        self.shadow_more.setCheckable(True)
-        self.shadow_more.setCursor(Qt.PointingHandCursor)
-        bind_text(self.shadow_more, '阴影细调 ▾')
-        text_layout.addWidget(self.shadow_more, 0, Qt.AlignLeft)
-        self.shadow_details = QWidget()
-        details = QVBoxLayout(self.shadow_details)
-        details.setContentsMargins(0, 0, 0, 0)
-        details.setSpacing(6)
-        details.addWidget(form_row('模糊', slider('shadow_blur', 0, 100)))
-        details.addWidget(form_row('横移', slider('shadow_x', -200, 200)))
-        details.addWidget(form_row('纵移', slider('shadow_y', -200, 200)))
-        self.shadow_details.hide()
-        self.shadow_more.toggled.connect(self.shadow_details.setVisible)
-        text_layout.addWidget(self.shadow_details)
-        yield
         self.alignment = Segmented([('左对齐', 'left', 'fa5s.align-left'), ('居中', 'center', 'fa5s.align-center'),
                                     ('右对齐', 'right', 'fa5s.align-right')], icon_only=True)
         self.alignment.changed.connect(lambda value: self.change_style('alignment', value))
@@ -672,10 +786,37 @@ class CoverEditor(QDialog):
         align_row.addWidget(self.alignment)
         align_row.addStretch(1)
         text_layout.addWidget(form_row('对齐', align_host))
+        self.shadow_details = QWidget()
+        details = QVBoxLayout(self.shadow_details)
+        details.setContentsMargins(0, 0, 0, 0)
+        details.setSpacing(6)
+        details.addWidget(form_row('模糊', slider('shadow_blur', 0, 100)))
+        details.addWidget(form_row('横移', slider('shadow_x', -200, 200)))
+        details.addWidget(form_row('纵移', slider('shadow_y', -200, 200)))
+        self.shadow_more = self._fold('阴影细调', self.shadow_details)
+        text_layout.addWidget(self.shadow_more, 0, Qt.AlignLeft)
+        text_layout.addWidget(self.shadow_details)
+        yield
         self.multi_page = QLabel('已选中多个图层。\n在画布中一起拖动，或复制 / 删除。\n锁定的图层不会移动或删除。')
         self.multi_page.setObjectName('coverHint')
         self.multi_page.setWordWrap(True)
         self.pages.addWidget(self.multi_page)
+        # 位置与尺寸 and 进阶 (layer blend / colour grading) close the 属性 tab, folded.
+        properties.addWidget(self.placement_more, 0, Qt.AlignLeft)
+        properties.addWidget(self.placement)
+        self.advanced = QWidget()
+        advanced = QVBoxLayout(self.advanced)
+        advanced.setContentsMargins(0, 0, 0, 0)
+        advanced.setSpacing(6)
+        self.advanced_buttons = {}
+        for key, icon in (('effects', 'fa5s.layer-group'), ('filters', 'fa5s.adjust')):
+            button = text_button(self.cover_actions[key].text(), icon=icon, kind='ghost')
+            button.clicked.connect(self.cover_actions[key].trigger)
+            self.advanced_buttons[key] = button
+            advanced.addWidget(button)
+        self.advanced_more = self._fold('进阶', self.advanced)
+        properties.addWidget(self.advanced_more, 0, Qt.AlignLeft)
+        properties.addWidget(self.advanced)
         self.text_color.set_theme(self.theme.accent, self.theme.border_strong)
 
     def _color_dot(self, field, title):
@@ -756,20 +897,31 @@ class CoverEditor(QDialog):
         self.open_image.setVisible(bool(self.last_export))
         self.open_folder.setVisible(bool(self.last_export))
         self._refresh_layer_rows(doc)
+        self.layers_empty.setVisible(not doc.layers)
         layer = self.selected_layer()
         self.cover_actions['lock'].setEnabled(bool(self.session.selected))
-        self.rail_buttons['lock'].setEnabled(bool(self.session.selected))
         (bind_text(self.cover_actions['lock'], '解锁图层') if layer and layer.locked else bind_text(self.cover_actions['lock'], '锁定图层'))
         self.common.setVisible(layer is not None)
+        self.placement_more.setVisible(layer is not None)
+        self.placement.setVisible(layer is not None and self.placement_more.isChecked())
+        self.advanced_more.setVisible(layer is not None)
+        self.advanced.setVisible(layer is not None and self.advanced_more.isChecked())
+        self.advanced_buttons['filters'].setVisible(layer is not None and layer.kind == 'image')
+        if self.session.selected and not self._had_selection and self.side_tab() == 'canvas':
+            self.show_side_tab('properties')
+        self._had_selection = bool(self.session.selected)
+        # The 画布 tab is its own page now, so its values follow the document at all times.
+        bind_text(self.canvas_title, '画布 · {value0} × {value1} px', value0=doc.width, value1=doc.height)
+        self.canvas_width.setValue(doc.width)
+        self.canvas_height.setValue(doc.height)
+        self.fit_mode.set_value(doc.background_fit)
+        self.preset.set_value((doc.width, doc.height) if (doc.width, doc.height) in ((1920, 1080), (1080, 1080), (1080, 1920)) else None)
+        source = doc.source
+        bind_text(self.source_label, (f"来源时间：{source.get('milliseconds', 0) / 1000:.3f} 秒\n" if 'milliseconds' in source else '') + ('底图包含软件字幕；这些文字已成为图片像素。' if source.get('subtitles') else '标题以独立文字图层保存，可继续修改。'))
+        self._sync_tools()
         if layer is None:
-            (bind_text(self.property_title, '多选图层') if self.session.selected else bind_text(self.property_title, '画布 · {value0} × {value1} px', value0=doc.width, value1=doc.height))
+            (bind_text(self.property_title, '多选图层') if self.session.selected else bind_text(self.property_title, '未选中图层'))
             self.pages.setCurrentIndex(3 if self.session.selected else 0)
-            self.canvas_width.setValue(doc.width)
-            self.canvas_height.setValue(doc.height)
-            self.fit_mode.set_value(doc.background_fit)
-            self.preset.set_value((doc.width, doc.height) if (doc.width, doc.height) in ((1920, 1080), (1080, 1080), (1080, 1920)) else None)
-            source = doc.source
-            bind_text(self.source_label, (f"来源时间：{source.get('milliseconds', 0) / 1000:.3f} 秒\n" if 'milliseconds' in source else '') + ('底图包含软件字幕；这些文字已成为图片像素。' if source.get('subtitles') else '标题以独立文字图层保存，可继续修改。'))
         else:
             bind_text(self.property_title, ('文字' if layer.kind == 'text' else '图片') + (' · 已锁定' if layer.locked else ''))
             if self.name_edit.text() != layer.name:
@@ -806,7 +958,7 @@ class CoverEditor(QDialog):
         layers = tuple(reversed(doc.layers))
         images = [self.view.items_by_id[layer.id].image for layer in layers]
         keys = [image.cacheKey() if image is not None else 0 for image in images]
-        state = tuple((layer.id, layer.name, layer.locked, layer.visible, key) for layer, key in zip(layers, keys))
+        state = tuple((layer.id, layer.name, layer.locked, layer.visible, layer.style.get('group'), key) for layer, key in zip(layers, keys))
         self.layers.blockSignals(True)
         if state != self._layer_rows:
             self._layer_rows = state
@@ -824,7 +976,10 @@ class CoverEditor(QDialog):
                 item.setData(Qt.UserRole, layer.id)
                 item.setFlags(item.flags() | Qt.ItemIsEditable | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Checked if layer.visible else Qt.Unchecked)
-                bind_text(item, ('已锁定 · ' if layer.locked else '') + ('可编辑文字' if layer.kind == 'text' else '图片图层'), property='toolTip')
+                info = ('已锁定 · ' if layer.locked else '') + ('可编辑文字' if layer.kind == 'text' else '图片图层')
+                if layer.style.get('group'):
+                    info += ' · 编组 '+layer.style['group'][:4]
+                bind_text(item, info, property='toolTip')
                 self.layers.addItem(item)
             self._layer_icons = icons
         for index, layer in enumerate(layers):
@@ -832,10 +987,10 @@ class CoverEditor(QDialog):
         self.layers.blockSignals(False)
 
     def toggle_lock(self):
-        ids = self.session.selected.copy()
+        ids = self.session.members(self.session.selected)
         layers = [layer for layer in self.session.document.layers if layer.id in ids]
         value = not all(layer.locked for layer in layers)
-        self.session.edit('锁定 / 解锁', lambda doc: [setattr(layer, 'locked', value) for layer in doc.layers if layer.id in ids])
+        self.session.set_group_flag(ids, 'locked', value)
 
     def reorder_from_list(self):
         ids = [self.layers.item(i).data(Qt.UserRole) for i in reversed(range(self.layers.count()))]
@@ -886,7 +1041,10 @@ class CoverEditor(QDialog):
         key, name, visible = item.data(Qt.UserRole), item.text(), item.checkState() == Qt.Checked
         def update(doc):
             layer = doc.layer(key)
-            layer.name, layer.visible = name, visible
+            layer.name = name
+            if layer.visible != visible:
+                for member in self.session.members({key}):
+                    doc.layer(member).visible = visible
         self.session.edit('图层名称 / 显示', update)
 
     def change_layer(self, field, value, label, merge=''):
@@ -894,6 +1052,9 @@ class CoverEditor(QDialog):
         if self._refreshing or layer is None or (layer.locked and field not in ('locked', 'name')):
             return
         key = layer.id
+        if field == 'locked':
+            self.session.set_group_flag({key}, field, value)
+            return
         self.session.edit(label, lambda doc: setattr(doc.layer(key), field, value), f'{merge}:{key}' if merge else '')
 
     def change_geometry(self, field, value):
@@ -903,7 +1064,13 @@ class CoverEditor(QDialog):
         key = layer.id
         def update(doc):
             item = doc.layer(key)
-            if field in ('width', 'height') and item.keep_aspect and item.kind == 'image':
+            if field in ('x','y'):
+                delta = value-getattr(item,field)
+                for member in self.session.members({key}):
+                    other = doc.layer(member)
+                    if not other.locked:
+                        setattr(other,field,getattr(other,field)+delta)
+            elif field in ('width', 'height') and item.keep_aspect and item.kind == 'image':
                 ratio = value/getattr(item, field)
                 other = 'height' if field == 'width' else 'width'
                 ratio = min(ratio, 32768/getattr(item, other))
@@ -1067,6 +1234,7 @@ class CoverEditor(QDialog):
             self.session.selected = {layer_id}
             self.view.sync_document()
             self.refresh()
+            self.show_side_tab('properties')
             self.text_edit.setFocus()
             self.text_edit.selectAll()
             self.scroll.ensureWidgetVisible(self.text_edit)
@@ -1123,6 +1291,11 @@ class CoverEditor(QDialog):
         self.refresh()
 
     def eventFilter(self, watched, event):
+        if watched is getattr(self, 'view', None):
+            # Esc / Ctrl+T / a finished brush change the canvas mode without a signal.
+            if event.type() in (QEvent.KeyRelease, QEvent.FocusOut):
+                QTimer.singleShot(0, self._sync_tools)
+            return super().eventFilter(watched, event)
         if event.type() == QEvent.KeyPress:
             if event.matches(QKeySequence.Undo):
                 self.undo()
@@ -1131,6 +1304,8 @@ class CoverEditor(QDialog):
                 self.redo()
                 return True
             if watched is self.layers and self.layers.state() != QAbstractItemView.EditingState:
+                if self.view.pro_key(event):
+                    return True
                 if event.matches(QKeySequence.Delete):
                     self.session.delete_selected()
                     return True
@@ -1151,6 +1326,7 @@ class CoverEditor(QDialog):
             return False
         self.busy = True
         self.toolbar.setEnabled(False)
+        self.tools.setEnabled(False)
         self.splitter.setEnabled(False)
         started = time.perf_counter()
         self.status.setText(label+'…')
@@ -1159,6 +1335,7 @@ class CoverEditor(QDialog):
         def cleanup():
             self.busy = False
             self.toolbar.setEnabled(True)
+            self.tools.setEnabled(True)
             self.splitter.setEnabled(True)
             self.jobs.discard(job)
             job.deleteLater()

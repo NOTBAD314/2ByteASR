@@ -129,3 +129,31 @@ def test_seek_while_paused_does_not_start_playback():
     finally:
         canvas.controller = None
         canvas.deleteLater()
+
+
+def test_ready_audio_releases_hold_within_interactive_budget():
+    app = _app()
+    ready = [True]
+    canvas = _playing_canvas(ready)
+    try:
+        ready[0] = False
+        started = time.perf_counter()
+        canvas.seek(10.0)
+        assert canvas._seek_hold_active
+        QTimer.singleShot(20, lambda: ready.__setitem__(0, True))
+        while canvas._seek_hold_active and time.perf_counter() - started < 0.15:
+            app.processEvents()
+            time.sleep(.001)
+        assert not canvas._paused and time.perf_counter() - started < .15
+    finally:
+        canvas.controller = None
+        canvas.deleteLater()
+
+
+def test_replacing_sync_map_preserves_pending_endpoint_generation():
+    from types import SimpleNamespace
+    from twobyteasr.playback.audio_engine import StudioAudioEngine
+    marker = {'ready': True}
+    endpoint = SimpleNamespace(_request_generation=7, _last_payload=marker, _draining=True)
+    StudioAudioEngine.set_av_sync_map(endpoint, None)
+    assert endpoint._request_generation == 7 and endpoint._last_payload is marker and endpoint._draining

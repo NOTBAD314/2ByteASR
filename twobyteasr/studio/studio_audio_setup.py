@@ -76,3 +76,15 @@ def show(page):
     progress.show()
     timer.start()
     threading.Thread(target=prepare, daemon=True, name="studio-optional-audio-setup").start()
+
+
+def install_mix_menu(button, page):
+    from PySide6.QtWidgets import QMenu, QToolButton
+    menu = QMenu(button)
+    def open_tab(index):
+        from .vocal_separation_ui import open_panel
+        open_panel(page, index)
+    menu.addAction('人声分离…', lambda: open_tab(0))
+    menu.addAction('BGM 自动闪避与关键帧…', lambda: open_tab(1))
+    button.setMenu(menu)
+    button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)

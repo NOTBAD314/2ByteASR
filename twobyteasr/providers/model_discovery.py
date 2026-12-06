@@ -1,7 +1,6 @@
 """Credential-scoped model metadata. Discovery never probes paid completions."""
 from __future__ import annotations
 
-from . import network_policy
 import copy
 import hashlib
 import threading
@@ -97,6 +96,7 @@ def _records(data, source):
 
 def discover(provider, base_url, api_key, *, timeout=12, force=False):
     import requests
+    from . import network_policy
     from .llm_config import models_url, validate_transport_url
     if not force:
         hit = cached(provider, base_url, api_key)

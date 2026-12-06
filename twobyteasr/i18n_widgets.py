@@ -80,7 +80,7 @@ def apply(root, language, *, visible_only=False):
         pass
 
 
-def apply_steps(root, language, *, visible_only=False):
+def apply_steps(root, language, *, visible_only=False, nodes=None):
     """The same translation/geometry pass, with cooperative GUI boundaries."""
     from .design.gui_slices import GuiSlice
     from shiboken6 import isValid
@@ -100,11 +100,12 @@ def apply_steps(root, language, *, visible_only=False):
     always = (QComboBox, QTabBar, QTableWidget, QListWidget, QGroupBox, QTextEdit, QPlainTextEdit)
 
     def property_text(obj, prop, text, setter):
+        nonlocal translated
         if prop == "text" and obj.property("i18nUserText"):
             return
-        bindings = getattr(obj, "_i18n_bindings", {})
+        bindings = obj.__dict__.get("_i18n_bindings", {})
         binding = bindings.get(prop)
-        outputs = getattr(obj, '_i18n_binding_outputs', {})
+        outputs = obj.__dict__.get('_i18n_binding_outputs', {})
         if binding and prop in outputs and text != outputs[prop]:
             # A producer replaced the status without a binding. Do not restore
             # the preceding task's sentence on the next language switch.
@@ -123,7 +124,7 @@ def apply_steps(root, language, *, visible_only=False):
             outputs[prop] = value
             obj._i18n_binding_outputs = outputs
         else:
-            state = getattr(obj, "_i18n_sources", None)
+            state = obj.__dict__.get("_i18n_sources")
             if state is None:
                 state = obj._i18n_sources = {}
             prior = state.get(prop)
@@ -145,8 +146,10 @@ def apply_steps(root, language, *, visible_only=False):
             state[prop] = (source, value)
         if text != value:
             setter(value)
+            translated = True
 
-    nodes = [root, *root.findChildren(QWidget), *root.findChildren(QAction)]
+    if nodes is None:
+        nodes = [root, *root.findChildren(QWidget), *root.findChildren(QAction)]
     if visible_only:
         nodes = [obj for obj in nodes if obj is root or not isinstance(obj, QWidget) or obj.isVisibleTo(root)]
     seen = set()
@@ -158,10 +161,14 @@ def apply_steps(root, language, *, visible_only=False):
             continue
         seen.add(id(obj))
         stamped = None
-        if isinstance(obj, QWidget) and not isinstance(obj, always) and not hasattr(obj, "informativeText"):
+        translated = False
+        attributes = obj.__dict__
+        kind = type(obj)
+        has_details = hasattr(kind, "informativeText") or "informativeText" in attributes
+        if isinstance(obj, QWidget) and not isinstance(obj, always) and not has_details:
             stamped = _pass_signature(obj, language, zoom, isinstance(obj, (QLabel, QAbstractButton)),
                                       isinstance(obj, QLineEdit))
-            if getattr(obj, "_i18n_pass", None) == stamped:
+            if attributes.get("_i18n_pass") == stamped:
                 continue
         if isinstance(obj, (QLabel, QAbstractButton, QAction)):
             property_text(obj, "text", obj.text(), obj.setText)
@@ -169,7 +176,7 @@ def apply_steps(root, language, *, visible_only=False):
         # parent's minimum width); every other button keeps its full text.
         if (isinstance(obj, QPushButton) and obj.text() and obj.minimumWidth() != obj.maximumWidth()
                 and not obj.property('flexibleWidth')):
-            if not hasattr(obj, '_i18n_base_minimum'):
+            if '_i18n_base_minimum' not in attributes:
                 # Logical px: the button's own minimum before any text fit.
                 obj._i18n_base_minimum = obj.minimumWidth() / zoom_factor
             content = obj.fontMetrics().horizontalAdvance(obj.text()) + 28 + (obj.iconSize().width()+6 if not obj.icon().isNull() else 0)
@@ -183,6 +190,8 @@ def apply_steps(root, language, *, visible_only=False):
         if isinstance(obj, QGroupBox):
             property_text(obj, "title", obj.title(), obj.setTitle)
         for prop in ('informativeText', 'detailedText'):
+            if not hasattr(kind, prop) and prop not in attributes:
+                continue
             getter = getattr(obj, prop, None)
             # 2026-11-22: SaveChangesDialog keeps QMessageBox's informativeText() but has no setter;
             # the language pass raised on it every time and left the prompt hanging (bunny eval run).
@@ -243,8 +252,8 @@ def apply_steps(root, language, *, visible_only=False):
             del blocker
         if stamped is not None:
             # What this widget shows after the pass (setters may have changed it).
-            obj._i18n_pass = _pass_signature(obj, language, zoom, isinstance(obj, (QLabel, QAbstractButton)),
-                                             isinstance(obj, QLineEdit))
+            obj._i18n_pass = (_pass_signature(obj, language, zoom, isinstance(obj, (QLabel, QAbstractButton)),
+                                              isinstance(obj, QLineEdit)) if translated else stamped)
 
 
 def _item(item, language, *, capture):

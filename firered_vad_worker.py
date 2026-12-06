@@ -130,6 +130,10 @@ def main() -> None:
     verify_model_files("firered_vad", Path(args.model_dir).parent, root=root)
     from fireredasr2s.fireredvad import FireRedVad, FireRedVadConfig
 
+    import torch
+    torch.set_num_threads(min(4, os.cpu_count() or 1))
+    # A separate CUDA worker pays context startup before AED can load.
+    # On the 5070 Ti, CPU is faster for the same 120-second input.
     config = FireRedVadConfig(
         use_gpu=False,
         smooth_window_size=5,
@@ -142,15 +146,14 @@ def main() -> None:
         chunk_max_frame=30000,
     )
     started = time.perf_counter()
-    model = FireRedVad.from_pretrained(args.model_dir, config)
-    import torch
     from twobyteasr.recognition.vad import receipt
-    torch.set_num_threads(min(4, os.cpu_count() or 1))
     def progress(**values):
         if args.progress_file:
             _atomic_write(Path(args.progress_file), values)
         print('[2BYTEASR_FIRERED_VAD] '+json.dumps(dict(event='progress', **values)), flush=True)
+    model = FireRedVad.from_pretrained(args.model_dir, config)
     regions, details = detect_chunks(model, args.wav, chunk_seconds=args.chunk_seconds, progress=progress)
+    details['device'] = 'cpu'
     execution = receipt('firered_vad', 'firered_vad', details['samples']/16000, **details)
     execution['status'] = 'complete' if regions else 'no_speech'
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)

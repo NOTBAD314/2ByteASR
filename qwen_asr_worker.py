@@ -21,7 +21,7 @@ def _atomic_write(path: Path, payload: object) -> None:
     os.replace(temporary, path)
 
 
-def main() -> None:
+def main(cache=None) -> None:
     # numpy and scipy each load OpenBLAS, which commits about 24 MB per CPU
     # thread at import (1.5 GB on a 32-thread CPU). The audio features and the
     # model run in torch; nothing here uses that BLAS (2026-10-15).
@@ -36,7 +36,8 @@ def main() -> None:
         root = root.parent
     # Import app Python sources after this role's site-packages, never the
     # frozen GUI's binary extensions ahead of the managed environment.
-    sys.path.append(str(root))
+    if str(root) not in sys.path:
+        sys.path.append(str(root))
     from twobyteasr.recognition.qwen_runtime_compat import prepare_qwen_import
     prepare_qwen_import()
     import torch
@@ -44,11 +45,15 @@ def main() -> None:
     from twobyteasr import read_only_weights
     from twobyteasr.model_integrity import verify_model_files
 
-    verify_model_files("qwen_asr", Path(args.model_dir), root=root)
+    if cache is None or cache.key is None:
+        verify_model_files("qwen_asr", Path(args.model_dir), root=root)
     if not torch.cuda.is_available():
         raise RuntimeError("Qwen3-ASR requires CUDA")
     import numpy as np
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+    if cache is not None:
+        from twobyteasr.recognition.resident_protocol import apply_windows
+        apply_windows(manifest)
     jobs = manifest.get("jobs", [])
     policy = manifest.get("policy", {})
     if policy.get("version") != "qwen-worker-shared-float32-v1" or policy.get("audio_format") != "float32-mono-npy-v1":
@@ -75,12 +80,17 @@ def main() -> None:
     _emit("loading", python=sys.executable, model_path=str(Path(args.model_dir).resolve()), pid=os.getpid())
     # 2026-10-15: on Windows the safetensors shards are mapped read-only
     # (twobyteasr/read_only_weights.py); the loader is the official one.
-    model, weights_loader = read_only_weights.load(torch, lambda: Qwen3ASRModel.from_pretrained(
-        str(args.model_dir), local_files_only=True,
-        dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
-        device_map="cuda:0", max_inference_batch_size=batch_size, max_new_tokens=max_new_tokens,
-    ), lambda loaded: [loaded.model],
-        report=lambda error_type, detail: _emit("read_only_load_failed", error_type=error_type, detail=detail))
+    def load_weights():
+        return read_only_weights.load(torch, lambda: Qwen3ASRModel.from_pretrained(
+            str(args.model_dir), local_files_only=True,
+            dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
+            device_map="cuda:0", max_inference_batch_size=batch_size, max_new_tokens=max_new_tokens,
+        ), lambda loaded: [loaded.model],
+            report=lambda error_type, detail: _emit("read_only_load_failed", error_type=error_type, detail=detail))
+    key = (args.model_dir,language,batch_size,max_new_tokens)
+    model, weights_loader = cache.acquire(key,load_weights) if cache is not None else load_weights()
+    missing_budget = object()
+    initial_budget = getattr(model, "max_new_tokens", missing_budget)
     load_ms = (time.perf_counter() - load_started) * 1000.0
     _emit("loaded", elapsed_ms=round(load_ms, 3), weights_loader=weights_loader)
     generated = []
@@ -122,10 +132,15 @@ def main() -> None:
             batch = jobs[offset:offset + batch_size]
             audio = []
             for job in batch:
-                pcm = np.load(str(job["path"]), allow_pickle=False)
+                from twobyteasr.recognition.worker_pcm import float_window
+                if cache is None and "sample_offset" not in job:
+                    pcm = np.load(job["path"],allow_pickle=False)
+                else:
+                    count = int(job["samples"]) if "sample_offset" in job else None
+                    pcm = float_window(job["path"],job.get("sample_offset",0),count,sample_rate)
                 if pcm.dtype != np.float32 or pcm.ndim != 1 or not np.isfinite(pcm).all():
                     raise RuntimeError("Qwen input is not finite mono float32 PCM")
-                if pcm.size != int(job["samples"]) or hashlib.sha256(pcm.tobytes()).hexdigest() != job["pcm_sha256"]:
+                if pcm.size != int(job["samples"]) or hashlib.sha256(memoryview(pcm)).hexdigest() != job["pcm_sha256"]:
                     raise RuntimeError("Qwen PCM fingerprint mismatch")
                 audio.append((pcm, sample_rate))
             budget = max(initial_token_budget(job['samples'] / sample_rate, job.get('language', language),
@@ -186,6 +201,14 @@ def main() -> None:
             "load_ms": round(load_ms, 3), "inference_ms": round(inference_ms, 3)})
         _emit("completed", raw_result_count=len(results), parsed_result_count=sum(bool(item.get("text")) for item in results), inference_ms=round(inference_ms, 3))
     finally:
+        if initial_budget is missing_budget:
+            if hasattr(model,"max_new_tokens"):
+                del model.max_new_tokens
+        else:
+            model.max_new_tokens = initial_budget
+        if policy.get('generation_evidence'):
+            model.model.generate = original_generate
+        generated.clear()
         del model
         gc.collect()
         if torch.cuda.is_available():
@@ -194,7 +217,13 @@ def main() -> None:
 
 if __name__ == "__main__":
     try:
-        main()
+        if "--resident" in sys.argv:
+            worker_root = Path(__file__).resolve().parent
+            sys.path.append(str(worker_root.parent if worker_root.name == "workers" else worker_root))
+            from twobyteasr.recognition.resident_protocol import serve
+            serve(main)
+        else:
+            main()
     except Exception as exc:
         _emit("failed", error_type=type(exc).__name__, detail=str(exc))
         raise SystemExit(1)

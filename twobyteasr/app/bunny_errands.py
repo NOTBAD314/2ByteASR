@@ -19,12 +19,14 @@ So now:
   crooked, jolts at each hit, squashes under her, swings while she hangs on it, springs back with
   a wobble. Borrowed things fly between the button and her paws (``bunny_overlay``).
 * Errands (each a generator of steps): fix_gear, read_book, push, tug, stomp, knock, flick,
-  tickle, polish, domino, lift, blow, lean_nap, sit_on, hang_on — and ``wander`` on the home page.
+  tickle, polish, domino, lift, blow, lean_nap, sit_on — and ``wander`` on the home page.
+  (2026-12-03, user: too shrill and noisy — ``hang_on``, swinging along the header buttons with
+  their jingle, is gone.)
 
 When: with the card folded by the user (or at start), now and then when she rests, the software is
 in front, the user has not clicked or typed for a moment and nothing is in the way (a dialog, a
 menu, the tutorial, an answer on its way, her dozing). Never in Subtitle Studio. Put down by the
-user, she does not wander off for a while; put down gently on a gear, the book, a header button
+user, she does not wander off for a while; put down gently on a gear, the book
 or a seat she starts the matching errand there. A press on her, a page change or the window
 resizing stops an errand where it is; borrowed icons go back and the buttons spring back.
 
@@ -97,9 +99,6 @@ PAWS = (458.0, 612.0)
 BOOK_AT = (458.0, 628.0)      # the book in her paws
 PAW_FRONT = (524.0, 612.0)    # the front edge of her right paw
 LIFT_TOP = (458.0, 404.0)     # her paws held over her head ('lift')
-HEADER_BUTTONS = ('support_button', 'update_button', 'subtitle_studio_button', 'model_workshop_button',
-                  'recognition_history_button', 'return_recognition_button', 'ask_bunny_button',
-                  'app_settings_button')
 # Gears she can mend, in order: the AI card's 「AI 设置」, the home page's 「高级设置」, the header's 「设置」.
 GEARS = ('ai_settings_button', 'home_task_settings_button', 'app_settings_button')
 SEATS = ('start_button', 'media_frame', 'studio_recent_hero', 'home_process_card', 'add_glossary_button',
@@ -107,6 +106,7 @@ SEATS = ('start_button', 'media_frame', 'studio_recent_hero', 'home_process_card
 HOME_PAGE, STUDIO_PAGE, WORKSHOP_PAGE = '首页', '字幕工作台', '模型工坊'
 SMALL_HEIGHT = 96             # her height in the studio's editor (logical px at 100 %)
 NAP_S = (22.0, 42.0)          # one nap in a corner of the editor
+DOZE_S = (20.0, 35.0)         # 2026-12-01: dozed off with nothing to do, she wakes by herself after this
 EDITOR_QUIET_S = 1.0          # in the editor she may go to a corner even while the user works
 ONE_BUTTON = ('push', 'tug', 'knock', 'flick', 'tickle', 'polish', 'lift', 'blow', 'lean_nap')
 RECENT_HISTORY = 4
@@ -393,24 +393,6 @@ ERRAND_POOLS = {
          '占到一个舒服的小位置啦！', '从高处看大家工作好有趣～', '安静坐在这里陪着你哦！',
          '像小阳台一样通风又好坐～', '蹭蹭位置，乖乖坐好不乱动～', '歇息一下再跳回去呀！'),
     ),
-    'hang_start': (
-        ('荡秋千咯～顶部扶手结结实实的还真好玩！', '抓紧啦！高空吊环开晃～', '嘿！吊在按钮底下比挂在钥匙环还威风！',
-         '起飞——把这排工具栏改造成游乐单杠！', '两只爪子紧抓边缘！下边经过的自行让路哦～', '挂住了！在上面晃呀晃地像荡秋千一样！',
-         '芜湖～悬空晃悠还挺凉快！', '抓牢别松手，从左边一路荡到右边去！', '吊环选手兔白就位，晃起来咯～',
-         '手劲大着呢，才不会轻易掉下来！'),
-        ('荡秋千咯～', '抓紧啦！', '嘿！', '抓着上面的按钮荡秋千喽～',
-         '晃呀晃呀，好好玩！', '小手手牢牢抓着边边不放～', '好像小吊床一样摇来摇去！',
-         '上面风凉凉的，好开心呀！', '咻～荡过去找下一个按钮拉拉手！', '小脚在空中晃啊晃的～'),
-    ),
-    'hang_high': (
-        ('好高呀～感觉再晃半下都能碰着标题栏了！', '哇哦，往下看按钮都变得小小一块！', '荡这么高太刺激啦，风刮得耳朵直抖！',
-         '荡到最高点啦！上面风好凉快呀～', '呜哇好像有点高……__才不会怕呢，抓稳就好__！', '晃起来了！看我像不像自由飘荡的小吊坠！',
-         '这高度有点晕……但视野好到不想下去！', '再晃高一丢丢！马上摸着顶栏了耶！', '嘿嘿，在高处晃来晃去发出清脆的叮当声～',
-         '离下面好远哦，千万别趁现在切页面啊喂！'),
-        ('好高～', '哇，下面好远呀～', '荡得好高好开心！', '耳边都是风呼呼的声音呢！',
-         '小心抓紧，不害怕哦～', '轻轻荡过去啦～', '视野一下子变得好开阔！',
-         '摇摇晃晃的像在云朵上荡秋千～', '哇，再晃高一点点咯！', '高空兜风真有趣呀～'),
-    ),
     'card_hop_start': (
         ('跳过去～挨个检阅一下这几张卡片！', '一、二、三！看兔白踏着卡片轻功跳！', '这张工程瞅一眼～刚刚好像看到熟词了！',
          '跳格子开局！爪子踩过去咯～', '蹦蹦蹦！每一张卡片我都要巡视一遍！', '开始小巡逻！从头到尾每张卡片踩一脚～',
@@ -439,6 +421,11 @@ ERRAND_POOLS = {
          '哇，感觉这个模型好温柔好好用～', '凑近瞧瞧细节……嗯嗯不错不错！', '以后就拜托这位模型伙伴咯～'),
     ),
 }
+
+
+from .bunny_page_errands import LIST_HEIGHT, PAGE_POOLS, PageErrands  # noqa: E402
+
+ERRAND_POOLS.update(PAGE_POOLS)          # 2026-12-01: the editor's, the term library's and the history's lines
 
 
 def _say(text: str) -> str:
@@ -771,11 +758,42 @@ class Leap(_Move):
         return False
 
 
+class Fall(_Move):
+    """Missed in the air: she drops straight to ``to`` under gravity (2026-12-01, user: she used to
+    jump back to where she started; a miss should end on the floor), and hits it with a thud."""
+
+    GRAVITY = 2600.0               # px/s² at 100 %
+
+    def __init__(self, errands, to: QPointF, drift: float = 0.0):
+        super().__init__(errands, to, face=False)
+        self.drift = drift
+
+    def start(self, now: float):
+        super().start(now)
+        self._begin()
+        drop = max(0.0, self.b.y() - self.a.y())
+        self.fly = max(.12, math.sqrt(2 * max(drop, 8.0) / self.GRAVITY)) * PACE
+
+    def update(self, now: float) -> bool:
+        mascot = self.e.mascot
+        u = min(1.0, (now - self.t0) / self.fly)
+        x = self.a.x() + (self.b.x() - self.a.x()) * u + self.drift * u * (1 - u)
+        y = self.a.y() + (self.b.y() - self.a.y()) * u * u
+        mascot.stretch = .1 * u                        # stretched out as she falls
+        self._place(QPointF(x, y), .2 * u * (1 if self.drift >= 0 else -1))
+        if u >= 1:
+            self._land(3.0)
+            self.e._sfx('land')
+            self.e._sfx('bonk', volume=.8)
+            return self._end()
+        return False
+
+
 # ---------------------------------------------------------------------- the errands
 from .bunny_scenes import HOME_SUGGEST_IDLE_S, LOADING, SCENE_GAP_S, SCENES, SUGGEST_GAP_S, SceneErrands  # noqa: E402
 
 
-class BunnyErrands(SceneErrands, QObject):
+class BunnyErrands(PageErrands, SceneErrands, QObject):
     def __init__(self, chat):
         super().__init__(chat)
         from ..design.bunny_button_fx import ButtonFx
@@ -812,10 +830,41 @@ class BunnyErrands(SceneErrands, QObject):
                               self._input)
         except Exception:  # noqa: BLE001 - without it she only waits for her own timer
             pass
+        self._closed = False
+        self._guarded_library = None
+        self._guarded_controls = ()
+        self.window.installEventFilter(self)
+        self._guarded_mascot = None
+        self._watch_source_guard()
+        self._watcher.timeout.connect(self._watch_source_guard)
+        self._sync_activity()
         pages = getattr(chat.window_, 'pages', None)
         if pages is not None:
             # The page behind the studio's loading card may change while she sits on the card.
-            pages.currentChanged.connect(lambda _index: self.context() == LOADING or self.interrupt())
+            pages.currentChanged.connect(self._page_changed)
+
+    def _page_changed(self, _index):
+        if self.context() != LOADING:
+            self.interrupt()
+        self._sync_activity()
+
+    def _sync_activity(self):
+        if self._closed:
+            return
+        library = getattr(self._studio(), 'project_library_scroll', None)
+        if library is not None and self._guarded_library is not library:
+            self._guarded_library = library
+            library.installEventFilter(self)
+        active = self.window.isVisible() and self.window.isActiveWindow() and not self.window.isMinimized()
+        context = self.context() if active else None
+        run = active and context != 'editor'
+        if context == 'editor':
+            self._watch_source_guard()
+        for timer in (self._watcher, self._check):
+            if run and not timer.isActive():
+                timer.start()
+            elif not run and timer.isActive():
+                timer.stop()
 
     # ------------------------------------------------------------ helpers
     @property
@@ -830,8 +879,13 @@ class BunnyErrands(SceneErrands, QObject):
     def window(self):
         return self.chat.window_
 
-    def _input(self, _watched, _event) -> bool:
+    def _input(self, _watched, event) -> bool:
         self.input_at = time.monotonic()
+        try:
+            if event.type() == QEvent.Type.KeyPress:
+                self._key_at = self.input_at        # 2026-12-01: typing, for her drumming along
+        except RuntimeError:
+            pass
         return False
 
     def busy(self) -> bool:
@@ -942,12 +996,16 @@ class BunnyErrands(SceneErrands, QObject):
             studio = self._studio()
             library = getattr(studio, 'project_library_scroll', None) if studio is not None else None
             return 'hub' if _visible(library) else 'editor'
-        return {HOME_PAGE: 'home', WORKSHOP_PAGE: 'workshop'}.get(page, 'other')
+        return {HOME_PAGE: 'home', WORKSHOP_PAGE: 'workshop', '术语库': 'terms', '识别记录': 'history'}.get(page, 'other')
 
     def _height_for(self, context: str) -> int:
         from . import ui_zoom
         from .bunny_chat import BunnyChat
-        return ui_zoom.px(SMALL_HEIGHT if context == 'editor' else BunnyChat.MASCOT_HEIGHT)
+        if context == 'editor':
+            return ui_zoom.px(SMALL_HEIGHT)
+        if context in ('terms', 'history'):
+            return ui_zoom.px(LIST_HEIGHT)          # 2026-12-01: a little smaller over those lists
+        return ui_zoom.px(BunnyChat.MASCOT_HEIGHT)
 
     def _prepare_height(self, height: int):
         """Ask for her pictures at ``height`` ahead, so the change shows no placeholder."""
@@ -998,31 +1056,135 @@ class BunnyErrands(SceneErrands, QObject):
             return False
         if mascot.current_move and not (allow_fidget and mascot.current_move in self.FIDGETS):
             return False
+        from .startup_warmup import warming
+        if warming(window):
+            return False                   # 2026-12-01: not under the launch screen
         from .bunny_resident import tour_open
         return not tour_open(window)
 
+    def _still_for_loading(self) -> None:
+        """A project loads: she stands still where she is, as one picture, until it is done
+        (2026-12-03). Tossed or held, she settles first; the next look round stills her."""
+        mascot, puck = self.mascot, self.puck
+        if mascot is None or puck is None or puck.press is not None or puck.mode != 'rest':
+            return
+        mascot.hold_still(True, 'loading')
+        self._still_until = math.inf               # until the card goes (_release_still)
+
+    def _prepare_away(self) -> None:
+        """While she rests with nothing going on, her resting loop is drawn ahead of time for the
+        player that keeps her moving while a project loads (2026-12-04, ``bunny_loop_player``)."""
+        mascot, puck = self.mascot, self.puck
+        if mascot is None or puck is None or mascot.held_still or mascot.reduced_motion:
+            return
+        # Out on the page and at rest (a fidget or a greeting may be under way: it is left out of
+        # the pictures); not while carried, docked on her card or in the minimised window.
+        if puck.docked or puck.mode != 'rest' or puck.press is not None:
+            return
+        try:
+            if not self.window.isVisible() or self.window.isMinimized():
+                return
+        except RuntimeError:
+            return
+        try:
+            from . import bunny_loop_player
+            if not bunny_loop_player.enabled():
+                return
+            away = mascot.away
+            if away is None or away.puck is not puck:
+                if away is not None:
+                    away.close()
+                away = mascot.away = bunny_loop_player.BunnyAway(puck)
+            away.prepare(mascot)
+        except Exception:  # noqa: BLE001 - without it she stands still while a project loads
+            pass
+
+    def _stop_for_loading(self) -> None:
+        """A project starts loading: whatever she was doing stops where she is (2026-12-03, user:
+        loading speed first, she may simply stop). Mid-hop she lands straight down, not in mid-air."""
+        step, puck = self._step, self.puck
+        ground = None
+        if isinstance(step, _Move) and puck is not None and hasattr(step, 'a') and hasattr(step, 'b'):
+            a, b, at = step.a, step.b, puck.pos
+            span = b.x() - a.x()
+            t = 1.0 if abs(span) < 1 else max(0.0, min(1.0, (at.x() - a.x()) / span))
+            ground = QPointF(at.x(), a.y() + (b.y() - a.y()) * t)
+        self.interrupt()
+        if ground is not None and puck.press is None:
+            step._place(puck._clamp(ground))
+        self._still_for_loading()
+
+    def _loading_mood(self) -> bool:
+        """Sad with the card when opening fails (herself again, not a picture); True while failed."""
+        session = getattr(self.window, '_studio_loading_session', None)
+        failed = self.context() == LOADING and getattr(session, 'state', '') == 'failed'
+        if failed != getattr(self, '_loading_sad', False) and self.mascot is not None:
+            self._loading_sad = failed
+            if failed:
+                self._still_until = 0.0
+                self.mascot.hold_still(False, 'loading')
+                self.mascot.set_mood('sad')
+                self._line(random.choice(('没打开……按「重试」再试一次？', '呜，没能打开工程')))
+            else:
+                self.mascot.set_mood('idle')
+        return failed
+
+    def _release_still(self, now: float) -> bool:
+        """After the loading card: still until ``_still_until`` (bunny_scenes), or a touch."""
+        mascot, puck = self.mascot, self.puck
+        if mascot is None or not mascot.held_still or self.context() == LOADING:
+            return False                               # while it loads, the LOADING branch decides
+        until = getattr(self, '_still_until', 0.0)
+        if until == math.inf:
+            from . import bunny_scenes
+            until = self._still_until = now + bunny_scenes.LOADING_SETTLE_S
+        touched = puck is None or puck.press is not None   # picked up: herself at once
+        if now < until and not touched:
+            return True
+        self._still_until = 0.0
+        mascot.hold_still(False, 'loading')
+        return False
+
     def _consider(self):
         now = time.monotonic()
+        if self._release_still(now):
+            return
         context = self.context()
         if context != getattr(self, '_context', None):
             changed = getattr(self, '_context', None) is not None
             self._context = context
-            if changed and self._gen is not None and self.name != 'resize':
+            if context == LOADING:
+                if self.name != 'resize':
+                    self._stop_for_loading()           # 2026-12-03: she stops where she is, at once
+            elif changed and self._gen is not None and self.name != 'resize':
                 self.interrupt()                       # e.g. a project opened under her: those cards are gone
             if context == 'editor':
                 self.next_at = min(self.next_at, now + 1.2)   # out of the way soon
                 self._prepare_height(self._height_for(context))
-            elif context == LOADING:
-                self.next_at = min(self.next_at, now + .3)    # over to the loading card soon
+        self._loading_mood()
+        if self._release_still(now):
+            return                                     # the card just went: still while it settles in
         try:
             self.scene_report(context)                 # progress and suggestions, also mid-errand
         except RuntimeError:
             pass
+        if context == 'editor':
+            self.editor_watch()                        # 2026-12-01: playback and edits, for her choices
+        else:
+            self.__dict__.pop('_editor_since', None)
+        if context != LOADING:
+            self._prepare_away()                       # 2026-12-04: her loop for the next loading
         if self._gen is not None:
             return
         if context == LOADING:
-            self.next_at = min(self.next_at, now + .6)        # back onto the card (after a press)
-        quiet = EDITOR_QUIET_S if context in ('editor', LOADING) else INPUT_QUIET_S
+            if not self._loading_mood():
+                self._still_for_loading()              # put down or settled meanwhile: still now
+            view = self.loading_view()
+            if view is not None and self.mascot is not None:
+                view.set_live_bunny(self.mascot.isVisible())   # 2026-11-27: one bunny, not two
+            return                                     # no errands while a project loads
+        self._wake_from_doze(now)
+        quiet = EDITOR_QUIET_S if context == 'editor' else INPUT_QUIET_S
         if now - self.input_at < quiet or not self._free():
             return
         wanted = self._height_for(context)
@@ -1030,15 +1192,40 @@ class BunnyErrands(SceneErrands, QObject):
             self.start('resize', wanted)
             return
         if now < self.next_at:
-            if context not in ('editor', LOADING) and now >= self.fidget_at:
-                self.fidget_at = now + random.uniform(*FIDGET_S)
-                self._fidget()
+            if context != LOADING and now >= self.fidget_at:
+                self.fidget_at = now + random.uniform(*FIDGET_S) * (1.6 if context == 'editor' else 1.0)
+                self._fidget(may_step=context != 'editor')     # 2026-12-01: small ones in the editor too
             return
         choice = self.pick()
         if choice is None:
             self.postpone(8.0)
             return
         self.start(*choice)
+
+    def _wake_from_doze(self, now: float) -> None:
+        """2026-12-01 (user: in Subtitle Studio she nearly always slept): her chat's doze used to last until
+        the pointer came near her, and blocked every errand meanwhile. Now she wakes up on her own after a
+        while (folded by the user or at start, the window in front) and carries on."""
+        chat = self.chat
+        if not getattr(chat, '_dozing', False):
+            self.__dict__.pop('_doze_since', None)
+            return
+        since = self.__dict__.setdefault('_doze_since', now)
+        if now - since < getattr(self, '_doze_for', DOZE_S[0]):
+            return
+        if not chat.collapsed or getattr(chat, 'fold_reason', '') not in ('user', 'start') or chat.busy:
+            return
+        try:
+            if QApplication.instance().applicationState() != Qt.ApplicationState.ApplicationActive:
+                return
+        except RuntimeError:
+            return
+        self._doze_for = random.uniform(*DOZE_S)
+        self.__dict__.pop('_doze_since', None)
+        awake = getattr(chat, '_awake', None)
+        if callable(awake):
+            awake()
+            self.postpone(random.uniform(1.5, 3.0))
 
     # ------------------------------------------------------------ the frame
     def tick(self):
@@ -1093,6 +1280,8 @@ class BunnyErrands(SceneErrands, QObject):
             self.postpone(.6)
         elif finished == 'nap':
             self.postpone(random.uniform(4.0, 12.0))
+        elif self.context() == 'editor':
+            self.postpone(random.uniform(5.0, 11.0))     # 2026-12-01: livelier in the editor
         elif self.context() in SCENES:
             self.postpone(random.uniform(*SCENE_GAP_S))   # pages for waiting: something to watch often
         else:
@@ -1127,8 +1316,14 @@ class BunnyErrands(SceneErrands, QObject):
         yield Hop(self, self.home)
 
     def close(self):
+        self._closed = True
         self.interrupt()
         self.fx.clear()
+        mascot = self.mascot
+        away = getattr(mascot, 'away', None) if mascot is not None else None
+        if away is not None:
+            mascot.away = None
+            away.close()
         self._frame.stop()
         self._check.stop()
         self._watcher.stop()
@@ -1215,19 +1410,6 @@ class BunnyErrands(SceneErrands, QObject):
         spot = self.puck.spot_for(point, QPointF(x, rect.top() + 3))
         return spot if self._fits(spot) else None
 
-    def _header_buttons(self) -> list:
-        window = self.window
-        buttons = [getattr(window, name, None) for name in HEADER_BUTTONS]
-        rows = []
-        for button in buttons:
-            if not (_visible(button) and button.isEnabled()):
-                continue
-            rect = self._rect(button)
-            spot = self.puck.spot_for(RING, QPointF(rect.center().x(), rect.bottom() - 1))
-            if self._fits(spot):
-                rows.append((rect.center().x(), button))
-        return [button for _x, button in sorted(rows, key=lambda row: row[0])]
-
     def _row(self, buttons) -> list:
         """Three or more buttons side by side on one line (for the dominoes), or []."""
         rows = {}
@@ -1283,6 +1465,15 @@ class BunnyErrands(SceneErrands, QObject):
         context = self.context()
         if context in ('editor', LOADING):
             return []
+        if context in ('terms', 'history'):
+            # 2026-12-01 (user: there she still did the home page's set, playing with nothing): only what
+            # is really on those pages, and now and then a button of the page itself.
+            found = self.page_candidates(context)
+            buttons = [b for b in self._buttons() if self._side_spot(b, PAW_FRONT) is not None]
+            random.shuffle(buttons)
+            for button in buttons[:1]:
+                found.append((random.choice(('polish', 'knock', 'flick', 'tickle')), button))
+            return found
         if context in SCENES:
             found += self.scene_candidates(context)
         elif context == 'home' and time.monotonic() - self.input_at > HOME_SUGGEST_IDLE_S:
@@ -1307,9 +1498,6 @@ class BunnyErrands(SceneErrands, QObject):
         seats = [widget for widget in seats if _visible(widget) and self._seat_spot(widget) is not None]
         if seats:
             found.append(('sit_on', random.choice(seats)))
-        bars = self._header_buttons()
-        if len(bars) >= 2:
-            found.append(('hang_on', bars))
         buttons = self._buttons()
         row = self._row(buttons)
         if row:
@@ -1330,20 +1518,10 @@ class BunnyErrands(SceneErrands, QObject):
     def pick(self):
         context = self.context()
         if context == LOADING:
-            view = self.loading_view()
-            return ('loading_seat', view) if view is not None else None
+            return None                    # 2026-12-03: she stays where she is while a project loads
         if context == 'editor':
-            spots = self._safe_spots()
-            if not spots:
-                return None
-            here = self.puck.pos
-            near = min(spots, key=lambda spot: math.hypot(spot.x() - here.x(), spot.y() - here.y()))
-            placed = time.monotonic() - self.puck.placed_at < PLACED_QUIET_S
-            if placed and self._safe_here():
-                return ('nap', QPointF(here))      # put there by the user: she naps where she is
-            others = [spot for spot in spots if spot is not near]
-            spot = random.choice(others) if others and random.random() < .45 and not placed else near
-            return ('nap', spot)
+            # 2026-12-01 (user: in the studio she nearly always slept): many quiet things to do, nap rarer.
+            return self.editor_pick()
         mischief = self._mischief()
         if mischief is not None:
             return mischief
@@ -1860,71 +2038,6 @@ class BunnyErrands(SceneErrands, QObject):
             self._cleanup(widget, moves=('sit',), prop=False)
         yield .4
 
-    # ------------------------------------------------------------ 15. swing along the header
-    def _hang_on(self, buttons):
-        mascot = self.mascot
-        if not buttons:
-            return
-        here = self.puck.pos
-        start = 0 if abs(self._rect(buttons[0]).center().x() - here.x()) < abs(
-            self._rect(buttons[-1]).center().x() - here.x()) else len(buttons) - 1
-        order = buttons if start == 0 else list(reversed(buttons))
-        order = order[:random.choice((2, 3))]
-        held = []
-
-        def ring_spot(button):
-            rect = self._rect(button)
-            return self.puck.spot_for(RING, QPointF(rect.center().x(), rect.bottom() - 1))
-
-        def grab(button):
-            def done():
-                button.setDown(True)
-                held.append(button)
-                self.fx.kick(button, pivot=(.5, 0.0), y=80, squash=-1.6)
-                self.fx.hold(button, pivot=(.5, 0.0), y=4)
-            return done
-        self._line(self._from_pool('hang_start'))
-        try:
-            first = ring_spot(order[0])
-            yield Hop(self, QPointF(first.x(), first.y() + 90))
-            for index, button in enumerate(order):
-                yield Leap(self, ring_spot(button), height=26 if index else 34, on_land=grab(button))
-                previous = order[index - 1] if index else None
-                if previous is not None and previous in held:
-                    previous.setDown(False)
-                    held.remove(previous)
-                    self.fx.release(previous)
-                    self.fx.kick(previous, pivot=(.5, 0.0), angle=60, y=-70)
-                self._face(False)
-                mascot.play('hang')
-
-                def swing(beat, button=button):
-                    self.fx.kick(button, pivot=(.5, 0.0), angle=(-70 if beat % 2 else 70))
-                    self._sfx('swing')
-                yield Beats(2, .9, .25, swing)
-                if index == 1:
-                    self._line(self._from_pool('hang_high'))
-                mascot.stop_move('hang')
-            last = order[-1]
-            for button in list(held):
-                button.setDown(False)
-                held.remove(button)
-                self.fx.release(button)
-                self.fx.kick(button, pivot=(.5, 0.0), angle=-50, y=-80)
-            land = ring_spot(last)
-            yield Leap(self, QPointF(land.x(), land.y() + 100), height=20)
-            mascot.act('cheer')
-            yield 1.2
-        finally:
-            for button in held:
-                try:
-                    button.setDown(False)
-                except RuntimeError:
-                    pass
-                self.fx.release(button)
-            self._cleanup(moves=('hang',), prop=False)
-        yield Hop(self, self.home)
-
     # ------------------------------------------------------------ 16. hop from card to card
     def _card_hop(self, cards):
         mascot = self.mascot
@@ -2015,10 +2128,54 @@ class BunnyErrands(SceneErrands, QObject):
             mascot.stop_move('spin')
         self.home = QPointF(puck.pos)
 
+    def _source_controls(self):
+        monitor = getattr(self._studio(), 'source_monitor', None)
+        return [widget for widget in getattr(monitor, 'bunny_exclusion_widgets', ()) if _visible(widget)]
+
+    def _watch_source_guard(self):
+        mascot = self.mascot
+        if mascot is not None and mascot is not self._guarded_mascot:
+            mascot.installEventFilter(self)
+            self._guarded_mascot = mascot
+        controls = tuple(self._source_controls())
+        if controls != self._guarded_controls:
+            self._guarded_controls = controls
+            for widget in controls:
+                widget.installEventFilter(self)
+            if mascot is not None and mascot.isVisible():
+                self._mask_source_controls(mascot)
+
+    def _mask_source_controls(self, mascot):
+        from PySide6.QtGui import QRegion
+        region = QRegion(mascot.rect())
+        for widget in self._source_controls():
+            origin = mascot.mapFromGlobal(widget.mapToGlobal(QPoint()))
+            region -= QRegion(QRect(origin, widget.size()))
+        if region == QRegion(mascot.rect()):
+            if not mascot.mask().isEmpty(): mascot.clearMask()
+        else:
+            effective = region if not region.isEmpty() else QRegion(-2, -2, 1, 1)
+            if effective != mascot.mask(): mascot.setMask(effective)
+
+    def eventFilter(self, watched, event):
+        kind = event.type()
+        if self._closed:
+            return False
+        if (watched is self.window or watched is self._guarded_library) and kind in (
+                QEvent.Type.WindowActivate, QEvent.Type.WindowDeactivate, QEvent.Type.WindowStateChange,
+                QEvent.Type.Show, QEvent.Type.Hide):
+            QTimer.singleShot(0, self, self._sync_activity)
+        if kind in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Hide):
+            if watched is self._guarded_mascot or watched in self._guarded_controls:
+                if self._guarded_mascot is not None:
+                    self._mask_source_controls(self._guarded_mascot)
+        return False
+
     def _editor_blockers(self) -> list:
         """The timeline, the picture and the subtitle editor: never cover these."""
         studio = self._studio()
         rects = []
+        rects.extend(self._rect(widget).adjusted(-7, -9, 7, 9) for widget in self._source_controls())
         for name in ('timeline', 'video_overlay_host', 'cue_editor', 'subtitle_edit_dock', 'review_summary_strip'):
             widget = getattr(studio, name, None) if studio is not None else None
             if _visible(widget):
@@ -2268,16 +2425,42 @@ class BunnyErrands(SceneErrands, QObject):
                 mascot.play('cling')
                 yield Dangle(self, random.uniform(*DANGLE_S))
                 return                         # let go: she drops, the puck lands her (after_landing)
-            if random.random() < .6:
-                self._line(self._from_pool('pounce_missed'))
-            yield Leap(self, start, height=6, crouch=.0, face=False)
-            mascot.stop_move('catch')
-            if random.random() < .5:
-                mascot.act('pout')
-            yield .3
+            # 2026-12-01 (user: she pounced and came straight back, abrupt; a miss should leave her on
+            # the floor, then a few words — mischief that failed): she drops where she is, falls flat,
+            # lies there a moment, gets up, dusts off or rubs her head, and stays where she fell.
+            yield from self._flop(start)
         finally:
             mascot.stop_move('catch')
             mascot.stop_move('cling')
+            mascot.unstick('stars')
+
+    def _flop(self, start: QPointF):
+        from ..design.bunny_moves import FLOP_S, FLOP_UP
+        mascot, puck = self.mascot, self.puck
+        here = QPointF(puck.pos)
+        ground = QPointF(here.x(), max(start.y(), here.y()))
+        if not self._fits(ground):
+            ground = puck._clamp(ground)
+        mascot.stop_move('catch')
+        yield Fall(self, ground, drift=18.0 if mascot.mirrored else -18.0)
+        self._overlay().burst('dust', puck.window_point(FEET), self.clock(), .7, direction=-math.pi / 2)
+        mascot.play('flop')                  # on the floor she loses her balance and falls flat
+        flop_s = FLOP_S * PACE
+        yield .35 * PACE
+        mascot.stick('stars')
+        self._line(self._from_pool('pounce_flop'))
+        yield max(0.0, flop_s * FLOP_UP - .35 * PACE)
+        mascot.unstick('stars')
+        yield flop_s * (1 - FLOP_UP) + .05
+        mascot.stop_move('flop')
+        mascot.play(random.choice(('dust_off', 'rub_head')))
+        yield 1.5
+        if random.random() < .7:
+            self._line(self._from_pool('pounce_flop_up'))
+        if random.random() < .5:
+            mascot.act(random.choice(('pout', 'hmph', 'smirk')))
+            yield 1.0
+        self.home = QPointF(puck.pos)          # she stays where she fell
 
     # ------------------------------------------------------------ wandering on the home page
     def _wander_spot(self):
@@ -2325,7 +2508,7 @@ class BunnyErrands(SceneErrands, QObject):
 
     # ------------------------------------------------------------ put down on something
     def landed(self) -> bool:
-        """Put down gently with the card folded: on a gear, the book, a header button or a seat she
+        """Put down gently with the card folded: on a gear, the book or a seat she
         gets busy there."""
         puck, mascot = self.puck, self.mascot
         if puck is None or mascot is None or puck.docked or self._gen is not None or mascot.reduced_motion:
@@ -2335,14 +2518,10 @@ class BunnyErrands(SceneErrands, QObject):
         window = self.window
         paws = puck.window_point(PAWS)
         feet = puck.window_point(FEET)
-        ring = puck.window_point(RING)
         for name, target in self.candidates():
             if name in ('fix_gear', 'read_book'):
                 if self._rect(target).adjusted(-20, -20, 20, 20).contains(paws.toPoint()):
                     return self.start(name, target)
-        for button in self._header_buttons():
-            if self._rect(button).adjusted(-12, -10, 12, 28).contains(ring.toPoint()):
-                return self.start('hang_on', [button])
         under = window.childAt(feet.toPoint() + QPoint(0, 4))
         seats = [getattr(window, name, None) for name in SEATS]
         while under is not None and under is not window:
@@ -2355,4 +2534,4 @@ class BunnyErrands(SceneErrands, QObject):
         return False
 
 
-__all__ = ['BunnyErrands', 'Beats', 'Hop', 'Leap', 'Step', 'Wait', 'icon_centre']
+__all__ = ['BunnyErrands', 'Beats', 'Fall', 'Hop', 'Leap', 'Step', 'Wait', 'icon_centre']

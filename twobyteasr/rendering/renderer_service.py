@@ -167,7 +167,8 @@ class RendererService:
     """Own one lazy Node service and recover one broken service generation."""
 
     def __init__(self, renderer_root: str | Path | None = None) -> None:
-        self.root = Path(renderer_root or Path(__file__).resolve().parent.parent.parent / "renderer").resolve()
+        self._explicit_root = renderer_root
+        self.root = self._resolve_root()
         self._process: Any | None = None
         self._reader: threading.Thread | None = None
         self._stderr_reader: threading.Thread | None = None
@@ -180,6 +181,10 @@ class RendererService:
         self._shutdown_generation = 0
         self._closing = False
         self._stderr_tail: queue.Queue[str] = queue.Queue(maxsize=80)
+
+    def _resolve_root(self):
+        from .renderer_environment import renderer_root
+        return Path(self._explicit_root or renderer_root()).resolve()
 
     @property
     def process_id(self) -> int | None:
@@ -203,6 +208,7 @@ class RendererService:
     def _start_locked(self) -> None:
         if self._process is not None and self._process.poll() is None:
             return
+        self.root = self._resolve_root()
         service_path = self.root / "service.mjs"
         if not service_path.is_file():
             raise RendererServiceError(f"renderer service entry is missing: {service_path}")

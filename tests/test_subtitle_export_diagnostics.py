@@ -45,7 +45,10 @@ def dialog_for(tmp_path, monkeypatch):
 def test_specific_error_details_and_copy_without_automatic_clipboard_change(tmp_path,monkeypatch):
     d=dialog_for(tmp_path,monkeypatch)
     write=export._atomic_text_write
-    monkeypatch.setattr(export,"_atomic_text_write",lambda path,text:write(path,text.replace("第二句话","损坏")))
+    def corrupt(path, chunks):
+        write(path, chunks)
+        path.write_text(path.read_text("utf8").replace("第二句话", "损坏"), encoding="utf8")
+    monkeypatch.setattr(export, "_atomic_text_write", corrupt)
     d.export_button.click()
     wait_export(d)
     assert "S02 第 2 条字幕" in d.warning.text() and d.error_details_button.isVisible()
