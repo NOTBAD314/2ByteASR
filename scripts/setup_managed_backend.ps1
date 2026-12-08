@@ -1,6 +1,8 @@
 ﻿# End-user bootstrap: only private, pinned tools/interpreters; no system installs.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string[]]$ModelKey, [string]$RepairRoles = '')
+# -Component ocr (2026-12-08): only uv, the private Python and the picture-text scan's RapidOCR runtime
+# (install_ocr_runtime.py); no recognition runtime is built and -ModelKey is not needed.
+param([string[]]$ModelKey = @(), [string]$RepairRoles = '', [string]$Component = '')
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Console]::OutputEncoding
@@ -8,6 +10,9 @@ $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 $root = Split-Path -Parent $PSScriptRoot
 $ModelKey=@($ModelKey | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | Select-Object -Unique)
+if ($Component -and $Component -ne 'ocr') { throw ('Unknown component: '+$Component) }
+if (-not $Component -and -not $ModelKey.Count) { throw 'ModelKey is required.' }
+if ($Component -and $RepairRoles) { throw '-Component cannot be combined with -RepairRoles.' }
 if (-not $env:TWOBYTEASR_DEPLOY_JOB_ID) { $env:TWOBYTEASR_DEPLOY_JOB_ID=[guid]::NewGuid().ToString('N') }
 foreach ($entry in @(Get-ChildItem Env:)) {
     if ($entry.Name -match '^(PYTHON|PIP_|UV_|CONDA_|_PYI)' -or $entry.Name -in @('VIRTUAL_ENV','__PYVENV_LAUNCHER__') -or $entry.Name -match '^TWOBYTEASR_.*_PYTHON$') {
@@ -403,6 +408,13 @@ try {
     Install-ManagedPython $version
     $python=Join-Path $env:UV_PYTHON_INSTALL_DIR ('cpython-'+$version+'-windows-x86_64-none\python.exe')
     if (-not (Test-Path -LiteralPath $python)) { throw 'Managed Python missing after installation' }
+    if ($Component -eq 'ocr') {
+        Stage 'dependencies_installing'
+        Run-Bounded $python @('-I','-X','utf8','-B',(Join-Path $PSScriptRoot 'install_ocr_runtime.py'),'--root',$root,'--uv',$script:uv) 3000
+        if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -ErrorAction Stop }
+        Stage 'runtime_ready'
+        return
+    }
     Stage 'dependencies_installing'
     $installerArguments=@('-I','-X','utf8','-B',(Join-Path $PSScriptRoot 'install_managed_backend.py'),'--root',$root,'--uv',$script:uv,'--models',($ModelKey -join ','))
     if ($RepairRoles) { $installerArguments+=@('--repair-roles',$RepairRoles) }

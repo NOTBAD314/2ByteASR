@@ -188,7 +188,15 @@ class _Carrier(QWidget):
 
 
 class _EdgeGlow(QWidget):
-    """The glow where she hits an edge; never takes a click."""
+    """The glow where she hits an edge; never takes a click.
+
+    2026-12-08 (user: thrown, she visibly stutters when she hits a screen edge). Measured with
+    scripted throws: every hit used to show this full-window translucent layer, lay it over the
+    window twice, raise it (and the carrier after it), repaint all of it on each glow frame and
+    hide it again 180 ms later — 0.5–3 ms in the hit frame plus a new full-window surface for the
+    compositor each time. Now it is shown once when she is picked up or thrown (``arm``) and hidden
+    when she rests (``disarm``); a hit only starts the flash and repaints the small box it covers.
+    """
 
     def __init__(self, window, floating: bool, color: str):
         super().__init__(window, _tool_flags(False) if floating else Qt.WindowType.Widget)
@@ -198,13 +206,18 @@ class _EdgeGlow(QWidget):
             self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.color = QColor(color)
         self.flash = None              # (x, y, power, started, side) in window coordinates
+        self._flash_rect = QRect()     # what the last flash painted (repainted clear once it ends)
+        self._armed = False
         from ..design.frame_clock import FrameTimer
         self._timer = FrameTimer(self, 16)
         self._timer.timeout.connect(self._tick)
         self.hide()
 
-    def show_hit(self, x: float, y: float, power: float, side: str, window_rect: QRect, floating: bool, window):
-        self.flash = (x, y, power, time.perf_counter(), side)
+    def arm(self, window_rect: QRect, floating: bool, window) -> bool:
+        """Over the window and shown (clear) for a flight; True when it was just shown (raise her after it)."""
+        self._armed = True
+        if not self.isHidden():
+            return False
         if floating:
             from . import floating_anchor
             floating_anchor.cover_window(self, window)
@@ -214,15 +227,42 @@ class _EdgeGlow(QWidget):
         if floating:
             floating_anchor.cover_window(self, window)      # its native window exists only from here
         self.raise_()
+        return True
+
+    def disarm(self):
+        """She rests: the layer goes once the flash under way has faded."""
+        self._armed = False
+        if self.flash is None:
+            self._timer.stop()
+            self.hide()
+
+    @staticmethod
+    def _box(x: float, y: float, side: str) -> QRect:
+        rx, ry = (130, 50) if side in ('top', 'bottom') else (50, 130)
+        return QRectF(x - rx - 2, y - ry - 2, 2 * rx + 4, 2 * ry + 4).toAlignedRect()
+
+    def show_hit(self, x: float, y: float, power: float, side: str, window_rect: QRect, floating: bool, window):
+        if self.isHidden():
+            self.arm(window_rect, floating, window)        # a hit outside an armed flight: as before
+            self._armed = False
+        if not self._flash_rect.isNull():
+            self.update(self._flash_rect)                  # the previous flash's place, cleared
+        self.flash = (x, y, power, time.perf_counter(), side)
+        self._flash_rect = self._box(x, y, side)
+        self.update(self._flash_rect)
         self._timer.start()
 
     def _tick(self):
         if self.flash is None or (time.perf_counter() - self.flash[3]) * 1000 > FLASH_MS:
             self.flash = None
             self._timer.stop()
-            self.hide()
+            if not self._flash_rect.isNull():
+                self.update(self._flash_rect)
+                self._flash_rect = QRect()
+            if not self._armed:
+                self.hide()
             return
-        self.update()
+        self.update(self._flash_rect)
 
     def paintEvent(self, _event):  # noqa: N802 - Qt override
         if self.flash is None:
@@ -329,6 +369,13 @@ class BunnyPuck:
         self.phys.flight_s = 0.0
         self.phys.on_floor = False
         self.mode = 'fly'
+        self.arm_edges()
+
+    def arm_edges(self):
+        """She is about to move about freely (picked up, thrown, dropped): the edge glow's layer goes up
+        now, so hitting an edge later costs her flight nothing but the flash (2026-12-08)."""
+        if self.glow.arm(self.window.rect(), self.floating, self.window):
+            self.carrier.raise_()                  # she stays above the glow
 
     def home_point(self) -> QPointF:
         """Her place beside the card, in window coordinates."""
@@ -527,6 +574,7 @@ class BunnyPuck:
         self.floor_timer.stop()
         self.settle_timer.stop()
         self.card_at = None
+        self.glow.disarm()
         if self.docked or self.mascot is None:
             return
         if self.chat.collapsed:                    # never into a card that is folded away
@@ -569,6 +617,8 @@ class BunnyPuck:
             self.mascot.releaseMouse()
         self.press = self.target = self.card_at = None
         self.history.clear()
+        self.glow.flash = None
+        self.glow.disarm()
         if not self.docked and self.mascot is not None:
             self.mode = 'rest'
             self.phys.hold = None
@@ -606,6 +656,12 @@ class BunnyPuck:
             region = region_at(*local)
             caught = not self.docked and self.mode in ('fly', 'glide', 'walk')
             errands = self._errands()
+            if not caught and errands is not None and errands.touchable():
+                # 2026-12-08: nuzzling the pointer or on her back, a click is a pat for her (the errand
+                # goes on and reacts); a drag still picks her up (_hold drops the errand).
+                self.press = dict(start=point, grab=local, region=region or 'body', moved=False,
+                                  pointer=pointer, tug=False, touch=True)
+                return True
             if errands is not None and errands.busy():
                 errands.interrupt()                # busy with a part of the page: she drops it for the user
             if region is None and not caught:
@@ -649,6 +705,9 @@ class BunnyPuck:
                 self._touch().end_tug()
                 return True
             if not press['moved']:
+                errands = self._errands()
+                if press.get('touch') and errands is not None and errands.touched(press['region']):
+                    return True
                 if self.chat.collapsed:
                     # 2026-11-26 (user): folded away, one click on her opens the dialog box beside her.
                     self.mascot.hop()
@@ -672,6 +731,9 @@ class BunnyPuck:
         # 2026-11-26 (user): picked up, her card comes along while she is moved a little; carried
         # further (FOLD_AFTER_PX, see _step) it folds away, and the bubble over her head or putting
         # her down brings it back where she is (BunnyChat.expand).
+        errands = self._errands()
+        if errands is not None and errands.busy():
+            errands.interrupt()                    # 2026-12-08: a press kept a nuzzle going; a drag ends it
         self.card_at = None
         self.undock()
         if not self.chat.collapsed:
@@ -694,6 +756,7 @@ class BunnyPuck:
         if touch is not None:
             touch.picked_up(self.press['region'] == 'ring')
         self.timer.start()
+        self.arm_edges()
 
     def _throw(self):
         from ..design.ui_motion import reduced_motion
@@ -725,6 +788,7 @@ class BunnyPuck:
             return
         self.mode = 'fly'
         self._sfx('whee')
+        self.arm_edges()
         self.timer.start()
 
     # ------------------------------------------------------------ held and flying
@@ -826,6 +890,7 @@ class BunnyPuck:
         after a moment (SETTLE_MS)."""
         self.phys.release((0.0, 0.0))
         self.phys.vx = self.phys.vy = self.phys.spin = 0.0
+        self.glow.disarm()
         self._sfx('plop')
         self.shook = False
         self.hard_hits = 0
@@ -908,7 +973,11 @@ class BunnyPuck:
     def _rest(self):
         self.mode = 'rest'
         self.phys.vx = self.phys.vy = self.phys.spin = 0.0
+        self.glow.disarm()
         self.carrier.rest()
+        touch = self._touch()
+        if touch is not None:
+            touch.settled(folded=self.chat.collapsed)
         life = self.mascot.life
         if life is not None:
             from ..design.bunny_physics import GRAVITY
@@ -932,9 +1001,14 @@ class BunnyPuck:
             x, y = com.x(), (0.0 if side == 'top' else float(self.window.height()))
         else:
             x, y = (0.0 if side == 'left' else float(self.window.width())), com.y()
+        # 2026-12-08: the hit frame does only cheap things (the flash on the armed glow, a sound and
+        # her "呜" sent to the audio process, a squash); her words about it wait until she rests
+        # (BunnyTouch.bumped / settled) — saying a line lays out her card or bubble, 6–19 ms.
+        was_hidden = self.glow.isHidden()
         self.glow.show_hit(x, y, power, side, self.window.rect(), self.floating, self.window)
         self._sfx('bonk', volume=.55 + .45 * power)
-        self.carrier.raise_()
+        if was_hidden:
+            self.carrier.raise_()                  # not armed (e.g. dropped by an errand): above the glow
         self.chat._spoke('呜', 'surprised')
         now = time.perf_counter()
         if mascot.life is None and now - self._last_impact > 0.18 and self.shake.state() != QVariantAnimation.State.Running:

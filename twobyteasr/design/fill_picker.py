@@ -816,6 +816,7 @@ class FillColorPicker(QWidget):
         self.alpha_slider = PillAlphaSlider()
         alpha_row.addWidget(alpha_label)
         alpha_row.addWidget(self.alpha_slider, 1)
+        self._alpha_label = alpha_label
         layout.addLayout(alpha_row)
 
         plate_row = QHBoxLayout()
@@ -862,6 +863,7 @@ class FillColorPicker(QWidget):
         alpha_field = PillField(self.alpha_spin, suffix="%")
         alpha_field.setFixedWidth(96)
         hex_layout.addWidget(alpha_field)
+        self._alpha_field = alpha_field
         self.format_stack.addWidget(hex_page)
 
         self.rgb_spins = self._spin_page("RGB", (255, 255, 255), "rgb")
@@ -892,6 +894,11 @@ class FillColorPicker(QWidget):
         return spins
 
     # --- public surface -------------------------------------------------
+    def set_opaque(self, opaque: bool = True) -> None:
+        """A colour that has no transparency: the opacity slider and its number are put away."""
+        for widget in (self._alpha_label, self.alpha_slider, self._alpha_field):
+            widget.setVisible(not opaque)
+
     def color(self) -> QColor:
         return QColor(self._color)
 

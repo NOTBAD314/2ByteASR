@@ -122,7 +122,8 @@ class StudioLoadingView(QFrame):
         self.copy_error = QPushButton(self.card)
         bind_text(self.copy_error, '复制错误信息')
         self.copy_error.setObjectName('studioLoadingCopyError')
-        self.copy_error.clicked.connect(lambda: QApplication.clipboard().setText(self.label.text()))
+        self.error_detail = ''  # the stack of the last failure; copied, not shown on the card
+        self.copy_error.clicked.connect(lambda: QApplication.clipboard().setText(self.error_report()))
         self.retry = QPushButton(self.card)
         bind_text(self.retry, '重试')
         self.retry.setObjectName('studioLoadingRetry')
@@ -534,6 +535,12 @@ class StudioLoadingView(QFrame):
             self._cover_painted_stamp = stamp
             self._cover_painted_region |= event.region().intersected(QRegion(self.rect()))
         self.painted.emit()
+
+    def error_report(self) -> str:
+        """What 「复制错误信息」 copies: the message on the card, then the stack if one was kept."""
+        text = self.label.text()
+        detail = str(getattr(self, 'error_detail', '') or '').strip()
+        return text + '\n\n' + detail if detail else text
 
     def fit_card(self):
         """Size the card to the window: a poster up to 1160×580, the library up to 1180×600."""
@@ -1044,11 +1051,12 @@ class StudioLoadingSession(QObject):
             self.view.show_progress(self.completed, current, self._detail)
             self._record('complete_stage', stage=stage)
 
-    def fail(self, stage, error):
+    def fail(self, stage, error, detail=''):
         if not self.active:
             return
         self._cancel_completion()
         self.state, self.active = 'failed', False
+        self.view.error_detail = str(detail or '')
         self._elapsed_timer.stop()
         self.view.steps_view.set_state(self.completed, '', stage)
         bind_text(self.view.label, '{stage}失败\n{error}\n工程文件仍保留，可重试载入：\n{value2}', stage=stage, error=error, value2=self.path)
@@ -1057,7 +1065,7 @@ class StudioLoadingSession(QObject):
         self.view.copy_error.show()
         self.view.fit_card()
         self.present()
-        self._record('failed', stage=stage, error=str(error))
+        self._record('failed', stage=stage, error=str(error), traceback=str(detail or ''))
 
     def skip(self, stage, reason):
         if self.active:

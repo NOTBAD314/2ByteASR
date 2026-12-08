@@ -13,15 +13,16 @@ def point():
     clicks=[]; commits=[]
     field=StudioSourceMonitor.time_field(lambda:commits.append(field.text()))
     owner=SimpleNamespace(point_layouts=[],icon_button=StudioSourceMonitor.icon_button)
-    button=StudioSourceMonitor.point(owner,'入点（I）',field,lambda:clicks.append(True),'设置入点')
+    button=StudioSourceMonitor.point(owner,'入点',field,lambda:clicks.append(True),'设置入点',letter='I')
     button.resize(420,64);button.show();APP.processEvents()
     yield button,field,clicks,commits
     button.close();button.deleteLater();APP.processEvents()
 
 def test_every_part_of_point_frame_is_one_click(point):
     button,field,clicks,_=point
-    for pos in (QPoint(5,32),QPoint(210,32),field.geometry().center(),
-                button.findChild(QLabel).geometry().center(),QPoint(button.width()-22,32)):
+    # 2026-12-08: the pill is badge + caption + timecode; every part of it is the one button.
+    for pos in (QPoint(5,32),field.geometry().center(),button.badge.geometry().center(),
+                button.caption.geometry().center(),QPoint(button.width()-6,32)):
         target=button.childAt(pos) or button
         assert target is button
         QTest.mouseClick(button,Qt.LeftButton,pos=pos)

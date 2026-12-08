@@ -7,7 +7,10 @@ def shared_effect_command(commands, *, report_packets=False):
     if cuda:
         base += ['-init_hw_device','cuda=cleangpu:0,primary_ctx=1']
     if vulkan:
-        base += ['-init_hw_device','vulkan=fx:0,disable_multiplane=1','-filter_hw_device','fx']
+        # Every window names the same Vulkan device; it is not always number 0.
+        device = next((word for cmd in commands for word in cmd if str(word).startswith('vulkan=fx:')),
+                      'vulkan=fx:0,disable_multiplane=1')
+        base += ['-init_hw_device',device,'-filter_hw_device','fx']
     for i,cmd in enumerate(commands):
         end = cmd.index('-i')+2
         args = cmd[min(cmd.index('-hwaccel_device'),cmd.index('-hwaccel')):end]

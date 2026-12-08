@@ -159,6 +159,8 @@ _TIMELINE_NAMES = {
     "qwen_ultra_aligner": "Qwen Ultra",
     "qwen_ultra_head": "Qwen Ultra + Local Head",
     "mfa_aligner": "MFA（实验）",
+    "cohere_aligner": "Cohere Transcribe 2",
+    "cohere_aligner_nano": "Cohere Transcribe 2 Nano",
     "whisper_turbo": "Whisper Turbo",
     "paraformer": "Paraformer",
     "off": "未启用",

@@ -20,6 +20,8 @@ _ALIASES = {
     'mlx_qwen3_asr_1_7b': 'mlx_qwen3_asr_1_7b',
     'mlx_qwen_aligner': 'mlx_qwen_aligner', 'mlx-align': 'mlx_qwen_aligner',
     'mfa_aligner': 'mfa_aligner', 'mfa-aligner': 'mfa_aligner',
+    'cohere_transcribe': 'cohere_transcribe', 'cohere_transcribe_nano': 'cohere_transcribe_nano',
+    'cohere_aligner': 'cohere_aligner', 'cohere-aligner': 'cohere_aligner', 'cohere_aligner_nano': 'cohere_aligner_nano',
 }
 
 

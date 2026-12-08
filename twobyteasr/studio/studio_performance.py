@@ -153,8 +153,47 @@ def stall_context(page) -> dict:
         "clock_generation": int(snapshot.playback_generation) if snapshot else None,
         "cue_count": len(read_records_only(project) or ()),
         "playback_mode": str(getattr(page, '_playback_mode', '')),
+        "transport_phase": page.transport.phase(canvas) if 'transport' in getattr(page, '__dict__', {}) else '',
         "pending": _pending_work(page),
     }
+
+
+# 2026-12-07: the full picture is about 13 KB. Written every second it made
+# 12 MB of log in 15 minutes of playback. It is now written once a minute and
+# when something went wrong; in between a small record keeps the course.
+HEALTH_FULL_S = 60.
+HEALTH_SMALL_S = 10.
+HEALTH_TROUBLE_S = 5.           # at most one full record per trouble spell
+HEALTH_LAG_MS = 250.
+HEALTH_DROPS = 5
+_DROPS = ('decoder-frame-drop-count', 'frame-drop-count', 'vo-delayed-frame-count')
+
+
+def health_record(page, now):
+    """The PLAYBACK_HEALTH record due at ``now`` (called once a second), or None."""
+    engine = getattr(page, 'audio_engine', None)
+    telemetry = getattr(engine, '_telemetry', None) or {}
+    observed = getattr(getattr(getattr(page, 'video', None), 'controller', None), 'observed_properties', None)
+    values = observed() if callable(observed) else {}
+    drops = sum(int(values.get(key) or 0) for key in _DROPS)
+    error = str(telemetry.get('sink_error') or '')
+    state = str(telemetry.get('state') or ''), '' if error == 'NoError' else error     # Qt names the healthy case too
+    full_at, small_at, old_drops, old_state = page.__dict__.get('_playback_health', (None, 0., drops, state))
+    lag = (_gui_loop_stats() or {}).get('max_lag_ms') or 0.
+    trouble = [name for name, found in (
+        ('frames_dropped', drops - old_drops >= HEALTH_DROPS), ('gui_lag', lag >= HEALTH_LAG_MS),
+        ('audio', state != old_state and ('FAILED' in state[0] or bool(state[1])))) if found]
+    since = float('inf') if full_at is None else now - full_at
+    if since >= HEALTH_FULL_S or trouble and since >= HEALTH_TROUBLE_S:
+        page.__dict__['_playback_health'] = now, now, drops, state
+        return {'trouble': trouble, **performance_snapshot(page, compact=True)}
+    if now - small_at < HEALTH_SMALL_S:
+        if drops < old_drops:       # a new file counts from zero
+            page.__dict__['_playback_health'] = full_at, small_at, drops, state
+        return None
+    # Trouble not yet written in full is still due after this small record.
+    page.__dict__['_playback_health'] = (full_at, now, *((old_drops, old_state) if trouble else (drops, state)))
+    return {**stall_context(page), 'audio_state': state[0], 'frames_dropped': drops, 'gui_max_lag_ms': round(lag, 1)}
 
 
 class StudioPerformanceDialog(QDialog):

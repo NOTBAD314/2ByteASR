@@ -35,13 +35,16 @@ class _JournalTrees:
             self.base = CaptionTree.capture(_TimingCue.read(row) for row in marshal.loads(source))
             self.recent.clear()
         tree = self.base
-        for token, start, end, locked, geometry, split in edits:
+        for token, start, end, locked, geometry, split, replaced in edits:
             if token in self.recent:
                 tree = self.recent[token]
                 continue
             def boundary(cue):
                 return [_TimingCue.read(row) for row in marshal.loads(geometry[cue.id])]
-            if split:
+            if replaced is not None:
+                for identity, rows in marshal.loads(replaced):
+                    tree = tree.replace_row(identity, [_TimingCue.read(row) for row in rows], EditCost())
+            elif split:
                 tree = tree.replace_row(split[0], boundary(tree.get_by_id(split[0])), EditCost())
             else:
                 tree, _, _ = tree.apply(start, end, locked, boundary)
@@ -102,7 +105,8 @@ class JournalProcess:
             if token is None:
                 self.serial += 1
                 self.tokens[node] = token = self.serial
-            chain.append((token,node.start,node.end,node.locked,dict(node.wire_geometry),getattr(node,"split_ids",())))
+            chain.append((token,node.start,node.end,node.locked,dict(node.wire_geometry),getattr(node,"split_ids",()),
+                          getattr(node,"splice_operations",None)))
             node = node.parent
         source = None if self.base is node else node.wire_cues
         self.pipe.send((seed, source, list(reversed(chain)), batch.revision, batch.action, batch.stamp))

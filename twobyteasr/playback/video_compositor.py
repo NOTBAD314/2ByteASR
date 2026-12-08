@@ -255,7 +255,11 @@ class VideoCompositionScene(QWidget):
         self._canvas_background: dict[str, Any] | None = None
         self._backdrop: dict[str, Any] | None = None
         self._async_compositor = None
-        self._async_video_active = False
+        # 2026-12-06: slots this scene has handed a picture to (shown or still on its way).
+        # Only those are ever asked to be removed; an empty slot used to be "removed" on
+        # every publish (2,140 of 2,317 overlay events in one 15-minute session).
+        self._published_slots: set[int] = set()
+        self._async_video_on = False
         self._drag: dict[str, Any] | None = None
         self._secondary_frame_timestamps_ns: deque[int] = deque(maxlen=1200)
         self._secondary_frame_total = 0
@@ -290,6 +294,39 @@ class VideoCompositionScene(QWidget):
     def has_video_overlays(self) -> bool:
         return bool(self._layers)
 
+    @property
+    def _async_video_active(self) -> bool:
+        return self._async_video_on
+
+    @_async_video_active.setter
+    def _async_video_active(self, active) -> None:
+        # The worker posts video pictures to the canvas on its own thread, so the video
+        # slot counts as published from the moment the worker is switched on.
+        self._async_video_on = bool(active)
+        if self._async_video_on:
+            self._published_slots.add(VIDEO_OVERLAY_ID)
+
+    def _remove_published(self, owner, slot: int) -> bool:
+        """Take ``slot`` off the canvas if this scene (or anyone, as far as the canvas
+        knows) put a picture there. An empty slot costs no mpv command and no log line."""
+        remove = getattr(owner, "remove_compositor_overlay", None)
+        if not callable(remove):
+            return False
+        shown = slot in self._published_slots
+        if not shown:
+            active = getattr(owner, "active_compositor_overlay_ids", None)
+            try:
+                shown = callable(active) and slot in active()
+            except (RuntimeError, TypeError):
+                shown = True  # cannot tell: ask, as before
+        if not shown:
+            return False
+        # Still claimed while the canvas decides: its own empty-slot check asks this
+        # scene, and a worker frame may be on its way without the canvas knowing.
+        remove(slot, force=True)
+        self._published_slots.discard(slot)
+        return True
+
     def _publish_native_frames(self) -> None:
         frames, self._native_frames = self._native_frames, None
         owner = self.parentWidget()
@@ -309,7 +346,7 @@ class VideoCompositionScene(QWidget):
             if frame.isNull():
                 if slot == VIDEO_OVERLAY_ID and self._layers:
                     continue  # pending base decode; keep the last presented frame
-                owner.remove_compositor_overlay(slot, force=True)
+                self._remove_published(owner, slot)
             else:
                 shown.append((slot, frame))
         # Removals first, pictures after. Taking a video overlay away starts a new publication
@@ -317,6 +354,9 @@ class VideoCompositionScene(QWidget):
         # Removing the empty handles after queueing the picture cancelled the first (paused: the
         # only) picture of a composition that had just appeared, e.g. a mask use (2026-12-04).
         for slot, frame in shown:
+            # Marked before the call: a picture the canvas queued is on its way even
+            # when the call reports nothing shown yet.
+            self._published_slots.add(slot)
             publish(slot, frame, self.geometry(), source_bounds=frame.rect(),
                     context={"caller": "video_compositor", "project_ms": self._project_ms})
         self._last_native_publish = perf_counter()
@@ -333,10 +373,9 @@ class VideoCompositionScene(QWidget):
         self._render_dirty = False
         self._native_frames = self._rendered_frames = None
         self._published_handles_signature = None
-        remove = getattr(self.parentWidget(), "remove_compositor_overlay", None)
-        if callable(remove):
-            remove(VIDEO_OVERLAY_ID, force=True)
-            remove(VIDEO_TRANSFORM_OVERLAY_ID, force=True)
+        owner = self.parentWidget()
+        self._remove_published(owner, VIDEO_OVERLAY_ID)
+        self._remove_published(owner, VIDEO_TRANSFORM_OVERLAY_ID)
         super().hideEvent(event)
 
     def _chroma_keyed_image(self, clip_id: str, image: QImage, chroma: Mapping[str, Any], pts_ms: int) -> QImage:

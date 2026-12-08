@@ -713,7 +713,8 @@ class CaptionTransformPanel(FoldCard):
         cue_id = selected if selected in scope.cue_ids else scope.cue_ids[0]
         cue = getattr(self.page, '_cue_lookup', {}).get(cue_id)
         if cue is None:
-            cue = next((item for item in self.page.project.cues if item.id == cue_id), None)
+            from ..projects.document_read import read_lookup
+            cue = read_lookup(self.page.project).get(cue_id)
         if cue is None:return
         shown=displayed_layer(self.page.project,cue,self.language.currentData())
         if shown is None:return

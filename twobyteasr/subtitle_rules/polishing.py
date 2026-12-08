@@ -407,6 +407,50 @@ def _locate_edit_source(original, source, hint):
     ranked = sorted(found, key=lambda position: abs(position - hint))
     return ranked[0] if abs(ranked[0] - hint) < abs(ranked[1] - hint) else None
 
+def resolve_overlapping_edits(original, edits):
+    """(kept, dropped): settle located edits whose ranges overlap, without guessing text.
+
+    Two same-length replacements that agree on every shared character are one
+    edit over the joined range. Otherwise the edit covering more of the source
+    stands (the earlier one on a tie) and the ones overlapping it are dropped.
+    Edits without a range, and edits that overlap nothing, are kept as they are.
+    """
+    located = [edit for edit in edits if 'start' in edit and 'end' in edit]
+    merged = []
+    for edit in sorted(located, key=lambda item: (item['start'], item['end'])):
+        last = merged[-1] if merged else None
+        if last is not None and edit['start'] < last['end']:
+            joined = _join_consistent_edits(original, last, edit)
+            if joined is not None:
+                merged[-1] = joined
+                continue
+        merged.append(edit)
+    chosen = []
+    for edit in sorted(merged, key=lambda item: (item['start'] - item['end'], item['start'])):
+        if all(edit['end'] <= other['start'] or other['end'] <= edit['start'] for other in chosen):
+            chosen.append(edit)
+    dropped = [edit for edit in merged if not any(edit is item for item in chosen)]
+    kept = [edit for edit in edits if 'start' not in edit or 'end' not in edit]
+    kept.extend(sorted(chosen, key=lambda item: item['start']))
+    return kept, dropped
+
+
+def _join_consistent_edits(original, left, right):
+    """One edit over both ranges when the two same-length replacements agree where they overlap."""
+    if any(len(str(edit.get('to', ''))) != edit['end'] - edit['start'] for edit in (left, right)):
+        return None
+    start, end = min(left['start'], right['start']), max(left['end'], right['end'])
+    target = list(original[start:end])
+    written = {}
+    for edit in (left, right):
+        for offset, char in enumerate(str(edit['to'])):
+            position = edit['start'] + offset
+            if written.setdefault(position, char) != char:
+                return None
+            target[position - start] = char
+    return {**left, 'from': original[start:end], 'to': ''.join(target), 'start': start, 'end': end}
+
+
 class CueValidationFailures(dict):
     """Keep the category mapping compatible; attach bounded local diagnostics."""
     def __init__(self):
@@ -576,12 +620,20 @@ def _validate_polish_response(value, segments, batch_index, quarantined=None):
                     if i != j and 'start' in left and 'end' in left and 'start' in right and 'end' in right
                     and left['start'] < right['end'] and right['start'] < left['end']}
                 if conflicting:
-                    invalid = True
+                    # 2026-12-07 (user: one overlapping pair must not send the
+                    # whole cue back to its original text): the pair is settled
+                    # here, and only the edits that lose are set aside.
+                    kept, dropped = resolve_overlapping_edits(originals[row['id']], edits)
                     failure = {'reason': 'overlapping_edits', 'spans': spans}
-                    if hasattr(quarantined, 'rejected_patches'):
+                    if hasattr(quarantined, 'rejected_patches') and dropped:
                         quarantined.rejected_patches.setdefault(row['id'], []).extend(
-                            {'edit': edit, **failure} for i, edit in enumerate(edits) if i in conflicting)
-                    edits = [edit for i, edit in enumerate(edits) if i not in conflicting]
+                            {'edit': edit, **failure, 'resolution': 'superseded_by_overlapping_edit'}
+                            for edit in dropped)
+                    record_run_event('polishing_overlapping_edits_resolved', batch_index=batch_index,
+                        cue_id=row['id'], spans=[list(span) for span in spans],
+                        kept=[[edit['start'], edit['end']] for edit in kept if 'start' in edit],
+                        dropped=[[edit['start'], edit['end']] for edit in dropped])
+                    edits = kept
                 if invalid and not edits:
                     quarantined[row['id']] = 'semantic_validation'
                     if hasattr(quarantined, 'details'):
@@ -2258,10 +2310,48 @@ POLISH_ESCALATION_CATEGORIES = frozenset({
     'semantic_validation'})
 
 
-def _escalate_failed_polish(jobs, results, segments, *, glossary, media_title, project_context,
-                            stable_term_candidates, mappings, verified_terms, glossary_evidence,
-                            cache_context, abort_event):
-    """Resend still-failed format/truncation cues once: same model, one thinking level higher.
+# 2026-12-07 (user: no fallback to the original text for a repairable answer): a cue
+# whose answer failed is asked again with the exact reason, up to this many times.
+POLISH_REPAIR_ROUNDS = 3
+
+
+def polish_failure_hint(segment, category=''):
+    """What the model got wrong for this cue last time, in words it can act on."""
+    receipt = (getattr(segment, 'caption_arbitration', {}) or {}).get('terminology_polish') or {}
+    failure = receipt.get('validation_failure') or {}
+    category = category or receipt.get('failure_category') or ''
+    reason = failure.get('reason') or category
+    if reason == 'overlapping_edits':
+        message = (f"你上次给这一条的编辑区间 {[list(span) for span in failure.get('spans', ())]} 互相重叠，"
+                   "请输出互不重叠的 edits 数组；同一处只给一条编辑。")
+    elif reason == 'ambiguous_source_quote':
+        message = (f"你上次引用的原文在这一条里出现了 {failure.get('quote_occurrences')} 次，"
+                   f"给出的位置 {failure.get('span')} 对不上；请按 character_indices 给出准确的 start 和 end。")
+    elif reason == 'source_quote_not_found':
+        message = "你上次引用的原文不在这一条里；from 必须逐字抄自这一条的文字，start/end 按 character_indices 填。"
+    elif category in {'structured_output_truncated', 'structured_output_truncated_before_answer'}:
+        message = "你上次的输出在结束前被截断；只返回要求的 JSON，不要多余说明。"
+    else:
+        message = "你上次这一条的输出没有通过 JSON 结构校验；请严格按要求的字段返回，不需要修改时返回空 edits。"
+    return dict(category=category, reason=reason, message=message, detail=failure)
+
+
+def _escalate_failed_polish(jobs, results, segments, **options):
+    """Ask failed cues again, round by round, each time with the last failure's reason."""
+    resolved, reviews = set(), []
+    for round_number in range(1, POLISH_REPAIR_ROUNDS + 1):
+        outcome = _escalate_failed_polish_round(jobs, results, segments, round_number=round_number, **options)
+        if outcome is None:
+            break
+        reviews.extend(outcome[1])
+    resolved = {index for index, *_ in jobs if not getattr(results[index], 'failures', {})}
+    return resolved, reviews
+
+
+def _escalate_failed_polish_round(jobs, results, segments, *, glossary, media_title, project_context,
+                                  stable_term_candidates, mappings, verified_terms, glossary_evidence,
+                                  cache_context, abort_event, round_number=1):
+    """Resend still-failed cues once with the failure reason; None when nothing was sent.
 
     Runs after every ordinary batch and retry is done. Cues are regrouped per original batch in
     half-size requests with no further retry or split. A cue that succeeds joins its batch's
@@ -2282,7 +2372,7 @@ def _escalate_failed_polish(jobs, results, segments, *, glossary, media_title, p
             for segment in rows:
                 categories[failures[segment.segment_id]] = categories.get(failures[segment.segment_id], 0) + 1
     if not candidates:
-        return set(), []
+        return None
     count = sum(len(rows) for *_, rows in candidates)
     snapshot = task_provider_snapshot('polish')
     endpoint = snapshot.endpoint()
@@ -2291,26 +2381,29 @@ def _escalate_failed_polish(jobs, results, segments, *, glossary, media_title, p
     limit = escalation_cue_limit(len(segments))
     skipped = ('disabled' if not task_escalation_enabled('polish') else
                'configuration_rejected' if abort_event is not None and abort_event.is_set() else
-               'no_higher_thinking_level' if level is None else
                'too_many_failures' if count > limit else '')
     event = dict(stage='polished', candidate_cues=count, total_cues=len(segments), cue_limit=limit,
                  categories=categories, current_thinking=snapshot.enable_thinking,
-                 thinking_protocol=snapshot.thinking_protocol)
+                 thinking_protocol=snapshot.thinking_protocol, round=round_number)
     if skipped:
         record_run_event('ai_escalation_round', skipped_reason=skipped, **event)
         for *_, rows in (candidates if skipped != 'disabled' else ()):
             for segment in rows:
                 segment.caption_arbitration.setdefault('terminology_polish', {})['escalation'] = dict(
                     outcome='skipped', reason=skipped)
-        return set(), []
+        return None
     position = {segment.segment_id: number for number, segment in enumerate(segments)}
     chunks = []
     for index, batch, rows in candidates:
         size = max(1, (len(batch) + 1) // 2)  # thinking text also uses the output budget
         chunks.extend((index, rows[start:start + size]) for start in range(0, len(rows), size))
     from ..providers.subtitle_request_policy import escalated_output_tokens
-    escalated = dataclasses.replace(snapshot, enable_thinking=level,
-                                    max_output_tokens=escalated_output_tokens(snapshot))
+    # An unknown relay gets no thinking parameter it did not already have; the
+    # request is still sent again, with the reason for the failure.
+    escalated = dataclasses.replace(snapshot, max_output_tokens=escalated_output_tokens(snapshot),
+                                    **({} if level is None else {'enable_thinking': level}))
+    hints = {segment.segment_id: polish_failure_hint(segment, getattr(results[index], 'failures', {}).get(segment.segment_id, ''))
+             for index, _batch, rows in candidates for segment in rows}
     budget = RetryBudget(0, total_seconds=float(snapshot.timeout_policy.total) * len(chunks))
     print(f"   [保留思考设置重试] {count} 条字幕格式或截断仍失败，用同一模型与思考设置，"
           f"输出上限 {escalated.max_output_tokens} 再请求一轮（{len(chunks)} 个请求）。")
@@ -2325,18 +2418,33 @@ def _escalate_failed_polish(jobs, results, segments, *, glossary, media_title, p
         before = ''.join(row.text for row in segments[max(0, first-20):first])[-300:]
         after = ''.join(row.text for row in segments[last+1:last+21])[:300]
 
-        def run(chunk=chunk, before=before, after=after, number=number):
-            return call_correction_api(chunk, glossary, before, after, media_title, project_context,
-                stable_term_candidates, mappings, verified_terms, glossary_evidence=glossary_evidence,
-                abort_event=abort_event, batch_index=f'E{number}', batch_total=len(chunks),
-                _split_depth=structured_split_limit(), _cache_context=cache_context,
-                _retry_budget=budget, _thinking=level)
+        label = f'E{number}' if round_number == 1 else f'E{number}r{round_number}'
+
+        def run(chunk=chunk, before=before, after=after, label=label):
+            # The reason rides in the request only; it is not part of the cue.
+            previous = {}
+            for row in chunk:
+                previous[row.segment_id] = row.caption_arbitration.get('retry_mapping_hint')
+                row.caption_arbitration['retry_mapping_hint'] = hints[row.segment_id]
+            try:
+                return call_correction_api(chunk, glossary, before, after, media_title, project_context,
+                    stable_term_candidates, mappings, verified_terms, glossary_evidence=glossary_evidence,
+                    abort_event=abort_event, batch_index=label, batch_total=len(chunks),
+                    _split_depth=structured_split_limit(), _cache_context=cache_context,
+                    _retry_budget=budget, _thinking=level)
+            finally:
+                for row in chunk:
+                    if previous[row.segment_id] is None:
+                        row.caption_arbitration.pop('retry_mapping_hint', None)
+                    else:
+                        row.caption_arbitration['retry_mapping_hint'] = previous[row.segment_id]
         with capture_review_items() as reviews:
             if cache_context is None:
                 value = run()
             else:
                 value = run_cached_api_batch('polished', cache_context,
                     {'kind': 'thinking_escalation', 'thinking': level, 'protocol': POLISH_PROMPT_VERSION,
+                     'round': round_number, 'failure_hints': [hints[row.segment_id] for row in chunk],
                      'batch': serialize_segments(chunk), 'context_before': before, 'context_after': after,
                      'media_title': media_title, 'project_context': project_context, 'glossary': glossary,
                      'stable_terms': stable_term_candidates, 'mappings': mappings,
@@ -2377,7 +2485,7 @@ def _escalate_failed_polish(jobs, results, segments, *, glossary, media_title, p
     record_run_event('ai_escalation_round', state='completed', thinking=level, requests=len(chunks),
         succeeded_cues=len(succeeded_all), failed_cues=len(failed_all), succeeded_ids=sorted(succeeded_all),
         failed_ids=sorted(failed_all), resolved_batches=sorted(resolved), **event)
-    print(f"   [保留思考设置重试] 救回 {len(succeeded_all)} 条，仍失败 {len(failed_all)} 条（保留原文）。")
+    print(f"   [保留思考设置重试] 第 {round_number} 轮救回 {len(succeeded_all)} 条，仍失败 {len(failed_all)} 条。")
     return resolved, extra_reviews
 
 
@@ -2755,10 +2863,13 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
                 normalized_segments.append(segment)
     with python_cpu_section():
         normalized_segments = apply_final_segment_boundary_dedup(apply_to_segments(normalized_segments, term_snapshot))
-    # 2026-11-22 (user: typos fixed by AI without human edits): term edits the
-    # safety rule rejected for lack of a second recognizer get a blind
-    # two-order check by the same model; winners are applied.
-    if snapshot is not None:
+    # 2026-11-22: term edits the safety rule rejected for lack of a second
+    # recognizer can get a blind two-order check by the same model. It only
+    # records diagnostic rankings (nothing reads them, no text changes).
+    # 2026-12-07 (13-minute report: 4 requests, 12.0 s of the 22.8 s stage,
+    # applied 0): off unless switches.correction_second_opinion.
+    from .correction_verification import enabled as second_opinion_enabled
+    if snapshot is not None and second_opinion_enabled(get_runtime_context()):
         from .correction_verification import verify_rejected_edits
         verify_rejected_edits(normalized_segments, snapshot, domain=get_runtime_context().game_name or '',
             record=record_run_event,

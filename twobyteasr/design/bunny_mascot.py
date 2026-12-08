@@ -100,6 +100,17 @@ def bunny_face_pixmap(size: int, ratio: float = 1.0) -> QPixmap:
     return out
 
 
+@lru_cache(maxsize=8)
+def bunny_head_pixmap(height: int, ratio: float = 1.0) -> QPixmap:
+    """Her whole head with ears and key ring, ``height`` logical pixels tall (small markers). Null without the art."""
+    source = _still_source()
+    if source.isNull():
+        return QPixmap()
+    out = source.scaledToHeight(max(1, round(height * ratio)), Qt.TransformationMode.SmoothTransformation)
+    out.setDevicePixelRatio(ratio)
+    return out
+
+
 @lru_cache(maxsize=1)
 def _still_source() -> QPixmap:
     return QPixmap(str(mascot_root() / 'bunny_face.png'))
@@ -872,7 +883,10 @@ class BunnyMascot(QWidget):
         result, simulation_ms = ('', 0.0, 0.0, 0), 0.0
         if life is not None:
             before_simulation = time.perf_counter()
-            result = self._advance_life(life, now, math.radians(sway + self.lean + idle_swing))
+            # 2026-12-08: a move that lays her down (belly up) tips her loose parts too, so her ears
+            # and hair hang toward the floor instead of standing out sideways.
+            tipped = pose.turn if pose is not None and pose.gravity else 0.0
+            result = self._advance_life(life, now, math.radians(sway + self.lean + idle_swing + tipped))
             simulation_ms = (time.perf_counter() - before_simulation) * 1000
             carried = life.carried is not None
             if result[0] in ('invalid_input', 'invalid_pose'):

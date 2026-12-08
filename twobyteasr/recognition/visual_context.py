@@ -128,7 +128,7 @@ def projected_frames(result, span):
 
 def scan_region(spans, cache, step, choice, cancel, progress, *, cache_only=False):
     from . import visual_ocr as ocr
-    frames, used, samples, hits = [], set(), 0, 0
+    frames, used, samples, hits, older = [], set(), 0, 0, False
     for number, span in enumerate(spans, 1):
         if cancel.is_set():
             raise ocr.ScanCancelled()
@@ -148,14 +148,19 @@ def scan_region(spans, cache, step, choice, cancel, progress, *, cache_only=Fals
             progress('RapidOCR 无法载入，正在改用 Windows OCR')
             result = run(ocr.WinRTOcr())
         if result is None and cache_only and choice == 'auto' and isinstance(backend, ocr.RapidOcr):
+            # An index from before RapidOCR was the default is still shown when the panel reopens.
             result = run(ocr.WinRTOcr())
+            older = older or result is not None
         if result is None:
             return None
         frames.extend(projected_frames(result, span))
         used.add(result.backend+' ('+', '.join(result.languages)+')')
         samples += result.samples
         hits += int(result.cached)
-    return FrameIndex(frames), f'{samples} 个采样，{len(frames)} 个不同画面；{hits}/{len(spans)} 段命中缓存。'+ '、'.join(sorted(used))
+    note = f'{samples} 个采样，{len(frames)} 个不同画面；{hits}/{len(spans)} 段命中缓存。'+ '、'.join(sorted(used))
+    if older:
+        note += f'。这是之前用 Windows OCR 扫的；重新扫描会改用 {ocr.RapidOcr.name}。'
+    return FrameIndex(frames), note
 
 
 @dataclass(frozen=True)

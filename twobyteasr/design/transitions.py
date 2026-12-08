@@ -2457,6 +2457,7 @@ class DialogMotion(QObject):
                                           lambda: self._surfaces.pop(key, None))
             self._surfaces[key] = surface
             dialog.setGraphicsEffect(surface)
+            surface.hold_video()               # Show comes before the window is on the screen
             QTimer.singleShot(0, surface, surface.prepare)
             return True
         previous = self._flights.get(key)

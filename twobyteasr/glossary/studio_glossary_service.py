@@ -305,11 +305,12 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
         # Near-match recall (pinyin, jieba, 简体 evidence) reads a 简体 view of
         # a 繁體 cue: one character for one, so every span stays the cue's own.
         segment.text=to_simplified(cue.text) if script else cue.text
-    candidates=retrieve_candidates(snapshot,original_segments,scene=scene)
+    candidates=retrieve_candidates(snapshot,original_segments,scene=scene,checkpoint=token.raise_if_cancelled)
     gaps=recall_gaps(original_segments,candidates,snapshot=snapshot)
     suspects=suspicious_spans(original_segments,candidates,gaps)
     hits = []
     for segment, cue in zip(segments, cues):
+        token.raise_if_cancelled()                       # per caption: a cancel, or a pause for the user's input
         model_text=for_project(proposed.get(segment.segment_id,segment.text),project)
         # 2026-10-12: the service answers in clean_subtitle_text space (spaces
         # collapsed/stripped, ordinary punctuation deleted) even when the model

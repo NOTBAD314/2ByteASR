@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QWidget, QLineEdit, QVBoxLayout, QLa
 from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia, StudioCue, StudioSpeaker, AudioTrack, AudioClip, save_project, load_project
 from twobyteasr.timeline.studio_media_pool import add_media_asset, create_video_track, add_video_clip, set_video_track_state, audio_master_mode, audio_master_track_id
 from twobyteasr.playback.audio_graph import capture_audio_graph, preview_audio_layers
-from twobyteasr.timeline.studio_track_delete import DeleteTrackCommand, delete_current, delete_track
+from twobyteasr.timeline.studio_track_delete import DeleteSubtitleTracksCommand, DeleteTrackCommand, delete_current, delete_track
 from twobyteasr.timeline.studio_media_commands import media_graph_command
 from twobyteasr.timeline.studio_edit_sequence import sequence_of
 from twobyteasr.studio.studio_timeline import WaveformTimeline
@@ -83,7 +83,7 @@ def test_delete_undo_restores_full_tracks_order_cues_gain_and_last_track_reopen(
     restored=load_project(path)
     assert not restored.video_tracks and {t.id for t in restored.audio_tracks}=={'AX'}
     assert len(restored.cues)==2
-    for speaker in list(project.speakers):stack.push(DeleteTrackCommand(project,'subtitle',speaker.id))
+    for speaker in list(project.speakers):stack.push(DeleteSubtitleTracksCommand(project,[speaker.id]))
     assert not project.cues and not project.speakers
     save_project(project,path);assert not load_project(path).speakers
     stack.undo();assert project.speakers

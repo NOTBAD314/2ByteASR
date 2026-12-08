@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 import os
-from ..design.typography import TITLE_FONT_STACK
+from ..design.typography import MONO_FONT_STACK, TITLE_FONT_STACK
 from ..design.tokens import WEIGHT_SCALE
 from ..design.presentation import button_role, field_width
 
@@ -26,7 +26,7 @@ _EXPORT_CHECK_ICON = (_ASSETS_ROOT / "check-dark.png").as_posix()
 _EXPORT_DOT_ICON = (_ASSETS_ROOT / "dot-dark.png").as_posix()
 
 from PySide6.QtCore import QEvent, QSettings, QUrl, Qt, Signal, QTimer, QSize, QRectF
-from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QMouseEvent, QPainter, QPixmap, QShortcut
+from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
     QGridLayout, QLineEdit, QMenu, QPushButton, QProgressBar, QScrollArea, QSizePolicy, QSlider,
@@ -53,6 +53,9 @@ class ProcessedFrameView(QLabel):
     def setPixmap(self, pixmap):
         self._frame = pixmap
         self.update()
+        listener = getattr(self, 'on_frame', None)
+        if callable(listener):
+            listener(pixmap)
 
     def pixmap(self):
         return self._frame
@@ -76,6 +79,12 @@ class ProcessedFrameView(QLabel):
             return super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        radius = float(getattr(self, 'corner_radius', 0) or 0)
+        if radius:
+            clip = QPainterPath()
+            clip.addRoundedRect(self.frame_rect(), radius, radius)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setClipPath(clip)
         painter.drawPixmap(self.frame_rect(), self._frame, QRectF(self._frame.rect()))
         painter.end()
 from ..projects.document_read import read_records_only
@@ -218,7 +227,8 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QFrame#exportPreviewHost, QFrame#renderPreviewHost {{
             background: {theme.media}; border: 1px solid {theme.border}; border-radius: 10px;
         }}
-        QLabel#exportPreviewFallback, QLabel#renderPreviewFallback {{ color: {theme.text}; }}
+        QLabel#exportPreviewFallback {{ color: {theme.text}; }}
+        QLabel#renderPreviewFallback {{ color: rgba(255, 255, 255, 170); }}
         QLabel#exportPreviewTime {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
         QLabel#exportRangeLabel {{ color: {theme.text_secondary}; font-size: 13px; font-variant-numeric: tabular-nums; }}
         QFrame#exportRunningHeader {{ background: {theme.panel}; border: 1px solid {theme.border}; border-radius: 12px; }}
@@ -226,15 +236,28 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
             color: {theme.text}; background: {theme.selected}; border: 1px solid {theme.border_strong};
             border-radius: 18px; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums;
         }}
-        QLabel[exportStage="true"] {{ border-radius: 10px; padding: 9px; font-weight: 700; }}
-        QLabel[stageState="waiting"] {{ background: {theme.panel}; color: {theme.text_muted}; border: 1px solid {theme.border}; }}
-        QLabel[stageState="running"] {{ background: {theme.accent_tint}; color: {theme.accent_text}; border: 1px solid {theme.accent_text}; }}
-        QLabel[stageState="complete"] {{ background: {theme.success_soft}; color: {theme.success}; border: 1px solid {theme.success}; }}
+        QLabel[exportStage="true"] {{ background: transparent; border: 0; border-radius: 0; padding: 0 2px;
+            font-size: 13px; font-weight: 500; }}
+        QLabel[stageState="waiting"] {{ color: {theme.text_muted}; }}
+        QLabel[stageState="complete"] {{ color: {theme.text_secondary}; }}
+        QLabel[stageState="running"] {{ color: {theme.text}; font-weight: 700; }}
+        QLabel#exportStageDetail {{ background: transparent; border: 0; padding: 0 2px; color: {theme.text_muted};
+            font-family: {MONO_FONT_STACK}; font-size: 12px; font-weight: 500; }}
+        QLabel[stageState="running"] QLabel#exportStageDetail {{ color: {theme.accent_text}; font-weight: 700; }}
         QLabel#exportCurrentStage {{
-            font-weight: 600; color: {theme.accent_text}; background: {theme.accent_tint};
-            border: 1px solid {theme.accent_text}; border-radius: 8px; padding: 8px;
+            font-size: 13px; font-weight: 600; color: {theme.accent_text}; background: {theme.accent_tint};
+            border: 0; border-radius: 8px; padding: 4px 10px;
         }}
-        QLabel#exportProcessingInfo {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
+        QLabel#exportRunningTitle {{ color: {theme.text}; font-size: 19px; font-weight: 700; }}
+        QLabel#exportEta {{ color: {theme.text}; font-size: 17px; font-weight: 700; }}
+        QLabel#exportElapsed {{ color: {theme.text_muted}; font-size: 13px; }}
+        QLabel#exportPositionTime {{ color: {theme.text_muted}; font-family: {MONO_FONT_STACK}; font-size: 12px; }}
+        QLabel#exportRunningOutput {{ color: {theme.text_muted}; font-size: 12px; }}
+        QFrame#exportRollPanel {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
+        QWidget#exportRollHead {{ background: transparent; border-bottom: 1px solid {theme.hairline}; }}
+        QLabel#exportRollTitle {{ color: {theme.text_muted}; font-size: 13px; background: transparent; }}
+        QLabel#exportRollCount {{ color: {theme.text}; font-size: 15px; font-weight: 700; background: transparent; }}
+        QLabel#exportProcessingInfo {{ color: {theme.text_muted}; font-size: 12px; font-variant-numeric: tabular-nums; }}
         QToolButton#exportRunningDetails {{
             background: {theme.surface}; color: {theme.text}; border: 1px solid {theme.border};
             border-radius: 8px; padding: 6px 10px;
@@ -1038,6 +1061,8 @@ class StudioExportWorkspace(QWidget):
         local = build_secondary_surface_qss(theme) + _export_workspace_qss(theme) + export_setup_qss(theme)
         if hasattr(self, "preview_scrub"):
             self.preview_scrub.set_theme(theme)
+        if hasattr(self, "exporting_page"):
+            self.exporting_page.set_theme(theme)
         app = QApplication.instance()
         # A detached workspace inherits the application root typography on
         # first Show. Keep that same base when its palette is refreshed.
@@ -1056,8 +1081,6 @@ class StudioExportWorkspace(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._apply_responsive_layout()
-        if hasattr(self, 'render_body'):
-            self.render_body.setOrientation(Qt.Vertical if self.width() < 850 else Qt.Horizontal)
 
     def _apply_responsive_layout(self) -> None:
         if not hasattr(self, "settings_scroll") or not hasattr(self, "preview_scroll"):
@@ -2108,74 +2131,10 @@ class StudioExportWorkspace(QWidget):
         splitter.addWidget(self.preview_scroll)
 
     def _exporting_page(self) -> QWidget:
-        page, layout = QWidget(), QVBoxLayout(); page.setLayout(layout); page.setObjectName("exportingPage")
-        layout.setContentsMargins(18, 12, 18, 12); layout.setSpacing(8)
-        header = QFrame(); header.setObjectName("exportRunningHeader")
-        header.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
-        header_layout = QHBoxLayout(header); header_layout.setContentsMargins(12, 8, 12, 8)
-        header_copy = QHBoxLayout()
-        title = self.processing_title = QLabel("正在压制字幕视频"); title.setStyleSheet(emphasis_qss('font-size:16px;font-weight:700'))
-        header_copy.addWidget(title)
-        self.elapsed_label = QLabel("已用时 00:00")
-        header_copy.addWidget(self.elapsed_label)
-        header_layout.addLayout(header_copy, 1)
-        self.render_percent = QLabel("…"); self.render_percent.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.render_percent.setMinimumWidth(52); self.render_percent.setStyleSheet(emphasis_qss('font-size:18px;font-weight:700'))
-        header_layout.addWidget(self.render_percent); layout.addWidget(header)
-        self.progress = QProgressBar(); self.progress.setRange(0, 100); self.progress.setFixedHeight(6); self.progress.setTextVisible(False); layout.addWidget(self.progress)
-        stages = QHBoxLayout(); self.render_stage_labels = []
-        self._stage_specs = [
-            (STAGE_PREPARE_PROJECT, "准备工程"),
-            (STAGE_COMPOSE_VIDEO, "视频轨合成"),
-            (STAGE_PREPARE_SUBTITLES, "准备字幕"),
-            (STAGE_ADVANCED_RENDER, "高级样式"),
-            (STAGE_ENCODE, "视频编码"),
-            (STAGE_MUX, "封装收尾"),
-            (STAGE_VALIDATE, "检查成片"),
-        ]
-        for _key, label in self._stage_specs:
-            card = QLabel(f"○  {label}")
-            card.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
-            card.setProperty("exportStage", True)
-            card.setProperty("stageState", "waiting")
-            stages.addWidget(card, 1); self.render_stage_labels.append(card)
-        self.render_stage_labels[1].hide()
-        self.render_stage_labels[3].hide()
-        self._pipeline_stage_states = None
-        layout.addLayout(stages)
-        body = self.render_body = QSplitter(Qt.Orientation.Horizontal); body.setChildrenCollapsible(False)
-        detail = QFrame(); detail.setMinimumWidth(260)
-        detail_layout = QVBoxLayout(detail); detail_layout.setContentsMargins(0, 0, 8, 0)
-        self.current_stage_title = QLabel("当前步骤  ·  准备工程")
-        self.current_stage_title.setObjectName("exportCurrentStage")
-        detail_layout.addWidget(self.current_stage_title)
-        self.processing_time = QLabel("正在准备…"); self.processing_time.setWordWrap(True); self.processing_time.setStyleSheet(emphasis_qss("font-size:14px;font-weight:600")); detail_layout.addWidget(self.processing_time)
-        self.processing_info = QLabel("正在解析工程、检查输入文件并准备字幕。编码器尚未开始。")
-        self.processing_info.setWordWrap(True); self.processing_info.setObjectName("exportProcessingInfo"); detail_layout.addWidget(self.processing_info)
-        self.processing_output = QLabel(); self.processing_output.setWordWrap(True); self.processing_output.setTextInteractionFlags(Qt.TextSelectableByMouse); self.processing_output.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); detail_layout.addWidget(self.processing_output)
-        self.running_details_button = QToolButton(); bind_text(self.running_details_button, '▾ 运行详情'); self.running_details_button.setObjectName("exportRunningDetails"); self.running_details_button.setCheckable(True); self.running_details_button.setChecked(True); detail_layout.addWidget(self.running_details_button)
-        self.running_log = QTextEdit(); self.running_log.setObjectName("exportRunningLog"); self.running_log.setReadOnly(True); self.running_log.setStyleSheet('font-size:13px'); self.running_log.document().setMaximumBlockCount(3000); detail_layout.addWidget(self.running_log, 1)
-        self.running_details_button.toggled.connect(self._toggle_running_details)
-        body.addWidget(detail)
-        self.render_preview_host = QFrame(); self.render_preview_host.setObjectName("renderPreviewHost")
-        self.render_preview_host.setMinimumSize(280, 180)
-        pass  # renderPreviewHost styling lives in _export_workspace_qss
-        self.render_preview_layout = QVBoxLayout(self.render_preview_host); self.render_preview_layout.setContentsMargins(0, 0, 0, 0)
-        self.render_preview = ProcessedFrameView("正在准备当前处理画面")
-        self.render_preview.setObjectName("renderPreviewFallback"); self.render_preview_layout.addWidget(self.render_preview, 1)
-        self.render_preview_time = QLabel("等待首个处理帧")
-        self.render_preview_time.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.render_preview_time.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
-        self.render_preview_layout.addWidget(self.render_preview_time)
-        body.addWidget(self.render_preview_host); body.setStretchFactor(0, 1); body.setStretchFactor(1, 2); body.setSizes([360, 760]); layout.addWidget(body, 1)
-        footer = QHBoxLayout(); footer.addStretch(1)
-        cancel = QPushButton("安全取消"); cancel.clicked.connect(self._cancel_export); cancel.setMinimumSize(150, 42); footer.addWidget(cancel)
-        layout.addLayout(footer); return page
-
-    def _toggle_running_details(self, checked: bool) -> None:
-        self.running_log.setVisible(bool(checked))
-        (bind_text(self.running_details_button, '▾ 运行详情') if checked else bind_text(self.running_details_button, '▸ 运行详情'))
+        from .export_running_page import RunningPage
+        page = RunningPage(self, ProcessedFrameView)
+        page.set_theme(_workspace_theme())
+        return page
 
     def _append_running_log(self, text):
         bar = self.running_log.verticalScrollBar()
@@ -2986,6 +2945,7 @@ class StudioExportWorkspace(QWidget):
         bind_text(self.processing_output, '输出：{output}', output=output)
         self._progress_target = 0; self._progress_display = 0.0; self._progress_indeterminate = True
         self._show_advanced_stage(bool(self._advanced_route))
+        self.exporting_page.begin_run()
         self._apply_progress(-1, export_progress(
             STAGE_PREPARE_PROJECT, message="正在解析工程并检查输入文件…"
         ))
@@ -3187,24 +3147,34 @@ class StudioExportWorkspace(QWidget):
             pass
         if stage == STAGE_ENCODE and str(payload.get("indeterminate")) != "1":
             fps_text = str(payload.get("fps") or "--")
-            self.processing_time.setText(
-                f"{int(self._progress_target)}%  ·  {_clock(round(elapsed*1000))} / {_clock(round(total*1000))}"
-            )
-            bind_text(self.processing_info, '{value0} / {value1}  ·  {fps_text} FPS  ·  ETA {value3}\nframe {value4}  ·  速度 {speed_text}  ·  输出 {size}', value0=_clock(round(elapsed * 1000)), value1=_clock(round(total * 1000)), fps_text=fps_text, value3=_clock(round(eta * 1000)) if speed else '--', value4=payload.get('frame', '0'), speed_text=speed_text, size=size)
+            if speed:
+                bind_text(self.eta_label, '剩余约 {time}', time=_clock(round(eta * 1000)))
+            else:
+                self.eta_label.setText(label)
+            self.exporting_page.set_position(round(((self._range_seconds()[0] or 0) + elapsed) * 1000))
+            # Speed, frames per second, frame count and written size are on the speed card; the text line
+            # under the stages stays free for stage messages and warnings.
+            self.exporting_page.set_speed(speed, fps_text, str(payload.get('frame') or ''), size)
+            self.processing_info.setText('')
             self.render_percent.setToolTip(
                 f"{int(self._progress_target)}% · {_clock(round(elapsed*1000))} / {_clock(round(total*1000))} · {fps_text} FPS · ETA {_clock(round(eta*1000)) if speed else '--'}"
             )
         else:
-            self.processing_time.setText(message or label)
+            self.eta_label.setText(label)
+            if stage in {STAGE_MUX, STAGE_VALIDATE}:
+                self.exporting_page.finish_position()
             bind_text(self.processing_info, message) if message else bind_text(self.processing_info, '当前步骤：{label}。编码尚未开始，因此不显示 0% 进度。', label=label)
         stage_percent = getattr(self, '_stage_percent', None)
-        stage_copy = f'{stage_percent:.2f}%' if stage_percent is not None else tr('计算中')
-        bind_text(self.processing_time, '总进度 {value0}% · {label} {stage_copy}', value0=int(self._progress_target), label=label, stage_copy=stage_copy)
+        self.exporting_page.set_stage_percent(stage_percent)
         if message and stage != STAGE_ENCODE:
             self.processing_info.setText(message + (f' · {payload["fps"]} FPS' if payload.get('fps') else ''))
         if getattr(self, '_export_notice', ''):
-            self.processing_info.setText(self.processing_info.text()+'\n'+self._export_notice)
-        self.processing_info.setMinimumHeight(max(0,self.processing_info.heightForWidth(max(120,self.processing_info.width())))+2)
+            self.processing_info.setText('\n'.join(part for part in (self.processing_info.text(), self._export_notice) if part))
+        # QLabel.heightForWidth never returns less than the label's own minimum height, so the
+        # old minimum has to go first; otherwise every update adds 2 px and squeezes the log away.
+        # Two lines are always reserved, so a one-line stage message does not shift what is below it.
+        self.processing_info.setMinimumHeight(0)
+        self.processing_info.setMinimumHeight(max(self.processing_info.fontMetrics().lineSpacing()*2,self.processing_info.heightForWidth(max(120,self.processing_info.width())))+2)
 
     def _set_pipeline_stage_state(self, states: tuple[str, ...], active: str, specs: list[tuple[str, str]] | None = None) -> None:
         specs = specs or self._visible_stage_specs()
@@ -3212,7 +3182,6 @@ class StudioExportWorkspace(QWidget):
         if key == getattr(self, "_pipeline_stage_states", None):
             return
         self._pipeline_stage_states = key
-        marks = {"waiting": "○", "running": "●", "complete": "✓"}
         labels = {"waiting": "等待", "running": "运行中", "complete": "完成"}
         visible_labels = []
         for widget, (stage_key, name) in zip(self.render_stage_labels, self._stage_specs):
@@ -3222,10 +3191,11 @@ class StudioExportWorkspace(QWidget):
             widget.show()
             visible_labels.append(widget)
         for widget, (_stage_key, name), state in zip(visible_labels, specs, states):
-            widget.setText(f"{marks.get(state, '○')}  {tr(name)}")
+            widget.setText(tr(name))
             widget.setProperty("stageState", state)
             widget.style().unpolish(widget)
             widget.style().polish(widget)
+            widget.note_state(state)
         bind_text(self.current_stage_title, '当前步骤  ·  {active} · 运行中', active=active)
 
     def _enqueue(self) -> None:

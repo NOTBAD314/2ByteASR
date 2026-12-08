@@ -13,6 +13,11 @@ import time
 # A reusable worker exits by itself after this long without requests, so a
 # hidden Studio does not keep an extra interpreter alive.
 _WORKER_IDLE_SECONDS = 60.0
+# A new worker says when its interpreter is up. Only then does a file's own
+# time limit start: a slow start is not a slow file (2026-12-08, an export
+# failed because the checker took 8 s to start against a 6 s limit).
+_WORKER_START_SECONDS = 20.0
+_READY = 'ready'
 
 
 def probe_due(previous, now=None):
@@ -63,6 +68,7 @@ def stat_sources_in_reader(sources, *, cancel_check=lambda:False):
 
 def _probe_worker(connection, idle_seconds=None):
     try:
+        connection.send(_READY)
         while True:
             if idle_seconds is not None and not connection.poll(idle_seconds):
                 return
@@ -134,6 +140,7 @@ class _ProbeProcess:
         self.process = context.Process(target=_probe_worker, args=(child, idle_seconds), daemon=True)
         self.process.start()
         child.close()
+        self.ready = False
 
     def alive(self):
         return self.process is not None and self.process.is_alive()
@@ -164,13 +171,47 @@ class _ProbeProcess:
                         pass
                 process.kill()
             process.join(timeout=1)
-            process.close()
+            try:
+                process.close()
+            except ValueError:
+                # Killed but not gone within the second (busy machine). The
+                # caller's result must not be replaced by this error; the
+                # handle is released when the object is collected.
+                pass
 
 
 # Studio checks media every few seconds. Spawning a fresh interpreter for each
 # check cost ~0.15-0.3 s CPU every 3 s, so one idle-bounded worker is reused.
 _SHARED_LOCK = threading.Lock()
 _shared_worker = None
+
+# The last usable answer per file in this process. An export that starts right
+# after Studio's own check reuses it instead of starting the checker again.
+_RECENT_LIMIT = 256
+_RECENT_LOCK = threading.Lock()
+_recent = {}
+
+
+def recent_results(sources, *, decode=False):
+    """What this process last learned about these files, for ``previous=``.
+
+    A file checked within its renewal time is then not read again, and an
+    older answer still spares the media probe while the file is unchanged.
+    With ``decode`` only answers that include the media identity count: a
+    check that merely found the file does not stand in for reading it.
+    """
+    with _RECENT_LOCK:
+        return {source: dict(_recent[source]) for source in (str(p) for p in sources if p)
+                if source in _recent and (not decode or _recent[source].get('identity'))}
+
+
+def _remember(result):
+    with _RECENT_LOCK:
+        _recent.pop(result['path'], None)
+        if result['status'] == 'available':
+            _recent[result['path']] = result
+            while len(_recent) > _RECENT_LIMIT:
+                del _recent[next(iter(_recent))]
 
 
 def _shared_probe_process():
@@ -248,7 +289,7 @@ def probe_sources(sources, *, timeout=3.0, cancel_check=None, decode=False, prev
                         continue
                     results[source] = dict(path=source, status='probe_failed', reason='媒体探测进程退出')
                     break
-                deadline = time.monotonic() + source_timeout
+                deadline = time.monotonic() + (source_timeout if worker.ready else _WORKER_START_SECONDS)
                 reply = None
                 while True:
                     if cancel_check and cancel_check():
@@ -258,16 +299,22 @@ def probe_sources(sources, *, timeout=3.0, cancel_check=None, decode=False, prev
                             reply = worker.connection.recv()
                         except EOFError:
                             reply = 'eof'
+                            break
+                        if reply == _READY:
+                            worker.ready = True
+                            deadline = time.monotonic() + source_timeout
+                            continue
                         break
                     if time.monotonic() >= deadline:
-                        reply = 'timeout'
+                        reply = 'timeout' if worker.ready else 'not_started'
                         break
                 if isinstance(reply, dict) and reply.get('path') == source:
                     results[source] = reply
                     break
                 discard()
-                if reply == 'timeout':
-                    results[source] = dict(path=source, status='slow', reason='素材读取较慢，尚未确认缺失',
+                if reply in ('timeout', 'not_started'):
+                    results[source] = dict(path=source, status='slow',
+                        reason='素材读取较慢，尚未确认缺失' if reply == 'timeout' else '素材检查程序启动较慢，尚未确认素材状态',
                         verified_available=bool(prior.get('status')=='available' or prior.get('verified_available')),
                         signature=prior.get('signature'), identity=prior.get('identity'),
                         probe_timeout_seconds=source_timeout)
@@ -278,6 +325,7 @@ def probe_sources(sources, *, timeout=3.0, cancel_check=None, decode=False, prev
                 results[source] = dict(path=source, status='probe_failed', reason='媒体探测进程退出')
                 break
             results[source] = record_probe(results[source], prior, started=started)
+            _remember(results[source])
         clean = True
         return results
     finally:

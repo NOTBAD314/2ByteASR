@@ -11,7 +11,8 @@ def test_word_anchor_and_speaker_handoff():
     c=SubtitleCue(3,3.3,4.,'停顿',speaker='API_S02')
     pull_late_starts_to_vad_onsets([a,b,c],[dict(start=1.,end=2.)])
     finish_display_handoffs([a,b,c])
-    assert (a.start,a.end,b.end)==(1.3,2.,3.)
+    # 2026-12-07: gaps of 500 ms or less are held to the next start, also across speakers.
+    assert (a.start,a.end,b.end,b.start,c.start)==(1.3,2.1,3.3,2.1,3.3)
 
 
 def test_compressed_segment_expands_only_on_confirmed_speech(monkeypatch):

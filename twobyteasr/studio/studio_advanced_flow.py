@@ -137,7 +137,6 @@ class StudioAdvancedFlowMixin:
         runtime = getattr(getattr(self, 'session', None), 'runtime', None)
         if store is None or runtime is None or not self.project:
             return
-        from bisect import bisect_right
         from ..rendering.caption_playback_cache import PlaybackCaptionCache
         cache = getattr(self, '_caption_playback_cache', None)
         if cache is None:
@@ -146,7 +145,7 @@ class StudioAdvancedFlowMixin:
             cache.failed.connect(lambda error: self._studio_trace('CAPTION_PREPARE_FAILED', error=error))
             self._caption_playback_cache = cache
         current = [cue.id for cue in runtime.cues_at(milliseconds)]
-        following = bisect_right(runtime._cue_starts, int(milliseconds))
+        following = runtime.started_by(int(milliseconds))
         # At least two future cues per active speaker; no whole-project scan.
         count = max(2, 2*len(self.project.speakers))
         ids = tuple(dict.fromkeys((*current, *runtime._cue_order[following:following+count])))
@@ -406,8 +405,7 @@ class StudioAdvancedFlowMixin:
                 placement=snapshot.style_recipe.get('layout', {}).get('webPlacement'), **({'translation':snapshot.translation} if getattr(snapshot,'translation','') else {}))
         runtime = getattr(getattr(self, 'session', None), 'runtime', None)
         if runtime is not None:
-            from bisect import bisect_right
-            following=bisect_right(runtime._cue_starts, int(cue.start_ms))
+            following=runtime.started_by(int(cue.start_ms))
             for cue_id in runtime._cue_order[following:following+max(2,2*len(self.project.speakers))]:
                 upcoming=self._prepared_caption(cue_id)
                 if upcoming is not None and upcoming.web is not None:
@@ -1525,8 +1523,7 @@ class StudioAdvancedFlowMixin:
         cue = self._cue_lookup.get(cue_id)
         if runtime is None or cue is None:
             return []
-        from bisect import bisect_right
-        index = bisect_right(runtime._cue_starts, cue.start_ms)
+        index = runtime.started_by(int(cue.start_ms))
         upcoming: list[str] = []
         for item in runtime._cue_order[index:index+lookahead]:
             cue = lookup_for_runtime(runtime)[item]
@@ -2051,12 +2048,18 @@ class StudioAdvancedFlowMixin:
         # composite here alternated it with the animated layer composite,
         # restarting the layer pipeline and reviving an old shadow/position.
         if not getattr(self,'_geometry_renderer_pending',False):
-            self._geometry_renderer_pending=True
             owner=(id(self.project),self.session.generation)
             def publish_latest():
                 self._geometry_renderer_pending=False
                 if not self._close_requested and owner==(id(self.project),self.session.generation):
                     self.ensure_active_subtitle_renderer(reason='overlay_sync')
+            from . import splitter_drag
+            if splitter_drag.active():
+                # 2026-12-08: the caption follows every divider step (a 100 ms cadence left it
+                # visibly off the picture mpv had already drawn at the new size); the one for
+                # where the divider rests is always published.
+                splitter_drag.defer(('caption_geometry',id(self)),publish_latest)
+            self._geometry_renderer_pending=True
             QTimer.singleShot(0,self,publish_latest)
 
     def _selected_cue_is_at_playhead(self, cue: StudioCue | None) -> bool:

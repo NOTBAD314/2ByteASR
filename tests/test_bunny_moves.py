@@ -29,7 +29,8 @@ def test_every_move_gives_a_pose_and_settles_back():
         for step in range(21):
             pose = move.pose(step / 20, step / 20 * move.seconds)
             assert isinstance(pose, Pose), name
-        if not move.loop and name not in ('peek', 'dizzy'):
+        # 'roll_over' (2026-12-08) ends lying on her back: 'belly_up' and 'roll_up' carry on from there.
+        if not move.loop and name not in ('peek', 'dizzy', 'roll_over'):
             end = move.pose(1.0, move.seconds)
             assert abs(end.dx) < 1 and abs(end.dy) < 2 and abs(end.turn) < 1.5, name     # ends where it began
 

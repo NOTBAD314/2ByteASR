@@ -173,6 +173,7 @@ def start_audio(workspace):
     w._work_progress=ExportProgress(job.duration_seconds,raster=False,advanced=False,static_advanced=False)
     w._progress_target=0;w._progress_display=0.;w._progress_indeterminate=True
     w._show_advanced_stage(False)
+    w.exporting_page.begin_run()
     w._apply_progress(-1,export_progress('prepare_project',message='正在准备工程音轨…'))
     bind_text(w.processing_output,'输出：{output}',output=job.output_path)
     w.render_preview_host.hide();w.pages.setCurrentWidget(w.exporting_page)

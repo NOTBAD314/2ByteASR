@@ -173,7 +173,6 @@ def test_workbench_headed_source_pixels(app, tmp_path):
     from ctypes import wintypes
     from scripts.capture_process_window import print_window
     from PySide6.QtCore import QRect
-    from PySide6.QtWidgets import QFrame
     from twobyteasr.app.bunny_errands import BunnyErrands
     from twobyteasr.projects.studio_project import save_project
     from twobyteasr.studio.studio_source_monitor import open_source_monitor
@@ -274,11 +273,13 @@ def test_workbench_headed_source_pixels(app, tmp_path):
                 composed.save(evidence/('planes-aligned-'+label+'.png'))
             desk = monitor.content; controls = [monitor.in_edit,monitor.out_edit,*monitor.point_buttons.values(),
                 *monitor.nudge_buttons.values(),*monitor.transport_buttons,*monitor.mode_buttons.values(),monitor.ruler,monitor.video_target,monitor.audio_target]
+            # The ±1 nudges and the pill timecodes fold away in the narrower transport tiers.
+            controls = [control for control in controls if not control.isHidden()]
             bounds = [QRect(control.mapTo(monitor,QPoint()),control.size()) for control in controls]
-            mascot = QFrame(page); mascot.setGeometry(QRect(desk.mapTo(page,QPoint()),desk.size()).adjusted(-4,-4,4,4))
-            mascot.show(); mascot.raise_(); BunnyErrands._mask_source_controls(guard,mascot)
-            excluded = [not mascot.mask().contains(mascot.mapFromGlobal(control.mapToGlobal(control.rect().center()))) for control in controls]
-            mascot.hide(); mascot.deleteLater()
+            # 2026-12-08: 兔白 is no longer masked against the monitor; she keeps her spots off the
+            # picture and the desk instead, so every control lies inside one of her keep-out areas.
+            kept_out = [QRect(widget.mapTo(page,QPoint()),widget.size()) for widget in guard._source_controls()]
+            excluded = [any(area.contains(control.mapTo(page,control.rect().center())) for area in kept_out) for control in controls]
             delta = monitor.visual.mapTo(monitor,QPoint()).y()
             gap = desk.mapTo(monitor,QPoint()).y() - delta - monitor.visual.height()
             records[label] = dict(window=[page.width(),page.height()],panel=[monitor.width(),monitor.height()],
@@ -334,7 +335,10 @@ def test_pool_menus_bins_tags_scrub_and_generator_undo(app, workbench, monkeypat
     held = panel.build_context_menu(asset)
     first_tag = next(iter(entries(entries(held)['标签色'].menu()).values()))
     first_tag.trigger(); assert panel.proxy.organization['tags'][asset_id] == first_tag.icon().pixmap(4, 4).toImage().pixelColor(1, 1).name()
-    monkeypatch.setattr(QColorDialog, 'getColor', lambda *args, **kwargs: QColor('#ff8833'))
+    # 2026-12-08: 其他颜色… opens the 样式 page's colour popup, not the Windows colour box.
+    from twobyteasr.caption_style import studio_fill_editors
+    monkeypatch.setattr(QColorDialog, 'getColor', lambda *args, **kwargs: QColor())
+    monkeypatch.setattr(studio_fill_editors, 'pick_colour', lambda *args, **kwargs: QColor('#ff8833'))
     held = panel.build_context_menu(asset)
     entries(entries(held)['标签色'].menu())['其他颜色…'].trigger()
     assert panel.proxy.organization['tags'][asset_id] == '#ff8833'
@@ -385,7 +389,7 @@ def test_cue_list_meter_strip_toggle_menu_and_memory(app, workbench, monkeypatch
     assert not meter.isVisible() and not page.cue_meter_button.isChecked() and not meter.metering
     assert page.cue_table.width() > width
     assert str(QSettings('2ByteASR', '2ByteASR').value(METER_VISIBLE_KEY)).lower() == 'false'
-    meter.transport(False); assert meter.live is None          # hidden: no live ffmpeg meter
+    meter.transport(False); assert not meter.stale.isActive()  # hidden: records are ignored
     meter.transport(True)
     page.cue_meter_button.click(); QApplication.processEvents()
     assert meter.isVisible() and meter.metering
@@ -420,21 +424,13 @@ def test_audio_panel_live_clock_scan_and_marker(app, stereo_fixture, tmp_path, m
         panel.events.activated.emit(1); assert host.destination == (starts[1]/RATE, True)
         marker_x = round(host.timeline._time_to_x(starts[2]/RATE*1000))-panel.markers.x()
         QTest.mouseClick(panel.markers,Qt.MouseButton.LeftButton,pos=QPoint(marker_x,3)); assert host.destination == (starts[2]/RATE,True)
-        epochs = []; sample = panel.display.sample
-        def track(*args, **kwargs): epochs.append(time.perf_counter()); return sample(*args,**kwargs)
-        monkeypatch.setattr(panel.display,'sample',track); host.video.playback_state_changed.emit(False)
-        wait_for(lambda: len(epochs) > 0); initial = time.perf_counter(); notifications = 0
-        while time.perf_counter()-initial < 1.25:
-            elapsed_ms = round((time.perf_counter()-initial)*1000)
-            if elapsed_ms >= (notifications+1)*50:
-                host.timeline.playhead_ms = elapsed_ms; notifications += 1
-            app.processEvents(); time.sleep(.002)
-        elapsed = epochs[-1]-epochs[0]; hz = (len(epochs)-1)/elapsed
-        assert 54 <= hz <= 66 and panel.display.clipped, (len(epochs), elapsed, hz)
-        host.video.playback_state_changed.emit(True); assert not panel.timer.isActive()
+        # 2026-12-06: live levels come from the audio endpoint's meter
+        # records; playing starts no FFmpeg (tests/test_zero_process_live_meter.py).
+        host.video.playback_state_changed.emit(False); assert panel.playing
+        host.video.playback_state_changed.emit(True); assert not panel.stale.isActive()
         panel.repair.click(); wait_for(lambda: panel.active_job is None); assert host.undo_stack.count() == 1
         host.undo_stack.undo(); assert '限幅' not in ' '.join(track.name for track in project.audio_tracks)
-        evidence = Path(os.environ.get('W2A_EVIDENCE',tmp_path)); (evidence/'meter-ui.json').write_text(json.dumps(dict(hz=hz, updates=round(hz*elapsed)+1, seconds=elapsed, playhead_notifications=notifications)),encoding='utf-8')
+        evidence = Path(os.environ.get('W2A_EVIDENCE',tmp_path)); (evidence/'meter-ui.json').write_text(json.dumps(dict(live_source='audio_endpoint_meter')),encoding='utf-8')
     finally:
         panel.shutdown(); panel.close(); host.close(); app.processEvents()
 
@@ -557,11 +553,10 @@ def test_generated_layers_export_transparency_and_cut_points(app, tmp_path, monk
         assert (blue > red + 100 if 8 <= index < 16 else red > blue + 100), (index, colors[index])
 
 
-def test_failed_meter_cools_down_and_duplicate_transport_coalesces(app,stereo_fixture,monkeypatch):
-    from types import SimpleNamespace
+def test_transport_toggles_start_no_meter_process(app,stereo_fixture,monkeypatch):
+    """2026-12-06: replaces the FFmpeg cool-down test; no live process exists."""
     from PySide6.QtCore import QObject,Signal
     from twobyteasr.studio import live_audio_meter as m
-    import time
     class V(QObject):
         playback_state_changed=Signal(bool)
     host=QWidget();host.video=V(host);host.timeline=QWidget(host)
@@ -569,18 +564,13 @@ def test_failed_meter_cools_down_and_duplicate_transport_coalesces(app,stereo_fi
     panel=m.LiveAudioPanel(host)
     panel.project=stereo_fixture[0]
     calls=[]
-    def fail(*args):
-        calls.append(1)
-        raise ValueError("matches no streams")
-    monkeypatch.setattr(m,'stream_meter',fail)
+    monkeypatch.setattr(m,'stream_meter',lambda *args:calls.append(1))
+    monkeypatch.setattr(m.Task,'process',lambda *args,**kwargs:calls.append(2))
     try:
         for _ in range(15):panel.transport(False)
-        end=time.monotonic()+1.5
-        while not panel.failures and time.monotonic()<end:
-            app.processEvents();time.sleep(.005)
-        assert len(calls)==panel.failures==1 and panel.live is None
         for _ in range(10):
             panel.transport(True);panel.transport(False)
-        assert not panel.restart_timer.isActive() and len(calls)==1
+        app.processEvents()
+        assert calls==[] and panel.active_job is None
     finally:
         panel.shutdown();host.close()

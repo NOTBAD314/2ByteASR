@@ -154,6 +154,9 @@ def render(data):
     environments = sorted(data['environments'].items())
     for index, (key, entry) in enumerate(environments):
         lines.append(f'    {json.dumps(key)}: {{')
+        for field in ('generated_at', 'unpinned_published_before'):
+            if field in entry:  # an environment locked later than the table (--fresh-cutoff)
+                lines.append(f'      {json.dumps(field)}: {json.dumps(entry[field])},')
         for field in ('pins', 'extra_requirements', 'sdist_only'):
             lines.append(f'      {json.dumps(field)}: {json.dumps(entry[field])},')
         lines.append('      "packages": {')
@@ -177,14 +180,20 @@ def main():
     parser.add_argument('--roles', default='',
                         help='comma list: regenerate only these roles inside the existing table, '
                              'with its own cutoff and timestamps (other environments stay byte-identical)')
+    parser.add_argument('--fresh-cutoff', action='store_true',
+                        help='with --roles: lock those roles against the index as of now (for pins published '
+                             'after the table was generated) and record that cutoff inside their entries')
     args = parser.parse_args()
     now_time = datetime.now(timezone.utc)
     now = now_time.strftime('%Y-%m-%dT%H:%M:%SZ')
     settled = (now_time - timedelta(days=args.settle_days)).strftime('%Y-%m-%dT%H:%M:%SZ')
     only = {role for role in args.roles.split(',') if role}
     existing = json.loads(OUTPUT.read_text('utf8')) if only else None
+    lock_now, lock_settled = now, settled
     if existing:
         now, settled = existing['generated_at'], existing['unpinned_published_before']
+        if not args.fresh_cutoff:
+            lock_now, lock_settled = now, settled
     contract = json.loads((ROOT/'dependencies.lock.json').read_text('utf-8-sig'))
     expected = contract['managed_bootstrap']['uv_version']
     actual = subprocess.run([args.uv, '--version'], capture_output=True, text=True, check=True).stdout.split()[1]
@@ -197,7 +206,9 @@ def main():
         if only and role not in only:
             continue
         for tag in tags:
-            key, entry = lock_environment(args.uv, args.work, role, models, tag, contract, settled, now)
+            key, entry = lock_environment(args.uv, args.work, role, models, tag, contract, lock_settled, lock_now)
+            if existing and args.fresh_cutoff:
+                entry = {'generated_at': lock_now, 'unpinned_published_before': lock_settled, **entry}
             environments[key] = entry
             print(f'{key}: {len(entry["packages"])} packages, sdist-only {entry["sdist_only"] or "none"}', flush=True)
     data = {'schema': 1,

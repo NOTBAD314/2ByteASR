@@ -7,6 +7,7 @@ from math import ceil
 from pathlib import Path
 from uuid import uuid4
 
+from .export_preview import PREVIEW_SCALE
 from .native_frame_windows import candidate, prepare
 
 
@@ -34,8 +35,19 @@ def plan(job, graph, ffmpeg):
     signatures = set()
     identities = {}
     assets = {asset['asset_id']: asset for asset in graph['media_pool']}
+    previous_edge = 0
     for clip in clips:
         a,b = edge(clip['timeline_in_ms']), edge(clip['timeline_out_ms'])
+        # 2026-12-06 first-frame black: a sub-frame gap before a clip (at the
+        # head, frame 0) is filled by the clip instead of a black window.
+        # The clip's source clock moves by the same sub-frame amount so the
+        # snapped first frame is its first source frame, never a cut frame.
+        from .export_filtergraph import snap_subframe_gap
+        snapped = snap_subframe_gap(a, previous_edge, clip['timeline_in_ms'], start, rate)
+        head_shift = (Fraction(clip['timeline_in_ms'], 1000) - start - Fraction(snapped)/rate) if snapped != a else 0
+        a = snapped
+        if b > a:
+            previous_edge = b
         effects = dict(clip.get('effects') or {})
         graded = bool(effects.pop('colorGradeV1', None) or effects.get('colorAdjustmentV1'))
         effects.pop('colorAdjustmentV1', None)
@@ -57,6 +69,8 @@ def plan(job, graph, ffmpeg):
                 single, spec, graded = original, native_grade, False
         if not spec or not spec['regular']:
             return None
+        if head_shift:
+            spec = dict(spec, offset=spec['offset'] + head_shift)
         identities[spec['path']] = spec['identity']
         signatures.add((spec['color_signature'], spec['chroma_location']))
         if a == b:
@@ -340,7 +354,7 @@ def compile_batch(job, batch, burn):
     if job.preview_url:
         chains.append(chain+'[joined]')
         chains.append('[joined]split[encoded][monitor]')
-        chains.append('[monitor]fps=2:round=up:start_time=0:eof_action=pass,scale=640:-2[exportpreview]')
+        chains.append('[monitor]fps=2:round=up:start_time=0:eof_action=pass,'+PREVIEW_SCALE+'[exportpreview]')
     else:
         chains.append(chain+'[encoded]')
     return args+['-filter_complex_threads','2','-filter_complex',';'.join(chains),

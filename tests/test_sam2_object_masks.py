@@ -118,10 +118,13 @@ def test_tracking_follows_through_the_model_stops_where_it_loses_the_object_and_
     for key in result.keys:
         assert not key.manual
         assert np.array_equal(ObjectMask.new(key.ms, key.shape).alpha(key.ms, seed.shape[::-1], styled=False) > 127, seed > 127)
-    # The model no longer sees the object on the third frame: tracking stops there, nothing is invented.
+    # The model no longer sees the object from the third frame on: nothing is invented, and (2026-12-08)
+    # the mask is hidden from that frame instead of the run just ending on the last good outline.
     stand_in('--lose-at', '3')
     lost = som.propagate(source, 320, mask, 'forward', 0, 800)
-    assert [key.ms for key in lost.keys] == [400, 480] and lost.lost == (560,) and lost.backend == 'SAM 2.1'
+    assert [key.ms for key in lost.keys] == [400, 480, 560] and lost.backend == 'SAM 2.1'
+    assert lost.keys[-1].shape.data == '' and lost.final_ms == 560 and lost.absences == ((560, 720),)
+    assert len(lost.stops) == 1 and '560 ms 离开画面' in lost.stops[0]
     # Cancelling works as before, and the older method is still there when asked for.
     seen = []
     stand_in()

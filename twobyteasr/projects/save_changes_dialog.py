@@ -147,8 +147,11 @@ class _Tile(QPushButton):
 class SaveChangesDialog(CandyPrompt):
     WIDTH = 500
 
-    def __init__(self, parent, action: str, project_name: str = ''):
-        super().__init__(parent, object_name='saveChangesDialog', title=str(tr('保存工程修改')), icon='fa5s.save')
+    def __init__(self, parent, action: str, project_name: str = '', *, title: str = '', detail: str = ''):
+        # ``title`` / ``detail`` let other documents (a cover, a GIMP file) reuse the window
+        # without calling themselves a 工程 (2026-12-06).
+        super().__init__(parent, object_name='saveChangesDialog', title=str(title or tr('保存工程修改')),
+                         icon='fa5s.save')
         from ..design.theme_manager import theme_definition, theme_key
         t = theme_definition(theme_key())
         self.choice = 'cancel'
@@ -165,8 +168,8 @@ class SaveChangesDialog(CandyPrompt):
         words.setSpacing(3)
         heading = self.label(str(tr('{action}前，要把修改存起来吗？', action=tr(action))), 'candyHeading', wrap=True)
         words.addWidget(heading)
-        sub = self.label(str(tr('{name} · 有没保存的修改', name=project_name) if project_name
-                             else tr('这个工程有没保存的修改')), 'candyMuted', wrap=True)
+        sub = self.label(str(detail or (tr('{name} · 有没保存的修改', name=project_name) if project_name
+                             else tr('这个工程有没保存的修改'))), 'candyMuted', wrap=True)
         words.addWidget(sub)
         head.addLayout(words, 1)
         self.body.addLayout(head)
@@ -228,9 +231,9 @@ class SaveChangesDialog(CandyPrompt):
         super().reject()
 
 
-def ask_save_changes(parent, action: str, project_name: str = '') -> str:
+def ask_save_changes(parent, action: str, project_name: str = '', *, title: str = '', detail: str = '') -> str:
     """'save' / 'discard' / 'cancel'."""
-    dialog = SaveChangesDialog(parent, action, project_name)
+    dialog = SaveChangesDialog(parent, action, project_name, title=title, detail=detail)
     try:
         dialog.exec()
         return dialog.choice

@@ -167,6 +167,7 @@ class ResponsiveCueTableView(QTableView):
         # lets the app-wide smooth wheel (design.smooth_scroll) glide this list; per-item
         # scrolling could only jump whole rows. scrollTo / centring on the playhead work the same.
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.viewport().setAttribute(Qt.WidgetAttribute.WA_StaticContents, True)   # see resizeEvent
 
     def mouseDoubleClickEvent(self, event) -> None:
         self._last_double_click_pos = event.position()
@@ -212,8 +213,14 @@ class ResponsiveCueTableView(QTableView):
             self.setColumnWidth(4, 58)
 
     def resizeEvent(self, event) -> None:
+        # 2026-12-08: dragging the divider under the list repainted every card on each step
+        # (3-4 ms) though only the strip at the bottom changed. The rows are top-aligned and
+        # do not depend on the height, so a height change paints just what comes into view;
+        # a new width re-flows every card and repaints them all.
         super().resizeEvent(event)
         self.apply_responsive_layout()
+        if event.oldSize().width() != event.size().width():
+            self.viewport().update()
 
 
 class StudioWorkspaceBuilder:
@@ -1365,6 +1372,10 @@ class StudioWorkspaceBuilder:
         yield '工具面板'
         timeline_host = QFrame(page.workspace_splitter)
         page.workspace_splitter.addWidget(timeline_host)
+        # 2026-12-08: views put off what only has to be right once a divider rests.
+        from . import splitter_drag
+        for splitter in (page.workspace_splitter, page.upper_splitter, page.center_splitter):
+            splitter_drag.watch(splitter)
         timeline_host.setObjectName("timelineHost")
         timeline_layout = QVBoxLayout(timeline_host)
         yield from _gui_slice.checkpoint()
@@ -3207,18 +3218,26 @@ class StudioWorkspaceBuilder:
         page.video_chroma_card = chroma_card
         chroma = chroma_card.body_layout
         yield from _gui_slice.checkpoint()
-        page.video_key_color = QPushButton()
-        page.video_key_color.setFixedSize(34, 34)
-        page.video_key_color.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.video_key_color.setStyleSheet("background: #00ff00; border: 0; border-radius: 9px;")
+        # 2026-12-08 (draft C, painted from its own sizes): before and after side by side; one wide
+        # button holds the colour in force, the pipette and the colour's value.
+        from .chroma_key_card import ChromaCompare, ChromaKeyPreview, PickButton
+        from .mask_draft_kit import SpinSliderRow, Switch
+        chroma_card.setProperty('summaryWhenOpen', True)         # 「已启用」 stays beside the switch
+        chroma_card.set_expanded(chroma_card.is_expanded(), notify=False)
+        page.video_key_compare = ChromaCompare()
+        bind_text(page.video_key_compare, '左边是抠像前，右边是抠像后；拖中间的把手比较。先吸取背景颜色，再拖「抠多狠」到背景刚好消失。',
+                  property='toolTip')
+        chroma.addWidget(page.video_key_compare)
         yield from _gui_slice.checkpoint()
-        bind_text(page.video_key_color, '点击选择键控颜色（默认抠绿）', property='toolTip')
+        page.video_key_pick = PickButton()
+        bind_text(page.video_key_pick, '点一下，再到预览画面（或上面的小图）里点要抠掉的颜色', property='toolTip')
+        # The colour square inside it opens the palette; the value beside it is the colour in force.
+        page.video_key_color, page.video_key_color_hex = page.video_key_pick.swatch, page.video_key_pick.value
+        bind_text(page.video_key_color, '要抠掉的颜色（默认抠绿）；点这里从色板里选', property='toolTip')
         page.video_key_color.clicked.connect(page._video_key_color_clicked)
-        page.video_key_color_hex = QLabel("#00FF00")
-        page.video_key_color_hex.setObjectName("softLabel")
+        chroma.addWidget(page.video_key_pick)
         yield from _gui_slice.checkpoint()
-        key_color_row = field_row("键控颜色", (page.video_key_color, 0), (page.video_key_color_hex, 1))
-        chroma.addLayout(key_color_row)
+        page.video_key_preview = ChromaKeyPreview(page, page.video_key_compare, page.video_key_pick)
 
         def key_spin(name: str, maximum: float) -> ScrubDoubleSpinBox:
             control = ScrubDoubleSpinBox()
@@ -3235,29 +3254,22 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         page.video_key_similarity.setValue(32)
         bind_text(page.video_key_similarity, '颜色距离阈值：越大抠得越狠', property='toolTip')
-        page._video_slider_rows.append(SliderValueRow("相似度", page.video_key_similarity,
-                                                      page._video_effects_control_committed))
+        page._video_slider_rows.append(SpinSliderRow(None, "抠多狠", page.video_key_similarity,
+                                                     page._video_effects_control_committed))
         chroma.addWidget(page._video_slider_rows[-1])
         yield from _gui_slice.checkpoint()
         page.video_key_smoothness = key_spin("video_key_smoothness", 100.0)
         page.video_key_smoothness.setValue(10)
         bind_text(page.video_key_smoothness, '边缘渐变带宽：越大过渡越柔和', property='toolTip')
-        page._video_slider_rows.append(SliderValueRow("平滑度", page.video_key_smoothness,
-                                                      page._video_effects_control_committed))
+        page._video_slider_rows.append(SpinSliderRow(None, "边缘柔和", page.video_key_smoothness,
+                                                     page._video_effects_control_committed))
         yield from _gui_slice.checkpoint()
         chroma.addWidget(page._video_slider_rows[-1])
-        page.video_key_spill = QCheckBox("抑制颜色溢出（边缘去绿边）")
-        page.video_key_spill.setProperty("softSwitch", True)
+        page.video_key_spill = Switch(None, "去掉边缘的绿边")
         page.video_key_spill.setChecked(True)
         yield from _gui_slice.checkpoint()
         page.video_key_spill.toggled.connect(page._video_effects_control_committed)
         chroma.addWidget(page.video_key_spill)
-        page.video_key_hint = QLabel("对叠加素材抠绿幕：选颜色→调相似度；预览即时生效。")
-        page.video_key_hint.setObjectName("softMeta")
-        yield from _gui_slice.checkpoint()
-        page.video_key_hint.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        page.video_key_hint.setWordWrap(True)
-        chroma.addWidget(page.video_key_hint)
         clip_layout.addWidget(chroma_card)
         yield from _gui_slice.checkpoint()
         # 2026-11-30：打码（马赛克 / 模糊 / 色块，自动跟踪）。
@@ -3532,8 +3544,8 @@ class StudioWorkspaceBuilder:
         page.ai_cli_logout.clicked.connect(lambda:page._ai_cli_account_action("logout"))
         for button in (page.ai_cli_login,page.ai_cli_logout):
             button.setObjectName("studioButton")
-            button.setVisible(str(page.ai_provider.currentData())=="codex_cli")
             account_row.addWidget(button)
+            button.setVisible(str(page.ai_provider.currentData())=="codex_cli")  # parent first
         provider_layout.addLayout(account_row)
         yield from _gui_slice.checkpoint()
         page.ai_provider.currentIndexChanged.connect(page._ai_design_provider_changed)

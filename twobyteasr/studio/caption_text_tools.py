@@ -3,7 +3,7 @@ from copy import deepcopy
 import json
 from PySide6.QtCore import Qt, QSignalBlocker, QMimeData
 from PySide6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat, QKeySequence
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QComboBox, QToolButton, QColorDialog
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QComboBox, QToolButton
 from ..caption_style.text_marks import (parse_markdown, markdown_text, layer_marks,
     with_marks, remap_marks, edit_marks, normalize_marks, python_offset, utf16_offset, runs,
     heading_level, heading_scale)
@@ -286,8 +286,9 @@ class CaptionTextTools(QWidget):
         else:
             value = True
             if field == 'color':
-                color = QColorDialog.getColor(QColor('#FFD166'), self, tr('局部文字颜色'))
-                if not color.isValid(): return
+                from ..caption_style.studio_fill_editors import pick_colour
+                color = pick_colour(self, '#FFD166', tr('局部文字颜色'), tr('只改选中的这几个字'), caption=True)
+                if color is None: return
                 value = color.name()
             marks.append(dict(start=a, end=b, **{field:value}))
         self.apply(body, marks)

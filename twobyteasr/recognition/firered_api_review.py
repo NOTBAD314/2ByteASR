@@ -17,6 +17,21 @@ def requested(settings,primary,timeline):
             and ((settings or {}).get('switches') or {}).get('firered_full_pass_for_api',False) is False)
 
 
+def provider_word_clock_expected(endpoint):
+    """False when the online model is known to return sentence times only.
+
+    2026-12-07 (13-minute report, MOSS Pro): the gap-only review needs the
+    primary's word times, so FireRed waited 103 s for the answer and then ran
+    the full pass anyway (``missing_provider_word_clock``). For such a model the
+    outcome is known before the request, and FireRed starts beside it.
+    """
+    model=str((endpoint or {}).get('model') or '')
+    if not model:return True
+    from ..providers.api_setup_catalog import ASR_GUIDES
+    return not any(choice.model==model and choice.timestamps=='segment'
+                   for guide in ASR_GUIDES for choice in guide.models)
+
+
 def merge(intervals,join=0.):
     out=[]
     for a,b in sorted(intervals):

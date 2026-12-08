@@ -9,6 +9,7 @@ HEADER_WIDTH = 228
 BUTTON_SIZE = 24
 BUTTON_GAP = 4
 RIGHT_PADDING = 8
+HIT_MARGIN = 6
 CONTROL_LEFT = HEADER_WIDTH - RIGHT_PADDING - 3 * BUTTON_SIZE - 2 * BUTTON_GAP
 ACTIONS = {'video': ('enabled', 'locked', 'more'),
            'audio': ('muted', 'solo', 'delete'),
@@ -21,10 +22,25 @@ def button_rect(kind, action, row):
                   row.center().y() - BUTTON_SIZE / 2, BUTTON_SIZE, BUTTON_SIZE)
 
 
+def hit_rect(kind, action, row):
+    """Where a press counts as ``action``: the slots tile the tray behind the buttons.
+
+    2026-12-07: only the drawn 24 px square counted. A press in the 4 px between two buttons, or
+    a few pixels above or below one, selected the track instead; "the delete button does nothing".
+    A slot is the button, half of each gap beside it (the tray's own 3 px at either end) and
+    ``HIT_MARGIN`` above and below, inside its row. The size does not follow the row height."""
+    box = button_rect(kind, action, row)
+    column, last = ACTIONS[kind].index(action), len(ACTIONS[kind]) - 1
+    left = box.left() - (3 if column == 0 else BUTTON_GAP / 2)
+    right = box.right() + (3 if column == last else BUTTON_GAP / 2)
+    top, bottom = max(row.top(), box.top() - HIT_MARGIN), min(row.bottom(), box.bottom() + HIT_MARGIN)
+    return QRectF(left, top, right - left, bottom - top)
+
+
 def action_at(kind, x, y=None, row=None):
     row = row if row is not None else QRectF(0, 0, HEADER_WIDTH, BUTTON_SIZE)
     for action in ACTIONS[kind]:
-        rect = button_rect(kind, action, row)
+        rect = hit_rect(kind, action, row)
         if rect.left() <= x < rect.right() and (y is None or rect.top() <= y < rect.bottom()):
             return action
     return ''

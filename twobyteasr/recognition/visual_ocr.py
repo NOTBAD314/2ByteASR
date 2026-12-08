@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import importlib.util
 import json
 import os
 import queue
@@ -14,7 +13,6 @@ import tempfile
 import threading
 import unicodedata
 from dataclasses import asdict, dataclass, replace
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageStat
@@ -129,7 +127,7 @@ class WinRTOcr:
     def _open(self, cancel):
         executable = shutil.which('powershell.exe')
         if os.name != 'nt' or not executable:
-            raise BackendUnavailable('Windows WinRT OCR 不可用；可选装 rapidocr-onnxruntime 离线包。')
+            raise BackendUnavailable('Windows WinRT OCR 不可用；请选择 RapidOCR。')
         script = base64.b64encode(_WINRT.encode('utf-16-le')).decode('ascii')
         process = subprocess.Popen([executable, '-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', script],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -176,36 +174,106 @@ class WinRTOcr:
 
 
 class RapidOcr:
-    name = 'RapidOCR ONNX'
-    languages = ('随离线识别模型',)
+    """RapidOCR 3.x with PP-OCRv6, read by a worker in its own downloaded runtime (2026-12-08).
+
+    User (2026-12-08): Windows OCR read a Japanese caption as nonsense; the default should be
+    RapidOCR 3.x with PP-OCRv6. One detection and one recognition model read Chinese, English
+    and Japanese. The same day: it is not sent with the app, most people never use it; the
+    runtime (visual_ocr_runtime) is downloaded on first use and this class only talks to
+    scripts/visual_ocr_worker.py running in it. Until it is there this is unavailable.
+    """
+    name = 'RapidOCR · PP-OCRv6'
+    languages = ('中文', '英文', '日文')
+    MODEL_SIZE = 'small'
+    START_TIMEOUT_S = 120   # first start after the download: the files are read cold and scanned by antivirus
+    READ_TIMEOUT_S = 60
 
     def __init__(self):
-        self.engine = None
+        from . import visual_ocr_runtime as runtime
+        self.process = None
+        self.python = runtime.runtime_python()
+        if not self.python:
+            raise BackendUnavailable('RapidOCR 识别组件还没有下载；可以先下载，或改用 Windows OCR。')
+        self.script = runtime.worker_script()
+        self.cache_id = f'rapidocr-{runtime.release()}-ppocrv6-{self.MODEL_SIZE}'
+
+    def _read(self, cancel, seconds):
+        import time
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if cancel.is_set():
+                raise ScanCancelled()
+            try:
+                raw = self.messages.get(timeout=.1)
+            except queue.Empty:
+                continue
+            if raw is None:
+                raise BackendUnavailable('RapidOCR 识别进程意外退出；可改用 Windows OCR。')
+            try:
+                value = json.loads(raw.decode('utf-8'))
+            except ValueError:
+                continue
+            if 'error' in value:
+                raise BackendUnavailable(f"RapidOCR（PP-OCRv6）没有读成：{value['error']}。可改用 Windows OCR。")
+            return value
+        raise BackendUnavailable('RapidOCR 超时，未缓存本次扫描')
+
+    def _open(self, cancel):
+        from ..system.processes import external_python_environment
         try:
-            self.cache_id = 'rapidocr-onnxruntime-' + version('rapidocr-onnxruntime')
-        except PackageNotFoundError as exc:
-            raise BackendUnavailable('未安装 rapidocr-onnxruntime；请使用 Windows OCR，或自行安装带模型的离线包。') from exc
+            process = subprocess.Popen([self.python, '-I', '-X', 'utf8', '-B', str(self.script)],
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       cwd=str(Path(self.python).parent), env=external_python_environment(),
+                                       **hidden_subprocess_kwargs())
+        except OSError as exc:
+            raise BackendUnavailable('RapidOCR 识别进程无法启动；可改用 Windows OCR。') from exc
+        self.process = process
+        messages = self.messages = queue.Queue()
+
+        def relay():
+            try:
+                for line in process.stdout:
+                    messages.put(line)
+            finally:
+                messages.put(None)
+        self.reader = threading.Thread(target=relay, daemon=True)
+        self.reader.start()
+        self._read(cancel, self.START_TIMEOUT_S)
 
     def recognize(self, path, cancel):
-        if self.engine is None:
-            try:
-                from rapidocr_onnxruntime import RapidOCR
-                self.engine = RapidOCR()
-            except (ImportError, OSError, RuntimeError, ValueError) as exc:
-                raise BackendUnavailable('RapidOCR 离线引擎或模型无法载入；可改用 Windows OCR。') from exc
-        rows, _ = self.engine(str(path))
-        return tuple(OcrLine(str(text).strip(), float(score)) for _, text, score in rows or () if str(text).strip())
+        try:
+            if self.process is None:
+                self._open(cancel)
+            self.process.stdin.write(json.dumps({'path': str(Path(path).resolve())}).encode('utf-8')+b'\n')
+            self.process.stdin.flush()
+            rows = self._read(cancel, self.READ_TIMEOUT_S)['lines']
+        except (BrokenPipeError, OSError) as exc:
+            raise BackendUnavailable('RapidOCR 识别进程意外退出；可改用 Windows OCR。') from exc
+        return tuple(OcrLine(str(text).strip(), round(float(score), 4)) for text, score in rows if str(text).strip())
 
     def close(self):
-        self.engine = None
+        if self.process is not None:
+            process, self.process = self.process, None
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=3)
+            self.reader.join(timeout=1)
+            process.stdout.close()
 
 
 def select_backend(choice='auto'):
+    """'auto' is RapidOCR (PP-OCRv6) and falls back to Windows OCR while its runtime is not downloaded."""
     if choice not in ('auto', 'winrt', 'rapidocr'):
         raise ValueError('未知 OCR 后端')
     if choice == 'rapidocr':
         return RapidOcr()
-    if choice == 'auto' and importlib.util.find_spec('rapidocr_onnxruntime') is not None:
+    if choice == 'auto':
         try:
             return RapidOcr()
         except BackendUnavailable:

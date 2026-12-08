@@ -36,10 +36,12 @@ from pathlib import Path
 from twobyteasr.runtime_paths import managed_runtime_root
 
 # "mlx": Apple Silicon MLX speech runtime without PyTorch (2026-10-13).
-RUNTIME_ROLES = ("main", "moss", "firered_llm", "glm_asr", "canary", "mlx")
+# "cohere": Cohere Transcribe 2 (Transformers 5.27, 2026-12-08).
+RUNTIME_ROLES = ("main", "moss", "firered_llm", "glm_asr", "canary", "mlx", "cohere")
 
 _ROLE_VENV_NAMES = {
     "canary": ".venv-canary",
+    "cohere": ".venv-cohere",
     "glm_asr": ".venv-glm-asr",
     "main": ".venv-main",
     "moss": ".venv-moss",
@@ -55,6 +57,7 @@ _ROLE_DIRS = {
 
 _ROLE_ENV_OVERRIDES = {
     "canary": ("TWOBYTEASR_CANARY_PYTHON",),
+    "cohere": ("TWOBYTEASR_COHERE_PYTHON",),
     "glm_asr": ("TWOBYTEASR_GLM_ASR_PYTHON",),
     "main": ("TWOBYTEASR_MAIN_PYTHON", "TWOBYTEASR_MAIN_RUNTIME_PYTHON"),
     "moss": ("TWOBYTEASR_MOSS_PYTHON", "TWOBYTEASR_MOSS_RUNTIME_PYTHON"),

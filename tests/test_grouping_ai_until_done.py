@@ -162,7 +162,9 @@ def test_every_batch_gets_a_request_per_round():
         assert all(budget.take(2048, batch_index=f'{batch}.quality-{n}') for n in range(MAX_QUALITY_ROUNDS))
 
 
-def test_unresolved_hard_window_is_not_requested_three_times():
+def test_overlimit_window_is_asked_again_with_the_refused_answer():
+    # 2026-12-07: a line still over the limit goes back to the AI (it used to be
+    # split locally after one round); other failures still get a single round.
     text = '不同的是你们的钓饵是一颗微不足道的头颅而他的钓饵则是你们每个人的欲望'
     quality = quality_of(text)
     good = [len('不同的是你们的钓饵'), len('不同的是你们的钓饵是一颗微不足道的头颅'),
@@ -171,17 +173,16 @@ def test_unresolved_hard_window_is_not_requested_three_times():
 
     def complete(messages, **kwargs):
         body = json.loads(messages[-1]['content'])
-        calls.append(body['round'])
+        calls.append((body['round'], [bool(w['previous_rejections']) for w in body['windows']]))
         assert all('‹' in window['marked_text'] for window in body['windows'])
-        # Two rounds keep the over-long answer, the third splits it well.
-        answer = (lambda w: [w['total_length']]) if body['round'] < 3 else (lambda w: good)
+        answer = (lambda w: [w['total_length']]) if body['round'] < 2 else (lambda w: good)
         return json.dumps({'windows': [{'id': w['id'], 'boundaries': answer(w)} for w in body['windows']]})
 
     result = retry_quality_windows(quality, [quality.total], [quality.total],
         provider=SimpleNamespace(complete=complete), snapshot=snapshot(), schema=GROUPING_SCHEMA,
         budget=QualityRetryBudget(), record=lambda *a, **k: None)
-    assert calls == [1]
-    assert result == [quality.total]  # uncorrected answer remains visible for review
+    assert calls == [(1, [False]), (2, [True])]
+    assert result == good
 
 
 
@@ -306,5 +307,9 @@ def test_window_carries_the_reference_and_a_kept_note_is_not_asked_again():
         provider=SimpleNamespace(complete=complete), snapshot=snapshot(), schema=GROUPING_SCHEMA,
         budget=QualityRetryBudget(), record=lambda name,**p:events.append((name,p)))
     assert bodies[0]['windows'][0]['reference_answer']['texts'] == ['现在终于轮到', '无敌的飞飞狐登场啦！']
-    assert len(bodies)==1 and result==[quality.total]
+    # 2026-12-07: the line is over the limit, so it is asked once more with the
+    # refusal; the AI's own cut then stands instead of a 15-character line.
+    assert len(bodies)==2 and bodies[1]['windows'][0]['previous_rejections']
+    assert result==[9, quality.total]
     assert any(p.get('reason')=='new_structural_damage' for _,p in events)
+    assert any(name=='grouping_gate_overruled' for name,_ in events)

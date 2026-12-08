@@ -2,6 +2,7 @@
 from tempfile import NamedTemporaryFile
 import math
 
+from .export_preview import PREVIEW_SCALE
 from .ffmpeg_paths import filter_path
 from .native_frame_windows import NativeRouteUnavailable
 
@@ -28,7 +29,8 @@ def compile_effect_window(ffmpeg, job, graph, spec, ass_filter, start, rate, cou
     if active:
         # Per-plane Vulkan allocations export Win32 external memory handles
         # which CUDA can import. The default multi-planar allocation cannot.
-        args = ['-init_hw_device','vulkan=fx:0,disable_multiplane=1','-filter_hw_device','fx',
+        # The NVIDIA card is not always Vulkan device 0 (see gpu_vulkan_device).
+        args = ['-init_hw_device',f"vulkan=fx:{int(spec.get('vulkan_index') or 0)},disable_multiplane=1",'-filter_hw_device','fx',
                 '-hwaccel','vulkan','-hwaccel_device','fx','-hwaccel_output_format','vulkan']
     else:
         args = ['-init_hw_device','cuda=fx:0,primary_ctx=1','-hwaccel_device','fx',
@@ -66,7 +68,7 @@ def compile_effect_window(ffmpeg, job, graph, spec, ass_filter, start, rate, cou
         chain='[fxvideo]'
     if job.preview_url:
         filters.append(chain+'split[fxout][fxpreview]')
-        filters.append('[fxpreview]fps=2:round=up:start_time=0:eof_action=pass,hwdownload,format=nv12,scale=640:-2[exportpreview]')
+        filters.append('[fxpreview]fps=2:round=up:start_time=0:eof_action=pass,hwdownload,format=nv12,'+PREVIEW_SCALE+'[exportpreview]')
         chain='[fxout]'
     audio=None
     if job.settings.audio_codec!='none':

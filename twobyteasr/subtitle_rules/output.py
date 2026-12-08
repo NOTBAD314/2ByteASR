@@ -20,7 +20,7 @@ from twobyteasr.subtitle_rules.language_rules import finished_cue_limits
 # no legal cut inside. The final length gate reviews them instead of failing.
 OVERLIMIT_RETAINED_ORIGINS = frozenset({
     'source_retained_after_local_rejection', 'unresolved', 'local_indivisible_retained',
-    'indivisible_atom', 'local_source_boundary_fallback'})
+    'indivisible_atom', 'local_source_boundary_fallback', 'ai_overlimit_retained'})
 
 __all__ = [
     'format_review_time',

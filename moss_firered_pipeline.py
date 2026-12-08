@@ -744,10 +744,20 @@ def check_runtime(legacy):
         required.append((legacy.resolve_whisper_local_source(), "Whisper Turbo 复核模型"))
     elif review_key in {"sensevoice", "funasr_nano"}:
         required.append((legacy.resolve_funasr_local_source(review_key), f"{review_key} 复核模型"))
+    # 2026-12-08: Cohere Transcribe 2 (primary, review or timeline): its own runtime
+    # and model folder. The worker checks the locked file hashes when it loads.
+    from twobyteasr.recognition import cohere_backend as _cohere
+    for _key, _use in ((primary_key, "主力模型"), (review_key, "复核模型"),
+                       (_cohere.ALIGNERS.get(str(legacy.FIRERED_ASR_BACKEND), ""), "字幕时间轴模型")):
+        if _key in _cohere.BACKENDS:
+            required.append((str(_cohere.runtime_python() or "Cohere 运行环境（未安装）"), "Cohere Transcribe 2 独立运行环境"))
+            required.append((str(_cohere.model_dir(_key) or f"{_cohere.LABELS[_key]}（未安装）"), f"{_cohere.LABELS[_key]} {_use}"))
     missing = []
     for path, label in required:
         if not os.path.exists(path):
-            missing.append(f"{label}（{os.path.normcase(os.path.abspath(path))}）")
+            entry = f"{label}（{os.path.normcase(os.path.abspath(path))}）"
+            if entry not in missing:  # one runtime serving two roles is named once
+                missing.append(entry)
     if missing:
         raise RuntimeError(
             "缺少新流水线组件：" + "、".join(missing)
@@ -4452,6 +4462,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 "paraformer": "Paraformer 主力转写",
                 "funasr_nano": "Fun-ASR Nano 主力转写",
                 "haas_ja": "Haas-ja-v1.0 主力转写",
+                "cohere_transcribe": "Cohere Transcribe 2 主力转写",
+                "cohere_transcribe_nano": "Cohere Transcribe 2 Nano 主力转写",
                 "api": api_primary_label,
             }
             resources = {
@@ -4461,6 +4473,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 "paraformer": "GPU/CPU",
                 "funasr_nano": "GPU/CPU",
                 "haas_ja": "GPU/CPU",
+                "cohere_transcribe": "GPU/CPU",
+                "cohere_transcribe_nano": "GPU/CPU",
             }
             if incremental_primary_rows:
                 # Adjacent chunks share 0.5 s of audio; overlapping rows let a
@@ -4648,6 +4662,11 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
         mfa_selected = timeline_backend == "mfa_aligner"
         if mfa_selected:
             timeline_backend = "qwen_aligner"
+        # 2026-12-08: Cohere Transcribe 2's alignment heads, Japanese only. Same
+        # jobs and rows; other languages stay with Qwen3-ForcedAligner.
+        cohere_selected = timeline_backend in {"cohere_aligner", "cohere_aligner_nano"}
+        if cohere_selected:
+            timeline_backend = "qwen_aligner"
         from twobyteasr.subtitle_rules.language_rules import EN as _EN, JA as _JA, KO as _KO, supports as _supports
         from twobyteasr.subtitle_rules.european_text import ENGLISH_NAMES as _EU_NAMES, LABELS as _EU_LABELS
         task_language = getattr(runtime_context, "task_language", "")
@@ -4675,17 +4694,24 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 legacy.record_run_event("timeline_backend_rerouted", requested="mfa_aligner",
                                         selected="qwen_aligner", reason=reason, requested_supports_language=False)
                 print(f"   [语言] MFA（实验）只对齐中文与日语，{spoken}改用 Qwen3-ForcedAligner 对齐{transcript}。")
+            elif cohere_selected and task_language != _JA:
+                legacy.record_run_event("timeline_backend_rerouted", requested=requested_aligner_backend,
+                                        selected="qwen_aligner", reason=reason, requested_supports_language=False)
+                print(f"   [语言] Cohere Transcribe 2 对齐目前只用于日语，{spoken}改用 Qwen3-ForcedAligner 对齐{transcript}。")
             timeline_backend = "qwen_aligner"
             use_mfa = mfa_selected and task_language == _JA
+            use_cohere = cohere_selected and task_language == _JA
             if use_mfa:
                 from twobyteasr.recognition import mfa_aligner as _mfa
+            if use_cohere:
+                from twobyteasr.recognition import cohere_backend as _cohere
             return _run_audited_model_stage(
-                legacy, model_id="mfa_aligner" if use_mfa else requested_aligner_backend if requested_aligner_backend in {"qwen_ultra_aligner", "qwen_ultra_head"} else "qwen_aligner", role="timeline_alignment",
-                backend="mfa_aligner" if use_mfa else requested_aligner_backend if requested_aligner_backend in {"qwen_ultra_aligner", "qwen_ultra_head"} else timeline_backend, media_path=media_path,
-                worker=_mfa.WORKER if use_mfa else paths["qwen_aligner_worker"],
-                runtime=str(_mfa.runtime_python() or "") if use_mfa else paths["main_python"],
+                legacy, model_id="mfa_aligner" if use_mfa else requested_aligner_backend if use_cohere else requested_aligner_backend if requested_aligner_backend in {"qwen_ultra_aligner", "qwen_ultra_head"} else "qwen_aligner", role="timeline_alignment",
+                backend="mfa_aligner" if use_mfa else requested_aligner_backend if use_cohere else requested_aligner_backend if requested_aligner_backend in {"qwen_ultra_aligner", "qwen_ultra_head"} else timeline_backend, media_path=media_path,
+                worker=_mfa.WORKER if use_mfa else _cohere.WORKER if use_cohere else paths["qwen_aligner_worker"],
+                runtime=str(_mfa.runtime_python() or "") if use_mfa else str(_cohere.runtime_python() or "") if use_cohere else paths["main_python"],
                 runner=lambda: legacy.run_timed_stage(
-                    4, stage_total, f"{'MFA（实验）' if use_mfa else 'Qwen3 ForcedAligner'} {stage_label}",
+                    4, stage_total, f"{'MFA（实验）' if use_mfa else 'Cohere Transcribe 2' if use_cohere else 'Qwen3 ForcedAligner'} {stage_label}",
                     "CPU" if use_mfa else "GPU",
                     lambda: canonical_result_from_segments(
                         legacy.transcribe_qwen_aligner_reference(
@@ -4765,6 +4791,12 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 selected=True,
                 allow_failure=True,
             )
+        if cohere_selected:
+            # Chinese or automatic language: Cohere's aligner is offered for Japanese only.
+            legacy.record_run_event("timeline_backend_rerouted", requested=requested_aligner_backend,
+                                    selected="qwen_aligner", reason="not_japanese_audio",
+                                    requested_supports_language=False)
+            print("   [语言] Cohere Transcribe 2 对齐目前只用于日语，这次改用 Qwen3-ForcedAligner 对齐。")
         stage_label = (
             ("MFA（实验）中文字词时间轴" if mfa_selected else "Qwen3 ForcedAligner 字词时间轴")
             if timeline_backend == "qwen_aligner"
@@ -4866,6 +4898,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     review_settings=getattr(runtime_context,'asr_settings_snapshot',None) or getattr(legacy,'RUNTIME_SETTINGS',{}) or {}
     gap_requested=gap_review_requested(review_settings,primary_backend,legacy.FIRERED_ASR_BACKEND) and legacy.USE_FIRERED_BOUNDARY_REFINEMENT
     review_plan=None
+    no_word_clock_full_pass=False
     firered_early = None
     api_overlap = False
     from twobyteasr.subtitle_rules.language_rules import ZH, normalize_language
@@ -4876,6 +4909,14 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     if primary_backend == 'api' and not asr_endpoint and (legacy.PARALLEL_CPU_VAD or legacy.PARALLEL_GPU_ASR):
         from twobyteasr.providers.llm_config import qwen_asr_endpoint_from_settings
         asr_endpoint = qwen_asr_endpoint_from_settings(getattr(legacy, 'RUNTIME_SETTINGS', {}) or {})
+    if gap_requested:
+        # A model that returns sentence times only can never give the gap-only
+        # plan its word clock: the full pass is certain, so it does not wait
+        # for the answer (2026-12-07, MOSS Pro: 103 s of idle GPU).
+        from twobyteasr.recognition.firered_api_review import provider_word_clock_expected
+        if not provider_word_clock_expected(asr_endpoint):
+            gap_requested=False
+            no_word_clock_full_pass=True
     if (not gap_requested and primary_backend == "api" and is_remote_asr_endpoint(asr_endpoint.get('url')) and legacy.PARALLEL_GPU_ASR
             and legacy.USE_FIRERED_BOUNDARY_REFINEMENT and legacy.FIRERED_ASR_BACKEND == "local"
             and early_chinese_timeline):
@@ -4999,7 +5040,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     if legacy.FIRERED_ASR_BACKEND=='local' and legacy.USE_FIRERED_BOUNDARY_REFINEMENT and early_gap_language in (ZH,'auto'):
         legacy.record_run_event('firered_review_policy',full_pass_for_api=review_settings.get('switches',{}).get('firered_full_pass_for_api',False),
                 primary=primary_backend,backend=legacy.FIRERED_ASR_BACKEND,mode=review_plan.mode if review_plan else 'full',
-                reason=review_plan.reason if review_plan else 'full_pass',full_grid_windows=len(list(full_grid(audio_seconds))),
+                reason=review_plan.reason if review_plan else 'missing_provider_word_clock' if no_word_clock_full_pass else 'full_pass',
+                started_beside_primary=bool(api_overlap),full_grid_windows=len(list(full_grid(audio_seconds))),
                 gap_count=len(review_plan.gaps) if review_plan else 0,
                 scheduled_gap_windows=len(packed_windows(review_plan)) if review_plan and review_plan.mode=='gap_only' else None)
     if gap_requested and early_gap_language==ZH:
@@ -5023,7 +5065,11 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
         return transcribe_recovery_window(primary_backend, media_path, shared_audio, start, end,
             cache_context, runtime_context, legacy)
     from twobyteasr.providers.mai_transcribe import is_mai_endpoint
-    recover_coverage_range.parallel_gaps = primary_backend == "api" and is_mai_endpoint(asr_endpoint)
+    # 2026-12-07 (13-minute report: three short MOSS Pro gaps ran one after another,
+    # 19.2 s): every online primary recovers independent one-window gaps together.
+    # MAI sends plain HTTP requests; the others start one worker process per window.
+    recover_coverage_range.parallel_gaps = primary_backend == "api"
+    recover_coverage_range.parallel_gap_workers = 6 if is_mai_endpoint(asr_endpoint) else 3
     # 2026-11-19: FireRed ran beside an online primary and already finished.
     # Its words corroborate VAD-only gaps (an API response that stopped 25 s
     # before the end left the tail without subtitles) and fill what the
@@ -5315,7 +5361,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             if review_backend == "api"
             else (
                 "GPU/CPU"
-                if review_backend in {"whisper_turbo", "sensevoice", "funasr_nano", "haas_ja"}
+                if review_backend in {"whisper_turbo", "sensevoice", "funasr_nano", "haas_ja", "cohere_transcribe", "cohere_transcribe_nano"}
                 else "GPU"
             )
         )
@@ -5340,6 +5386,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             stage_label = (
                 "Whisper large-v3-turbo 文字复核"
                 if review_backend == "whisper_turbo"
+                else "Cohere Transcribe 2 Nano 文字复核" if review_backend == "cohere_transcribe_nano"
+                else "Cohere Transcribe 2 文字复核" if review_backend == "cohere_transcribe"
                 else (
                     f"{review_backend} 本地文字复核"
                     if review_backend in {"sensevoice", "funasr_nano", "firered", "firered_llm", "haas_ja"}
@@ -5364,7 +5412,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 })
         return _run_audited_model_stage(
             legacy,
-            model_id=review_backend if review_backend in {"firered", "firered_llm", "haas_ja"} else "qwen3-asr",
+            model_id=review_backend if review_backend in {"firered", "firered_llm", "haas_ja", "cohere_transcribe", "cohere_transcribe_nano"} else "qwen3-asr",
             role="text_verification",
             backend=review_backend,
             media_path=media_path,
@@ -5513,7 +5561,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             reason="no_firered_timeline_output",
         )
     qwen_selected = bool(not analysis_transcript and legacy.USE_QWEN_ASR_REFERENCE
-                         and not (legacy.QWEN_ASR_BACKEND == 'haas_ja' and task_language != 'ja'))
+                         and not (legacy.QWEN_ASR_BACKEND in {'haas_ja', 'cohere_transcribe', 'cohere_transcribe_nano'}
+                                  and task_language != 'ja'))
     # qwen_chunks is populated after the optional serial stage below.  The
     # selected/failed state is finalized there once every execution path has
     # had a chance to run.
@@ -5891,12 +5940,14 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     segments = remove_exact_source_copies(segments, record=legacy.record_run_event, stage="adopted_draft")
     if segments is grouping_seed:
         grouping_seed = None
-    from twobyteasr.recognition.edited_text_alignment import realign_edited_segments
+    from twobyteasr.recognition.edited_text_alignment import aligner_available, realign_edited_segments
     from twobyteasr.subtitle_rules.language_rules import qwen_language_name
     alignment_backend = str(getattr(legacy, "FIRERED_ASR_BACKEND", "off"))
+    # No cold aligner load for a few edited lines (2026-12-07): see aligner_available.
     realign_edited_segments(segments, shared_audio, legacy, enabled=alignment_backend not in {"off", "haas_native"},
         language=qwen_language_name(getattr(runtime_context, "task_language", "zh")),
-        evidence_dir=timing_evidence_root, previous_text=pre_review_text)
+        evidence_dir=timing_evidence_root, previous_text=pre_review_text,
+        aligner_loaded=aligner_available(alignment_backend, runtime_context))
     save_speaker_evidence(speaker_audit_root, "polished", legacy.serialize_segments(segments))
     legacy.record_run_event('grouping_preparation_timing', source_rows=len(segments),
         term_verification_seconds=verified_at-post_polish_started,

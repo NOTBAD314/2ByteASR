@@ -232,7 +232,9 @@ def test_minimum_reading_time_never_pushes_next_turn_or_cuts_speech():
     cues = [core.SubtitleCue(1, 0., 1., '上一句', speaker='A'),
             core.SubtitleCue(2, 1.4, 2., '下一句', speaker='B')]
     relock_display_timing(cues, 3., 60)
-    assert cues[0].end == 1. and cues[1].start == 1.4
+    # 2026-12-07: a 400 ms blank before another speaker is held (no blink);
+    # the next turn's start still never moves.
+    assert cues[0].end == 1.4 and cues[1].start == 1.4
 
 
 def test_half_open_runtime_and_ass_mapping_share_endpoint():

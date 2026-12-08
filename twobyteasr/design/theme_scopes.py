@@ -125,9 +125,14 @@ def prepare_steps(root, *, branch=None, all_branches=False, language=None, defer
     def nodes():
         children = target.findChildren(QWidget)
         for widget in chain(reversed(children), (target,)):
+            # Every turn of this loop can follow a yield to the event loop: the
+            # branch, a child or the deferred page may have been deleted meanwhile.
+            if not isValid(root) or not isValid(target):
+                return
             if not isValid(widget):
                 continue
-            warm = deferred_layout is None or not (widget is deferred_layout or deferred_layout.isAncestorOf(widget))
+            deferred = deferred_layout if deferred_layout is not None and isValid(deferred_layout) else None
+            warm = deferred is None or not (widget is deferred or deferred.isAncestorOf(widget))
             if warm and not widget.testAttribute(Qt.WidgetAttribute.WA_WState_Polished):
                 widget.ensurePolished()
             # Localization runs at the yield, before the owning layout is measured.

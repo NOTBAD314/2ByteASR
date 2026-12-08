@@ -10,7 +10,7 @@ import subtitle_core as core
 from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
 from twobyteasr.subtitle_rules.language_rules import language_scope
 from twobyteasr.subtitle_rules.grouping_quality import BoundaryQuality
-from twobyteasr.subtitle_rules.ai_boundary_policy import inspect, minimal_fallback
+from twobyteasr.subtitle_rules.ai_boundary_policy import inspect
 from twobyteasr.subtitle_rules.grouping_quality_request import QualityRetryBudget, retry_quality_windows
 
 
@@ -20,12 +20,6 @@ def chinese():
         yield
 
 
-def local(text):
-    q = BoundaryQuality(text)
-    cuts, receipts = minimal_fallback(q, [q.total])
-    return q, q.index.pieces(cuts), receipts
-
-
 def cut_inside(q, cuts_text, phrase):
     start = q.index.content.index(phrase)
     edges, cursor = set(), 0
@@ -33,27 +27,6 @@ def cut_inside(q, cuts_text, phrase):
         cursor += len(piece)
         edges.add(cursor)
     return any(start < edge < start+len(phrase) for edge in edges)
-
-
-@pytest.mark.parametrize('text,phrase', [
-    ('它能够自动听出不同的说话人每人一条字幕轨道', '说话人'),
-    ('而按WASD也能快速移动到上一条或下一条字幕', '上一条'),
-    ('好接下来是这期的重头戏字幕工作台', '字幕工作台'),
-    ('Q和W就是我最常用的两个快捷键', '两个快捷键'),
-    ('然后改成真名换个颜色也可以标出谁是主播', '也可以'),
-    ('如果帮助到你的话一键三连支持一下我们下期见', '一键三连'),
-])
-def test_local_fallback_keeps_phrases_whole(text, phrase):
-    q, pieces, receipts = local(text)
-    assert ''.join(pieces) == text
-    assert all(len(p) <= q.max_chars for p in pieces)
-    assert not cut_inside(q, pieces, phrase), pieces
-    assert receipts and receipts[0]['origin'] == 'local_minimal_fallback'
-
-
-def test_object_is_not_left_as_a_two_character_tail():
-    q, pieces, _ = local('主力转写负责把听到的话做成字幕')
-    assert pieces[-1] != '字幕' and all(len(p) > 2 for p in pieces), pieces
 
 
 def test_gate_sends_first_round_ai_dependency_cuts_back_for_review():
@@ -67,14 +40,6 @@ def test_gate_sends_first_round_ai_dependency_cuts_back_for_review():
     assert all(i['start'] != cut for i in inspect(q, [len('都一直在更新'), q.total], advisory=True))
     q = BoundaryQuality('如果帮助到你的话一键三连支持一下我们下期见')
     assert any(i['kind'] == 'semantic_boundary' for i in inspect(q, [len('如果帮助到你的话一键'), q.total]))
-
-
-def test_fallback_receipt_says_why_ai_did_not_fix_the_window():
-    q = BoundaryQuality('它能够自动听出不同的说话人每人一条字幕轨道')
-    _, receipts = minimal_fallback(q, [q.total], statuses={(0, q.total): 'not_allocated'})
-    assert receipts[0]['reason'] == 'retry_budget_not_allocated'
-    _, receipts = minimal_fallback(q, [q.total])
-    assert receipts[0]['reason'] == 'retry_not_attempted'
 
 
 def test_all_failed_windows_of_a_batch_share_one_request():

@@ -259,8 +259,11 @@ class TemplatePicker(QDialog):
         self.before_after = Segmented([('模板原图', 'before'), ('换上当前画面', 'after')])
         self.before_after.set_value('after')
         self.before_after.changed.connect(lambda _value: self.render_preview())
-        self.before_after.setVisible(self.local and self.frame is not None)
+        # Parent first, then visibility: setVisible(True) on a widget without a
+        # parent opens it as its own top-level window for a moment — the row
+        # of empty little windows that flashed when 选择模板 opened (2026-12-06).
         stage.addWidget(self.before_after, 0, 0, Qt.AlignmentFlag.AlignLeft)
+        self.before_after.setVisible(self.local and self.frame is not None)
         self.confirm = QFrame()
         self.confirm.setObjectName('pickerConfirm')
         confirm = QVBoxLayout(self.confirm)
@@ -326,13 +329,14 @@ class TemplatePicker(QDialog):
             self.replace.toggled.connect(lambda value: self.settings.setValue('cover/use_current_frame', value))
         else:
             bind_text(self.replace_label, '换入本次 Studio 冻结帧（保留模板构图）')
-        self.replace.setVisible(self.has_frame or not self.local)
-        self.replace_label.setVisible(self.has_frame or not self.local)
-        self.replace_note.setVisible(self.has_frame and self.local)
         self.replace.toggled.connect(self._replace_toggled)
         row.addWidget(self.replace)
         row.addWidget(self.replace_label)
         row.addWidget(self.replace_note)
+        # Only after they have a parent (see before_after above).
+        self.replace.setVisible(self.has_frame or not self.local)
+        self.replace_label.setVisible(self.has_frame or not self.local)
+        self.replace_note.setVisible(self.has_frame and self.local)
         self.last = QCheckBox()
         bind_text(self.last, '下次按上次模板开始')
         self.last.setChecked(str(self.settings.value('cover/start_last_template', 'false')).lower() == 'true')

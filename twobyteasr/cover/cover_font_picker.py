@@ -1,6 +1,6 @@
 """Localized labels without changing saved font identities."""
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QCompleter
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtWidgets import QComboBox, QCompleter, QSizePolicy
 
 from ..i18n import bind_text
 
@@ -12,15 +12,57 @@ def style_label(style):
             'Italic': '斜体', 'Bold Italic': '粗斜体'}.get(style, style)
 
 
+def fit_side_panel_combo(combo):
+    """Fill the side panel's inner width, never push it wider.
+
+    2026-12-06 (user screenshot): a long font name such as 「锐字逼格青春体简2.0」
+    made the 字体 / 字重 boxes part of a row wider than the cover side panel; the
+    panel clipped the right edge, the arrows disappeared and no font could be
+    picked. The box now takes the width the row gives it; the list widens
+    itself when it opens (``widen_popup``).
+    """
+    combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(0)
+    combo.setMinimumWidth(0)
+    combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+
+
+def widen_popup(combo):
+    """Let the drop-down list show whole item names, within the screen."""
+    view = combo.view()
+    metrics = view.fontMetrics()
+    longest = max((metrics.horizontalAdvance(combo.itemText(index)) for index in range(combo.count())), default=0)
+    wanted = longest + 48  # item padding + scroll bar
+    screen = combo.screen()
+    if screen is not None:
+        wanted = min(wanted, int(screen.availableGeometry().width() * 0.6))
+    view.setMinimumWidth(max(combo.width(), wanted))
+
+
+class SidePanelCombo(QComboBox):
+    """Non-editable side-panel combo (字重) with the same width contract."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        fit_side_panel_combo(self)
+
+    def showPopup(self):  # noqa: N802 - Qt override
+        widen_popup(self)
+        super().showPopup()
+
+
 class FontFamilyCombo(QComboBox):
     def __init__(self, faces, parent=None):
         super().__init__(parent)
         self.setEditable(True)
         self.setInsertPolicy(QComboBox.NoInsert)
-        self.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.setMinimumContentsLength(10)
+        fit_side_panel_combo(self)
         self.setMaxVisibleItems(12)
         bind_text(self.lineEdit(), '搜索中文或英文字体名', property='placeholderText')
+        # A click anywhere in the text opens the list; typing still searches
+        # (keys typed while the list is open go back to the text box).
+        self.lineEdit().installEventFilter(self)
+        self.view().installEventFilter(self)
         groups = {}
         for face in faces:
             groups.setdefault(face.family, []).append(face)
@@ -41,6 +83,33 @@ class FontFamilyCombo(QComboBox):
         completer.setCaseSensitivity(Qt.CaseInsensitive)
         completer.setFilterMode(Qt.MatchContains)
         self.setCompleter(completer)
+
+    def showPopup(self):  # noqa: N802 - Qt override
+        widen_popup(self)
+        super().showPopup()
+
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt override
+        kind = event.type()
+        if watched is self.lineEdit() and kind == QEvent.Type.MouseButtonPress                 and event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            if not self.view().isVisible():
+                self.lineEdit().setFocus(Qt.FocusReason.MouseFocusReason)
+                self.showPopup()
+                return True
+        elif watched is self.view() and kind == QEvent.Type.KeyPress and self.view().isVisible():
+            text = event.text()
+            if text and text.isprintable() and not event.modifiers() & (
+                    Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier):
+                self.hidePopup()
+                edit = self.lineEdit()
+                edit.setFocus(Qt.FocusReason.OtherFocusReason)
+                edit.selectAll()
+                edit.insert(text)
+                completer = self.completer()
+                if completer is not None:
+                    completer.setCompletionPrefix(edit.text())
+                    completer.complete()
+                return True
+        return super().eventFilter(watched, event)
 
     def family(self):
         text = self.currentText().strip()

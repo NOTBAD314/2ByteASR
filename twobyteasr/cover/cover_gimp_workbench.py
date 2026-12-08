@@ -8,7 +8,7 @@ import uuid
 from PySide6.QtCore import Qt,QSettings,QTimer,QUrl
 from PySide6.QtGui import QAction,QDesktopServices,QPixmap
 from PySide6.QtWidgets import (QApplication,QComboBox,QDialog,QDialogButtonBox,QFileDialog,QFormLayout,
-    QHBoxLayout,QInputDialog,QLabel,QListWidget,QListWidgetItem,QMenu,QMessageBox,QPushButton,
+    QHBoxLayout,QInputDialog,QLabel,QListWidget,QListWidgetItem,QMenu,QPushButton,
     QSplitter,QTextEdit,QToolBar,QToolButton,QVBoxLayout,QWidget)
 
 from .cover_document import CoverDocument
@@ -302,7 +302,9 @@ class CoverWorkbench(QDialog):
         notes='\n'.join(plan['warnings']) or '未发现可重建的文字记录；按 GIMP 兼容性导入。'
         bind_text(self.notice, 'PSD 导入：原件保留，文字外观需检查；详细差异见提示。')
         self.notice.setToolTip(notes)
-        QMessageBox.information(self,tr('PSD 导入兼容性'),tr('{value0}\n\n请检查图层并指定模板槽位，然后另存 XCF。', value0=notes))
+        from ..app.candy_message import inform_candy
+        inform_candy(self,title=tr('PSD 导入兼容性'),heading=tr('请检查图层并指定模板槽位，然后另存 XCF。'),
+                     detail=notes,icon='fa5s.file-import')
 
     def save_dialog(self,checked=False,*,save_as=False,after=None):
         key=self.current
@@ -354,7 +356,11 @@ class CoverWorkbench(QDialog):
         message=('GIMP 3.2.6 的 PSD 导出会将文字及其描边/阴影变成像素；文字内容和 GIMP 的可编辑效果不能在 PSD 中继续修改。'
                  '\n独立图片层、图层名、位置、显隐和透明度保留。复杂混合、智能对象和外部效果不保证无损。'
                  '\n将先保存一份独立 XCF 母本，再导出 PSD。是否继续？')
-        if QMessageBox.question(self,tr('PSD 交换格式限制'),message)!=QMessageBox.Yes:return
+        from ..app.candy_message import CandyChoice, ask_candy
+        if ask_candy(self,title=tr('PSD 交换格式限制'),heading=tr('导出 PSD 会把文字变成像素，是否继续？'),
+                     detail=tr(message),icon='fa5s.file-export',default='continue',
+                     choices=[CandyChoice('continue',str(tr('继续导出')),str(tr('先存 XCF 母本')),'save','fa5s.file-export'),
+                              CandyChoice('cancel',str(tr('取消')),str(tr('回去继续编辑')),'back','fa5s.undo-alt')])!='continue':return
         path,_=QFileDialog.getSaveFileName(self,tr('导出 PSD'),str(Path(str(self.settings.value('cover/psd_directory',self.library.root)))/'封面.psd'),'Photoshop 交换文件 (*.psd)')
         if not path:return
         if not path.lower().endswith('.psd'):path+='.psd'
@@ -509,9 +515,10 @@ class CoverWorkbench(QDialog):
         def described(state):
             def close():self.session.request('close',key,lambda _:None,self.failed,discard=False)
             if not state['dirty']:close();return
-            answer=QMessageBox.question(self,tr('关闭封面'),tr('此文档有未保存修改。保存后关闭？'),QMessageBox.Save|QMessageBox.Discard|QMessageBox.Cancel,QMessageBox.Cancel)
-            if answer==QMessageBox.Save:self.choose(key);self.save_dialog(after=close)
-            elif answer==QMessageBox.Discard:self.session.request('close',key,lambda _:None,self.failed,discard=True)
+            from ..projects.save_changes_dialog import ask_save_changes
+            answer=ask_save_changes(self,tr('关闭'),title=tr('关闭封面'),detail=tr('此文档有未保存修改'))
+            if answer=='save':self.choose(key);self.save_dialog(after=close)
+            elif answer=='discard':self.session.request('close',key,lambda _:None,self.failed,discard=True)
         self.session.request('describe',key,described,self.failed)
 
     def add_font(self):

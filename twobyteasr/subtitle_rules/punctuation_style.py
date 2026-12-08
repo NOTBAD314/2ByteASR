@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 MODE_ORIGINAL = 'original'
@@ -453,6 +454,34 @@ def style_translations(state, translations, *, protected_terms=(), metadata=None
         return translations
     return {key: style_translation(value, mode, math=math, protected_terms=protected_terms, verbatim=translation_verbatim(state,metadata,key))
             for key, value in dict(translations).items()}
+
+
+class StyledTranslations(Mapping):
+    """``style_translations`` for the captions that are asked for.
+
+    One visible caption of a 10,000-caption project used to style every translation."""
+    def __init__(self, state, translations, *, protected_terms=(), metadata=None):
+        self.source, self.state, self.metadata, self.terms = translations, state, metadata, protected_terms
+        self.mode, self.math = mode_from_state(state), math_enabled_from_state(state)
+        self.known = {}
+
+    def __getitem__(self, key):
+        if key not in self.known:
+            self.known[key] = style_translation(self.source[key], self.mode, math=self.math, protected_terms=self.terms,
+                                                verbatim=translation_verbatim(self.state, self.metadata, key))
+        return self.known[key]
+
+    def __contains__(self, key):
+        return key in self.source
+
+    def __iter__(self):
+        return iter(self.source)
+
+    def __len__(self):
+        return len(self.source)
+
+    def __bool__(self):
+        return bool(self.source)
 
 
 def preview_rows(project=None, mode: str = MODE_ADD, limit: int = 3) -> list[tuple[str, str]]:

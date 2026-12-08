@@ -152,7 +152,11 @@ def merged_display_edges(project, original, destination, *, protected_cuts=(), d
     return merged_display_edges(project,original,destination,decisions=candidates)
 
 
-def prepare_merge_edges(project, *, decisions=None, protected_cuts=(), original=None):
+def prepare_merge_edges(project, *, decisions=None, protected_cuts=(), original=None, uncovered=None):
+    """Display edges a speaker edit closes: ``{cue id: (speaker, next speaker, edge)}``.
+
+    A merge closes the gaps between two speakers that become one. Deleting a track passes
+    ``uncovered(left, right)``: the gaps its captions used to fill."""
     from bisect import bisect_left
     from ..subtitle_rules.display_continuity import project_gap_plan, FINAL_HANDOFF_VERSION, reference_display_end_ms
     original = original or {}
@@ -165,7 +169,7 @@ def prepare_merge_edges(project, *, decisions=None, protected_cuts=(), original=
         key, next_key = decision['cue_id'], decision['successor_id']
         left,right = rows[key],rows[next_key]
         old_left,old_right = original.get(key,left.speaker_id),original.get(next_key,right.speaker_id)
-        if old_left==old_right:
+        if old_left==old_right if uncovered is None else not uncovered(left,right):
             continue
         from ..subtitle_rules.display_continuity import display_boundary_reason
         if any(display_boundary_reason(c,edge,c.transform.get('display_timing_receipt')) for c,edge in ((left,'end'),(right,'start'))):

@@ -1,0 +1,284 @@
+"""The edit journal's records: small in memory, expanded when somebody reads them.
+
+The saved form is unchanged: ``studio_state['editor_branch_journal_v1']`` holds
+``{head, nodes: {id: {parent, time, label, delta, star}}}`` and ``delta`` is a list
+of ``[path, old, new(, splice start)]``.
+
+2026-12-07: one ripple on 10,000 bilingual captions moves every later caption and
+its word receipts, 22,000-45,000 records. Building them copied and compared every
+caption twice inside the key press (3-8 s), and each save compared the whole
+journal again. A ripple already owns the two immutable caption roots it switches
+between, so its node keeps those; the records are written out of them by the
+resident worker when a save needs the text, or by whoever opens the history.
+
+No Qt here: the worker process imports this module.
+"""
+from __future__ import annotations
+
+import marshal
+import zlib
+from collections.abc import Sequence
+
+from .studio_revisions import EDIT_JOURNAL_KEY, DeferredJSON, FrozenBlob, FrozenMap
+
+KEY = EDIT_JOURNAL_KEY
+# A node with more records than this is held as bytes: one object for the garbage
+# collector instead of several per record.
+PACK_FROM = 256
+# What a ripple changes and its caption roots can reproduce.
+ROOT_STATE = ('caption_timeline', 'cue_statuses', 'term_word_overrides')
+ROOT_METADATA = ('translations', 'translation_records')
+
+
+class HistoryJSON:
+    """Compatibility snapshot without cloning an entire Python object graph."""
+    __slots__ = ('blob',)
+
+    def __init__(self, value):
+        self.blob = marshal.dumps(value, 4)
+
+    def unpack(self):
+        return marshal.loads(self.blob)
+
+    def __eq__(self, other):
+        return isinstance(other, HistoryJSON) and self.blob == other.blob
+
+
+def history_value(value):
+    return value.unpack() if isinstance(value, HistoryJSON) else value
+
+
+def changes(old, new, path, out):
+    """Append the records that turn ``old`` into ``new``."""
+    if old == new:
+        return
+    old, new = history_value(old), history_value(new)
+    if isinstance(old, dict) and isinstance(new, dict):
+        for key in sorted(old.keys() | new.keys()):
+            if key not in old or key not in new:
+                out.append([path + [key], [history_value(old[key])] if key in old else [],
+                            [history_value(new[key])] if key in new else []])
+            else:
+                changes(old[key], new[key], path + [key], out)
+    elif isinstance(old, list) and isinstance(new, list):
+        if len(old) == len(new):
+            for index, (previous, current) in enumerate(zip(old, new)):
+                changes(previous, current, path + [index], out)
+        else:
+            start, tail = 0, 0
+            shared = min(len(old), len(new))
+            while start < shared and old[start] == new[start]:
+                start += 1
+            while tail < shared - start and old[-1-tail] == new[-1-tail]:
+                tail += 1
+            out.append([path, old[start:len(old)-tail], new[start:len(new)-tail], start])
+    else:
+        out.append([path, [old], [new]])
+
+
+class CaptionChange:
+    """The caption half of one ripple: two immutable roots and the small state beside them."""
+    __slots__ = ('before', 'after', 'small')
+
+    def __init__(self, before, after, small):
+        self.before, self.after, self.small = before, after, small
+
+    def __reduce__(self):
+        return CaptionChange, (self.before, self.after, self.small)
+
+    @staticmethod
+    def fields(root, small):
+        from .studio_project import borrowed_record
+        state, metadata = root.field('studio_state'), root.field('generation_metadata')
+        return {'cues': [borrowed_record(cue) for cue in root.field('cues')],
+                'studio_state': {**small, **{key: state[key] for key in ROOT_STATE if key in state}},
+                'generation_metadata': {key: metadata[key] for key in ROOT_METADATA if key in metadata}}
+
+    def records(self):
+        old, new = (self.fields(root, small) for root, small in
+                    zip((self.before, self.after), marshal.loads(self.small)))
+        result = []
+        for name, previous in old.items():
+            changes(previous, new[name], [name], result)
+        return result
+
+
+def _pack(records, level=0):
+    data = marshal.dumps(records, 2)
+    return zlib.compress(data, level) if level else data
+
+
+def _unpack(data):
+    # marshal writes a list as '[' (or with its reference flag); zlib starts with 0x78.
+    return marshal.loads(zlib.decompress(data) if data[:1] == b'\x78' else data)
+
+
+class JournalRecords(Sequence):
+    """One node's ``delta``. Reads like the list it stands for and keeps none of it."""
+    __slots__ = ('parts',)
+
+    def __init__(self, *parts):
+        self.parts = parts                      # bytes (packed records) or CaptionChange
+
+    @classmethod
+    def of(cls, records, captions=None):
+        return cls(*([_pack(records)] if records else []), *([captions] if captions is not None else []))
+
+    def expand(self):
+        result = []
+        for part in self.parts:
+            result.extend(_unpack(part) if isinstance(part, bytes) else part.records())
+        return result
+
+    @property
+    def deferred(self):
+        return any(not isinstance(part, bytes) for part in self.parts)
+
+    def settle(self, packed):
+        """The same records, written out: the roots are not needed any more."""
+        self.parts = (packed,)
+
+    def __len__(self):
+        return len(self.expand())
+
+    def __bool__(self):
+        return bool(self.parts)
+
+    def __iter__(self):
+        return iter(self.expand())
+
+    def __getitem__(self, index):
+        return self.expand()[index]
+
+    def preview(self, limit):
+        """The first records. A ripple's media comes first: its captions are not written out for a label."""
+        for part in self.parts:
+            records = _unpack(part) if isinstance(part, bytes) else part.records()
+            if records:
+                return records[:limit]
+        return []
+
+    def __eq__(self, other):
+        if self is other:
+            return True
+        if isinstance(other, (list, JournalRecords)):
+            return self.expand() == list(other)
+        return NotImplemented
+
+    __hash__ = None
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __reduce__(self):
+        return JournalRecords, self.parts
+
+
+def joined(left, right):
+    """``left + right`` where either may be packed (the steps of one macro)."""
+    if isinstance(left, list) and isinstance(right, list):
+        left.extend(right)
+        return left
+    parts = []
+    for records in (left, right):
+        if isinstance(records, JournalRecords):
+            parts.extend(records.parts)
+        elif records:
+            parts.append(_pack(records))
+    return JournalRecords(*parts)
+
+
+def compact_node(node):
+    delta = node.get('delta') if isinstance(node, dict) else None
+    if isinstance(delta, list) and len(delta) >= PACK_FROM:
+        return {**node, 'delta': JournalRecords.of(delta)}
+    return node
+
+
+def compact_graph(graph):
+    """The same graph with every long node packed."""
+    if not well_formed(graph):
+        return graph
+    return {**graph, 'nodes': {key: compact_node(node) for key, node in graph['nodes'].items()}}
+
+
+def well_formed(graph):
+    return isinstance(graph, dict) and isinstance(graph.get('nodes'), dict)
+
+
+def plain_node(node, keep=False):
+    if isinstance(node, dict) and isinstance(node.get('delta'), JournalRecords):
+        delta = node['delta']
+        records = delta.expand()
+        if keep and delta.deferred:
+            delta.settle(_pack(records, 1))
+        return {**node, 'delta': records}
+    return node
+
+
+def plain_graph(graph, keep=False):
+    """The saved form. The very same object when nothing in it is packed.
+
+    ``keep``: a ripple's step is written out once and stays written, as after a save. A project
+    that has left the managed path asks for the saved form at every undo, redo and edit; working
+    each ripple out again from its two caption roots took about 1.5 s apiece on 10,000 captions
+    (2026-12-08)."""
+    if not well_formed(graph) or not any(isinstance(node, dict) and isinstance(node.get('delta'), JournalRecords)
+                                         for node in graph['nodes'].values()):
+        return graph
+    return {**graph, 'nodes': {key: plain_node(node, keep) for key, node in graph['nodes'].items()}}
+
+
+def same_graph(left, right):
+    """Nodes are append-only under unique ids; only the head and a star can differ."""
+    if left is right:
+        return True
+    if not (well_formed(left) and well_formed(right)) or left.get('head') != right.get('head'):
+        return False
+    a, b = left['nodes'], right['nodes']
+    return a is b or (a.keys() == b.keys() and all(
+        a[key] is b[key] or a[key].get('star') == b[key].get('star') for key in a))
+
+
+class FrozenNode:
+    """What a save holds for one packed node."""
+    __slots__ = ('node',)
+
+    def __init__(self, node):
+        self.node = node
+
+    def thaw(self):
+        return plain_node(self.node)
+
+
+class JournalFreezer:
+    """Frozen form of the graph; a node already frozen keeps its object, so its text is reused."""
+
+    def __init__(self):
+        self._nodes = {}
+
+    def freeze(self, graph):
+        nodes = {}
+        for key, node in graph['nodes'].items():
+            previous = self._nodes.get(key)
+            if previous is None or previous[0] is not node:
+                packed = isinstance(node, dict) and isinstance(node.get('delta'), JournalRecords)
+                previous = node, DeferredJSON(FrozenNode(node)) if packed else FrozenBlob.capture(node)
+            nodes[key] = previous
+        self._nodes = nodes
+        rest = {key: FrozenBlob.capture(value) for key, value in graph.items() if key != 'nodes'}
+        rest['nodes'] = FrozenMap(tuple(sorted((key, frozen) for key, (_node, frozen) in nodes.items())))
+        return FrozenMap(tuple(sorted(rest.items())))
+
+
+def encode_nodes(request):
+    """Resident-worker job: ``(packed records, JSON text)`` of each journal node."""
+    from .frozen_json_text import dump, pretty
+    pretty_text, nodes = request
+    encoder = pretty if pretty_text else dump
+    result = []
+    for node in nodes:
+        delta = node['delta']
+        records = delta.expand()
+        result.append((_pack(records, 1) if delta.deferred else None, encoder({**node, 'delta': records})))
+    return result

@@ -455,7 +455,7 @@ def display_cues(cues, *, translations, settings, styles, speakers, style_recipe
 def project_display_cues(project, cues=None, *, cancel_check=None) -> list:
     # The project's punctuation style (保留原文 / 添加标点 / 不加标点) applies to
     # everything drawn: live preview, ASS export and burn-in share this path.
-    from ..subtitle_rules.punctuation_style import style_cues, style_translations, protected_terms_of
+    from ..subtitle_rules.punctuation_style import StyledTranslations, style_cues, protected_terms_of
     from .speaker_names import enabled
     _check_preparation_cancelled(cancel_check)
     styled = style_cues(project, cues if cues is not None else project.cues)
@@ -474,7 +474,7 @@ def project_display_cues(project, cues=None, *, cancel_check=None) -> list:
         separated.append(cue)
     styled=separated
     shown = display_cues(styled,
-                        translations=style_translations(read_fields(project, 'studio_state'),
+                        translations=StyledTranslations(read_fields(project, 'studio_state'),
                                                         translations_of(read_fields(project, 'generation_metadata')), metadata=read_fields(project,'generation_metadata'), protected_terms=protected_terms_of(project)),
                         settings=settings_from_state(read_fields(project, 'studio_state')), styles=project.styles,
                         show_speaker_names=enabled(read_fields(project, 'studio_state')),

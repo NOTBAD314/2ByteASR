@@ -815,6 +815,13 @@ class _MpvCommandActor:
         if name == 'end-file' and payload.get('reason') == 'error':
             self.controller._last_media_failure = dict(media_epoch=self.controller._subtitle_binding_epoch,
                                                       category='media_read_failed')
+        prepared = getattr(self.controller, '_gap_prepared', None)
+        if prepared is not None and prepared['sent'] and name in {'seek', 'playback-restart'}:
+            # 'seek' then 'playback-restart' of the hidden seek, in that order.
+            if name == 'seek':
+                prepared['started'] = True
+            elif prepared['started']:
+                prepared['ready'] = True
         if name == 'seek':
             self._seek_event_generation = self._source_generation
         elif (name == 'playback-restart'
@@ -1418,8 +1425,14 @@ class MpvController:
             "subtitle": {"visible": None, "sequence": 0},
             "overlays": {},
         }
+        # Per slot: number of pictures handed over, and how many of those the
+        # last executed remove covered. See overlay_may_show().
+        self._overlay_offered: dict[int, int] = {}
+        self._overlay_cleared: dict[int, int] = {}
         self._seek_apply_lock = threading.Lock()
         self._seek_applied: dict[str, Any] = {}
+        # Picture decoded under the gap mask for the clip after the gap.
+        self._gap_prepared: dict[str, Any] | None = None
 
     @property
     def running(self) -> bool:
@@ -1619,6 +1632,22 @@ class MpvController:
                 self._visual_applied["subtitle"] = state
             else:
                 self._visual_applied["overlays"][int(target)] = state
+
+    def _offer_overlay(self, overlay: int) -> None:
+        with self._visual_apply_lock:
+            self._overlay_offered[overlay] = self._overlay_offered.get(overlay, 0) + 1
+
+    def overlay_may_show(self, overlay_id: int) -> bool:
+        """False only when every picture ever handed to this slot was removed.
+
+        Counted when a picture is queued, not when mpv acknowledges it: a
+        publisher thread may be waiting for that acknowledgement right now,
+        and skipping the remove then would leave its picture on screen.
+        """
+        overlay = int(overlay_id)
+        with self._visual_apply_lock:
+            return (self._overlay_offered.get(overlay, 0) > self._overlay_cleared.get(overlay, 0)
+                    or bool(self._visual_applied["overlays"].get(overlay, {}).get("visible")))
 
     def applied_visual_state(self) -> dict[str, Any]:
         """Return acknowledged subtitle/overlay state for ownership evidence."""
@@ -1904,16 +1933,148 @@ class MpvController:
         self._begin_subtitle_media('')
         self._desired_subtitle_path = ''
         epoch = self._subtitle_binding_epoch
+        masked, self._video_masked = getattr(self, '_video_masked', False), False
         def clear():
             if epoch != self._subtitle_binding_epoch:
                 return None
             self._clear_owned_overlays()
+            if masked:
+                self._send_video_mask(False)
             return self._send(['stop'])
         return self._post(
             clear,
             coalesce_key="loadfile",
             foreground=True,
         )
+
+    # Video equalizer at -100/-100 renders black on gpu-next without touching
+    # the decoder; OSD overlays (captions, compositor layers) draw on top.
+    def _send_video_mask(self, masked: bool) -> None:
+        value = -100 if masked else 0
+        for name in ('brightness', 'contrast'):
+            self._send(['set_property', name, value])
+
+    def post_park_media(self) -> bool:
+        """Timeline gap keep-alive: keep the file and decoder, show black.
+
+        2026-12-06: ``stop`` in a gap unloaded the file and the hardware
+        decoder. Leaving the gap cost a full loadfile (968 ms in the user's
+        log) and a deferred rebind left the preview an empty gray surface.
+        Paused + black keeps the demuxer/decoder warm for a plain seek.
+        """
+        if not self._subtitle_media_path or not self._subtitle_media_ready:
+            return False
+        epoch = self._subtitle_binding_epoch
+        self._video_masked = True
+        self._gap_prepared = None
+        self._remember_desired('pause', ['set_property', 'pause', True])
+
+        def park():
+            if epoch != self._subtitle_binding_epoch:
+                return None
+            self._clear_owned_overlays()
+            self._send(['set_property', 'pause', True])
+            self._send_video_mask(True)
+            return {}
+        return self._post(park, coalesce_key='loadfile', foreground=True)
+
+    #: A prepared picture serves an exit at most this far past its own time:
+    #: the project clock ticks every 16 ms, so the exit is a little late.
+    GAP_PREPARED_WINDOW_S = 0.034
+
+    def post_prepare_gap_exit(self, seconds: float) -> bool:
+        """Decode the picture after the gap while the parked file is hidden.
+
+        2026-12-07: an exact seek costs 120-150 ms of decoding. A gap knows
+        its next clip in advance, so that work is done under the black mask
+        and the exit only lifts the mask and unpauses.
+        """
+        if (not getattr(self, '_video_masked', False) or not self._subtitle_media_path or not self._subtitle_media_ready
+                or self._actor is None):
+            return False
+        target = max(0.0, float(seconds))
+        prepared = {'target': target, 'sent': False, 'started': False, 'ready': False, 'connection': None}
+        self._gap_prepared = prepared
+
+        def prepare():
+            actor = self._actor
+            if self._gap_prepared is not prepared or actor is None:
+                return None  # the gap ended, or another clip is next now
+            prepared['connection'] = actor._connection_generation
+            prepared['sent'] = True
+            return self._send(['seek', target, 'absolute+exact'])
+        # Not foreground: must stay behind the park command posted just before.
+        return self._post(prepare, coalesce_key='gap-prepare')
+
+    def _take_gap_prepared(self, target: float) -> dict[str, Any] | None:
+        prepared, self._gap_prepared = self._gap_prepared, None
+        actor = self._actor
+        if (prepared is None or actor is None or not prepared['ready']
+                or prepared['connection'] != actor._connection_generation
+                or not -0.001 <= target - prepared['target'] <= self.GAP_PREPARED_WINDOW_S):
+            return None
+        return prepared
+
+    def post_unpark_at(self, seconds: float, *, generation: int, paused: bool) -> bool:
+        """Leave a gap on the still-loaded file: no loadfile, and no seek
+        either when the first picture was already decoded during the gap."""
+        if not self._subtitle_media_path or not self._subtitle_media_ready:
+            return False
+        epoch = self._subtitle_binding_epoch
+        target = max(0.0, float(seconds))
+        generation = max(int(generation), self.source_epoch)
+        self._advance_source_epoch(generation)
+        self._remember_desired('pause', ['set_property', 'pause', bool(paused)])
+        prepared = self._take_gap_prepared(target)
+        if prepared is not None:
+            self._video_masked = False  # lifted by the same actor request below
+
+        def unpark() -> dict[str, Any]:
+            if epoch != self._subtitle_binding_epoch:
+                return {}
+            actor = self._actor
+            if prepared is not None and actor is not None:
+                return self._show_prepared_picture(actor, prepared['target'], generation, paused)
+            if actor is not None:
+                actor.begin_seek(generation, target)
+            result = self._send(['seek', target, 'absolute+exact'])
+            self._send(['set_property', 'pause', bool(paused)])
+            with self._seek_apply_lock:
+                self._seek_applied = {
+                    "generation": int(generation),
+                    "target": target,
+                    "perf_counter": time.perf_counter(),
+                    "command": "unpark-seek",
+                }
+            return result
+        return self._post(unpark, coalesce_key='loadfile', foreground=True)
+
+    def _show_prepared_picture(self, actor, target: float, generation: int, paused: bool) -> dict[str, Any]:
+        actor.begin_seek(generation, target)
+        # This seek already ran and finished during the gap; no further
+        # 'playback-restart' will arrive to say so.
+        actor._seek_event_generation = actor._seek_completed_generation = actor._source_generation
+        self._send_video_mask(False)
+        result = self._send(['set_property', 'pause', bool(paused)])
+        with self._seek_apply_lock:
+            self._seek_applied = {
+                "generation": int(generation),
+                "target": target,
+                "perf_counter": time.perf_counter(),
+                "command": "unpark-prepared",
+            }
+        actor._remember_property('pause', bool(paused), source='gap_prepared')
+        position = self._send(['get_property', 'time-pos']).get('data')
+        if position is not None:
+            actor._remember_property('time-pos', position, source='gap_prepared')
+        actor._queue_frame_witness()
+        return result
+
+    def post_set_video_masked(self, masked: bool) -> bool:
+        value = bool(masked)
+        self._video_masked = value
+        return self._post(lambda: self._send_video_mask(value),
+                          coalesce_key='video-mask', foreground=True)
 
     def post_set_paused(self, paused: bool, *, position_seconds: float | None = None) -> bool:
         value = bool(paused)
@@ -2124,6 +2285,7 @@ class MpvController:
                 max(1, int(geometry.get("display_width") or geometry["width"])),
                 max(1, int(geometry.get("display_height") or geometry["height"])),
             ])
+        self._offer_overlay(overlay)
         def publish():
             applied=False
             receipt=None
@@ -2160,10 +2322,11 @@ class MpvController:
 
     def post_remove_overlay(self, overlay_id: int, *, cue_id=None) -> bool:
         overlay = int(overlay_id)
+        offered = self._overlay_offered.get(overlay, 0)
         def remove_current():
             boundary=getattr(self,'_caption_boundary_publisher',None)
             if overlay!=SEEK_COVER_OVERLAY_ID and boundary is not None and cue_id and not boundary.allows(cue_id):return
-            self.remove_overlay(overlay)
+            self.remove_overlay(overlay, offered=offered)
         return self._post(
             remove_current,
             coalesce_key=f"overlay:{overlay}",
@@ -2405,12 +2568,19 @@ class MpvController:
                 max(1, int(display_width or width)),
                 max(1, int(display_height or height)),
             ])
+        self._offer_overlay(int(overlay_id))
         self._send(command)
         self._record_visual_applied(int(overlay_id), True)
 
-    def remove_overlay(self, overlay_id: int) -> None:
-        self._send(["overlay-remove", int(overlay_id)])
-        self._record_visual_applied(int(overlay_id), False)
+    def remove_overlay(self, overlay_id: int, *, offered: int | None = None) -> None:
+        """``offered``: pictures queued before this remove was (default: now)."""
+        overlay = int(overlay_id)
+        if offered is None:
+            offered = self._overlay_offered.get(overlay, 0)
+        self._send(["overlay-remove", overlay])
+        self._record_visual_applied(overlay, False)
+        with self._visual_apply_lock:
+            self._overlay_cleared[overlay] = max(offered, self._overlay_cleared.get(overlay, 0))
 
     def screenshot_to_file(
         self,

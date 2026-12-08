@@ -13,6 +13,8 @@ transitions and frame images keep the raster compositor.
 from fractions import Fraction
 import math
 
+from .export_preview import PREVIEW_SCALE
+
 # Each overlay clip is one more simultaneously open input and decoder.
 DIRECT_LAYER_LIMIT = 32
 _DEFAULTS = dict(anchor_x=.5, anchor_y=.5, position_x=.5, position_y=.5,
@@ -82,6 +84,22 @@ def _default_geometry(clip):
 def _overlaps(clips):
     ordered = sorted(clips, key=lambda c: (c['timeline_in_ms'], c['id']))
     return any(a['timeline_out_ms'] > b['timeline_in_ms'] for a, b in zip(ordered, ordered[1:]))
+
+
+def snap_subframe_gap(first: int, cursor: int, timeline_in_ms: int, start: Fraction, fps: Fraction) -> int:
+    """Pull a clip's first output frame back over a gap shorter than a frame.
+
+    Output frames sample the timeline at ``start + n/fps`` with half-open
+    clip windows (``ceil``). When a clip begins less than one frame after the
+    previous boundary (``cursor``), that rule leaves exactly one frame of
+    nothing: an export whose timeline starts with a picture began with a
+    black frame. Only a one-frame, sub-frame-duration gap is absorbed; a real
+    gap of one frame or more stays black.
+    """
+    if first != cursor + 1:
+        return first
+    gap = Fraction(int(timeline_in_ms), 1000) - (start + Fraction(cursor) / fps)
+    return cursor if 0 < gap < 1 / fps else first
 
 
 def direct_video_layout(graph):
@@ -224,15 +242,25 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         filters.append(f'color=c=black:s={width}x{height}:r={fps},trim=end_frame={frames},setpts=N/({fps}*TB)[{label}]')
         pieces.append(f'[{label}]')
 
-    def frame_window(clip):
+    def frame_window(clip, *, base=True):
         first = max(0, math.ceil((Fraction(clip['timeline_in_ms'], 1000)-start)*fps))
         last = min(count, math.ceil((Fraction(clip['timeline_out_ms'], 1000)-start)*fps))
+        # 2026-12-06 first-frame black: a clip that starts a fraction of a
+        # frame after the previous boundary (1-15 ms from grid rounding or a
+        # razor split) used to leave a whole black frame there, at frame 0
+        # for the first clip. A gap shorter than one frame is not a visible
+        # gap: the clip's first frame fills it.
+        if base:
+            first = snap_subframe_gap(first, cursor, clip['timeline_in_ms'], start, fps)
         return first, last
 
     def clip_input(clip, first, last):
         """Add one exact source window; return the timed filter prefix."""
         nonlocal input_count
-        source = project_to_source_exact(clip, start + first/fps)
+        # A snapped first frame lies up to one frame before the clip; it shows
+        # the clip's first source frame.
+        source = project_to_source_exact(
+            clip, max(start + first/fps, Fraction(clip['timeline_in_ms'], 1000)))
         rate = Fraction(str(clip.get('playback_rate') or 1))
         # Decode preroll before the exact trim. In indexed FLV, seeking a few
         # milliseconds from zero can skip the first keyframe; fps would then
@@ -244,6 +272,12 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         # trades extra decode for correct content instead of hiding lost frames.
         from .video_seek_window import video_seek_window
         seek = Fraction(str(video_seek_window(ffmpeg, job, source_path, source)))
+        still = bool((assets[clip['asset_id']].get('video_metadata') or {}).get('generator'))
+        if still:
+            # A matte or a freeze frame is one frame at time zero that lasts the whole file: an
+            # input seek past zero drops it and leaves no frame at all (seen 2026-12-08 with a
+            # freeze frame dragged out beyond ten seconds). Reading from the head costs nothing.
+            seek = Fraction(0)
         trim = source - seek
         source_window = trim + (last-first)/fps*rate + 2/fps
         inputs.extend(['-threads', '4'])
@@ -272,6 +306,12 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         # a gap or the next source, and an input with no frames still fails.
         prefix = (f'{stream}tpad=stop_mode=clone:stop_duration={float(source_window):.9f},'
                 f'trim=start={float(trim):.9f},setpts=(PTS-{float(trim):.9f}/TB)/({rate}),fps={fps}:round=up:start_time=0')
+        if still:
+            # The one frame is the picture at every moment of the clip. Trimming to a window that
+            # starts later found no frame after it (a range export from the middle of a long freeze
+            # came out black, 2026-12-08): repeat the frame at the output rate instead.
+            prefix = (f'{stream}loop=loop=-1:size=1:start=0,setpts=N/({fps})/TB,'
+                      f'trim=end_frame={last-first+2},fps={fps}:round=up:start_time=0')
 
         from .native_video_effects import apply_masks
         return apply_masks(filters, prefix, clip, assets[clip['asset_id']], source, fps, last-first, f'input{index}',
@@ -299,7 +339,7 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         filters.append(''.join(pieces)+f'concat=n={len(pieces)}:v=1:a=0,settb=1/({fps}),setpts=N,settb=AVTB[timeline0]')
     timeline = None if complete_raster else '[timeline0]'
     for i, clip in enumerate(layout['layers']):
-        first, last = frame_window(clip)
+        first, last = frame_window(clip, base=False)
         if last <= first:
             continue
         transform = _transform(clip)
@@ -368,7 +408,7 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         video_label='[shielded]'
     if job.preview_url:
         filters.append(f'{video_label}split=2[vfinal][previewfull]')
-        filters.append('[previewfull]fps=2:round=up:start_time=0:eof_action=pass,scale=640:-2[exportpreview]')
+        filters.append('[previewfull]fps=2:round=up:start_time=0:eof_action=pass,'+PREVIEW_SCALE+'[exportpreview]')
         video_label='[vfinal]'
     args = inputs + ['-filter_complex_threads', '2', '-filter_complex', ';'.join(filters), '-map', video_label]
     args += ['-map', audio_label] if audio_label else ['-an']

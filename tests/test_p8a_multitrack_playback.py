@@ -7,9 +7,11 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
 from PySide6.QtWidgets import QApplication
 
 from twobyteasr.timeline.clip_time_mapper import map_project_time
+from twobyteasr.timeline.studio_media_commands import media_graph_command
 from twobyteasr.timeline.studio_media_pool import (
     add_media_asset,
     add_video_clip,
@@ -23,6 +25,20 @@ from twobyteasr.playback.video_compositor import VideoCompositionScene
 
 def _app() -> QApplication:
     return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def page():
+    """A Studio page that is closed even when the test fails. Its audio engine thread
+    starts with the page; left running at interpreter exit, Qt aborts the whole
+    process (0xC0000409, "QThread: Destroyed while thread ... is still running")."""
+    _app()
+    studio = SubtitleStudioPage()
+    try:
+        yield studio
+    finally:
+        studio.close_page()
+        studio.deleteLater()
 
 
 def _project(tmp_path: Path) -> SubtitleProject:
@@ -43,24 +59,24 @@ def _project(tmp_path: Path) -> SubtitleProject:
     return project
 
 
-def test_hide_v1_makes_v2_the_base_layer(tmp_path):
-    _app()
+def test_hide_v1_makes_v2_the_base_layer(page, tmp_path):
     project = _project(tmp_path)
-    page = SubtitleStudioPage()
     page.project = project
     both = page._multitrack_preview_layers(10_000)
     assert [layer["track_id"] for layer in both] == ["V1", "V2"]
     assert both[0]["source_ms"] == 10_000
     assert both[1]["source_ms"] == 1_000
-    set_video_track_state(project, "V1", enabled=False)
+    # Hide through the edit command, as the track button does: the commit is what
+    # retires the cached playback plan that the read above has just built.
+    media_graph_command(
+        project, "hide V1", lambda working: set_video_track_state(working, "V1", enabled=False)
+    ).redo()
     only_v2 = page._multitrack_preview_layers(10_000)
     assert [layer["track_id"] for layer in only_v2] == ["V2"]
     target = page._multitrack_preview_target(10_000)
     assert target is not None
     assert target["track_id"] == "V2"
     assert target["source_ms"] == 1_000
-    page.close_page()
-    page.deleteLater()
 
 
 def test_compositor_does_not_require_v1_and_skips_base_layer(tmp_path):
@@ -160,10 +176,8 @@ def test_compositor_suspends_decoder_between_overlap_ranges_and_releases_on_clea
     scene.deleteLater()
 
 
-def test_secondary_overlay_receives_mapped_source_not_project_time(tmp_path):
-    _app()
+def test_secondary_overlay_receives_mapped_source_not_project_time(page, tmp_path):
     project = _project(tmp_path)
-    page = SubtitleStudioPage()
     page.project = project
     layers = page._multitrack_preview_layers(10_000)
     v2 = next(layer for layer in layers if layer["track_id"] == "V2")
@@ -178,26 +192,18 @@ def test_secondary_overlay_receives_mapped_source_not_project_time(tmp_path):
         10_000,
     )
     assert v2["source_ms"] == mapped.source_ms == 1_000
-    page.close_page()
-    page.deleteLater()
 
 
-def test_empty_v2_does_not_replace_v1_preview(tmp_path):
-    _app()
+def test_empty_v2_does_not_replace_v1_preview(page, tmp_path):
     project = _project(tmp_path)
     project.video_tracks[1].clips.clear()
-    page = SubtitleStudioPage()
     page.project = project
     layers = page._multitrack_preview_layers(1_000)
     assert [layer["track_id"] for layer in layers] == ["V1"]
     assert page._multitrack_preview_target(1_000)["track_id"] == "V1"
-    page.close_page()
-    page.deleteLater()
 
 
-def test_project_position_is_not_mapped_twice_for_secondary_base():
-    _app()
-    page = SubtitleStudioPage()
+def test_project_position_is_not_mapped_twice_for_secondary_base(page):
     page._playback_mode = "multitrack"
     page._active_video_preview_timeline_in_ms = 7_000
     page._active_video_preview_source_in_ms = 0
@@ -205,15 +211,11 @@ def test_project_position_is_not_mapped_twice_for_secondary_base():
     page._apply_project_playhead = lambda milliseconds, **_kwargs: applied.append(milliseconds)
     page._position_changed(10.0)
     assert applied == [10_000]
-    page.close_page()
-    page.deleteLater()
 
 
-def test_dynamic_base_switch_loads_at_mapped_time_without_followup_seek(tmp_path):
-    _app()
+def test_dynamic_base_switch_loads_at_mapped_time_without_followup_seek(page, tmp_path):
     project = _project(tmp_path)
     set_video_track_state(project, "V1", enabled=False)
-    page = SubtitleStudioPage()
     page.project = project
 
     class Controller:
@@ -246,7 +248,7 @@ def test_dynamic_base_switch_loads_at_mapped_time_without_followup_seek(tmp_path
     page.video.controller = controller
     page.video._media_path = project.media.path
     page.video._paused = True
-    page._sync_video_compositor = lambda _milliseconds: None
+    page._sync_video_compositor = lambda _milliseconds, **_layers: None
     page._apply_active_video_track_volume = lambda _track_id: None
 
     page._sync_multitrack_preview_at(10_000)
@@ -259,8 +261,6 @@ def test_dynamic_base_switch_loads_at_mapped_time_without_followup_seek(tmp_path
     assert controller.load_at == [(str(Path(v2_path).resolve()), 1.0, 1)]
     assert controller.seeks == []
     assert controller.paused == [True]
-    page.close_page()
-    page.deleteLater()
 
 
 def test_secondary_source_observation_maps_to_project_once():

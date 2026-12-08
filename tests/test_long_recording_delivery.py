@@ -527,41 +527,28 @@ def test_validate_final_cues_accepts_mixed_chinese_latin_within_length_cost():
             validate_final_cues(plain_over, plain_segs, 4.0, validate_text=False)
 
 
-def test_resolve_residual_overlimit_spans_splits_or_marks_review():
+def test_residual_overlimit_line_keeps_the_ai_cut_and_is_marked_for_review():
+    # 2026-12-07: no local split. The AI's line stands and is marked.
     import subtitle_core as core
     from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
     from twobyteasr.recognition.transcript_data import SpeechSegment
-    from twobyteasr.subtitle_rules.ai_boundary_policy import annotate, resolve_residual_overlimit_spans
-    from twobyteasr.subtitle_rules.grouping_quality import BoundaryQuality, mixed_chinese_length_cost
+    from twobyteasr.subtitle_rules.ai_boundary_policy import annotate, retain_residual_overlimit_spans
+    from twobyteasr.subtitle_rules.grouping_quality import BoundaryQuality
     from twobyteasr.subtitle_rules.language_rules import language_scope
     from twobyteasr.subtitle_rules.output import validate_final_cues
 
-    sentences = [
-        '好 那我们就打一个三号位粒子震荡吧',
-        '我看看 有没有特别需要先发的场合',
-        '他看来他的夫人是没什么攻击技能的',
-    ]
     with language_scope('zh'), activate_runtime_context(RuntimeContext(task_language='zh'), legacy=core):
-        for s in sentences:
-            q = BoundaryQuality(s)
-            resolved, receipts = resolve_residual_overlimit_spans(q, [q.total])
-            pieces = q.index.pieces(resolved)
-            assert len(pieces) >= 2 and all(mixed_chinese_length_cost(p) <= q.max_chars for p in pieces)
-            assert receipts and receipts[0]['origin'] == 'local_minimal_fallback'
-
-        # Overlong span whose remaining internal edges are blocked for local fallback is marked unresolved with review receipt
-        blocked_text = '很多的很多很多的非常多的太多了很多的'
-        q_blocked = BoundaryQuality(blocked_text)
-        resolved_blocked, receipts_blocked = resolve_residual_overlimit_spans(q_blocked, [q_blocked.total])
-        assert resolved_blocked == [q_blocked.total]
-        assert receipts_blocked and receipts_blocked[0]['origin'] == 'unresolved'
-        assert receipts_blocked[0]['requires_review'] is True
-        cue = core.SubtitleCue(1, 0.0, 3.0, blocked_text, 'S00')
-        annotate([cue], [q_blocked.total], resolved_blocked, receipts_blocked)
-        assert cue.grouping_origin == 'unresolved'
-        assert cue.grouping_boundary_receipt.get('requires_review') is True
-        segs = [SpeechSegment(1, 0.0, 3.0, cue.text, 0.9, [])]
-        assert len(validate_final_cues([cue], segs, 4.0, validate_text=False)) == 1
+        for text in ('好 那我们就打一个三号位粒子震荡吧', '很多的很多很多的非常多的太多了很多的'):
+            q = BoundaryQuality(text)
+            receipts = retain_residual_overlimit_spans(q, [q.total])
+            assert receipts and receipts[0]['origin'] == 'ai_overlimit_retained'
+            assert receipts[0]['requires_review'] is True and receipts[0]['after'] == [q.total]
+            cue = core.SubtitleCue(1, 0.0, 3.0, text, 'S00')
+            annotate([cue], [q.total], [q.total], receipts)
+            assert cue.grouping_origin == 'ai_overlimit_retained'
+            assert cue.grouping_boundary_receipt.get('requires_review') is True
+            segs = [SpeechSegment(1, 0.0, 3.0, cue.text, 0.9, [])]
+            assert len(validate_final_cues([cue], segs, 4.0, validate_text=False)) == 1
 
 
 def test_ready_shard_cache_preserves_grouping_origin_and_receipt(tmp_path):

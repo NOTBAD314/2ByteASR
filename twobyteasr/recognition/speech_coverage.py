@@ -566,8 +566,9 @@ def recover(state, rows, runner, *, source, cancel=lambda: None, max_requests=24
                 window_seconds=window_seconds,context_seconds=context_seconds)
             return gap,[r for r in added if r not in local_rows],single
         if pending:
-            with ContextExecutor(max_workers=min(len(pending),6),thread_name_prefix='asr-gap') as pool:
-                outputs = list(bounded_results(pool,run,pending,limit=6,before_submit=cancel))
+            workers = max(1, min(len(pending), int(getattr(runner, 'parallel_gap_workers', 6))))
+            with ContextExecutor(max_workers=workers,thread_name_prefix='asr-gap') as pool:
+                outputs = list(bounded_results(pool,run,pending,limit=workers,before_submit=cancel))
             for gap, added, single in sorted(outputs,key=lambda row:row[0]['start']):
                 done.add(gap['id'])
                 cost = single['recovery_cost']

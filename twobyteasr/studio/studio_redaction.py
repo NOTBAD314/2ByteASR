@@ -446,9 +446,9 @@ class RedactionController(QObject):
         self.page._sync_video_compositor(int(self.page.timeline.playhead_ms))
 
     def pick_color(self) -> None:
-        from PySide6.QtWidgets import QColorDialog
-        color = QColorDialog.getColor(QColor(self._color()), self.page, "选择色块颜色")
-        if color.isValid():
+        from ..caption_style.studio_fill_editors import pick_colour
+        color = pick_colour(self.page, self._color(), "色块颜色", "打码 · 用这种颜色盖住框里的画面")
+        if color is not None:
             self.page.redaction_color.setProperty("hex", color.name().upper())
             self.page.redaction_color.setStyleSheet(f"background: {color.name()}; border: 0; border-radius: 9px;")
             self.effect_changed()

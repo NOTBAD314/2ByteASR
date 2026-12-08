@@ -23,6 +23,10 @@ MOTION_KEY = 'language_motion'
 def target_ids(project, cue_ids):
     """Exact persisted IDs win over the legacy projected-id fallback."""
     from ..timeline.studio_edit_sequence import source_cue_id_of
+    from ..projects.document_read import root_of
+    root=root_of(project)
+    if root is not None:
+        return {str(key) if root.tree.get_by_id(str(key)) is not None else source_cue_id_of(str(key)) for key in cue_ids}
     known={cue.id for cue in project.cues}
     return {str(key) if str(key) in known else source_cue_id_of(str(key)) for key in cue_ids}
 

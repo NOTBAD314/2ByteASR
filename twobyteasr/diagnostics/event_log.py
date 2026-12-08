@@ -1,8 +1,10 @@
 """Versioned local diagnostic events. No Qt, model imports or network access.
 
-The producer only sanitizes bounded metadata and enqueues it. One writer owns
-rotation, human-readable rendering and snapshot barriers. Payloads never carry
-subtitle bodies; explicit content attachments live in the report UI instead.
+The producer only copies the fields and enqueues them (no regex, no JSON on the
+calling thread). One writer thread scrubs, serializes and appends batches to
+events.jsonl, and owns rotation and snapshot barriers. The human-readable log
+is rendered from those rows only when a support bundle is exported. Payloads
+never carry subtitle bodies; explicit content attachments live in the report UI.
 """
 from __future__ import annotations
 
@@ -332,6 +334,82 @@ def readable(row):
             + json.dumps({k:v for k,v in row.items() if k not in {'message','time','level','event_name'}}, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
+# 2026-12-06: the producer (often the GUI thread) only copies the fields and
+# queues them. Scrubbing, the envelope, the size limit and JSON all happen on
+# the writer thread, in batches of up to BATCH_EVENTS or every FLUSH_INTERVAL.
+BATCH_EVENTS = 64
+FLUSH_INTERVAL = 0.1
+FLUSH_EVERY = 1.0
+_MISSING = object()
+_RESERVED = ("format_version", "time", "monotonic_ms", "session_id", "pid", "thread_id", "thread",
+             "sequence", "event_name", "kind", "level", "message")
+_TRUNCATED_KEEP = ("format_version","time","monotonic_ms","session_id","pid","thread_id","thread","event_name",
+                   "kind","level","message","result","module","project_id","task_id","operation_id","duration_ms",
+                   "revision_before","revision_after","sequence")
+_MEDIA_EVENTS = {"media", "p74c.t1.media.pool", "media.contract.probe.ready"}
+_DEFAULT_LEVELS = {}
+_EVENT_NAMES = {}
+
+
+def _iso(wall):
+    return datetime.fromtimestamp(wall, timezone.utc).isoformat(timespec="milliseconds")
+
+
+_PLAIN_VALUES = frozenset({str, int, float, bool, type(None)})
+
+
+def _snapshot(value, depth):
+    kind = type(value)
+    if kind in _PLAIN_VALUES or depth > 8:
+        return value
+    if isinstance(value, dict):
+        return {k: _snapshot(v, depth+1) for k, v in value.items()}
+    if kind is list or kind is tuple or kind is set or kind is deque:
+        return kind(_snapshot(v, depth+1) for v in value)
+    if isinstance(value, (list, set, deque)):
+        return [_snapshot(v, depth+1) for v in value]
+    return value
+
+
+def snapshot_fields(fields):
+    """The caller's fields as they are now. Mappings, lists, tuples, sets and
+    deques are copied (to the depth the scrubber reads), so a caller that
+    reuses or mutates them after the call cannot change, or break, what the
+    writer thread scrubs later. Plain values cost one type check each; other
+    objects are kept by reference, and the scrubber only ever takes their type
+    name or, for a path, its alias."""
+    copy = dict(fields)
+    for key, value in copy.items():
+        if type(value) not in _PLAIN_VALUES:
+            copy[key] = _snapshot(value, 1)
+    return copy
+
+
+def _default_level(kind):
+    level = _DEFAULT_LEVELS.get(kind)
+    if level is None:
+        upper = str(kind).upper()
+        level = ("ERROR" if any(s in upper for s in ("EXCEPTION", "FAILED", "FAILURE"))
+                 else "WARN" if "STALL" in upper else "INFO")
+        if len(_DEFAULT_LEVELS) < 8192: _DEFAULT_LEVELS[kind] = level
+    return level
+
+
+def _event_name(kind):
+    name = _EVENT_NAMES.get(kind)
+    if name is None:
+        name = str(kind).lower().replace("_", ".")[:100]
+        if len(_EVENT_NAMES) < 8192: _EVENT_NAMES[kind] = name
+    return name
+
+
+class _Barrier:
+    __slots__ = ("done", "box", "cutoff")
+
+    def __init__(self, done, box, cutoff):
+        self.done, self.box, self.cutoff = done, box, cutoff
+
+
 class EventStore:
     def __init__(self, root, *, capacity=2048, file_bytes=FILE_BYTES):
         self.root = Path(root)
@@ -356,9 +434,18 @@ class EventStore:
         self.session_id = "session-" + uuid.uuid4().hex
         self.directory = self.root / self.session_id
         self.directory.mkdir()
-        self.recent = deque(maxlen=2048)
+        self._recent = deque(maxlen=2048)
         self.latencies = deque(maxlen=2048)
+        # Raw entries from producers (and snapshot barriers), in sequence order.
         self._pending = deque()
+        # Scrubbed (row, line) pairs and barriers waiting for the file.
+        self._cooked = deque()
+        self._cook_lock = threading.Lock()
+        self._wake = False
+        # How many queued entries may give way when the queue is full: DEBUG or
+        # sampled ones, and plain INFO ones. A full queue with none of them drops
+        # the incoming event without looking through the queue.
+        self._queued_low = self._queued_info = 0
         self._condition = threading.Condition()
         self._capacity = max(8, capacity)
         self.file_bytes = file_bytes
@@ -380,6 +467,13 @@ class EventStore:
         self._write_session()
         self.thread = threading.Thread(target=self._write, name="diagnostic-writer", daemon=True)
         self.thread.start()
+
+    @property
+    def recent(self):
+        """Scrubbed rows, newest last (a copy). Events still queued are scrubbed
+        here first, so a reader always sees what it just recorded."""
+        self._cook_pending()
+        return list(self._recent)
 
     @property
     def dropped(self):
@@ -413,25 +507,25 @@ class EventStore:
                 time.sleep(.01)
 
     def record(self, kind, fields, *, message=None):
+        """O(1) on the calling thread: copy, gate and queue. No scrubbing, no JSON."""
         try:
-            fields = dict(fields)
             if kind in _SAMPLED and not self.detailed:
                 stamp = time.monotonic()
                 if stamp - self._rates.get(kind, -100) < (5 if kind == "STUDIO_STATE" else 1):
                     self.losses["sampled_events"] += 1
                     return
                 self._rates[kind] = stamp
-            level = str(fields.pop("level", "ERROR" if any(s in kind.upper() for s in ("EXCEPTION", "FAILED", "FAILURE")) else "WARN" if "STALL" in kind.upper() else "INFO")).upper()
+            if type(fields) is not dict:
+                fields = dict(fields)
+            level = fields.get("level", _MISSING)
+            level = _default_level(kind) if level is _MISSING else str(level).upper()
             if level == "DEBUG" and not self.detailed:
                 self.losses["debug_not_collected"] += 1
                 return
-            event_name = str(kind).lower().replace("_", ".")[:100]
-            if event_name in {"media", "p74c.t1.media.pool", "media.contract.probe.ready"}:
-                if "duration_ms" in fields:
-                    fields["media_duration_ms"] = fields.pop("duration_ms")
-                for key in ("sample_rate", "channels"):
-                    if fields.get(key) == 0:
-                        fields[key] = None
+            # Gated first: an event that is not kept costs no copy.
+            fields = snapshot_fields(fields)
+            fields.pop("level", None)
+            event_name = _event_name(kind)
             # Errors retain the first few occurrences, then an explicit storm counter.
             if level in {"ERROR", "WARN"}:
                 rate_key = (event_name, str(fields.get("error_code", "")))
@@ -442,59 +536,124 @@ class EventStore:
                 if count > 20:
                     self.losses["storm_suppressed"] += 1
                     return
-            data = self.sanitizer.clean({**self.inherited_context, **_CONTEXT.get(), **fields})
-            # Legacy adapters may supply their own time/kind/sequence. They are
-            # payload evidence, never allowed to replace the journal envelope.
-            for key in ("format_version", "time", "monotonic_ms", "session_id",
-                        "pid", "thread_id", "thread", "sequence", "event_name",
-                        "kind", "level", "message"):
-                if key in data:
-                    data["reported_"+key] = data.pop(key)
-            row = dict(format_version=FORMAT_VERSION, time=now(), monotonic_ms=round((time.perf_counter()-self._start)*1000,3),
-                       session_id=self.session_id, pid=os.getpid(), thread_id=threading.get_ident(),
-                       thread=self.sanitizer.string(threading.current_thread().name), project_id=None, task_id=None, operation_id=None,
-                       revision_before=None, revision_after=None, duration_ms=None, source=None, module="legacy", result="observed", **{})
-            row.update(data)
-            row.update(event_name=event_name, kind=str(kind), level=level,
-                       message=self.sanitizer.string(message or _LABELS.get(event_name, "技術狀態記錄")))
-            if len(json.dumps(row,ensure_ascii=False).encode("utf8")) > MAX_EVENT_BYTES:
-                self.losses["truncated_events"] += 1
-                keep = {k:row[k] for k in ("format_version","time","monotonic_ms","session_id","pid","thread_id","thread","event_name","kind","level","message","result","module","project_id","task_id","operation_id","duration_ms","revision_before","revision_after")}
-                row = dict(keep, truncated=True, original_fields=list(row)[:64])
+            latency = float(fields.get("total_ms", 0)) if kind == "INPUT_PAINT" else None
+            urgent = level in {"WARN", "ERROR"} or event_name in _BOUNDARIES
+            entry = [0, level, kind, event_name, message, fields, _CONTEXT.get(), time.time(), time.perf_counter(),
+                     threading.get_ident(), threading.current_thread().name]
             with self._condition:
                 self._sequence += 1
-                row["sequence"] = self._sequence
-                self.recent.append(row)
-                if kind == "INPUT_PAINT":
-                    self.latencies.append(float(fields.get("total_ms",0)))
+                entry[0] = self._sequence
+                if latency is not None:
+                    self.latencies.append(latency)
                 if self._stop.is_set():
                     self.losses["after_close_dropped"] += 1
                     return
                 if len(self._pending) >= self._capacity:
-                    victim = next((i for i,v in enumerate(self._pending) if isinstance(v,dict) and (v.get("level")=="DEBUG" or v.get("kind") in _SAMPLED)), None)
-                    if victim is None and (level in {"WARN","ERROR"} or event_name in _BOUNDARIES):
-                        victim = next((i for i,v in enumerate(self._pending) if isinstance(v,dict) and v.get("level")=="INFO" and v.get('event_name') not in _BOUNDARIES),None)
+                    pending = self._pending
+                    victim = None
+                    if self._queued_low:
+                        victim = next((i for i,v in enumerate(pending) if type(v) is list and (v[1]=="DEBUG" or v[2] in _SAMPLED)), None)
+                        if victim is not None: self._queued_low -= 1
+                    elif urgent and self._queued_info:
+                        victim = next((i for i,v in enumerate(pending) if type(v) is list and v[1]=="INFO" and v[3] not in _BOUNDARIES),None)
+                        if victim is not None: self._queued_info -= 1
                     if victim is None:
-                        self.losses["critical_dropped" if level in {"WARN","ERROR"} or event_name in _BOUNDARIES else "queue_dropped"] += 1
+                        self.losses["critical_dropped" if urgent else "queue_dropped"] += 1
                         return
-                    del self._pending[victim]
+                    del pending[victim]
                     self.losses["evicted_dropped"] += 1
-                self._pending.append(row)
-                self._condition.notify()
+                if level == "DEBUG" or kind in _SAMPLED:
+                    self._queued_low += 1
+                elif level == "INFO" and not urgent:
+                    self._queued_info += 1
+                self._pending.append(entry)
+                if urgent or len(self._pending) >= BATCH_EVENTS:
+                    self._wake = True
+                    self._condition.notify()
         except Exception:
             self.losses["format_failed"] += 1
 
+    def _cook(self, entry):
+        """One queued entry -> (row, encoded line). Writer thread (or a reader of
+        ``recent``); the same envelope, scrub and size limit as before."""
+        sequence, level, kind, event_name, message, fields, context, wall, perf, thread_id, thread = entry
+        if event_name in _MEDIA_EVENTS:
+            if "duration_ms" in fields:
+                fields["media_duration_ms"] = fields.pop("duration_ms")
+            for key in ("sample_rate", "channels"):
+                if fields.get(key) == 0:
+                    fields[key] = None
+        sanitizer = self.sanitizer
+        data = sanitizer.clean({**self.inherited_context, **context, **fields})
+        # Legacy adapters may supply their own time/kind/sequence. They are
+        # payload evidence, never allowed to replace the journal envelope.
+        for key in _RESERVED:
+            if key in data:
+                data["reported_"+key] = data.pop(key)
+        row = dict(format_version=FORMAT_VERSION, time=_iso(wall), monotonic_ms=round((perf-self._start)*1000,3),
+                   session_id=self.session_id, pid=os.getpid(), thread_id=thread_id,
+                   thread=sanitizer.string(thread), project_id=None, task_id=None, operation_id=None,
+                   revision_before=None, revision_after=None, duration_ms=None, source=None, module="legacy", result="observed")
+        row.update(data)
+        row.update(event_name=event_name, kind=str(kind), level=level,
+                   message=sanitizer.string(message or _LABELS.get(event_name, "技術狀態記錄")), sequence=sequence)
+        line = (json.dumps(row, ensure_ascii=False, separators=(",", ":"))+"\n").encode("utf8")
+        if len(line) > MAX_EVENT_BYTES:
+            self.losses["truncated_events"] += 1
+            row = dict({k:row[k] for k in _TRUNCATED_KEEP}, truncated=True, original_fields=list(row)[:64])
+            line = (json.dumps(row, ensure_ascii=False, separators=(",", ":"))+"\n").encode("utf8")
+        return row, line
+
+    def _cook_pending(self, share=False):
+        """Scrub every queued entry, in order, and hand the lines to the writer.
+        ``share``: let a waiting thread run between entries. The writer passes it,
+        so a batch never keeps the interpreter from the GUI thread for longer than
+        one event takes (otherwise up to the 5 ms switch interval)."""
+        with self._cook_lock:
+            with self._condition:
+                if not self._pending:
+                    return
+                batch = list(self._pending)
+                self._pending.clear()
+                self._queued_low = self._queued_info = 0
+            out = []
+            for item in batch:
+                if share: time.sleep(0)
+                if type(item) is not list:
+                    out.append(item)
+                    continue
+                try:
+                    cooked = self._cook(item)
+                except Exception:
+                    self.losses["format_failed"] += 1
+                    continue
+                self._recent.append(cooked[0])
+                out.append(cooked)
+            with self._condition:
+                self._cooked.extend(out)
+
+    def flush_pending(self, timeout=2.0):
+        """Wait until everything recorded so far is scrubbed and handed to the
+        file (tests, benchmarks). Unlike ``snapshot`` it reads nothing back."""
+        if not self.thread.is_alive():
+            return False
+        done = threading.Event()
+        with self._condition:
+            self._pending.append(_Barrier(done, {}, None))
+            self._wake = True
+            self._condition.notify()
+        return done.wait(timeout)
+
     def _rotate(self):
-        for stem,suffix in (("events","jsonl"),("readable","log")):
-            oldest = self.directory / f"{stem}.{SEGMENTS}.{suffix}"
-            if oldest.exists():
-                self.losses["rotated_files"] += 1
-                self.losses["rotated_bytes"] += oldest.stat().st_size
-                oldest.unlink()
-            for i in range(SEGMENTS-1, -1, -1):
-                old = self.directory / (f"{stem}.{i}.{suffix}" if i else f"{stem}.{suffix}")
-                if old.exists():
-                    os.replace(old, self.directory / f"{stem}.{i+1}.{suffix}")
+        oldest = self.directory / f"events.{SEGMENTS}.jsonl"
+        if oldest.exists():
+            self.losses["rotated_files"] += 1
+            self.losses["rotated_bytes"] += oldest.stat().st_size
+            oldest.unlink()
+        for i in range(SEGMENTS-1, -1, -1):
+            old = self.directory / (f"events.{i}.jsonl" if i else "events.jsonl")
+            if old.exists():
+                os.replace(old, self.directory / f"events.{i+1}.jsonl")
 
     def _read_snapshot(self, cutoff):
         files={}
@@ -510,9 +669,11 @@ class EventStore:
         done = threading.Event()
         box = {}
         with self._condition:
-            if any(isinstance(item, tuple) for item in self._pending):
+            if any(type(item) is _Barrier and item.cutoff is not None
+                   for queue in (self._pending, self._cooked) for item in queue):
                 raise RuntimeError("diagnostic queue busy; retry export")
-            self._pending.append((done,box,self._sequence))
+            self._pending.append(_Barrier(done,box,self._sequence))
+            self._wake = True
             self._condition.notify()
         if not done.wait(timeout):
             raise TimeoutError("diagnostic snapshot barrier timed out")
@@ -520,67 +681,85 @@ class EventStore:
             raise OSError(box["error"])
         return box["snapshot"]
 
+    def _open_events(self):
+        stream = (self.directory/"events.jsonl").open("ab")
+        return stream, stream.seek(0, os.SEEK_END)
+
     def _write(self):
-        stream = human = None
+        stream = None
+        size = 0
+        last_flush = time.monotonic()
         try:
             while True:
                 with self._condition:
-                    if not self._pending and not self._stop.is_set():
-                        self._condition.wait(.2)
-                    item = self._pending.popleft() if self._pending else None
-                if item is None:
-                    if stream: stream.flush()
-                    if human: human.flush()
-                    if self._stop.is_set(): break
-                    continue
-                if isinstance(item,tuple):
-                    done,box,cutoff=item
-                    try:
-                        if stream: stream.flush()
-                        if human: human.flush()
-                        self.session.update(losses=dict(self.losses), write_error=self.write_error)
-                        self._write_session()
-                        box["snapshot"] = self._read_snapshot(cutoff)
-                    except Exception as exc:
-                        box["error"] = type(exc).__name__
-                    finally:
-                        done.set()
-                    continue
-                try:
-                    if stream is None:
-                        stream = (self.directory/"events.jsonl").open("a",encoding="utf8")
-                        human = (self.directory/"readable.log").open("a",encoding="utf8")
-                    if stream.tell() >= self.file_bytes or human.tell() >= self.file_bytes:
-                        stream.close(); human.close(); stream=human=None
-                        self._rotate()
-                        stream = (self.directory/"events.jsonl").open("a",encoding="utf8")
-                        human = (self.directory/"readable.log").open("a",encoding="utf8")
-                    stream.write(json.dumps(item,ensure_ascii=False,separators=(",", ":"))+"\n")
-                    human.write(readable(item))
-                    # Bounded latency, no GUI IO. Error boundaries flush immediately.
-                    if item["level"] in {"WARN","ERROR"} or item["result"] in {"completed","failed"}:
-                        stream.flush(); human.flush()
-                except Exception as exc:
-                    self.write_error = type(exc).__name__
-                    self.losses["write_failed"] += 1
-                    for handle in (stream,human):
+                    if not self._wake and not self._stop.is_set():
+                        # Gather a batch; a full batch, a WARN/ERROR or boundary
+                        # event, a snapshot or close wakes the writer early.
+                        self._condition.wait(FLUSH_INTERVAL)
+                    self._wake = False
+                self._cook_pending(share=True)
+                with self._condition:
+                    items = list(self._cooked)
+                    self._cooked.clear()
+                    finished = self._stop.is_set() and not self._pending
+                urgent = False
+                for item in items:
+                    if type(item) is _Barrier:
                         try:
-                            if handle: handle.close()
+                            if stream: stream.flush()
+                            last_flush = time.monotonic()
+                            if item.cutoff is None:
+                                continue  # flush_pending: nothing to read back
+                            self.session.update(losses=dict(self.losses), write_error=self.write_error)
+                            self._write_session()
+                            item.box["snapshot"] = self._read_snapshot(item.cutoff)
+                        except Exception as exc:
+                            item.box["error"] = type(exc).__name__
+                        finally:
+                            item.done.set()
+                        continue
+                    row, line = item
+                    try:
+                        if stream is None:
+                            stream, size = self._open_events()
+                        if size >= self.file_bytes:
+                            stream.close(); stream = None
+                            self._rotate()
+                            stream, size = self._open_events()
+                        stream.write(line)
+                        size += len(line)
+                        # Error boundaries reach the disk with this batch, not line by line.
+                        if row["level"] in {"WARN","ERROR"} or row.get("result") in {"completed","failed"}:
+                            urgent = True
+                    except Exception as exc:
+                        self.write_error = type(exc).__name__
+                        self.losses["write_failed"] += 1
+                        try:
+                            if stream: stream.close()
                         except OSError: pass
-                    stream=human=None
+                        stream = None
+                if stream and (urgent or not items or time.monotonic()-last_flush >= FLUSH_EVERY):
+                    try:
+                        stream.flush()
+                    except OSError as exc:
+                        self.write_error = type(exc).__name__
+                        self.losses["write_failed"] += 1
+                    last_flush = time.monotonic()
+                if finished and not items:
+                    break
         except Exception as exc:
             self.write_error=type(exc).__name__
             self.losses["writer_failed"] += 1
         finally:
-            for handle in (stream,human):
-                try:
-                    if handle: handle.close()
-                except OSError: pass
+            try:
+                if stream: stream.close()
+            except OSError: pass
 
     def close_store(self, *, clean=False, timeout=2):
         self.record("session.end", dict(result="completed" if clean else "failed", clean=clean, losses=dict(self.losses)))
         self._stop.set()
         with self._condition:
+            self._wake = True
             self._condition.notify_all()
         self.thread.join(timeout)
         self.session.update(status="clean" if clean and not self.thread.is_alive() else "not_cleanly_ended",

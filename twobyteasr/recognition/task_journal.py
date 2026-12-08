@@ -568,6 +568,41 @@ def record_optional_result(project,report,unit,path):
         return  # A live primary executor owns its journal; no stale takeover.
 
 
+def redirect_project_output(job, old_path, new_path):
+    """A result was written back into its source project (2026-12-08).
+
+    Later stage retries look the task up by its delivered project path, so the
+    record follows the project. Returns True when the record was changed.
+    """
+    def same(left, right):
+        try:
+            return os.path.normcase(str(Path(left).resolve())) == os.path.normcase(str(Path(right).resolve()))
+        except OSError:
+            return False
+    if not job:
+        return False
+    journal = TaskJournal(str(job))
+    if not journal.path.is_file():
+        return False
+    try:
+        with FileLease(journal.directory/'executor.lock'):
+            journal.record = read_record(journal.path)
+            changed = False
+            outputs = journal.record.get('result', {}).get('outputs', {})
+            if outputs.get('project') and same(outputs['project'], old_path):
+                outputs['project'] = str(new_path)
+                changed = True
+            for row in journal.record.get('task', {}).get('results', []) or []:
+                if isinstance(row, dict) and row.get('project_path') and same(row['project_path'], old_path):
+                    row['project_path'] = str(new_path)
+                    changed = True
+            if changed:
+                journal._save()
+            return changed
+    except (TaskBusy, OSError, ValueError, KeyError):
+        return False  # The record keeps the delivered path; the project itself is unaffected.
+
+
 def resume_options(path, current_settings):
     from .service import RunOptions
     row = reconcile(path)

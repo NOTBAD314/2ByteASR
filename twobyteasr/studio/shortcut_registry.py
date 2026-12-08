@@ -122,6 +122,9 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('audio_transition', '应用默认音频转场', 'Ctrl+Shift+D', category='剪辑'),
     # 2026-12-04 (user): Ctrl+K cuts at the playhead as in Premiere; the search moved to Ctrl+P.
     _a('split_at_playhead', '在播放头分割所有未锁视频轨', 'Ctrl+K', category='剪辑'),
+    # 2026-12-08 (user): hold the picture under the playhead as its own clip, to mask or cut out.
+    _a('freeze_frame', '在播放头生成静止帧', 'Ctrl+Shift+K', category='剪辑',
+       note='把播放头这一帧定住，放到上方轨道，默认 5 秒，可拖长'),
     _a('key_toggle', '在播放头给当前属性打 / 删关键帧', 'Alt+K', category='剪辑',
        note='当前属性是视频页最后点过的那一行（位置 / 缩放 / 旋转 / 不透明度），默认位置'),
     _a('key_all', '在播放头给位置、缩放、旋转、不透明度一起打关键帧', 'Ctrl+Alt+K', category='剪辑'),
@@ -181,7 +184,10 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('review_adopt_2', '采用第 2 个候选', '2', 'studio.review', '审核'),
     _a('review_adopt_3', '采用第 3 个候选', '3', 'studio.review', '审核'),
     _a('review_adopt_4', '采用第 4 个候选', '4', 'studio.review', '审核'),
-    _a('review_cycle_pronoun', '切换目标代称（他 → 她 → 它）', 'Shift+F', 'studio.review', '审核'),
+    # 2026-12-08 (user): Shift+F works in the whole workbench, not only in review: it changes the
+    # pronoun of the caption being played without opening E. The id stays, so saved keys stay.
+    _a('review_cycle_pronoun', '切换目标代称（他 → 她 → 它）', 'Shift+F', 'studio', '编辑',
+       note='播放或暂停时直接改播放头处字幕，不用先按 E；E 编辑框里改草稿'),
     # Home page
     _a('home.start_run', '开始生成字幕', 'Ctrl+Return', 'home', '首页'),
     _a('home.choose_media', '选择素材', 'Ctrl+O', 'home', '首页'),
@@ -347,6 +353,15 @@ def load_values(stored: dict | None, platform: str | None = None) -> tuple[dict[
     if values.get('reasr_review', '').upper() == 'SHIFT+R':
         values['reasr_review'] = defaults['reasr_review']
     unbound = []
+    # 2026-12-08: the pronoun key used to be a review key that a workbench key could share. Now
+    # that it is a workbench key itself, a workbench key the user put on the same combination
+    # keeps it and the pronoun key is left unbound (reported like a new default would be).
+    pronoun = values.get('review_cycle_pronoun', '')
+    if pronoun and any(other != 'review_cycle_pronoun' and key.casefold() == pronoun.casefold()
+                       and BY_ID[other].scope == 'studio' and other in stored
+                       for other, key in values.items()):
+        values['review_cycle_pronoun'] = ''
+        unbound.append('review_cycle_pronoun')
     custom = {action_id: value for action_id, value in values.items()
               if action_id in stored and value and value != defaults.get(action_id)}
     for action_id, value in list(values.items()):

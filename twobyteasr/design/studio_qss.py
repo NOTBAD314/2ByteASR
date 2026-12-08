@@ -638,4 +638,32 @@ QWidget#studioSourceMonitor QPushButton#sourceModeButton:checked {{ background: 
 QWidget#studioSourceMonitor QPushButton#sourceModeButton:disabled {{ background: transparent; color: {theme.disabled}; border-color: {theme.border}; }}
 QWidget#studioSourceMonitor QComboBox#sourceTarget {{ min-width: 0; }}
 QWidget#studioSourceMonitor QLineEdit#sourceTimecode {{ min-width: 0; }}
+/* 2026-12-08: 入点 / 出点 pills in the transport row, in the colour of the I–O band on the scrub bar;
+   the three ways of adding as one compact segment beside the target tracks. */
+QWidget#studioSourceMonitor QPushButton#sourcePoint {{
+    background: {theme.accent_soft}; border: 1px solid {theme.accent}; border-radius: 15px;
+    min-height: 30px; max-height: 30px; padding: 0; }}
+QWidget#studioSourceMonitor QPushButton#sourcePoint:hover {{ border: 2px solid {theme.accent_pressed}; }}
+QWidget#studioSourceMonitor QPushButton#sourcePoint:pressed {{ background: {theme.selected}; }}
+QWidget#studioSourceMonitor QPushButton#sourcePoint:focus {{ border: 2px solid {theme.focus}; }}
+QWidget#studioSourceMonitor QLabel#sourcePointBadge {{
+    background: {theme.accent_pressed}; color: {theme.text_on_accent}; border-radius: 11px;
+    min-width: 22px; max-width: 22px; min-height: 22px; max-height: 22px;
+    font-family: {MONO_FONT_STACK}; font-size: 13px; font-weight: 800; }}
+QWidget#studioSourceMonitor QPushButton#sourcePoint QLabel#sourcePointLabel {{
+    color: {theme.accent_text}; font-size: {t.label_size}px; font-weight: 700; padding-left: 0; }}
+QWidget#studioSourceMonitor QPushButton#sourcePoint QLineEdit#sourceTimecode {{
+    color: {theme.accent_text}; padding: 0 1px; min-height: 20px; font-size: 12px; }}
+QWidget#studioSourceMonitor QToolButton#sourceNudge {{
+    background: transparent; color: {theme.text_secondary}; border: 1px solid transparent; border-radius: 8px;
+    min-width: 20px; min-height: 24px; max-height: 24px; padding: 0 2px; font-family: {MONO_FONT_STACK}; }}
+QWidget#studioSourceMonitor QToolButton#sourceNudge:hover {{ border-color: {theme.accent}; color: {theme.accent_text}; background: {theme.accent_soft}; }}
+QWidget#studioSourceMonitor QFrame#sourceSegment {{ background: {theme.input_surface}; border: 1px solid {theme.border}; border-radius: 15px; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton {{
+    background: transparent; border: 1px solid transparent; border-radius: 13px; color: {theme.text};
+    min-height: 26px; max-height: 26px; padding: 0 10px; font-size: {t.label_size}px; font-weight: 700; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton:hover {{ border-color: {theme.accent}; background: {theme.selected}; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton:checked {{ background: {theme.accent_soft}; color: {theme.accent_text}; border: 1px solid {theme.accent}; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton:disabled {{ background: transparent; color: {theme.disabled}; border-color: transparent; }}
+QWidget#studioSourceMonitor QComboBox#sourceTarget {{ min-height: 30px; max-height: 30px; }}
 """

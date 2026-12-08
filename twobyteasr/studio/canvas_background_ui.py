@@ -169,10 +169,10 @@ class CanvasBackground(QObject):
         self.page.undo_stack.push(CanvasBackgroundCommand(self.page, after))     # redo() refreshes the panel
 
     def choose_color(self, which):
-        from PySide6.QtWidgets import QColorDialog
+        from ..caption_style.studio_fill_editors import pick_colour
         current = QColor(self.colors[min(which, len(self.colors) - 1)])
-        colour = QColorDialog.getColor(current, self.page, tr('选择背景颜色'))
-        if not colour.isValid():
+        colour = pick_colour(self.page, current, tr('背景颜色'), tr('画布背景 · 画面后面的颜色'))
+        if colour is None:
             return
         colours = (self.colors + self.colors[-1:] * 3)[:3]
         colours[which] = colour.name()

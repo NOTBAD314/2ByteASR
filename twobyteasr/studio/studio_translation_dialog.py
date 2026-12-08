@@ -245,7 +245,32 @@ class SubtitleTranslationDialog(QDialog):
         self.scope_buttons[initial_scope].setChecked(True)
         self.scope_group.buttonToggled.connect(lambda *_args: self._refresh_start_label())
 
-        # -- 2 让 AI 更懂这部作品（默认收起） ---------------------------------
+        # -- 2 译文语气（2026-12-08：内置几套风格，或自己写提示词） -------------
+        from ..design.elided_label import ElidedLabel
+        from ..subtitle_rules.translation_styles import project_style
+        self._style = project_style(self.project, self._target())
+        # 2026-12-08 (user: no box inside a box): one line on the card itself — step, the style's
+        # name as the only filled chip, the start of its prompt, and a text link.
+        self.style_section = QWidget()
+        self.style_section.setObjectName('translationSectionHeader')
+        row = self._header_row(self.style_section, 2, '译文语气')
+        self.style_pill = user_text(QLabel())
+        self.style_pill.setObjectName('translationStylePill')
+        self.style_peek = user_text(ElidedLabel(mode=Qt.TextElideMode.ElideRight))
+        self.style_peek.setObjectName('translationStylePeek')
+        self.style_peek.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.style_button = QPushButton(tr('更换'))
+        self.style_button.setObjectName('translationLink')
+        self.style_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.style_button.setToolTip(tr('选一套翻译风格，或自己写提示词并试译'))
+        self.style_button.clicked.connect(self._open_styles)
+        row.addWidget(self.style_pill)
+        row.addWidget(self.style_peek, 1)
+        row.addWidget(self.style_button)
+        layout.addWidget(self.style_section)
+        self._refresh_style()
+
+        # -- 3 让 AI 更懂这部作品（默认收起） ---------------------------------
         self.advanced_section = QWidget()
         section = QVBoxLayout(self.advanced_section)
         section.setContentsMargins(0, 0, 0, 0)
@@ -253,7 +278,7 @@ class SubtitleTranslationDialog(QDialog):
         self.advanced_toggle = LayoutButton()
         self.advanced_toggle.setObjectName('translationSectionToggle')
         self.advanced_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
-        toggle_row = self._header_row(self.advanced_toggle, 2, '让 AI 更懂这部作品')
+        toggle_row = self._header_row(self.advanced_toggle, 3, '让 AI 更懂这部作品')
         toggle_row.addWidget(chip(tr('可选')))
         toggle_row.addStretch(1)
         self.context_chip, self.terms_chip = chip(), chip()
@@ -352,12 +377,12 @@ class SubtitleTranslationDialog(QDialog):
         self.result_card.hide()
         layout.addWidget(self.result_card)
 
-        # -- 3 这个工程翻到哪了 -------------------------------------------------
+        # -- 4 这个工程翻到哪了 -------------------------------------------------
         self.overview = QWidget()
         section = QVBoxLayout(self.overview)
         section.setContentsMargins(0, 0, 0, 0)
         section.setSpacing(10)
-        section.addWidget(self._section_header(3, '这个工程翻到哪了'))
+        section.addWidget(self._section_header(4, '这个工程翻到哪了'))
         self.status_bar = StatusBar()
         section.addWidget(self.status_bar)
         self.counts = QLabel()
@@ -482,6 +507,27 @@ class SubtitleTranslationDialog(QDialog):
         self._refresh_advanced_summary()
         self._refresh_log_toggle()
         self.script.currentIndexChanged.connect(self._target_changed)
+        self._fit_height()
+
+    def _refresh_style(self) -> None:
+        from ..subtitle_rules.translation_styles import shown_prompt
+        name = self._style.get('name') or ''
+        self.style_pill.setText(str(tr(name)) if self._style.get('builtin') else name)
+        self.style_peek.setText(shown_prompt(self._style))
+
+    def _open_styles(self) -> None:
+        from ..subtitle_rules.translation_styles import find_style
+        from .translation_style_dialog import TranslationStyleDialog
+        dialog = TranslationStyleDialog(self.page, self, target=self._target(), current=self._style,
+                                        game_context=self.context.text().strip(),
+                                        glossary_pairs=parse_glossary(self.glossary.toPlainText()))
+        accepted = dialog.exec()
+        if accepted and dialog.chosen:
+            self._style = dict(dialog.chosen)
+        else:   # closed without choosing: the current style may still have been renamed, edited or deleted
+            self._style = find_style(self._style.get('id'), self._target()) or find_style('standard')
+        dialog.deleteLater()
+        self._refresh_style()
         self._fit_height()
 
     def _go_to_settings(self):
@@ -640,7 +686,7 @@ class SubtitleTranslationDialog(QDialog):
         """idle / run / done: what the dialog shows around the same controls."""
         self._phase = phase
         running = phase == 'run'
-        for widget in (self.scope_section, self.advanced_section, self.overview):
+        for widget in (self.scope_section, self.style_section, self.advanced_section, self.overview):
             widget.setVisible(not running)
         self.run_box.setVisible(running)
         self.start_button.setVisible(not running)
@@ -667,6 +713,10 @@ class SubtitleTranslationDialog(QDialog):
         return str(self.script.currentData() or "zh-Hans")
 
     def _target_changed(self, _index: int) -> None:
+        from ..subtitle_rules.translation_styles import find_style
+        # 台湾用语 exists for 繁體中文 only: a style that does not fit the new language falls back to 标准.
+        self._style = find_style(self._style.get('id'), self._target()) or find_style('standard')
+        self._refresh_style()
         self._glossary_hint()
         self._refresh_target_flag()
         self._refresh_counts()
@@ -863,6 +913,8 @@ class SubtitleTranslationDialog(QDialog):
         self._refresh_log_toggle()
         self.project.generation_metadata["translation_glossary"] = [list(pair) for pair in pairs]
         self.project.generation_metadata["translation_context"] = self.context.text().strip()
+        from ..subtitle_rules.translation_styles import clean_prompt, remember_project_style
+        remember_project_style(self.project, self._style)
         from dataclasses import replace
         from ..subtitle_rules.subtitle_translation import normalize_glossary
         source = replace(source, inline_pairs=normalize_glossary(pairs))
@@ -878,13 +930,15 @@ class SubtitleTranslationDialog(QDialog):
                    if performance.get('parallel_cloud_batches', True) else 1)
         from ..subtitle_rules.subtitle_translation import RECOMMENDED_BATCH_ITEMS
         options = dict(entrypoint="studio", target=self._target(), game_context=self.context.text().strip(), glossary_pairs=pairs,
-                       workers=workers, max_items=RECOMMENDED_BATCH_ITEMS)
+                       workers=workers, max_items=RECOMMENDED_BATCH_ITEMS,
+                       style_prompt=clean_prompt(self._style.get('prompt')))
         self._request_target = options['target']
         import uuid
         self._usage_task_id = uuid.uuid4().hex
         self._cancel.clear()
         self.start_button.setEnabled(False)
         self.script.setEnabled(False)
+        self.style_button.setEnabled(False)
         self.settings_button.setEnabled(False)
         for button in self.scope_buttons.values():
             button.setEnabled(False)
@@ -1013,6 +1067,7 @@ class SubtitleTranslationDialog(QDialog):
         self._thread = None
         self._set_phase('done')
         self.script.setEnabled(True)
+        self.style_button.setEnabled(True)
         self.settings_button.setEnabled(True)
         for key, button in self.scope_buttons.items():
             button.setEnabled(key != 'selected' or bool(self._selected))

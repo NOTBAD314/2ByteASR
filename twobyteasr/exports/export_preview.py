@@ -2,6 +2,10 @@
 import socket
 import threading
 
+# The sampled picture fits inside 1920x1920 and is never enlarged, so the page shows it at the size it
+# is being encoded. (640 wide until 2026-12-08: soft once the page showed it a thousand pixels wide.)
+PREVIEW_SCALE = "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+
 
 class ExportPreview:
     def __init__(self, callback, start=0, *, job=None, warning=None):
@@ -114,7 +118,7 @@ def run_streaming_with_preview(command, job, runner, *, warning=None, **kwargs):
         map_at = command.index('-map') + 1
         original = command[map_at]
         preview_graph = (f';{original}split=2[finalpreviewbase][previewfull];'
-            '[previewfull]fps=2:round=up:start_time=0:eof_action=pass,scale=640:-2[exportpreview]')
+            '[previewfull]fps=2:round=up:start_time=0:eof_action=pass,'+PREVIEW_SCALE+'[exportpreview]')
         if '-/filter_complex' in command:
             # A long graph lives in a script file (many streamed caption windows).
             from pathlib import Path

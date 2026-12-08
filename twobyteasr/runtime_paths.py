@@ -32,7 +32,7 @@ RUNTIME_ROOT_ENV = "2BYTEASR_RUNTIME_ROOT"
 RUNTIMES_FOLDER = "runtimes"
 # Anything here means runtimes were already prepared in that folder.
 _RUNTIME_MARKERS = ("registry.json", "tools", "python", "main", "moss", "firered-llm",
-                    "glm_asr", "canary", "mlx", "nemotron")
+                    "glm_asr", "canary", "mlx", "nemotron", "cohere")
 _AUTOMATIC_MODEL_SOURCES = frozenset({
     "default",
     "default_program",

@@ -178,6 +178,41 @@ QLabel#homeLanguageCaption[aiLock="true"] {{ color: {lock['title']}; }}
 """
 
 
+def _media_ready_actions(t) -> str:
+    """The three actions beside a loaded source (2026-12-08).
+
+    User: after a video is dropped, 选择素材 / 字幕工作台 / 链接下载 were three
+    identical 44 px white outlined pills, heavier than the file they sit
+    beside. Loaded state only (the empty drop zone keeps its big button): 36 px
+    outside (34 + the 1 px transparent edge that carries the focus ring; the
+    radius stays under half the height at every zoom, or Qt squares the pill),
+    borderless tinted pills like the top bar. 字幕工作台 is the next step and
+    takes the accent tint; the other two are quiet.
+    """
+    from .ui_theme import blend_hex
+    a = design_a_tones(t)
+    row = 'QFrame#mediaRow[empty="false"] QPushButton#softAction'
+    # One step stronger than the top bar's tint: beside two grey pills the
+    # 0.11 tint read as a third grey one (real-window picture, warm theme).
+    # The loaded row is itself washed with the accent on light themes, so a
+    # light tint disappears into it there.
+    nav = blend_hex(t.surface, t.accent, 0.34 if t.is_light else 0.26)
+    nav_hover = blend_hex(t.surface, t.accent, 0.42 if t.is_light else 0.34)
+    nav_down = blend_hex(t.surface, t.accent, 0.5 if t.is_light else 0.4)
+    return f"""
+{row}[mediaAction] {{ min-height: 34px; max-height: 34px; border-radius: 17px; padding: 0 14px;
+    font-size: 13px; font-weight: 600; border: 1px solid transparent; }}
+{row}[mediaAction="quiet"] {{ background: {a['quiet']}; color: {t.text_secondary}; }}
+{row}[mediaAction="quiet"]:hover {{ background: {a['quiet_hover']}; color: {t.text}; border-color: transparent; }}
+{row}[mediaAction="quiet"]:pressed {{ background: {a['quiet_down']}; color: {t.text}; }}
+{row}[mediaAction="primary"] {{ background: {nav}; color: {t.accent_text}; padding: 0 16px; }}
+{row}[mediaAction="primary"]:hover {{ background: {nav_hover}; color: {t.accent_text}; border-color: transparent; }}
+{row}[mediaAction="primary"]:pressed {{ background: {nav_down}; }}
+{row}[mediaAction]:focus {{ border-color: {t.focus}; }}
+{row}[mediaAction]:disabled {{ background: {a['quiet']}; color: {t.text_muted}; }}
+"""
+
+
 def _home_b_rules(t, tint, edge, chip, band, band_edge, band_chip) -> str:
     """2026-11-09 home B (user chose "圆润可爱"): same layout, rounder cards,
     pill buttons, one control height and calmer type weights. Appended last,
@@ -212,6 +247,7 @@ QFrame#mediaRow[empty="true"] QLabel#mediaIcon {{ border-radius: 16px; }}
 QFrame#mediaRow[empty="false"] {{ border-radius: 18px; }}
 QFrame#mediaRow QPushButton#softAction {{ min-height: 44px; max-height: 44px; border-radius: 22px; padding: 0 20px; font-size: 14px; }}
 QFrame#mediaRow QPushButton#softAction[heroAction="true"] {{ border-radius: 22px; padding: 0 26px; font-size: 15px; }}
+{_media_ready_actions(t)}
 QPushButton#homeScriptMatch {{ border-radius: 24px; padding: 0 22px; }}
 QPushButton#primary[homeGenerate="true"][buttonRole="primary"] {{ border-radius: 26px; }}
 {_home_type_balance(t)}

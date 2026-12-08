@@ -6,6 +6,15 @@ store. Every frame drew the shrunken, half-transparent panel over the previous f
 cleared, starting from the new window's black. A window now first paints what it covers (the
 main window as it was, without the dim, taken once) and the dim at its current strength, then the
 panel. A card inside the main window (the model picker) is painted over by its parent as before.
+
+2026-12-08 (user: opening and closing 说话人管理 turned the video into a flat grey block): the
+picture of the main window is a render of its widgets, and the video is a native window that mpv
+draws, so the render had the video widget's grey background there. A translucent window (the
+speaker manager, the settings: rounded, with their own shadow) never needed that picture: Qt clears
+its backing store to transparent before every paint and the compositor shows the real screen, live
+video and dim included, wherever the frame leaves it clear. Only an opaque window paints what it
+covers, and over a video it lays the desktop's own pixels of that video, taken when it was shown
+(before its window was on the screen).
 """
 from __future__ import annotations
 
@@ -55,9 +64,27 @@ class DialogSurfaceMotion(QGraphicsEffect):
     def arm(self):
         self.clock = PaintedMotion(self.token.ms, self.frame_ms)
         if self.opening:
-            self.amount = self.curve.valueForProgress(self.clock.first_interval())
-        self.update()
+            # Before its pictures are taken the window shows nothing of the panel yet (see draw).
+            self.amount = 0.0 if self.capture_pending else self.curve.valueForProgress(self.clock.first_interval())
+        self.refresh()
         self.timer.start(self.frame_ms)
+
+    def refresh(self):
+        """Ask for the next frame over the whole window.
+
+        2026-12-08 (user: opening the AI settings, the dialog's rectangle stayed bright while the rest
+        darkened, then the panel appeared at once): Qt repaints a window's update minus the area of
+        its opaque children, as their own paints would cover it. Under this effect they do not paint
+        (the frame is the panel's picture), so after the first frame only the 65 px title strip of
+        the AI settings was redrawn and the rest kept the first frame (the page without the dim)
+        until the motion ended. Marking the children too makes the area Qt repaints the whole window;
+        their own paint events are not called while the effect draws its picture."""
+        self.update()
+        if self.paints_under():
+            from PySide6.QtWidgets import QWidget
+            for child in self.dialog.findChildren(QWidget):
+                if child.isVisible() and not child.isWindow():
+                    child.update()
 
     def close(self, result, *, on_closed=None):
         if self.result is not None:
@@ -87,12 +114,13 @@ class DialogSurfaceMotion(QGraphicsEffect):
             k = self.curve.valueForProgress(p)
             target = 1.0 if self.opening else 0.0
             self.amount = self.initial + (target - self.initial) * k
-            self.update()
+            self.refresh()
             if self.backdrop is not None:
                 self.backdrop.set_progress(self.backdrop.ALPHA * self.amount)
 
     @timed('dialog.motion.paint')
     def draw(self, painter):
+        captured = self.capture_pending
         if self.capture_pending:
             from ..diagnostics.navigation_timing import phase
             with phase('dialog.motion.snapshot'):
@@ -104,11 +132,10 @@ class DialogSurfaceMotion(QGraphicsEffect):
         elif self.opening and self.amount >= 1.0:
             painter.drawPixmap(QPoint(), self.picture)
         else:
-            if self.dialog.isWindow():
+            if self.paints_under():
                 self._paint_under(painter)
             if self.amount <= 0.0:
-                if self.clock is not None:
-                    self.clock.painted()
+                self._painted(captured)
                 return
             bounds = QRectF(self.dialog.rect())
             size = 1.0 - (1.0 - tokens.DIALOG_SURFACE_SCALE) * (1.0 - self.amount)
@@ -123,22 +150,73 @@ class DialogSurfaceMotion(QGraphicsEffect):
             painter.setOpacity(self.amount)
             painter.drawPixmap(rect, self.picture, QRectF(self.picture.rect()))
             painter.restore()
-        if self.clock is not None:
-            self.clock.painted()
+        self._painted(captured)
+
+    def _painted(self, captured):
+        """2026-12-08 (user: the first opening of each window is not smooth): the paint that takes
+        the pictures (the panel, and what an opaque window covers: 30-90 ms the first time) is not a
+        frame of the motion. It shows the window as it starts (nothing of the panel opening, the
+        whole panel closing), and the motion's clock starts with the next paint, so its first step
+        is not that long paint."""
+        if self.clock is None:
+            return
+        if captured and self.clock.started is None:
+            self.refresh()
+            return
+        self.clock.painted()
+
+    def paints_under(self) -> bool:
+        """Only an opaque window paints what it covers (see the module text)."""
+        return self.dialog.isWindow() and not self.dialog.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    def _host(self):
+        parent = self.dialog.parentWidget()
+        host = parent.window() if parent is not None else None
+        return None if host is None or host is self.dialog or not host.isVisible() else host
+
+    def hold_video(self):
+        """Call when the window is shown, before it is on the screen: the desktop's pixels of every
+        video (a native window mpv draws, which a render of the main window leaves grey) it may
+        cover, kept on the dialog for its opening and its closing motion."""
+        if not self.paints_under():
+            return
+        host = self._host()
+        held = []
+        if host is not None:
+            from PySide6.QtWidgets import QWidget
+            from .transitions import _desktop_pixels
+            for surface in host.findChildren(QWidget, 'videoSurface'):
+                if not surface.isVisible() or not surface.testAttribute(Qt.WidgetAttribute.WA_NativeWindow):
+                    continue
+                picture = _desktop_pixels(surface)
+                if picture is not None:
+                    held.append((QRect(surface.mapTo(host, QPoint()), surface.size()), picture))
+        self.dialog._video_under = held
+
+    def _lay_video(self, picture: QPixmap, origin: QPoint) -> QPixmap:
+        """``picture`` (the main window from ``origin``) with the held video pictures laid in."""
+        held = getattr(self.dialog, '_video_under', None)
+        if not held or picture.isNull():
+            return picture
+        painter = QPainter(picture)
+        for rect, video in held:
+            painter.drawPixmap(rect.topLeft() - origin, video)
+        painter.end()
+        return picture
 
     def _capture_under(self):
         """What the window covers, without the dim: the dim's own held picture of the main window
-        while it fades, else the main window's widgets under the window, drawn once."""
+        while it fades, else the main window's widgets under the window, drawn once; the video
+        there from the desktop (``hold_video``)."""
         dialog = self.dialog
-        parent = dialog.parentWidget()
-        host = parent.window() if parent is not None else None
-        if host is None or host is dialog or not host.isVisible():
+        host = self._host()
+        if host is None:
             return QPixmap(), QPoint()
         at = host.mapFromGlobal(dialog.mapToGlobal(QPoint()))
         backdrop = getattr(dialog, '_modal_backdrop', None)
         held = getattr(backdrop, '_under', None)
         if isinstance(held, QPixmap) and not held.isNull():
-            return QPixmap(held), at
+            return self._lay_video(QPixmap(held), QPoint()), at
         from ..diagnostics.navigation_timing import phase
         guarded = backdrop is not None and hasattr(backdrop, '_grabbing')
         if guarded:
@@ -149,7 +227,7 @@ class DialogSurfaceMotion(QGraphicsEffect):
         finally:
             if guarded:
                 backdrop._grabbing = False
-        return picture, QPoint()
+        return self._lay_video(picture, at), QPoint()
 
     def _paint_under(self, painter):
         if self._under is None:

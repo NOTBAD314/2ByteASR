@@ -13,11 +13,22 @@ def scope(command):
     if type(command).__module__.endswith(".caption_copy_command"):
         from ..timeline.caption_copy_command import PasteCaptionsCommand
     from ..timeline.managed_caption_splice import ManagedSplice,ManagedIntervals
+    from ..timeline.managed_caption_split import CaptionSplitCommand
     cls = type(command)
     state, meta = 'studio_state','generation_metadata'
     paths = {(state,'current_issue_legacy_inputs')}
+    own = getattr(command,'journal_scope',None)
+    if own is not None:
+        # The command names every caption row and field it touches; nothing is added for it.
+        ids, fields = own()
+        paths.update(fields)
+        return set(ids), {path for path in paths if not any(path[:i] in paths for i in range(1,len(path)))}
     if cls is SetCueFieldsCommand:
         ids = {command.source_cue_id}
+    elif cls.__name__ == 'ManualTranslationCommand':
+        ids = set()
+        paths.update([(meta,'translations',command.cue_id),(meta,'translation_records','records',command.cue_id),
+                      (meta,'translation_records','history')])
     elif cls in (BatchTimingCommand,EditCueIntervalsCommand,BatchReplaceTextCommand):
         ids = set(command.after)
         if cls is BatchReplaceTextCommand:
@@ -26,9 +37,16 @@ def scope(command):
             if command.review_receipt: paths.add((meta,'glossary_review_jobs'))
             if command.proofread_after: paths.add((state,'glossary_proofread_review'))
             if command.glossary_after is not None: paths.add(('glossary_ids',))
-    elif cls in (ManagedSplice, ManagedIntervals, SpliceCuesCommand, PasteCaptionsCommand):
+    elif cls in (ManagedSplice, ManagedIntervals, SpliceCuesCommand, PasteCaptionsCommand, CaptionSplitCommand):
         ids = command.ids if cls is not SpliceCuesCommand else {c.id for c in (*command._before_cues,*command._after_cues)}
-        if getattr(command,'_translation_states',None) is not None:
+        # 2026-12-07: a cut (CaptionSplitCommand) compared the whole project before and after,
+        # 57 ms of a 142 ms cut on 340 captions. It changes its two rows and their own entries.
+        translated = (any(command.caption_roots[1].metadata_patch.narrow[:2]) if cls is CaptionSplitCommand
+                      else getattr(command,'_translation_states',None) is not None)
+        # 2026-12-08: a split copied both whole translation banks before and after, 0.8 s on
+        # 10,000 translated captions. It writes its two captions' entries, added below for every
+        # command; only the first records of an old text-only project touch the rest.
+        if translated and not (cls is CaptionSplitCommand and not command.caption_roots[1].metadata_patch.creates_records):
             paths.update([(meta,'translations'),(meta,'translation_records')])
         if cls is PasteCaptionsCommand:
             for key in command.recipes: paths.add(('style_recipes',key))

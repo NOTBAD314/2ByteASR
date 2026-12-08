@@ -98,11 +98,13 @@ class QualityRetryBudget:
             self.pending_batches.discard(index)
             self.order.notify_all()
 
-    def take(self, max_tokens, batch_index=None, *, windows=1):
+    def take(self, max_tokens, batch_index=None, *, windows=1, beyond_share=False):
         """Reserve one request for ``batch_index``; None when nothing is left.
 
         Returns (output_token_reserve, timeout_seconds). The reason for a
-        refusal is in ``refusal_reason(batch_index)``.
+        refusal is in ``refusal_reason(batch_index)``. ``beyond_share`` is the
+        over-limit repair round: it is held only to the task totals, because a
+        refusal there would leave the line for a person.
         """
         first = str(batch_index).split('.')[0]
         key = first if batch_index is not None else '_'
@@ -113,7 +115,7 @@ class QualityRetryBudget:
             remaining = self.seconds-(now-self.started)
             wanted = max(256, 64+48*max(1, int(windows)))
             reserve = min(self.RESERVE_CAP, wanted, int(max_tokens), self.tokens-self.tokens_reserved)
-            if (self.requests_used >= self.requests or self._share_exhausted(key)
+            if (self.requests_used >= self.requests or (not beyond_share and self._share_exhausted(key))
                     or reserve <= 0 or remaining <= .1):
                 return None
             self.used[key] += 1
@@ -432,7 +434,14 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
     from ..providers.asr_provider_snapshot import classify_request_error
     from ..recognition.service import CancelledError
     from .ai_boundary_policy import (inspect, indivisible_spans, snap_offset_errors, break_candidates,
-                                     place_on_marks, answer_score, blocked_evidence_edges, HARD_KINDS)
+                                     place_on_marks, answer_score, blocked_evidence_edges, HARD_KINDS,
+                                     blocking_issues, unsplittable_lengths)
+
+    def window_blocking(boundaries, left, right):
+        """Issues in the window that would leave the range unfinished."""
+        issues = inspect(quality, boundaries)
+        fixed = unsplittable_lengths(quality, issues)
+        return [x for x in blocking_issues(issues) if left <= x['start'] < right and x not in fixed]
     result = list(local)
     statuses = {} if statuses is None else statuses
     request_number = 0
@@ -446,20 +455,33 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
     if getattr(quality, 'strict_model_boundaries', False):
         guarded_edges.update(blocked_evidence_edges(quality))
     best = {}   # window -> (score, window cuts) of the best AI answer seen
+    usable = {}  # window -> (score, window cuts, gate reason): refused answers that end an over-limit line
     shown = set()     # issues already sent to the AI as failed_constraints
     stubborn = set()  # windows where the AI repeated a rejected answer
-    for round_number in range(1, MAX_QUALITY_ROUNDS+1):
-        targets = [w for w in owned_windows(quality, result, advisory=False)
-                   if statuses.get(w) not in {'not_allocated', 'input_budget_conflict'}]
+    for round_number in range(1, MAX_QUALITY_ROUNDS+OVERLIMIT_REPAIR_ROUNDS+1):
+        overlimit_round = round_number > MAX_QUALITY_ROUNDS
+        if exhausted and overlimit_round and round_number > MAX_QUALITY_ROUNDS+1:
+            break  # the task totals refused the over-limit round itself
+        # A window refused for its batch share may still get the over-limit round.
+        skipped = {'input_budget_conflict'} if overlimit_round else {'not_allocated', 'input_budget_conflict'}
+        targets = [w for w in owned_windows(quality, result, advisory=False) if statuses.get(w) not in skipped]
         hard = [issue for issue in inspect(quality, result, advisory=False)
                 if issue['kind'] in {'length', 'semantic_boundary', 'protected_boundary_missing'}]
+        if overlimit_round:
+            # 2026-12-07: only a line still over the limit is asked again, with
+            # the answers already refused and why; nothing else is re-opened.
+            hard = [issue for issue in hard if issue['kind'] == 'length'
+                    and any(x == issue for x in window_blocking(result, issue['start'], issue['end']+1))]
         targets = [w for w in targets if any(w[0] <= issue['start'] <= w[1] for issue in hard)]
         for window in targets[:]:
             if indivisible_spans(quality, *window) == [window]:
                 statuses[window] = 'indivisible_unit'
                 targets.remove(window)
-        if not targets or exhausted:
+        if not targets:
             break
+        if exhausted and not overlimit_round:
+            continue
+        exhausted = False
         groups = [targets[i:i+MAX_WINDOWS_PER_REQUEST]
                   for i in range(0, len(targets), MAX_WINDOWS_PER_REQUEST)]
         while groups:
@@ -545,7 +567,8 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                                bodies[0], result, result, quality, 'input_budget_conflict',
                                dispatched=False, round_number=round_number)
                 continue
-            reservation = budget.take(snapshot.max_output_tokens, batch_index=batch_index, windows=len(group))
+            reservation = budget.take(snapshot.max_output_tokens, batch_index=batch_index, windows=len(group),
+                                      beyond_share=overlimit_round)
             if reservation is None:
                 reason = budget.refusal_reason(batch_index)
                 for window, body in zip(group, bodies):
@@ -648,6 +671,16 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                     else:
                         status = 'improved_pending' if hard_issues else 'improved'
                         reason = 'remaining_quality_issues' if hard_issues else 'quality_validated'
+                    if (status == 'rejected_by_gate' and reason != 'repeated_rejected_boundaries'
+                            and any(x['kind'] == 'length' for x in window_blocking(result, left, right))
+                            and not window_blocking(candidate, left, right)
+                            and (window not in usable or score < usable[window][0])):
+                        # 2026-12-07: refused on score, but it leaves nothing over the
+                        # limit and breaks no protected edge or confirmed term. It is
+                        # asked again with the reason; if no better answer comes, this
+                        # one stands (a local split used to replace it).
+                        usable[window] = (score, window_cuts, reason)
+                    if status in {'improved', 'improved_pending'}:
                         result = candidate
                         improved_any = True
                         if receipts is not None and not hard_issues:
@@ -674,6 +707,22 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                    phase='grouping_quality_retry', state='completed', done=1, total=1,
                    batch_index=batch_index, windows=len(group),
                    review_required=bool(inspect(quality, result)), request_dispatched=True)
+    for (left, right), (score, window_cuts, gate_reason) in sorted(usable.items()):
+        if (left not in {0, *result} or right not in result
+                or not any(x['kind'] == 'length' for x in window_blocking(result, left, right))):
+            continue
+        candidate = sorted({x for x in result if not left < x <= right} | set(window_cuts))
+        if window_blocking(candidate, left, right):
+            continue
+        before = [x for x in result if left < x <= right]
+        result = candidate
+        statuses[(left, right)] = 'ai_best_answer'
+        if receipts is not None:
+            receipts.append(dict(content_start=left, content_end=right, origin='ai_targeted_correction',
+                                 before=before, after=window_cuts, retry_batch_id=f'{batch_index}.overlimit'))
+        record('grouping_gate_overruled', batch_index=batch_index, content_start=left, content_end=right,
+               before=before, after=window_cuts, gate_reason=gate_reason,
+               rule='ai_answer_resolves_blocking_issues')
     # After its rounds the AI's best answer stands wherever it beats what is
     # there; the ASR sentence is no longer the fallback (user, 2026-11-22).
     for (left, right), (score, window_cuts) in sorted(best.items()):
@@ -702,6 +751,10 @@ def _issue_key(issue):
 # rounds left 196 ranges on the ASR sentence. Each round is one request per
 # batch carrying all of its failing windows.
 MAX_QUALITY_ROUNDS = 1
+# 2026-12-07 (user: no local split; ask the AI again with the exact reason):
+# one more round for lines still over the limit only; after it, an AI answer that
+# ends the over-limit line stands even if the score gate refused it.
+OVERLIMIT_REPAIR_ROUNDS = 1
 
 
 def _record_window(record, budget, batch_index, retry_batch_id, window, body, before, after, quality,

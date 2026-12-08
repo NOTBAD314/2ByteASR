@@ -9,7 +9,7 @@ Connects UI actions directly to real undoable Studio commands:
 """
 from __future__ import annotations
 
-from twobyteasr.projects.document_read import read_records_only
+from twobyteasr.projects.document_read import read_records_only, root_of
 
 from typing import Any
 
@@ -66,7 +66,8 @@ def _project_review_issues(page: Any, limit: int = 30) -> list[dict[str, Any]]:
         return []
     if view is None:
         return []
-    cue_by_id = {c.id: c for c in read_records_only(project)}
+    root = root_of(project)
+    cue_of = root.tree.get_by_id if root is not None else {c.id: c for c in read_records_only(project)}.get
     out: list[dict[str, Any]] = []
     for rec in getattr(view, "records", ()):
         if getattr(rec, "disposition", "") != "actionable":
@@ -74,7 +75,7 @@ def _project_review_issues(page: Any, limit: int = 30) -> list[dict[str, Any]]:
         if getattr(rec, "level", "") not in {"high", "suggested"}:
             continue
         cid = str(getattr(rec, "cue_id", "") or "")
-        cue = cue_by_id.get(cid)
+        cue = cue_of(cid)
         title = str(getattr(cue, "text", "") or getattr(rec, "summary", "") or cid)[:48]
         reason = str(getattr(rec, "reason", "") or getattr(rec, "category", "") or "建议听一下确认")
         out.append({"cue_id": cid, "title": title, "reason": reason, "kind": str(getattr(rec, "category", "issue"))})
@@ -155,7 +156,7 @@ def refresh_finish_checklist(page: Any) -> MissionPlan | None:
 
     try:
         from ..app.bunny_subtitle_tools import learned_pairs
-        pairs = [r for r in learned_pairs(page, limit=12) if int(r.get("left", 0)) > 0]
+        pairs = [r for r in learned_pairs(page, limit=12, settled=False) if int(r.get("left", 0)) > 0]
     except Exception:  # noqa: BLE001
         pairs = []
 
@@ -303,7 +304,7 @@ def on_manual_text_edited(page: Any, old_text: str, new_text: str) -> MicroUpgra
     if offer is None:
         try:
             from ..app.bunny_subtitle_tools import learned_pairs
-            pairs = learned_pairs(page, limit=6)
+            pairs = learned_pairs(page, limit=6, settled=False)
             offer = tracker.check_repeated_typo(pairs)
         except Exception:  # noqa: BLE001
             offer = None

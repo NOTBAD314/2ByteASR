@@ -53,6 +53,10 @@ class _LayoutRows:
         return self.prefix[i] if i < len(self.prefix) else self.tail[i]
 
 
+def _touched(step):
+    return set(getattr(step,'split_ids',None) or getattr(step,'splice_ids',None) or step.boundaries)
+
+
 class FilteredRoot:
     """The same time edits applied to an explicitly requested filter index."""
     def __init__(self,model,root,rows):
@@ -95,7 +99,7 @@ class FilteredRoot:
         tree=self.tree
         if cursor is self.root:
             for step in reversed(steps):
-                keys=set(getattr(step,'split_ids',step.boundaries))
+                keys=_touched(step)
                 if step.end!=step.start:
                     tree,_,_=tree.apply(step.start,step.end,step.locked,lambda row:())
                 rows=[row for k in keys if (row:=step.tree.get_by_id(k)) is not None and self.matches(model,row)]
@@ -104,7 +108,7 @@ class FilteredRoot:
             cursor=self.root
             while cursor is not root and cursor.parent is not None:
                 step=cursor
-                keys=set(getattr(step,'split_ids',step.boundaries))
+                keys=_touched(step)
                 tree=tree.with_visible_rows(keys,())
                 if step.end!=step.start:
                     tree=tree.open_gap(step.start,step.end-step.start,step.locked)
@@ -120,12 +124,17 @@ class FilteredRoot:
         return tree
 
 
-def install_table_root(model, root, *, initial=False):
+def install_table_root(model, root, *, initial=False, ids=None):
     tree=root.tree
     if model.filter_status!='all' or model.scope_ids is not None or model.query.strip():
         filtered=getattr(model,'_filtered_root',None)
         if initial or filtered is None:return False
         tree=filtered.move(model,root)
+        if tree is None and ids is not None and root.parent is not None:
+            # Another edit of the same caption replaces the last one: both start from one revision.
+            base=root
+            while vars(base).get('row_owner') is not None and vars(base)['row_owner']==vars(root).get('row_owner'):base=base.parent
+            if filtered.move(model,base) is not None:tree=filtered.move(model,root)
         if tree is None:return False
     cache=getattr(model,'_published_pages',None)
     if cache is None:cache=model._published_pages=OrderedDict()
@@ -149,7 +158,7 @@ def install_table_root(model, root, *, initial=False):
     old_root=ownership() if ownership else None
     step=(root if getattr(root,'parent',None) is old_root else
           old_root if getattr(old_root,'parent',None) is root else None)
-    ids=getattr(step,'splice_ids',())
+    if ids is None:ids=getattr(step,'splice_ids',())
     if (old_root is not None and old_n==new_n and tree is root.tree and ids and len(ids)<=32
             and all(old.tree.get_by_id(k) is not None and tree.get_by_id(k) is not None
                     and old.tree.row_number(k)==tree.row_number(k) for k in ids)):
@@ -251,6 +260,24 @@ def after_stack(page,key,call):
         owner.controls[key]=call
     else:
         call()
+
+
+def publish_fields(page,delta):
+    """Text, translation or look of a few captions; every other row and the media stay as they are."""
+    project,runtime,ids=page.project,page.session.runtime,delta.affected_cue_ids
+    page._revision_store.consume(delta)
+    model=page.cue_model
+    if model.project is not project or page.timeline.project is not project:
+        page._pending_qc_cue_ids.update(ids)
+        page._schedule_autosave()
+        return
+    if not install_table_root(model,delta.caption_revision,ids=ids):
+        model.refresh()
+    page.session._cue_lookup=runtime.read_by_id
+    if not page.timeline.publish_caption_view(runtime,ids):
+        page.timeline.refresh_media_graph(runtime=runtime)
+    if page.timeline.isVisible():page.timeline.repaint()       # the words before the panels
+    page.cue_controller.consume_state_delta(delta)
 
 
 def publish(page,delta):

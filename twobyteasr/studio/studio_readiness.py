@@ -5,6 +5,7 @@ import threading
 import os
 import sys
 import time
+import traceback
 import weakref
 from contextlib import contextmanager
 from pathlib import Path
@@ -489,6 +490,8 @@ class StudioReadiness(QObject):
                         prepare(inspection.recovered)
             except Exception as exc:
                 value, error = exc, str(exc)
+                # The GUI thread reports the failure; keep where it was raised.
+                exc._studio_traceback = traceback.format_exc()
             try:
                 self.loaded.emit(epoch, value, error)
             except RuntimeError:
@@ -545,7 +548,7 @@ class StudioReadiness(QObject):
             self.cancel()
             return
         if error:
-            self.fail('读取工程', error)
+            self.fail('读取工程', error, detail=getattr(project, '_studio_traceback', ''))
             from ..projects.studio_project import ProjectValidationError
             if isinstance(project, ProjectValidationError):
                 from ..projects.subtitle_consistency_ui import show_load_failure
@@ -797,8 +800,18 @@ class StudioReadiness(QObject):
             epoch = self.generation
             QTimer.singleShot(1500, lambda: self._warm_text_analysis(epoch))
         except Exception as exc:
-            if self._owns_request(tick_epoch, allow_ready=True):
-                self.fail(self._failed_stage(), str(exc))
+            # 2026-12-08：这里以前只留下 str(exc)（例如 “Internal C++ object
+            # (PySide6.QtWidgets.QFrame) already deleted.”），出错的那一行无从查起。
+            detail = traceback.format_exc()
+            owned = self._owns_request(tick_epoch, allow_ready=True)
+            try:
+                self.page._studio_trace('STUDIO_OPEN_EXCEPTION', project_path=self.path,
+                                        stage=str(self._failed_stage()), owned=owned,
+                                        exception_type=type(exc).__name__, error=str(exc), traceback=detail)
+            except Exception:
+                pass
+            if owned:
+                self.fail(self._failed_stage(), str(exc), detail=detail)
 
     def _validate_tail_restore(self, tail, surface_ready):
         """For the open operation, require a picture in the resolved clip."""
@@ -932,7 +945,12 @@ class StudioReadiness(QObject):
         except (RuntimeError, AttributeError, TypeError, ValueError):
             pass  # Diagnostics never alter readiness or the failure being reported.
 
-    def fail(self, stage, error):
+    def fail(self, stage, error, *, detail=''):
+        # A failure reported from inside an ``except`` block keeps its stack.
+        if not detail and sys.exc_info()[0] is not None:
+            detail = traceback.format_exc()
+        detail = str(detail or '')
+        self.last_error_detail = detail
         if getattr(self.page, '_mcp_project_handoff', None):
             mcp_handoff_done(self.page, self.path)
         if stage == '准备播放器':
@@ -949,12 +967,14 @@ class StudioReadiness(QObject):
         self.timer.stop()
         self.steps = None
         self.profile['error'] = {'stage': stage, 'message': error}
-        self.loading.fail(stage, error)
+        if detail:
+            self.profile['error']['traceback'] = detail
+        self.loading.fail(stage, error, detail=detail)
         # 2026-09-17：识别交接的 reload 在此静默失败过——字幕已写入工程文件
         # 但 Studio 保持旧数据，用户只能回工程库重开。失败必须可见且可重试。
         try:
             self.page._studio_trace('STUDIO_OPEN_FAILED', project_path=self.path,
-                                    stage=str(stage), error=str(error))
+                                    stage=str(stage), error=str(error), traceback=detail)
         except Exception:
             pass
         pending = str(getattr(self.page, '_pending_recognition_reload', '') or '')
@@ -1009,7 +1029,7 @@ class StudioReadiness(QObject):
             try:
                 verify_result_reference(self.expected_result_ref, project=self.page.project,project_path=self.page.project_path)
             except Exception as exc:
-                self.fail('核对识别结果', str(exc))
+                self.fail('核对识别结果', str(exc), detail=traceback.format_exc())
                 return
         if self.loading.active:
             self.loading.complete(self.loading_generation, self._finish)

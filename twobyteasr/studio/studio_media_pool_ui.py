@@ -340,10 +340,9 @@ class StudioMediaPoolPanel(QWidget):
         self.filter_button.setToolTip(tr('筛选：') + ' · '.join(active) if active else tr('按类型或分箱筛选'))
 
     def _pick_color(self, index, title):
-        from PySide6.QtGui import QColor
-        from PySide6.QtWidgets import QColorDialog
-        value = QColorDialog.getColor(QColor(self.colors[index]), self, tr(title))
-        if not value.isValid():
+        from ..caption_style.studio_fill_editors import pick_colour
+        value = pick_colour(self, self.colors[index], tr(title), tr('素材池 · 颜色图层'))
+        if value is None:
             return False
         self.colors[index] = value.name()
         return True
@@ -437,11 +436,12 @@ class StudioMediaPoolPanel(QWidget):
         if ok: self.organize('members', asset, choices[labels.index(value)][0] or None)
 
     def _tag_asset(self):
-        from PySide6.QtWidgets import QColorDialog
+        from ..caption_style.studio_fill_editors import pick_colour
         asset = self.selected_asset_id()
         if asset:
-            value = QColorDialog.getColor(parent=self, title='素材标签颜色')
-            if value.isValid(): self.organize('tags', asset, value.name())
+            current = ((self.proxy.organization or {}).get('tags') or {}).get(asset)
+            value = pick_colour(self, current or '#F06597', tr('素材标签颜色'), tr('素材池 · 标签色'))
+            if value is not None: self.organize('tags', asset, value.name())
 
     def _button(self, icon_name: str, label: str, callback) -> QPushButton:
         button = QPushButton(label)

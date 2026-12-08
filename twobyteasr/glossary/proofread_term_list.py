@@ -1,0 +1,119 @@
+"""The proofread page's list of terms, kept on Qt's side of the fence (2026-12-07).
+
+Before, every term was a ``QListWidgetItem``: four Qt calls to build one and two to filter it.
+Next to a running check the window's thread gets the interpreter only in short turns, so
+11,600 terms froze the window 3.2 s on every typed letter and longer on opening (6 s in the
+user's report). Even a plain Python pass over the terms took 0.5 s there, and a Python model
+was asked for its row count twice per row on every layout.
+
+So the terms' spellings sit in a ``QStringListModel`` behind a ``QSortFilterProxyModel``:
+filtering, counting and laying out the rows never enter Python. A term itself is a small Python
+object, looked up for the few rows on screen.
+
+``item(row)``, ``count()`` and ``currentItem()`` keep the meaning they had on the list widget:
+rows count every term, hidden ones included.
+"""
+from __future__ import annotations
+
+from PySide6.QtCore import QEvent, QModelIndex, QSortFilterProxyModel, QStringListModel, Qt, Signal
+from PySide6.QtWidgets import QAbstractItemView, QListView, QToolTip
+
+from ..i18n import tr
+
+RECORD = Qt.ItemDataRole.UserRole + 1
+
+
+class TermItem:
+    __slots__ = ('record', 'fresh', 'spellings', '_needle')
+
+    def __init__(self, record, fresh, needle):
+        self.record, self.fresh, self._needle = record, fresh, needle
+        # One string to search: a line per spelling, so a needle never matches across two.
+        self.spellings = '\n'.join((record.canonical, *record.aliases)).casefold()
+
+    def text(self):
+        return self.record.canonical
+
+    def isHidden(self):
+        return self._needle[0] not in self.spellings
+
+    def toolTip(self):
+        record = self.record
+        return (tr("词库：{library}\n规范词：{canonical}\n别名：{aliases}", library=record.library_name,
+                   canonical=record.canonical, aliases="、".join(record.aliases) or tr("无"))
+                + ("\n" + tr("内置参考") if record.builtin else ""))
+
+    def data(self, role):
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.UserRole):
+            return self.record.canonical
+        return self.record if role == RECORD else None
+
+
+class TermList(QListView):
+    itemClicked = Signal(object)
+    itemDoubleClicked = Signal(object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._items, self._needle = [], ['']               # the needle is shared with every item
+        self._source = QStringListModel(self)
+        self._shown = QSortFilterProxyModel(self)
+        self._shown.setSourceModel(self._source)
+        self.setModel(self._shown)
+        self.setUniformItemSizes(True)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.clicked.connect(lambda index: self.itemClicked.emit(self.item_at(index)))
+        self.doubleClicked.connect(lambda index: self.itemDoubleClicked.emit(self.item_at(index)))
+
+    def item_at(self, index):
+        """The term of a row on screen (an index of the view's model)."""
+        row = self._shown.mapToSource(index).row() if index.isValid() else -1
+        return self._items[row] if 0 <= row < len(self._items) else None
+
+    def count(self):
+        return len(self._items)
+
+    def item(self, row):
+        return self._items[row] if 0 <= row < len(self._items) else None
+
+    def currentItem(self):
+        return self.item_at(self.currentIndex())
+
+    def setCurrentItem(self, item):
+        row = next((n for n, value in enumerate(self._items) if value is item), -1)
+        index = self._shown.mapFromSource(self._source.index(row)) if row >= 0 else QModelIndex()
+        if index.isValid():
+            self.setCurrentIndex(index)
+        else:
+            self.selectionModel().clear()
+
+    def setCurrentRow(self, row):
+        self.setCurrentItem(self.item(row))
+
+    def clear(self):
+        self.set_terms((), ())
+
+    def set_terms(self, records, fresh):
+        """Replace the terms; the selected one stays selected when it is still there."""
+        current = self.currentItem()
+        keep = None if current is None else (current.record.library_id, current.record.canonical)
+        self._items = [TermItem(record, record.canonical in fresh, self._needle) for record in records]
+        self._source.setStringList([item.spellings for item in self._items])
+        if keep is not None:
+            self.setCurrentItem(next((item for item in self._items
+                                      if (item.record.library_id, item.record.canonical) == keep), None))
+
+    def filter(self, needle):
+        """Show the terms with ``needle`` (case-folded) in a spelling; returns how many."""
+        if needle != self._needle[0]:
+            self._needle[0] = needle
+            self._shown.setFilterFixedString(needle)
+        return self._shown.rowCount()
+
+    def viewportEvent(self, event):
+        if event.type() == QEvent.Type.ToolTip:
+            item = self.item_at(self.indexAt(event.pos()))
+            if item is not None:
+                QToolTip.showText(event.globalPos(), item.toolTip(), self)
+                return True
+        return super().viewportEvent(event)

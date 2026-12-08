@@ -63,35 +63,32 @@ class StudioMediaFlowMixin:
         return self.project_controller.import_media_dialog()
 
     def _queue_project_cover_backfill(self, record: dict[str, object]) -> None:
+        # 2026-12-08: a real queue. At most two frames are taken at a time, the
+        # rest wait and start by themselves; the third project used to be dropped
+        # and only got a cover if the library happened to ask again later.
         path_text = str(record.get("path", ""))
         if not path_text:
             return
         inflight = getattr(self, "_cover_backfill_inflight", set())
         self._cover_backfill_inflight = inflight
-        if path_text in inflight or len(inflight) >= 2:
+        if path_text in inflight:
             return
         inflight.add(path_text)
         summary = dict(record)
+        from ..projects.project_cover import COVER_QUEUE, summary_project
 
-        def work() -> None:
-            cover = ""
+        def work() -> str:
             try:
                 project_path = Path(path_text)
-                from types import SimpleNamespace
-                from ..projects.project_summary import read_project_summary
-                stamp=project_path.stat()
-                if not summary.get('source_media') or summary.get('_file_version')!=(stamp.st_size,stamp.st_mtime_ns):
-                    summary.update(read_project_summary(project_path))
-                project = SimpleNamespace(media=SimpleNamespace(path=str(summary.get('source_media') or ''),
-                    duration_ms=int(summary.get('duration_ms') or 0)))
-                result = self._ensure_project_cover(project_path, project)
-                cover = str(result or "")
+                return str(self._ensure_project_cover(project_path, summary_project(project_path, summary)) or "")
             except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
-                cover = ""
+                return ""
+
+        def done(_key: str, cover: str) -> None:
             try:self.cover_ready_signal.emit(path_text, cover)
             except RuntimeError:inflight.discard(path_text)
 
-        threading.Thread(target=work, daemon=True, name="studio-cover-backfill").start()
+        COVER_QUEUE.submit(path_text, work, done)
 
     def _queue_project_metadata_repair(self, record: dict[str, object]) -> None:
         path_text = str(record.get("path", ""))
@@ -169,6 +166,55 @@ class StudioMediaFlowMixin:
             if getattr(self,'_resume_target','')==path_text:
                 self._enqueue_library_cover(data,1280,720,self.resume_preview_image)
             self._start_library_cover_worker()
+            # Home's "continue editing" card and recent list show the same cover.
+            window = self.window() if hasattr(self, 'window') else None
+            owner = window.parentWidget() if window is not None else None
+            for host in (window, owner):
+                if host is not None and hasattr(host, '_refresh_studio_entry_card'):
+                    host._refresh_studio_entry_card()
+                    break
+
+    def _queue_open_project_cover(self) -> None:
+        """Take the open project's cover in the background when it has none yet.
+
+        Uses the project in memory: right after a video was added the project
+        file may not name it yet.
+        """
+        project, project_path = self.project, self.project_path
+        if project is None or project_path is None:
+            return
+        from types import SimpleNamespace
+        from ..projects.project_cover import COVER_QUEUE, canonical_cover
+        try:
+            if canonical_cover(project_path).is_file():
+                return
+        except OSError:
+            return
+        path_text = str(Path(project_path).resolve())
+        inflight = getattr(self, "_cover_backfill_inflight", set())
+        self._cover_backfill_inflight = inflight
+        if path_text in inflight:
+            return
+        stand_in = SimpleNamespace(
+            media=SimpleNamespace(path=str(project.media.path or ''), duration_ms=int(project.media.duration_ms or 0)),
+            media_pool=[dict(canonical_source=asset.canonical_source, duration_ms=asset.duration_ms,
+                             video_metadata=dict(asset.video_metadata or {}), offline=asset.offline)
+                        for asset in getattr(project, 'media_pool', None) or []])
+        if not stand_in.media.path and not stand_in.media_pool:
+            return
+        inflight.add(path_text)
+
+        def work() -> str:
+            try:
+                return str(self._ensure_project_cover(Path(path_text), stand_in) or "")
+            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+                return ""
+
+        def done(_key: str, cover: str) -> None:
+            try:self.cover_ready_signal.emit(path_text, cover)
+            except RuntimeError:inflight.discard(path_text)
+
+        COVER_QUEUE.submit(path_text, work, done)
 
     def _open_or_create_media_project(self, media_path: Path) -> None:
         return self.project_controller._open_or_create_media_project(
@@ -595,6 +641,9 @@ class StudioMediaFlowMixin:
                 sequence = identity_sequence(media)
                 replace_runtime_sequence(project, sequence, validate=False)
                 project.validate()
+            if result.has_video:
+                # 2026-12-08: a new project gets its cover as soon as its video is known.
+                self._queue_open_project_cover()
         else:
             from ..timeline.studio_media_commands import media_graph_command
 
@@ -1551,7 +1600,7 @@ class StudioMediaFlowMixin:
                 problem.show()
                 return
             if local_analysis.isChecked():
-                if (str(primary_model.currentData()) not in {'moss','firered','qwen_local','whisper_turbo','paraformer','haas_ja'}
+                if (str(primary_model.currentData()) not in {'moss','firered','qwen_local','whisper_turbo','paraformer','haas_ja','cohere_transcribe','cohere_transcribe_nano'}
                         or str(timeline_model.currentData()) == 'api'):
                     bind_text(problem, '仅本地识别需要本地的主力转写和时间轴模型；请点左边那一行换成本地模型。')
                     problem.show()

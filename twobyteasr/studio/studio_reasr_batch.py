@@ -89,16 +89,17 @@ def start(page, cue_ids=(), *, speaker=False, voice_mode="off", retry=False):
     settings = deepcopy(page.runtime_settings)
     models = settings.setdefault("models", {})
     review, primary = models.get("qwen_asr_backend"), models.get("primary_asr_backend")
-    if review == "haas_ja" or (primary == "haas_ja" and review in ("off", None)):
+    own_engines = ("haas_ja", "cohere_transcribe", "cohere_transcribe_nano")
+    if review in own_engines or (primary in own_engines and review in ("off", None)):
         if voice_mode == "prefer":
             page._show_studio_hint(tr("人声增强后的重新识别需要本机 Qwen"))
             return False
         can_enhance = False
-        models["qwen_asr_backend"] = "haas_ja"
+        models["qwen_asr_backend"] = review if review in own_engines else primary
     elif review in ("local", "qwen_local") or primary in ("qwen_local", "local"):
         models["qwen_asr_backend"] = "local"
     else:
-        page._show_studio_hint(tr("批量重新识别需要已配置的本机 Qwen 或 Haas 模型"))
+        page._show_studio_hint(tr("批量重新识别需要已配置的本机 Qwen、Haas 或 Cohere 模型"))
         return False
     from ..projects.project_snapshot import document_snapshot
 

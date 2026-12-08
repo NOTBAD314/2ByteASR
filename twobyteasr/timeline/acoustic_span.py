@@ -12,6 +12,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..projects.document_read import read_value
+from .studio_caption_timeline import KEY
+
 
 @dataclass(frozen=True)
 class AcousticSpan:
@@ -51,8 +54,6 @@ def acoustic_span(project, cue) -> AcousticSpan | None:
 
 def cache_key(project, cue) -> tuple:
     """What an acoustic span depends on: the caption, and its receipt after a re-alignment."""
-    from .studio_caption_timeline import KEY
-    from ..projects.document_read import read_value
     receipt = (read_value(project,'studio_state',KEY,{}) or {}).get('instances',{}).get(cue.id) or {}
     words = receipt.get("words") or ()
     return (cue.id, cue.text, int(cue.start_ms), int(cue.end_ms), receipt.get("text"), len(words),

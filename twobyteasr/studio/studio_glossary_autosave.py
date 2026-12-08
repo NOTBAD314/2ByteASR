@@ -40,6 +40,11 @@ def collect_manual_edit(page, studio_project, before, after, token, **metadata):
     return task
 
 
+def after_evidence(page, project, callback):
+    """Call back on the GUI thread once everything noted so far is on disk."""
+    _after_write(page, project, enqueue(page._learning_store.path, lambda: ()), callback)
+
+
 def _after_write(page, project, task, callback=None):
     from collections import deque
     timer = getattr(page, '_term_write_timer', None)

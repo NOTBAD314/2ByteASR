@@ -158,9 +158,9 @@ class AutoPipelinePanel(QFrame):
         self.run_now_btn.setObjectName("autoPipeSecondary")
         self.run_now_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.run_now_btn.setToolTip(tr("按当前勾选立即对本片执行一次"))
-        self.run_now_btn.setVisible(bool(can_run_now))
         self.run_now_btn.clicked.connect(lambda: self.run_now_requested.emit(self.current_config()))
         btn_row.addWidget(self.run_now_btn)
+        self.run_now_btn.setVisible(bool(can_run_now))  # after it has a parent
 
         self.save_btn = QPushButton(tr("保存方案"))
         self.save_btn.setObjectName("autoPipePrimary")

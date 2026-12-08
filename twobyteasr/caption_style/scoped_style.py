@@ -31,13 +31,14 @@ def property_patch(before, after):
 def effective_layer_style(project, cue, layer='original'):
     if layer=='group':layer='original'
     from .bilingual_layout import settings_from_state, _translation_font
-    settings = settings_from_state(project.studio_state)
+    from ..projects.document_read import read_fields, read_value
+    settings = settings_from_state(read_fields(project, 'studio_state'))
     from .caption_layer_transform import layer_values,materialize_layer
     base=materialize_layer(cue,layer) if layer_values(cue,layer).get('style_id') else cue
     style = resolve_cue_visual(project, base).style
     if layer == 'translation':
         style.font_size = round(style.font_size*settings.translation_scale, 2)
-        text = str(project.generation_metadata.get('translations', {}).get(cue.id, ''))
+        text = str((read_value(project, 'generation_metadata', 'translations') or {}).get(cue.id, ''))
         font = _translation_font(settings, text, style)
         if font and font != style.font_family:
             style.font_family = font

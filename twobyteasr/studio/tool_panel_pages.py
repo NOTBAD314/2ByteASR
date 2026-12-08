@@ -474,12 +474,20 @@ def show_mask_section(page):
     card = getattr(page, 'video_mask_card', None)
     if card is not None:
         card.set_expanded(True)
+        from PySide6.QtCore import QPoint
         from PySide6.QtWidgets import QScrollArea
         area = card.parentWidget()
         while area is not None and not isinstance(area, QScrollArea):
             area = area.parentWidget()
+
+        def to_top():
+            # 2026-12-08: the card is taller than the gap ensureWidgetVisible left for it (its first
+            # line showed at the bottom edge). Its title goes to the top of the page instead.
+            inner = area.widget()
+            if inner is not None and inner.isAncestorOf(card):
+                area.verticalScrollBar().setValue(max(0, card.mapTo(inner, QPoint(0, 0)).y() - 6))
         if area is not None:
-            QTimer.singleShot(0, lambda: area.ensureWidgetVisible(card, 0, 12))
+            QTimer.singleShot(0, to_top)
     return page.mask_page
 
 
@@ -587,6 +595,10 @@ def append_pages(page, wrap):
     from ..design.soft_widgets import FoldCard
     mask_card = page.video_mask_card = FoldCard('对象蒙版', expanded=True)
     mask_card.setProperty('summaryWhenOpen', True)
+    # 2026-12-08 (draft C): each mask is a card of its own, so this section is not one: its title and
+    # the masks' cards sit straight on the page, as wide as 绿幕抠像 below.
+    mask_card.setProperty('softCard', False)
+    mask_card.layout().setContentsMargins(2, 6, 2, 6)
     mask_card.body_layout.addWidget(page.mask_page)
     clip_layout = page.video_clip_controls.layout()
     motion = getattr(page, 'video_motion_card', None)

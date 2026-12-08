@@ -34,6 +34,8 @@ PICKER_COPY = {
     'firered_llm': PickerCopy('中文质量优先，需要大显存。', tags=('dialect',)),
     'glm_asr_nano': PickerCopy('小声说话也听得清，支持粤语。', tags=('dialect',)),
     'canary_qwen': PickerCopy('英语专用，速度快。'),
+    'cohere_transcribe': PickerCopy('日语转写，自带字词时间。'),
+    'cohere_transcribe_nano': PickerCopy('日语转写轻量版，下载小、速度快。'),
     'omni_asr_llm_7b': PickerCopy('1600+ 种语言；Windows 上只能下载权重。', tags=('multilingual',)),
     'sensevoice': PickerCopy('轻量，没有独立显卡也能跑。', tags=('multilingual',)),
     'paraformer': PickerCopy('中文快速转写，支持热词。'),

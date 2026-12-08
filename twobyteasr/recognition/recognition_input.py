@@ -470,6 +470,89 @@ def attach_timeline_result(result, snapshot):
     return captured
 
 
+class ResultAdoptionRefused(ValueError):
+    """The result stays an independent project; the message says why."""
+
+
+def adoptable_result_path(result_path, snapshot):
+    """True for the one result project of a full run started from ``snapshot``'s project.
+
+    A range run is spliced into the open project elsewhere; each picked audio
+    track of a multi-track run has its own result under ``lanes/``.
+    """
+    if not snapshot or snapshot.get("range_ms") or not snapshot.get("project_path"):
+        return False
+    try:
+        result, original = Path(result_path).resolve(), Path(snapshot["project_path"]).resolve()
+    except OSError:
+        return False
+    return (result.is_file() and original.is_file() and result != original
+            and result.parent.parent == original.parent / "recognition-results")
+
+
+def adopt_timeline_result(result_path, snapshot):
+    """Write a full run's result back into the project it was started from.
+
+    2026-12-08 (user): recognizing from an open project left two projects in
+    the library, 「原工程」 and 「原工程 · 识别结果」. The run still delivers
+    its independent result first. The caller (GUI thread) has established that
+    the source project was not changed during the run - in memory and on disk -
+    and calls this: the result takes the source project's id, creation time and
+    name, is written to the source project's file (``save_project`` keeps the
+    previous copy), and the independent result folder and its library record
+    are removed. Returns ``(project_path, reference)`` for the reopen.
+
+    Raises ``ResultAdoptionRefused`` before anything is written when the result
+    cannot be adopted; the independent result then stays as delivered.
+    """
+    import shutil
+    from ..projects.studio_project import adopt_recent_project_result, load_project, save_project
+    from .recognition_result import committed_result_reference, stamp_result
+    if not adoptable_result_path(result_path, snapshot):
+        raise ResultAdoptionRefused("不是这次整片识别的独立结果")
+    result_path, original_path = Path(result_path).resolve(), Path(snapshot["project_path"]).resolve()
+    project = load_project(result_path)
+    origin = (project.generation_metadata.get("timeline_recognition") or {})
+    if origin.get("source_project_id") != snapshot.get("project_id"):
+        raise ResultAdoptionRefused("识别结果不属于当前工程")
+    stamp = dict(project.generation_metadata.get("recognition_result") or {})
+    identity = copy.deepcopy(project.generation_metadata.get("media_identity") or {})
+    if not stamp.get("job_id") or not identity.get("fingerprint"):
+        raise ResultAdoptionRefused("识别结果缺少交付记录")
+    # Bring externally stored evidence into memory before its folder goes away.
+    project.asr_evidence  # noqa: B018 - the property reads the side file once
+    source = snapshot.get("project") or {}
+    source_state = source.get("studio_state") or {}
+    project.project_id = str(snapshot["project_id"])
+    if source.get("created_at"):
+        project.created_at = str(source["created_at"])
+    for key in ("project_name", "project_name_automatic", "project_name_origin"):
+        if key in source_state:
+            project.studio_state[key] = copy.deepcopy(source_state[key])
+        else:
+            project.studio_state.pop(key, None)
+    project.generation_metadata["timeline_recognition"]["written_to_source_project"] = True
+    stamp_result(project, original_path, job_id=stamp["job_id"], media_identity=identity)
+    for folder, names in (("subtitles", ("transcript.txt", "master.srt", "analysis_transcript.txt", "analysis.srt")),
+                          ("reports", ("task-report.json",))):
+        for name in names:
+            delivered = result_path.parent / folder / name
+            if delivered.is_file():
+                (original_path.parent / folder).mkdir(parents=True, exist_ok=True)
+                shutil.copy2(delivered, original_path.parent / folder / name)
+    save_project(project, original_path, compact=True, owned=True, cooperative=False)
+    reference = committed_result_reference(project, original_path)
+    adopt_recent_project_result(original_path, result_path, cue_count=len(project.cues))
+    # Only this run's own folder, created minutes ago under the project's
+    # ``recognition-results``; never a path taken from the result's contents.
+    shutil.rmtree(result_path.parent, ignore_errors=True)
+    try:
+        result_path.parent.parent.rmdir()
+    except OSError:
+        pass  # other runs' results are still there
+    return str(original_path), reference
+
+
 # Metadata about the captions and speakers themselves: a range run's values
 # describe its own anonymous result, so the captured project keeps its own.
 _RANGE_KEPT_METADATA = ("translations", "translation_records", "speaker_names", "asr_cue_states",

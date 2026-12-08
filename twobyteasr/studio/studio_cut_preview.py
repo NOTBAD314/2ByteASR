@@ -12,6 +12,7 @@ from ..playback.audio_engine import studio_ffmpeg_path
 from ..playback.cut_preview import (
     describe_primary_cut_preview, eligible_automatic_cut_preview, prepare_primary_cut_preview,
 )
+from ..playback.transport_coordinator import transport_of
 from ..playback.playback_plan import playback_plan
 
 
@@ -141,7 +142,7 @@ class StudioCutPreview(QObject):
             return False
         video.set_media_time_mapping({}, has_video=True)
         self.bound = self.ready
-        page._playback_mode = 'cut_preview'
+        transport_of(page).enter_cut_preview()
         video._duration_override = video._duration = spec.duration_ms/1000
         page._refresh_ass_preview()
         page._studio_trace('PLAYBACK_CUT_PREVIEW_BOUND', project_ms=project_ms,

@@ -54,29 +54,12 @@ from ..i18n import bind_text
 # 2026-11-19: an audio-only source (MP3/M4A recording) has no picture; ffmpeg
 # then exits 0xFFFFFFEA ("Output file does not contain any stream"), and the
 # library backfill retried it on every refresh. Known sources are skipped.
-_AUDIO_ONLY_SUFFIXES = frozenset({'.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus', '.wma'})
-_NO_PICTURE_SOURCES: set[tuple] = set()
+from .project_cover import (AUDIO_ONLY_SUFFIXES as _AUDIO_ONLY_SUFFIXES, NO_PICTURE_SOURCES as _NO_PICTURE_SOURCES,
+                            media_has_no_picture as _media_has_no_picture, picture_key as _picture_key)
 
 # One ordered writer for library-index updates made while a project opens.
 from concurrent.futures import ThreadPoolExecutor
 _LIBRARY_INDEX_WRITER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='library-index-writer')
-
-
-def _picture_key(media: Path) -> tuple:
-    try:
-        stat = media.stat()
-        return str(media), stat.st_size, stat.st_mtime_ns
-    except OSError:
-        return str(media), None, None
-
-
-def _media_has_no_picture(project, media: Path) -> bool:
-    if media.suffix.lower() in _AUDIO_ONLY_SUFFIXES:
-        return True
-    assets = list(getattr(project, 'media_pool', None) or [])
-    if assets and all((asset.video_metadata or {}).get('has_video') is False for asset in assets):
-        return True
-    return _picture_key(media) in _NO_PICTURE_SOURCES
 
 
 class _QueuedExportSave(QObject):
@@ -352,54 +335,13 @@ class StudioProjectController:
         else:
             write()
 
-    def _ensure_project_cover(self, project_path: Path, project: SubtitleProject) -> Path | None:
-        preview_dir = project_path.resolve().parent / "preview"
-        cover = preview_dir / "project-cover.jpg"
-        if cover.is_file() and cover.stat().st_size > 1024:
-            # This helper runs on the existing cover worker. QImage decoding
-            # is thread-safe; a large corrupt JPEG must not count as cached.
-            from PySide6.QtGui import QImage
-            if not QImage(str(cover)).isNull():
-                return cover
-        media = Path(project.media.path)
-        ffmpeg = Path(__file__).resolve().parents[2] / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
-        if not media.is_file() or not ffmpeg.is_file():
-            return None
-        if _media_has_no_picture(project, media):
-            return None
-        preview_dir.mkdir(parents=True, exist_ok=True)
-        seek_seconds = min(90.0, max(1.0, float(project.media.duration_ms or 0) / 100_000.0))
-        import tempfile
-        def version(path):
-            try:
-                stat=path.stat();return stat.st_ino,stat.st_size,stat.st_mtime_ns
-            except OSError:return None
-        project_version,cover_version=version(project_path),version(cover)
-        descriptor,name=tempfile.mkstemp(prefix='.project-cover-',suffix='.jpg',dir=preview_dir)
-        os.close(descriptor);temporary=Path(name)
-        try:
-            result = run_hidden_subprocess(
-                [str(ffmpeg), '-hide_banner', '-loglevel', 'error', '-y',
-                 '-ss', f'{seek_seconds:.3f}', '-i', str(media), '-frames:v', '1',
-                 '-vf', 'scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2',
-                 '-q:v', '3', str(temporary)],
-                purpose='ffmpeg project cover',capture_output=True,timeout=20)
-            if result.returncode != 0 and 'does not contain any stream' in str(result.stderr or ''):
-                _NO_PICTURE_SOURCES.add(_picture_key(media))
-            if result.returncode != 0 or not temporary.is_file():return None
-            if version(project_path)!=project_version or version(cover)!=cover_version:return None
-            if cover_version is None:
-                try:os.link(temporary,cover)  # atomic no-replace if a user supplied a cover meanwhile
-                except FileExistsError:return None
-                except OSError:
-                    if os.name!='nt':raise
-                    try:os.rename(temporary,cover)  # Windows rename never overwrites an existing file
-                    except FileExistsError:return None
-            else:
-                os.replace(temporary,cover)
-            return cover
-        finally:
-            temporary.unlink(missing_ok=True)
+    def _ensure_project_cover(self, project_path: Path, project: SubtitleProject, *, timeout: float = 20) -> Path | None:
+        """Write ``preview/project-cover.jpg`` from the project's picture; None when there is none.
+
+        Runs on a worker thread and touches no page state: ``self`` may be None.
+        """
+        from .project_cover import write_project_cover
+        return write_project_cover(project_path, project, run=run_hidden_subprocess, timeout=timeout)
 
     def _relink_media(
         self,
@@ -873,6 +815,8 @@ class StudioProjectController:
         # The rebuildable library index is merged and written on a worker
         # (2026-11-19: 0.15 s of an atomic write on the GUI thread while opening).
         self._remember_recent_project(self.session.project_path, background_index=True)
+        if hasattr(page, '_queue_open_project_cover'):
+            page._queue_open_project_cover()  # no cover yet: take one in the background
         owner = page.window().parentWidget() if page.window() is not None else None
         if owner is not None and hasattr(owner, "_refresh_studio_entry_card"):
             owner._refresh_studio_entry_card()

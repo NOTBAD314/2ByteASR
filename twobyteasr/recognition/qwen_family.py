@@ -36,6 +36,8 @@ def route_note(settings):
         return '用于日语、英语等语言；中文保留 FireRed'
     if backend == 'mfa_aligner':
         return '用于英语等回退语言；中文、日语保留 MFA'
+    if backend in {'cohere_aligner', 'cohere_aligner_nano'}:
+        return '用于日语以外的语言；日语保留 Cohere'
     if backend == 'off':
         return ''
     return '用于所选后端不支持的语言'

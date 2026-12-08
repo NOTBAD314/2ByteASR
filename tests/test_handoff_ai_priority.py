@@ -11,7 +11,7 @@ import subtitle_core as core
 from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia, StudioCue, StudioSpeaker, save_project, load_project
 from twobyteasr.subtitle_rules.display_timing import protect_project_display_tails, project_display_tail_plan
 from twobyteasr.subtitle_rules.grouping_quality import quality_for_segments
-from twobyteasr.subtitle_rules.ai_boundary_policy import inspect, minimal_fallback
+from twobyteasr.subtitle_rules.ai_boundary_policy import inspect
 from twobyteasr.subtitle_rules.language_rules import language_scope
 from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
 
@@ -62,20 +62,6 @@ def test_real_multiline_or_manual_overlap_is_preserved(case):
     if case=='protected':p.cues[0].transform['preserve_overlap']=True
     before=deepcopy(p.cues);protect_project_display_tails(p)
     assert p.cues==before
-
-
-def test_one_bad_ai_piece_never_borrows_accepted_neighbour():
-    from twobyteasr.subtitle_rules.grouping_quality import cues_from_quality
-    pieces=['哎其实广东工业大学这边','每次抓前期续航的机会都非常好啊']
-    rows=[core.SpeechSegment(i+1,i*2,(i+1)*2,text,.9,[],speaker='A') for i,text in enumerate(pieces)]
-    boundaries=[len(pieces[0]),sum(map(len,pieces))]
-    q=quality_for_segments(rows)
-    assert inspect(q,boundaries)==[dict(kind='length',start=11,end=26,length=15)]
-    cuts,receipts=minimal_fallback(q,boundaries)
-    assert 11 in cuts and all(r['content_start']==11 for r in receipts)
-    cues,actual,issues=cues_from_quality(rows,cuts,repair=False)
-    assert cues[0].text==pieces[0] and actual==cuts and not issues
-    assert not any('这边每次抓' in c.text for c in cues)
 
 
 @pytest.mark.parametrize('text',['吃得下去吗','叠的太舒服了','让我们把最热烈的掌声送给他们'])
@@ -197,17 +183,6 @@ def test_hide_delete_and_undo_replan_only_local_display_state():
     assert p.cues[0].end_ms==111033
     assert p.studio_state['current_issue_decisions']==before
     assert reconcile_editorial_handoffs(p,('b',))==set()
-
-
-def test_local_fallback_avoids_inferred_quantity_noun_seam_without_changing_ai_policy():
-    from twobyteasr.subtitle_rules.grouping_quality import BoundaryQuality
-    text='七层的寒音蛇加上非常多连击的月光合作'
-    q=BoundaryQuality(text)
-    final,receipt=minimal_fallback(q,[len(text)])
-    pieces=q.index.pieces(final)
-    assert ''.join(pieces)==text and all(len(p)<=14 for p in pieces)
-    assert not any(a.endswith('非常多') and b.startswith('连击') for a,b in zip(pieces,pieces[1:]))
-    assert all(r['content_start']==0 and r['content_end']==len(text) for r in receipt)
 
 
 def test_previous_rule_confirmation_survives_rename_but_real_evidence_changes_reopen(tmp_path):

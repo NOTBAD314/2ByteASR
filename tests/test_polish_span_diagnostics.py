@@ -39,8 +39,10 @@ def test_missing_quote_and_overlapping_ranges_remain_rejected():
     assert not missing
     assert value['cues'][0]['edits'] == []
     assert missing.protected[1][0]['rule_id'] == 'source_quote_not_found'
-    _, overlap = validated("古龙来了", [edit("古龙", "骨龙", 0, 2), edit("龙", "笼", 1, 2)])
-    assert overlap.details[1]["reason"] == "overlapping_edits"
+    # 2026-12-07: an overlapping pair is settled locally; the wider edit stands.
+    value, overlap = validated("古龙来了", [edit("古龙", "骨龙", 0, 2), edit("龙", "笼", 1, 2)])
+    assert not overlap and value['cues'][0]['edits'] == [edit("古龙", "骨龙", 0, 2)]
+    assert overlap.rejected_patches[1][0]["reason"] == "overlapping_edits"
 
 
 def test_missing_quote_does_not_discard_an_independent_valid_edit():

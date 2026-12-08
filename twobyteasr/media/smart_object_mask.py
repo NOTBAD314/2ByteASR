@@ -911,6 +911,19 @@ class VideoFrames:
                     stop = first_ms
 
 
+def hardware_decode_pays(path):
+    """Whether tracking should ask for NVDEC. Not for H.264 up to 1080p (2026-12-08): on the
+    RTX 5070 Ti machine its frames come back through system memory at 129 fps against 310 fps
+    from four software threads, and decoding had become the slowest part of a tracking run."""
+    import av
+    try:
+        with av.open(str(path), timeout=(4., 4.)) as container:
+            context = container.streams.video[0].codec_context
+            return not (context.name == 'h264' and context.width*context.height <= 1920*1088)
+    except (OSError, ValueError, IndexError, av.error.FFmpegError):
+        return True
+
+
 class PreviewDecoder:
     """Accessed only by the panel's serial frame reader; seeks share one demuxer."""
     def __init__(self):
@@ -1061,6 +1074,15 @@ def _next_mask(previous, current, alpha, reference):
     return warped
 
 
+# 2026-12-08 (user): tracking stopped for good after three missed frames, 50 ms at 60 fps, which is
+# every camera cut in a cutscene. Now the mask is hidden where the object went and the run keeps
+# looking; it gives up only after this much footage without it.
+ABSENT_LIMIT_MS = 20_000
+ABSENT_BEAT_MS = 500        # a hidden key this often while looking, so the window shows where the run is
+ABSENT_FRAMES = 3           # shorter gaps are bridged by the keys on both sides
+HIGH_RATE_FRAME_MS = 21     # 48 fps and up: 标准 infers every second frame
+
+
 @dataclass(frozen=True)
 class Tracking:
     keys: tuple[Key,...]
@@ -1068,6 +1090,14 @@ class Tracking:
     cancelled: bool
     backend: str = 'local'
     stops: tuple[str,...] = ()
+    final_ms: int | None = None       # where the run ended; the object's last frame when it never came back
+    absences: tuple[tuple[int,int],...] = ()   # stretches (first, last ms) the object was out of the picture
+    step: int = 1                     # frames between two written keys
+
+
+def absent_shape(size):
+    """The key written where the object is out of the picture: a bitmap with nothing in it."""
+    return Shape('bitmap', size=tuple(size), crop=(0, 0, 0, 0))
 
 
 class _Sam2Track:
@@ -1077,9 +1107,11 @@ class _Sam2Track:
         self.fell_back = False
         self.side = 768 if step >= 5 else 1024
         self.previous = None
+        self.missed = 0
 
     def start(self, rgb, alpha):
         self.previous = alpha
+        self.missed = 0
         full = _resized(np.where(np.asarray(alpha) > 127, 255, 0).astype(np.uint8), rgb.shape[1::-1], Image.Resampling.NEAREST)
         if hasattr(self.engine, 'next_batch'):
             self.engine.seed(rgb, full, side=self.side, **({"light": self.light} if self.light else {}))
@@ -1098,9 +1130,15 @@ class _Sam2Track:
         alpha, present = result[:2]
         if not present or (not getattr(self.engine, 'resized_output', False) and np.count_nonzero(alpha) < 16):
             reasons = {1:'模型目标存在分数未大于零', 2:'有效前景不足 16 像素',
-                       3:'模型目标存在分数未大于零且有效前景不足 16 像素'}
+                       3:'模型目标存在分数未大于零且有效前景不足 16 像素',
+                       4:'切镜头后的大小或颜色与目标不符'}
             self.miss_reason = reasons.get(result[2] if len(result)>2 else None, '模型未检出目标')
+            self.missed += 1
             return None
+        if self.missed >= ABSENT_FRAMES:
+            # Back after a real gap: where it was before says nothing about where it is now.
+            self.previous = None
+        self.missed = 0
         if isinstance(alpha, AlphaRegion):
             x,y,r,b = alpha.box
             if not alpha.pixels.size:
@@ -1138,13 +1176,18 @@ def _prefetch_walk(source, anchor, sign, low, high, cancel, *, mark=None):
     options = {'lazy':True, 'clip_floor':True} if type(source) is VideoFrames else {}
     frames = source.walk(anchor, sign, low, high, lambda: stop.is_set() or cancel(), **options)
     rows = mark(frames) if mark is not None else frames
-    with ThreadPoolExecutor(1, thread_name_prefix='mask-decode') as pool:
+    # 2026-12-08: the YUV to RGB scaling of the keyed frames (about 5 ms each at 1080p) runs on
+    # its own threads; on one thread it, not the model, set the pace once 标准 inferred every
+    # second frame. swscale releases the interpreter lock.
+    with ThreadPoolExecutor(1, thread_name_prefix='mask-decode') as pool,             ThreadPoolExecutor(3, thread_name_prefix='mask-rgb') as scalers:
         def read():
-            group = list(islice(rows, 4))
+            group = list(islice(rows, 8))
             if mark is not None:
-                for frame, keyed in group:
-                    if keyed and isinstance(frame, _DeferredFrame):
-                        _ = frame.rgb  # Convert on the producer while the GPU handles the preceding group.
+                # Convert on the producers while the GPU handles the preceding group.
+                jobs = [scalers.submit(getattr, frame, 'rgb') for frame, keyed in group
+                        if keyed and isinstance(frame, _DeferredFrame)]
+                for job in jobs:
+                    job.result()
             return group
         future = pool.submit(read)
         try:
@@ -1244,6 +1287,15 @@ def _adaptive_keys(frames, manual):
         yield held, True
 
 
+def stride(step, profile, frame_ms, use_sam2=True):
+    """Frames between inferred keys. 标准 on a 48 fps or faster source infers every second frame
+    (2026-12-08, user: at least twice real time); the one between is the contour-distance blend
+    of its neighbours, 17 ms apart."""
+    step = max(1, int(step))
+    # A frame of 1 ms is one whose length is not known (stills, tests): never taken for a fast source.
+    return 2 if use_sam2 and profile == 'standard' and step == 1 and 4 <= frame_ms <= HIGH_RATE_FRAME_MS else step
+
+
 def propagate(source, ms, mask, direction, low, high, *, cancel=lambda:False,
               progress=lambda count,stamp:None, on_frame=None, use_sam2=True, step=1, on_reuse=None, profile='standard'):
     """Propagate each branch from the same unstyled seed. Human-authored keys reset the reference.
@@ -1261,7 +1313,7 @@ def propagate(source, ms, mask, direction, low, high, *, cancel=lambda:False,
     if type(source) is VideoFrames and use_sam2:
         # A separate reader owns this job; shared preview/selection readers keep their path.
         source = VideoFrames(source.path, source.max_side)
-        source.hardware = True
+        source.hardware = hardware_decode_pays(source.path)
     cache = None
     if (use_sam2 and isinstance(source, VideoFrames) and (on_frame is None or on_reuse is not None)
             and sam2_engine.status() == 'ready'):
@@ -1284,6 +1336,7 @@ def propagate(source, ms, mask, direction, low, high, *, cancel=lambda:False,
         return Tracking((), (), True)
     anchor = source.at(ms)
     first = anchor.rgb
+    step = stride(step, profile, anchor.duration_ms, use_sam2)
     height, width = first.shape[:2]
     scale = min(1., (1080 if use_sam2 else 480)/max(width,height))
     seed_size = max(1, round(width*scale)), max(1, round(height*scale))
@@ -1291,7 +1344,7 @@ def propagate(source, ms, mask, direction, low, high, *, cancel=lambda:False,
     manual = {key.ms:key for key in mask.keys if key.manual}
     additions,lost = [],[]
     if not np.any(seed>127):
-        return Tracking((),(anchor.ms,),False, stops=(f"种子轮廓为空（素材 {anchor.ms} ms）",))
+        return Tracking((),(anchor.ms,),False, stops=(f"这一帧没有轮廓（素材 {anchor.ms} ms，目标不在画面）。到目标出现的那一帧框选后再追",))
     from contextlib import ExitStack
     held = ExitStack()
     tracker = None
@@ -1331,8 +1384,9 @@ def propagate(source, ms, mask, direction, low, high, *, cancel=lambda:False,
             return not interrupted
         result = _propagate(source, anchor, first, seed, manual, mask, directions, low, high, cancel, progress,
                             observed, additions, lost, restart, lambda: tracker, lambda: backend, step)
+        from dataclasses import replace
+        result = replace(result, step=step)
         if tracker is not None and tracker.fell_back:
-            from dataclasses import replace
             result = replace(result,backend=sam2_engine.LABEL+' · 轻模型回退')
         if cache and result.backend == expected and anchor.ms == ms and result.keys and not result.stops and not result.lost and not result.cancelled and not interrupted and tracker is not None:
             try:
@@ -1350,6 +1404,8 @@ def _compressed_keys(predictions, cancel):
     from concurrent.futures import ThreadPoolExecutor
     from collections import deque
     def encode(alpha):
+        if isinstance(alpha, Shape):
+            return alpha
         return alpha.bitmap() if isinstance(alpha, AlphaRegion) else Shape.bitmap(alpha)
     with ThreadPoolExecutor(2, thread_name_prefix='mask-bitmap') as encoder:
         pending = deque()
@@ -1373,7 +1429,7 @@ def _compressed_keys(predictions, cancel):
 
 def _propagate(source, anchor, first, seed, manual, mask, directions, low, high, cancel, progress, on_frame,
                additions, lost, restart, tracker_now, backend_now, step=1):
-    stops = []
+    stops, gaps, final = [], [], None
     for sign in directions:
         label = "往结尾" if sign == 1 else "往开头"
         previous,alpha = first,seed
@@ -1400,9 +1456,19 @@ def _propagate(source, anchor, first, seed, manual, mask, directions, low, high,
             opts = {'clip_floor':True} if type(source) is VideoFrames else {}
             marked = mark(source.walk(anchor.ms,sign,low,high,cancel,**opts))
         reached = anchor
+        mark_start = len(additions)
+        trailing = None
         def predict():
-            nonlocal previous, alpha, reference, reached
-            misses = []
+            nonlocal previous, alpha, reference, reached, trailing
+            misses = []         # (frame, reason) since the object was last seen
+            beat = None         #素材 ms of the newest hidden key written in this gap
+            def close_gap():
+                """The object is back (or a hand-made key takes over): end the hidden stretch."""
+                if len(misses) >= ABSENT_FRAMES:
+                    gaps.append((misses[0][0].ms, misses[-1][0].ms))
+                    if misses[-1][0].ms != beat:
+                        yield misses[-1][0], None, absent_shape(size)
+                misses.clear()
             for frame, keyed, prediction in _predictions(marked, tracker_now, manual, cancel):
                 if cancel():
                     break
@@ -1414,6 +1480,7 @@ def _propagate(source, anchor, first, seed, manual, mask, directions, low, high,
                 scale = min(1., (1080 if tracker_now() else 480)/max(w,h))
                 size = (max(1,round(w*scale)),max(1,round(h*scale)))
                 if frame.ms in manual:
+                    yield from close_gap()
                     alpha = mask.alpha(frame.ms,size,styled=False,ignore_range=True)
                     if not np.any(alpha>127):
                         lost.append(frame.ms)
@@ -1433,33 +1500,55 @@ def _propagate(source, anchor, first, seed, manual, mask, directions, low, high,
                     if tracker is not None:
                         try:
                             candidate = tracker.alpha(prediction, size, frame.rgb) if prediction is not None else tracker.step(frame.rgb, size)
-                            if candidate is None:
-                                misses.append((frame.ms, tracker.miss_reason))
-                                if len(misses) < 3:
-                                    continue
-                                break
-                            alpha = candidate
                         except Exception as error:
                             stops.append(f"{label}：SAM 推理失败（素材 {frame.ms} ms，{error}）")
                             return
+                        if candidate is None:
+                            # Out of the picture. The mask is hidden from the first missed frame
+                            # and the run keeps looking: SAM's memory finds the object again
+                            # after a cut back or an occlusion.
+                            misses.append((frame, tracker.miss_reason))
+                            if abs(frame.ms-misses[0][0].ms) > ABSENT_LIMIT_MS:
+                                break
+                            if len(misses) == ABSENT_FRAMES:
+                                beat = misses[0][0].ms
+                                yield misses[0][0], None, absent_shape(size)
+                            elif len(misses) > ABSENT_FRAMES and abs(frame.ms-beat) >= ABSENT_BEAT_MS:
+                                beat = frame.ms
+                                yield frame, None, absent_shape(size)
+                            continue
+                        yield from close_gap()
+                        alpha = candidate
                     else:
                         candidate = _next_mask(previous,current,alpha,reference)
                         if candidate is None:
-                            misses.append((frame.ms, '基础追踪无法匹配'))
+                            misses.append((frame, '基础追踪无法匹配'))
                             if len(misses) < 3:
                                 continue
                             break
                         alpha = candidate
-                misses.clear()
+                        misses.clear()
                 previous = frame.rgb if current is None else current
                 if not keyed:
                     continue
                 yield frame, manual.get(frame.ms), alpha
             if cancel():
                 return
-            if misses:
-                lost.append(misses[0][0])
-                stops.append(f"{label}：{misses[0][1]}，素材 {misses[0][0]} ms 起，至 {misses[-1][0]} ms 未恢复")
+            first_ms = misses[0][0].ms if misses else None
+            last_ms = misses[-1][0].ms if misses else None
+            if misses and tracker_now() is None:
+                lost.append(first_ms)
+                stops.append(f"{label}：{misses[0][1]}，素材 {first_ms} ms 起，至 {last_ms} ms 未恢复")
+            elif len(misses) >= ABSENT_FRAMES:
+                # It never came back: one hidden key stays where it left, the rest of the search goes.
+                trailing = first_ms
+                gaps.append((first_ms, last_ms))
+                if abs(last_ms-first_ms) > ABSENT_LIMIT_MS:
+                    lost.append(first_ms)
+                    stops.append(f"{label}：目标从素材 {first_ms} ms 起 {ABSENT_LIMIT_MS//1000} 秒没有再出现，已停止寻找。"
+                                 f"到它重新出现的那一帧框选，可以从那里继续追")
+                else:
+                    stops.append(f"{label}：目标在素材 {first_ms} ms 离开画面，到范围尽头没有再出现")
             elif type(source) is VideoFrames and sign < 0 and reached.ms > low:
                 stops.append(f"{label}：解码在素材 {reached.ms} ms 结束，请求起点 {low} ms")
             elif isinstance(source, VideoFrames) and sign == 1 and reached.ms + reached.duration_ms < high-1:
@@ -1477,5 +1566,10 @@ def _propagate(source, anchor, first, seed, manual, mask, directions, low, high,
                 break
             if not key.manual:
                 additions.append(key)
+            final = frame.ms
             progress(len(additions),frame.ms)
-    return Tracking(tuple(sorted(additions,key=lambda key:key.ms)),tuple(lost),bool(cancel()),backend_now(),tuple(stops))
+        if trailing is not None:
+            additions[mark_start:] = [key for key in additions[mark_start:] if sign*(key.ms-trailing) <= 0]
+            final = trailing
+    return Tracking(tuple(sorted(additions,key=lambda key:key.ms)),tuple(lost),bool(cancel()),backend_now(),tuple(stops),
+                    final, tuple(sorted(gaps)))

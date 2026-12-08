@@ -65,8 +65,10 @@
 - 產品程式碼不在模組層級 import `acceptance/`。
 - `subtitle_rules/`、`system/`、`media/` 不在模組層級 import PySide6；`recognition/`、`providers/`、`storage/`、`local_models/` 只有列名的畫面模組可以。
 - `system/` 與 `diagnostics/` 在模組層級只依賴根目錄模組。
+- 下層不新增對上層的模組層級 import（共用基礎不 import 功能與畫面，功能不 import `app/`、`studio/`）。2026-12-08 已存在的 33 處列在 `tests/package_layering_baseline.json`，只能減少。
+- `app/ui.py` 不再新增類別（目前 2 個）。
 
-已知但這輪沒有拆的交叉依賴，記在 [程式碼地圖](../docs/CODE_MAP.md) 的「還沒拆開的地方」。
+已知但還沒拆的向上依賴以 `tests/package_layering_baseline.json` 為準；其餘交叉依賴的說明在 [程式碼地圖](../docs/CODE_MAP.md) 的「還沒拆開的地方」。
 
 ## 容易混淆的邊界
 

@@ -228,6 +228,8 @@ def test_rotation_failure_and_formatter_failure_are_visible_not_raised(tmp_path,
     original=store.sanitizer.clean
     monkeypatch.setattr(store.sanitizer,'clean',lambda *a,**k:(_ for _ in ()).throw(ValueError('format failed')))
     store.record('sample',{})
+    # Scrubbing runs on the writer thread now; the failure is counted there.
+    assert store.flush_pending()
     assert store.losses['format_failed']==1
     monkeypatch.setattr(store.sanitizer,'clean',original)
     monkeypatch.setattr(store,'_rotate',lambda:(_ for _ in ()).throw(PermissionError('rotation denied')))

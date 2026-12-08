@@ -12,6 +12,7 @@ from weakref import ref
 from PySide6.QtCore import QTimer, Qt, QObject, Signal, Slot
 from ..timeline.studio_edit_sequence import (sequence_of, timeline_duration_ms)
 from .studio_helpers import _format_ms, format_timeline_timecode
+from ..playback.transport_coordinator import Forwarded, TransportCoordinator, clock_domain_of, transport_of
 from ..timeline.studio_sequence_mapper import (source_to_timeline, timeline_to_source)
 from .studio_widgets import _icon
 from ..caption_style.style_recipe import (recipe_payload_for_style, route_recipe)
@@ -66,6 +67,11 @@ class _CaptionFrameBridge(QObject):
         self.deleteLater()
 
 class StudioPlaybackFlowMixin:
+    # One transport state (``transport_coordinator``); these names read and write it.
+    _playback_mode = Forwarded('transport', 'mode', TransportCoordinator)
+    _predicted_cut_jump = Forwarded('transport', 'predicted_cut', TransportCoordinator)
+    _seek_loop_breaker = Forwarded('transport', 'breaker', TransportCoordinator)
+
     """Feature-domain mixin; host class provides widgets and state."""
 
     def _queue_foreground_transport_restore(self):
@@ -365,16 +371,14 @@ class StudioPlaybackFlowMixin:
         if remaining <= 0 or remaining > self.PREDICTED_CUT_WINDOW_MS:
             return
         token = (id(self.project), clock.generation, segment.id)
-        if getattr(self, '_predicted_cut_jump', None) == token or contiguous_successor(sequence, segment) is not None:
+        if contiguous_successor(sequence, segment) is not None or not transport_of(self).arm_cut(token):
             return
-        self._predicted_cut_jump = token
         delay = max(0, round(remaining) - self.PREDICTED_CUT_LEAD_MS)
         QTimer.singleShot(delay, self, lambda: self._fire_predicted_cut_jump(token, segment.timeline_out_ms))
 
     def _fire_predicted_cut_jump(self, token, boundary_ms):
-        if getattr(self, '_predicted_cut_jump', None) != token:
+        if not transport_of(self).take_cut(token):
             return
-        self._predicted_cut_jump = None
         video = self.video
         clock = video._playback_clock
         if (self.project is None or getattr(self, '_close_requested', False) or video._paused
@@ -477,6 +481,16 @@ class StudioPlaybackFlowMixin:
                 return
         milliseconds = int(float(seconds) * 1000)
         if playback_mode == "mapped" and self.project:
+            if transport_of(self).repair_domain(clock_domain_of(self.video)):
+                # "mapped" means SOURCE positions. A project-time canvas
+                # (multitrack/imported clip, gap) must never be compared
+                # with a source in-point: that comparison was the cut/undo
+                # infinite loop (2026-12-06). Repair the mode and use the
+                # project time as it is.
+                self._studio_trace("TRANSPORT_DOMAIN_REPAIRED", position_ms=milliseconds,
+                                   stale_mode="mapped", clock_domain="project")
+                self._apply_project_playhead(milliseconds, defer_follow=defer_follow)
+                return
             sequence = sequence_of(self.project)
             current_segment = self._mapped_sequence_segment()
             if (current_segment is not None and clock is not None and clock.snapshot().source == 'frame_step'
@@ -493,7 +507,14 @@ class StudioPlaybackFlowMixin:
                     # position against the piece it is about to seek into;
                     # that seek follows at once, so do not post a second one.
                     if self.video.controller and not getattr(self.video, '_seek_hold_entering', False):
-                        self.video.seek(current_segment.source_in_ms / 1000.0, accurate=True)
+                        if self._corrective_seek_allowed(current_segment.source_in_ms):
+                            self.video.seek(current_segment.source_in_ms / 1000.0, accurate=True,
+                                            project_ms=int(current_segment.timeline_in_ms))
+                        else:
+                            # A loop, not playback: keep the playhead on the
+                            # piece and stop re-seeking the same in-point.
+                            self._apply_project_playhead(int(current_segment.timeline_in_ms),
+                                                         defer_follow=defer_follow)
                     return
                 if current_segment is not None and self.video.controller and not self.video._paused:
                     self._advance_project_boundary(current_segment.timeline_out_ms)
@@ -502,6 +523,21 @@ class StudioPlaybackFlowMixin:
                 self._arm_predicted_cut_jump(sequence, mapped, milliseconds)
             milliseconds = mapped.timeline_ms
         self._apply_project_playhead(milliseconds, defer_follow=defer_follow)
+
+    def _corrective_seek_allowed(self, target_ms: int) -> bool:
+        """Circuit breaker for automatic (non-user) re-seeks.
+
+        Three corrective seeks to the same target within 500 ms are a
+        transport loop. Refuse the third, record it once per trip and let
+        the next user seek or a different target re-arm the breaker.
+        """
+        breaker = transport_of(self).breaker
+        if breaker.allow(int(target_ms)):
+            return True
+        self._studio_trace('SEEK_LOOP_BREAKER', target_ms=int(target_ms),
+                           playback_mode=str(getattr(self, '_playback_mode', '')),
+                           tripped=int(breaker.tripped))
+        return False
 
     def _ensure_playhead_flush_timer(self):
         timer = getattr(self, "_playhead_flush_timer", None)
@@ -680,9 +716,8 @@ class StudioPlaybackFlowMixin:
                 if bridge is not None:
                     bridge.retire()
                 self._caption_frame_bridge=_CaptionFrameBridge(self,controller)
-        from bisect import bisect_right
         sample=self._caption_sample_ms(milliseconds)
-        next_index=bisect_right(runtime._cue_starts,sample)
+        next_index=runtime.started_by(int(sample))
         times=[cue.end_ms for cue in runtime.cues_at(sample) if cue.end_ms>sample]
         if next_index<len(runtime._cue_starts):times.append(runtime._cue_starts[next_index])
         if not times:return
@@ -868,7 +903,7 @@ class StudioPlaybackFlowMixin:
         cut_preview = getattr(self, '_cut_preview', None)
         if hasattr(cut_preview, 'request_play') and cut_preview.session is not None:
             cut_preview.abandon()
-        self._predicted_cut_jump = None
+        transport_of(self).cancel_cut()
         seconds = self.timeline._bounded_time_ms(round(seconds * 1000)) / 1000.0
         if getattr(self, '_review_playback', None) is not None and not getattr(self, '_review_seeking', False):
             self._release_review_playback()

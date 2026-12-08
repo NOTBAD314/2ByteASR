@@ -164,6 +164,18 @@ LANGUAGE_SUPPORT: dict[str, dict] = {
         "summary": "仅日语",
         "source": "https://huggingface.co/third-intelligence/Haas-ja-v1.0",
     },
+    # 2026-12-08: the model itself covers 14 languages (ar de el en es fr it ja ko
+    # nl pl pt vi zh); this app wires it for Japanese only, so the badges say that.
+    "cohere_transcribe": {
+        "tiers": _tiers("zh:no yue:no dialects:no en:no ja:strong ko:no" + _EU_NO),
+        "summary": "这里只用于日语",
+        "source": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0",
+    },
+    "cohere_transcribe_nano": {
+        "tiers": _tiers("zh:no yue:no dialects:no en:no ja:strong ko:no" + _EU_NO),
+        "summary": "这里只用于日语",
+        "source": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano",
+    },
     # The checkpoint card says Mandarin training only; FunASR's list adds en.
     "paraformer": {
         "tiers": _tiers("zh:strong en:usable ja:no ko:no" + _EU_NO),

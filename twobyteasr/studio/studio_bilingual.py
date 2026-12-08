@@ -420,6 +420,12 @@ class ManualTranslationCommand(QUndoCommand):
     def __init__(self, project, cue, value, changed=None, *, target=None):
         super().__init__('编辑译文')
         from ..subtitle_rules import subtitle_translation as st
+        from ..timeline.managed_caption_fields import managed_root
+        self.project, self.cue_id, self.changed = project, cue.id, changed
+        root = managed_root(project)
+        if root is not None:
+            self._prepare_managed(root, cue, value, target)
+            return
         meta = project.generation_metadata
         if not st._valid_container(meta.get(st.RECORDS_KEY)):
             st.migrate(project)
@@ -434,20 +440,89 @@ class ManualTranslationCommand(QUndoCommand):
                 reconciled, _ = st._migrated_container({st.RECORDS_KEY:small,st.RENDER_KEY:{cue.id:rendered}},[cue])
                 updated = dict(container['records']);updated[cue.id] = reconciled['records'][cue.id]
                 meta[st.RECORDS_KEY] = dict(container, records=updated, history=reconciled['history'])
-        self.project, self.cue_id, self.changed = project, cue.id, changed
         self.target = st.container_target(project)
         if target is not None and st.normalize_target(target) != self.target:
             raise ValueError('译文语言已切换，请重新选择字幕后编辑')
-        self.before = copy.deepcopy(st.records_of(project).get(cue.id))
-        self.after = st._record(value, cue.text, origin=st.ORIGIN_MANUAL, target=self.target,
-                               previous=st._pushed_previous(self.before), cleared=True if not value else None)
-        from ..subtitle_rules.punctuation_style import punctuation_epoch
-        self.after['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
-        self.history = {'at': st._now(), 'kind': 'manual', 'cue_id': cue.id,
-                        'target': self.target, 'cleared': not bool(value)}
+        self._describe(copy.deepcopy(st.records_of(project).get(cue.id)), cue, value)
         self.had_container = st._valid_container(meta.get(st.RECORDS_KEY))
         self.had_render = st.RENDER_KEY in meta
         self.before_render = meta.get(st.RENDER_KEY, {}).get(cue.id)
+
+    def _describe(self, before, cue, value):
+        from ..subtitle_rules import subtitle_translation as st
+        from ..projects.document_read import read_fields
+        self.before = before
+        self.after = st._record(value, cue.text, origin=st.ORIGIN_MANUAL, target=self.target,
+                               previous=st._pushed_previous(self.before), cleared=True if not value else None)
+        from ..subtitle_rules.punctuation_style import punctuation_epoch
+        self.after['manual_punctuation_epoch'] = punctuation_epoch(read_fields(self.project, 'studio_state'))
+        self.history = {'at': st._now(), 'kind': 'manual', 'cue_id': cue.id,
+                        'target': self.target, 'cleared': not bool(value)}
+
+    def _prepare_managed(self, root, cue, value, target):
+        """The same facts from the published captions; nothing is lent or rewritten."""
+        from ..subtitle_rules import subtitle_translation as st
+        from ..projects.document_read import read_fields
+        from ..timeline.managed_caption_fields import ensure_records
+        root = ensure_records(self.project, root)
+        header = root.translation_record_header()
+        self.target = st.container_target_value(header or {})
+        if target is not None and st.normalize_target(target) != self.target:
+            raise ValueError('译文语言已切换，请重新选择字幕后编辑')
+        record, rendered = root.translation_at(cue.id, record=True), root.translation_at(cue.id)
+        self.reconciled = ()
+        if header is not None and str(rendered or '').strip() and (
+                not isinstance(record, dict) or str(record.get('text') or '') != str(rendered)):
+            small = dict(header, records={cue.id: record} if record else {})
+            small, _ = st._migrated_container({st.RECORDS_KEY: small, st.RENDER_KEY: {cue.id: rendered}}, [cue])
+            self.reconciled = tuple(small['history'][len(header.get('history', ())):])
+            record = small['records'][cue.id]
+        self._describe(record, cue, value)
+        self.had_container = header is not None
+        self.had_render = st.RENDER_KEY in read_fields(self.project, 'generation_metadata')
+        self.before_render = rendered
+
+    def _apply_managed(self, record, redo, dirty):
+        from ..subtitle_rules import subtitle_translation as st
+        from ..subtitle_rules.current_issues import invalidate
+        from ..timeline.caption_revision import editable
+        from ..timeline.managed_caption_fields import commit_fields, managed_root, reviewed_inputs
+        import marshal
+        root = managed_root(self.project)
+        row = root.tree.get_by_id(self.cue_id) if root is not None else None
+        if row is None:
+            return False
+        header = root.translation_record_header()
+        if header is None:
+            header = st._empty_container()
+            header['target'] = self.target
+            header.pop('records')
+        if st.container_target_value(header) != self.target:
+            raise ValueError('译文语言已变化，不能向另一语言写入旧编辑')
+        history = list(header.get('history', ()))
+        if not redo and self.history in history:
+            del history[len(history) - 1 - history[::-1].index(self.history)]       # two edits can share a second
+        history.extend(entry for entry in getattr(self, 'reconciled', ()) if entry not in history)
+        if redo:
+            history.append(self.history)
+        header['history'] = history[-st.MAX_HISTORY:]
+        text = str(record.get('text') or '') if record is not None else self.before_render
+        patch = marshal.dumps(({self.cue_id: text or None}, {self.cue_id: record}, header), 4)
+        if not redo and not self.had_container:
+            # Undo of the very first translation leaves no container behind.
+            base = root
+            while vars(base).get('row_owner') == (self.cue_id, 'translation'):
+                base = base.parent
+            if base.translation_record_header() is None:
+                patch = None
+        runtime = commit_fields(self.project, root, editable(row), 'translation', action_id=self.text(), dirty=dirty,
+                                state=reviewed_inputs(self.project), metadata_fields=(st.RECORDS_KEY, st.RENDER_KEY),
+                                translations=patch, stamp=self.history['at'])
+        st.mark_manual_intent(self.project, self.cue_id)
+        invalidate(self.project, (self.cue_id,))
+        if self.changed is not None and not runtime.has_subscribers:
+            self.changed()
+        return True
 
     def _apply(self, record, *, redo):
         from ..subtitle_rules import subtitle_translation as st
@@ -469,6 +544,9 @@ class ManualTranslationCommand(QUndoCommand):
                 records[self.cue_id] = copy.deepcopy(record)
             container['records'] = records
             history = [entry for entry in container.get('history', ()) if entry is not self.history]
+            if not redo and len(history) == len(container.get('history', ())) and self.history in history:
+                # Captions borrowed or reopened since the edit hold an equal copy of its entry.
+                del history[len(history) - 1 - history[::-1].index(self.history)]
             if redo:history.append(self.history)
             container['history'] = history[-st.MAX_HISTORY:]
             view = dict(meta.get(st.RENDER_KEY, {}))
@@ -481,9 +559,11 @@ class ManualTranslationCommand(QUndoCommand):
                 meta.pop(st.RECORDS_KEY, None)
             st.mark_manual_intent(self.project, self.cue_id)
             invalidate(self.project, (self.cue_id,))
-        _commit_mutation(self.project, action_id=self.text(), cue_ids=(self.cue_id,),
-            dirty=(DirtyDomain.CUE_CONTENT | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.NATIVE_SUBTITLE |
-                   DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.AUTOSAVE | DirtyDomain.PROJECT_METADATA),
+        dirty = (DirtyDomain.CUE_CONTENT | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.NATIVE_SUBTITLE |
+                 DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.AUTOSAVE | DirtyDomain.PROJECT_METADATA)
+        if self._apply_managed(record, redo, dirty):
+            return
+        _commit_mutation(self.project, action_id=self.text(), cue_ids=(self.cue_id,), dirty=dirty,
             mutate=mutate, changed=self.changed,
             studio_state_keys=(),
             generation_metadata_keys=(st.RECORDS_KEY, st.RENDER_KEY))
@@ -500,10 +580,11 @@ def set_manual_translation(page, cue_id, text, changed=None, *, target=None) -> 
     project = page.session.project if hasattr(page, "session") else page.project
     if not project:
         return False
-    cue = next((cue for cue in project.cues if cue.id == str(cue_id)), None)
+    from ..projects.document_read import read_selected, read_value
+    cue = next(iter(read_selected(project, (str(cue_id),))), None)
     if cue is None:
         return False
-    old = project.generation_metadata.get("translations", {}).get(cue.id, "")
+    old = (read_value(project, "generation_metadata", "translations") or {}).get(cue.id, "")
     value = clean_translation(text)
     from ..caption_style.text_marks import translation_text_override
     override = translation_text_override(cue, old, value)

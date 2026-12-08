@@ -305,6 +305,12 @@ class SubtitlePositionOverlay(QWidget):
         signature = self._compositor_signature()
         if not force and signature == self._compositor_last_attempt:
             return
+        from . import splitter_drag
+        if splitter_drag.active():
+            # 2026-12-08: like the caption it frames (studio_advanced_flow,
+            # _sync_advanced_cue_overlay): every step while a divider moves, and always once
+            # where it rests.
+            splitter_drag.defer(('transform_publish', id(self)), lambda: self._schedule_compositor_publish(force=True))
         self._compositor_last_attempt = signature
         self._compositor_publish_pending = True
         QTimer.singleShot(0, self, self._publish_to_mpv)

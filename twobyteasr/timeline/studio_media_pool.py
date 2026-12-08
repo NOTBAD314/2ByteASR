@@ -165,7 +165,11 @@ def sync_primary_video_track_from_sequence(project: SubtitleProject, sequence) -
         clip.id, clip.asset_id = str(segment.id), asset.asset_id
         clip.source_in_ms, clip.source_out_ms = int(segment.source_in_ms), int(segment.source_out_ms)
         clip.timeline_in_ms, clip.timeline_out_ms = int(segment.timeline_in_ms), int(segment.timeline_out_ms)
-        clip.playback_rate = segment.source_duration_ms / max(1, segment.duration_ms)
+        if segment.duration_ms > 0:
+            clip.playback_rate = segment.source_duration_ms / segment.duration_ms
+        # else: the zero-length placeholder of media nobody could read yet says nothing about
+        # speed. Writing 0 here survived the later probe (it only stretches the clip), so every
+        # position mapped to source 0 and playback waited for sound until it gave up.
         projected.append(clip)
     track.clips = projected
     track.locked = bool(sequence.video_track_locked)

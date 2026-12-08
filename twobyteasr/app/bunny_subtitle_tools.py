@@ -404,21 +404,23 @@ def _merge_cues(window, args):
 
 
 # ------------------------------------------------------------------ learning from the user's own corrections
-def learned_pairs(page, limit: int = 6) -> list[dict]:
+def learned_pairs(page, limit: int = 6, *, settled: bool = True) -> list[dict]:
+    """``settled=False`` reads what is on disk; the editor never waits for the evidence writer."""
     store = getattr(page, '_learning_store', None)
     if store is None:
         return []
     try:
-        candidates = store.load().get('candidates') or []
+        candidates = (store.load() if settled or not hasattr(store, '_load') else store._load()).get('candidates') or []
     except Exception:  # noqa: BLE001
         return []
     rows = []
     if not candidates:return []
-    from ..projects.document_read import read_cues
-    texts = [cue.text for cue in read_cues(getattr(page, 'project', None))]
+    candidates = [item for item in candidates if item.get('status') in ('pending', 'collecting')
+                  and int(item.get('occurrence_count', 0)) >= 2]
+    if not candidates:return []
+    from ..projects.document_read import read_records_only
+    texts = [cue.text for cue in read_records_only(getattr(page, 'project', None))]
     for item in candidates:
-        if item.get('status') not in ('pending', 'collecting') or int(item.get('occurrence_count', 0)) < 2:
-            continue
         source, target = str(item.get('original_term') or ''), str(item.get('corrected_term') or '')
         if not source or not target:
             continue

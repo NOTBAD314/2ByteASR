@@ -72,7 +72,10 @@ def tiny_sleep(_):
     time.sleep(0.001)
 
 
-@pytest.mark.parametrize('minutes, count', [(10, 1), (25, 1), (25.5, 2), (40, 2), (61.5, 3), (96, 5), (120, 6)])
+# 2026-12-07: over 5 minutes is 2 parts, over 10 minutes 3 parts (a 12.6-minute
+# single request waited 108.8 s); long audio keeps parts of at most 22.5 minutes.
+@pytest.mark.parametrize('minutes, count', [(4, 1), (5, 1), (8, 2), (10, 2), (12.6, 3), (25, 3), (25.5, 3), (40, 3),
+                                            (61.5, 3), (96, 5), (120, 6)])
 def test_requests_are_about_twenty_minutes(minutes, count):
     from twobyteasr.providers import mosi_asr
     samples = int(minutes * 60 * 16000)
@@ -99,9 +102,9 @@ def test_each_cut_moves_to_the_quietest_second_nearby():
     from twobyteasr.providers import mosi_asr
     rate = 16000
     audio = np.random.default_rng(3).standard_normal(40 * 60 * rate).astype(np.float32) * 0.2
-    quiet = 21 * 60                                   # within two minutes of the 20-minute target
+    quiet = 14 * 60                                   # within two minutes of the 13.3-minute target (3 parts)
     audio[quiet * rate:(quiet + 1) * rate] *= 0.05
-    (_, cut), _second = mosi_asr.plan_ranges(audio)
+    (_, cut), _second, _third = mosi_asr.plan_ranges(audio)
     assert quiet <= cut / rate <= quiet + 1
 
 

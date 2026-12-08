@@ -169,7 +169,7 @@ def project_has_translations(project: SubtitleProject | None) -> bool:
 
 
 def cue_translation_text(project: SubtitleProject | None, cue: StudioCue) -> str:
-    """Raw translation text for ``cue`` (render map first, record fallback)."""
+    """Raw translation text for ``cue``: its own before its source's, render map before record."""
     if project is None:
         return ''
     meta = read_fields(project, 'generation_metadata')
@@ -178,14 +178,14 @@ def cue_translation_text(project: SubtitleProject | None, cue: StudioCue) -> str
     key = _source_key(cue)
     translations = meta.get('translations')
     if isinstance(translations, Mapping):
-        for candidate in (key, str(cue.id)):
+        for candidate in (str(cue.id), key):
             value = str(translations.get(candidate, '') or '')
             if value:
                 return value
     container = meta.get('translation_records')
     records = container.get('records') if isinstance(container, Mapping) else None
     if isinstance(records, Mapping):
-        for candidate in (key, str(cue.id)):
+        for candidate in (str(cue.id), key):
             record = records.get(candidate)
             if isinstance(record, Mapping):
                 value = str(record.get('text') or '')
@@ -202,9 +202,9 @@ def cue_translation_needs_update(project: SubtitleProject | None, cue: StudioCue
     from ..projects.document_read import read_records
     records = read_records(project)
     key = _source_key(cue)
-    record = records.get(key)
-    if record is None and str(cue.id) != key:
-        record = records.get(str(cue.id))
+    record = records.get(str(cue.id))         # an edit after a cut is stored under the piece's own id
+    if record is None:
+        record = records.get(key)
     if isinstance(record, Mapping):
         if str(record.get('status') or '') == NEEDS_UPDATE:
             return True
@@ -348,7 +348,7 @@ class CueTableModel(QAbstractTableModel):
         if self.text_layer not in {'translation', 'bilingual'} or self.project is None:
             return False
         key = _source_key(cue)
-        meta = self.project.generation_metadata
+        meta = read_fields(self.project, 'generation_metadata')
         if key in (meta.get('translations') or {}):
             return True
         container = meta.get('translation_records')
@@ -365,7 +365,7 @@ class CueTableModel(QAbstractTableModel):
         from ..subtitle_rules.punctuation_style import cue_verbatim, style_text, project_mode, math_enabled, protected_terms_of
         from ..subtitle_rules.language_rules import project_language
         options = dict(math=math_enabled(self.project), protected_terms=protected_terms_of(self.project))
-        return style_text(text, project_mode(self.project), verbatim=cue_verbatim(self.project.studio_state,cue), language=project_language(self.project) or '', **options).text
+        return style_text(text, project_mode(self.project), verbatim=cue_verbatim(read_fields(self.project, 'studio_state'),cue), language=project_language(self.project) or '', **options).text
 
     def translation_text(self, cue, *, styled=True) -> str:
         text = cue_translation_text(self.project, cue)
@@ -373,7 +373,7 @@ class CueTableModel(QAbstractTableModel):
             return text
         from ..subtitle_rules.punctuation_style import translation_verbatim, style_translation, project_mode, math_enabled, protected_terms_of
         options = dict(math=math_enabled(self.project), protected_terms=protected_terms_of(self.project))
-        return style_translation(text, project_mode(self.project), verbatim=translation_verbatim(self.project.studio_state,self.project.generation_metadata,cue.id), **options)
+        return style_translation(text, project_mode(self.project), verbatim=translation_verbatim(read_fields(self.project, 'studio_state'),read_fields(self.project, 'generation_metadata'),cue.id), **options)
 
     def needs_retranslate(self, cue) -> bool:
         return cue_translation_needs_update(self.project, cue)

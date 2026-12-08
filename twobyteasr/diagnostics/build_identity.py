@@ -66,6 +66,7 @@ _SOURCE_FILES = {
     "assets/diagnostics/speech_en.wav",
     "assets/diagnostics/speech_ja.wav",
     "glm_asr_worker.py",
+    "cohere_asr_worker.py",
     "canary_asr_worker.py",
     "firered_llm_worker.py",
     "firered_vad_worker.py",

@@ -8,6 +8,7 @@ from time import perf_counter
 from PySide6.QtCore import QTimer, Qt
 from ..diagnostics.text_work import TextWork, count
 from ..i18n import bind_text, tr
+from ..projects.document_read import read_records_only
 from .subtitle_text_targets import iter_text_entries, scope_entries
 from .studio_text_tools import match_text_entries, _compile_needle, SCOPE_ALL
 from .text_search_snapshot import TextSnapshot, text_key
@@ -108,7 +109,7 @@ class CooperativeFind:
         with work.activate('scope'):
             entries=scope_entries(self._page,self._current_scope(),entries=snapshot.entries)
             lookup=snapshot.lookup
-            locked=set(_locked_ids(self._page)) | {c.id for c in project.cues if getattr(c,'locked',False)} if self.lock_box.isChecked() else set()
+            locked=set(_locked_ids(self._page)) | {c.id for c in read_records_only(project) if getattr(c,'locked',False)} if self.lock_box.isChecked() else set()
             try:pattern=_compile_needle(query[0],case_sensitive=query[3],whole_word=query[4],regex=query[5])
             except Exception:pattern=None
         yield

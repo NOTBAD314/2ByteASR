@@ -342,8 +342,8 @@ def test_studio_tracks_every_frame_without_seeking_on_each_one(studio_masks, mon
     assert len(seeks) == 1 and not control.track_timer.isActive()           # one seek, when tracking ends
     assert page.undo_stack.index() == start + 1 and page.timeline.playhead_ms == 800
     status = control.panel.status.text()
-    assert status.startswith('追踪完成：已追踪 0.8 秒（8 个轮廓关键帧，用时 ') and status.endswith(' 秒） · 基础追踪')
-    assert control.panel.track_range.text() == '00:00.0–00:00.8'
+    assert status.startswith('追踪完成：已追踪 0.8 秒（8 个轮廓关键帧，用时 ') and status.endswith(' 倍速） · 基础追踪')   # 2026-12-08: the speed is said
+    assert control.panel.track_range == '00:00.0–00:00.8' and '00:00.0–00:00.8' in control.panel.track_bar.toolTip()   # 2026-12-08 draft C: the bar says it
     assert '轮廓 9 个' in control.panel.keys_summary.text() and control.track_span[:2] == (0, 800)
     for index in range(1, 9):                                               # the frames between keys follow too
         assert iou(tracked.alpha(index * 100, (144, 88)), moving_scene(index)[1]) > .8, index
@@ -429,10 +429,14 @@ def test_the_first_composed_picture_is_not_cancelled_by_removing_the_empty_handl
         owner.show()
         scene.show()
         app.processEvents()
-        owner.queued.clear(), owner.removed.clear()
-        scene._published_handles_signature = None          # as after the scene was hidden
         picture = QImage(320, 180, QImage.Format_ARGB32_Premultiplied)
         picture.fill(0xff336699)
+        # Handles were shown before. (2026-12-06: a slot that never held a picture is no longer
+        # asked to be removed, so there has to be something to take away.)
+        scene._native_frames = (picture, picture)
+        scene._publish_native_frames()
+        owner.queued.clear(), owner.removed.clear()
+        scene._published_handles_signature = None          # as after the scene was hidden
         scene._native_frames = (picture, QImage())         # a picture, and no handles to show
         scene._publish_native_frames()
         assert owner.removed == [VIDEO_TRANSFORM_OVERLAY_ID]

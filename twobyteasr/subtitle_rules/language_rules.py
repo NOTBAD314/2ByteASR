@@ -96,6 +96,11 @@ MODEL_LANGUAGE_ROLES = {
                          "language_id": set()},
     # 2026-10-19: experimental Montreal Forced Aligner; only these two model sets are installed.
     "mfa_aligner": {"align": {ZH, JA}, "transcribe": set(), "speakers": set(), "language_id": set()},
+    # 2026-12-08: Cohere Transcribe 2 (2B and Nano), offered for Japanese only.
+    "cohere_transcribe": {"transcribe": {JA}, "align": {JA}, "speakers": set(), "language_id": set()},
+    "cohere_transcribe_nano": {"transcribe": {JA}, "align": {JA}, "speakers": set(), "language_id": set()},
+    "cohere_aligner": {"align": {JA}, "transcribe": set(), "speakers": set(), "language_id": set()},
+    "cohere_aligner_nano": {"align": {JA}, "transcribe": set(), "speakers": set(), "language_id": set()},
     "firered_aed": {"transcribe": {ZH}, "align": {ZH}, "speakers": set(), "language_id": set()},
     "firered_llm": {"transcribe": {ZH}, "align": set(), "speakers": set(), "language_id": set()},
     "paraformer": {"transcribe": {ZH}, "align": {ZH}, "speakers": set(), "language_id": set()},

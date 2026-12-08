@@ -901,10 +901,8 @@ def translation_revisions(project) -> dict[str, int]:
         revisions = {}
         project._translation_revisions = revisions
     for a,b in vars(project).pop('_pending_translation_intents',()):
-        old=(a.field('generation_metadata').get(RECORDS_KEY) or {}).get('records',{})
-        new=(b.field('generation_metadata').get(RECORDS_KEY) or {}).get('records',{})
-        for key in old.keys() | new.keys():
-            if old.get(key)!=new.get(key):revisions[key]=revisions.get(key,0)+1
+        from ..timeline.caption_revision import changed_translation_ids
+        for key in changed_translation_ids(a,b):revisions[key]=revisions.get(key,0)+1
     return revisions
 
 
@@ -1507,8 +1505,12 @@ def _batch_glossary(batch: TranslationBatch, pairs: Sequence[tuple[str, str]], s
 
 def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, game_context: str = "",
                    glossary_pairs: Any = (), speaker_names: Mapping[str, str] | None = None,
-                   source_language: str = "", math: bool = False, terminology=None) -> list[dict[str, str]]:
+                   source_language: str = "", math: bool = False, terminology=None,
+                   style_prompt: str = "") -> list[dict[str, str]]:
     """System + user messages for one batch (JSON user payload).
+
+    ``style_prompt`` (2026-12-08, translation styles) replaces the tone rule
+    only; empty keeps the prompt exactly as it was.
 
     ``math`` (the project's math switch, ADR 0124): every ``$…$`` is sent as
     ⟦Fn⟧ (numbered per line) and the system prompt asks to keep them."""
@@ -1590,6 +1592,9 @@ def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, gam
     else:
         system = _GENERIC_SYSTEM_PROMPT.format(source_name=source_name, target_name=target_name,
                                                target_rule=_TARGET_RULES[TARGET_LANGUAGE[target]])
+    if style_prompt:
+        from .translation_styles import apply_style
+        system = apply_style(system, style_prompt, chinese=chinese_target)
     if terms:
         system += '\n' + TERM_PROMPT
     if math and any(has_placeholders(row["text"]) for row in lines):
@@ -2094,7 +2099,8 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
               overwrite_legacy: bool = False, suggest_for_manual: bool = True,
               max_items: int = 40, max_chars: int = 2400, context_cues: int = 3, timeout: float = 180.0,
               retry_wait: Callable[[float], bool] | None = None,
-              event: Callable[[dict], None] | None = None, workers: int = 1, entrypoint: str = "translate") -> TranslationResult:
+              event: Callable[[dict], None] | None = None, workers: int = 1, entrypoint: str = "translate",
+              style_prompt: str = "") -> TranslationResult:
     """Translate cues in timeline-ordered batches; never mutates the project.
 
     ``workers`` > 1 sends that many first-round batches at once (2026-10-22:
@@ -2120,6 +2126,9 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
     target = normalize_target(target)
     source_language = str(getattr(source, "language", "") or "")
     prompt_version = prompt_version_for(source_language, target)
+    from .translation_styles import clean_prompt, style_digest
+    style_prompt = clean_prompt(style_prompt)
+    style_key = style_digest(style_prompt)   # "" for the standard style: cache keys stay as they were
     check = cancel_check or (lambda: False)
     pairs = normalize_glossary(glossary_pairs or source.inline_pairs)
     from ..glossary.translation_terms import relevant, rule_version, validation_issues, review_warnings, freeze
@@ -2190,7 +2199,8 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
 
     emit("started", requested=len(requested), source_language=source_language,
          prompt_version=prompt_version, entrypoint=entrypoint, glossary_digest=digest,
-         selected_ids=terminology.value["selected_ids"], enabled=terminology.value["enabled"])
+         selected_ids=terminology.value["selected_ids"], enabled=terminology.value["enabled"],
+         **({"style": style_key} if style_key else {}))
 
     def report(message: str) -> None:
         if progress is not None:
@@ -2220,7 +2230,8 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         term_context = result.sources[cue_id]
         result.term_versions[cue_id] = rule_version(terminology, pairs, source_language, target, term_context)
         key_inputs=dict(target=target,model=model,provider=provider_id,glossary_digest=result.term_versions[cue_id],
-                        prompt_version=prompt_version,extra=_digest([_cache_extra(source,cue_id,game_context,context_cues),request_policy]))
+                        prompt_version=prompt_version,extra=_digest([_cache_extra(source,cue_id,game_context,context_cues),request_policy]
+                                                                    + ([{'style': style_key}] if style_key else [])))
         keys[cue_id] = cache_key(result.sources[cue_id],window,**key_inputs)
         previous=source.records.get(cue_id,{})
         rejected=previous.get('rejected_response') or {}
@@ -2265,7 +2276,7 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         ids = list(batch.target_ids)
         messages = build_messages(batch, target=target, game_context=game_context, glossary_pairs=pairs,
                                   speaker_names=speaker_names, source_language=source_language, math=math,
-                                  terminology=terminology)
+                                  terminology=terminology, style_prompt=style_prompt)
         with lock:
             repair_hints=[{'id':cue_id, **validation_repairs[cue_id]}
                           for cue_id in ids if cue_id in validation_repairs]

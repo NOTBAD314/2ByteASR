@@ -303,7 +303,7 @@ def isolate_acceptance_settings() -> None:
         from .math_ai_audit import install_guards
         install_guards()
         return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in ('razor-word-split', 'ja-bilingual', 'bilingual-playback', 'speaker-roles', 'mcp', 'ctc-refine', 'onboarding-settings', 'api-setup', 'tour-motion', 'review-window', 'window-drag', 'review-click-fix', 'math-formulas', 'style-background-grid', 'workbench-fixes', 'text-split', 'ja-split-report', 'playback-hitch', 'feedback-20261022', 'open-after-idle'):
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in ('razor-word-split', 'ja-bilingual', 'bilingual-playback', 'speaker-roles', 'mcp', 'ctc-refine', 'onboarding-settings', 'api-setup', 'tour-motion', 'review-window', 'window-drag', 'review-click-fix', 'math-formulas', 'style-background-grid', 'workbench-fixes', 'text-split', 'ja-split-report', 'playback-hitch', 'feedback-20261022', 'open-after-idle', 'open-reuse'):
         from .blank_project_audit import install_offline_guards
         install_offline_guards()
         output = audit_directory()
@@ -1150,6 +1150,26 @@ def start_acceptance(window) -> None:
         output = audit_directory()
         if output is not None: start(window, output)
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'studio-zero-lag':
+        from .studio_zero_lag_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'studio-lean-fast':
+        from .studio_lean_fast_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'release-123':
+        from .release_123_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'daily-merge-20261208':
+        from .daily_merge_20261208_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'ai-dialog-width':
         from .ai_dialog_width_audit import start
         output = audit_directory()
@@ -1242,6 +1262,11 @@ def start_acceptance(window) -> None:
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'open-after-idle':
         from .open_after_idle_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'open-reuse':
+        from .open_reuse_audit import start
         output = audit_directory()
         if output is not None: start(window, output)
         return

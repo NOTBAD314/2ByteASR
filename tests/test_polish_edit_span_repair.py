@@ -43,10 +43,9 @@ def test_misplaced_offsets_keep_the_cue(monkeypatch):
 
 
 def test_unlocatable_or_overlapping_edits_still_fall_back():
+    # 2026-12-07: overlapping edits no longer fail the cue (test_no_local_fallback_20261207).
     for edits in ([{'from': '崩铁', 'to': '那边', 'start': 0, 'end': 2}],
-                  [{'from': '这', 'to': '', 'start': 7, 'end': 8}],
-                  [{'from': '奔铁这', 'to': '崩铁这', 'start': 0, 'end': 3},
-                   {'from': '铁这边', 'to': '铁那边', 'start': 5, 'end': 8}]):
+                  [{'from': '这', 'to': '', 'start': 7, 'end': 8}]):
         text = '奔铁这边的动态啊' if '奔铁这' in edits[0]['from'] or '崩铁' in edits[0]['from'] else 'A这B这C'
         result, quarantined = validate(text, *edits)
         assert quarantined == {1: 'semantic_validation'} and result['cues'] == []

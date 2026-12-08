@@ -201,7 +201,8 @@ class SourcePointButton(QPushButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(tip + '；双击时码可手动输入')
+        self.base_tip = tip + '；双击时码可手动输入'
+        self.setToolTip(self.base_tip)
         self.setAccessibleName(tip)
         self.clicked.connect(callback)
         self._lock_editor()
@@ -281,13 +282,68 @@ class SourceSelectionArea(QFrame):
         super().mouseReleaseEvent(event)
 
 
+_TICK_STEPS_MS = (100, 200, 500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000,
+                  600_000, 900_000, 1_800_000, 3_600_000, 7_200_000)
+
+
+def _tick_label(ms, step, span):
+    text = format_timeline_timecode(int(ms))           # HH:MM:SS.mmm
+    if step % 1000 == 0:
+        text = text[:-4]
+    return text[3:] if span < 3_600_000 else text
+
+
+def _dim_color(theme):
+    """Outside the I–O range: a shade that darkens the track on light and dark themes alike."""
+    return QColor(0, 0, 0, 34 if QColor(theme.input_surface).lightnessF() > .5 else 96)
+
+
+class SourceSurface(QFrame):
+    """The source picture's native host (mpv draws into it from its own process).
+
+    mpv creates its child window disabled (WS_DISABLED), so Windows hands the pointer to this
+    widget, as for the main canvas. A press that moves past the system drag distance drags the
+    picture into the timeline -- the I–O range, or the whole source, as 音视频 does -- while a plain
+    click keeps doing what it did: it only puts the keyboard focus on the monitor (2026-12-08)."""
+    def __init__(self, monitor):
+        super().__init__()
+        self.monitor = monitor
+        self.origin = None
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.setToolTip('按住拖到时间线的兼容轨道和时间位置，加入当前入出点之间的选段')
+
+    def mousePressEvent(self, event):
+        self.origin = event.position().toPoint() if event.button() == Qt.MouseButton.LeftButton else None
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (self.origin is not None and event.buttons() & Qt.MouseButton.LeftButton
+                and (event.position().toPoint()-self.origin).manhattanLength() >= QApplication.startDragDistance()):
+            self.origin = None
+            self.monitor.drag_picture(self)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self.origin = None
+        super().mouseReleaseEvent(event)
+
+
 class SourceRuler(QWidget):
-    """Seekable waveform/ruler, including draggable half-open selection edges."""
+    """Seekable scrub bar (compact) or waveform (large) over the source's own time.
+
+    2026-12-08 (user): the compact bar no longer carries thumbnails. It is a time ruler with ticks,
+    a track whose I–O range is a solid accent band (the rest dimmed), I and O handles that can be
+    dragged, and the playhead; click or drag anywhere else to seek."""
+    LABELS = 15             # tick label band above the compact track
+    TAB_W, TAB_H = 15, 14   # the lettered tabs on the I and O handles
+
     def __init__(self, monitor, *, large=False):
         super().__init__(monitor)
         self.monitor = monitor
         self.large = large
-        self.setMinimumHeight(130 if large else 64)
+        self.setMinimumHeight(130 if large else 40)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
         self.drag_edge = ''
@@ -300,62 +356,223 @@ class SourceRuler(QWidget):
         m = self.monitor
         return source_boundary(m.asset, m.view_start + (x-12) / max(1, self.width()-24) * m.view_span) if m.asset else 0
 
+    def track_rect(self):
+        """The compact bar's track (widget coordinates)."""
+        return QRectF(4, self.LABELS + 2, max(1, self.width()-8), max(8, self.height()-self.LABELS-3))
+
+    def band_rect(self):
+        """The filled I–O band on the track, clipped to it."""
+        track = self.track_rect()
+        if not self.monitor.asset:
+            return QRectF()
+        a, b = (self.x_for(v) for v in self.monitor.range_ms())
+        a, b = max(track.left(), a), min(track.right(), b)
+        return QRectF(a, track.top(), max(0., b-a), track.height())
+
+    def range_is_set(self):
+        m = self.monitor
+        if not m.asset:
+            return False
+        start, end = m.range_ms()
+        return start > 0 or end < m.asset.duration_ms
+
+    def tab_rects(self):
+        """Hit and paint areas of the I and O tabs: inside the band's ends, or outside it when the
+        band is too narrow for both."""
+        band = self.band_rect()
+        if band.isNull():
+            return {}
+        a, b = (self.x_for(v) for v in self.monitor.range_ms())
+        top = self.track_rect().top() + (self.track_rect().height()-self.TAB_H)/2
+        inside = b - a >= 2*self.TAB_W + 6
+        left = a if inside else a - self.TAB_W
+        right = b - self.TAB_W if inside else b
+        return {'in_ms': QRectF(left, top, self.TAB_W, self.TAB_H), 'out_ms': QRectF(right, top, self.TAB_W, self.TAB_H)}
+
+    def edge_at(self, x, y=None):
+        """'in_ms' / 'out_ms' when (x, y) grabs a handle, else ''."""
+        if not self.monitor.asset:
+            return ''
+        a, b = (self.x_for(v) for v in self.monitor.range_ms())
+        if y is not None and not self.large:
+            for edge, rect in self.tab_rects().items():
+                if rect.adjusted(-2, -4, 2, 4).contains(QPointF(x, y)):
+                    return edge
+        near_a, near_b = abs(x-a), abs(x-b)
+        if min(near_a, near_b) >= 9:
+            return ''
+        if near_a < 9 and near_b < 9:                 # touching handles: the side of the pointer decides
+            return 'in_ms' if x <= (a+b)/2 else 'out_ms'
+        return 'in_ms' if near_a < near_b else 'out_ms'
+
     def paintEvent(self, event):
         m = self.monitor
         t = theme_definition(theme_key())
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        # The compact ruler sits on a card: labels float above a rounded track.
-        body = QRectF(self.rect()) if self.large else QRectF(0, 20, self.width(), self.height()-20)
-        clip = QPainterPath(); clip.addRoundedRect(body, 0 if self.large else 10, 0 if self.large else 10)
+        if self.large:
+            self._paint_wave(painter, t)
+        else:
+            self._paint_scrub(painter, t)
+
+    def _set_small_font(self, painter):
+        font = painter.font()
+        if font.pointSizeF() > 0:
+            font.setPointSizeF(max(7.0, font.pointSizeF()*.88)); painter.setFont(font)
+        return font
+
+    def _ticks(self, painter, t, baseline, minor_to, avoid=()):
+        """Labelled major ticks, at a round step that leaves room for each label, and minor ticks;
+        a label that would collide with one of ``avoid`` (the I / O times) is left out."""
+        m = self.monitor
+        span = max(1, m.view_span)
+        width = max(1, self.width()-24)
+        label_w = painter.fontMetrics().horizontalAdvance(_tick_label(span, 1000, span)) + 18
+        step = next((s for s in _TICK_STEPS_MS if s/span*width >= label_w), _TICK_STEPS_MS[-1])
+        minor = step/5 if step/5/span*width >= 6 else step/2 if step/2/span*width >= 6 else step
+        first = int(m.view_start // minor) * minor
+        value = first
+        while value <= m.view_start + span + .5:
+            x = self.x_for(value)
+            if 0 <= x <= self.width():
+                major = abs(value/step - round(value/step)) < 1e-6
+                painter.setPen(QPen(QColor(t.border_strong if major else t.border), 1))
+                painter.drawLine(QPointF(x, baseline-(5 if major else 2)), QPointF(x, minor_to))
+                if major:
+                    label = _tick_label(value, step, span)
+                    w = painter.fontMetrics().horizontalAdvance(label)
+                    left = min(max(0., x-w/2), self.width()-w)
+                    rect = QRectF(left, 0, w+1, baseline-4)
+                    if not any(rect.adjusted(-4, 0, 4, 0).intersects(other) for other in avoid):
+                        painter.setPen(QColor(t.text_muted))
+                        painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
+            value += minor
+
+    def point_labels(self, painter):
+        """Where the I and O times are written above their handles (label band), kept apart."""
+        m = self.monitor
+        start, end = m.range_ms()
+        metrics = painter.fontMetrics()
+        texts = [_tick_label(v, 1, m.view_span) for v in (start, end)]
+        widths = [metrics.horizontalAdvance(text) + 2 for text in texts]
+        a, b = self.x_for(start), self.x_for(end)
+        left = min(max(0., a - widths[0]), self.width() - widths[0] - widths[1] - 6)      # I: ends at its handle
+        right = min(max(b, left + widths[0] + 6), self.width() - widths[1])               # O: starts at its handle
+        top = 0.; height = self.LABELS
+        return [(QRectF(left, top, widths[0], height), texts[0]), (QRectF(right, top, widths[1], height), texts[1])]
+
+    def _paint_scrub(self, painter, t):
+        m = self.monitor
+        track = self.track_rect()
+        radius = min(7., track.height()/2)
+        clip = QPainterPath(); clip.addRoundedRect(track, radius, radius)
         painter.fillPath(clip, QColor(t.input_surface))
+        painter.setPen(QPen(QColor(t.border), 1)); painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(track.adjusted(.5, .5, -.5, -.5), radius, radius)
+        if not m.asset:
+            return
+        self._set_small_font(painter)
+        band = self.band_rect()
+        set_range = self.range_is_set()
+        labels = []
+        if set_range:
+            # The I and O times above their handles, in the band's colour: readable even when the
+            # transport row has no room for the pills' timecodes.
+            font = painter.font(); font.setBold(True); painter.setFont(font)
+            labels = self.point_labels(painter)
+            painter.setPen(QColor(t.accent_text or t.accent))
+            for rect, text in labels:
+                painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+            font.setBold(False); painter.setFont(font)
+        self._ticks(painter, t, self.LABELS + 1, self.LABELS + 1, avoid=[rect for rect, _text in labels])
+        painter.save(); painter.setClipPath(clip)
+        if set_range:
+            painter.fillRect(QRectF(track.left(), track.top(), max(0., band.left()-track.left()), track.height()), _dim_color(t))
+            painter.fillRect(QRectF(band.right(), track.top(), max(0., track.right()-band.right()), track.height()), _dim_color(t))
+            fill = QColor(t.accent); fill.setAlpha(225)
+        else:
+            fill = QColor(t.accent_soft)
+        painter.fillRect(band, fill)
+        painter.restore()
+        if set_range and band.width() > 0:
+            # How long the range is, inside the band when it fits between the two tabs.
+            span = format_timeline_timecode(m.range_ms()[1]-m.range_ms()[0])
+            span = span[3:] if span.startswith('00:') else span
+            room = band.adjusted(self.TAB_W+4, 0, -self.TAB_W-4, 0)
+            wide = painter.fontMetrics().horizontalAdvance(span) + 8
+            if wide <= room.width():
+                text = QRectF(room.center().x()-wide/2, room.top(), wide, room.height())
+                head = self.x_for(m.position_ms)
+                if text.left()-3 <= head <= text.right()+3:      # beside the playhead, not under it
+                    if room.right() - head >= wide + 4:
+                        text.moveLeft(head + 4)
+                    elif head - room.left() >= wide + 4:
+                        text.moveRight(head - 4)
+                painter.setPen(QColor(t.text_on_accent))
+                painter.drawText(text, Qt.AlignmentFlag.AlignCenter, span)
+        handle = QColor(t.accent_pressed if set_range else t.accent)
+        tabs = self.tab_rects()
+        bold = painter.font(); bold.setBold(True); painter.setFont(bold)
+        for edge, letter in (('in_ms', 'I'), ('out_ms', 'O')):
+            x = band.left() if edge == 'in_ms' else band.right()
+            if set_range:
+                painter.setPen(QPen(QColor(t.text_on_accent), 4.6))
+                painter.drawLine(QPointF(x, track.top()-2), QPointF(x, track.bottom()))
+            painter.setPen(QPen(handle, 2.4))
+            painter.drawLine(QPointF(x, track.top()-3), QPointF(x, track.bottom()+1))
+            rect = tabs.get(edge)
+            if rect is not None:
+                # A light rim parts the tab from the band in light and dark themes alike.
+                painter.setPen(QPen(QColor(t.text_on_accent), 1.5)); painter.setBrush(handle)
+                painter.drawRoundedRect(rect, 4, 4)
+                painter.setPen(QColor(t.text_on_accent))
+                painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, letter)
+        x = self.x_for(m.position_ms)
+        if -6 <= x <= self.width()+6:
+            # A halo keeps the playhead readable on the accent band.
+            painter.setPen(QPen(QColor(t.surface), 4)); painter.drawLine(QPointF(x, track.top()), QPointF(x, track.bottom()))
+            painter.setPen(QPen(QColor(t.text), 2)); painter.drawLine(QPointF(x, track.top()-2), QPointF(x, track.bottom()))
+            head = QPainterPath(); top = track.top()-1
+            head.moveTo(x-5, top-5); head.lineTo(x+5, top-5); head.lineTo(x, top+1); head.closeSubpath()
+            painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(QColor(t.text)); painter.drawPath(head)
+
+    def _paint_wave(self, painter, t):
+        m = self.monitor
+        body = QRectF(self.rect())
+        painter.fillRect(body, QColor(t.input_surface))
         if not m.asset:
             painter.setPen(QColor(t.text_muted))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, '双击媒体池素材，在这里预览原文件')
             return
         start, end = m.range_ms()
         a, b = self.x_for(start), self.x_for(end)
-        highlight = QColor(t.accent); highlight.setAlpha(45)
-        painter.save(); painter.setClipPath(clip)
-        if not self.large and m.strip_cache and m.strip_times:
-            width = body.width()/len(m.strip_times)
-            for index, stamp in enumerate(m.strip_times):
-                image = m.strip_cache.get(m.asset.canonical_source, stamp, request_missing=False, lod_ms=m.strip_lod)
-                if image is not None: painter.drawPixmap(QRectF(index*width, body.top(), width, body.height()), image, QRectF(image.rect()))
-        painter.fillRect(QRectF(max(0, a), body.top(), max(0, min(self.width(), b)-max(0, a)), body.height()), highlight)
-        painter.restore()
+        if self.range_is_set():
+            painter.fillRect(QRectF(0, 0, max(0., a), body.height()), _dim_color(t))
+            painter.fillRect(QRectF(b, 0, max(0., self.width()-b), body.height()), _dim_color(t))
+            highlight = QColor(t.accent); highlight.setAlpha(70)
+            painter.fillRect(QRectF(max(0, a), 0, max(0, min(self.width(), b)-max(0, a)), body.height()), highlight)
         painter.setPen(QPen(QColor(t.accent), 1))
         peaks = m.peaks
-        if self.large and peaks is not None and len(peaks):
+        if peaks is not None and len(peaks):
             center, amp = 24 + (self.height()-30)/2, (self.height()-34)/2
             for i, (lo, hi) in enumerate(peaks):
                 x = 12 + i / max(1, len(peaks)-1) * (self.width()-24)
                 painter.drawLine(QPointF(x, center-float(hi)*amp), QPointF(x, center-float(lo)*amp))
-        elif self.large:
+        else:
             painter.setPen(QColor(t.text))
             painter.drawText(self.rect().adjusted(15, 32, -15, -15), Qt.AlignmentFlag.AlignCenter,
                              m.wave_status + '\n可先试听、定位及设置入出点')
-        ticks = 4 if self.width() >= 480 else 2
-        font = painter.font()
-        if font.pointSizeF() > 0:
-            font.setPointSizeF(max(7.0, font.pointSizeF()*.9)); painter.setFont(font)
-        for i in range(ticks+1):
-            x = 12 + i*(self.width()-24)/ticks
-            painter.setPen(QColor(t.border_strong))
-            painter.drawLine(QPointF(x, body.top()+2 if not self.large else 20), QPointF(x, body.top()+7 if not self.large else 26))
-            painter.setPen(QColor(t.text_muted))
-            label = format_timeline_timecode(m.view_start+round(i*m.view_span/ticks))[3:]
-            align = Qt.AlignmentFlag.AlignLeft if i == 0 else Qt.AlignmentFlag.AlignRight if i == ticks else Qt.AlignmentFlag.AlignHCenter
-            painter.drawText(QRectF(max(0, min(self.width()-83, x-41)) if 0 < i < ticks else (0 if i == 0 else self.width()-83),
-                                    0, 82, 18), align | Qt.AlignmentFlag.AlignVCenter, label)
-        top = body.top() if not self.large else 22
+        self._set_small_font(painter)
+        self._ticks(painter, t, 20, 26)
+        top = 22
+        handle = QColor(t.accent_pressed)
         for x, label in ((a, 'I'), (b, 'O')):
             if -1 <= x <= self.width()+1:
                 x = min(max(x, 1), self.width()-1)
-                painter.setPen(QPen(QColor(t.accent), 2))
+                painter.setPen(QPen(handle, 2))
                 painter.drawLine(QPointF(x, top), QPointF(x, self.height()))
                 pill = QRectF(min(max(0, x-9), self.width()-18), self.height()-19, 18, 16)
-                painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(QColor(t.accent))
+                painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(handle)
                 painter.drawRoundedRect(pill, 8, 8)
                 painter.setPen(QColor(t.text_on_accent))
                 painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, label)
@@ -370,19 +587,27 @@ class SourceRuler(QWidget):
         if event.button() != Qt.MouseButton.LeftButton or not self.monitor.asset:
             return
         self.setFocus()
-        m = self.monitor
-        a, b = (self.x_for(v) for v in m.range_ms())
-        self.drag_edge = 'in_ms' if abs(event.position().x()-a) < 9 else 'out_ms' if abs(event.position().x()-b) < 9 else 'seek'
-        self._move(event.position().x())
+        point = event.position()
+        self.drag_edge = self.edge_at(point.x(), point.y()) or 'seek'
+        # A handle grabbed by its tab keeps its place under the pointer instead of jumping to it.
+        start, end = self.monitor.range_ms()
+        self._grab_offset = (0. if self.drag_edge == 'seek' else
+                             self.x_for(start if self.drag_edge == 'in_ms' else end) - point.x())
+        if self.drag_edge == 'seek':
+            self._move(point.x())
 
     def mouseMoveEvent(self, event):
         if event.buttons() & Qt.MouseButton.LeftButton and self.drag_edge:
-            self._move(event.position().x())
+            self._move(event.position().x() + getattr(self, '_grab_offset', 0.))
+        elif not event.buttons():
+            point = event.position()
+            self.setCursor(Qt.CursorShape.SizeHorCursor if self.edge_at(point.x(), point.y())
+                           else Qt.CursorShape.ArrowCursor)
 
     def mouseReleaseEvent(self, event):
         if self.drag_edge:
-            self._move(event.position().x())
-        self.drag_edge = ''
+            self._move(event.position().x() + getattr(self, '_grab_offset', 0.))
+        self.drag_edge = ''; self._grab_offset = 0.
 
     def _move(self, x):
         value = self.time_for(x)
@@ -444,10 +669,9 @@ class StudioSourceMonitor(QWidget):
         self.controller_ready.connect(self._controller_ready)
         self.surface_retired.connect(self._surface_retired)
         self.narrow = False
-        self.compact = None; self._density_pending = False
+        self.tier = None; self._tier_widths = None
         self._pending_status = ""
         self._pending_track = None
-        self.strip_cache = None; self.strip_times = (); self.strip_lod = 1000
         self._control_steps = self._build_control_steps()
         if not deferred_build:
             for _step in self.build_steps():
@@ -485,14 +709,15 @@ class StudioSourceMonitor(QWidget):
                 self.video_target.setCurrentIndex(index)
 
     def _build_control_steps(self):
-        """2026-12-04 (user: the page was a cramped lump on top with an empty bottom, and the three
-        kinds of adding had lost their look): the 2026-11-03 capsule cards again, one job each --
-        picture, strip and transport; 选段; 加到时间线 -- and a prompt instead of dead controls
-        while no source is open. W2A's rule stays: picture and controls on one screen, no scrolling."""
+        """2026-12-08 (user): the picture whole and as large as the page allows; no thumbnail strip,
+        a plain scrub bar over the source's time with the I–O range as a solid band; 入点 / 出点 in the
+        transport row in the band's colour; the 音视频 / 仅视频 / 仅音频 sources compact; and the
+        picture itself can be dragged into the timeline. The two point cards and the 加到时间线 card
+        are gone. W2A's rule stays: picture and controls on one screen, no scrolling."""
         from ..design.gui_slices import GuiSlice
         budget = GuiSlice()
         shell = QVBoxLayout(self)
-        shell.setContentsMargins(10, 8, 10, 10); shell.setSpacing(8)
+        shell.setContentsMargins(8, 6, 8, 8); shell.setSpacing(6)
         header = QHBoxLayout(); header.setSpacing(6)
         self.title = ElidedLabel('源素材'); self.title.setObjectName('sourceTitle')
         self.origin_chip = QLabel('原始'); self.origin_chip.setObjectName('sourceChip'); self.origin_chip.hide()
@@ -527,30 +752,51 @@ class StudioSourceMonitor(QWidget):
         self.empty = self._empty_state(); shell.addWidget(self.empty, 1)
         self.content = QFrame(); self.content.setObjectName('sourceDesk'); shell.addWidget(self.content)
         self.content.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        outer = QVBoxLayout(self.content); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(8)
-        self.bunny_exclusion_widgets = (self.content, self.close_button)
+        outer = QVBoxLayout(self.content); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(6)
+        # 兔白 keeps out of the open source monitor as she keeps out of the main picture; she is never
+        # masked against it (2026-12-08: the mask read as the panel covering her).
+        self.bunny_exclusion_widgets = (self.picture_row, self.content, self.close_button)
 
-        self.ruler = SourceRuler(self); self.ruler.setMinimumHeight(40); self.ruler.setFixedHeight(46); outer.addWidget(self.ruler)
+        self.ruler = SourceRuler(self); self.ruler.setFixedHeight(42); outer.addWidget(self.ruler)
         self.ruler.setToolTip('点击定位，拖动 I/O 调整区间；Ctrl+滚轮缩放')
+        # Zoom has no visible control (Ctrl+wheel on the bar); the slider and scroll bar hold the state.
         self.zoom = QSlider(Qt.Orientation.Horizontal); self.zoom.setObjectName('sourceVolume'); self.zoom.setRange(1, 100)
         self.zoom.setToolTip('放大时间条'); self.zoom.valueChanged.connect(self._zoom_changed)
         self.scroll = QScrollBar(Qt.Orientation.Horizontal); self.scroll.valueChanged.connect(self._scroll_changed)
-        self.zoom_row = QWidget(self.content)
+        self.zoom_row = QWidget(self.content); self.zoom_row.hide()
         navigation = QHBoxLayout(self.zoom_row); navigation.setSpacing(8); navigation.setContentsMargins(2, 0, 2, 0)
-        zoom_label = QLabel('缩放'); zoom_label.setObjectName('sourcePointLabel')
-        navigation.addWidget(zoom_label); navigation.addWidget(self.zoom, 1); navigation.addWidget(self.scroll, 2)
-        outer.addWidget(self.zoom_row)
+        navigation.addWidget(self.zoom, 1); navigation.addWidget(self.scroll, 2)
 
-        transport = self.transport_layout = QHBoxLayout(); transport.setSpacing(6); transport.setContentsMargins(2, 0, 2, 0)
+        # ---- transport: playhead time, I, back / play / ahead, O, volume ------------------------
+        transport = self.transport_layout = QHBoxLayout(); transport.setSpacing(4); transport.setContentsMargins(0, 0, 0, 0)
         self.time_edit = self.time_field(lambda: self._time_edited('position'))
         self.time_edit.setProperty('role', 'position'); self.time_edit.setFixedWidth(132)
         self.time_edit.setToolTip('源播放头；可直接输入时间')
-        transport.addWidget(self.time_edit); transport.addStretch(1)
         self.play_button = self.icon_button('fa5s.play', '播放 (Space)', self.toggle_play, 'sourcePlay', 'on_accent', 14)
         back = self.icon_button('fa5s.step-backward', '后退 1 帧 (←)', lambda: self.step(-1), 'sourceRound', 'secondary', 11)
         ahead = self.icon_button('fa5s.step-forward', '前进 1 帧 (→)', lambda: self.step(1), 'sourceRound', 'secondary', 11)
         self.transport_buttons = (back, self.play_button, ahead)
+        self.point_layouts = []; self.point_buttons = {}; self.nudge_buttons = {}
+        self.in_edit = self.time_field(lambda: self._time_edited('in_ms'))
+        self.out_edit = self.time_field(lambda: self._time_edited('out_ms'))
+        groups = {}
+        for letter, label, which, field, tip in (('I', '入点', 'in_ms', self.in_edit, '把入点设在源播放头 (I)'),
+                                                 ('O', '出点', 'out_ms', self.out_edit, '把出点设在源播放头 (O)')):
+            button = self.point(label, field, lambda _=False, key=which: self.set_boundary(key, self.position_ms), tip, letter=letter)
+            self.point_buttons[which] = button
+            group = QHBoxLayout(); group.setSpacing(2); group.setContentsMargins(0, 0, 0, 0)
+            for direction, mark in ((-1, '−'), (1, '+')):
+                control = QToolButton(); control.setObjectName('sourceNudge'); control.setText(mark + '1')
+                action = letter + '  ' + label + ' ' + mark + '1f'; control.setToolTip(action); control.setAccessibleName(action)
+                control.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                control.clicked.connect(lambda _, key=which, step=direction: self.nudge_boundary(key, step))
+                self.nudge_buttons[which, direction] = control
+            group.addWidget(self.nudge_buttons[which, -1]); group.addWidget(button); group.addWidget(self.nudge_buttons[which, 1])
+            groups[which] = group
+        transport.addWidget(self.time_edit); transport.addStretch(1)
+        transport.addLayout(groups['in_ms']); transport.addSpacing(4)
         for control in self.transport_buttons: transport.addWidget(control)
+        transport.addSpacing(4); transport.addLayout(groups['out_ms'])
         transport.addStretch(1)
         self.mute_button = self.icon_button('fa5s.volume-up', '试听静音', self._toggle_mute, 'sourceGlyph', 'muted', 12)
         transport.addWidget(self.mute_button)
@@ -561,25 +807,8 @@ class StudioSourceMonitor(QWidget):
         outer.addLayout(transport)
         yield from budget.checkpoint()
 
-        # ---- 选段：入点、出点，选了多长 ----------------------------------------------------
-        range_card, range_box = self.card(); range_box.setContentsMargins(10, 9, 10, 10); range_box.setSpacing(8)
-        self.point_layouts = []; self.point_buttons = {}; self.nudge_buttons = {}
-        self.points_layout = QHBoxLayout(); self.points_layout.setSpacing(8); range_box.addLayout(self.points_layout)
-        self.in_edit = self.time_field(lambda: self._time_edited('in_ms'))
-        self.out_edit = self.time_field(lambda: self._time_edited('out_ms'))
-        for label, which, field, tip in (('I  入点', 'in_ms', self.in_edit, '把入点设在源播放头 (I)'),
-                                         ('O  出点', 'out_ms', self.out_edit, '把出点设在源播放头 (O)')):
-            column = QVBoxLayout(); column.setSpacing(4); column.setContentsMargins(0, 0, 0, 0)
-            button = self.point(label, field, lambda _=False, key=which: self.set_boundary(key, self.position_ms), tip)
-            column.addWidget(button); self.point_buttons[which] = button
-            steps = QHBoxLayout(); steps.setSpacing(4); steps.setContentsMargins(0, 0, 0, 0)
-            for direction, mark in ((-1, '−'), (1, '+')):
-                control = QToolButton(); control.setObjectName('sourceNudge'); control.setText(mark + '1 帧')
-                control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-                action = label + ' ' + mark + '1f'; control.setToolTip(action); control.setAccessibleName(action)
-                control.clicked.connect(lambda _, key=which, step=direction: self.nudge_boundary(key, step))
-                steps.addWidget(control, 1); self.nudge_buttons[which, direction] = control
-            column.addLayout(steps); self.points_layout.addLayout(column, 1)
+        # The selection's length and its 试看 / 清除 stay as hidden widgets (2026-12-04) for the code
+        # and audits that read them; the band on the bar shows the length now.
         self.selection_card = self.selection_handle = SourceSelectionArea(self)
         self.selection_handle.setObjectName('sourceSelectionHandle')
         grip = QHBoxLayout(self.selection_handle); grip.setContentsMargins(2, 0, 2, 0); grip.setSpacing(4)
@@ -589,40 +818,33 @@ class StudioSourceMonitor(QWidget):
         for widget in (caption, self.range_label, self.total_label):
             widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True); grip.addWidget(widget)
         grip.addStretch(1)
-        # 2026-12-04 (user): the 选段 / 试看 / 清除 line under the two points is gone. Its widgets
-        # stay (hidden) for the code that reads the selection's length.
-        self.selection_row = QWidget(range_card); self.selection_row.hide()
+        self.selection_row = QWidget(self.content); self.selection_row.hide()
         selection = QHBoxLayout(self.selection_row); selection.setSpacing(6); selection.addWidget(self.selection_handle, 1)
         selection.addWidget(self.link_button('试看', self.play_selection)); selection.addWidget(self.link_button('清除', self.clear_range))
-        outer.addWidget(range_card)
         yield from budget.checkpoint()
 
-        # ---- 加到时间线：加哪一部分，加到哪条轨 -----------------------------------------------
-        add_card, add_box = self.card(); add_box.setContentsMargins(10, 9, 10, 10); add_box.setSpacing(8)
-        self.add_heading = QWidget(add_card)
-        heading = QHBoxLayout(self.add_heading); heading.setSpacing(6); heading.setContentsMargins(0, 0, 0, 0)
-        add_title = QLabel('加到时间线'); add_title.setObjectName('sourceSectionTitle'); heading.addWidget(add_title)
-        add_hint = ElidedLabel('点一下加到播放头，或拖到轨道上'); add_hint.setObjectName('sourcePointLabel')
-        heading.addWidget(add_hint, 1); add_box.addWidget(self.add_heading)
-        self._desk_boxes = (outer, range_box, add_box)
-        segment = QFrame(); segment.setObjectName('sourceSegment')
-        modes = QHBoxLayout(segment); modes.setContentsMargins(4, 4, 4, 4); modes.setSpacing(4); self.mode_buttons = {}
+        # ---- adding: which part (click = at the playhead, drag = onto a track), which tracks ---------
+        self.add_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight); self.add_layout.setSpacing(6)
+        self.add_layout.setContentsMargins(0, 0, 0, 0)
+        segment = self.mode_segment = QFrame(); segment.setObjectName('sourceSegment')
+        segment.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        modes = QHBoxLayout(segment); modes.setContentsMargins(2, 2, 2, 2); modes.setSpacing(2); self.mode_buttons = {}
         for mode, label, icon in (('av', '音视频', 'fa5s.photo-video'), ('video', '仅视频', 'fa5s.film'), ('audio', '仅音频', 'fa5s.volume-up')):
-            control = SourceDragButton(label, self, mode); install_themed_icon(control, icon, 'secondary'); control.setIconSize(QSize(13, 13))
+            control = SourceDragButton(label, self, mode); install_themed_icon(control, icon, 'secondary'); control.setIconSize(QSize(12, 12))
             control.setCursor(Qt.CursorShape.PointingHandCursor)
-            modes.addWidget(control, 1); self.mode_buttons[mode] = control
-        add_box.addWidget(segment)
-        self.targets_layout = QBoxLayout(QBoxLayout.Direction.TopToBottom); self.targets_layout.setSpacing(6)
+            modes.addWidget(control); self.mode_buttons[mode] = control
+        self.add_layout.addWidget(segment)
+        self.targets_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight); self.targets_layout.setSpacing(6)
         self.video_target = QComboBox(); self.audio_target = QComboBox(); self.stream = QComboBox()
         for combo, tip in ((self.video_target, '目标画面轨'), (self.audio_target, '目标音轨'), (self.stream, '源音频流')):
             combo.setObjectName('sourceTarget'); combo.setMinimumWidth(0)
             combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             combo.setToolTip(tip); self.targets_layout.addWidget(combo, 1)
         self.stream.currentIndexChanged.connect(self._stream_changed); self.video_target.currentIndexChanged.connect(self._target_changed)
-        add_box.addLayout(self.targets_layout)
+        self.add_layout.addLayout(self.targets_layout, 1)
+        outer.addLayout(self.add_layout)
         # Kept for callers and shortcuts; the three buttons above add in one click.
-        self.insert_button = self.button('加入', self.insert); self.insert_button.setParent(add_card); self.insert_button.hide()
-        outer.addWidget(add_card)
+        self.insert_button = self.button('加入', self.insert); self.insert_button.setParent(self.content); self.insert_button.hide()
         self.status = StatusLabel(self); self.status.setWordWrap(False); outer.addWidget(self.status)
         self.setAcceptDrops(True)
         self._show_empty(True)
@@ -712,9 +934,8 @@ class StudioSourceMonitor(QWidget):
         event.acceptProposedAction()
         QTimer.singleShot(0, self, lambda: open_source_monitor(self.page, asset_id))
 
-    @staticmethod
-    def _new_surface():
-        surface=QFrame()
+    def _new_surface(self):
+        surface=SourceSurface(self)
         surface.setObjectName('videoSurface');surface.setStyleSheet('background: #101014;')
         surface.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors,sys.platform=='win32')
         surface.setAttribute(Qt.WidgetAttribute.WA_NativeWindow,sys.platform!='darwin')
@@ -755,24 +976,20 @@ class StudioSourceMonitor(QWidget):
         button.clicked.connect(callback)
         return button
 
-    @staticmethod
-    def card(frame=None):
-        frame = frame if frame is not None else QFrame(); frame.setObjectName('sourceCard')
-        layout = QVBoxLayout(frame); layout.setContentsMargins(12, 10, 12, 12); layout.setSpacing(10)
-        return frame, layout
-
-    def point(self, label, field, callback, tip):
+    def point(self, label, field, callback, tip, letter=''):
+        """A set-at-playhead pill for the transport row (2026-12-08): the lettered badge in the
+        band's colour, the caption when there is room, and the point's timecode."""
         frame = SourcePointButton(field, callback, tip)
-        row = QHBoxLayout(frame); row.setContentsMargins(8, 5, 6, 5); row.setSpacing(4)
-        text = QBoxLayout(QBoxLayout.Direction.TopToBottom); text.setSpacing(0); self.point_layouts.append(text)
-        caption = QLabel(label); caption.setObjectName('sourcePointLabel')
-        caption.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        text.addWidget(caption); text.addWidget(field); row.addLayout(text, 1)
-        flag = self.icon_button('fa5s.flag', tip, callback, 'sourcePointSet', 'accent', 11)
-        flag.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        flag.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        row.addWidget(flag)
-        frame.setMinimumHeight(44)      # caption + timecode are never squeezed into each other
+        row = QHBoxLayout(frame); row.setContentsMargins(4, 2, 8, 2); row.setSpacing(5)
+        self.point_layouts.append(row)
+        frame.badge = QLabel(letter); frame.badge.setObjectName('sourcePointBadge')
+        frame.badge.setAlignment(Qt.AlignmentFlag.AlignCenter); frame.badge.setVisible(bool(letter))
+        frame.caption = QLabel(label); frame.caption.setObjectName('sourcePointLabel')
+        for widget in (frame.badge, frame.caption):
+            widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            row.addWidget(widget)
+        row.addWidget(field)
+        frame.setProperty('point', 'in' if letter == 'I' else 'out' if letter == 'O' else '')
         return frame
 
     @staticmethod
@@ -862,7 +1079,6 @@ class StudioSourceMonitor(QWidget):
         self.visual.setCurrentIndex(1 if waves else 0)
         self.pixel_view.setVisible(video and not waves and sys.platform == 'win32')
         self._fit_picture()
-        self._publish_strip()
         streams = self.asset.audio_metadata.get('streams') or ([{}] if audio else [])
         if self.stream.count() != len(streams):
             selected = int(source_state(self.project, self.asset_id).get('stream_index') or 0)
@@ -1099,6 +1315,9 @@ class StudioSourceMonitor(QWidget):
         for field, value in ((self.in_edit, start), (self.out_edit, end)):
             if not field.hasFocus():
                 field.setText(format_timeline_timecode(value))
+        for which, value in (('in_ms', start), ('out_ms', end)):
+            button = self.point_buttons[which]
+            button.setToolTip(button.base_tip + '\n' + format_timeline_timecode(value))
         span = format_timeline_timecode(end-start)
         self.range_label.setText(span[3:] if span.startswith('00:') else span)
         self.total_label.setText('/ '+format_timeline_timecode(self.asset.duration_ms if self.asset else 0))
@@ -1174,6 +1393,18 @@ class StudioSourceMonitor(QWidget):
         except (ValueError, KeyError) as exc:
             self.status.setText(str(exc))
 
+    def picture_mode(self):
+        """What a drag of the picture carries: what 音视频 carries, or the part the source has."""
+        video, audio = source_capabilities(self.asset) if self.asset else (False, False)
+        return 'av' if video and audio else 'video' if video else 'audio'
+
+    def drag_picture(self, widget):
+        if not self.asset:
+            return
+        mode = self.picture_mode()
+        self.set_mode(mode)
+        self.start_drag(widget, mode)
+
     def start_drag(self, widget, mode='auto'):
         if not self.asset:
             return
@@ -1207,7 +1438,6 @@ class StudioSourceMonitor(QWidget):
 
     def _window_changed(self):
         self.peaks = None
-        self._publish_strip()
         self.ruler.update(); self.waveform.update(); self.wave_timer.start()
 
     def _request_wave(self):
@@ -1277,8 +1507,6 @@ class StudioSourceMonitor(QWidget):
         self.pause()
         self.timer.stop(); self.seek_timer.stop(); self.wave_timer.stop()
         self.wave_cache.reset()
-        self.strip_times = ()
-        if self.strip_cache: self.strip_cache.set_view(())
         self.resolver.reset(); self.source_token += 1
         self.asset_id = ''; self.project = None; self.peaks = None; self.wave_key = ''
         self.playback_source = ''; self.loading = False
@@ -1290,98 +1518,117 @@ class StudioSourceMonitor(QWidget):
 
     def shutdown(self):
         self.closed = True; self.reset(); self.wave_cache.close(); self.resolver.close()
-        if getattr(self, 'strip_cache', None): self.strip_cache.close()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if self._control_steps is not None:
             return
+        self._arrange()
         self._fit_picture()
-        self._publish_strip()
 
-    DENSITY_STEP = 112      # about what the tight desk gives back to the picture
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange) and self._control_steps is None:
+            self._tier_widths = None          # the rows' widths are measured again under the new style
+            QTimer.singleShot(0, self, self._arrange)
 
     def _fit_picture(self):
+        """The picture (or waveform) fills the viewport row, whole: aspect kept, never cropped."""
         meta = self.asset.video_metadata if self.asset else {}
         width, height = int(meta.get('width') or 16), int(meta.get('height') or 9)
         if int(meta.get('rotation') or 0) % 180: width, height = height, width
-        self.narrow = self.width() < 330
-        self.volume.setVisible(not self.narrow)
         row = self.picture_row
         if self.visual.currentIndex() == 1:      # the waveform uses the whole plate
-            width, height = 16, 6
             size = QSize(max(1, row.width()), max(1, row.height()))
         else:
             size = QSize(max(1, width), max(1, height)).scaled(max(1, row.width()), max(1, row.height()),
                                                                Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1, 1))
-        self.visual.setFixedSize(size)
+        if self.visual.size() != size:
+            self.visual.setFixedSize(size)
         row.place_picture()
-        if self.compact is None:
-            self._set_density(False)
-        if not row.isVisible():
-            return
-        # Roomy while the picture still gets its share; on a short page the desk tightens instead
-        # (no zoom row, heading or frame nudges, targets on one line), so the picture is never a sliver.
-        # 2026-12-04 (user): a 16:9 picture should span the page; the desk tightens before it lets
-        # the picture shrink (it used to give up at 36 % of the page).
-        wanted = min(round(row.width()*height/max(1, width)), round(self.height()*.5))
-        tighter = (True if not self.compact and row.height() < wanted - 2 else
-                   False if self.compact and row.height() - self.DENSITY_STEP >= wanted + 8 else None)
-        if tighter is not None and not self._density_pending:
-            self._density_pending = True
-            def apply():
-                self._density_pending = False
-                self._set_density(tighter)
-            QTimer.singleShot(0, self, apply)
 
-    def _set_density(self, compact):
-        wide = compact or self.width() >= 560
-        direction = QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom
-        if self.targets_layout.direction() != direction:
-            self.targets_layout.setDirection(direction)
-        if compact == self.compact:
-            return
-        self.compact = compact
-        self.ruler.setFixedHeight(40 if compact else 46)
-        self.zoom_row.setVisible(not compact); self.add_heading.setVisible(not compact)
-        outer, range_box, add_box = self._desk_boxes
-        outer.setSpacing(5 if compact else 8)
-        self.layout().setSpacing(5 if compact else 8)
-        self.layout().setContentsMargins(*((8, 4, 8, 6) if compact else (10, 8, 10, 10)))
-        self.picture_row.setMinimumHeight(40 if compact else 48)
-        for box in (range_box, add_box):
-            box.setContentsMargins(*((8, 6, 8, 7) if compact else (10, 9, 10, 10))); box.setSpacing(5 if compact else 8)
-        for control in self.transport_buttons:
-            control.setProperty('compact', compact); control.style().unpolish(control); control.style().polish(control)
+    # Transport row, widest first: the pills' captions go first, then the ±1 frame nudges, then the
+    # pills' timecodes (the band still shows the range), and last the volume slider (the speaker
+    # opens it). Measured once per style, so a splitter drag only compares numbers.
+    TIERS = ('full', 'roomy', 'medium', 'tight')
+
+    def _apply_tier(self, tier):
+        captions, nudges, codes = tier == 'full', tier in ('full', 'roomy'), tier != 'tight'
+        for button in self.point_buttons.values():
+            button.caption.setVisible(captions); button.editor.setVisible(codes)
         for control in self.nudge_buttons.values():
-            control.setVisible(not compact)      # short page: ← / → step the playhead, then I / O
+            control.setVisible(nudges)
+        compact = tier == 'tight'
+        if bool(self.time_edit.property('compact')) != compact:
+            self.time_edit.setProperty('compact', compact)
+            self.time_edit.style().unpolish(self.time_edit); self.time_edit.style().polish(self.time_edit)
+            for control in self.transport_buttons:
+                control.setProperty('compact', compact); control.style().unpolish(control); control.style().polish(control)
+        self.time_edit.setFixedWidth(self._timecode_width(self.time_edit, 14) if compact else 132)
+        self.tier = tier
 
-    def _publish_strip(self):
-        from .video_filmstrip import FilmstripCache, FilmstripView
-        if not self.isVisible() or not self.asset or not source_capabilities(self.asset)[0]:
-            self.strip_times = ()
-            if self.strip_cache: self.strip_cache.set_view(())
+    @staticmethod
+    def _timecode_width(field, pad):
+        field.ensurePolished()
+        return field.fontMetrics().horizontalAdvance('00:00:00.000') + pad
+
+    def _measure_tiers(self):
+        for field in (self.in_edit, self.out_edit):
+            width = self._timecode_width(field, 10)
+            field.setMinimumWidth(width); field.setMaximumWidth(width)
+        self.volume.setVisible(True)
+        def invalidate(layout):
+            # Sub-layouts and widget items keep cached hints until the next activation; measure now.
+            layout.invalidate()
+            for index in range(layout.count()):
+                item = layout.itemAt(index)
+                item.invalidate()
+                if item.layout() is not None:
+                    invalidate(item.layout())
+                elif item.widget() is not None:
+                    if item.widget().layout() is not None:
+                        invalidate(item.widget().layout())
+                    item.widget().updateGeometry()          # drops the item's cached size hints
+        widths = {}
+        for tier in self.TIERS:
+            self._apply_tier(tier)
+            invalidate(self.transport_layout)
+            widths[tier] = self.transport_layout.sizeHint().width()
+        self.volume.setVisible(not self.narrow)
+        self._tier_widths = widths
+        self.tier = None
+
+    def _arrange(self):
+        if self._control_steps is not None:
             return
-        if self.strip_cache is None:
-            self.strip_cache = FilmstripCache(self, memory_bytes=4*1024*1024)
-            self.strip_cache.updated.connect(lambda _path: self.ruler.update())
-        count = min(12, max(2, self.width()//58)); end = max(0, self.asset.duration_ms-1)
-        self.strip_lod = max(1, self.view_span//count)
-        self.strip_times = tuple(min(end, self.view_start+index*self.strip_lod) for index in range(count))
-        self.strip_cache.set_view((FilmstripView(self.asset.canonical_source, self.strip_times, owner='source-monitor',
-            source_in_ms=0, source_out_ms=self.asset.duration_ms, lod_ms=self.strip_lod),))
+        if self._tier_widths is None:
+            self._measure_tiers()
+        room = self.width() - 16
+        tier = next((name for name in self.TIERS if self._tier_widths[name] <= room), 'tight')
+        if tier != self.tier:
+            self._apply_tier(tier)
+        narrow = room < self._tier_widths['tight']
+        if narrow != self.narrow or self.volume.isVisible() == narrow:
+            self.narrow = narrow
+            self.volume.setVisible(not narrow)
+        one_line = room >= self.mode_segment.sizeHint().width() + 2*190
+        direction = QBoxLayout.Direction.LeftToRight if one_line else QBoxLayout.Direction.TopToBottom
+        if self.add_layout.direction() != direction:
+            self.add_layout.setDirection(direction)
+        targets = QBoxLayout.Direction.LeftToRight if room >= 300 else QBoxLayout.Direction.TopToBottom
+        if self.targets_layout.direction() != targets:
+            self.targets_layout.setDirection(targets)
 
     def hideEvent(self, event):
         if self._control_steps is None:
             self.pause()
             self.timer.stop()
-        if self.strip_cache: self.strip_cache.set_view(())
         super().hideEvent(event)
 
     def showEvent(self,event):
         self._ensure_controls()
         super().showEvent(event)
-        self._fit_picture(); self._publish_strip()
+        self._arrange(); self._fit_picture()
         if self.asset:self.timer.start()
         else:self._show_empty(True)
 

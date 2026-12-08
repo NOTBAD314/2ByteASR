@@ -360,8 +360,10 @@ def test_studio_direct_controls_live_box_points_save_and_undo(studio_masks, tmp_
     # With a mask chosen its 追踪 and 用途 sections are both open.
     await_gui(lambda: buttons['both'].isVisible() and buttons['reselect'].isVisible())
     assert not buttons['rect'].isVisible() and not buttons['positive'].isVisible()
-    visible_controls = ('mosaic','grade','foreground','extract','feather','expand','edge')
-    await_gui(lambda: all(buttons[key].isVisible() for key in visible_controls))
+    # 2026-12-08 (draft C): 用途 and 边缘 are pages of the card.
+    for tab, visible_controls in (('use', ('mosaic','grade','foreground','extract')), ('edge', ('feather','expand','edge'))):
+        control.panel.tabs[tab].click()
+        await_gui(lambda: all(buttons[key].isVisible() for key in visible_controls))
     for button,point in [(Qt.LeftButton,(39+stamp//100*4,35+stamp//100*2)),(Qt.RightButton,(117,61))]:
         QTest.mouseClick(control.canvas,button,pos=on_canvas(control,*point))
         await_gui(lambda: control.seg_job is None, control.panel.status.text)

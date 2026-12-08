@@ -6,6 +6,7 @@ from PySide6.QtGui import QUndoCommand
 from PySide6.QtWidgets import QApplication
 
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for
+from .studio_commands import SpliceCuesCommand
 from .studio_edit_sequence import sequence_of, replace_runtime_sequence
 
 
@@ -50,10 +51,12 @@ class DeleteTrackCommand(QUndoCommand):
         super().__init__('删除视频片段及关联音频' if clip_ids is not None else delete_label(project, kind, track_id))
         self.project, self.page = project, page
         self.kind, self.track_id = kind, track_id
-        self.fields = ('cues', 'speakers', 'render_settings') if kind == 'subtitle' else ('video_tracks', 'audio_tracks', 'av_track_groups', 'cues', 'render_settings')
+        if kind == 'subtitle':
+            raise ValueError('subtitle tracks are removed by DeleteSubtitleTracksCommand')
+        self.fields = ('video_tracks', 'audio_tracks', 'av_track_groups', 'cues', 'render_settings')
         from .studio_caption_timeline import independent_captions
         from ..projects.document_read import read_fields
-        self.media_only = kind != 'subtitle' and independent_captions(project)
+        self.media_only = independent_captions(project)
         if self.media_only:
             self.fields = ('video_tracks', 'audio_tracks', 'av_track_groups')
         self.before = {key: copy.deepcopy(getattr(project, key)) for key in self.fields}
@@ -88,113 +91,102 @@ class DeleteTrackCommand(QUndoCommand):
                         'selected_video_clip_id','selected_audio_track_id','selected_segment_id','selected_segment_ids',
                         'hidden_speakers','locked_speakers'):
                 if hasattr(page.timeline,key):self.ui_before[key] = copy.deepcopy(getattr(page.timeline,key))
-        if kind == 'subtitle':
-            if page and track_id in page.timeline.locked_speakers:
-                raise ValueError('轨道已锁定，请先解锁')
-            if not any(s.id == track_id for s in project.speakers):raise KeyError(track_id)
-            self.after['cues'] = [c for c in self.after['cues'] if c.speaker_id != track_id]
-            self.after['speakers'] = [s for s in self.after['speakers'] if s.id != track_id]
-            if self.selected_after not in {c.id for c in self.after['cues']}:
-                self.selected_after = next((c.id for c in self.after['cues']), '')
-            self.after_state['speaker_track_order'] = [key for key in self.after_state.get('speaker_track_order', []) if key != track_id]
-            self.dirty = D.CUE_MODEL | D.CUE_TIMING | D.TIMELINE_INDEX | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW | D.CUE_SELECTION
-        else:
-            videos = {track_id} if kind == 'video' else set()
-            audios = {track_id} if kind == 'audio' else set()
-            for group in project.av_track_groups:
-                if group.linked and (group.video_track_id in videos or group.audio_track_id in audios):
-                    videos.add(group.video_track_id);audios.add(group.audio_track_id)
-            tracks = [t for t in (*project.video_tracks,*project.audio_tracks) if t.id in videos | audios]
-            if not tracks:raise KeyError(track_id)
-            if any(t.locked for t in tracks):raise ValueError('关联轨道已锁定，请先解锁')
-            from .studio_media_pool import primary_video_track_id
-            if primary_video_track_id(project) in videos and self.before_sequence.video_track_locked:
-                raise ValueError('视频轨道已锁定，请先解锁')
-            if kind == 'video' and clip_ids is None:
-                # Removing a video lane owns only its actual linked clips.
-                # An audio lane containing independent material must survive.
-                removed_ids = {c.id for t in project.video_tracks if t.id in videos for c in t.clips}
-                for sound in self.after['audio_tracks']:
-                    if sound.id in audios:
-                        independent = [c for c in sound.clips if c.linked_video_clip_id not in removed_ids]
-                        if independent:
-                            sound.clips = independent
-                            audios.remove(sound.id)
-            if clip_ids is not None:
-                ids = set(clip_ids)
-                target = next(t for t in self.after['video_tracks'] if t.id == track_id)
-                if not ids or not ids <= {c.id for c in target.clips}:raise KeyError('所选片段已不存在')
-                target.clips = [c for c in target.clips if c.id not in ids]
-                for sound in self.after['audio_tracks']:
-                    if sound.id in audios:
-                        sound.clips = [c for c in sound.clips if c.linked_video_clip_id not in ids]
-                if track_id == primary_video_track_id(project):
-                    self.after_sequence.segments = [s for s in self.after_sequence.segments if s.id not in ids]
-                    self.after_sequence.empty_timeline = not self.after_sequence.segments
-                    self.sequence_changed = True
-                # Only this edit's now-empty group is eligible for removal.
-                if target.clips or any(t.clips for t in self.after['audio_tracks'] if t.id in audios):
-                    videos.clear();audios.clear()
-            self.after['video_tracks'] = [t for t in self.after['video_tracks'] if t.id not in videos]
-            self.after['audio_tracks'] = [t for t in self.after['audio_tracks'] if t.id not in audios]
+        videos = {track_id} if kind == 'video' else set()
+        audios = {track_id} if kind == 'audio' else set()
+        for group in project.av_track_groups:
+            if group.linked and (group.video_track_id in videos or group.audio_track_id in audios):
+                videos.add(group.video_track_id);audios.add(group.audio_track_id)
+        tracks = [t for t in (*project.video_tracks,*project.audio_tracks) if t.id in videos | audios]
+        if not tracks:raise KeyError(track_id)
+        if any(t.locked for t in tracks):raise ValueError('关联轨道已锁定，请先解锁')
+        from .studio_media_pool import primary_video_track_id
+        if primary_video_track_id(project) in videos and self.before_sequence.video_track_locked:
+            raise ValueError('视频轨道已锁定，请先解锁')
+        if kind == 'video' and clip_ids is None:
+            # Removing a video lane owns only its actual linked clips.
+            # An audio lane containing independent material must survive.
+            removed_ids = {c.id for t in project.video_tracks if t.id in videos for c in t.clips}
             for sound in self.after['audio_tracks']:
-                if sound.linked_video_track_id in videos:
-                    sound.linked_video_track_id = ''
-                    for clip in sound.clips:
-                        clip.linked_video_clip_id = '';clip.link_group_id = ''
-            self.after['av_track_groups'] = [g for g in self.after['av_track_groups'] if g.video_track_id not in videos and g.audio_track_id not in audios]
-            self.after_state['audio_solo_track_ids'] = [key for key in self.after_state.get('audio_solo_track_ids', []) if key not in videos | audios]
-            gains = self.after_state.get('audio_track_gain_db')
-            if isinstance(gains, dict):
-                for key in videos | audios:gains.pop(key,None)
-            if primary_video_track_id(project) in videos:
-                from .studio_edit_sequence import VideoSegment
-                new_primary = next(iter(self.after['video_tracks']), None)
-                self.after_state['primary_video_track_id'] = new_primary.id if new_primary else ''
-                assets = {a.asset_id:a for a in project.media_pool}
-                self.after_sequence.segments = [VideoSegment(c.id, assets[c.asset_id].canonical_source,
-                    c.source_in_ms,c.source_out_ms,c.timeline_in_ms,c.timeline_out_ms) for c in new_primary.clips] if new_primary else []
+                if sound.id in audios:
+                    independent = [c for c in sound.clips if c.linked_video_clip_id not in removed_ids]
+                    if independent:
+                        sound.clips = independent
+                        audios.remove(sound.id)
+        if clip_ids is not None:
+            ids = set(clip_ids)
+            target = next(t for t in self.after['video_tracks'] if t.id == track_id)
+            if not ids or not ids <= {c.id for c in target.clips}:raise KeyError('所选片段已不存在')
+            target.clips = [c for c in target.clips if c.id not in ids]
+            for sound in self.after['audio_tracks']:
+                if sound.id in audios:
+                    sound.clips = [c for c in sound.clips if c.linked_video_clip_id not in ids]
+            if track_id == primary_video_track_id(project):
+                self.after_sequence.segments = [s for s in self.after_sequence.segments if s.id not in ids]
                 self.after_sequence.empty_timeline = not self.after_sequence.segments
-                self.after_sequence.video_track_locked = bool(new_primary and new_primary.locked)
                 self.sequence_changed = True
-            # Removal of an explicitly chosen old owner ends that exclusive
-            # choice; undo restores it. A remaining offline Solo stays Solo.
-            if self.after_state.get('audio_master_track_id') in videos | audios:
-                self.after_state['audio_master_track_id'] = ''
-                self.after_state['audio_master_mode'] = 'mix_all'
-            if not self.after['video_tracks'] and not self.after['audio_tracks']:
-                self.after_sequence.segments=[];self.after_sequence.empty_timeline=True;self.sequence_changed=True
-            self.dirty = D.VIDEO_TRACKS | D.AUDIO_TRACKS | D.MEDIA_TIMING | D.VIDEO_COMPOSITION | D.TIMELINE_INDEX
-            # Preflight projected captions and range markers on a detached
-            # graph. Ordinary Delete leaves all remaining timeline gaps intact.
-            from .studio_clip_edit import _locked_caption_ranges
-            from .studio_edit_sequence import EditSequenceRuntime, timeline_duration_ms
-            working = copy.copy(project)
-            for key, value in self.after.items():setattr(working, key, copy.deepcopy(value))
-            if self.media_only:
-                from collections import ChainMap
-                working.studio_state = ChainMap(self.after_state, read_fields(project, 'studio_state'))
-            else:
-                working.studio_state = self.after_state
-            working._edit_sequence_runtime = EditSequenceRuntime(self.after_sequence)
-            locked = set(page.timeline.locked_speakers) if page else set()
-            if locked and not self.media_only and _locked_caption_ranges(project, locked) != _locked_caption_ranges(working, locked):
-                raise ValueError('关联字幕轨道已锁定，请先解锁；此次删除未提交')
-            try:
-                from .studio_transitions import reconcile_transitions
-            except ImportError:
-                pass
-            else:
-                reconcile_transitions(working)
-            duration = timeline_duration_ms(working)
-            for name in ('in_point_ms', 'out_point_ms'):
-                value = getattr(self.after_sequence, name)
-                if value is not None:setattr(self.after_sequence, name, min(max(0, value), duration))
-            if (self.after_sequence.in_point_ms is not None and self.after_sequence.out_point_ms is not None
-                    and self.after_sequence.out_point_ms <= self.after_sequence.in_point_ms):
-                self.after_sequence.in_point_ms = self.after_sequence.out_point_ms = None
-            self.sequence_changed |= self.before_sequence != self.after_sequence
-            self.dirty |= D.SEQUENCE_STRUCTURE | D.CUE_TIMING | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW
+            # Only this edit's now-empty group is eligible for removal.
+            if target.clips or any(t.clips for t in self.after['audio_tracks'] if t.id in audios):
+                videos.clear();audios.clear()
+        self.after['video_tracks'] = [t for t in self.after['video_tracks'] if t.id not in videos]
+        self.after['audio_tracks'] = [t for t in self.after['audio_tracks'] if t.id not in audios]
+        for sound in self.after['audio_tracks']:
+            if sound.linked_video_track_id in videos:
+                sound.linked_video_track_id = ''
+                for clip in sound.clips:
+                    clip.linked_video_clip_id = '';clip.link_group_id = ''
+        self.after['av_track_groups'] = [g for g in self.after['av_track_groups'] if g.video_track_id not in videos and g.audio_track_id not in audios]
+        self.after_state['audio_solo_track_ids'] = [key for key in self.after_state.get('audio_solo_track_ids', []) if key not in videos | audios]
+        gains = self.after_state.get('audio_track_gain_db')
+        if isinstance(gains, dict):
+            for key in videos | audios:gains.pop(key,None)
+        if primary_video_track_id(project) in videos:
+            from .studio_edit_sequence import VideoSegment
+            new_primary = next(iter(self.after['video_tracks']), None)
+            self.after_state['primary_video_track_id'] = new_primary.id if new_primary else ''
+            assets = {a.asset_id:a for a in project.media_pool}
+            self.after_sequence.segments = [VideoSegment(c.id, assets[c.asset_id].canonical_source,
+                c.source_in_ms,c.source_out_ms,c.timeline_in_ms,c.timeline_out_ms) for c in new_primary.clips] if new_primary else []
+            self.after_sequence.empty_timeline = not self.after_sequence.segments
+            self.after_sequence.video_track_locked = bool(new_primary and new_primary.locked)
+            self.sequence_changed = True
+        # Removal of an explicitly chosen old owner ends that exclusive
+        # choice; undo restores it. A remaining offline Solo stays Solo.
+        if self.after_state.get('audio_master_track_id') in videos | audios:
+            self.after_state['audio_master_track_id'] = ''
+            self.after_state['audio_master_mode'] = 'mix_all'
+        if not self.after['video_tracks'] and not self.after['audio_tracks']:
+            self.after_sequence.segments=[];self.after_sequence.empty_timeline=True;self.sequence_changed=True
+        self.dirty = D.VIDEO_TRACKS | D.AUDIO_TRACKS | D.MEDIA_TIMING | D.VIDEO_COMPOSITION | D.TIMELINE_INDEX
+        # Preflight projected captions and range markers on a detached
+        # graph. Ordinary Delete leaves all remaining timeline gaps intact.
+        from .studio_clip_edit import _locked_caption_ranges
+        from .studio_edit_sequence import EditSequenceRuntime, timeline_duration_ms
+        working = copy.copy(project)
+        for key, value in self.after.items():setattr(working, key, copy.deepcopy(value))
+        if self.media_only:
+            from collections import ChainMap
+            working.studio_state = ChainMap(self.after_state, read_fields(project, 'studio_state'))
+        else:
+            working.studio_state = self.after_state
+        working._edit_sequence_runtime = EditSequenceRuntime(self.after_sequence)
+        locked = set(page.timeline.locked_speakers) if page else set()
+        if locked and not self.media_only and _locked_caption_ranges(project, locked) != _locked_caption_ranges(working, locked):
+            raise ValueError('关联字幕轨道已锁定，请先解锁；此次删除未提交')
+        try:
+            from .studio_transitions import reconcile_transitions
+        except ImportError:
+            pass
+        else:
+            reconcile_transitions(working)
+        duration = timeline_duration_ms(working)
+        for name in ('in_point_ms', 'out_point_ms'):
+            value = getattr(self.after_sequence, name)
+            if value is not None:setattr(self.after_sequence, name, min(max(0, value), duration))
+        if (self.after_sequence.in_point_ms is not None and self.after_sequence.out_point_ms is not None
+                and self.after_sequence.out_point_ms <= self.after_sequence.in_point_ms):
+            self.after_sequence.in_point_ms = self.after_sequence.out_point_ms = None
+        self.sequence_changed |= self.before_sequence != self.after_sequence
+        self.dirty |= D.SEQUENCE_STRUCTURE | D.CUE_TIMING | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW
         self.dirty |= D.AUTOSAVE | D.TIMELINE_PIXELS | D.PROJECT_METADATA | D.CUE_MODEL | D.CUE_TIMING
         if self.media_only:
             self.dirty &= ~(D.CUE_MODEL | D.CUE_TIMING)
@@ -206,7 +198,7 @@ class DeleteTrackCommand(QUndoCommand):
         fields = self.before if undo else self.after
         state = self.before_state if undo else self.after_state
         selected = self.selected_before if undo else self.selected_after
-        if self.page and self.kind != 'subtitle':self.page._defer_clip_edit_seek = True
+        if self.page:self.page._defer_clip_edit_seek = True
         try:
             with state_for(project).transaction(project, action_id=self.text(), dirty=self.dirty,
                                                 selection_after=selected,
@@ -221,35 +213,166 @@ class DeleteTrackCommand(QUndoCommand):
                 if self.sequence_changed:
                     replace_runtime_sequence(project,copy.deepcopy(self.before_sequence if undo else self.after_sequence))
         finally:
-            if self.page and self.kind != 'subtitle':self.page._defer_clip_edit_seek = False
+            if self.page:self.page._defer_clip_edit_seek = False
         page = self.page
         if page is not None and page.project is project:
             if not undo:
                 page.timeline.selected_track_header = None
                 page.timeline.selected_video_clip_id = ''
                 page.timeline.selected_segment_id = '';page.timeline.selected_segment_ids.clear()
-                if self.kind == 'subtitle':
-                    page.timeline.hidden_speakers.discard(self.track_id)
-                    page.timeline.locked_speakers.discard(self.track_id)
             page.timeline.reindex_project()
             if selected:page.select_cue(selected)
             if undo:
                 for key,value in self.ui_before.items():setattr(page.timeline,key,copy.deepcopy(value))
                 page.timeline.update()
             page.ensure_active_subtitle_renderer(reason='delete_track_undo' if undo else 'delete_track')
-            if self.kind != 'subtitle':
-                from .studio_edit_sequence import timeline_duration_ms
-                target = min(self.playhead_before, timeline_duration_ms(project))
-                page.timeline.set_playhead(target)
-                page._seek(target / 1000.0)
+            from .studio_edit_sequence import timeline_duration_ms
+            target = min(self.playhead_before, timeline_duration_ms(project))
+            page.timeline.set_playhead(target)
+            page._seek(target / 1000.0)
 
     def redo(self):self._apply(False)
     def undo(self):self._apply(True)
 
 
+_TIMELINE_FOCUS = ('selection_scope', 'selected_track_header', 'selected_id', 'selected_ids', 'selected_video_track_id',
+                   'selected_video_clip_id', 'selected_audio_track_id', 'selected_segment_id', 'selected_segment_ids',
+                   'hidden_speakers', 'locked_speakers')
+
+
+def uncovered_display_edges(project, removed, speakers):
+    """Blanks of 500 ms or less that the removed captions used to fill: ``{caption id: edge}``.
+
+    An edge is ``(end, transform, new end, new transform)`` of the caption before the blank, planned
+    like the gaps between two merged speakers (``prepare_merge_edges``): the same limit, the same
+    protected boundaries. A blank the removed captions never touched is left as it is."""
+    if not removed:
+        return {}
+    from bisect import bisect_left
+    from itertools import accumulate
+    from ..projects.speaker_organization import prepare_merge_edges
+    spans = sorted((cue.start_ms, cue.end_ms) for cue in removed)
+    starts = [start for start, _ in spans]
+    reach = list(accumulate((end for _, end in spans), max))
+
+    def uncovered(left, right):
+        rank = bisect_left(starts, right.start_ms)
+        return rank > 0 and reach[rank-1] > left.end_ms
+
+    gone = {cue.id for cue in removed}
+    remaining = copy.copy(project)
+    remaining.cues = [cue for cue in project.cues if cue.id not in gone]
+    remaining.speakers = speakers
+    return {key: edge for key, (_, _, edge) in prepare_merge_edges(remaining, uncovered=uncovered).items()}
+
+
+class DeleteSubtitleTracksCommand(SpliceCuesCommand):
+    """Remove subtitle tracks with their speakers and captions: one step, one undo (2026-12-07).
+
+    The command keeps its own copy of the removed captions and nothing else. The speaker list, the
+    track order and the display edges it closes are exchanged by reference, and the history records
+    exactly those (``journal_scope``). Before, a click copied the whole project eight times
+    (0.45 s on 340 captions) and replaced every project setting on undo.
+    """
+    also_dirty = D.PROJECT_METADATA | D.ADVANCED_PREVIEW | D.CUE_SELECTION
+    also_state_keys = ('speaker_track_order',)
+
+    def __init__(self, project, track_ids, page=None, *, text='删除字幕轨道', refreshed=None):
+        ids = set(track_ids)
+        missing = ids - {speaker.id for speaker in project.speakers}
+        if missing or not ids:
+            raise KeyError(next(iter(missing), ''))
+        if page is not None and ids & set(page.timeline.locked_speakers):
+            raise ValueError('轨道已锁定，请先解锁')
+        cues = project.cues
+        positions = [rank for rank, cue in enumerate(cues) if cue.speaker_id in ids]
+        selected = state_for(project).selected_cue_id
+        if any(cues[rank].id == selected for rank in positions) or not selected:
+            selected = next((cue.id for cue in cues if cue.speaker_id not in ids), '')
+        super().__init__(project, 0, 0, (), text, removed_positions=positions, selection_after=selected)
+        self.track_ids, self.page, self.refreshed = ids, page, refreshed
+        self._speakers = project.speakers, [speaker for speaker in project.speakers if speaker.id not in ids]
+        order = project.studio_state.get('speaker_track_order')
+        self._orders = order, None if order is None else [key for key in order if key not in ids]
+        self._edges = uncovered_display_edges(project, self._before_cues, self._speakers[1])
+        self.also_cue_ids = frozenset(self._edges)
+        timeline = getattr(page, 'timeline', None)
+        self._focus = {key: copy.deepcopy(getattr(timeline, key)) for key in _TIMELINE_FOCUS if hasattr(timeline, key)}
+
+    def journal_scope(self):
+        """What the history compares before and after: these rows and these fields.
+
+        Not the removed captions' word evidence: a deletion leaves it as it is, and copying it
+        twice was most of what a click still cost."""
+        removed = [cue.id for cue in self._before_cues]
+        paths = {('speakers',), ('studio_state', 'speaker_track_order')}
+        if self._translations is not None:
+            for key in removed:
+                paths.update([('generation_metadata', 'translations', key),
+                              ('generation_metadata', 'translation_records', 'records', key)])
+        return {*removed, *self._edges}, paths
+
+    def also(self, forward):
+        project = self.project
+        if self._edges:
+            cues = project.cues                         # the list the splice has just built
+            for rank, cue in enumerate(cues):
+                edge = self._edges.get(cue.id)
+                if edge is not None:
+                    row = cue.with_interval(cue.start_ms, edge[2] if forward else edge[0])
+                    row.transform = edge[3] if forward else edge[1]
+                    cues[rank] = row
+        project.speakers = self._speakers[forward]
+        order = self._orders[forward]
+        if order is None:
+            project.studio_state.pop('speaker_track_order', None)
+        else:
+            project.studio_state['speaker_track_order'] = list(order)
+
+    def _apply(self, *args, **kwargs):
+        project, speakers, cues = self.project, self.project.speakers, self.project.cues
+        try:
+            super()._apply(*args, **kwargs)
+        except Exception:
+            # The splice built new lists; the previous ones are untouched.
+            project.speakers, project.cues = speakers, cues
+            state_for(project).reindex_cues(project)
+            raise
+
+    def _shown(self, undo):
+        page = self.page
+        if page is not None and page.project is self.project:
+            timeline = page.timeline
+            if not undo:
+                timeline.selected_track_header = None
+                timeline.selected_video_clip_id = ''
+                timeline.selected_segment_id = '';timeline.selected_segment_ids.clear()
+                timeline.hidden_speakers.difference_update(self.track_ids)
+                timeline.locked_speakers.difference_update(self.track_ids)
+            timeline.reindex_project()
+            selected = self._selection_before if undo else self._selection_after
+            if selected:page.select_cue(selected)
+            if undo:
+                for key, value in self._focus.items():setattr(timeline, key, copy.deepcopy(value))
+                timeline.update()
+            page.ensure_active_subtitle_renderer(reason='delete_track_undo' if undo else 'delete_track')
+        if self.refreshed is not None:
+            self.refreshed()
+
+    def redo(self):
+        super().redo()
+        self._shown(False)
+
+    def undo(self):
+        super().undo()
+        self._shown(True)
+
+
 def delete_track(page, kind, track_id):
     if page.project is None:return
-    try:command = DeleteTrackCommand(page.project,kind,track_id,page)
+    try:
+        command = (DeleteSubtitleTracksCommand(page.project, [track_id], page) if kind == 'subtitle'
+                   else DeleteTrackCommand(page.project, kind, track_id, page))
     except (ValueError,KeyError) as exc:
         page.save_state.setText(str(exc));return
     page.undo_stack.push(command)

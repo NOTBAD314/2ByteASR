@@ -21,7 +21,7 @@ from time import perf_counter_ns
 from ..diagnostics.save_trace import current as current_save_trace
 from typing import Any, Iterable
 
-from .studio_revisions import FrozenBlob, FrozenMap, FrozenReceiptRows, PersistenceRevision, freeze_json, thaw_json
+from .studio_revisions import CaptionField, DeferredJSON, FrozenBlob, FrozenMap, FrozenReceiptRows, PersistenceRevision, freeze_json, thaw_json
 
 # studio_state keys a content fingerprint ignores (studio_project).
 FINGERPRINT_IGNORED_STATE = frozenset({"last_opened", "review_risks", "review_confirmations", "cue_statuses"})
@@ -164,7 +164,7 @@ class FrozenTextCache:
 
     def frozen(self, value) -> str:
         """``encoder(thaw_json(value))``."""
-        if isinstance(value, (FrozenMap, FrozenBlob, FrozenReceiptRows)) or (isinstance(value, tuple) and value):
+        if isinstance(value, (FrozenMap, FrozenBlob, FrozenReceiptRows, DeferredJSON, CaptionField)) or (isinstance(value, tuple) and value):
             return self._lookup(value, lambda: self._encoder(thaw_json(value)))
         return self._encoder(thaw_json(value))
 
@@ -223,6 +223,52 @@ class FrozenTextCache:
         return len(missing)
 
 
+    def prefetch_captions(self, values, *, wait: bool = False) -> int:
+        """Word receipts, statuses and translations at a caption root, replayed in the worker."""
+        missing = [value for value in values if isinstance(value, CaptionField) and value.key is not None
+                   and not self.known(value)]
+        if not missing:
+            return 0
+        from ..system.resident_worker import shared_worker
+        worker = shared_worker()
+        if worker is None:
+            return 0
+        texts = worker.call("twobyteasr.projects.frozen_json_text:encode_caption_fields",
+                            (self._encoder is pretty, missing), wait=wait)
+        if not isinstance(texts, list) or len(texts) != len(missing):
+            return 0
+        for value, text in zip(missing, texts):
+            self._current[id(value)] = (value, text)
+        self.encoded += len(missing)
+        return len(missing)
+
+    def prefetch_journal(self, values, *, wait: bool = False) -> int:
+        """Text of packed edit-journal nodes, written out in the resident worker.
+
+        A ripple's node still holds its two caption roots: the worker replays
+        them, and the records it returns replace the roots in the node.
+        """
+        from .edit_journal import FrozenNode
+        missing = [value for value in values if isinstance(value, DeferredJSON)
+                   and isinstance(value.source, FrozenNode) and not self.known(value)]
+        if not missing:
+            return 0
+        from ..system.resident_worker import shared_worker
+        worker = shared_worker()
+        if worker is None:
+            return 0
+        nodes = [value.source.node for value in missing]
+        answer = worker.call("twobyteasr.projects.edit_journal:encode_nodes", (self._encoder is pretty, nodes), wait=wait)
+        if not isinstance(answer, list) or len(answer) != len(missing):
+            return 0
+        for value, node, (packed, text) in zip(missing, nodes, answer):
+            if packed is not None:
+                node['delta'].settle(packed)
+            self._current[id(value)] = (value, text)
+        self.encoded += len(missing)
+        return len(missing)
+
+
 def encode_blobs(request) -> list[str]:
     """Resident-worker job: text of each ``(data, plain)`` FrozenBlob."""
     pretty_text, blobs = request
@@ -243,6 +289,20 @@ def encode_blobs(request) -> list[str]:
         trace.add('json.blob_batch', started, perf_counter_ns(), blob_count=len(blobs),
                   processed_bytes=sum(len(data) for data, _ in blobs),
                   thaw_ms=thaw_ms, json_ms=encode_ms, output_characters=sum(map(len, result)))
+    return result
+
+
+def encode_caption_fields(request) -> list[str]:
+    """Resident-worker job: text of each ``CaptionField``; one replay per root and field."""
+    pretty_text, fields = request
+    encoder = pretty if pretty_text else dump
+    replayed: dict = {}
+    result = []
+    for field in fields:
+        key = id(field.revision), field.name
+        if key not in replayed:
+            replayed[key] = field.revision.field(field.name)
+        result.append(encoder(replayed[key][field.key]))
     return result
 
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from twobyteasr.projects.document_read import read_fields
 
-from twobyteasr.projects.document_read import read_cues, lookup_for_runtime
+from twobyteasr.projects.document_read import find_cue, read_cues, lookup_for_runtime
 
 import copy
 import hashlib
@@ -376,9 +376,9 @@ def build_visual_cue_snapshot(
         # 视图重建间隙里已消失的陈旧 id 返回 None（预热器跳过即可）。
         from ..timeline.studio_edit_sequence import source_cue_id_of
         resolved_id = source_cue_id_of(str(cue_id))
-        cue = next((item for item in read_cues(project) if item.id == cue_id), None)
+        cue = find_cue(read_cues(project), cue_id)
         if cue is None:
-            cue = next((item for item in read_cues(project) if item.id == resolved_id), None)
+            cue = find_cue(read_cues(project), resolved_id)
     if cue is None:
         return None
     if ((cue.transform.get('language_layers') and not cue.transform.get('_language_materialized'))

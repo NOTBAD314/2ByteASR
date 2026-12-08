@@ -55,7 +55,7 @@ class Timer:
 
 
 def test_hidden_prepare_consumes_cache_without_faking_visibility_or_starting_timers():
-    cls=methods('twobyteasr/studio/studio_video_canvas.py','MpvCanvas',{'prepare_loading_frame'})
+    cls=methods('twobyteasr/studio/canvas_reconcile.py','CanvasReconcileMixin',{'prepare_loading_frame'})
     canvas=cls();page,state=owned_page();calls=[]
     clock=canvas._playback_clock=object();canvas._navigation_visible=False;canvas._paused=True
     canvas._media_attached=True;canvas._clock_only=False;canvas._studio_page=lambda:page
@@ -71,7 +71,7 @@ def test_hidden_prepare_consumes_cache_without_faking_visibility_or_starting_tim
 
 
 def test_hidden_reconcile_privilege_requires_current_preparation():
-    cls=methods('twobyteasr/studio/studio_video_canvas.py','MpvCanvas',{'_reconcile_position'})
+    cls=methods('twobyteasr/studio/canvas_reconcile.py','CanvasReconcileMixin',{'_reconcile_position'})
     canvas=cls();page,state=owned_page();canvas._studio_page=lambda:page
     canvas._navigation_visible=False;canvas._sync_timer=Timer()
     class CachePumpReached(Exception):pass

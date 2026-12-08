@@ -30,6 +30,8 @@ def reduce_revision(root):
         split=getattr(step,'split_ids',())
         if hasattr(step, 'splice_operations'):
             split = {'operations':step.splice_operations, 'ids':step.splice_ids}
+            if patch is not None:
+                split['translations'] = patch.small
         edits.append((step.start,step.end,step.locked,step.dirty_ranges,step.state_keys,
                       dict(step.wire_geometry),dict(step.boundaries),dict(step.statuses),split,
                       ancestry,patch.stamp if patch is not None else None,
@@ -65,6 +67,9 @@ def restore(cues,state,metadata,evidence,edits):
             ops = [(key, tuple(RenderCueDTO.capture(StudioCue(**row)) for row in rows))
                    for key, rows in marshal.loads(result.splice_operations)]
             result.tree = replace_rows(parent.tree, ops, result.cost)
+            if 'translations' in split:
+                from .managed_caption_fields import RowTranslations
+                result.metadata_patch = RowTranslations(parent, result.tree, split['translations'], stamp)
         elif split:
             from .managed_caption_split import SplitTranslations
             left,right=inserted(split[0])

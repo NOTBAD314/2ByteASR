@@ -477,7 +477,10 @@ class CardIndex:
     def open(cls, path, library, revision):
         if not path.is_file():
             return None
-        db = sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=.1)
+        uri = path.as_uri()
+        if not uri.startswith("file:///"):
+            uri = "file:////"+uri[7:]                    # a network share: SQLite takes no host name
+        db = sqlite3.connect(uri+"?mode=ro", uri=True, timeout=.1)
         try:
             db.execute("BEGIN")
             row = db.execute("SELECT info FROM library WHERE library_id=? AND revision=?", (library,revision)).fetchone()

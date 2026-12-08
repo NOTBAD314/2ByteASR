@@ -10,7 +10,9 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout
 
 from ..design.studio_theme import apply_secondary_surface_theme
-from ..projects.document_read import read_cues, read_fields, read_value
+from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
+from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
+                                     joined, plain_graph, same_graph)
 from ..projects.save_ownership import access
 from ..projects.studio_project import SubtitleProject, borrowed_record
 from ..projects.studio_revisions import EDIT_JOURNAL_KEY
@@ -32,26 +34,19 @@ def _save(project, graph):
     with state_for(project).transaction(project, action_id='history.head',
             dirty=DirtyDomain.AUTOSAVE, snapshot_cues=False,
             studio_state_keys={KEY}, replace_state_keys={KEY}):
-        project.studio_state[KEY] = graph
+        return _store(project, graph)
 
 
-class _HistoryJSON:
-    """Compatibility snapshot without cloning an entire Python object graph."""
-    __slots__ = ('blob',)
-    def __init__(self,value):
-        import marshal
-        self.blob = marshal.dumps(value,4)
+def _store(project, graph):
+    """Put the graph in the project; returns it as stored.
 
-    def unpack(self):
-        import marshal
-        return marshal.loads(self.blob)
-
-    def __eq__(self,other):
-        return isinstance(other,_HistoryJSON) and self.blob==other.blob
-
-
-def _history_value(value):
-    return value.unpack() if isinstance(value,_HistoryJSON) else value
+    A published document's directory holds packed nodes and writes them out for
+    a save. Any other state is an ordinary dictionary: it gets the saved form."""
+    state = project.studio_state
+    if not isinstance(state, FieldDirectory) or state.released is not None:
+        graph = plain_graph(graph, keep=True)
+    state[KEY] = graph
+    return graph
 
 
 def _plain(project, name, *, capture=False):
@@ -82,7 +77,7 @@ def _plain(project, name, *, capture=False):
 def _capture(project):
     owner = vars(project).get('_formal_owner')
     if owner is not None and owner.studio_bound and not owner.legacy and owner.snapshot is not None:
-        return owner.pin(project)
+        return owner.pin(project, deep=False)
     return {name: _plain(project,name,capture=True) for name in FIELDS}
 
 
@@ -102,32 +97,6 @@ def _field(record, name):
             return {key: thaw_json(part) for key, part in value.items if key != KEY}
         return {key: part for key, part in thaw_json(value).items() if key != KEY}
     return thaw_json(value)
-
-
-def _changes(old, new, path, out):
-    if old == new:
-        return
-    old,new = _history_value(old),_history_value(new)
-    if isinstance(old, dict) and isinstance(new, dict):
-        for key in sorted(old.keys() | new.keys()):
-            if key not in old or key not in new:
-                out.append([path + [key], [_history_value(old[key])] if key in old else [], [_history_value(new[key])] if key in new else []])
-            else:
-                _changes(old[key], new[key], path + [key], out)
-    elif isinstance(old, list) and isinstance(new, list):
-        if len(old) == len(new):
-            for index, (previous, current) in enumerate(zip(old, new)):
-                _changes(previous, current, path + [index], out)
-        else:
-            start, tail = 0, 0
-            shared = min(len(old), len(new))
-            while start < shared and old[start] == new[start]:
-                start += 1
-            while tail < shared - start and old[-1-tail] == new[-1-tail]:
-                tail += 1
-            out.append([path, old[start:len(old)-tail], new[start:len(new)-tail], start])
-    else:
-        out.append([path, [old], [new]])
 
 
 def _diff(before, after):
@@ -200,7 +169,7 @@ def _prepare(project, graph, source, target):
     route.extend((node, False) for node in reversed(forward[:forward.index(common)]))
     data = {}
     for node, reverse in route:
-        changes = graph['nodes'][node]['delta']
+        changes = list(graph['nodes'][node]['delta'])
         for change in reversed(changes) if reverse else changes:
             field = change[0][0]
             if field not in FIELDS:
@@ -234,7 +203,7 @@ def _apply(project, replacements):
             if name == 'edit_sequence':
                 replace_runtime_sequence(project, EditSequence.from_dict(value, media=project.media))
             elif name == 'studio_state':
-                project.studio_state = {**value, KEY: graph}
+                project.studio_state = {**value, KEY: plain_graph(graph, keep=True)}
             else:
                 setattr(project, name, value)
 
@@ -327,9 +296,9 @@ class HistoryStack(QUndoStack):
         delta = getattr(runtime, 'last_delta', None)
         if (accompanying_edit and delta is not None and delta is not getattr(self, '_saved_delta', None)
                 and delta.dirty & DirtyDomain.AUTOSAVE):
-            project.studio_state[KEY] = graph
+            self.graph = _store(project, graph)
         else:
-            _save(project, graph)
+            self.graph = _save(project, graph)
         self._saved_delta = getattr(runtime, 'last_delta', None)
 
     def _moved(self, index):
@@ -358,10 +327,10 @@ class HistoryStack(QUndoStack):
                             label=label, delta=delta, star=False)
                 # Nodes are append-only. Pinned saves have already frozen the
                 # dictionary, and sibling branches retain their parent links.
-                graph['nodes'][target] = item
+                graph['nodes'][target] = compact_node(item)
             else:
                 target = head
-        if head != target or journal(project) != graph:
+        if head != target or not same_graph(journal(project), graph):
             self._publish(project, {**graph, 'head': target})
         if self.index() == old_index and old_front is not None and self.command(0) is not old_front:
             self.route = self.route[1:old_index+1] + [target]
@@ -396,9 +365,10 @@ class HistoryStack(QUndoStack):
             records = (describe(project,_changes) if describe is not None else
                        local.delta(before,local.capture(project,spec,before),_changes) if spec else
                        _diff(before,_capture(project)))
-            records.extend(indirect)
+            if indirect:
+                records.extend(indirect)
             if self.macro_depth:
-                self._macro_records.extend(records)
+                self._macro_records = joined(self._macro_records, records)
             else:
                 self._finish(project,index,front,None,label,delta=records)
         finally:
@@ -459,6 +429,10 @@ def summary(change):
     return f'{".".join(map(str, path))}: {brief(old)} → {brief(new)}'
 
 
+def opening(delta, limit):
+    return delta.preview(limit) if isinstance(delta, JournalRecords) else delta[:limit]
+
+
 class HistoryDrawer(QDialog):
     def __init__(self, page):
         super().__init__(page)
@@ -485,19 +459,22 @@ class HistoryDrawer(QDialog):
         graph = journal(self.project)
         latest = sorted(graph['nodes'].items(), key=lambda pair: pair[1]['time'], reverse=True)
         latest.append((ROOT, {'time':'', 'label':'工程初始状态', 'delta':[], 'parent':'', 'star':False}))
+        query = self.query.text().casefold()
         for key, node in latest:
-            diff = '\n'.join(summary(change) for change in node['delta'])
+            delta = node['delta']
             parent = graph['nodes'].get(node['parent'], {}).get('label', '初始')
-            category = node['delta'][0][0][0] if node['delta'] else ''
+            first = opening(delta, 1)
+            category = first[0][0][0] if first else ''
             icon = {'cues':'字', 'video_tracks':'影', 'audio_tracks':'音', 'styles':'样', 'edit_sequence':'剪'}.get(category, '编')
             stamp = datetime.fromisoformat(node['time']).astimezone().strftime('%m-%d %H:%M:%S') if node['time'] else ''
             text = f'{"●" if key == graph["head"] else "○"} {"★" if node["star"] else ""} [{icon}] {stamp}  {node["label"]}  ← {parent}'
-            if self.query.text().casefold() in (text + diff).casefold():
-                self.entries.append((key,diff)); self.rows.addItem(text)
+            # One ripple can hold tens of thousands of records: read them only for a search that needs them.
+            if query in text.casefold() or query in (text + '\n'.join(map(summary, delta))).casefold():
+                self.entries.append((key,delta)); self.rows.addItem(text)
         self.rows.setCurrentRow(0)
 
     def describe(self, index):
-        self.info.setText(self.entries[index][1][:600] if index >= 0 else '')
+        self.info.setText('\n'.join(map(summary, opening(self.entries[index][1], 60)))[:600] if index >= 0 else '')
 
     def star(self):
         if self.rows.currentRow() >= 0 and self.stack.page.project is self.project:

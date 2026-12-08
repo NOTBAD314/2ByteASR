@@ -188,6 +188,8 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
     meta = getattr(project, 'generation_metadata', None) or {}
     game_context = str(meta.get('translation_context') or getattr(page, '_content_name', '') or '')
     glossary_pairs = meta.get('translation_glossary') or ()
+    from ..subtitle_rules.translation_styles import project_style_prompt
+    style_prompt = project_style_prompt(project, target)   # the same tone as the whole-project run
     session_generation = getattr(getattr(page, 'session', None), 'generation', None)
 
     _set_cue_retranslating(page, canonical, True)
@@ -207,6 +209,7 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
                 suggest_for_manual=False,
                 max_items=1,
                 entrypoint='studio_single_retranslate',
+                style_prompt=style_prompt,
             )
         except Exception as exc:  # noqa: BLE001 - delivered back to UI status bar
             return exc

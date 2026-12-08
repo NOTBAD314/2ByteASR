@@ -12,8 +12,14 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image, ImageDraw
 
-from twobyteasr.recognition import visual_context as vc, visual_ocr as ocr
+from twobyteasr.recognition import visual_context as vc, visual_ocr as ocr, visual_ocr_runtime as ocr_runtime
 from twobyteasr.projects.studio_project import MediaAsset, StudioCue, StudioMedia, SubtitleProject, VideoClip, VideoTrack
+
+
+@pytest.fixture(autouse=True)
+def rapidocr_not_offered(monkeypatch):
+    """The first-use download question is a blocking dialog; tests that want it set the status themselves."""
+    monkeypatch.setattr(ocr_runtime, 'status', lambda: 'unsupported')
 
 
 class FakeOcr:
@@ -235,9 +241,11 @@ def test_studio_menu_search_batch_undo_and_restore(studio, tmp_path, monkeypatch
     assert calls[-1] == (0, 4000, True) and restored.index.frames == index.frames
 
 
-def test_evidence_layout_a_fold_select_all_and_counts(studio, tmp_path, monkeypatch):
-    """2026-12-03 (user, design A): settings left, results middle, evidence right."""
-    from PySide6.QtWidgets import QApplication
+def test_evidence_layout_toolbar_card_columns_select_all_and_counts(studio, tmp_path, monkeypatch):
+    """2026-12-08 (user, draft A): no settings column; one row of buttons, picture text as two
+    columns of cards with the text under each frame, large action buttons."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QListView
     index = with_thumbnail(studio.project, tmp_path)
     gate = threading.Event()
     def scan(spans, cache, step, backend, cancel, progress, *, cache_only):
@@ -247,19 +255,35 @@ def test_evidence_layout_a_fold_select_all_and_counts(studio, tmp_path, monkeypa
     studio.ai_visual_ocr_action.trigger()
     panel = studio._visual_context_panel
     gate.set(); wait_panel(panel); gate.clear()
-    assert list(panel.sections) == ['scope', 'step', 'local', 'nex']
-    assert not panel.run_card.isVisibleTo(panel) and panel.setup_body.isVisibleTo(panel)
-    panel.setup_fold.click()
-    assert panel._setup_folded and not panel.setup_body.isVisibleTo(panel) and panel.setup_panel.width() == 40
+    assert not hasattr(panel, 'setup_panel') and not hasattr(panel, 'sections')
+    assert not panel.run_card.isVisibleTo(panel) and panel.scan.isVisibleTo(panel)
+    assert panel.scope_chip.text().startswith('局部  ') and panel.step_chip.text() == '每 2 秒  ▾'
+    panel.step.setValue(.5)
     panel.scope_box.setCurrentIndex(1)
+    assert panel.scope_chip.text() == '整个时间轴  ▾' and panel.step_chip.text() == '每 0.5 秒  ▾'
+    assert panel.scope_chip.menu() and panel.engine_chip.menu() and panel.nex_chip.menu()
+    assert 'RapidOCR' in panel.engine_chip.toolTip()
+    panel.backend.setCurrentIndex(1)
+    assert 'Windows OCR' in panel.scan.toolTip()
+    panel.backend.setCurrentIndex(0)
     panel.scan.click()
-    assert panel.run_card.isVisibleTo(panel) and panel.cancel.isEnabled() and not panel._setup_folded
-    assert '本地' in panel.run_label.text() and not panel.scan.isEnabled()
+    assert panel.run_card.isVisibleTo(panel) and panel.cancel.isEnabled() and not panel.scan.isVisibleTo(panel)
+    assert '本地' in panel.run_label.text() and not panel.scan.isEnabled() and not panel.scope_chip.isEnabled()
     gate.set(); wait_panel(panel)
-    assert not panel.run_card.isVisibleTo(panel) and panel.scan.isEnabled()
-    panel.sections['nex'].header.click()
-    assert not panel.sections['nex'].body.isVisibleTo(panel)
+    assert not panel.run_card.isVisibleTo(panel) and panel.scan.isEnabled() and panel.scan.isVisibleTo(panel)
     assert panel.tabs.tabText(0) == f'画面文字  {len(index.frames)}' and panel.tabs.tabText(1).startswith('字幕建议  ')
+    cards = panel.lists[0]
+    assert cards.flow() == QListView.Flow.LeftToRight and cards.isWrapping() and cards.count() >= 2
+    panel.show(); QApplication.processEvents()
+    first, second = (cards.visualItemRect(cards.item(number)) for number in (0, 1))
+    assert first.y() == second.y() and second.x() >= first.right(), (first, second, cards.viewport().width())
+    assert first.height() > first.width() * 9 / 16                       # the frame, then a line of text under it
+    assert cards.item(0).toolTip() == index.frames[0].text
+    assert min(button.minimumSizeHint().height() for button in (panel.adopt, panel.jump, panel.capture)) >= 40
+    assert panel.scan.sizeHint().height() >= 40
+    cards.setCurrentRow(0)
+    assert panel.detail.text() == '\n'.join(line.text for line in index.frames[0].lines)
+    assert panel.detail_meta.text().endswith(ui_clock(index.frames[0].time_ms)) and panel.jump.isEnabled()
     panel.tabs.setCurrentIndex(1)
     assert panel.pages.currentWidget() is panel.lists[1]
     total = panel.lists[1].count()
@@ -270,6 +294,11 @@ def test_evidence_layout_a_fold_select_all_and_counts(studio, tmp_path, monkeypa
     panel.select_all.click()
     assert not panel.lists[1].selectedItems() and not panel.adopt.isEnabled()
     panel.close(); QApplication.processEvents()
+
+
+def ui_clock(ms):
+    from twobyteasr.studio.visual_context_ui import clock
+    return clock(ms)
 
 
 def test_manual_locked_conflicting_stale_and_missing_evidence_never_write(studio, tmp_path):
@@ -379,15 +408,57 @@ def test_visual_terms_use_existing_explicit_glossary_gate(studio, tmp_path, monk
     assert receipt == [(True, 'games', [term.term for term in terms])] and texts(studio) == before
 
 
-def test_optional_rapid_adapter_and_native_fallback(tmp_path, monkeypatch):
-    monkeypatch.setattr(ocr.importlib.util, 'find_spec', lambda name: object())
-    monkeypatch.setattr(ocr, 'version', lambda name: 'fixture')
-    monkeypatch.setitem(sys.modules, 'rapidocr_onnxruntime', SimpleNamespace(RapidOCR=lambda: (
-        lambda path: ([[None, '月影剑', .95]], None))))
+FAKE_WORKER = """
+import json, sys
+mode = sys.argv[1]
+if mode == 'broken':
+    print(json.dumps({'error': 'ImportError: no onnxruntime'}), flush=True)
+    raise SystemExit(1)
+print('a library wrote this line', flush=True)
+print(json.dumps({'ready': True, 'version': '3.10.0'}), flush=True)
+for raw in sys.stdin:
+    path = json.loads(raw)['path']
+    if path.endswith('bad.jpg'):
+        print(json.dumps({'error': 'ValueError: not a picture'}), flush=True)
+    elif path.endswith('blank.jpg'):
+        print(json.dumps({'lines': []}), flush=True)
+    else:
+        print(json.dumps({'lines': [['月影剑', 0.95], [' ', 0.9]]}, ensure_ascii=False), flush=True)
+"""
+
+
+def test_rapid_ppocrv6_adapter_and_native_fallback(tmp_path, monkeypatch):
+    """2026-12-08 (user): RapidOCR 3.x with PP-OCRv6 is the default, read by a worker in its own
+    downloaded runtime; Windows OCR is the fallback while that runtime is not there."""
+    script = tmp_path/'worker.py'
+    script.write_text(FAKE_WORKER, encoding='utf8')
+    mode = ['good']
+    monkeypatch.setattr(ocr_runtime, 'runtime_python', lambda: sys.executable)
+    monkeypatch.setattr(ocr_runtime, 'worker_script', lambda root=None: script)
+    monkeypatch.setattr(ocr_runtime, 'release', lambda root=None: '3.10.0')
+    real_popen = subprocess.Popen
+    monkeypatch.setattr(ocr.subprocess, 'Popen', lambda command, **options: real_popen(
+        [command[0], '-X', 'utf8', str(script), mode[0]], **options))
     backend = ocr.select_backend('auto')
-    assert isinstance(backend, ocr.RapidOcr)
-    assert backend.recognize(tmp_path/'img.jpg', threading.Event()) == (ocr.OcrLine('月影剑', .95),)
+    assert isinstance(backend, ocr.RapidOcr) and backend.cache_id == 'rapidocr-3.10.0-ppocrv6-small'
+    cancel = threading.Event()
+    assert backend.recognize(tmp_path/'img.jpg', cancel) == (ocr.OcrLine('月影剑', .95),)
+    assert backend.recognize(tmp_path/'blank.jpg', cancel) == ()           # a frame without text gives no lines
+    first = backend.process
+    with pytest.raises(ocr.BackendUnavailable, match='not a picture'):
+        backend.recognize(tmp_path/'bad.jpg', cancel)
+    assert backend.process is first                                         # one worker for the whole scan
     backend.close()
+    assert backend.process is None and first.poll() is not None
+    mode[0] = 'broken'                                                      # the runtime cannot load its packages
+    with pytest.raises(ocr.BackendUnavailable, match='no onnxruntime'):
+        ocr.RapidOcr().recognize(tmp_path/'img.jpg', cancel)
+    mode[0] = 'good'
+    monkeypatch.setattr(ocr_runtime, 'runtime_python', lambda: '')          # not downloaded yet
+    assert isinstance(ocr.select_backend('auto'), ocr.WinRTOcr)
+    with pytest.raises(ocr.BackendUnavailable, match='还没有下载'):
+        ocr.select_backend('rapidocr')
+    monkeypatch.setattr(ocr_runtime, 'runtime_python', lambda: sys.executable)
     fallback = FakeOcr()
     monkeypatch.setattr(ocr, 'WinRTOcr', lambda: fallback)
     def fail_first(*args, backend, **kwargs):
@@ -401,6 +472,181 @@ def test_optional_rapid_adapter_and_native_fallback(tmp_path, monkeypatch):
     assert messages and fallback.name in status
     with pytest.raises(ocr.BackendUnavailable):
         vc.scan_region(spans, tmp_path, 500, 'rapidocr', threading.Event(), messages.append)
+    # Reopening the panel still shows an index scanned with Windows OCR before the change, and says so.
+    def cached(cache, identity):
+        return None if 'rapidocr' in identity[-1] else ocr.ScanResult((), 3, fallback.name, fallback.languages, True)
+    monkeypatch.setattr(ocr, 'load_cached', cached)
+    monkeypatch.setattr(ocr, 'scan_identity', lambda *args: ['fixture', args[-1].cache_id])
+    _, status = vc.scan_region(spans, tmp_path, 500, 'auto', threading.Event(), messages.append, cache_only=True)
+    assert '之前用 Windows OCR' in status and ocr.RapidOcr.name in status
+
+
+def test_evidence_window_rounded_frame_and_default_engine(studio, tmp_path, monkeypatch):
+    """2026-12-08 (user): no Windows title bar, and RapidOCR PP-OCRv6 as the default engine."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from twobyteasr.app.rounded_window import SHADOW
+    from twobyteasr.studio import visual_context_ui as ui
+    index = with_thumbnail(studio.project, tmp_path)
+    calls = []
+    def scan(spans, cache, step, backend, cancel, progress, *, cache_only):
+        calls.append((backend, cache_only))
+        return index, '本地结果'
+    monkeypatch.setattr(vc, 'scan_region', scan)
+    panel = ui.VisualContextDialog(studio, cache=tmp_path/'cache')
+    wait_panel(panel)
+    assert panel.windowFlags() & Qt.WindowType.FramelessWindowHint
+    assert panel.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    assert panel.windowTitle() == '视觉 OCR 与画面理解'            # the taskbar and Alt+Tab still name it
+    assert panel.layout().contentsMargins().left() == SHADOW and panel.chrome.title_areas == [panel.header]
+    assert panel.window_buttons.close_button.isVisibleTo(panel) and panel.window_buttons.maximize_button.isVisibleTo(panel)
+    assert not any(button.autoDefault() or button.isDefault() for button in panel.findChildren(QPushButton))
+    panel.show()
+    assert panel.chrome.mask.geometry() == panel.root.geometry() and panel.root.width() == panel.width()-2*SHADOW
+    panel.window_buttons.maximize_button.click()
+    assert panel.chrome.maximized and panel.layout().contentsMargins().left() == 0
+    panel.window_buttons.maximize_button.click()
+    assert not panel.chrome.maximized
+    assert [(panel.backend.itemText(i), panel.backend.itemData(i)) for i in range(panel.backend.count())] == [
+        ('RapidOCR · PP-OCRv6', 'auto'), ('Windows OCR', 'winrt')]
+    assert panel.backend.currentData() == 'auto'
+    panel.scope_box.setCurrentIndex(1)
+    panel.backend.setCurrentIndex(1)
+    panel.scan.click()
+    wait_panel(panel)
+    assert calls == [('winrt', False)] and json.loads(panel.bookmark.read_text(encoding='utf8'))['engines'] == 2
+    panel.window_buttons.close_button.click()
+    again = ui.VisualContextDialog(studio, cache=tmp_path/'cache')
+    wait_panel(again)
+    assert again.backend.currentData() == 'winrt' and calls[-1] == ('winrt', True)   # a choice made now is kept
+    again.close()
+    # An engine remembered before the change (no marker, or the removed 'rapidocr' key) gives way to the default.
+    for legacy in ('winrt', 'rapidocr'):
+        spec = json.loads(again.bookmark.read_text(encoding='utf8'))
+        spec.pop('engines', None)
+        again.bookmark.write_text(json.dumps(dict(spec, backend=legacy)), encoding='utf8')
+        older = ui.VisualContextDialog(studio, cache=tmp_path/'cache')
+        wait_panel(older)
+        assert older.backend.currentData() == 'auto' and calls[-1] == ('auto', True)
+        assert older.scope_box.currentIndex() == 1                       # the remembered range still applies
+        older.close()
+
+
+def test_rapidocr_is_offered_on_first_use_and_downloaded_only_on_request(studio, tmp_path, monkeypatch):
+    """2026-12-08 (user): RapidOCR is not sent with the app; the first scan asks before downloading it."""
+    from twobyteasr.app import candy_message
+    from twobyteasr.studio import visual_context_ui as ui
+    index = with_thumbnail(studio.project, tmp_path)
+    calls, asked, installs, answer = [], [], [], ['cancel']
+    def scan(spans, cache, step, backend, cancel, progress, *, cache_only):
+        calls.append((backend, cache_only))
+        return index, '本地结果'
+    def ask(parent, **options):
+        asked.append(options)
+        return answer[0]
+    outcome = [None]
+    def install(progress, cancel, **options):
+        installs.append(cancel())
+        progress('正在下载 RapidOCR 识别组件 53 MB / 106 MB', .5)
+        if outcome[0] is not None:
+            raise outcome[0]
+    monkeypatch.setattr(vc, 'scan_region', scan)
+    monkeypatch.setattr(candy_message, 'ask_candy', ask)
+    monkeypatch.setattr(ocr_runtime, 'status', lambda: 'missing')
+    monkeypatch.setattr(ocr_runtime, 'install', install)
+    panel = ui.VisualContextDialog(studio, cache=tmp_path/'cache')
+    wait_panel(panel)
+    assert not asked                                                       # opening the window asks nothing
+    panel.scope_box.setCurrentIndex(1)
+    panel.scan.click()
+    assert len(asked) == 1 and panel.stop is None and not calls and not installs
+    assert [choice.value for choice in asked[0]['choices']] == ['download', 'winrt']     # ✕ is 取消
+    assert '106 MB' in asked[0]['detail'] and asked[0]['default'] == 'download'
+    answer[0] = 'download'
+    panel.scan.click()
+    assert panel.run_label.text() == '正在下载 RapidOCR，完成后接着扫描'
+    wait_panel(panel)
+    assert installs == [False] and calls == [('auto', False)]
+    outcome[0] = ocr_runtime.InstallCancelled()
+    panel.scan.click(); wait_panel(panel)
+    assert panel.status.text().startswith('已取消') and len(calls) == 1
+    outcome[0] = ocr_runtime.InstallFailed('RapidOCR 识别组件没有准备好：网络不通。')
+    panel.scan.click(); wait_panel(panel)
+    assert '网络不通' in panel.status.text() and len(calls) == 1
+    answer[0] = 'winrt'                                                    # no download: Windows OCR, and it stays chosen
+    panel.scan.click(); wait_panel(panel)
+    assert panel.backend.currentData() == 'winrt' and calls[-1] == ('winrt', False) and len(installs) == 3
+    panel.scan.click(); wait_panel(panel)
+    assert len(asked) == 5 and calls[-1] == ('winrt', False)               # Windows OCR never asks
+    panel.close()
+
+
+def test_rapidocr_runtime_list_folder_and_install_progress(tmp_path, monkeypatch):
+    """The download list is complete and hashed; install() reports the scripts' progress and their reason."""
+    monkeypatch.undo()                                                     # the real status()
+    root = Path(ocr_runtime.__file__).resolve().parents[2]
+    lock = ocr_runtime.load_lock(root)
+    assert lock['packages']['rapidocr']['version'] == '3.10.0' and lock['packages']['onnxruntime']['version'] == '1.23.2'
+    for name, item in lock['packages'].items():
+        assert item['file'].endswith('.whl') and item['path'].startswith('packages/') and item['path'].endswith(item['file'])
+        assert len(item['sha256']) == 64 and int(item['size']) > 0, name
+    assert 100 << 20 < ocr_runtime.download_bytes(root) < 130 << 20
+    for name in ('requirements-main.txt', 'packaging/macos/requirements-gui.txt', 'packaging/2byteasr_main.spec'):
+        text = (root/name).read_text(encoding='utf8').lower()
+        assert 'rapidocr' not in text and 'onnxruntime' not in text, name     # not sent with the app
+    monkeypatch.setattr(ocr_runtime, 'runtimes_root', lambda: tmp_path/'runtimes')
+    monkeypatch.setattr(ocr_runtime, 'install_root', lambda: root)
+    folder = ocr_runtime.runtime_folder()
+    assert folder.parent == tmp_path/'runtimes'/'ocr' and folder.name.startswith('rapidocr-3.10.0-')
+    if os.name != 'nt':
+        assert ocr_runtime.status() == 'unsupported'
+        return
+    assert ocr_runtime.status() == 'missing' and ocr_runtime.runtime_python() == ''
+
+    class Process:
+        def __init__(self, lines, code, finish=lambda: None):
+            self.stdout, self.code, self.finish = iter(lines), code, finish
+        def wait(self):
+            self.finish()
+            return self.code
+        def poll(self):
+            return self.code
+    started = []
+    def popen(lines, code, finish=lambda: None):
+        def start(command, **options):
+            started.append((command, options['env']))
+            return Process([line.encode('utf8')+b'\r\n' for line in lines], code, finish)
+        return start
+    def complete():
+        (folder/'Scripts').mkdir(parents=True)
+        (folder/'Scripts'/'python.exe').write_bytes(b'')
+        (folder/ocr_runtime.MARKER).write_text('{}', encoding='utf8')
+    seen = []
+    monkeypatch.setattr(ocr_runtime.subprocess, 'Popen', popen([
+        '[2BYTEASR_PHASE] {"phase":"tools_preparing","models":[]}', '[运行库] 复用已验证的基础 Python 3.10.19',
+        '[2BYTEASR_PHASE] {"phase": "ocr_downloading"}',
+        '[2BYTEASR_RUNTIME_DOWNLOAD] {"package":"PyTorch","phase":"download","downloaded":1,"total":2}',
+        '[2BYTEASR_RUNTIME_DOWNLOAD] {"package":"RapidOCR","phase":"download","downloaded":55574528,"total":111149056,"speed":12582912}',
+        '[2BYTEASR_PHASE] {"phase": "ocr_installing"}', '[2BYTEASR_PHASE] {"phase": "ocr_checking"}'], 0, complete))
+    ocr_runtime.install(lambda text, fraction: seen.append((text, fraction)), preference='mirror')
+    assert ('正在下载 RapidOCR 识别组件 53 MB / 106 MB · 12.0 MB/s', .5) in seen
+    assert [text for text, _ in seen][-2:] == ['下载完成，正在安装 RapidOCR', '正在检查 RapidOCR 能否识字']
+    command, env = started[0]
+    assert command[-2:] == ['-Component', 'ocr'] and command[-3].endswith('setup_managed_backend.ps1')
+    assert env['2BYTEASR_RUNTIME_ROOT'] == str(tmp_path/'runtimes') and env['2BYTEASR_RUNTIME_SOURCE'] == 'mirror'
+    assert ocr_runtime.status() == 'ready' and ocr_runtime.runtime_python() == str(folder/'Scripts'/'python.exe')
+    ocr_runtime.install()                                                  # ready: nothing is started
+    assert len(started) == 1
+    import shutil
+    shutil.rmtree(folder)
+    monkeypatch.setattr(ocr_runtime.subprocess, 'Popen', popen([
+        '[错误] 运行库下载失败：官方来源与国内镜像都没有成功',
+        '[2BYTEASR_INSTALL_ERROR] {"phase":"dependencies_installing","message":"子程序退出码 75"}'], 1))
+    with pytest.raises(ocr_runtime.InstallFailed, match='国内镜像都没有成功.*Windows OCR'):
+        ocr_runtime.install()
+    monkeypatch.setattr(ocr_runtime.subprocess, 'Popen', popen(['[2BYTEASR_PHASE] {"phase": "ocr_downloading"}'], 0))
+    with pytest.raises(ocr_runtime.InstallCancelled):
+        ocr_runtime.install(cancel=lambda: True)
 
 
 def test_real_media_scope_silent_video_and_keyframes(tmp_path):

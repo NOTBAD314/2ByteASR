@@ -9,6 +9,7 @@ from PySide6.QtCore import QObject, QTimer, Qt, Signal, Slot
 from ..playback.cut_preview import describe_primary_cut_preview
 from ..playback.playback_plan import playback_plan
 from ..playback.rolling_control import RollingProcess
+from ..playback.transport_coordinator import transport_of
 from ..playback.rolling_handoff import graph_for, payload, seek_cached
 from ..playback.rolling_prefetch import Schedule
 from ..playback.audio_playback_graph import AudioPlaybackGraph
@@ -385,7 +386,7 @@ class StudioRollingPreview(QObject):
         video.set_media_time_mapping({}, has_video=True)
         page._active_mpv_audio_enabled = owner.mpv_output_enabled
         self.bound = (plan, spec, url)
-        page._playback_mode = 'cut_preview'
+        transport_of(page).enter_cut_preview()
         video._duration = video._duration_override = spec.duration_ms/1000
         page._refresh_ass_preview()
         page._sync_video_compositor(start_ms)
@@ -481,7 +482,7 @@ class StudioRollingPreview(QObject):
             video.controller.post_set_audio_enabled(False)
         page._active_mpv_audio_enabled = False
         page._active_video_preview_key = ''
-        page._playback_mode = 'multitrack'
+        transport_of(page).enter_gap()
         video.enter_timeline_gap(point, int(plan.duration_ms))
         page._studio_trace('ROLLING_PREVIEW_GRAPH_RETIRED', revision=plan.revision, project_ms=point)
         return resume

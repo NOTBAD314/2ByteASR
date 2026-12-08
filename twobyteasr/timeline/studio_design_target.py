@@ -8,7 +8,8 @@ from .studio_edit_sequence import projected_cues, source_cue_id_of
 def design_cue(project, cue_id):
     if project is None or not cue_id:
         return None
-    return next((cue for cue in projected_cues(project) if cue.id == cue_id), None)
+    from ..projects.document_read import find_cue
+    return find_cue(projected_cues(project), cue_id)
 
 
 @dataclass

@@ -64,14 +64,18 @@ def discover_text_target_steps(project):
 
     if project is None:return []
     from ..subtitle_rules.language_rules import project_language
-    from ..subtitle_rules.subtitle_translation import container_target, records_of
+    from ..subtitle_rules.subtitle_translation import RECORDS_KEY, _valid_container, container_target
+    from ..projects.document_read import read_cues, read_fields
     language=project_language(project)
-    tracks=(project.generation_metadata.get('subtitle_imports') or {}).get('tracks',{})
-    records=records_of(project)
-    legacy=project.generation_metadata.get('translations') or {}
+    # Read, never borrowed (2026-12-08): see text_search_snapshot.text_key.
+    meta=read_fields(project,'generation_metadata') or {}
+    tracks=(meta.get('subtitle_imports') or {}).get('tracks',{})
+    container=meta.get(RECORDS_KEY)
+    records=container['records'] if _valid_container(container) else {}
+    legacy=meta.get('translations') or {}
     found={}
     budget = GuiSlice()
-    for index, cue in enumerate(project.cues, 1):
+    for index, cue in enumerate(read_cues(project), 1):
         info=tracks.get(cue.speaker_id,{})
         lang=str(info.get('language') or (language if not info else '') or '')
         if cue.text.strip() and (info.get('role') in {'translation','independent'}):
@@ -98,23 +102,27 @@ def iter_text_entries(project, *, mode="both", tracks=None, cue_ids=None, includ
         return
     from ..subtitle_rules.language_rules import project_language
     from ..subtitle_rules.subtitle_translation import translation_view
+    from ..projects.document_read import read_cues, read_fields
     language = project_language(project)
-    imported = (project.generation_metadata.get("subtitle_imports") or {})
+    imported = ((read_fields(project, 'generation_metadata') or {}).get("subtitle_imports") or {})
     track_info = imported.get("tracks", {})
     cue_info = imported.get("cues", {})
     wanted = None if cue_ids is None else set(cue_ids)
-    selected = project.cues if wanted is None else [c for c in project.cues if c.id in wanted]
+    rows = read_cues(project)
+    if rows is not getattr(project, '__dict__', {}).get('cues'):
+        rows = list(rows)               # detached rows: built once for the passes below
+    selected = rows if wanted is None else [c for c in rows if c.id in wanted]
     needs_references = any(track_info.get(c.speaker_id,{}).get('role') in {'translation','independent'} for c in selected)
-    cues = {cue.id: cue for cue in (project.cues if needs_references else selected)}
+    cues = {cue.id: cue for cue in (rows if needs_references else selected)}
     external_sources = {}
-    for cue in (project.cues if needs_references else ()):
+    for cue in (rows if needs_references else ()):
         record = cue_info.get(cue.id, {})
         if record.get('role') == 'original' and record.get('export_id') and record.get('source_cue'):
             external_sources.setdefault((record['export_id'], record['source_cue']), []).append(cue)
     translated = translation_view(project, include_status=False, cue_ids=cue_ids) if mode != "original" else {}
     group_sources = {}
     group_ids={str(group['id']) for c in selected if (group:=c.appearance_override.get('translation_group',{})).get('id') and group.get('text')}
-    for cue in (sorted(project.cues, key=lambda c: (c.start_ms, c.end_ms, c.id)) if mode != 'original' and group_ids else ()):
+    for cue in (sorted(rows, key=lambda c: (c.start_ms, c.end_ms, c.id)) if mode != 'original' and group_ids else ()):
         group = cue.appearance_override.get('translation_group', {})
         if str(group.get('id')) in group_ids:
             group_sources.setdefault(str(group['id']), []).append(cue.text)
@@ -210,10 +218,11 @@ def scope_entries(page, scope, *, mode="original", tracks=None, entries=None):
     timeline = getattr(page, "timeline", None)
     current = str(getattr(page.session, "selected_cue_id", "") or "")
     from ..timeline.studio_edit_sequence import source_cue_id_of
-    current = current if any(c.id == current for c in project.cues) else source_cue_id_of(current)
+    from ..projects.document_read import read_records_only
+    ids = {c.id for c in read_records_only(project)}
+    current = current if current in ids else source_cue_id_of(current)
     if scope == 'selected' and getattr(timeline, 'active_subtitle_layer', '') == 'translation':
         selected = set(getattr(timeline, 'translation_selected_ids', ()))
-        ids = {c.id for c in project.cues}
         wanted = {value if value in ids else source_cue_id_of(value) for value in selected}
         return [entry for entry in entries if entry.target.cue_id in wanted]
     if scope == SCOPE_TRACK and getattr(timeline, "active_subtitle_layer", "") == "translation":

@@ -63,7 +63,8 @@ from .studio_cue_table import _speaker_color
 from .studio_helpers import _format_ms
 from ..design.themed_icons import themed_icon
 from .studio_speaker_board import MergePanel, SpeakerBox, SpeakerTile, build_speaker_board_qss
-from .studio_speaker_cards import SpeakerCard, build_speaker_manager_qss, swatch_menu
+from .studio_speaker_cards import (SpeakerCard, build_speaker_manager_qss, snippet_range, spread_samples,
+                                   swatch_menu)
 
 if TYPE_CHECKING:
     from .studio_ui import SubtitleStudioPage
@@ -142,6 +143,54 @@ _HINTS = {
 }
 
 
+def _make_sample_player(parent):
+    """The audition player of a sample line (its own output; the workbench never moves)."""
+    from ..playback.cue_player import CuePlayer
+    return CuePlayer(parent)
+
+
+def _sample_plan(project, start_ms: int, end_ms: int, speaker_id: str = ""):
+    """What a sample of ``start_ms``–``end_ms`` plays, resolved like a caption audition.
+
+    The same resolution as ``plan_cue_preview`` (playback/cue_audio_preview.py), for a
+    stretch that need not be one caption: an ignored label's speech has no caption.
+    Timeline-domain projects hear the current audio graph (or the lane the speaker was
+    recognized from); older source-domain projects hear the primary media at those times."""
+    import json
+    import uuid
+    from types import SimpleNamespace
+    from ..playback.audio_graph import capture_audio_graph, capture_lane_audio_graph
+    from ..playback.cue_audio_preview import CuePreviewPlan, PreviewUnavailable, caption_audio_lane
+    from ..timeline.studio_edit_sequence import timeline_duration_ms
+    if project is None:
+        raise PreviewUnavailable(tr("没有打开的工程"))
+    start, end = max(0, int(start_ms)), int(end_ms)
+    if end <= start:
+        raise PreviewUnavailable(tr("这一句没有有效的时间范围"))
+    if ((project.render_settings or {}).get("_cue_domain") or "source") == "timeline":
+        end = min(end, max(int(timeline_duration_ms(project)), start + 1))
+        lane = caption_audio_lane(project, SimpleNamespace(speaker_id=speaker_id))
+        graph = capture_lane_audio_graph(project, lane) if lane else capture_audio_graph(project)
+        layers = [copy.deepcopy(layer) for layer in graph["segments"]
+                  if layer["timeline_out_ms"] > start and layer["timeline_in_ms"] < end]
+        clock = "timeline"
+        if not layers:
+            raise PreviewUnavailable(tr("这一句所在位置没有可播放的声音（片段被禁用、静音，或素材离线）"))
+    else:
+        source = str(getattr(project.media, "path", "") or "")
+        layers = [dict(clip_id="", audio_clip_id="", asset_id="", track_id="source", source_path=source,
+                       timeline_in_ms=start, timeline_out_ms=end, source_in_ms=start, source_out_ms=end,
+                       playback_rate=1.0, gain_db=0.0, stream_index=0, audio_envelopes=[])]
+        clock = "source"
+    for layer in layers:
+        if not layer.get("source_path") or not Path(layer["source_path"]).is_file():
+            raise PreviewUnavailable(tr("找不到素材文件：{path}", path=layer.get("source_path") or ""))
+    revision = hashlib.sha256(json.dumps([start, end, layers], ensure_ascii=False, sort_keys=True, default=str)
+                              .encode("utf-8")).hexdigest()[:16]
+    return CuePreviewPlan(uuid.uuid4().hex[:12], str(project.project_id), revision, f"speaker:{speaker_id}:{start}",
+                          "", clock, (start, end), (start, end), layers, clock=clock)
+
+
 class SpeakerManagerDialog(QDialog):
     SURFACE_MOTION = True
     WIDTH, HEIGHT = 1100, 780
@@ -175,8 +224,11 @@ class SpeakerManagerDialog(QDialog):
         self._role_timer.timeout.connect(self._drain_roles)
         self._preview_card = None
         self._preview_key = ""
-        self._preview_video = None
-        self._preview_return_rate = 1.0
+        self._preview_index = 0          # 0 the representative line, 1… extra samples, -1 the strip
+        self._preview_token = ""
+        self._preview_resume = False     # a sample paused the playing workbench
+        self._preview_length = 0
+        self._sample_player = None
         self._voiceprint_mailbox = queue.Queue()
         self._voiceprint_cancel = threading.Event()
         self._voiceprint_report = None
@@ -235,6 +287,16 @@ class SpeakerManagerDialog(QDialog):
     def _load_board_after_paint(self):
         if not self.isVisible() or self.page.project is not self._role_project:
             self._board_scheduled = False
+            return
+        # 2026-12-08 (user: the first opening of each window was not smooth): building the board
+        # (0.2-0.3 s) 32 ms after the first paint fell in the middle of the opening motion and froze
+        # it every time. The shell grows first; the board is built once the motion has ended.
+        import time
+        from ..design.dialog_surface_motion import DialogSurfaceMotion
+        motion = self.graphicsEffect()
+        waited = self.__dict__.setdefault('_board_wait_started', time.monotonic())
+        if isinstance(motion, DialogSurfaceMotion) and motion.opening and time.monotonic() - waited < 1.5:
+            QTimer.singleShot(16, self, self._load_board_after_paint)
             return
         self.setStyleSheet(self._board_stylesheet)
         self._loading_board.hide()
@@ -439,16 +501,13 @@ class SpeakerManagerDialog(QDialog):
         self.board = QWidget()
         self.board.setObjectName("speakerBoardHost")
         board = QVBoxLayout(self.board)
-        board.setContentsMargins(0, 2, 8, 16)
-        board.setSpacing(12)
+        board.setContentsMargins(0, 2, 8, 12)
+        board.setSpacing(10)
         self.boxes = {kind: SpeakerBox(kind, self, self.board) for kind in ("main", "secondary", "game", "ignore")}
-        board.addWidget(self.boxes["main"])
-        board.addWidget(self.boxes["secondary"])
-        pair = QHBoxLayout()
-        pair.setSpacing(12)
-        pair.addWidget(self.boxes["game"], 1)
-        pair.addWidget(self.boxes["ignore"], 1)
-        board.addLayout(pair)
+        # 2026-12-08: 游戏声 and 已忽略 are full-width rows like the other two (they were a
+        # half-width pair, so an empty 游戏声 kept half the board and 已忽略 wrapped early).
+        for kind in ("main", "secondary", "game", "ignore"):
+            board.addWidget(self.boxes[kind])
         board.addStretch(1)
         self.scroll.setWidget(self.board)
         lcol.addWidget(self.scroll, 1)
@@ -469,6 +528,11 @@ class SpeakerManagerDialog(QDialog):
         self.group_game_button = secondary_box.add_action(self._button(
             "全部归入游戏声", "speakerPillButton", lambda: self._apply_move(self._box_keys("secondary"), "game"),
             icon="fa5s.gamepad"))
+        # 2026-12-08 (user): one click, not 「⋯」 then 「全部忽略」. Same action as the menu entry,
+        # so the whole group comes back with one Ctrl+Z.
+        self.group_ignore_button = secondary_box.add_action(self._button(
+            "全部忽略", "speakerPillButton", lambda: self._apply_move(self._box_keys("secondary"), "ignore"),
+            icon="fa5s.ban", tip="次要角色全部移到「已忽略」：不输出，字幕保留，可 Ctrl+Z 一次恢复"))
         self.group_select_button = secondary_box.add_action(self._button(
             "全选", "speakerGhostButton", lambda: self._select_box("secondary")))
         self.game_visibility_button = self.boxes["game"].add_action(self._button(
@@ -660,6 +724,7 @@ class SpeakerManagerDialog(QDialog):
         signature = (len(state["raw_segments"]), state.get("source_sha256", ""))
         if getattr(self, "_raw_signature", None) != signature:
             self._representatives = {}
+            self._raw_by_label = None
             self._raw_signature = signature
         self._snapshot = state
         stored = project.generation_metadata.get("speaker_recovery")
@@ -703,6 +768,19 @@ class SpeakerManagerDialog(QDialog):
             duration = min(4000, max(2000, round((row["end"] - row["start"]) * 1000) + 300))
             self._representatives[label] = (start, start + duration, str(row.get("text") or ""))
         return self._representatives[label]
+
+    def _raw_lines(self, label: str) -> list[tuple[int, int, str]]:
+        """(start_ms, end_ms, text) of a label's original speech turns (one pass per snapshot)."""
+        if getattr(self, "_raw_by_label", None) is None:
+            by_label: dict[str, list] = {}
+            for row in (self._snapshot or {}).get("raw_segments", ()):
+                try:
+                    line = (round(float(row["start"]) * 1000), round(float(row["end"]) * 1000), str(row.get("text") or ""))
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    continue
+                by_label.setdefault(str(row.get("speaker") or "S00"), []).append(line)
+            self._raw_by_label = by_label
+        return self._raw_by_label.get(label, [])
 
     def _choose_cache(self) -> None:
         directory = QFileDialog.getExistingDirectory(self, tr("选择含 moss.json 的缓存目录"))
@@ -966,7 +1044,7 @@ class SpeakerManagerDialog(QDialog):
                 self.tiles[key] = tile
             tile.update_data(self._data[key])
             if self._preview_key == key and self._preview_timer.isActive():
-                tile.set_playing(True)
+                tile.set_playing(True, max(0, self._preview_index))
 
     def _sort_key(self, key: str):
         data = self._data.get(key) or {}
@@ -1014,6 +1092,7 @@ class SpeakerManagerDialog(QDialog):
         for button in (self.group_merge_button, self.group_game_button, self.group_select_button):
             button.setVisible(bool(members))
         self.group_merge_button.setEnabled(len(members) >= 2)
+        self.group_ignore_button.setVisible(bool(members) and self._can_move(members, "ignore"))
         game = [self._speaker(key) for key in self._box_keys('game')]
         game = [speaker for speaker in game if speaker is not None]
         self.game_visibility_button.setVisible(bool(game))
@@ -1577,10 +1656,20 @@ class SpeakerManagerDialog(QDialog):
         if excerpt is not None:
             from ..subtitle_rules.punctuation_style import style_text, project_mode, math_enabled, protected_terms_of
             from ..subtitle_rules.language_rules import project_language
-            excerpt_text = style_text(str(excerpt[2]), project_mode(project), language=project_language(project) or "", math=math_enabled(project),
-                                      protected_terms=protected_terms_of(project)).text
-            data.update(excerpt_range=(excerpt[0], excerpt[1]), excerpt_time=_clock(excerpt[0] + 150 if stats else excerpt[0]),
-                        excerpt=" ".join(excerpt_text.split()))
+            options = dict(language=project_language(project) or "", math=math_enabled(project),
+                           protected_terms=protected_terms_of(project))
+            mode = project_mode(project)
+
+            def styled(text):
+                return " ".join(style_text(str(text), mode, **options).text.split())
+            said = excerpt[0] + 150 if stats else excerpt[0]     # where the representative line begins
+            data.update(excerpt_range=(excerpt[0], excerpt[1]), excerpt_time=_clock(said), excerpt=styled(excerpt[2]))
+            # 2026-12-08 (user): a few more lines spread over the recording, each playable.
+            lines = ([(cue.start_ms, cue.end_ms, cue.text) for cue in cues] if present
+                     else self._raw_lines(key) if stats is not None else [])
+            data["samples"] = [{"range": snippet_range(start, end), "time": _clock(start), "text": styled(text)}
+                               for start, end, text in spread_samples(lines, avoid=(said, said + 1),
+                                                                      shown_text=str(excerpt[2]))]
         if stats is not None:
             data["role"] = role if role in {"main", "game", "ignore"} else ""
             reason = tr((self._snapshot or {}).get("reasons", {}).get(key, ""))
@@ -2140,13 +2229,23 @@ class SpeakerManagerDialog(QDialog):
             self.refresh()
 
     # -------------------------------------------------------------- preview
-    def _card_preview(self, card: SpeakerCard) -> None:
-        if self._preview_key == card.key and self._preview_timer.isActive():
+    # 2026-12-08 (user: "跳转播放不要连工作台的也一起跳转播放"): a sample used to seek and play
+    # the Studio player behind the dialog, so the playhead, the caption list and the selected
+    # caption jumped with every click. It now plays through its own audition player (the one
+    # the proofreading page uses: the export audio graph decoded to PCM, its own output). The
+    # workbench keeps its position and selection; if it was playing it pauses for the sample
+    # (one sound at a time) and carries on afterwards.
+    def _card_preview(self, card: SpeakerCard, index: int = 0) -> None:
+        if self._preview_key == card.key and self._preview_index == index and self._preview_timer.isActive():
             self._stop_preview()
             return
-        span = card.data.get("excerpt_range")
+        if index:
+            samples = list(card.data.get("samples") or ())
+            span = samples[index - 1].get("range") if 0 < index <= len(samples) else None
+        else:
+            span = card.data.get("excerpt_range")
         if span:
-            self._start_preview(int(span[0]), int(span[1]), card)
+            self._start_preview(int(span[0]), int(span[1]), card, index=index)
 
     def _card_preview_at(self, card: SpeakerCard, milliseconds: int) -> None:
         intervals = card.strip.intervals()
@@ -2154,42 +2253,93 @@ class SpeakerManagerDialog(QDialog):
             return
         start, end = min(intervals, key=lambda item: 0 if item[0] <= milliseconds <= item[1]
                          else min(abs(item[0] - milliseconds), abs(item[1] - milliseconds)))
-        begin = max(0, start - 150)
-        self._start_preview(begin, begin + min(4000, max(2000, end - start + 300)), card)
+        self._start_preview(*snippet_range(start, end), card, index=-1)
 
-    def _start_preview(self, start, end, card: SpeakerCard | None = None) -> None:
-        self._stop_preview()
-        video = self.page.video
-        if not video.controller:
-            self._set_status(tr("请先等待媒体预览就绪，再点击试听。"))
-            return
-        video.set_paused(True)
-        self._preview_return_rate = float(self.page.speed_box.currentData() or 1.)
-        self.page._set_speed(1.)
-        self.page._seek(start / 1000)
-        self._preview_video = video
-        video.set_paused(False)
-        self._preview_timer.start(max(1, int(end - start)))
+    def _sample_player_ready(self):
+        if getattr(self, "_sample_player", None) is None:
+            self._sample_player = _make_sample_player(self)
+            self._sample_player.state_changed.connect(self._sample_state)
+            self._sample_player.failed.connect(self._set_status)
+        slider = getattr(self.page, "volume_slider", None)
+        if slider is not None:
+            self._sample_player.volume = max(0.0, min(1.0, slider.value() / max(1, slider.maximum())))
+        return self._sample_player
+
+    def _start_preview(self, start, end, card: SpeakerCard | None = None, *, index: int = 0) -> None:
+        from ..playback.cue_audio_preview import PreviewUnavailable
+        self._stop_preview(resume=False)
+        key = card.key if card is not None else ""
+        try:
+            plan = _sample_plan(self.page.project, int(start), int(end), key)
+        except (PreviewUnavailable, KeyError, ValueError, OSError) as exc:
+            self._set_status(tr("试听不可用：{error}", error=exc))
+            return self._resume_workbench()
+        video = getattr(self.page, "video", None)
+        if (video is not None and getattr(video, "controller", None) and not getattr(video, "_paused", True)
+                and not self._preview_resume):
+            video.set_paused(True)
+            sync = getattr(self.page, "_sync_play_button", None)
+            if callable(sync):
+                sync(True)
+            self._preview_resume = True
+        self._preview_token = f"speaker-sample:{key}:{index}:{plan.request_id}"
         self._preview_card = card
-        self._preview_key = card.key if card is not None else ""
+        self._preview_key = key
+        self._preview_index = index
+        # Safety stop: a stalled decoder or device cannot keep the sample lit. Decoding a
+        # cold source can take seconds, so the sample's own length only counts once its
+        # sound has started (see _sample_state).
+        self._preview_length = max(1, int(end - start))
+        self._preview_timer.start(self.SAMPLE_LOADING_MS)
         if card is not None:
             for view in self._views(card.key) or [card]:
-                view.set_playing(True)
+                view.set_playing(True, max(0, index))
+        self._sample_player_ready().play_plan(plan, self._preview_token)
 
-    def _stop_preview(self, *_args) -> None:
+    SAMPLE_LOADING_MS = 20_000
+
+    def _sample_state(self, token: str, state: str) -> None:
+        if not token or token != getattr(self, "_preview_token", ""):
+            return
+        if state == "playing":
+            self._preview_timer.start(self._preview_length + 1500)
+        elif state in ("", "failed"):
+            self._preview_ended()
+
+    def _stop_preview(self, *args, resume: bool = True) -> None:
+        player = getattr(self, "_sample_player", None)
+        self._preview_token = ""      # the player's own "stopped" signal is not ours any more
+        if player is not None:
+            player.stop()
+            if args and isinstance(args[0], int):   # QDialog.finished: the dialog is closing
+                player.shutdown()
+                self._sample_player = None
+        self._preview_ended(resume=resume)
+
+    def _preview_ended(self, *, resume: bool = True) -> None:
         self._preview_timer.stop()
+        self._preview_token = ""
         card, self._preview_card = self._preview_card, None
         key, self._preview_key = self._preview_key, ""
+        self._preview_index = 0
         from shiboken6 import isValid
         for view in ([card] if card is not None else []) + (self._views(key) if key else []):
             if isValid(view):
                 view.set_playing(False)
-        video = self._preview_video
-        self._preview_video = None
-        if video is not None and video.controller:
-            video.set_paused(True)
-            if self._preview_return_rate != 1.:
-                self.page._set_speed(self._preview_return_rate)
+        if resume:
+            self._resume_workbench()
+
+    def _resume_workbench(self) -> None:
+        """Let the workbench carry on if a sample paused it; it never moved."""
+        if not self._preview_resume:
+            return
+        self._preview_resume = False
+        video = getattr(self.page, "video", None)
+        if video is not None and getattr(video, "controller", None):
+            video.set_paused(False)
+            sync = getattr(self.page, "_sync_play_button", None)
+            if callable(sync):
+                sync(False)
 
     # ----------------------------------------------------- selection / batch
     def _filter_rows(self, text=None) -> None:
@@ -2211,18 +2361,49 @@ class SpeakerManagerDialog(QDialog):
         except ValueError as error:
             self._set_status(str(error))
 
+    def _delete_speakers(self, ids, *, confirm=False) -> None:
+        """Delete speakers with their captions: the timeline's own track delete, one undo step.
+
+        The button on a card deletes at once (Ctrl+Z brings everything back); several selected
+        speakers ask first."""
+        from ..timeline.studio_track_delete import DeleteSubtitleTracksCommand
+        project = self.page.project
+        ids = set(ids) & {speaker.id for speaker in project.speakers}
+        if not ids or self._applying:
+            return
+        count = sum(cue.speaker_id in ids for cue in project.cues)
+        if confirm and studio_message_box(
+                self, QMessageBox.Icon.Question, tr("删除人物及字幕"),
+                tr("删除 {value0} 个身份及 {value1} 条字幕？可在 Studio 撤销。", value0=len(ids), value1=count),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            command = DeleteSubtitleTracksCommand(project, ids, self.page, text=tr("删除说话人及字幕"),
+                                                  refreshed=self.page._populate_speakers)
+        except (ValueError, KeyError) as exc:
+            self._set_status(str(exc))
+            return
+        self._stop_preview()
+        self._applying = True
+        try:
+            self._push(command)
+        finally:
+            self._applying = False
+        self._selection.difference_update(ids)
+        if self._focus in ids:
+            self._focus = ""
+        self.refresh()
+        self._set_status(tr("已删除 {value0} 位说话人和 {value1} 条字幕。可按 Ctrl+Z 撤销。", value0=len(ids), value1=count))
+
     def _batch(self, action, target=None, all_rows=False, ids=None):
         from ..projects.speaker_organization import organization_command
         project = self.page.project
         ids = {speaker.id for speaker in project.speakers} if all_rows else set(ids or self._selected_ids())
         if not ids:
             return
-        count = sum(cue.speaker_id in ids for cue in project.cues)
-        if action == "delete" and studio_message_box(
-                self, QMessageBox.Icon.Question, tr("删除人物及字幕"),
-                tr("删除 {value0} 个身份及 {value1} 条字幕？可在 Studio 撤销。", value0=len(ids), value1=count),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+        if action == "delete":
+            self._delete_speakers(ids, confirm=True)
             return
         try:
             self._push(organization_command(project, ids, action, target, self.page._speaker_structure_changed))

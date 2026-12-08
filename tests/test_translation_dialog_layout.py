@@ -43,7 +43,7 @@ def test_three_step_badges_share_one_left_edge():
         dialog.show()
         app.processEvents()
         badges = [label for label in dialog.findChildren(QLabel) if label.objectName() == "translationStep"]
-        assert sorted(label.text() for label in badges) == ["1", "2", "3"]
+        assert sorted(label.text() for label in badges) == ["1", "2", "3", "4"]
         assert len({label.mapTo(dialog, QPoint(0, 0)).x() for label in badges}) == 1
         dialog.advanced_toggle.click()           # opening step 2 does not move its badge
         app.processEvents()

@@ -197,6 +197,9 @@ QDialog#translationDialog QLabel#translationScopeCheck {{ border-radius: 9px; co
     background: {t.accent}; }}
 QDialog#translationDialog QLabel#translationScopeCheck[tone="pending"] {{ background: {t.danger}; color: {t.surface}; }}
 QDialog#translationDialog QLabel#translationScopeCheck[tone="all"] {{ background: {t.success}; color: {t.surface}; }}
+QDialog#translationDialog QLabel#translationStylePill {{ background: {t.accent}; color: {t.text_on_accent};
+    border-radius: 11px; padding: 2px 10px; font-size: 12px; font-weight: 700; }}
+QLabel#translationStylePeek {{ color: {t.text_secondary}; font-size: 12px; }}
 QFrame#translationAdvanced {{ background: {t.panel}; border: 1px solid {t.border}; border-radius: 18px; }}
 QFrame#translationLibRow {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 14px; }}
 QLabel#translationLibText {{ color: {t.text}; font-size: 13px; font-weight: 600; }}

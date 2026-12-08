@@ -8,8 +8,8 @@ from time import monotonic
 
 import numpy as np
 from PIL import Image, ImageFilter
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QBrush, QColor, QImage, QKeySequence, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from ..media.smart_object_mask import Segmenter, VideoFrames, local_segment, propagate
@@ -88,19 +88,43 @@ def mask_detail(mask):
     return f'{text} · 已追踪 {seconds:g} 秒' if seconds else text
 
 
+def absent_spans(mask):
+    """Source-time stretches where tracking found the object out of view (its empty contour keys)."""
+    spans, start = [], None
+    for key in mask.keys if mask is not None else ():
+        empty = key.shape.kind == 'bitmap' and not key.shape.data
+        if empty and start is None:
+            start = key.ms
+        elif not empty and start is not None:
+            spans.append((start, key.ms))
+            start = None
+    if start is not None and mask.keys[-1].ms > start:
+        spans.append((start, mask.keys[-1].ms))
+    return tuple(spans)
+
+
+def clock(ms):
+    """12 345 ms as 00:12.3."""
+    ms = max(0, int(ms))
+    return f'{ms//60000:02d}:{ms%60000/1000:04.1f}'
+
+
 class TrackSpanBar(QWidget):
-    """Thin bar: the mask's range, the part covered by keys, the live tracking frame."""
+    """The clip from end to end (draft C): the part with contours filled, where the object was out
+    of view hatched. ``dark`` is the one on the picture."""
 
-    def __init__(self, parent, theme):
+    def __init__(self, parent, theme=None, dark=False):
         super().__init__(parent)
+        from .mask_draft_kit import px
         self.setObjectName('maskTrackBar')
-        self.setFixedHeight(10)
+        self.setFixedHeight(8 if dark else px(10))
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.theme, self.span, self.live = theme, None, None
+        self.theme, self.span, self.live, self.absent, self.dark = theme, None, None, (), dark
 
-    def set_span(self, span, live=None):
-        if (span, live) != (self.span, self.live):
-            self.span, self.live = span, live
+    def set_span(self, span, live=None, absent=()):
+        absent = tuple(absent or ())
+        if (span, live, absent) != (self.span, self.live, self.absent):
+            self.span, self.live, self.absent = span, live, absent
             self.update()
 
     def fraction(self):
@@ -111,23 +135,36 @@ class TrackSpanBar(QWidget):
         return (first - low) / total, (last - low) / total
 
     def paintEvent(self, event):
-        from ..design.ui_theme import blend_hex
+        from PySide6.QtGui import QPainterPath
+        from .mask_draft_kit import hatch, live_fill, pal
+        c = pal()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        bar = QRectF(0, 3, self.width(), 4)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(blend_hex(self.theme.surface, self.theme.text, 0.14)))
-        painter.drawRoundedRect(bar, 2, 2)
+        bar = QRectF(self.rect())
+        clip = QPainterPath()
+        clip.addRoundedRect(bar, bar.height()/2, bar.height()/2)
+        painter.setClipPath(clip)
+        painter.fillRect(bar, QColor(255, 255, 255, 46) if self.dark else QColor(c.groove))
         start, end = self.fraction()
         if end > start:
-            painter.setBrush(QColor('#4fd1b5'))
-            painter.drawRoundedRect(QRectF(bar.left() + start * bar.width(), bar.top(),
-                                           max(3., (end - start) * bar.width()), bar.height()), 2, 2)
-        if self.live is not None and self.span:
+            filled = QRectF(bar.left() + start*bar.width(), bar.top(), max(3., (end-start)*bar.width()), bar.height())
+            path = QPainterPath()
+            path.addRoundedRect(filled, bar.height()/2, bar.height()/2)
+            painter.fillPath(path, QColor('#7DCB8F') if self.dark else live_fill(filled, c) if self.live is not None
+                             else QColor(c.good))
+        if self.span:
             low, high = self.span[:2]
-            x = (self.live - low) / max(1, high - low) * bar.width()
-            painter.setBrush(QColor(self.theme.accent))
-            painter.drawEllipse(QPointF(min(max(x, 4.), bar.width() - 4.), 5.), 4., 4.)
+            total = max(1, high - low)
+            for first, last in self.absent:
+                left = bar.left() + (max(low, first) - low) / total * bar.width()
+                right = bar.left() + (min(high, last) - low) / total * bar.width()
+                if right - left < 1:
+                    continue
+                gap = QRectF(left, bar.top(), max(2., right - left), bar.height())
+                if self.dark:
+                    hatch(painter, gap, QColor(66, 70, 68), QColor('#8fb0cc'))
+                else:
+                    hatch(painter, gap, c.groove, c.bd2)
         painter.end()
 
 
@@ -510,7 +547,7 @@ class MaskCanvas(QWidget):
         # guide layer, and the mouse handlers below ask it which button a point is on.
         from .object_mask_panel import CanvasDock
         self.dock = CanvasDock(self, controller)
-        self.dock_shown, self._dock_down = False, None
+        self.dock_shown, self._dock_down, self._dock_drag = False, None, None
         # 2026-12-06 (user): with the object mask tool on, the pointer says it draws.
         self.setCursor(Qt.CrossCursor)
         self.hide()
@@ -579,7 +616,7 @@ class MaskCanvas(QWidget):
         return points, bounds
 
     def _on_dock(self, event):
-        return self.dock_shown and self.dock.area().contains(event.position().toPoint())
+        return self.dock_shown and self.dock.covers(event.position().toPoint())
 
     def _near(self, point, pos, radius=8):
         local, transform = self.owner.mapping()
@@ -614,6 +651,8 @@ class MaskCanvas(QWidget):
             self.points.append((*pos, int(positive)))
         if self.owner.frame is None:
             self.waiting_box = True
+            self.owner.message('正在读取暂停帧，点选将在就绪后开始。')
+            self.owner._watch_wait()
         else:
             self.owner.segment()
         self.owner.defer_paint()
@@ -625,6 +664,10 @@ class MaskCanvas(QWidget):
                 self._dock_down = hit
                 hit.setDown(True)
                 self.owner.defer_paint()
+            elif event.button() == Qt.LeftButton and hit is None and self.dock.island_at(event.position().toPoint()) == 'bubble':
+                # The bubble sits on a little of the picture: it can be pulled aside by its body.
+                self._dock_drag = (event.position().toPoint(), QPoint(self.dock.offset))
+                self.setCursor(Qt.ClosedHandCursor)
             return
         if event.button() == Qt.RightButton and self.owner.tool == 'pen':
             self.close_pen()
@@ -661,7 +704,11 @@ class MaskCanvas(QWidget):
         self.owner.defer_paint()
 
     def mouseMoveEvent(self, event):
-        if self.start is not None:
+        if self._dock_drag is not None:
+            start, offset = self._dock_drag
+            self.dock.offset = offset + event.position().toPoint() - start
+            self.owner.defer_paint()
+        elif self.start is not None:
             self.end = self.normalized(event.position(), True) or self.start
             if self.pen_handle is not None:
                 self.move_handle(self.end)
@@ -701,6 +748,10 @@ class MaskCanvas(QWidget):
             self.owner.paint_layers()
 
     def mouseReleaseEvent(self, event):
+        if self._dock_drag is not None:
+            self._dock_drag = None
+            self.setCursor(Qt.CrossCursor)
+            return
         if self._dock_down is not None:
             button, self._dock_down = self._dock_down, None
             button.setDown(False)
@@ -732,6 +783,7 @@ class MaskCanvas(QWidget):
                 if self.owner.frame is None:
                     self.waiting_box = True
                     self.owner.message('正在读取暂停帧，框选将在就绪后开始。')
+                    self.owner._watch_wait()
                 else:
                     self.owner.segment()
             elif tool in ('rect', 'ellipse'):
@@ -812,6 +864,11 @@ class MaskController(QObject):
         # Tracking leaves its newest frame here; the window picks it up a few times a second
         # instead of being waited on for every frame (2026-12-04).
         self._track_latest = self._track_shown = None
+        # What the ring says: the direction asked for, the stretches the object was out of view in
+        # this run, and (afterwards) what the run came to.
+        self._track_direction, self._track_gaps, self._absent_from = 'both', [], None
+        self._track_anchor, self._track_started = 0, monotonic()
+        self.track_summary = self._object_box = None
         self.track_timer = QTimer(self, interval=TRACK_REFRESH_MS)
         self.track_timer.timeout.connect(self._progress)
         self.writing = False
@@ -823,6 +880,10 @@ class MaskController(QObject):
         self.generation = 0
         self.preview_timer = QTimer(self, singleShot=True, interval=32)
         self.preview_timer.timeout.connect(self.paint_layers)
+        # A selection that is waiting (for the model to load, for the frame) says so on the picture.
+        self._wait_since = None
+        self._wait_timer = QTimer(self, interval=250)
+        self._wait_timer.timeout.connect(self._wait_tick)
         self._other_guides = {}
         self._outlines_busy = False
         self._outlines_wanted = None
@@ -1253,6 +1314,9 @@ class MaskController(QObject):
         generated = (self.target[2].video_metadata or {}).get('generator') or {}
         stamp = self.target_token[1] if generated.get('kind') == 'adjustment' else self.frame.ms
         duration = max(1, min(self.frame.duration_ms, clip.source_out_ms-stamp))
+        if generated.get('kind') == 'freeze':
+            # One picture for the whole file: the mask holds however far the clip is dragged out.
+            duration = max(1, int(self.target[2].duration_ms)-stamp)
         if mask and mask.range_locked and not mask.active_at(stamp):
             self.message('当前帧在蒙版范围外；请先调整 In / Out。')
             return
@@ -1307,6 +1371,23 @@ class MaskController(QObject):
         self.track_step = 5 if step == 5 else 1
         self.track_profile = 'ultra' if step == 1 else 'fast' if step == 5 else 'standard'
 
+    def on_still(self):
+        """The target is a freeze frame: one picture, so there is nothing to track."""
+        from ..timeline.freeze_frame import is_freeze
+        return bool(self.target and is_freeze(self.target[2]))
+
+    def freeze(self):
+        """「静止帧」 on the picture: hold this frame as its own clip and go on masking that."""
+        if self.tracking or self.on_still():
+            return
+        if self.page._freeze_frame_at_playhead():
+            # Selecting the new clip opened its 变换 page, which ends mask editing: come back.
+            if not self.page.object_mask_button.isChecked():
+                self.page.object_mask_button.setChecked(True)
+            self.refresh()
+            self.reflect()
+            self.message('已把这一帧定成静止帧，现在框选的就是它：轮廓在整个片段里都有效，不用追踪。拖片段右边缘可以拉长。')
+
     def on_adjustment(self):
         from ..timeline.object_masks import is_adjustment
         return bool(self.target and is_adjustment(self.target[1], self.target[2]))
@@ -1340,7 +1421,9 @@ class MaskController(QObject):
         if self.seg_job is not None or self.seg_queue is not None:
             self.message('正在更新当前选区，请等轮廓保存后再抠出。')
             return
-        if len(mask.keys) == 1 and not mask.range_locked:
+        if self.on_still():
+            self._extract_layer(mask)                 # one picture: the whole clip is "this frame"
+        elif len(mask.keys) == 1 and not mask.range_locked:
             if not mask.active_at(self.frame.ms):
                 self.message('当前帧在选区范围外，请回到选中物体的那一帧再抠出。')
                 return
@@ -1402,6 +1485,7 @@ class MaskController(QObject):
             self.discard_input()
             self.abandon_tracking()
             self._restore_prompts()
+            self.track_summary = None          # an undo or redo: the last run's result may be gone
         if self.page.project and hasattr(self.page, 'timeline'):
             self.page._sync_video_compositor(int(self.page.timeline.playhead_ms))
             self.refresh()
@@ -1420,6 +1504,44 @@ class MaskController(QObject):
             if saved:
                 self.canvas.box, points = saved
                 self.canvas.points[:] = points
+
+    def selection_waiting(self):
+        """A box or click the user has made that has no answer yet."""
+        canvas = self.canvas
+        return bool(canvas and self.opened and (canvas.box or canvas.points)
+                    and (canvas.waiting_box or self.seg_job is not None or self.seg_queue is not None))
+
+    def wait_note(self):
+        """What the picture says next to a waiting box: why it waits, and for how long so far.
+
+        2026-12-08 (user): the first boxes after opening the tool "did nothing". The model was
+        still loading (ten seconds, thirty after a restart), the box vanished on release and only
+        a grey line in the panel said so. The box now stays, with these words beside it.
+        """
+        if not self.selection_waiting():
+            return None
+        waited = monotonic() - (self._wait_since or monotonic())
+        if self.canvas.waiting_box:
+            return '正在读取这一帧 · 已记下，读到后自动选取'
+        if self.model_selects() and not self.engine_loaded():
+            return f'正在载入 SAM 2.1 模型 · 已等 {waited:.0f} 秒 · 已记下，载入后自动选取，不用重画'
+        return '正在选取…' if waited >= .4 else ''
+
+    def _watch_wait(self):
+        if self._wait_since is None:
+            self._wait_since = monotonic()
+        if not self._wait_timer.isActive():
+            self._wait_timer.start()
+        self.defer_paint()
+
+    def _wait_tick(self):
+        if not self.selection_waiting():
+            self._wait_timer.stop()
+            self._wait_since = None
+        self._guide_state = None            # the spinner and the walking dashes move on every tick
+        if self.panel:
+            self.panel.reflect_head()
+        self.defer_paint()
 
     def segment(self):
         if not self.editable():
@@ -1445,6 +1567,7 @@ class MaskController(QObject):
         self.seg_queue = ((self.seg_epoch, self.target_token, self.selected), self.frame.rgb, points, box, prior)
         if self.panel is not None:
             self.panel.engine_offer.offer()
+        self._watch_wait()
         self._next_segment()
 
     def _next_segment(self):
@@ -1455,12 +1578,16 @@ class MaskController(QObject):
         from ..media import sam2_engine
         engine = sam2_engine.shared()
         self.message('正在拟合轮廓…' if engine is None else
-                     ('正在等待显存并用 SAM 2.1 选取…' if engine.ready else '正在载入 SAM 2.1，第一次要十几秒…'))
+                     ('正在用 SAM 2.1 选取…' if engine.ready else
+                      '正在载入 SAM 2.1 模型（十秒左右，开机后第一次约半分钟）。框已记下，载入后自动选取。'))
         self._work('segment', token, lambda: Segmenter().segment(rgb, points, box, prior=prior))
 
     def track(self, direction):
         mask = self.current()
         if not self.editable(wait_for_frame=True) or mask is None:
+            return
+        if self.on_still():
+            self.message('静止帧只有一张画面，不用追踪：这个轮廓在整个片段里都有效。')
             return
         if self.seg_job is not None or self.seg_queue is not None:
             self.message('正在更新当前选区，请等轮廓保存后再追踪。')
@@ -1482,9 +1609,13 @@ class MaskController(QObject):
         self.cancel = stop = threading.Event()
         self.tracking = token
         self._last_tracked = self._track_anchor = self.frame.ms
+        self._track_direction, self._track_gaps, self._absent_from = direction, [], None
+        self.track_summary = None
         self._track_end = min(clip.source_out_ms,self.frame.ms+self.frame.duration_ms)
         self._track_count = 0
-        self._track_started, self._track_step = monotonic(), self.track_step
+        from ..media.smart_object_mask import stride
+        self._track_started = monotonic()
+        self._track_step = stride(self.track_step, self.track_profile, self.frame.duration_ms, self.model_selects())
         self._track_latest = self._track_shown = None
         self.track_span = (self.frame.ms,self.frame.ms,self.frame.ms)
         self.reflect()
@@ -1547,14 +1678,118 @@ class MaskController(QObject):
         self._track_end = max(self._track_end, min(self.target[1].source_out_ms, end))
         self.track_span = (min(self.track_span[0],low), max(self.track_span[1],high), stamp)
         self._track_count = count
+        gone = key.shape.kind == 'bitmap' and not key.shape.data
+        if gone and self._absent_from is None:
+            self._absent_from = stamp
+        elif not gone and self._absent_from is not None:
+            self._track_gaps.append(tuple(sorted((self._absent_from, stamp))))
+            self._absent_from = None
         self.paused_edit_ms = timeline
         self.page.timeline.set_playhead(timeline)
         self.paint_layers()
         self.canvas.update()
         if self.panel:
             self.panel._reflect_tracking(self.masks(), self.current())
-        self.message(f'正在追踪 · 已到素材 {stamp} ms（序列 {timeline} ms）· 已写 {count} 个轮廓（每 {self._track_step} 帧）'
-                     f' · 素材 {self.track_span[0]}–{self.track_span[1]} ms')
+        elapsed = max(.05, monotonic() - self._track_started)
+        speed = abs(stamp - self._track_anchor) / 1000 / elapsed
+        if key.shape.kind == 'bitmap' and not key.shape.data:
+            # 2026-12-08: an object that leaves the picture or is cut away from no longer ends the run.
+            self.message(f'目标暂时不在画面，继续往后找（最多 20 秒）· 已到素材 {stamp} ms（序列 {timeline} ms）· 已写 {count} 个轮廓')
+        else:
+            self.message(f'正在追踪 · 已到素材 {stamp} ms（序列 {timeline} ms）· 已写 {count} 个轮廓（每 {self._track_step} 帧）'
+                         f' · {speed:.1f} 倍速 · 素材 {self.track_span[0]}–{self.track_span[1]} ms')
+
+    def track_bounds(self, mask=None):
+        """The source stretch tracking can cover for ``mask``: the clip, or the mask's own range."""
+        if self.target is None:
+            return None
+        clip = self.target[1]
+        low, high = clip.source_in_ms, clip.source_out_ms
+        if mask is not None and mask.range_locked:
+            low = max(low, mask.start_ms)
+            high = max(low + 1, min(high, mask.end_ms))
+        return low, high
+
+    def track_info(self):
+        """Tracking as the ring shows it: how far, how fast, how long still, or that it is looking."""
+        if self.tracking is None or self.target is None:
+            return None
+        low, high = self.track_bounds(self.tracking[2])
+        first, last, live = self.track_span or (self._track_anchor,)*3
+        anchor, direction = self._track_anchor, self._track_direction
+        total = max(1, {'forward': high-anchor, 'backward': anchor-low}.get(direction, high-low))
+        done = max(0, min(total, last-first))
+        elapsed = max(.05, monotonic() - self._track_started)
+        speed = done/1000/elapsed
+        left = (total-done)/1000/speed if speed > .05 else None
+        gaps = tuple(self._track_gaps)
+        looking = self._absent_from is not None
+        if looking:
+            gaps += (tuple(sorted((self._absent_from, live))),)
+        words = dict(forward='往结尾', backward='往开头', both='整段')[direction]
+        pace = f'{speed:.1f} 倍速' if done else '刚开始'
+        rest = f'还要约 {left:.0f} 秒' if left is not None else '正在起步'
+        info = dict(tone='run', percent=round(done*100/total), title='正在追踪 · ' + words,
+                    detail=f'{done/1000:.1f} / {total/1000:.1f} 秒 · {pace} · {rest}',
+                    short='追踪中 · ' + pace, short_detail=rest + ' · 停下也保留已追到的',
+                    bar=(low, high, first, last, live, gaps), now=clock(live-low), end=clock(high-low))
+        if looking:
+            gone = abs(live-self._absent_from)/1000
+            info.update(tone='absent', title='目标不在画面，继续往后找…',
+                        detail=f'已找 {gone:.1f} 秒。离开的这段不写轮廓，回到画面会自动接着追。',
+                        short_detail=f'已找 {gone:.1f} 秒 · 这段不写轮廓 · 回来自动接上')
+        return info
+
+    def stop_here(self):
+        """Stop looking for an object that left: what was tracked stays."""
+        if self.tracking:
+            self.cancel.set()
+            self.message('正在停下，保留已经追到的轮廓。')
+
+    def replay(self):
+        """Play the tracked stretch from its first contour."""
+        mask = self.current()
+        if mask is None or self.target is None or self.tracking:
+            return
+        clip = self.target[1]
+        start = source_to_project(clip, max(clip.source_in_ms, mask.keys[0].ms))
+        if start is None:
+            return
+        self.page._seek(start/1000)
+        self.page.timeline.set_playhead(start)
+        self.page.video.set_paused(False)
+
+    def object_rect(self):
+        """Where the chosen object is on the picture at the frame shown (the bubble sits beside it)."""
+        mapping, mask = self.mapping(), self.current()
+        if mapping is None or self.frame is None:
+            return None
+        live = self.live_frame[1] if self.live_frame else None
+        if live is None and (mask is None or not mask.active_at(self.frame.ms) or mask.id in self.scene.hidden_masks):
+            return None
+        key = (id(live if live is not None else mask), self.frame.ms)
+        if self._object_box is None or self._object_box[0] != key:
+            box = None
+            try:
+                if live is not None and live.shape.kind == 'bitmap':
+                    if live.shape.data:
+                        (x, y, r, b), (w, h) = live.shape.crop, live.shape.size
+                        box = (x/w, y/h, r/w, b/h)
+                else:
+                    alpha = (mask_raster(live.shape, (128, 72)) if live is not None
+                             else mask.alpha(self.frame.ms, (128, 72), styled=False))
+                    rows, cols = np.nonzero(np.asarray(alpha) >= 128)
+                    if len(rows):
+                        box = (cols.min()/128, rows.min()/72, (cols.max()+1)/128, (rows.max()+1)/72)
+            except Exception:
+                box = None
+            self._object_box = (key, box, live if live is not None else mask)
+        box = self._object_box[1]
+        if box is None:
+            return None
+        local, matrix = mapping
+        return matrix.mapRect(QRectF(QPointF(local.x()+box[0]*local.width(), local.y()+box[1]*local.height()),
+                                     QPointF(local.x()+box[2]*local.width(), local.y()+box[3]*local.height())))
 
     def pause(self):
         self.page.video.set_paused(True)
@@ -1655,6 +1890,12 @@ class MaskController(QObject):
                 return
             result, final_stamp, seen = result
             low_seen, high_seen, end_seen, _ = seen
+            if result.final_ms is not None and result.keys:
+                # Frames searched after the object left for good are not part of what was tracked.
+                final_stamp = result.final_ms
+                stamps = [key.ms for key in result.keys]
+                low_seen, high_seen = min(self._track_anchor, *stamps), max(self._track_anchor, *stamps)
+                end_seen = min(end_seen, high_seen + (last_frame.duration_ms if last_frame else 17))
             self.track_span = (low_seen, high_seen, final_stamp)
             self._track_end = max(self._track_end, min(self.target[1].source_out_ms, end_seen))
             if result.keys:
@@ -1679,12 +1920,31 @@ class MaskController(QObject):
             elapsed = monotonic() - self._track_started
             if result.cancelled:
                 detail += f'（停在 {final_stamp} ms）'
-            self.message(f'{detail}：已追踪 {(high-low)/1000:.1f} 秒（{len(result.keys)} 个轮廓关键帧，用时 {elapsed:.1f} 秒）')
+            if result.absences:
+                detail += f'；目标有 {len(result.absences)} 段不在画面，已自动隐藏'
+            speed = f'，{(high-low)/1000/elapsed:.1f} 倍速' if elapsed > .2 and high > low else ''
+            self.message(f'{detail}：已追踪 {(high-low)/1000:.1f} 秒（{len(result.keys)} 个轮廓关键帧，用时 {elapsed:.1f} 秒{speed}）')
+            if result.keys:
+                # What the ring in the panel says once the run is over.
+                written = self.current()
+                gaps = [(max(low, first), min(high, last)) for first, last in absent_spans(written)]
+                away = sum(max(0, last-first) for first, last in gaps)
+                found = f'有轮廓 {max(0, high-low-away)/1000:.1f} 秒'
+                if away:
+                    found += f' · 目标不在画面 {away/1000:.1f} 秒（{len(gaps)} 段）'
+                ended = bool(result.stops or result.lost)
+                self.track_summary = dict(
+                    mask=self.selected, tone='absent' if ended else 'done', percent=100,
+                    title=('已暂停' if result.cancelled else '追踪停下了' if ended else '追踪完成') + f' · 用时 {elapsed:.1f} 秒',
+                    detail=found + speed.replace('，', ' · ') + ('\n' + '；'.join(result.stops) if result.stops else ''))
+                if self.panel:
+                    self.panel._reflect_tracking(self.masks(), written)
             self._track_notice = (self._identity(), self.selected, self.paused_edit_ms)
             if result.stops:
                 import logging
                 logging.getLogger(__name__).info('对象蒙版追踪 %s · %s', token[2].id, '；'.join(result.stops))
-            diagnostics = [*result.stops, f'步长 {self._track_step} 帧', f'素材 {low}–{high} ms']
+            diagnostics = [*result.stops, f'步长 {max(result.step, self._track_step)} 帧', f'素材 {low}–{high} ms']
+            diagnostics += [f'不在画面 {first}–{last} ms' for first, last in result.absences]
             if result.lost:
                 diagnostics.append('失踪于 '+', '.join(map(str, result.lost))+' ms')
             diagnostics.append('基础追踪' if result.backend == 'local' else result.backend)
@@ -1828,15 +2088,20 @@ class MaskController(QObject):
         mapping = self.mapping()
         # The selection highlight belongs to editing a still frame: it goes when the mask page is
         # closed and while the video plays, leaving the real effect (2026-12-04).
-        if self.opened and mapping and self.paused and self.frame is None and canvas.start and canvas.end:
+        if (self.opened and mapping and self.paused and self.frame is None
+                and ((canvas.start and canvas.end) or self.selection_waiting())):
             local, matrix = mapping
             raster = blank()
             painter = QPainter(raster)
+            painter.setRenderHint(QPainter.Antialiasing)
             painter.setTransform(matrix)
-            painter.setPen(QPen(QColor('#49e9d0'), 1.5, Qt.DashLine))
-            box = QRectF(QPointF(local.x()+canvas.start[0]*local.width(), local.y()+canvas.start[1]*local.height()),
-                         QPointF(local.x()+canvas.end[0]*local.width(), local.y()+canvas.end[1]*local.height()))
-            painter.drawRect(box.normalized())
+            if canvas.start and canvas.end:
+                painter.setPen(QPen(QColor('#49e9d0'), 1.5, Qt.DashLine))
+                box = QRectF(QPointF(local.x()+canvas.start[0]*local.width(), local.y()+canvas.start[1]*local.height()),
+                             QPointF(local.x()+canvas.end[0]*local.width(), local.y()+canvas.end[1]*local.height()))
+                painter.drawRect(box.normalized())
+            else:
+                self._paint_wait(painter, local, matrix)
             painter.end()
             canvas.dock_shown = False
             self._guide_state = None
@@ -1849,7 +2114,8 @@ class MaskController(QObject):
                            frozenset(self.scene.hidden_masks), self.tool, self.tint,
                            canvas.start, canvas.end, tuple(canvas.knots), tuple(canvas.points), canvas.hover,
                            canvas.pen_handle, canvas.fresh_pick, id(canvas.draft_alpha), id(self.live_frame), self.tracking is not None,
-                           canvas.dock.hot, canvas._dock_down, self.panel.controls['feather_guide'].isChecked(),
+                           canvas.dock.hot, canvas._dock_down, canvas.dock.signature(), self.wait_note(), self._warming, canvas.box,
+                           self.panel.controls['feather_guide'].isChecked(),
                            self.panel.engine_badge.text(), self.page.undo_stack.canUndo(), canvas.geometry(), ratio, local, matrix, getattr(video, '_video_overlay_epoch', 0),
                            getattr(video.controller, 'running', False),
                            GUIDE_SLOT in getattr(video, '_active_compositor_overlays', ()))
@@ -1971,6 +2237,8 @@ class MaskController(QObject):
                 painter.drawLine(centre+QPointF(-3,0), centre+QPointF(3,0))
                 if positive:
                     painter.drawLine(centre+QPointF(0,-3), centre+QPointF(0,3))
+            if canvas.start is None:
+                self._paint_wait(painter, local, matrix)
             self._paint_dock(painter)
             painter.end()
             self._put(GUIDE_SLOT, raster)
@@ -1979,12 +2247,54 @@ class MaskController(QObject):
             self._drop(GUIDE_SLOT)
         canvas.update()
 
+    def _paint_wait(self, painter, local, matrix):
+        """The waiting box (or click) and why it waits, on the picture itself."""
+        note = self.wait_note()
+        if note is None:
+            return
+        canvas = self.canvas
+        place = lambda u, v: matrix.map(QPointF(local.x()+u*local.width(), local.y()+v*local.height()))
+        painter.save()
+        painter.resetTransform()
+        if canvas.box:
+            box = QRectF(place(*canvas.box[:2]), place(*canvas.box[2:])).normalized()
+            pen = QPen(QColor('#0b1016'), 4); painter.setPen(pen); painter.setBrush(Qt.NoBrush); painter.drawRect(box)
+            pen = QPen(QColor('#49e9d0'), 2, Qt.DashLine)
+            pen.setDashOffset(-monotonic()*12 % 8)          # the dashes walk: something is happening
+            painter.setPen(pen); painter.drawRect(box)
+            anchor = QPointF(box.center().x(), box.top())
+        elif canvas.points:
+            anchor = place(*canvas.points[-1][:2]) - QPointF(0, 12)
+        else:                                               # nothing waits on the picture
+            painter.restore()
+            return
+        if note:
+            font = painter.font(); font.setPixelSize(13); font.setBold(True); painter.setFont(font)
+            metrics = painter.fontMetrics()
+            width, height = metrics.horizontalAdvance(note)+46, 30
+            area = canvas.rect()
+            left = min(max(6., anchor.x()-width/2), max(6., area.width()-width-6.))
+            top = anchor.y()-height-8
+            if top < 6:
+                top = min(area.height()-height-6., (box.bottom() if canvas.box else anchor.y()+24)+8)
+            pill = QRectF(left, top, width, height)
+            painter.setPen(QPen(QColor('#49e9d0'), 1)); painter.setBrush(QColor(11, 16, 22, 232))
+            painter.drawRoundedRect(pill, 15, 15)
+            spin = QRectF(pill.left()+10, pill.top()+8, 14, 14)
+            painter.setPen(QPen(QColor(255, 255, 255, 60), 2)); painter.setBrush(Qt.NoBrush); painter.drawEllipse(spin)
+            painter.setPen(QPen(QColor('#49e9d0'), 2))
+            painter.drawArc(spin, int(-monotonic()*360*16) % (360*16), 100*16)
+            painter.setPen(QColor('#f2f6fa'))
+            painter.drawText(QRectF(pill.left()+32, pill.top(), width-40, height), Qt.AlignVCenter | Qt.AlignLeft, note)
+        painter.restore()
+
     def mode_label(self):
         """What the label on the picture says, and the colour of its dot."""
         from .object_mask_panel import USE_TITLES
         masks, mask = self.masks(), self.current()
         if mask is None:
-            return {'box': '点选物体或拖框', 'rect': '矩形 · 在画面上拖出来', 'ellipse': '椭圆 · 在画面上拖出来',
+            loading = ' · 模型载入中，可以先框选' if self.tool == 'box' and self._warming and not self.engine_loaded() else ''
+            return {'box': '点选物体或拖框' + loading, 'rect': '矩形 · 在画面上拖出来', 'ellipse': '椭圆 · 在画面上拖出来',
                     'pen': '钢笔 · 点击落锚，双击或 Enter 闭合'}.get(self.tool, '先框选一个对象'), '#56d8c8'
         number = next((index for index, item in enumerate(masks, 1) if item.id == mask.id), 1)
         if self.tracking is not None:
@@ -2013,6 +2323,6 @@ class MaskController(QObject):
                     self.panel.set_previews(self.previews)
         painter.resetTransform()
         dock.reflect(mask, self.tool, busy)
-        canvas.dock_shown = canvas.start is None and dock.place(canvas.size(), True)
+        canvas.dock_shown = canvas.start is None and dock.place(canvas.size(), self.object_rect())
         if canvas.dock_shown:
             dock.draw(painter)

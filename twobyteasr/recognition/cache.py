@@ -567,6 +567,10 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
         from .haas_backend import RUNTIME_VERSION, configuration
         config = configuration(runtime_context.asr_settings_snapshot)
         base['haas'] = dict(engine=RUNTIME_VERSION, quantization=config.quantization, device=config.device)
+    if str(stage) in {'primary_cohere_transcribe', 'primary_cohere_transcribe_nano'}:
+        from . import cohere_backend, cohere_units
+        base['cohere'] = dict(protocol=cohere_backend.PROTOCOL, units=cohere_units.UNIT_POLICY,
+                              window_seconds=cohere_backend.WINDOW_SECONDS)
     if guard['language'] != 'auto':
         language_identity = {'language': guard['language'], 'strict': guard['strict'],
                              'requested_locale': runtime_context.requested_language,

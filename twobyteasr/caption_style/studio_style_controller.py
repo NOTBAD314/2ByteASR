@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from twobyteasr.projects.document_read import read_cues
 
 import copy
 import hashlib
@@ -3783,7 +3782,6 @@ class StudioStyleController:
         from ..studio.presentation_scope import capture_scope
         scope = capture_scope(page)
         chosen = set(scope.cue_ids)
-        cues = (cue for cue in read_cues(self.session.project) if cue.id in chosen)
         selected_count = len(chosen)
         if selected_count < 2 and scope.layer!='group':
             return
@@ -3796,14 +3794,28 @@ class StudioStyleController:
                  'italic':'斜体', 'underline':'下划线', 'outline_width':'描边', 'outline_color':'描边色',
                  'shadow':'阴影', 'border_style':'背景', 'back_color':'背景色', 'alignment':'对齐', 'spacing':'字距'}
         from ..projects.studio_runtime_state import state_for
-        key=(id(self.session.project),state_for(self.session.project).presentation_revision,layer,scope.cue_ids)
+        from ..projects.document_read import root_of
+        key=(id(self.session.project),state_for(self.session.project).presentation_revision,layer,scope.cue_ids,
+             root.untranslated() if layer!='original' and (root:=root_of(self.session.project)) is not None else None)
         cached=getattr(self,'_mixed_value_cache',{})
         values_by_field=cached.get(key)
         if values_by_field is None:
+            from ..projects.document_read import read_value
+            translated = read_value(self.session.project,'generation_metadata','translations') or {}
             faces = {}
-            for cue in cues:
+            from ..projects.document_read import read_records_only
+            from ..timeline.caption_revision import editable
+            managed, looks = root_of(self.session.project) is not None, set()
+            for cue in read_records_only(self.session.project):
+                if cue.id not in chosen:continue
+                if managed:
+                    look=(cue.style_id,cue.base_preset_id,cue.speaker_id,cue.appearance_override,cue.transform,
+                          bool(translated.get(cue.id)) if layer!='original' else False)
+                    if look in looks:continue
+                    looks.add(look)
+                    cue=editable(cue)
                 for language in (('original','translation') if layer=='group' else (layer,)):
-                    if language=='translation' and not self.session.project.generation_metadata.get('translations',{}).get(cue.id):continue
+                    if language=='translation' and not translated.get(cue.id):continue
                     face_key=(cue.style_id,cue.base_preset_id,cue.speaker_id,
                         json.dumps(cue.appearance_override,sort_keys=True,ensure_ascii=False) if cue.appearance_override else '',
                         cue.transform.get('font_size'),json.dumps(layer_values(cue,language),sort_keys=True)
@@ -4273,8 +4285,8 @@ class StudioStyleController:
             return ""
         from ..timeline.studio_edit_sequence import source_cue_id_of
         source = source_cue_id_of(cue_id)
-        cue = next((item for item in read_cues(project) if item.id == source), None)
-        return str(cue.text) if cue is not None else ""
+        from ..projects.document_read import read_selected
+        return next((str(cue.text) for cue in read_selected(project, (source,))), "")
 
     def _update_style_dirty_label(self) -> None:
         page = self.page

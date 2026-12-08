@@ -23,6 +23,8 @@ def timeline(tmp_path, monkeypatch):
     shapes = {str(p):(384,216,Fraction(3),1,Fraction(30),True,(1,1,1,1)) for p in (src,second)}
     monkeypatch.setattr(native,'_stream_shape',lambda path,*args: shapes[path])
     monkeypatch.setattr(native,'_chroma_location',lambda *args:'left')
+    # These tests do not depend on this computer's graphics devices.
+    monkeypatch.setattr('twobyteasr.exports.gpu_vulkan_device.vulkan_index',lambda ffmpeg:0)
     return job,graph,clips,shapes,src
 
 

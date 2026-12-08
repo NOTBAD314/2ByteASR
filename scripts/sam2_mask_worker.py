@@ -267,10 +267,38 @@ class Masks:
         self.state = None
         self.torch.cuda.empty_cache()
 
+    def warm_up(self):
+        """Pay the one-off costs before the app is told the model is ready (2026-12-08).
+
+        The first convolution loads cuDNN (about nine seconds on this runtime), the first encoder
+        pass picks its kernels and the first refinement compiles its CUDA kernel: sixteen seconds
+        that used to land on the user's first box, with nothing on screen to say so. A tracking
+        model also runs one short session, so its fixed-shape graphs exist before the first track.
+        """
+        import numpy as np
+        side = 256
+        rows, cols = np.mgrid[:side, :side]
+        picture = np.stack(((rows*3+cols) % 256, (cols*5) % 256, (rows+cols*2) % 256), 2).astype(np.uint8)
+        picture[96:160, 96:160] = (236, 92, 140)
+        rgb = picture.tobytes()
+        if self.full_side != 512:
+            self.segment(rgb, side, side, [], [88, 88, 168, 168])
+            self.still = None
+            return
+        shape = np.zeros((side, side), np.uint8)
+        shape[96:160, 96:160] = 255
+        self.seed(rgb, shape.tobytes(), side, side, 512)
+        crop, self.crop_output = self.crop_output, True
+        for _ in range(4):
+            self.batch(rgb*8, side, side, 8)
+        self.crop_output = crop
+        self.end()
+
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model', required=True)
+    parser.add_argument('--light', default='')
     arguments = parser.parse_args()
     # Replies own the real stdout; anything a library prints goes to stderr instead.
     pipe = os.fdopen(os.dup(sys.stdout.fileno()), 'wb')
@@ -281,13 +309,25 @@ def main():
     source = sys.stdin.buffer
     try:
         masks = Masks(arguments.model)
+        masks.warm_up()
     except Exception as error:        # no CUDA, unreadable weights, missing runtime parts
         _reply(pipe, {'ok': False, 'error': str(error) or type(error).__name__})
         return 2
     import torch
-    _reply(pipe, {'ok': True, 'device': torch.cuda.get_device_name(0), 'torch': torch.__version__, 'batch': True, 'batch_size': 6, 'shared_input': True, 'resized_output': True})
     base = active = masks
-    light_engine = None
+    light_engine = light_loaded = None
+    if arguments.light:
+        # The tracking model is ready with the selection model: the first track starts at once.
+        try:
+            light_engine = Masks(arguments.light, 'efficienttam_s_512x512.yaml')
+            light_engine.warm_up()
+            light_loaded = arguments.light
+        except Exception as error:
+            print(f'EfficientTAM unavailable at start: {error}', file=sys.stderr, flush=True)
+            light_engine = None
+            torch.cuda.empty_cache()
+    _reply(pipe, {'ok': True, 'device': torch.cuda.get_device_name(0), 'torch': torch.__version__, 'batch': True, 'batch_size': 6,
+                  'shared_input': True, 'resized_output': True, 'warmed': True, 'light': bool(light_engine)})
     shared_input = None
     while True:
         line = source.readline()
@@ -321,8 +361,9 @@ def main():
                 backend = 'SAM 2.1'
                 if light_path:
                     try:
-                        if light_engine is None:
+                        if light_engine is None or light_loaded != light_path:
                             light_engine = Masks(light_path, 'efficienttam_s_512x512.yaml')
+                            light_loaded = light_path
                         active = light_engine
                         active.seed(payload[:picture], payload[picture:], width, height, 512)
                         backend = 'EfficientTAM-S 512'

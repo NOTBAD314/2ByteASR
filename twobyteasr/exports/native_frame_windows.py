@@ -8,6 +8,7 @@ import time
 import os
 import tempfile
 
+from .export_preview import PREVIEW_SCALE
 from .ffmpeg_paths import filter_path
 from .export_filtergraph import _DEFAULTS, _transform
 
@@ -41,7 +42,7 @@ def remember_device_failure(spec, error):
     if any(text in message for text in ('no matching devices','no such filter','device creation failed',
                 'failed to get number of','invalid device','no device available','cannot load nvcuda',
                 'failed to initialise opencl','failed to initialize opencl','cuimportexternalmemory',
-                'vulkan is not supported','more than one matching device')):
+                'vulkan is not supported','more than one matching device','could not derive cuda device')):
         _unavailable[spec['device_key']] = time.monotonic()+60
 
 
@@ -149,6 +150,14 @@ def candidate(job, graph, ffmpeg):
     unavailable = time.monotonic() < _unavailable.get(device_key,0)
     if unavailable and not shader_gpu:
         return None
+    vulkan = 0
+    if shader_gpu and not unavailable and not job.export_context.get('_legacy_gpu_effects'):
+        from .gpu_vulkan_device import vulkan_index, missing_reason
+        vulkan = vulkan_index(binary)
+        if vulkan is None:
+            # No Vulkan device belongs to the NVIDIA card: the shader route cannot start here.
+            unavailable = True
+            job.export_context['gpu_effects_notice'] = missing_reason(binary)
     decode_path = Path(index['path']) if index else path
     if decode_path.suffix.lower() not in {'.mov','.mp4'}:
         return None
@@ -175,7 +184,7 @@ def candidate(job, graph, ffmpeg):
     location = _chroma_location(str(binary),str(decode_path),(indexed_stat.st_size,indexed_stat.st_mtime_ns)) if shader_gpu or job.export_context.get('_roughcut_probe') else 'left'
     if location not in {'left','center'}:
         return None
-    spec = dict(static_grade=grade, chroma_location=location, color_signature=shape[6], path=str(path), fps=fps, left_chroma=location=='left', regular=shape[5], device_key=device_key, offset=offset, width=width, height=height, mask=masks[0] if masks else None,
+    spec = dict(vulkan_index=vulkan or 0, static_grade=grade, chroma_location=location, color_signature=shape[6], path=str(path), fps=fps, left_chroma=location=='left', regular=shape[5], device_key=device_key, offset=offset, width=width, height=height, mask=masks[0] if masks else None,
                 curves=curves, transform=transform, geometry=geometry, shader_gpu=shader_gpu, masks=masks,
                 effects={key: effects[key] for key in ('video_keyframes','video_keyframe_modifiers') if key in effects},
                 decode_path=str(decode_path), video_delay=index['delay'] if index else 0, source_range=shape[3], identity=(stat.st_size,stat.st_mtime_ns))
@@ -259,6 +268,14 @@ def prepare(job, graph, spec, folder, cancelled):
             spec.update(caption_guard=spec['mask'],mask=None,caption_hwdecode=spec.get('sample_floor') or job.duration_seconds*spec['fps']>=1200)
     if spec.get('sample_floor') and job.ass_path and not spec['mask'] and not spec['geometry']:
         spec['caption_hwdecode'] = True
+    if (job.ass_path and spec['regular'] and not spec['mask'] and not spec['geometry']
+            and not spec.get('caption_guard') and not spec.get('caption_hwdecode')):
+        # Plain captions: keep the picture on the card and move only the caption rectangle.
+        from .gpu_caption_strip import planned
+        from .studio_render import native_ass_filter
+        strip = planned(job, spec, native_ass_filter(job))
+        if strip:
+            spec['caption_strip'] = strip
     if spec['mask']:
         from ..timeline.object_masks import ObjectMask
         mask = ObjectMask.from_dict(spec['mask'])
@@ -335,6 +352,7 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
         a,b = edge(mask['start_ms']),edge(mask['end_ms'])
     bounds = sorted({0,a,b,count}) if a<b else [0,count]
     cuda = not spec['geometry'] and ass_filter == 'null' and a==b and not (mask and mask['use']=='cutout')
+    strip = spec.get('caption_strip') if ass_filter != 'null' and not mask and not spec['geometry'] else None
     inputs = []
     filters = []
     pieces = []
@@ -351,6 +369,9 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
                            '-threads','1','-hwaccel','cuda','-hwaccel_output_format','cuda'])
             if spec['regular']:
                 inputs.extend(['-analyzeduration','1','-probesize','32768','-fpsprobesize','0'])
+        elif strip:
+            from .gpu_caption_strip import INPUT
+            inputs.extend(INPUT)
         elif (spec['geometry'] or spec.get('caption_hwdecode')) and not spec.get('software_input'):
             inputs.extend(['-hwaccel','cuda','-threads','1'])
         # Accurate input seeking and fps round-up retain the original range clock.
@@ -448,7 +469,11 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
         if shield:
             filters.append(chain+f',format=yuv420p,split[{tag}clean][{tag}letters]')
             chain = f'[{tag}letters]null'
-        if ass_filter != 'null':
+        if strip:
+            from .gpu_caption_strip import chain as strip_chain
+            extra, chain = strip_chain(index, strip, width, height, frames, fps, _caption_clock(project,fps), ass_filter)
+            filters.extend(extra)
+        elif ass_filter != 'null':
             chain += f',{_caption_clock(project,fps)},{ass_filter},setpts=PTS-STARTPTS'
         if shield:
             filters.append(chain+f',format=yuv420p[{tag}lettered]')
@@ -457,9 +482,9 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
         label = f'win{index}'
         if spec['geometry'] and ass_filter=='null':
             chain += ',format=nv12'
-        elif not cuda:
+        elif not cuda and not strip:
             chain += ',format=yuv420p'
-        if not cuda:
+        if not cuda and not strip:
             chain += f",setparams=range={spec['source_range']}"
         filters.append(chain+f',setpts=PTS-STARTPTS[{label}]')
         pieces.append(f'[{label}]')
@@ -469,8 +494,8 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
         video = '[windows]'
     if job.preview_url:
         filters.append(video+'split[encoded][previewin]')
-        download = ',hwdownload,format=nv12' if cuda else ''
-        filters.append(f'[previewin]fps=2:round=up:start_time=0:eof_action=pass{download},scale=640:-2[exportpreview]')
+        download = ',hwdownload,format=nv12' if cuda or strip else ''
+        filters.append(f'[previewin]fps=2:round=up:start_time=0:eof_action=pass{download},'+PREVIEW_SCALE+'[exportpreview]')
         video = '[encoded]'
     audio = None
     if job.settings.audio_codec != 'none':

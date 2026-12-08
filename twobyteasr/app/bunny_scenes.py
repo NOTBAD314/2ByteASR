@@ -508,8 +508,12 @@ class SceneErrands:
 
         def seat_x():
             rect = self._rect(bar)
-            percent = self._bar_percent(context)
-            share = .5 if percent is None else max(.04, min(.96, percent / 100))
+            head = getattr(bar, 'head_share', None)      # a bar cut into stages says where its fill ends
+            share = head() if callable(head) else None
+            if share is None:
+                percent = self._bar_percent(context)
+                share = .5 if percent is None else percent / 100
+            share = max(.04, min(.96, share))
             return rect.left() + rect.width() * share
 
         def landed():

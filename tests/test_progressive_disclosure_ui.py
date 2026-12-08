@@ -223,6 +223,7 @@ def test_only_workflow_recommended_models_get_recommendation_badge():
         "qwen_local",
         "qwen_aligner",
         "mlx_qwen_aligner",
+        "cohere_transcribe",  # 2026-12-08 (user): 2B 标推荐，Nano 不标
     }
     card = ModelCard(next(item for item in MODELS if item.key == "moss"))
     assert card.property("recommended") is True

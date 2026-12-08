@@ -657,8 +657,9 @@ def finish_display_handoffs(cues, *, stage="", moved_to_frame_grid=0, protected_
 
     def protection(left, right, end, start):
         from .display_continuity import AUTO_GAP_MS
-        if cues[left].speaker != cues[right].speaker:
-            return "speaker_change"
+        # A change of speaker is not a boundary (2026-12-07): the earlier caption
+        # holds until the next one starts, whoever speaks next. be0262ed3c kept
+        # the gap there and captions 50 ms apart blinked.
         if start-end > AUTO_GAP_MS:
             return "audible_pause"
         for cue, edge in ((cues[left], "end"), (cues[right], "start")):

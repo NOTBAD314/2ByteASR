@@ -58,6 +58,70 @@ def test_batch_502_stops_dispatch_no_replay(tmp_path, monkeypatch):
 
 
 
+HOLD = {"error": {"code": 402, "message": "This request would exceed your available credits given your "
+                  "current in-flight requests. Retry after in-flight requests settle, or add credits."}}
+SPOKEN = {"text": "你好", "segments": [{"text": "你好", "start": 0., "end": 1., "speaker": "0"}],
+          "words": [{"word": "你好", "start": 0., "end": 1., "speaker": "0"}]}
+
+
+def test_in_flight_credit_hold_resends_alone_instead_of_failing(tmp_path, monkeypatch, capsys):
+    """2026-12-08: OpenRouter answered 402 to the second of two parallel requests of an account
+    that could pay for both; the run failed in 10 s with a 「余额不足」 window."""
+    monkeypatch.setattr(asr, "CLOUD_BATCH_WORKERS", 6)
+    monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda wav: b"fixture")
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda: None)
+    lock, both = threading.Lock(), threading.Barrier(2)
+    state = dict(flying=0, held=0, calls=0)
+    def post(url, json, **kwargs):
+        with lock:
+            state["calls"] += 1
+            first_round = state["calls"] <= 2
+        if first_round:
+            both.wait(timeout=3)
+        with lock:
+            state["flying"] += 1
+            refused = state["flying"] > 1
+            state["held"] += refused
+            if refused:
+                state["flying"] -= 1
+        if refused:
+            return SimpleNamespace(status_code=402, reason="Payment Required", json=lambda: HOLD)
+        threading.Event().wait(.2)
+        with lock:
+            state["flying"] -= 1
+        return SimpleNamespace(status_code=200, json=lambda: SPOKEN)
+    monkeypatch.setattr(requests, "post", post)
+    rows = asr._transcribe_qwen_api("fixture", [chunk(0, 2), chunk(2, 2)],
+                                    _context="", _endpoint=endpoint(tmp_path))
+    assert [row["start"] for row in rows] == [0, 2]
+    assert state["held"] == 1 and state["calls"] == 3          # the resend waited for the other one
+    assert "逐个发送" in capsys.readouterr().out
+
+
+def test_credit_hold_that_never_clears_says_what_to_do(tmp_path, monkeypatch):
+    monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda wav: b"fixture")
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda: None)
+    monkeypatch.setattr(asr, "_CREDIT_HOLD_RETRY_SECONDS", (0, 0, 0))
+    calls = []
+    monkeypatch.setattr(requests, "post", lambda url, json, **kw: calls.append(1) or SimpleNamespace(
+        status_code=402, reason="Payment Required", json=lambda: HOLD))
+    with pytest.raises(RuntimeError, match="HTTP 402.*单独重发.*API Key") as caught:
+        asr._transcribe_qwen_api("fixture", [chunk(0, 2)], _context="", _endpoint=endpoint(tmp_path))
+    assert len(calls) == 4 and "in-flight" in str(caught.value)
+
+
+def test_plain_402_still_fails_at_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda wav: b"fixture")
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda: None)
+    calls = []
+    monkeypatch.setattr(requests, "post", lambda url, json, **kw: calls.append(1) or SimpleNamespace(
+        status_code=402, reason="Payment Required",
+        json=lambda: {"error": {"code": 402, "message": "Insufficient credits"}}))
+    with pytest.raises(RuntimeError, match="HTTP 402.*Insufficient credits"):
+        asr._transcribe_qwen_api("fixture", [chunk(0, 2)], _context="", _endpoint=endpoint(tmp_path))
+    assert len(calls) == 1
+
+
 def test_mai_primary_uses_bounded_quiet_ranges(monkeypatch):
     from twobyteasr.providers.mai_transcribe import DEFAULT_MODEL, AZURE_SPEECH, AZURE_PROTOCOL
     from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context

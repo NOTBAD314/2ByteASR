@@ -1643,7 +1643,45 @@ class StudioReviewMixin:
     def _flip_review_pronouns(self) -> bool:
         if getattr(self, '_caption_draft', None) is not None:
             return self._cycle_editor_pronoun()
+        if not getattr(self, '_review_mode', False):
+            return self._cycle_playhead_pronoun()
         return self._cycle_review_pronoun()
+
+    def _cycle_playhead_pronoun(self) -> bool:
+        """2026-12-08 (user): Shift+F without E. While the workbench plays or is paused, the
+        caption E would open (an explicit choice the playhead has not left, else the caption
+        under the playhead) gets its target pronoun cycled 他 → 她 → 它 as one undo step.
+        Playback keeps running; the caption list and the preview update through the
+        single-caption edit path."""
+        if not self.project:
+            return False
+        if len(self.timeline.selected_ids) > 1:
+            self.save_state.setText('请先选择一个明确的原文或译文对象')
+            return False
+        target = self._current_caption_target()
+        if target is None:
+            return False
+        if (target.track_id in self.timeline.locked_speakers
+                or target.layer == 'translation' and 'translation' in self.timeline.locked_speakers):
+            bind_text(self.save_state, '轨道已锁定，请先解锁')
+            return False
+        return self._cycle_review_pronoun(target)
+
+    def _current_caption_target(self, layer=None):
+        """The caption E would open now: an explicit choice the playhead has not left, else the
+        caption under the playhead (E's rule). ``layer`` asks for that caption's original or
+        translation; ``None`` with several captions chosen or nothing to act on."""
+        if not self.project or len(self.timeline.selected_ids) > 1:
+            return None
+        target = self._resolve_caption_edit_target()
+        if target is None or self._playhead_overrides_selection(target.cue_id):
+            cue = self.cue_controller.resolve_playhead_target(int(self.timeline.playhead_ms))
+            if cue is None:
+                return None
+            return self._resolve_caption_edit_target(cue.id, layer or self.timeline.active_subtitle_layer)
+        if layer and layer != target.layer:
+            return self._resolve_caption_edit_target(target.cue_id, layer)
+        return target
 
     def _remember_review_pronoun(self, target, at):
         identity = (id(self.project), self.session.generation, target)
@@ -1652,9 +1690,9 @@ class StudioReviewMixin:
         if card is not None and card._review_binding[:3] == identity[:2]+(target.cue_id,):
             card.text_label.set_pronoun_target(at)
 
-    def _cycle_review_pronoun(self):
+    def _cycle_review_pronoun(self, target=None):
         from ..subtitle_rules.pronouns import edit_pronoun_target
-        target = self._resolve_caption_edit_target()
+        target = self._resolve_caption_edit_target() if target is None else target
         if target is None:
             return False
         text = target.read(self.project)
@@ -1665,9 +1703,11 @@ class StudioReviewMixin:
         previous = saved[2] if saved and saved[:2] == (identity, text) else None
         at = edit_pronoun_target(text, previous=previous)
         if at is None:
+            bind_text(self.save_state, '这一条没有可切换的 他 / 她 / 它')
             return False
         replacement = '他她它'[('他她它'.index(text[at])+1)%3]
-        self._review_local_context = (id(self.project), self.session.generation, target.cue_id)
+        if self._review_mode:
+            self._review_local_context = (id(self.project), self.session.generation, target.cue_id)
         changed = self._commit_target_text_patch(target, at, at+1, replacement,
             kind='pronoun', options=('他','她','它'), label='切换目标人称')
         if changed:

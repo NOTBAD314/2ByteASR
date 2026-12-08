@@ -137,7 +137,7 @@ def install_moss_source_offline(uv, root, source, python, build, managed):
 
 
 def role_python(role):
-    return '3.12.13' if role in {'moss', 'glm_asr', 'canary'} else '3.10.19'
+    return '3.12.13' if role in {'moss', 'glm_asr', 'canary', 'cohere'} else '3.10.19'
 
 
 def planned_roles(requested, previous_main_models=()):
@@ -147,6 +147,8 @@ def planned_roles(requested, previous_main_models=()):
     if 'firered_llm' in requested: roles.append(('firered_llm', {'firered_llm'}))
     if 'glm_asr_nano' in requested: roles.append(('glm_asr', {'glm_asr_nano'}))
     if 'canary_qwen' in requested: roles.append(('canary', {'canary_qwen'}))
+    cohere = set(requested) & {'cohere_transcribe', 'cohere_transcribe_nano'}
+    if cohere: roles.append(('cohere', cohere))
     return roles
 
 

@@ -318,6 +318,8 @@ def test_whole_film_panel_key_consent_and_evidence(scene_film, tmp_path, monkeyp
         return json.dumps(dict(terms=[term, term, dict(term, frame='F99'), dict(term, confidence=2),
                                       dict(term, term='误读', evidence='无关内容')]), ensure_ascii=False)
     monkeypatch.setattr(nex.NexMultimodalClient, 'complete', complete)
+    from twobyteasr.recognition import visual_ocr_runtime
+    monkeypatch.setattr(visual_ocr_runtime, 'status', lambda: 'unsupported')     # no first-use download question
     monkeypatch.setattr(ocr, 'select_backend', lambda _: SimpleNamespace(cache_id='fixture-card', name='fixture OCR',
                         languages=('zh',), recognize=lambda *_: (ocr.OcrLine('地点：北港', .91),), close=lambda: None))
     project = SubtitleProject(StudioMedia(str(scene_film), duration_ms=64_000),
@@ -363,7 +365,9 @@ def test_whole_film_panel_key_consent_and_evidence(scene_film, tmp_path, monkeyp
         assert panel.stop is None and '未发送' in panel.status.text() and not calls
         QTest.mouseClick(panel.key_setup, left); menu.aboutToShow.emit()
         assert setup == [('mosi_moss_pro','asr')] and '已就绪' in page.ai_visual_nex_action.caption
-        assert '复用 MOSS Key' in panel.key_state.text()
+        # 2026-12-08: the header shows the short state; the sentence is its tooltip
+        assert panel.key_state.text() == 'Nex 已就绪' and '复用 MOSS Key' in panel.key_state.toolTip()
+        assert not panel.key_setup.isVisibleTo(panel)
         page.ai_visual_moss_setup_action.trigger(); assert setup[-1] == ('mosi_moss_pro','asr') and len(setup) == 2
         QTest.mouseClick(panel.deep, left); assert wait_for(lambda: panel.stop is None, 12)
         assert not calls and len(confirmations) == 1 and not list(panel.cache.glob('nex-send-*'))
@@ -385,7 +389,8 @@ def test_whole_film_panel_key_consent_and_evidence(scene_film, tmp_path, monkeyp
         assert not item.icon().isNull() and all(tag in item.text() for tag in ('北港','8 次','本地 OCR','Nex-N2.6','93%'))
         which = next(index for index, hit in enumerate(card.hits) if hit.source == 'Nex-N2.6' and hit.frame.time_ms == 48_000)
         panel.occurrences.setCurrentIndex(which); panel.occurrences.activated.emit(which)
-        assert '00:00:48.000' in panel.detail.text() and '地点：北港' in panel.detail.text() and not panel.image.pixmap().isNull()
+        assert '00:00:48.000' in panel.detail_meta.text() and 'Nex-N2.6' in panel.detail_meta.text()
+        assert '地点：北港' in panel.detail.text() and not panel.image.pixmap().isNull()
         assert wait_for(lambda: panel.image.pixmap().deviceIndependentSize().height() <= panel.image.contentsRect().height()+1)
         QTest.mouseClick(panel.jump, left); assert seek == [48.0]
         assert [cue.text for cue in project.cues] == ['我去了北岗','离开北岗'] and page.undo_stack.count() == 0

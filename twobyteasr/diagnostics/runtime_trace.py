@@ -18,6 +18,10 @@ from typing import Mapping
 TRACE_LOG_MAX_BYTES = 16 * 1024 * 1024
 
 
+_LEVELS = frozenset({"DEBUG", "INFO", "WARN", "WARNING", "ERROR", "CRITICAL"})
+_ENVELOPE = frozenset({"module", "event_name", "level", "message"})
+
+
 class RuntimeTraceWriter:
     """Write diagnostics off the caller thread while retaining a bounded ring."""
 
@@ -25,34 +29,40 @@ class RuntimeTraceWriter:
         self._queue: queue.Queue[dict[str, object]] = queue.Queue(
             maxsize=max(32, int(capacity))
         )
-        self._ring: deque[dict[str, object]] = deque(maxlen=max(32, int(ring_size)))
+        # Entries are [event, wall time, raw fields, finished record]. The caller only
+        # copies its fields; the writer thread (or a reader of ``recent``) redacts them.
+        self._entries: deque[list] = deque(maxlen=max(32, int(ring_size)))
         self._lock = threading.Lock()
+        self._finish_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._dropped = 0
 
     def emit(self, event: str, fields: Mapping[str, object]) -> None:
-        from .editor_diagnostics import safe, safe_text
-        from .event_log import emit
-        raw = dict(fields)
-        fields = safe(raw)
-        # A failure's reason stays readable (2026-10-21): the report window names
-        # the step that went wrong from it. Only its paths, keys, URLs and e-mails
-        # are redacted; the unified log carries it as failure_reason.
-        reason = raw.get("error") if str(event).endswith("_FAILED") else None
-        extra = {}
-        if isinstance(reason, str) and reason:
-            fields["error"] = extra["failure_reason"] = safe_text(reason)
-        emit(str(event), module="studio.trace",
-             **{k:v for k,v in fields.items() if k not in {"module","event_name"}}, **extra)
-        now = datetime.now().astimezone()
-        record: dict[str, object] = {
-            "event": str(event),
-            "time": now.isoformat(timespec="milliseconds"),
-            "stamp": now.strftime("%H:%M:%S.%f")[:-3],
-            **dict(fields),
-        }
+        """Copy and queue. No redaction pattern and no JSON runs on the caller
+        (2026-12-06: playback emits these from the GUI thread several times a second)."""
+        from .event_log import recorder, snapshot_fields
+        event = str(event)
+        raw = snapshot_fields(fields)
+        instance = recorder()
+        if instance is not None:
+            # The unified log redacts on its own writer thread. Same row as before:
+            # a free-text ``message`` is never kept, a failure's reason stays readable
+            # as failure_reason (2026-10-21) with paths, keys, URLs and e-mails redacted.
+            level = raw.get("level", "INFO")
+            if type(level) is not str or level.upper() not in _LEVELS:
+                level = instance.sanitizer.string(level)
+            payload = {"level": level, "result": "observed", "module": "studio.trace"}
+            for key, value in raw.items():
+                if key not in _ENVELOPE:
+                    payload[key] = value
+            if event.endswith("_FAILED"):
+                reason = raw.get("error")
+                if isinstance(reason, str) and reason:
+                    payload["failure_reason"] = reason
+            instance.record(event, payload, message="<omitted>" if "message" in raw else None)
+        record = [event, time.time(), raw, None]
         with self._lock:
-            self._ring.append(record)
+            self._entries.append(record)
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(
                     target=self._run,
@@ -122,9 +132,39 @@ class RuntimeTraceWriter:
                 },
             )
 
-    def recent(self) -> tuple[Mapping[str, object], ...]:
+    def _finish(self, entry: list) -> dict[str, object]:
+        """The redacted record of one entry, made once (writer thread or a reader)."""
+        with self._finish_lock:
+            record = entry[3]
+            if record is None:
+                from .editor_diagnostics import safe, safe_text
+                event, wall, raw, _ = entry
+                try:
+                    fields = safe(raw)
+                    reason = raw.get("error") if event.endswith("_FAILED") else None
+                    if isinstance(reason, str) and reason:
+                        fields["error"] = safe_text(reason)
+                except Exception:
+                    fields = {"redaction": "failed"}
+                now = datetime.fromtimestamp(wall).astimezone()
+                record = entry[3] = {
+                    "event": event,
+                    "time": now.isoformat(timespec="milliseconds"),
+                    "stamp": now.strftime("%H:%M:%S.%f")[:-3],
+                    **fields,
+                }
+                entry[2] = None
+            return record
+
+    @property
+    def _ring(self) -> list[dict[str, object]]:
+        """The redacted records, oldest first (kept for callers that read the ring)."""
         with self._lock:
-            return tuple(dict(item) for item in self._ring)
+            entries = list(self._entries)
+        return [self._finish(entry) for entry in entries]
+
+    def recent(self) -> tuple[Mapping[str, object], ...]:
+        return tuple(dict(item) for item in self._ring)
 
     def freeze(self, reason: str = "", *, path: str | os.PathLike[str] | None = None) -> str:
         """Persist the current bounded trace buffer for rare failure evidence."""
@@ -216,8 +256,9 @@ class RuntimeTraceWriter:
                 debug_path.parent.mkdir(parents=True, exist_ok=True)
                 debug_stream = debug_path.open("a", encoding="utf-8", buffering=1)
             while True:
-                record = self._queue.get()
+                entry = self._queue.get()
                 try:
+                    record = self._finish(entry)
                     line = self._render(record)
                     if written >= TRACE_LOG_MAX_BYTES:
                         stream.close()

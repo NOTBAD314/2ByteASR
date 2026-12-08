@@ -39,7 +39,8 @@ RUN_SEPARATOR = " "
 RUN_PAUSE_BREAK_MS = 700
 # Timelines that are forced aligners. FireRed, Paraformer and Whisper
 # timelines time Chinese characters themselves (and Qwen3 may be absent).
-ALIGNER_TIMELINES = frozenset({"qwen_aligner", "qwen_ultra_aligner", "qwen_ultra_head", "mlx_qwen_aligner", "mfa_aligner"})
+ALIGNER_TIMELINES = frozenset({"qwen_aligner", "qwen_ultra_aligner", "qwen_ultra_head", "mlx_qwen_aligner", "mfa_aligner",
+                               "cohere_aligner", "cohere_aligner_nano"})
 
 
 def chinese_final_alignment(task_language, timeline_backend) -> bool:
@@ -514,7 +515,8 @@ def _align_final_cues(cues, audio, legacy, *, language="Japanese", speech_region
 
 
 def _second_engine(payload) -> str:
-    return "qwen3" if str((payload or {}).get("protocol") or "").startswith("mfa-") else "mfa"
+    # After MFA or (2026-12-08) Cohere the second opinion is Qwen3; after Qwen3 it is MFA.
+    return "qwen3" if str((payload or {}).get("protocol") or "").startswith(("mfa-", "cohere-")) else "mfa"
 
 
 def _predicted_second_engine(jobs) -> str:
@@ -530,6 +532,10 @@ def _predicted_second_engine(jobs) -> str:
         settings = get_runtime_context().asr_settings_snapshot or asr._legacy_runtime_value(
             "RUNTIME_SETTINGS", asr.RUNTIME_SETTINGS)
         backend = str(((settings or {}).get("models") or {}).get("firered_asr_backend"))
+        if backend in {"cohere_aligner", "cohere_aligner_nano"}:
+            from . import cohere_backend
+            if cohere_backend.handles(jobs):
+                return "qwen3"
         return "qwen3" if backend == "mfa_aligner" and mfa_aligner.handles(jobs) else "mfa"
     except Exception:  # noqa: BLE001 - no prediction: the second opinion runs after the first
         return ""
@@ -633,7 +639,9 @@ def evidence_row(cue_id, start_ms, end_ms, speaker_id, alignment):
     pieces = []
     text = str(alignment.get("text") or "")
     mfa = str(alignment.get("model") or "").startswith("MontrealCorpusTools/")
+    cohere = str(alignment.get("model") or "").startswith("CohereLabs/")
     model, source, owner = (("mfa_aligner", "montreal-forced-aligner", "Montreal-Forced-Aligner") if mfa
+                            else ("cohere_aligner", "cohere-transcribe-2", "Cohere-Transcribe-2") if cohere
                             else ("qwen3_forced_aligner", "qwen3-forced-aligner", "Qwen3-ForcedAligner"))
     for piece in alignment.get("segments") or ():
         a, b = int(piece["start_ms"]), int(piece["end_ms"])

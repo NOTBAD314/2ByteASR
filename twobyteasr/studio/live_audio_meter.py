@@ -373,6 +373,11 @@ class VerticalPeakDisplay(PeakDisplay):
 
 
 def stream_meter(ffmpeg, mix, start, task, frames):
+    """Offline reference meter over a frozen mix (tests / diagnostics only).
+
+    Playback never calls this since 2026-12-06: the live strip reads the
+    audio endpoint's own PCM meter (``StudioAudioEngine.meter_changed``).
+    """
     import numpy as np
     window = LoudnessWindow(); offset = 0
     for block in pcm_blocks(mix_args(ffmpeg,mix,start,weighted=True), task, 4, BLOCK):
@@ -385,17 +390,21 @@ def stream_meter(ffmpeg, mix, start, task, frames):
 
 
 class LiveAudioPanel(QWidget):
+    """Loudness strip. Live values come from the audio endpoint (2026-12-06).
+
+    The endpoint measures the float mix it hands to the native sink and sends
+    ``meter_changed`` records (<= 20 Hz, only on change). The panel no longer
+    starts any process while playing, seeking or editing; only the explicit
+    full-mix scan and the limiter render use FFmpeg, on demand.
+    """
     completed = Signal(object, str, object, object)
     progress = Signal(object, int)
+    STALE_MS = 160
 
     def __init__(self, page, compact=False):
-        super().__init__(); self.page = page; self.project = None; self.active_job = self.live = None
-        self.frames = None; self.pending = None; self.markers = None; self.playing = False; self.revision = None
-        self.retry_at = 0.
-        self.failures = 0
-        self.restart_timer = QTimer(self)
-        self.restart_timer.setSingleShot(True)
-        self.restart_timer.timeout.connect(self._launch_live)
+        super().__init__(); self.page = page; self.project = None; self.active_job = None
+        self.markers = None; self.playing = False; self.revision = None
+        self.engine = None
         self.timeline_revision = None; self.detacher = None; self.mix_version = 0
         self.compact = bool(compact); self.metering = True; self.toggle = None; self.follow = None
         self.setObjectName('liveAudioPanel'); layout = QVBoxLayout(self); layout.setContentsMargins(2,0,2,0); layout.setSpacing(0)
@@ -417,13 +426,40 @@ class LiveAudioPanel(QWidget):
         self.events.setPlaceholderText('爆音位置'); self.events.activated.connect(self.jump)
         self.scan.clicked.connect(lambda: self.start_job('scan')); self.repair.clicked.connect(lambda: self.start_job('repair'))
         self.completed.connect(self.result); self.progress.connect(self._progress)
-        self.timer = QTimer(self); self.timer.setTimerType(Qt.TimerType.PreciseTimer); self.timer.setSingleShot(True)
-        self.timer.timeout.connect(self.tick); page.video.playback_state_changed.connect(self.transport)
+        # One idle single-shot: a gap or a silent stretch sends no records, so
+        # fall the bars to silence instead of freezing the last level.
+        self.stale = QTimer(self); self.stale.setSingleShot(True); self.stale.setInterval(self.STALE_MS)
+        self.stale.timeout.connect(self._fall_silent)
+        page.video.playback_state_changed.connect(self.transport)
+        self._attach_engine()
+
+    def _attach_engine(self):
+        engine = getattr(self.page, 'audio_engine', None)
+        if engine is self.engine: return
+        if self.engine is not None:
+            try: self.engine.meter_changed.disconnect(self.meter_record)
+            except (RuntimeError, TypeError): pass
+        self.engine = None
+        signal = getattr(engine, 'meter_changed', None)
+        if signal is not None:
+            signal.connect(self.meter_record); self.engine = engine
+
+    def meter_record(self, record):
+        """Show one endpoint meter record (peaks since the previous record)."""
+        if not self.playing or not self.metering or not isinstance(record, dict): return
+        from ..playback.pcm_meter import record_values
+        peaks, short, integrated = record_values(record)
+        self.display.sample(peaks, short, integrated)
+        self.stale.start()
+
+    def _fall_silent(self):
+        if self.playing: self.display.sample((0., 0.), self.display.short, self.display.integrated)
 
     def bind(self, project):
         if project is self.project: return
-        self.shutdown(); self.failures = 0; self.retry_at = 0.; self.project = project; self.mix_version = 0; self.display.clipped = False
+        self.shutdown(); self.project = project; self.mix_version = 0; self.display.clipped = False
         self.model.replace(ClipIndex()); self.events.setPlaceholderText('爆音位置'); self.buttons()
+        self._attach_engine()
         if self.markers is None and hasattr(self.page,'timeline'):
             self.markers = TimelinePeaks(self.page.timeline,self.model,self.jump)
         if project:
@@ -437,9 +473,7 @@ class LiveAudioPanel(QWidget):
         delta = args[-1]
         if delta.dirty & (D.AUDIO_TRACKS | D.VIDEO_TRACKS | D.AUDIO_GAIN | D.MEDIA_TIMING | D.SEQUENCE_STRUCTURE | D.MEDIA_POOL):
             self.mix_version += 1
-            self.failures = 0; self.retry_at = 0.
             if self.model.rowCount(): self.model.replace(ClipIndex()); self.events.setPlaceholderText('混音已更改，请重扫')
-            if self.playing: self._restart()
 
     def buttons(self):
         self.scan.setEnabled(bool(self.project)); self.repair.setEnabled(bool(self.project and not self.active_job))
@@ -478,18 +512,6 @@ class LiveAudioPanel(QWidget):
         if status is not None: status.setText(message)
 
     def result(self, job, kind, result, error):
-        if kind == 'live':
-            if job is self.live and error:
-                self._stop_live()
-                self.failures += 1
-                self.retry_at = time.monotonic() + min(60, 2**min(self.failures,6))
-                self.notice(error[-400:])
-                from ..diagnostics.event_log import emit
-                emit('audio.meter_failed', module='studio', result='failed', attempts=self.failures,
-                     reason=next((tag for word,tag in (('matches no streams','missing_stream'),('No such file','missing_file'),
-                            ('Invalid argument','invalid_argument'),('Invalid data','invalid_input')) if word in error),'decode_failed'))
-
-            return
         if job is not self.active_job or job.stopped.is_set() or job.version != self.mix_version:
             if kind == 'repair' and result: result[0].unlink(missing_ok=True)
             if job is self.active_job:
@@ -503,71 +525,11 @@ class LiveAudioPanel(QWidget):
             path, peak, duration = result
             self.page.undo_stack.push(ApplyLimitedMaster(self.project,path,duration)); self.notice(f'限幅母带 {peak:.2f} dBTP · 可撤销')
 
-    def _stop_live(self):
-        self.restart_timer.stop()
-        if self.live: self.live.cancel()
-        self.live = self.pending = self.frames = None; self.timer.stop()
-
-    def _restart(self):
-        self._stop_live()
-        if self.playing and self.metering and self.failures < 4 and time.monotonic() >= self.retry_at:
-            self.restart_timer.start(150)
-
-    def _launch_live(self):
-        if not self.playing: return
-        if not self.metering or not self.project or not hasattr(self.page,'timeline'): return
-        try: mix = freeze_mix(self.project)
-        except (ValueError,OSError): return
-        from ..playback.audio_engine import studio_ffmpeg_path
-        ffmpeg = studio_ffmpeg_path(); job = self.live = Task(); frames = self.frames = queue.Queue(20)
-        self.last_pos = self.page.timeline.playhead_ms; start = self.last_pos/1000
-        self.anchor_time = time.perf_counter()
-        self.clock_moving = False
-        if start >= mix[0]:
-            self.live = self.frames = None
-            return
-        def work():
-            try: stream_meter(ffmpeg,mix,start,job,frames)
-            except (ValueError,OSError,subprocess.SubprocessError) as error:
-                if not job.stopped.is_set():
-                    try: self.completed.emit(job,'live',None,str(error))
-                    except RuntimeError: pass
-        threading.Thread(target=work,name='studio-peak-live',daemon=True).start()
-        self.deadline = time.perf_counter(); self.timer.start(1)
-
     def transport(self, paused):
-        if not paused and self.playing and (self.live or self.restart_timer.isActive()): return
         self.playing = not paused
-        if not paused: self._restart()
+        if self.playing: self._attach_engine()
         else:
-            self._stop_live(); self.display.sample((0.,0.),self.display.short,self.display.integrated)
-
-    def tick(self):
-        if self.live is None: return
-        pos = self.page.timeline.playhead_ms
-        if pos < self.last_pos-70 or pos > self.last_pos+350:
-            self._restart(); return
-        clock_now = time.perf_counter()
-        if pos != self.last_pos:
-            self.anchor_time = clock_now; self.clock_moving = pos > self.last_pos; self.last_pos = pos
-        rate = max(0., float(getattr(self.page, '_shuttle_speed', 1.) or 1.))
-        cutoff = pos + (min(75., (clock_now-self.anchor_time)*1000)*rate if self.clock_moving else 0.)
-        peaks = [0.,0.]; latest = None
-        while self.frames is not None:
-            if self.pending is None:
-                try: self.pending = self.frames.get_nowait()
-                except queue.Empty: break
-            stamp, levels, short, integrated = self.pending
-            if stamp > cutoff+8: break
-            peaks = [max(before,now) for before,now in zip(peaks,levels)]; latest = (short,integrated); self.pending = None
-        if latest is not None:
-            self.failures = 0; self.retry_at = 0.
-            self.display.sample(peaks,*latest)
-        now = time.perf_counter()
-        self.deadline += 1/60
-        if self.deadline <= now:
-            self.deadline += (math.floor((now-self.deadline)*60)+1)/60
-        self.timer.start(max(1, round(1000*(self.deadline-now))))
+            self.stale.stop(); self.display.sample((0.,0.),self.display.short,self.display.integrated)
 
     # -- 2026-12-03: the strip beside the subtitle list ---------------------
 
@@ -600,14 +562,12 @@ class LiveAudioPanel(QWidget):
     def set_meter_visible(self, visible, remember=True):
         """Hidden takes no room and stops live metering; the choice is remembered."""
         visible = bool(visible)
-        if visible and not self.metering: self.failures=0; self.retry_at=0.
         self.metering = visible
         if remember: QSettings('2ByteASR', '2ByteASR').setValue(METER_VISIBLE_KEY, visible)
         if self.toggle is not None:
             self.toggle.blockSignals(True); self.toggle.setChecked(visible); self.toggle.blockSignals(False)
         self._sync_visible()
-        if not visible: self._stop_live()
-        elif self.playing: self._restart()
+        if not visible: self.stale.stop()
 
     def _sync_visible(self):
         follow = self.follow
@@ -619,7 +579,7 @@ class LiveAudioPanel(QWidget):
 
     def shutdown(self):
         if self.detacher: self.detacher(); self.detacher = None
-        self.playing = False; self._stop_live()
+        self.playing = False; self.stale.stop()
         if self.active_job: self.active_job.cancel(); self.active_job = None
         self.project = None; self.display.sample((0.,0.),-math.inf,-math.inf)
 

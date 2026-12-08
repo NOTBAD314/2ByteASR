@@ -16,6 +16,7 @@ from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
+from .export_preview import PREVIEW_SCALE
 from .export_validation import record_completion, publish_output, notify_after_publication, published_output_path
 
 from ..system.processes import (
@@ -731,6 +732,16 @@ def _quality_arguments(encoder: str, settings: RenderSettings) -> list[str]:
     return ["-b:v", f"{settings.bitrate_kbps}k", "-maxrate", f"{settings.max_bitrate_kbps}k", "-bufsize", f"{int(settings.max_bitrate_kbps) * 2}k"]
 
 
+def native_ass_filter(job: RenderJob) -> str:
+    """The libass filter for this job's captions, or ``null`` without captions."""
+    if not job.ass_path:
+        return 'null'
+    # Qt's application fonts are process-local. libass in FFmpeg cannot see
+    # them unless the same bundled bytes are explicitly supplied here.
+    font_directory = job.settings.font_directory or str(Path(__file__).resolve().parents[2] / 'assets/fonts')
+    return f"ass=filename={_filter_path(Path(job.ass_path).resolve())}:fontsdir={_filter_path(font_directory)}"
+
+
 def build_render_command(
     ffmpeg_path: str | os.PathLike[str],
     job: RenderJob,
@@ -754,12 +765,7 @@ def build_render_command(
         encoder = selected_encoder or select_encoder(ffmpeg_path, settings)
     command = [str(Path(ffmpeg_path).resolve()), "-hide_banner", "-loglevel", "level+info", "-xerror", "-y"]
     slices = [(float(start), float(end)) for start, end in (job.edit_segments or ())]
-    ass_filter = f"ass=filename={_filter_path(ass)}" if job.ass_path else 'null'
-    # Qt's application fonts are process-local. libass in FFmpeg cannot see
-    # them unless the same bundled bytes are explicitly supplied here.
-    font_directory = settings.font_directory or str(Path(__file__).resolve().parents[2] / 'assets/fonts')
-    if job.ass_path:
-        ass_filter += f":fontsdir={_filter_path(font_directory)}"
+    ass_filter = native_ass_filter(job)
     scale = f"scale={settings.width}:{settings.height}" if settings.width and settings.height else ""
     canvas = (job.export_context or {}).get('caption_canvas', {})
     if scale and canvas.get('relayout') and not job.direct_video_graph:
@@ -822,7 +828,7 @@ def build_render_command(
             filters.append(scale)
         audio_maps = ['-map', audio_map] if audio_map else []
         if job.preview_url:
-            chain = '[0:v]' + ','.join(filters) + ',split=2[vfinal][previewfull];[previewfull]fps=2:round=up:start_time=0:eof_action=pass,scale=640:-2[exportpreview]'
+            chain = '[0:v]' + ','.join(filters) + ',split=2[vfinal][previewfull];[previewfull]fps=2:round=up:start_time=0:eof_action=pass,'+PREVIEW_SCALE+'[exportpreview]'
             command.extend(['-filter_complex', chain, '-map', '[vfinal]', *audio_maps])
         else:
             command.extend(["-map", "0:v:0", *audio_maps, "-vf", ",".join(filters)])
@@ -1084,7 +1090,20 @@ def run_render_job(
                 with tempfile.TemporaryDirectory(prefix='.native-effects-', dir=output_dir) as folder:
                     native = prepare(job, graph, spec, folder, cancelled)
                     try:
-                        result = run_render_job(ffmpeg_path, native, progress=progress, cancelled=cancelled, trace=trace)
+                        try:
+                            result = run_render_job(ffmpeg_path, native, progress=progress, cancelled=cancelled, trace=trace)
+                        except (ExportFailure, NativeRouteUnavailable) as error:
+                            prepared_spec = native.export_context['native_windows']
+                            if 'caption_strip' not in prepared_spec or (cancelled and cancelled()):
+                                raise
+                            # The caption rectangle on the card did not work here: the previous route, unchanged.
+                            from .export_run_log import note_export
+                            from .gpu_caption_strip import remember_failure
+                            remember_failure(ffmpeg_path)
+                            note_export('caption_strip_fallback', dict(reason=str(error)[:2000]))
+                            native = replace(native, export_context=dict(native.export_context,
+                                native_windows={key: value for key, value in prepared_spec.items() if key != 'caption_strip'}))
+                            result = run_render_job(ffmpeg_path, native, progress=progress, cancelled=cancelled, trace=trace)
                     except ExportFailure as error:
                         reason = str(error).lower()
                         if (spec.get('shader_gpu') or not (spec['geometry'] or native.export_context['native_windows'].get('caption_guard')) or (cancelled and cancelled()) or not any(word in reason for word in
@@ -1104,8 +1123,15 @@ def run_render_job(
                     raise InterruptedError('render cancelled') from error
                 from .export_run_log import note_export
                 from .native_frame_windows import remember_device_failure
+                from .gpu_vulkan_device import relearn, failure_notice
+                if (spec.get('shader_gpu') and not job.export_context.get('_legacy_gpu_effects')
+                        and relearn(ffmpeg_path, spec.get('vulkan_index', 0))):
+                    # Vulkan device 0 was not the NVIDIA card; the listing names the right one. One retry.
+                    note_export('native_effects_retry', dict(reason=str(error)))
+                    return run_render_job(ffmpeg_path, job, progress=progress, cancelled=cancelled, trace=trace)
                 remember_device_failure(spec,error)
                 note_export('native_effects_fallback', dict(reason=str(error)))
+                job.export_context.setdefault('gpu_effects_notice', failure_notice(error))
                 if spec.get('shader_gpu') and not job.export_context.get('_legacy_gpu_effects'):
                     from .native_frame_windows import legacy_device_spec
                     if legacy_device_spec(spec):
@@ -1114,12 +1140,19 @@ def run_render_job(
                 graph = export_range_graph(job.video_graph, job.start_seconds, job.duration_seconds)
         from ..exports.effect_stream import has_video_effects, prepared_effect_job
         if not job.export_context.get('effects_prepared') and has_video_effects(graph):
+            notice = job.export_context.pop('gpu_effects_notice', '')
+            if notice:
+                # The GPU effect route was wanted and could not be used: say so on the export page.
+                from .export_run_log import note_export
+                note_export('gpu_effects_notice', dict(text=notice))
+                if progress:
+                    progress({'notice': notice})
             with prepared_effect_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, advanced=False, ranged=graph, resolve_clean=True) as prepared:
                 return run_render_job(ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
         job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg_path, cancelled=cancelled,
                 seekable=not job.export_context.get('effects_prepared')))
         validate_export_config(job)
-        from ..media.media_availability import export_sources, probe_sources, require_available
+        from ..media.media_availability import export_sources, probe_sources, recent_results, require_available
         start_ms = (job.start_seconds or 0) * 1000
         end_ms = start_ms + job.duration_seconds * 1000 if job.duration_seconds else float('inf')
         sources = export_sources(job.video_graph, start_ms, end_ms)
@@ -1128,7 +1161,9 @@ def run_render_job(
         if cancelled and cancelled():
             raise InterruptedError('render cancelled')
         if sources:
-            require_available(probe_sources(sources, decode=True, timeout=6, cancel_check=cancelled))
+            # Studio checked these files moments ago: reuse that answer while it is fresh.
+            require_available(probe_sources(sources, decode=True, timeout=6, cancel_check=cancelled,
+                                            previous=recent_results(sources, decode=True)))
         if Path(job.output_path).exists() and not job.overwrite_existing:
             raise FileExistsError(f"输出文件已存在: {job.output_path}")
         from .export_filtergraph import simple_video_clips

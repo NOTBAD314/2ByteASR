@@ -12,11 +12,11 @@ from time import monotonic
 from uuid import uuid4
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, QObject, QRect, QRunnable, QSize, Qt, QThreadPool, Signal, Slot
-from PySide6.QtGui import QColor, QIcon, QImageReader, QPainter, QPen, QPixmap, QPixmapCache
+from PySide6.QtGui import QColor, QFont, QIcon, QImageReader, QPainter, QPen, QPixmap, QPixmapCache
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFrame, QHBoxLayout, QInputDialog, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
-    QSplitter, QStackedWidget, QStyle, QStyledItemDelegate, QTabBar, QToolButton, QVBoxLayout, QWidget,
+    QLineEdit, QListView, QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy,
+    QSplitter, QStackedWidget, QStyle, QStyledItemDelegate, QTabBar, QToolButton, QVBoxLayout, QWidget, QWidgetAction,
 )
 
 from ..design.studio_theme import apply_secondary_surface_theme
@@ -159,11 +159,23 @@ def _plain(text=''):
 
 
 class _EvidencePreview(QLabel):
+    """The chosen frame, 16:9 across the panel's width (2026-12-08); ``cap`` keeps a very wide
+    panel from pushing the text and the buttons out of the window."""
+
     def __init__(self):
         super().__init__()
         self._original = QPixmap()
+        self.cap = 10_000
         self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return max(120, min(self.cap, round(width * 9 / 16)))
 
     def clear(self):
         self._original = QPixmap()
@@ -207,7 +219,7 @@ class _EvidenceRows(QStyledItemDelegate):
     thumbnail, time · source · 置信度, then the cue text with the changed characters
     struck out and the suggestion with them highlighted. Plain text stays the item text."""
 
-    THUMB = QSize(96, 54)
+    THUMB = QSize(128, 72)
     BOX = 16
 
     def __init__(self, tab, parent=None):
@@ -217,14 +229,14 @@ class _EvidenceRows(QStyledItemDelegate):
     def sizeHint(self, option, index):
         if index.data(Qt.ItemDataRole.UserRole) is None:
             return super().sizeHint(option, index)
-        return QSize(max(200, option.rect.width()), 72)
+        return QSize(max(200, option.rect.width()), 88)
 
     def box_rect(self, rect):
         return QRect(rect.left() + 12, rect.center().y() - self.BOX // 2, self.BOX, self.BOX)
 
     @classmethod
     def thumbnail(cls, path):
-        key = f'evidence:{path}'
+        key = f'evidence:{cls.THUMB.width()}:{path}'
         picture = QPixmapCache.find(key)
         if picture is None or picture.isNull():
             reader = QImageReader(str(path))
@@ -274,10 +286,10 @@ class _EvidenceRows(QStyledItemDelegate):
         left = thumb.right() + 12
         width = max(10, rect.right() - 8 - left)
         font = painter.font()
-        small = painter.font(); small.setPointSizeF(max(7., font.pointSizeF() - 1))
+        small = _smaller(font)
         painter.setFont(small)
         metrics = painter.fontMetrics()
-        x, top = left, rect.top() + 8
+        x, top = left, rect.top() + 14
         painter.setPen(QColor(t.text_muted))
         stamp = clock(frame.time_ms)
         painter.drawText(QRect(x, top, metrics.horizontalAdvance(stamp) + 2, 18), Qt.AlignmentFlag.AlignVCenter, stamp)
@@ -300,8 +312,8 @@ class _EvidenceRows(QStyledItemDelegate):
         if self.tab == 1:
             old, new = changed_spans(row.original, row.replacement)
             self._runs(painter, left, top + 20, row.original, old, small, QColor(t.text_muted), QColor(t.danger), strike=True)
-            strong = painter.font(); strong.setPointSizeF(font.pointSizeF()); strong.setBold(True)
-            self._runs(painter, left, top + 38, row.replacement, new, strong, QColor(t.text), QColor(t.accent), mark=QColor(t.accent_soft))
+            strong = QFont(font); strong.setBold(True)
+            self._runs(painter, left, top + 41, row.replacement, new, strong, QColor(t.text), QColor(t.accent), mark=QColor(t.accent_soft))
         else:
             painter.setFont(font)
             painter.setPen(QColor(t.text))
@@ -368,6 +380,128 @@ class _EvidenceRows(QStyledItemDelegate):
         return super().editorEvent(event, model, option, index)
 
 
+class _EvidenceCards(_EvidenceRows):
+    """2026-12-08 (user, on draft A): picture text as columns of cards — two at the window's own
+    size — so more frames are in view. Each card is the frame with its time on it and the text
+    on one line under it; nothing wraps beside a thumbnail any more, the whole text is in the
+    panel on the right and in the tooltip."""
+
+    THUMB = QSize(384, 216)
+    PAD = 6
+    TEXT = 24
+
+    def usable(self):
+        """The width the list wraps at. Qt lays wrapped items out as if the scroll bar were always
+        there (so it cannot blink); measuring the viewport instead gave cards a few pixels too
+        wide whenever the bar was hidden, and every card then took a row of its own."""
+        view = self.parent()
+        width = view.maximumViewportSize().width()
+        bar = view.verticalScrollBar()
+        if (view.verticalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
+                and not view.style().pixelMetric(QStyle.PixelMetric.PM_ScrollView_ScrollBarOverlap, None, bar)):
+            width -= view.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent, None, bar)
+        return width
+
+    def columns(self):
+        return max(2, self.usable() // 300)
+
+    def card_width(self):
+        return max(150, (self.usable() - 1) // self.columns())    # Qt wraps at >=, so one pixel short
+
+    def thumb_rect(self, rect):
+        width = rect.width() - 2 * self.PAD
+        return QRect(rect.left() + self.PAD, rect.top() + self.PAD, width, round(width * 9 / 16))
+
+    def sizeHint(self, option, index):
+        width = self.card_width()
+        if index.data(Qt.ItemDataRole.UserRole) is None:
+            return QSize(width * self.columns(), 30)
+        return QSize(width, 4 + 3 * self.PAD + round((width - 4 - 2 * self.PAD) * 9 / 16) + self.TEXT)
+
+    def box_rect(self, rect):
+        return QRect(rect.left() + self.PAD + 8, rect.top() + self.PAD + 8, self.BOX, self.BOX)
+
+    def paint(self, painter, option, index):
+        frame = index.data(Qt.ItemDataRole.UserRole)
+        if frame is None:
+            return QStyledItemDelegate.paint(self, painter, option, index)
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QPainterPath, QPolygon
+        from ..design.studio_theme import _active_theme
+        t = _active_theme(None)
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        rect = option.rect.adjusted(2, 2, -2, -2)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        if selected or hovered:
+            painter.setPen(QPen(QColor(t.accent), 1) if selected else Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(t.accent_soft if selected else t.selected))
+            painter.drawRoundedRect(rect, 10, 10)
+        thumb = self.thumb_rect(rect)
+        shape = QPainterPath()
+        shape.addRoundedRect(thumb, 7, 7)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(t.media))
+        painter.drawPath(shape)
+        picture = self.thumbnail(frame.thumbnail)
+        if picture is not None:
+            source = QRect(0, 0, picture.width(), round(picture.width() * thumb.height() / max(1, thumb.width())))
+            if source.height() > picture.height():
+                source = QRect(0, 0, round(picture.height() * thumb.width() / max(1, thumb.height())), picture.height())
+            source.moveCenter(picture.rect().center())
+            painter.setClipPath(shape)
+            painter.drawPixmap(thumb, picture, source)
+            painter.setClipping(False)
+        box = self.box_rect(rect)
+        painter.setPen(QPen(QColor(t.accent if selected else '#ffffff'), 1.5))
+        painter.setBrush(QColor(t.accent) if selected else QColor(0, 0, 0, 110))
+        painter.drawRoundedRect(box, 4, 4)
+        if selected:
+            painter.setPen(QPen(QColor('#ffffff'), 2))
+            painter.drawPolyline(QPolygon([box.topLeft() + QPoint(4, 8), box.topLeft() + QPoint(7, 11),
+                                           box.topLeft() + QPoint(12, 5)]))
+        font = painter.font()
+        small = _smaller(font)
+        painter.setFont(small)
+        metrics = painter.fontMetrics()
+        stamp = _brief(frame.time_ms)
+        chip = QRect(0, 0, metrics.horizontalAdvance(stamp) + 12, metrics.height() + 4)
+        chip.moveBottomRight(thumb.bottomRight() - QPoint(6, 6))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(0, 0, 0, 150))
+        painter.drawRoundedRect(chip, 6, 6)
+        painter.setPen(QColor('#ffffff'))
+        painter.drawText(chip, Qt.AlignmentFlag.AlignCenter, stamp)
+        painter.setFont(font)
+        painter.setPen(QColor(t.text if frame.text else t.text_muted))
+        line = QRect(thumb.left() + 2, thumb.bottom() + self.PAD, thumb.width() - 4, self.TEXT)
+        text = (frame.text or '（未识别到文字）').replace('\n', '  ')
+        painter.drawText(line, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, line.width()))
+        painter.restore()
+
+
+def _smaller(font):
+    """One step smaller. The app sets its font in pixels, where the point size reads -1: taking
+    one off that made the suggestion rows 7 pt, far smaller than everything around them."""
+    small = QFont(font)
+    if font.pixelSize() > 0:
+        small.setPixelSize(max(10, font.pixelSize() - 1))
+    else:
+        small.setPointSizeF(max(7., font.pointSizeF() - 1))
+    return small
+
+
+def _brief(ms):
+    """A time for a narrow button: 00:52.6, or 1:02:03 from one hour on."""
+    seconds = max(0, ms) / 1000
+    if seconds >= 3600:
+        return f'{int(seconds // 3600)}:{int(seconds % 3600 // 60):02d}:{int(seconds % 60):02d}'
+    return f'{int(seconds // 60):02d}:{seconds % 60:04.1f}'
+
+
 def _seconds(minimum, maximum, value):
     control = QDoubleSpinBox()
     control.setDecimals(3)
@@ -378,58 +512,65 @@ def _seconds(minimum, maximum, value):
     return control
 
 
-class _Section(QWidget):
-    """One folding part of the settings column: a bold header, then its body."""
-
-    def __init__(self, title, icon):
-        super().__init__()
-        self.icon = icon
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-        self.header = QPushButton(title)
-        self.header.setObjectName('evidenceSection')
-        self.header.setCheckable(True)
-        self.header.setChecked(True)
-        self.header.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.header.toggled.connect(self.set_expanded)
-        layout.addWidget(self.header)
-        self.body = QWidget()
-        self.body_layout = QVBoxLayout(self.body)
-        self.body_layout.setContentsMargins(4, 2, 2, 10)
-        self.body_layout.setSpacing(8)
-        layout.addWidget(self.body)
-        self.set_expanded(True)
-
-    def set_expanded(self, expanded):
-        from ..design.themed_icons import install_themed_icon
-        self.body.setVisible(expanded)
-        install_themed_icon(self.header, 'fa5s.chevron-down' if expanded else 'fa5s.chevron-right', 'muted')
-
-
 def _evidence_qss(theme):
+    from ..design.ui_theme import blend_hex
     t = theme
+    button, hover = t.input_surface, t.accent_soft
+    press = blend_hex(t.accent, t.text, .14)
     return f"""
-QFrame#evidenceHeader {{ border-bottom: 1px solid {t.border}; }}
-QFrame#evidenceSetup {{ background: {t.panel}; border-right: 1px solid {t.border}; }}
+QFrame#evidenceHeader QPushButton#windowControl, QFrame#evidenceHeader QPushButton#windowControlClose {{
+    background: {button}; border: 1px solid {blend_hex(button, t.border, .6)}; border-radius: 15px; padding: 0; }}
+QFrame#evidenceHeader QPushButton#windowControl:hover {{ background: {hover}; border-color: {t.accent}; }}
+QFrame#evidenceHeader QPushButton#windowControlClose:hover {{ background: {t.danger_soft}; border-color: {t.danger}; }}
+QFrame#evidenceHeader QPushButton#windowControl:pressed {{ background: {blend_hex(hover, t.accent, .25)}; }}
+QFrame#evidenceHeader QPushButton#windowControlClose:pressed {{ background: {blend_hex(t.danger_soft, t.danger, .3)}; }}
+QWidget#visualEvidenceRoot {{ background: {t.app_background}; color: {t.text}; }}
+QFrame#evidenceHeader {{ background: {t.surface}; border: 0; border-bottom: 1px solid {t.border}; }}
+QLabel#evidenceMark {{ background: {t.accent}; border-radius: 14px; }}
+QFrame#evidenceToolbar {{ background: {t.surface}; border: 0; border-bottom: 1px solid {t.border}; }}
+QToolButton#evidenceChip {{ background: {t.input_surface}; color: {t.text}; border: 1px solid {t.border};
+    border-radius: 12px; padding: 0 14px; min-height: 40px; }}
+QToolButton#evidenceChip:hover {{ border-color: {t.accent}; }}
+QToolButton#evidenceChip:disabled {{ color: {t.disabled}; }}
+QToolButton#evidenceChip::menu-indicator, QToolButton#evidenceScanMore::menu-indicator,
+QToolButton#evidenceNexMore::menu-indicator {{ image: none; width: 0; }}
+QPushButton#evidenceScan {{ background: {t.accent}; color: {t.text_on_accent}; border: 0; border-radius: 0;
+    border-top-left-radius: 12px; border-bottom-left-radius: 12px; padding: 0 20px 0 16px; min-height: 42px;
+    font-size: 15px; font-weight: 700; }}
+QToolButton#evidenceScanMore {{ background: {t.accent}; color: {t.text_on_accent}; border: 0; border-radius: 0;
+    border-left: 1px solid {blend_hex(t.accent, t.text_on_accent, .4)};
+    border-top-right-radius: 12px; border-bottom-right-radius: 12px; min-height: 42px; min-width: 30px; }}
+QPushButton#evidenceScan:hover, QToolButton#evidenceScanMore:hover {{ background: {press}; }}
+QPushButton#evidenceScan:disabled, QToolButton#evidenceScanMore:disabled {{ background: {t.accent_soft}; color: {t.disabled}; }}
+QPushButton#evidenceNex {{ background: transparent; color: {t.accent}; border: 1px solid {t.accent}; border-right: 0;
+    border-radius: 0; border-top-left-radius: 12px; border-bottom-left-radius: 12px; padding: 0 14px;
+    min-height: 40px; font-size: 14px; font-weight: 700; }}
+QToolButton#evidenceNexMore {{ background: transparent; color: {t.accent}; border: 1px solid {t.accent}; border-radius: 0;
+    border-top-right-radius: 12px; border-bottom-right-radius: 12px; min-height: 40px; min-width: 28px; }}
+QPushButton#evidenceNex:hover, QToolButton#evidenceNexMore:hover {{ background: {t.accent_soft}; }}
+QPushButton#evidenceNex:disabled, QToolButton#evidenceNexMore:disabled {{ border-color: {t.border}; color: {t.disabled}; }}
+QFrame#evidenceRun {{ background: {t.input_surface}; border: 1px solid {t.accent}; border-radius: 12px; min-height: 40px; }}
+QLineEdit#evidenceSearch {{ min-height: 38px; border-radius: 12px; padding: 0 12px; }}
+QPushButton#evidenceAct {{ background: {t.surface_elevated}; color: {t.text}; border: 1px solid {t.border_strong};
+    border-radius: 12px; padding: 0 10px; min-height: 46px; font-size: 14px; font-weight: 700; }}
+QPushButton#evidenceAct:hover {{ border-color: {t.accent}; background: {t.accent_soft}; }}
+QPushButton#evidenceAct:disabled {{ background: transparent; color: {t.disabled}; border-color: {t.border}; }}
+QPushButton#evidenceAct[primary="true"] {{ background: {t.accent}; color: {t.text_on_accent}; border: 0; }}
+QPushButton#evidenceAct[primary="true"]:hover {{ background: {press}; }}
+QPushButton#evidenceAct[primary="true"]:disabled {{ background: {t.accent_soft}; color: {t.disabled}; }}
+QLabel#evidenceText {{ font-size: 20px; color: {t.text}; }}
 QFrame#evidencePanel {{ background: {t.panel}; border-left: 1px solid {t.border}; }}
 QFrame#evidenceStatus {{ background: {t.panel}; border-top: 1px solid {t.border}; }}
-QScrollArea#evidenceSetupScroll, QWidget#evidenceSections {{ background: transparent; }}
 QLabel#evidenceTitle {{ font-size: 17px; font-weight: 700; color: {t.text}; }}
 QLabel#evidenceCaption {{ font-weight: 700; color: {t.text}; }}
 QLabel#evidenceHint {{ color: {t.text_muted}; font-size: 12px; }}
 QLabel#evidenceKey {{ border-radius: 11px; padding: 3px 10px; color: {t.warning}; background: {t.warning_soft}; }}
 QLabel#evidenceKey[ready="true"] {{ color: {t.success}; background: {t.selected}; }}
-QPushButton#evidenceSection {{ border: 0; background: transparent; color: {t.text}; font-weight: 700;
-    text-align: left; padding: 6px 2px; min-height: 22px; }}
-QPushButton#evidenceSection:hover {{ color: {t.accent}; }}
 QFrame#evidenceCard {{ background: {t.surface_elevated}; border: 1px solid {t.border}; border-radius: 10px; }}
 QLabel#evidenceImage {{ background: {t.media}; color: {t.text_secondary}; border-radius: 8px; }}
 QTabBar#evidenceTabs::tab {{ background: transparent; border: 0; color: {t.text_muted}; padding: 8px 10px; margin-right: 2px; }}
 QTabBar#evidenceTabs::tab:selected {{ color: {t.text}; font-weight: 700; border-bottom: 2px solid {t.accent}; }}
 QTabBar#evidenceTabs::tab:hover:!selected {{ color: {t.text}; }}
-QPushButton#evidenceNex {{ border: 1px solid {t.accent}; color: {t.accent}; }}
-QPushButton#evidenceNex:disabled {{ border-color: {t.border}; color: {t.disabled}; }}
 QProgressBar#evidenceConfidence {{ background: {t.surface}; border: 0; border-radius: 3px; }}
 QProgressBar#evidenceConfidence::chunk {{ background: {t.success}; border-radius: 3px; }}
 """
@@ -624,6 +765,10 @@ def send_analysis(client, anchors, request, stop, progress, authorize=None):
     return tuple(suggestions.values()), tuple(hints.values()), tuple(hits), f'{completed}/{len(entries)} 批取得结果。{note}'
 
 
+_RADIUS = 22     # the candy windows' corner
+_ENGINES = 2     # the engine list a remembered scan was chosen from (2: RapidOCR PP-OCRv6 / Windows OCR)
+
+
 class VisualContextDialog(QDialog):
     def __init__(self, page, *, cache=None):
         super().__init__(page)
@@ -637,13 +782,20 @@ class VisualContextDialog(QDialog):
         self.bookmark = self.cache / 'projects' / (hashlib.sha256(identity.encode()).hexdigest()+'.json')
         self.stop = self.job_scope = self.evidence_scope = None
         self.job_kind = ''
+        self._fetching = False
         self.index = vc.FrameIndex()
         self.local, self.cloud, self.terms, self.hints = (), (), (), ()
         self.ocr_hits, self.nex_hits = (), ()
         self.setWindowTitle('视觉 OCR 与画面理解')
         self.setObjectName('visualEvidenceDialog')
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.resize(1100, 720)
+        # 2026-12-08 (user): no Windows title bar; our own round frame, the one the Studio's candy
+        # windows wear (``app/candy_chrome``: round badge, round window buttons, radius 22). The
+        # title row that was already here is the title bar. The size is the content's; the
+        # shadow around it is extra.
+        from ..app.rounded_window import SHADOW, RoundedWindow, WindowButtons
+        self.setMinimumSize(900 + 2*SHADOW, 560 + 2*SHADOW)
+        self.resize(1100 + 2*SHADOW, 720 + 2*SHADOW)
         # 2026-12-03 (user, design A): settings on the left in four folding
         # parts, results in the middle, the evidence and its actions on the
         # right. Every control below keeps its name and behaviour.
@@ -652,24 +804,26 @@ class VisualContextDialog(QDialog):
         outer.setSpacing(0)
         self.root = QWidget(self)
         self.root.setObjectName('visualEvidenceRoot')
+        self.root.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         outer.addWidget(self.root)
         layout = QVBoxLayout(self.root)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        header = QFrame()
+        self.header = header = QFrame()
         header.setObjectName('evidenceHeader')
         head = QHBoxLayout(header)
-        head.setContentsMargins(18, 12, 16, 12)
+        head.setContentsMargins(16, 10, 12, 10)
         head.setSpacing(10)
+        from ..app.link_download_widgets import icon_label
+        from ..app.ui_zoom import set_size
+        mark = icon_label('fa5s.film', 13, 'on_accent', 'evidenceMark')
+        set_size(mark, fixed_w=28, fixed_h=28)
+        head.addWidget(mark)
         title = _plain('画面证据')
         title.setObjectName('evidenceTitle')
         title.setWordWrap(False)
         head.addWidget(title)
-        subtitle = _plain('视觉 OCR 与画面理解')
-        subtitle.setObjectName('evidenceHint')
-        subtitle.setWordWrap(False)
-        head.addWidget(subtitle)
         head.addStretch(1)
         self.key_state = _plain()
         self.key_state.setObjectName('evidenceKey')
@@ -677,6 +831,12 @@ class VisualContextDialog(QDialog):
         self.key_setup = QPushButton('配置 MOSS Key…')
         head.addWidget(self.key_state)
         head.addWidget(self.key_setup)
+        head.addSpacing(4)
+        self.window_buttons = WindowButtons(self)
+        for button in (self.window_buttons.maximize_button, self.window_buttons.close_button):
+            set_size(button, fixed_w=30, fixed_h=30)
+        self.window_buttons.layout().setSpacing(6)
+        head.addWidget(self.window_buttons)
         layout.addWidget(header)
 
         self.duration = max(1, timeline_duration_ms(self.project),
@@ -690,64 +850,32 @@ class VisualContextDialog(QDialog):
         self._local_bounds = self.start.value(), self.end.value()
         self.step = _seconds(.25, 30, 2)
         self.backend = QComboBox()
-        for label, key in [('自动（本地）', 'auto'), ('Windows OCR', 'winrt'), ('RapidOCR ONNX', 'rapidocr')]:
+        # 2026-12-08 (user): RapidOCR 3.x with PP-OCRv6 is the default, not Windows OCR. Its key
+        # stays 'auto'. It is not sent with the app: the first scan offers to download it
+        # (_offer_rapidocr); when it cannot be loaded the scan says so and uses Windows OCR.
+        for label, key in [('RapidOCR · PP-OCRv6', 'auto'), ('Windows OCR', 'winrt')]:
             self.backend.addItem(label, key)
-        self.backend.setToolTip('自动优先已安装的 RapidOCR；否则使用 Windows 已安装的 OCR 语言包。')
+        self.backend.setToolTip('RapidOCR（PP-OCRv6）中、英、日文都能读，第一次用时下载一次；'
+                                'Windows OCR 不用下载，只读 Windows 已安装语言包的文字。')
         self.scan = QPushButton('扫描画面文字')
-        self.scan.setObjectName('studioPrimary')
+        self.scan.setObjectName('evidenceScan')
+        self.scan.setCursor(Qt.CursorShape.PointingHandCursor)
         self.media = QComboBox()
         self.media.addItems(['关键帧拼图', '静音短片'])
         self.media.setToolTip('静音短片遇到长区间时自动改用关键帧拼图。')
-        self.deep = QPushButton('用 Nex-N2.6 分析…')
+        self.deep = QPushButton('Nex 深度看图…')
         self.deep.setObjectName('evidenceNex')
-        self.deep.setToolTip('超过 30 秒按采样间隔去重，自动分批；可选择整个时间轴。')
-        self.cancel = QPushButton('取消任务')
+        self.deep.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.deep.setToolTip('用 Nex-N2.6 看图提建议：先在本机备图，确认后才发送，可能计费；只提建议，不自动改字幕。'
+                             '超过 30 秒按采样间隔去重、自动分批。')
+        self.cancel = QPushButton('取消')
 
+        # 2026-12-08 (user, draft A and their notes on it): the settings column is gone. It took
+        # a third of the window for words read once. Range, interval, engine and the Nex picture
+        # kind are one row of buttons that open only when wanted, what they said is in tooltips,
+        # and the list and the frame share the whole width.
         from ..design.soft_widgets import SegmentedControl
-        self.setup_panel = QFrame()
-        self.setup_panel.setObjectName('evidenceSetup')
-        self.setup_panel.setFixedWidth(300)
-        setup = QVBoxLayout(self.setup_panel)
-        setup.setContentsMargins(0, 0, 0, 0)
-        setup.setSpacing(0)
-        setup_head = QHBoxLayout()
-        setup_head.setContentsMargins(14, 8, 8, 4)
-        self.setup_caption = _plain('扫描设置')
-        self.setup_caption.setObjectName('evidenceCaption')
-        self.setup_caption.setWordWrap(False)
-        self.setup_fold = QToolButton()
-        self.setup_fold.setObjectName('evidenceFold')
-        self.setup_fold.setAutoRaise(True)
-        self.setup_fold.clicked.connect(lambda: self._fold_setup(not self._setup_folded))
-        setup_head.addWidget(self.setup_caption, 1)
-        setup_head.addWidget(self.setup_fold)
-        setup.addLayout(setup_head)
-        self.run_card = QFrame()
-        self.run_card.setObjectName('evidenceCard')
-        run = QVBoxLayout(self.run_card)
-        run.setContentsMargins(12, 10, 12, 10)
-        run.setSpacing(8)
-        self.run_label = _plain()
-        self.run_label.setObjectName('evidenceCaption')
-        busy = QProgressBar()
-        busy.setRange(0, 0)
-        busy.setTextVisible(False)
-        busy.setFixedHeight(6)
-        self.run_hint = _plain()
-        self.run_hint.setObjectName('evidenceHint')
-        for widget in (self.run_label, busy, self.cancel, self.run_hint):
-            run.addWidget(widget)
-        setup.addWidget(self.run_card)
-        self.setup_body = QScrollArea()
-        self.setup_body.setObjectName('evidenceSetupScroll')
-        self.setup_body.setWidgetResizable(True)
-        self.setup_body.setFrameShape(QFrame.Shape.NoFrame)
-        self.setup_body.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        sections = QWidget()
-        sections.setObjectName('evidenceSections')
-        column = QVBoxLayout(sections)
-        column.setContentsMargins(12, 0, 12, 12)
-        column.setSpacing(4)
+        from ..design.themed_icons import install_themed_icon
 
         def row(label, *widgets):
             line = QHBoxLayout()
@@ -757,45 +885,86 @@ class VisualContextDialog(QDialog):
             name.setFixedWidth(60)
             line.addWidget(name)
             for widget in widgets:
-                line.addWidget(widget, 1 if widget is widgets[0] else 0)
-            line.addStretch(0)  # a capped spin box stays beside its label
+                line.addWidget(widget, 1)
             return line
 
-        def hint(text):
-            label = _plain(text)
-            label.setObjectName('evidenceHint')
-            return label
+        def chip(name, tip=''):
+            button = QToolButton()
+            button.setObjectName(name)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setToolTip(tip)
+            return button
 
-        self.sections = {}
-        for key, name, icon, parts in (
-                ('scope', '范围', 'fa5s.clock', (SegmentedControl(self.scope_box), row('开始', self.start),
-                                                 row('结束', self.end), hint('默认取入点到出点；没有选区就从播放头起 15 秒。'))),
-                ('step', '采样', 'fa5s.sliders-h', (row('采样间隔', self.step), hint('0.25 – 30 秒；越短越细，也越慢。'))),
-                ('local', '本地 OCR · 不联网', 'fa5s.search', (row('引擎', self.backend),
-                                                             hint('自动优先 RapidOCR；否则用 Windows OCR 语言包。'), self.scan)),
-                ('nex', 'Nex-N2.6 深度看图', 'fa5s.eye', (SegmentedControl(self.media),
-                                                       hint('超过 30 秒按采样间隔去重、自动分批；长区间的静音短片自动改用拼图。'),
-                                                       self.deep, hint('先在本机备图，确认后才发送；只提建议，不自动改字幕，可能计费。')))):
-            section = _Section(name, icon)
+        def popover(button, *parts):
+            """Real controls in a menu that ``button`` opens."""
+            menu = QMenu(button)
+            panel = QWidget()
+            panel.setMinimumWidth(250)
+            form = QVBoxLayout(panel)
+            form.setContentsMargins(12, 10, 12, 10)
+            form.setSpacing(8)
             for part in parts:
-                (section.body_layout.addLayout if isinstance(part, QHBoxLayout) else section.body_layout.addWidget)(part)
-            column.addWidget(section)
-            self.sections[key] = section
-        column.addStretch(1)
-        self.setup_body.setWidget(sections)
-        setup.addWidget(self.setup_body, 1)
+                (form.addLayout if isinstance(part, QHBoxLayout) else form.addWidget)(part)
+            holder = QWidgetAction(menu)
+            holder.setDefaultWidget(panel)
+            menu.addAction(holder)
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            return menu
+
+        self.toolbar = QFrame()
+        self.toolbar.setObjectName('evidenceToolbar')
+        bar = QHBoxLayout(self.toolbar)
+        bar.setContentsMargins(12, 10, 12, 10)
+        bar.setSpacing(8)
+        self.scope_chip = chip('evidenceChip', '扫描哪一段。默认取入点到出点；没有选区就从播放头起 15 秒。')
+        popover(self.scope_chip, SegmentedControl(self.scope_box), row('开始', self.start), row('结束', self.end))
+        self.step_chip = chip('evidenceChip', '每隔多久取一帧：0.25 – 30 秒，越短越细，也越慢。')
+        popover(self.step_chip, row('采样间隔', self.step))
+        self.engine_chip = chip('evidenceScanMore')
+        self.engine_chip.setText('▾')
+        popover(self.engine_chip, row('引擎', SegmentedControl(self.backend)))
+        self.nex_chip = chip('evidenceNexMore', 'Nex 看关键帧拼图还是静音短片；管理 MOSS Key')
+        self.nex_chip.setText('▾')
+        self.key_manage = QPushButton('管理 MOSS Key…')
+        popover(self.nex_chip, SegmentedControl(self.media), self.key_manage)
+        install_themed_icon(self.scan, 'fa5s.search', 'on_accent')
+        self.run_card = QFrame()
+        self.run_card.setObjectName('evidenceRun')
+        run = QHBoxLayout(self.run_card)
+        run.setContentsMargins(14, 0, 6, 0)
+        run.setSpacing(10)
+        self.run_label = _plain()
+        self.run_label.setObjectName('evidenceCaption')
+        self.run_label.setWordWrap(False)
+        busy = QProgressBar()
+        busy.setRange(0, 0)
+        busy.setTextVisible(False)
+        busy.setFixedSize(110, 6)
+        for widget in (self.run_label, busy, self.cancel):
+            run.addWidget(widget)
+        self.query = QLineEdit()
+        self.query.setObjectName('evidenceSearch')
+        self.query.setClearButtonEnabled(True)
+        self.query.setPlaceholderText('搜画面文字、专名、场景')
+        self.query.setToolTip('输入画面文字、专名或场景摘要；双击结果跳到时间轴')
+        bar.addWidget(self.scope_chip)
+        bar.addWidget(self.step_chip)
+        for first, second in ((self.scan, self.engine_chip), (self.deep, self.nex_chip)):
+            pair = QHBoxLayout()
+            pair.setSpacing(0)
+            pair.addWidget(first)
+            pair.addWidget(second)
+            bar.addLayout(pair)
+            if first is self.scan:
+                bar.addWidget(self.run_card)
+        bar.addWidget(self.query, 1)
+        layout.addWidget(self.toolbar)
 
         middle = QWidget()
         centre = QVBoxLayout(middle)
         centre.setContentsMargins(0, 0, 0, 0)
         centre.setSpacing(0)
-        search_row = QHBoxLayout()
-        search_row.setContentsMargins(12, 10, 12, 6)
-        self.query = QLineEdit()
-        self.query.setClearButtonEnabled(True)
-        self.query.setPlaceholderText('输入画面文字、专名或场景摘要；双击结果跳到时间轴')
-        search_row.addWidget(self.query)
-        centre.addLayout(search_row)
         self.tabs = QTabBar()
         self.tabs.setObjectName('evidenceTabs')
         self.tabs.setExpanding(False)
@@ -811,59 +980,64 @@ class VisualContextDialog(QDialog):
             self.pages.addWidget(entries)
             self.lists.append(entries)
         for tab in (0, 1):
-            self.lists[tab].setItemDelegate(_EvidenceRows(tab, self.lists[tab]))
+            self.lists[tab].setItemDelegate((_EvidenceCards if tab == 0 else _EvidenceRows)(tab, self.lists[tab]))
             self.lists[tab].setAlternatingRowColors(False)
             self.lists[tab].setMouseTracking(True)
-            self.lists[tab].setSpacing(1)
+            self.lists[tab].setSpacing(0 if tab == 0 else 1)
+        cards = self.lists[0]
+        cards.setFlow(QListView.Flow.LeftToRight)
+        cards.setWrapping(True)
+        cards.setResizeMode(QListView.ResizeMode.Adjust)
+        cards.setMovement(QListView.Movement.Static)
+        cards.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        cards.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.lists[2].setIconSize(QSize(96, 54))
         self.lists[2].setSpacing(2)
         tab_row = QHBoxLayout()
-        tab_row.setContentsMargins(8, 0, 8, 0)
-        tab_row.addWidget(self.tabs)
-        tab_row.addStretch(1)
-        centre.addLayout(tab_row)
-        pick_row = QHBoxLayout()
-        pick_row.setContentsMargins(14, 6, 14, 6)
-        pick_row.setSpacing(10)
+        tab_row.setContentsMargins(8, 2, 14, 2)
+        tab_row.setSpacing(10)
         self.select_all = QCheckBox('全选')
         self.select_all.clicked.connect(self._select_all)
         self.selected_count = _plain()
         self.selected_count.setObjectName('evidenceHint')
         self.selected_count.setWordWrap(False)
-        pick_hint = hint('可多选 · 双击跳到时间轴')
-        pick_hint.setWordWrap(False)
-        pick_row.addWidget(self.select_all)
-        pick_row.addWidget(self.selected_count)
-        pick_row.addStretch(1)
-        pick_row.addWidget(pick_hint)
-        centre.addLayout(pick_row)
+        self.selected_count.setToolTip('可多选；双击跳到时间轴')
+        tab_row.addWidget(self.tabs)
+        tab_row.addStretch(1)
+        tab_row.addWidget(self.select_all)
+        tab_row.addWidget(self.selected_count)
+        centre.addLayout(tab_row)
         list_box = QVBoxLayout()
         list_box.setContentsMargins(8, 0, 8, 8)
         list_box.addWidget(self.pages)
         centre.addLayout(list_box, 1)
 
-        preview = QFrame()
+        self.preview_panel = preview = QFrame()
         preview.setObjectName('evidencePanel')
-        preview.setMinimumWidth(270)
+        preview.setMinimumWidth(320)
         details = QVBoxLayout(preview)
-        details.setContentsMargins(14, 12, 14, 12)
+        details.setContentsMargins(12, 12, 12, 12)
         details.setSpacing(10)
-        caption = _plain('画面证据预览')
-        caption.setObjectName('evidenceCaption')
-        details.addWidget(caption)
         self.image = _EvidencePreview()
         self.image.setObjectName('evidenceImage')
         self.image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.image.setMinimumSize(200, 150)
-        details.addWidget(self.image, 3)
+        details.addWidget(self.image)
+        # The text takes what is left under the frame: a frame often carries several lines.
         self.detail_card = detail_card = QFrame()
         detail_card.setObjectName('evidenceCard')
         card = QVBoxLayout(detail_card)
-        card.setContentsMargins(12, 10, 12, 10)
+        card.setContentsMargins(14, 12, 14, 12)
         card.setSpacing(8)
         self.detail = _plain()
+        self.detail.setObjectName('evidenceText')
+        self.detail.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        card.addWidget(self.detail)
+        self.detail.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        card.addWidget(self.detail, 1)
+        self.occurrences = QComboBox()
+        self.occurrences.setAccessibleName('选择时间戳与来源')
+        self.occurrences.activated.connect(self._preview_occurrence)
+        card.addWidget(self.occurrences)
         self.confidence_row = QWidget()
         confidence = QHBoxLayout(self.confidence_row)
         confidence.setContentsMargins(0, 0, 0, 0)
@@ -873,42 +1047,46 @@ class VisualContextDialog(QDialog):
         self.confidence_bar.setObjectName('evidenceConfidence')
         self.confidence_bar.setRange(0, 100)
         self.confidence_bar.setTextVisible(False)
-        self.confidence_bar.setFixedHeight(6)
-        confidence.addWidget(self.confidence_bar, 1)
+        self.confidence_bar.setFixedSize(72, 6)
+        confidence.addWidget(self.confidence_bar)
         self.confidence_value = _plain()
         confidence.addWidget(self.confidence_value)
-        card.addWidget(self.confidence_row)
-        self.occurrences = QComboBox()
-        self.occurrences.setAccessibleName('选择时间戳与来源')
-        self.occurrences.activated.connect(self._preview_occurrence)
-        card.addWidget(self.occurrences)
-        details.addWidget(detail_card)
-        details.addStretch(1)
-        self.jump = QPushButton('跳到证据帧')
-        self.adopt = QPushButton('采纳所选改字（可撤销）')
-        self.adopt.setObjectName('studioPrimary')
-        self.capture = QPushButton('所选送入词库确认…')
-        details.addWidget(self.adopt)
-        pair = QHBoxLayout()
-        pair.setSpacing(6)
-        pair.addWidget(self.jump, 1)
-        pair.addWidget(self.capture, 1)
-        details.addLayout(pair)
-        details.addWidget(hint('采纳时自动跳过已锁定、冲突、重复或过期的字幕；「送入词库」在术语候选页可用。'))
+        self.detail_meta = _plain()
+        self.detail_meta.setObjectName('evidenceHint')
+        self.detail_meta.setWordWrap(False)
+        foot = QHBoxLayout()
+        foot.setSpacing(12)
+        foot.addWidget(self.detail_meta, 1)
+        foot.addWidget(self.confidence_row)
+        card.addLayout(foot)
+        details.addWidget(detail_card, 1)
+        details.addStretch(0)
+        self.adopt = QPushButton('采纳所选改字')
+        self.adopt.setProperty('primary', True)
+        self.adopt.setToolTip('把所选建议写进字幕，可撤销。自动跳过已锁定、冲突、重复或过期的字幕。在「字幕建议」页可用。')
+        self.jump = QPushButton('跳到这一帧')
+        self.jump.setToolTip('把工作台的播放头移到这一帧')
+        self.capture = QPushButton('送入词库…')
+        self.capture.setToolTip('把所选术语送去词库确认。在「术语候选」页可用。')
+        acts = QHBoxLayout()
+        acts.setSpacing(8)
+        for button, icon, role in ((self.adopt, 'fa5s.check', 'on_accent'), (self.jump, 'fa5s.crosshairs', 'secondary'),
+                                   (self.capture, 'fa5s.book', 'secondary')):
+            button.setObjectName('evidenceAct')
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            install_themed_icon(button, icon, role)
+            acts.addWidget(button, 1)
+        details.addLayout(acts)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setObjectName('evidenceSplitter')
         splitter.addWidget(middle)
         splitter.addWidget(preview)
-        splitter.setSizes([560, 340])
+        splitter.setSizes([548, 552])
         splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 1)
         splitter.setChildrenCollapsible(False)
-        body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(0)
-        body.addWidget(self.setup_panel)
-        body.addWidget(splitter, 1)
-        layout.addLayout(body, 1)
+        layout.addWidget(splitter, 1)
 
         status_bar = QFrame()
         status_bar.setObjectName('evidenceStatus')
@@ -916,12 +1094,14 @@ class VisualContextDialog(QDialog):
         status_row.setContentsMargins(14, 7, 14, 7)
         status_row.setSpacing(12)
         self.status = _plain('尚未扫描。选择区间后可本地扫字，也可以独立使用 Nex。')
+        self.status.setToolTip('查看、搜索或选中候选都不会修改字幕')
         status_row.addWidget(self.status, 1)
-        promise = hint('查看、搜索或选中候选都不会修改字幕')
-        promise.setWordWrap(False)
-        status_row.addWidget(promise)
         layout.addWidget(status_bar)
-        self._fold_setup(False)
+        for control in (self.scope_box, self.backend):
+            control.currentIndexChanged.connect(self._update_chips)
+        for control in (self.start, self.end, self.step):
+            control.valueChanged.connect(self._update_chips)
+        self.key_manage.clicked.connect(self._configure_key)
         for entries in self.lists:
             entries.itemSelectionChanged.connect(self._preview)
             entries.itemDoubleClicked.connect(self._jump)
@@ -941,6 +1121,12 @@ class VisualContextDialog(QDialog):
         self._signals.done.connect(self._done)
         self._signals.authorize.connect(self._authorize_batch)
         apply_secondary_surface_theme(self)
+        # The title row moves the window and maximizes on a double click; the edges resize.
+        self.chrome = RoundedWindow(self, self.root, title_areas=[header], buttons=self.window_buttons,
+                                    radius=_RADIUS)
+        for button in self.findChildren(QPushButton):   # Enter in the search box must not press one
+            button.setAutoDefault(False)
+            button.setDefault(False)
         self._controls()
         self._refresh()
         self._restore()
@@ -954,16 +1140,22 @@ class VisualContextDialog(QDialog):
         super().showEvent(event)
         self._refresh_key()
 
-    def _fold_setup(self, folded):
-        """The whole settings column folds to a narrow strip; a running job keeps it open."""
-        from ..design.themed_icons import install_themed_icon
-        self._setup_folded = bool(folded) and self.stop is None
-        self.setup_body.setVisible(not self._setup_folded)
-        self.setup_caption.setVisible(not self._setup_folded)
-        self.setup_panel.setFixedWidth(40 if self._setup_folded else 300)
-        install_themed_icon(self.setup_fold, 'fa5s.chevron-right' if self._setup_folded else 'fa5s.chevron-left', 'secondary')
-        self.setup_fold.setToolTip('展开扫描设置' if self._setup_folded else '收起扫描设置')
-        self.setup_fold.setAccessibleName(self.setup_fold.toolTip())
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        cap = max(160, round(self.height() * .5))
+        if cap != self.image.cap:
+            self.image.cap = cap
+            self.image.updateGeometry()
+
+    def _update_chips(self, *_):
+        start, end = self._bounds()
+        self.scope_chip.setText(('整个时间轴' if self.scope_box.currentIndex() else
+                                 f'局部  {_brief(start)} – {_brief(end)}') + '  ▾')
+        self.step_chip.setText(f'每 {self.step.value():g} 秒  ▾')
+        engine = self.backend.currentText()
+        self.scan.setToolTip(f'在本机抽帧识字，不联网。引擎：{engine}')
+        self.engine_chip.setToolTip(f'识字引擎：{engine}。RapidOCR（PP-OCRv6）中、英、日文都能读，第一次用时下载一次；'
+                                    'Windows OCR 不用下载，只读 Windows 已安装语言包的文字。')
 
     def _select_all(self, checked):
         entries = self.lists[self.tabs.currentIndex()]
@@ -974,12 +1166,13 @@ class VisualContextDialog(QDialog):
 
     def _refresh_key(self):
         ready, text = nex_readiness()
-        self.key_state.setText('Nex-N2.6  ·  '+text)
+        self.key_state.setText('Nex 已就绪' if ready else 'Nex 未配置 Key')
+        self.key_state.setToolTip('Nex-N2.6  ·  '+text)
+        self.key_setup.setVisible(not ready)   # once set it is managed from the Nex button's ▾
         if self.key_state.property('ready') != ready:
             self.key_state.setProperty('ready', ready)
             self.key_state.style().unpolish(self.key_state)
             self.key_state.style().polish(self.key_state)
-        self.key_setup.setText('管理 MOSS Key…' if ready else '配置 MOSS Key…')
         return ready
 
     def _configure_key(self):
@@ -1018,25 +1211,31 @@ class VisualContextDialog(QDialog):
 
     def _controls(self):
         idle = self.stop is None
-        for widget in (self.scope_box, self.step, self.backend, self.scan, self.media, self.deep):
+        for widget in (self.scope_box, self.step, self.backend, self.scan, self.media, self.deep,
+                       self.scope_chip, self.step_chip, self.engine_chip, self.nex_chip):
             widget.setEnabled(idle)
+        for widget in (self.scan, self.engine_chip):   # the running job takes the scan button's place
+            widget.setVisible(idle)
+        self._update_chips()
         for widget in (self.start, self.end):
             widget.setEnabled(idle and self.scope_box.currentIndex() == 0)
         self.cancel.setEnabled(not idle)
         self.run_card.setVisible(not idle)
         if not idle:
-            if self._setup_folded:
-                self._fold_setup(False)
-            self.run_label.setText({'scan': '正在本地扫描画面文字', 'restore': '正在读取上次本地索引',
+            fetching = self.job_kind == 'scan' and self._fetching
+            self.run_label.setText('正在下载 RapidOCR，完成后接着扫描' if fetching else
+                                   {'scan': '正在本地扫描画面文字', 'restore': '正在读取上次本地索引',
                                     'prepare': '正在本机准备 Nex 关键帧', 'send': '正在等候 Nex 返回'}.get(self.job_kind, '正在处理'))
-            self.run_hint.setText('已发出的云请求不能撤回；取消会停止后续批次，返回值将丢弃。' if self.job_kind == 'send'
-                                  else '取消不会写入字幕，也不会发布不完整的索引。')
+            self.run_card.setToolTip('已发出的云请求不能撤回；取消会停止后续批次，返回值将丢弃。' if self.job_kind == 'send'
+                                     else 'RapidOCR 只下载一次；取消后已下载的部分会保留，下次接着下。' if fetching
+                                     else '取消不会写入字幕，也不会发布不完整的索引。')
 
     def _restore(self):
         try:
             spec = json.loads(self.bookmark.read_text(encoding='utf8'))
             start, end, step = spec['start'], spec['end'], spec['step']
-            backend = self.backend.findData(spec['backend'])
+            # Engines chosen before 2026-12-08 do not carry over: the default is RapidOCR now.
+            backend = self.backend.findData(spec['backend'] if spec.get('engines') == _ENGINES else 'auto')
             if not (0 <= start < end <= self.duration and .25 <= step <= 30 and backend >= 0):
                 return
             if spec['full'] and end == self.duration:
@@ -1052,7 +1251,7 @@ class VisualContextDialog(QDialog):
 
     def _remember(self, scope):
         data = dict(start=scope.start, end=scope.end, full=bool(self.scope_box.currentIndex()),
-                    step=self.step.value(), backend=self.backend.currentData())
+                    step=self.step.value(), backend=self.backend.currentData(), engines=_ENGINES)
         partial = self.bookmark.with_suffix('.'+uuid4().hex+'.tmp')
         try:
             partial.parent.mkdir(parents=True, exist_ok=True)
@@ -1073,6 +1272,30 @@ class VisualContextDialog(QDialog):
             self.status.setText('正在取消；已发出的云请求不能撤回，返回值将丢弃。' if self.job_kind == 'send'
                                 else '正在取消，不会写入字幕或发布不完整的索引。')
 
+    def _offer_rapidocr(self):
+        """RapidOCR is downloaded on first use (user, 2026-12-08), on the user's word.
+
+        True: download it, then scan. False: scan with what the engine box now says. None: do nothing.
+        """
+        from ..recognition import visual_ocr_runtime as runtime
+        if runtime.status() != 'missing':
+            return False  # ready; or this build cannot download it and the scan uses Windows OCR
+        from ..app.candy_message import CandyChoice, ask_candy
+        size = runtime.size_text(runtime.download_bytes())
+        answer = ask_candy(
+            self, title='画面证据', heading='第一次用本地扫字，要先下载 RapidOCR 识别组件',
+            detail=f'约 {size}，只下载一次，之后离线可用。不想下载可以先用 Windows 自带的 OCR，'
+                   '它只读 Windows 已安装语言包的文字。',
+            icon='fa5s.download', default='download',
+            choices=[CandyChoice('download', '下载并扫描', f'约 {size}', 'save', 'fa5s.download'),
+                     CandyChoice('winrt', '先用 Windows OCR', '这次不下载', 'back', 'fa5s.font')])
+        if answer == 'download':
+            return True
+        if answer == 'winrt':
+            self.backend.setCurrentIndex(self.backend.findData('winrt'))
+            return False
+        return None
+
     def _scan(self, checked=False, *, cache_only=False):
         if self.stop is not None:
             return
@@ -1081,17 +1304,31 @@ class VisualContextDialog(QDialog):
         except ValueError as exc:
             self.status.setText(str(exc))
             return
+        fetch = False
+        if not cache_only and self.backend.currentData() == 'auto':
+            fetch = self._offer_rapidocr()
+            if fetch is None:
+                return
         cues, cache = vc.snapshots(self.project), self.cache
         step, choice = round(self.step.value()*1000), self.backend.currentData()
 
         def scan(stop, progress):
+            if fetch:
+                from ..recognition import visual_ocr_runtime as runtime
+                try:
+                    runtime.install(lambda text, _fraction: progress(text), stop.is_set)
+                except runtime.InstallCancelled:
+                    raise ScanCancelled() from None
+                progress('RapidOCR 已准备好，开始扫描')
             result = vc.scan_region(scope.spans, cache, step, choice, stop, progress, cache_only=cache_only)
             if result is None or stop.is_set():
                 return None
             index, note = result
             return index, vc.local_suggestions(index, cues), local_term_hits(index), note
 
-        self.status.setText('正在读取上次本地索引…' if cache_only else '正在本地抽帧和识字…')
+        self._fetching = fetch
+        self.status.setText('正在读取上次本地索引…' if cache_only else
+                            '正在准备下载 RapidOCR 识别组件…' if fetch else '正在本地抽帧和识字…')
         self._begin('restore' if cache_only else 'scan', scope, scan)
 
     def _prepare(self):
@@ -1294,6 +1531,8 @@ class VisualContextDialog(QDialog):
                     if size.isValid():
                         reader.setScaledSize(size.scaled(96, 54, Qt.AspectRatioMode.KeepAspectRatio))
                         item.setIcon(QIcon(QPixmap.fromImage(reader.read())))
+                if tab == 0:
+                    item.setToolTip(text)
                 item.setData(Qt.ItemDataRole.UserRole, row)
         finally:
             entries.blockSignals(False)
@@ -1322,6 +1561,7 @@ class VisualContextDialog(QDialog):
         if not selected:
             self.image.setText('选择一条结果，查看原始画面')
             self.detail.setText('')
+            self.detail_meta.setText('')
             return
         row = selected[0]
         if tab == 2:
@@ -1344,18 +1584,23 @@ class VisualContextDialog(QDialog):
             self.image.setText('缩略图已失效，请重新扫描')
         else:
             self.image.show_picture(picture)
-        info = f'{Path(frame.span.path).name}  ·  {clock(frame.time_ms)}'
-        if tab == 1:
-            info += (f'\n原文：{row.original}\n建议：{row.replacement}\n画面：{row.evidence_text}'
-                     f'\n{row.source}  ·  建议置信度 {row.confidence:.0%}')
-        elif hit:
-            confidence = '置信度未提供' if hit.confidence is None else f'置信度 {hit.confidence:.0%}'
-            info += f'\n{hit.source} · {confidence}\n画面原文：{hit.text}'
-        else:
-            info += '\n'+(row.summary if tab == 3 else frame.text)[:300]
-        self.detail.setText(info)
+        meta = f'{Path(frame.span.path).name}  ·  {clock(frame.time_ms)}'
         score = row.confidence if tab == 1 else hit.confidence if hit else None
-        self.confidence_row.setVisible(score is not None)
+        if tab == 1:
+            text = f'原文：{row.original}\n建议：{row.replacement}\n画面：{row.evidence_text}'
+            meta += '  ·  ' + SOURCE_LABELS.get(row.source, row.source)
+        elif hit:
+            text = hit.text
+            meta += f'  ·  {hit.source}' + ('' if hit.confidence is not None else '  ·  置信度未提供')
+        elif tab == 3:
+            text = row.summary[:300]
+        else:
+            # One recognised line per row: a frame's HUD, caption and menu are separate things.
+            text = '\n'.join(line.text for line in frame.lines)[:300] or '（未识别到文字）'
+            scores = [line.confidence for line in frame.lines if line.confidence is not None]
+            score = min(scores) if scores else None
+        self.detail.setText(text)
+        self.detail_meta.setText(meta)
         if score is not None:
             self.confidence_bar.setValue(round(score * 100))
             self.confidence_value.setText(f'{score:.0%}')

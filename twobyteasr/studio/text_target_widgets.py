@@ -104,7 +104,8 @@ class TextTargetSelector(QWidget):
             from ..subtitle_rules.language_rules import project_language
             cue = getattr(page, '_cue_lookup', {}).get(selected)
             if cue is None and selected:
-                cue = next((c for c in project.cues if c.id == selected), None)
+                from ..projects.document_read import find_cue, read_cues
+                cue = find_cue(read_cues(project), selected)
             imported=project.generation_metadata.get('subtitle_imports',{}).get('tracks',{})
             info=imported.get(cue.speaker_id,{}) if cue is not None else {}
             foreign=(info.get('role')=='translation' or info.get('role')=='independent'

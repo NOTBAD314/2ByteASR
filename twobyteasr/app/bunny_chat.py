@@ -723,7 +723,7 @@ class ChatInput(QPlainTextEdit):
         self.on_image_paste = None      # (QImage) -> bool
         self.setTabChangesFocus(True)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)     # _fit turns it on past the last line
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.document().setDocumentMargin(4)
         self.textChanged.connect(self._changed)
@@ -796,13 +796,25 @@ class ChatInput(QPlainTextEdit):
             self.setTextCursor(cursor)
             text = text[:self._limit]
         self._fit()
+        self.ensureCursorVisible()      # a paste or Shift+Enter past the last visible line left the caret out of view
         if not self._quiet:
             self.textEdited.emit(text)
 
+    def _lines(self) -> int:
+        return int(self.document().size().height() + 0.5)        # a plain-text document counts its height in lines
+
     def _fit(self):
-        """One line high when empty, growing with the text up to INPUT_MAX_LINES."""
+        """One line high when empty, growing with the text up to INPUT_MAX_LINES.
+
+        2026-12-08 (user: a long question kept re-wrapping): no scroll bar while the box can still grow.
+        A new line used to show the bar for a moment before the box grew; the bar took width, the text
+        wrapped anew at the narrower width, and the box was fitted to that."""
         line = self.fontMetrics().lineSpacing()
-        lines = max(1, min(INPUT_MAX_LINES, int(self.document().size().height() + 0.5)))
+        policy = (Qt.ScrollBarPolicy.ScrollBarAsNeeded if self._lines() > INPUT_MAX_LINES
+                  else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        if policy != self.verticalScrollBarPolicy():
+            self.setVerticalScrollBarPolicy(policy)               # may wrap the lines anew: counted again below
+        lines = max(1, min(INPUT_MAX_LINES, self._lines()))
         frame = 2 * self.frameWidth() + 2 * int(self.document().documentMargin()) + 8
         height = max(30, lines * line + frame)
         if height != self.height() or self.minimumHeight() != height:
@@ -1180,6 +1192,7 @@ class BunnyChat(QWidget):
 
     FLOATING = None              # None: floating on Windows (tests may pin it)
     DIALOG_WIDTH = 500
+    _laying_out = _layout_again = False        # relayout under way / asked for again meanwhile
     THREAD_WIDTH = 490
     THREAD_HEIGHT = 440
     MASCOT_HEIGHT = 150
@@ -1788,6 +1801,22 @@ class BunnyChat(QWidget):
 
     # ------------------------------------------------------------ geometry
     def relayout(self):
+        """Lay the card out. Asked for again from inside (the input finds its height once it has its
+        width), it runs once more when the pass under way is done instead of inside it."""
+        if self._laying_out:
+            self._layout_again = True
+            return
+        self._laying_out = True
+        try:
+            for _ in range(3):
+                self._layout_again = False
+                self._relayout()
+                if not self._layout_again:
+                    break
+        finally:
+            self._laying_out = False
+
+    def _relayout(self):
         from . import ui_zoom
         bunny = self.mascot.docked_size() if self.mascot is not None else QSize(0, 0)   # not her roomy box
         pad = self.mascot.pad_x if self.mascot is not None else 0
@@ -1795,7 +1824,13 @@ class BunnyChat(QWidget):
         if self.mode == 'dialog':
             width = min(ui_zoom.px(self.DIALOG_WIDTH), available_width)
             box_h = max(ui_zoom.px(112), self._box_height(), self._reserve_h)
-            self.bar.adjustSize()
+            # 2026-12-08 (user: a long question kept re-wrapping and the box kept moving). ``adjustSize``
+            # stood here since the input was one line: it made the bar, and the input in it, as narrow as
+            # their size hint before the real width was set below. The text wrapped at that width, the
+            # input changed height and asked for this layout again, and the two did not always settle.
+            # The bar takes its real width first; the input then knows its lines and the bar its height.
+            if self.bar.width() != width - self.box.TAIL_W:
+                self.bar.resize(width - self.box.TAIL_W, self.bar.height())
             bar_h = self.bar.sizeHint().height()
             gap = ui_zoom.px(10)
             content_h = box_h + gap + bar_h

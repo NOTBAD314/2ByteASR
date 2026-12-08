@@ -66,6 +66,13 @@ MODEL_COPY = {
                              advantages=("高吞吐", "不支持中文")),
     "omni_asr_llm_7b": ModelCopy("超多语言覆盖，适合小语种和跨语言素材。", "小语种及跨语言素材",
                                  "上游 fairseq2 不支持原生 Windows；当前仅可下载权重", advantages=("7B", "Windows 仅权重")),
+    # 2026-12-08: Japanese only here; primary, review and timeline.
+    "cohere_transcribe": ModelCopy("日语转写，并能给文字配字词时间。", "日语视频的主力转写、文字复核或字幕时间轴",
+                                   "这里只用于日语；没有说话人区分，不支持热词",
+                                   "可独立转写；做时间轴时按已有文字在音频里定位每个词。", advantages=("字词时间",)),
+    "cohere_transcribe_nano": ModelCopy("日语转写的轻量版，也能给文字配字词时间。", "显存较小或想更快时的日语转写与时间轴",
+                                        "这里只用于日语；官方日语错字率高于 2B 版；没有说话人区分",
+                                        "可独立转写；做时间轴时按已有文字在音频里定位每个词。", advantages=("字词时间", "轻量")),
     "sensevoice": ModelCopy("轻量多语言转写，低配置设备也能使用。", "低配置设备上的常见语言转写",
                             advantages=("CPU 可用",)),
     "paraformer": ModelCopy("中文快速转写，并支持时间轴。", "中文快速转写和热词识别"),

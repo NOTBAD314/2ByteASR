@@ -36,7 +36,8 @@ def source_project(project):
     sequence = recording_sequence(project)[1]
     mapped = {}
     # Immutable source captions remain available after generating a shorter edit.
-    receipt = project.studio_state.get('caption_timeline') or {}
+    from ..projects.document_read import read_cues, read_value
+    receipt = read_value(project, 'studio_state', 'caption_timeline') or {}
     if normalized_source(project.media.path) == source:
         for raw in receipt.get('source_archive') or []:
             try:
@@ -44,7 +45,7 @@ def source_project(project):
                 mapped[(cue.start_ms, cue.end_ms, cue.text)] = cue
             except (TypeError, ValueError):
                 continue
-    for cue in project.cues:
+    for cue in read_cues(project):
         ownership=(receipt.get('instances') or {}).get(cue.id) or {}
         known={normalized_source(span.get('source_path','')) for span in ownership.get('source_spans',[])
                if isinstance(span,dict) and span.get('source_path')}

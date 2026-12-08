@@ -101,13 +101,17 @@ def test_mask_page_list_eye_slider_and_track_bar(studio_masks):
     assert page.undo_stack.index() == start and panel.controls['feather'].value() == 9
     slider.setSliderDown(False); slider.sliderReleased.emit()
     assert page.undo_stack.index() == start + 1 and control.current().feather == 9
-    # Tracked span: automatic keys show as 已追踪 and fill the bar.
+    # Tracked span: automatic keys show as 已追 … 秒 on the mask's card and fill the bar (2026-12-08 draft C:
+    # a chip on the chosen card, a line of small words on the others).
     mask = control.current()
     tracked = replace(mask, keys=(*mask.keys, Key(mask.keys[0].ms + 400, mask.keys[0].shape, False)), end_ms=900)
     control._write(tracked, 'test')
-    await_gui(lambda: panel.tracked_label.text() == '已追踪 0.4 秒', lambda: panel.tracked_label.text())
-    assert panel.track_bar.fraction()[1] > panel.track_bar.fraction()[0] and '已追踪' in panel.mask_rows[first.id].findChild(
-        type(panel.status), 'maskRowDetail').text()
+
+    def tracked_words():
+        row, label = panel.mask_rows[mask.id], type(panel.status)
+        return (row.findChild(label, 'maskChipTracked') or row.findChild(label, 'maskRowDetail')).text()
+    await_gui(lambda: '已追 0.4' in tracked_words(), tracked_words)
+    assert panel.track_bar.fraction()[1] > panel.track_bar.fraction()[0]
     # The trash button deletes that row's mask (undoable).
     panel.mask_rows[second.id].trash.click()
     await_gui(lambda: list(panel.mask_rows) == [first.id], lambda: list(panel.mask_rows))

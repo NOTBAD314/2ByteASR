@@ -128,7 +128,8 @@ def test_real_decoded_cut_repeat_rate_gap_and_subtitle_boundaries(tmp_path, monk
                 errors.append(distance)
     assert not errors or max(errors)<=1/float(__import__('fractions').Fraction(rate))+.0001, errors
     assert frames and len({t for t,_,_ in frames})>1
-    assert all(width==640 and phase=='已烧录字幕' for _,width,phase in frames)
+    # The preview has the export's own size (320 wide here); it is no longer scaled to 640.
+    assert all(width==320 and phase=='已烧录字幕' for _,width,phase in frames)
     assert (tmp_path/'cover.jpg').is_file()
     audio=tmp_path/'decoded.wav'
     run_hidden_subprocess([str(FFMPEG),'-v','error','-y','-i',job.output_path,'-vn','-ac','1','-ar','48000',str(audio)],

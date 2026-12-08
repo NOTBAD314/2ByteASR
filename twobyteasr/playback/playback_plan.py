@@ -173,6 +173,15 @@ class PlaybackPlan:
                     warm.append((clip.timeline_in_ms, track, clip, self.assets[clip.asset_id]))
         return tuple(sorted(warm, key=lambda row: row[0]))
 
+    def next_video_start(self, milliseconds):
+        """In-point of the first enabled clip after a gap, or None."""
+        starts = []
+        for _track, index, _seams in self.tracks:
+            following = bisect_right(index.starts, milliseconds)
+            if following < len(index.starts):
+                starts.append(index.starts[following])
+        return min(starts, default=None)
+
     def decoder_cut_stops(self, project):
         # A retained razor inherits this snapshot: it partitions one
         # continuous source interval without changing any media out-point.

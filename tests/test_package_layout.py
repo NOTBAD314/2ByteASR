@@ -167,3 +167,51 @@ def test_module_move_table_matches_the_tree():
             continue  # retired modules remain in the historical move table
         assert not ROOT.joinpath(*old.split(".")).with_suffix(".py").exists(), f"old path still present: {old}"
         assert ROOT.joinpath(*new.split(".")).with_suffix(".py").is_file(), f"missing: {new}"
+
+
+# Layers, top to bottom (twobyteasr/README.md "依賴方向").  A lower layer does not import a
+# higher one while its module body runs.  The crossings that already existed on 2026-12-08 are
+# listed in package_layering_baseline.json; the list may only get shorter.
+SCREEN_LAYER = {"app", "studio"}
+FOUNDATION_LAYER = {"design", "system", "storage", "diagnostics"}
+FEATURE_LAYER = PACKAGES - SCREEN_LAYER - FOUNDATION_LAYER - {"acceptance"}
+LAYERING_BASELINE = ROOT / "tests" / "package_layering_baseline.json"
+
+
+def _upward_imports() -> set[str]:
+    found = set()
+    for path in _python_files():
+        parts = path.relative_to(PKG).parts
+        if len(parts) < 2 or parts[0] == "acceptance":
+            continue
+        package = parts[0]
+        for module in _module_level_imports(path):
+            names = module.split(".")
+            if names[0] != "twobyteasr" or len(names) < 3 or names[1] == package:
+                continue
+            target = names[1]
+            upward = (package in FOUNDATION_LAYER and target in SCREEN_LAYER | FEATURE_LAYER) or (
+                package in FEATURE_LAYER and target in SCREEN_LAYER)
+            if upward:
+                found.add(f"{'/'.join(parts)} -> {target}")
+    return found
+
+
+def test_lower_layers_do_not_gain_imports_of_higher_layers():
+    known = set(json.loads(LAYERING_BASELINE.read_text(encoding="utf-8"))["upward_imports"])
+    current = _upward_imports()
+    added = sorted(current - known)
+    assert not added, ("下層模組不要在模組層級 import 上層（改成函式內 import，或把共用的部分下移）: "
+                       + "; ".join(added))
+    fixed = sorted(known - current)
+    assert not fixed, "這些交叉依賴已經拆掉，請從 tests/package_layering_baseline.json 刪除: " + "; ".join(fixed)
+
+
+def test_main_window_module_gains_no_new_classes():
+    """New widgets and dialogs go in their own module (twobyteasr/README.md), not app/ui.py."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        warnings.simplefilter("ignore", DeprecationWarning)
+        tree = ast.parse((PKG / "app" / "ui.py").read_text(encoding="utf-8-sig"))
+    classes = sorted(node.name for node in tree.body if isinstance(node, ast.ClassDef))
+    assert len(classes) <= 2, f"app/ui.py 只留 MainWindow 與啟動用的類別，新元件請放自己的模組: {classes}"

@@ -177,9 +177,9 @@ class Signal:
 
 def canvas_harness():
     """Run the real canvas ownership methods without constructing a QWidget."""
-    path=Path(__file__).resolve().parents[1]/'twobyteasr/studio/studio_video_canvas.py'
+    path=Path(__file__).resolve().parents[1]/'twobyteasr/studio/canvas_native_region.py'
     tree=ast.parse(path.read_text('utf8'))
-    owner=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='MpvCanvas')
+    owner=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='CanvasNativeRegionMixin')
     names={'controller','presentation_blocked','_request_native_region_sync','_sync_native_region',
            '_replace_native_region_gate','_sync_parent_presentation_mask','set_presentation_blocked',
            'defer_presentation_changes','_defer_native_presentation_sync','_retire_native_presentation',

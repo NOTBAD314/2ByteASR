@@ -52,6 +52,8 @@ def settle_layout_steps(root: QWidget, *, invalidate: bool = False):
     from .gui_slices import GuiSlice
     from shiboken6 import isValid
     budget = GuiSlice()
+    if not isValid(root):   # the generator starts lazily, possibly after its page was closed
+        return
     root.ensurePolished()
     # Hidden pages can contain thousands of controls. They do not participate
     # in this transition's geometry and will settle naturally when shown.

@@ -870,11 +870,10 @@ class CaptionScene(QObject):
         """Prepare upcoming static active sets before their first visible tick."""
         if getattr(self.page.video,'_paused',True) or getattr(self,'_audit_preheat_mode','normal')=='off':
             return
-        from bisect import bisect_right
         self._last_preheat=time.perf_counter()
         runtime=self.page.session.runtime
         if runtime is None:return
-        following=bisect_right(runtime._cue_starts,int(milliseconds))
+        following=runtime.started_by(int(milliseconds))
         upcoming=[lookup_for_runtime(runtime)[key] for key in runtime._cue_order[following:following+12]]
         # The window is media time: at 4x one wall second covers four media
         # seconds, so a fixed 1000 ms window left 250 ms of real time to draw

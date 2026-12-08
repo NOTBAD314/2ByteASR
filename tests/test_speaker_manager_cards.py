@@ -190,22 +190,27 @@ def test_multi_select_batch_background_and_delete_needs_confirmation(manager, mo
     assert {manager._box_index[key] for key in ("API_S02", "API_S03")} == {"game"}
 
 
-def test_preview_seeks_to_representative_and_second_click_stops(manager):
+def test_preview_plays_the_representative_on_its_own_and_second_click_stops(manager, monkeypatch):
+    # 2026-12-08: a sample plays through its own audition player; the workbench does not seek.
+    from tests.test_speaker_manager_density_20261208 import FakeSamplePlayer
+    monkeypatch.setattr(studio_speaker_manager, "_make_sample_player", FakeSamplePlayer)
+    monkeypatch.setattr(studio_speaker_manager, "_sample_plan",
+                        lambda project, start, end, key: SimpleNamespace(request_id="r", play_range_ms=(start, end)))
     card = manager.cards["API_S01"]
     card.play_button.click()
-    assert manager.page.seeks == [pytest.approx(4.35)]
+    player = manager._sample_player
+    assert player.plans[-1].play_range_ms == (4350, 7150) and manager.page.seeks == []
     assert card.play_button.property("playing") is True
     card.play_button.click()
-    assert manager.page.video.calls[-1] == ("paused", True)
-    assert card.play_button.property("playing") is False
+    assert card.play_button.property("playing") is False and player.stopped
     card.strip.seek_requested.emit(11_500)
-    assert manager.page.seeks[-1] == pytest.approx(0.0) or manager.page.seeks[-1] > 0
+    assert player.plans[-1].play_range_ms[0] >= 0 and manager.page.seeks == []
 
 
-def test_preview_waits_for_media(manager):
-    manager.page.video = FakeVideo(ready=False)
+def test_preview_without_media_says_why(manager):
     manager.cards["API_S02"].play_button.click()
-    assert manager.status.text() == "请先等待媒体预览就绪，再点击试听。"
+    assert manager.status.text().startswith("试听不可用：") and "fixture.mp4" in manager.status.text()
+    assert manager.page.seeks == [] and manager.page.video.calls == []
 
 
 def test_legacy_cache_folder_stages_roles_until_rebuild(tmp_path):

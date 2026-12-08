@@ -293,3 +293,45 @@ def divider() -> QFrame:
     line = QFrame()
     line.setObjectName("findResultDivider")
     return line
+
+
+def round_embedded_card(widget: QWidget) -> None:
+    """Give the embedded card the card's rounded outline, following its size.
+
+    2026-12-08 (user: the corners of the Ctrl+F card are too hard). Inside the workbench the
+    card is a native child window, because it has to sit above mpv's video window, and a child
+    window cannot be see-through. Its style sheet's rounded shapes were therefore drawn inside
+    a square opaque window: square corners at the top, and the square backing showing around
+    the footer's rounded ends. A window region alone does not help: every widget of the
+    workbench paints into one shared picture, so the window below would still show the card's
+    square corners. A widget mask both keeps the card from painting its corners into that
+    picture and cuts its window to the same shape. The edge is not smoothed.
+    """
+    if getattr(widget, "_card_corners", None) is None:
+        widget._card_corners = _CardMask(widget)
+    widget._card_corners.apply()
+
+
+class _CardMask(QObject):
+    def __init__(self, widget: QWidget):
+        super().__init__(widget)
+        self.widget = widget
+        self._key = None
+        widget.installEventFilter(self)
+
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt override
+        if watched is self.widget and event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+            self.apply()
+        return False
+
+    def apply(self) -> None:
+        from PySide6.QtGui import QRegion
+        from ..app.ui_zoom import px
+        radius = px(RADIUS, self.widget)
+        key = (self.widget.width(), self.widget.height(), radius)
+        if key == self._key:
+            return
+        self._key = key
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.widget.rect()), radius, radius)
+        self.widget.setMask(QRegion(path.toFillPolygon().toPolygon()))

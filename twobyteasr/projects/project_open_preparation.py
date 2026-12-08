@@ -30,12 +30,14 @@ def prepare(project, *, media_results=None, recovery_path=None, retained=False):
         revision = store._capture_persistence(runtime.revision, deep=True)
         if root is not None:
             root.install(result)
+            owner.know_evidence('root', root, result.asr_evidence)
             runtime.adopt_caption_root(result, root)
             if getattr(result,'_prepared_display_tail',None) is not None:
                 _,plan=result._prepared_display_tail
                 result._prepared_display_tail=(tail_key(result),plan)
             revision = replace(revision, cues=root.tree)
         owner.publish(revision)
+        owner.know_evidence('pin', revision.asr_evidence, result.asr_evidence)
         return result
 
 

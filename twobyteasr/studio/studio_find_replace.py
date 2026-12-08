@@ -16,6 +16,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, fields, is_dataclass
 import hashlib
 import json
+import sys
 import copy
 import html
 import weakref
@@ -571,6 +572,30 @@ def _option_chip(text: str, *, checked: bool = False) -> QPushButton:
     return chip
 
 
+# 2026-12-08: 「查找键带入当前字幕」, a Studio preference (off unless turned on in the card).
+CUE_PREFILL_PREFERENCE = 'find_prefills_current_cue'
+
+
+def cue_prefill_enabled(page) -> bool:
+    read = getattr(page, '_studio_preferences', None)
+    try:
+        return callable(read) and read().get(CUE_PREFILL_PREFERENCE) is True
+    except Exception:  # noqa: BLE001 - a preference read never stops the card from opening
+        return False
+
+
+def save_cue_prefill(enabled) -> None:
+    from ..app.application_settings import _write_settings_json
+
+    def update(payload):
+        existing = payload.get('studio_preferences')
+        preferences = dict(existing) if isinstance(existing, dict) else {}
+        preferences[CUE_PREFILL_PREFERENCE] = bool(enabled)
+        payload['studio_preferences'] = preferences
+
+    _write_settings_json(update)
+
+
 def _chip_row(chips) -> QWidget:
     from ..exports.subtitle_export_widgets import ChipFlowLayout
 
@@ -951,8 +976,50 @@ class _FindKeys(QObject):
             if escape:
                 dialog.reject()
             else:
-                dialog.apply_and_close()
+                dialog.find_key_again()
         return True
+
+
+def _native_escape_filter(dialog):
+    """Esc closes the open card even when the keyboard focus is on the workbench (Windows).
+
+    2026-12-08 (user: the card sometimes stays on screen). The Studio's native key bridge
+    (studio_shortcuts._StudioNativeKeyFilter) turns Win32 key messages into Studio commands
+    before Qt makes key events whenever the focus is outside a text field, so _FindKeys never
+    saw them. Entering review moves the focus to the timeline; Esc then ran 退出审核 and the
+    card stayed. This filter is installed while the card is shown; the native filter
+    installed last runs first. During IME composition Windows reports VK_PROCESSKEY, not Esc."""
+    import ctypes
+
+    from PySide6.QtCore import QAbstractNativeEventFilter
+
+    from .studio_shortcuts import _WindowsMessagePointer
+
+    class _NativeEscape(QAbstractNativeEventFilter):
+        def nativeEventFilter(self, event_type, message):
+            if event_type not in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+                return False, 0
+            try:
+                msg = ctypes.cast(int(message), _WindowsMessagePointer).contents
+            except (TypeError, ValueError):
+                return False, 0
+            if msg.message != 0x0100 or int(msg.wParam) != 0x1B:   # WM_KEYDOWN, VK_ESCAPE
+                return False, 0
+            from shiboken6 import isValid
+            if (not isValid(dialog) or not dialog.isVisible()
+                    or QApplication.activeModalWidget() or QApplication.activePopupWidget()):
+                return False, 0
+            user32 = ctypes.windll.user32
+            root, target = int(dialog._page.window().winId()), int(msg.hwnd or 0)
+            if target != root and not user32.IsChild(root, target):
+                return False, 0
+            if any(user32.GetKeyState(key) & 0x8000 for key in (0x10, 0x11, 0x12, 0x5B, 0x5C)):
+                return False, 0
+            if not msg.lParam & (1 << 30):                        # not an auto-repeat
+                dialog.reject()
+            return True, 0
+
+    return _NativeEscape()
 
 
 class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
@@ -1089,18 +1156,27 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             box.toggled.connect(self._queue_live_search)
         self.project_entity_box = _option_chip(tr('记录为本工程已确认实体'))
         bind_text(self.project_entity_box, '确认只用于本素材；其它出现位置仍需逐项预览，不写入全局词库。', property='toolTip')
-        # The two rarely used options wait behind 更多; turning one on keeps it shown.
+        # 2026-12-08 (user, off by default): the find key brings the current caption into 查找;
+        # select a few of its characters and press the key again to search only those.
+        self.cue_prefill_box = _option_chip('查找键带入当前字幕')
+        find_key = getattr(self._page, '_shortcut_key_text', lambda _name: 'Ctrl+F')('find')
+        bind_text(self.cue_prefill_box, '按 {key} 时把当前字幕整句放进查找框；在框里选中几个字再按一次 {key}，'
+                  '只查找这几个字，光标移到「替换为」', property='toolTip', key=find_key)
+        self.cue_prefill_box.setChecked(cue_prefill_enabled(self._page))
+        self.cue_prefill_box.toggled.connect(save_cue_prefill)
+        # The rarely used options wait behind 更多; turning one on keeps it shown.
         self.more_options_button = QPushButton()
         self.more_options_button.setObjectName("findMoreChip")
         self.more_options_button.setAutoDefault(False)
         self.more_options_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.more_options_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.more_options_button.clicked.connect(lambda: self._show_more_options(True))
-        for box in (self.body_box, self.project_entity_box):
+        for box in (self.body_box, self.project_entity_box, self.cue_prefill_box):
             box.toggled.connect(lambda *_args: self._show_more_options(False))
         self._more_options_open = False
         layout.addWidget(_chip_row((self.lock_box, self.case_box, self.word_box, self.regex_box,
-                                    self.body_box, self.project_entity_box, self.more_options_button)))
+                                    self.body_box, self.project_entity_box, self.cue_prefill_box,
+                                    self.more_options_button)))
         self._show_more_options(False)
         yield from budget.checkpoint()
 
@@ -1155,6 +1231,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         if not defer_project:
             self.chrome = RoundedWindow(self, self.root, title_areas=[self.title_bar], radius=card.RADIUS,
                                         maximizable=False)
+        else:
+            card.round_embedded_card(self)
         yield
         self._finish_setup()
         yield
@@ -1193,6 +1271,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                 self._text_snapshot = None
             self._presented_project = (id(project), revision)
             self._search_project = None
+        cue_text = '' if text else self._current_cue_query()
         self._return_focus = QApplication.focusWidget()
         self._prepare_after_paint = True
         self._drag_offset = self._manual_position = None
@@ -1204,8 +1283,41 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.raise_()
         if text:
             self.prefill_find(text)
+        elif cue_text:
+            # The whole caption, nothing selected: drag over the few characters wanted and
+            # press the find key again (find_key_again).
+            self.find_edit.setText(cue_text)
+            self.find_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self.find_edit.end(False)
         else:
             self._focus_find()
+
+    def _current_cue_query(self) -> str:
+        """With 查找键带入当前字幕 on: the first line of the caption E would open, in the
+        layer the card searches (both layers: the one shown on the timeline)."""
+        if not self.cue_prefill_box.isChecked():
+            return ''
+        resolve = getattr(self._page, '_current_caption_target', None)
+        project = self._page.session.project
+        if not callable(resolve) or project is None:
+            return ''
+        mode = self.text_targets.mode_value()
+        target = resolve(mode if mode in ('original', 'translation') else None)
+        text = target.read(project) if target is not None else None
+        lines = str(text or '').splitlines()
+        return lines[0] if lines else ''
+
+    def find_key_again(self) -> None:
+        """The find key while the card is open. With 查找键带入当前字幕 on and characters
+        selected in 查找, those characters become the search and the cursor moves to 替换为;
+        otherwise as before (apply and close, or close)."""
+        chosen = self.find_edit.selectedText() if self.find_edit.hasSelectedText() else ''
+        if chosen and self.cue_prefill_box.isChecked():
+            self.find_edit.setText(chosen)
+            self.replace_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self.replace_edit.selectAll()
+            return
+        self.apply_and_close()
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -1291,6 +1403,9 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         keys = getattr(self, '_embedded_keys', None)
         if keys is not None:
             QApplication.instance().removeEventFilter(keys)
+        native = getattr(self, '_native_escape', None)
+        if native is not None:
+            QApplication.instance().removeNativeEventFilter(native)
         self.cancel_text_search()
         super().hideEvent(event)
         if getattr(self, '_clear_preview_after_hide', False):
@@ -1321,6 +1436,10 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             if not hasattr(self, '_embedded_keys'):
                 self._embedded_keys = _FindKeys(self)
             QApplication.instance().installEventFilter(self._embedded_keys)
+            if sys.platform == 'win32' and QApplication.platformName() == 'windows':
+                if getattr(self, '_native_escape', None) is None:
+                    self._native_escape = _native_escape_filter(self)
+                QApplication.instance().installNativeEventFilter(self._native_escape)
         if not getattr(self, '_stack_connected', False):
             getattr(self._page.session.undo_stack, 'captionsIndexChanged', self._page.session.undo_stack.indexChanged).connect(self._external_text_change)
             self._stack_connected = True
@@ -1467,10 +1586,10 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         return replace_card_html(text, row, colors, meta)
 
     def _show_more_options(self, open_: bool) -> None:
-        """仅正文 and 记录实体 stay behind 更多 until opened or turned on."""
+        """仅正文, 记录实体 and 带入当前字幕 stay behind 更多 until opened or turned on."""
         self._more_options_open = self._more_options_open or bool(open_)
         hidden = 0
-        for box in (self.body_box, self.project_entity_box):
+        for box in (self.body_box, self.project_entity_box, self.cue_prefill_box):
             shown = self._more_options_open or box.isChecked()
             box.setVisible(shown)
             hidden += not shown
@@ -1675,8 +1794,11 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.cancel_text_search()
         self._search_timer.stop()
         if getattr(self, '_stack_connected', False):
+            stack = self._page.session.undo_stack
             try:
-                self._page.session.undo_stack.indexChanged.disconnect(self._external_text_change)
+                # The signal showEvent connected (indexChanged alone failed and every
+                # reopen added one more connection).
+                getattr(stack, 'captionsIndexChanged', stack.indexChanged).disconnect(self._external_text_change)
             except (RuntimeError, TypeError):
                 pass
             self._stack_connected = False

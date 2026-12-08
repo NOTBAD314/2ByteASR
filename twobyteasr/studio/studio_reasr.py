@@ -234,9 +234,8 @@ def run_local_reasr(
             preview_key = enhanced.cache_key
             separation_backend = enhanced.backend
             original_peaks, enhanced_peaks = waveform_peaks(clip_path), waveform_peaks(speech_path)
-        if transcriber is None and backend == 'haas_ja':
+        if transcriber is None and backend in ('haas_ja', 'cohere_transcribe', 'cohere_transcribe_nano'):
             from ..recognition.asr import decode_audio_to_array
-            from ..recognition.haas_backend import transcribe
             from ..recognition.run_context import get_runtime_context
             from ..subtitle_rules.language_rules import normalize_language
             from ..subtitle_rules.segmentation_profiles import project_language_tag
@@ -247,7 +246,13 @@ def run_local_reasr(
                 language = normalize_language(project_language_tag(project))
             pcm = decode_audio_to_array(str(speech_path))
             context = replace(context, requested_language=language, asr_settings_snapshot=runtime_settings)
-            transcriber = lambda _path, regions, _audio, **_options: transcribe(pcm, regions, context)
+            if backend == 'haas_ja':
+                from ..recognition.haas_backend import transcribe
+                transcriber = lambda _path, regions, _audio, **_options: transcribe(pcm, regions, context)
+            else:  # Cohere Transcribe 2: Japanese projects only, it says so otherwise
+                from ..recognition import cohere_backend
+                transcriber = lambda _path, regions, _audio, **_options: cohere_backend.transcribe(
+                    backend, pcm, regions, context)
         if transcriber is None:
             from ..recognition.asr import transcribe_qwen_reference
 

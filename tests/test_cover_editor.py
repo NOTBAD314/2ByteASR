@@ -237,7 +237,7 @@ def test_close_cancel_and_failed_save_preserve_document(app, tmp_path):
     signature = editor.session.document.signature()
     def cancel():
         dialog = QApplication.activeModalWidget()
-        if isinstance(dialog, QMessageBox):dialog.button(QMessageBox.Cancel).click()
+        if dialog is not None and callable(getattr(dialog, 'button', None)):dialog.button(QMessageBox.Cancel).click()
     QTimer.singleShot(30, cancel)
     editor.close()
     assert editor.isVisible() and editor.session.dirty

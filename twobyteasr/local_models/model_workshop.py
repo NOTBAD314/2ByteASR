@@ -361,19 +361,25 @@ def _spoken_timeline_state(runtime_settings, model, role: str, state: str) -> st
     backend = _adapter_backend(model, "timeline")
     if not backend:
         return state
-    from ..recognition.recognition_choices import (ALIGNED_LANGUAGES, LANGUAGE_ALIGNERS, MFA_LANGUAGES, MFA_TIMELINE,
-                                                   spoken_language)
+    from ..recognition.recognition_choices import (ALIGNED_LANGUAGES, COHERE_LANGUAGES, COHERE_TIMELINES,
+                                                   LANGUAGE_ALIGNERS, MFA_LANGUAGES, MFA_TIMELINE, spoken_language)
     settings = runtime_settings if isinstance(runtime_settings, dict) else {}
     spoken = spoken_language(settings)
+    if spoken == "zh" and backend in COHERE_TIMELINES:
+        return "language_unused"  # Japanese only: a Chinese task is aligned by Qwen3
     if spoken not in ALIGNED_LANGUAGES:
         return state
     # MFA (experimental, 2026-10-19) aligns Japanese itself; English and Korean go to Qwen3.
     if backend == MFA_TIMELINE:
         return state if spoken in MFA_LANGUAGES else "language_unused"
+    # Cohere Transcribe 2 (2026-12-08) aligns Japanese itself; other languages go to Qwen3.
+    if backend in COHERE_TIMELINES:
+        return state if spoken in COHERE_LANGUAGES else "language_unused"
     if backend not in LANGUAGE_ALIGNERS:
         return "language_unused"
     timeline = str(settings.get("models", {}).get("firered_asr_backend", "local"))
-    mfa_keeps = timeline == MFA_TIMELINE and spoken in MFA_LANGUAGES
+    mfa_keeps = ((timeline == MFA_TIMELINE and spoken in MFA_LANGUAGES)
+                 or (timeline in COHERE_TIMELINES and spoken in COHERE_LANGUAGES))
     if backend == "qwen_aligner" and timeline not in LANGUAGE_ALIGNERS | {"off"} and not mfa_keeps:
         return "installed"
     return state
@@ -441,6 +447,37 @@ MODELS = (
         runtime_roles=('primary', 'review', 'timeline'), languages=('日语',), platforms=('win32-x86_64',),
         asr_capabilities=('ASR_TEXT', 'TIMESTAMP'),
         adapter_bindings=(('primary', 'haas_ja'), ('review', 'haas_ja'), ('timeline', 'haas_native')),
+    ),
+    # 2026-12-08: Cohere Transcribe 2 (Apache-2.0, released 2026-12-07), offered for
+    # Japanese only: primary, review, and a timeline aligner with the model's own
+    # alignment heads (recognition/cohere_backend.py; Python 3.12 + Transformers 5.27 runtime).
+    WorkshopModel(
+        'cohere_transcribe', 'primary', 'Cohere Transcribe 2', 'CT',
+        '日语语音识别 · 自带字词时间', 'Windows · NVIDIA CUDA / CPU · 独立运行库', '预计下载 4.00 GiB',
+        '2B 参数 · Apache-2.0 官方权重',
+        'Cohere 在 2026 年 12 月发布的语音识别模型。这里目前只用于日语：可以做主力转写、文字复核，'
+        '也可以只给已有文字配字词时间（字幕时间轴）。使用时请指定日语。没有说话人区分，不支持热词。'
+        '本机实测显存峰值约 4.8 GB。首次下载会准备独立的 Python 3.12 与 Transformers 5 运行库。', (),
+        extra_roles=('review', 'timeline'), install_keys=('cohere_transcribe',), download_key='cohere_transcribe',
+        runtime_roles=('primary', 'review', 'timeline'), languages=('日语',), platforms=('win32-x86_64',),
+        asr_capabilities=('ASR_TEXT', 'TIMESTAMP', 'ALIGNMENT'),
+        recommended=True,  # 2026-12-08 (user): Cohere Transcribe 2（2B）标为推荐；Nano 不标
+        adapter_bindings=(('primary', 'cohere_transcribe'), ('review', 'cohere_transcribe'),
+                          ('timeline', 'cohere_aligner')),
+    ),
+    WorkshopModel(
+        'cohere_transcribe_nano', 'primary', 'Cohere Transcribe 2 Nano', 'CN',
+        '日语语音识别 · 轻量 · 自带字词时间', 'Windows · NVIDIA CUDA / CPU · 独立运行库', '预计下载 0.85 GiB',
+        '0.45B 参数 · Apache-2.0 官方权重',
+        'Cohere Transcribe 2 的轻量版：下载小、速度快，官方日语测试的错字率高于 2B 版。这里目前只用于日语：'
+        '可以做主力转写、文字复核，也可以只给已有文字配字词时间（字幕时间轴）。使用时请指定日语。'
+        '本机实测显存峰值约 1.6 GB。与 2B 版共用同一个独立运行库。', (),
+        extra_roles=('review', 'timeline'), install_keys=('cohere_transcribe_nano',),
+        download_key='cohere_transcribe_nano',
+        runtime_roles=('primary', 'review', 'timeline'), languages=('日语',), platforms=('win32-x86_64',),
+        asr_capabilities=('ASR_TEXT', 'TIMESTAMP', 'ALIGNMENT'),
+        adapter_bindings=(('primary', 'cohere_transcribe_nano'), ('review', 'cohere_transcribe_nano'),
+                          ('timeline', 'cohere_aligner_nano')),
     ),
     WorkshopModel('spark_asr_v2','api','Spark-ASR-2.0','S2',
         '讯飞原生 WSS · 中英听写 V2','在线 · AppID + APIKey + APISecret','不占本地空间',
@@ -1163,6 +1200,8 @@ CANONICAL_MODEL_ORDER = (
     "omni_asr_llm_7b",
     "sensevoice",
     "haas_ja",
+    "cohere_transcribe",
+    "cohere_transcribe_nano",
     "paraformer",
     "whisper",
     "funasr_nano",
@@ -7470,6 +7509,11 @@ class ModelWorkshopPage(QWidget):
             state = readiness(configuration(self.runtime_settings))
             if state != 'installed':
                 return state
+        elif model.key in {'cohere_transcribe', 'cohere_transcribe_nano'}:
+            # Its own Python 3.12 / Transformers 5 runtime (2026-12-08).
+            from ..recognition.cohere_backend import runtime_python as cohere_runtime_python
+            if not cohere_runtime_python():
+                return 'runtime_missing'
         elif model.platforms:
             # MLX models run in their own torch-free runtime (2026-10-13).
             from ..recognition.mlx_backend import runtime_python as mlx_runtime_python
@@ -7539,7 +7583,7 @@ class ModelWorkshopPage(QWidget):
                 from ..system.macos_compatibility import compatibility_problem, MINIMUM_MACOS
                 if compatibility_problem('app', system=sys.platform):
                     return f'需要 macOS {MINIMUM_MACOS} 或更新版本', False
-            if model.key == 'haas_ja':
+            if model.key in {'haas_ja', 'cohere_transcribe', 'cohere_transcribe_nano'}:
                 return '目前仅支持 Windows x64', False
             if model.platforms or model.download_key in MAC_GPU_DOWNLOAD_KEYS:
                 return '仅限 Apple Silicon Mac', False
@@ -7643,6 +7687,13 @@ class ModelWorkshopPage(QWidget):
                 "已安装" if whisper_ready else "未安装",
                 whisper_ready,
             )
+        elif firered_backend in {"cohere_aligner", "cohere_aligner_nano"}:
+            cohere_key = "cohere_transcribe" if firered_backend == "cohere_aligner" else "cohere_transcribe_nano"
+            timeline_value = (
+                "Cohere Transcribe 2" if firered_backend == "cohere_aligner" else "Cohere Transcribe 2 Nano",
+                "已安装" if cohere_key in self._installed else "未安装",
+                cohere_key in self._installed,
+            )
         elif firered_backend == "local":
             timeline_value = (
                 "FireRed",
@@ -7668,6 +7719,8 @@ class ModelWorkshopPage(QWidget):
             "paraformer": ("Paraformer", "paraformer" in self._installed),
             "funasr_nano": ("Fun-ASR Nano", "funasr_nano" in self._installed),
             "glm_asr_nano": ("GLM-ASR Nano", "glm_asr_nano" in self._installed),
+            "cohere_transcribe": ("Cohere Transcribe 2", "cohere_transcribe" in self._installed),
+            "cohere_transcribe_nano": ("Cohere Transcribe 2 Nano", "cohere_transcribe_nano" in self._installed),
             "api": _api_combo_label(models),
         }
         primary_name, primary_ready = primary_options.get(
@@ -7729,6 +7782,8 @@ class ModelWorkshopPage(QWidget):
             "paraformer": ("paraformer", "Paraformer 约 1.0 GB"),
             "funasr_nano": ("funasr_nano", "Fun-ASR Nano 约 2.4 GB"),
             "glm_asr_nano": ("glm_asr_nano", "GLM-ASR Nano 约 4.21 GiB"),
+            "cohere_transcribe": ("cohere_transcribe", "Cohere Transcribe 2 约 4.00 GiB"),
+            "cohere_transcribe_nano": ("cohere_transcribe_nano", "Cohere Transcribe 2 Nano 约 0.85 GiB"),
         }
         if primary_backend in primary_downloads:
             add_missing(*primary_downloads[primary_backend])
@@ -7741,6 +7796,10 @@ class ModelWorkshopPage(QWidget):
         elif firered_backend == "mfa_aligner":
             add_missing("mfa_aligner", "MFA（实验）约 2.2 GB")
             add_missing("mfa_aligner_ja", "MFA 日语文件")
+        elif firered_backend == "cohere_aligner":
+            add_missing("cohere_transcribe", "Cohere Transcribe 2 约 4.00 GiB")
+        elif firered_backend == "cohere_aligner_nano":
+            add_missing("cohere_transcribe_nano", "Cohere Transcribe 2 Nano 约 0.85 GiB")
         elif firered_backend == "whisper_turbo":
             add_missing("whisper_turbo", "Whisper Turbo 约 1.6 GB")
         elif firered_backend == "paraformer":
@@ -7751,6 +7810,8 @@ class ModelWorkshopPage(QWidget):
             "whisper_turbo": ("whisper_turbo", "Whisper Turbo 约 1.6 GB"),
             "sensevoice": ("sensevoice", "SenseVoice 约 0.9 GB"),
             "funasr_nano": ("funasr_nano", "Fun-ASR Nano 约 2.4 GB"),
+            "cohere_transcribe": ("cohere_transcribe", "Cohere Transcribe 2 约 4.00 GiB"),
+            "cohere_transcribe_nano": ("cohere_transcribe_nano", "Cohere Transcribe 2 Nano 约 0.85 GiB"),
         }
         if qwen_backend in review_downloads:
             add_missing(*review_downloads[qwen_backend])

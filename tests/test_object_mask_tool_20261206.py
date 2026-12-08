@@ -60,8 +60,9 @@ def test_the_timeline_tool_turns_mask_drawing_on_and_alt_switches_the_shape(stud
     assert control._alt_tap is None
 
 
-def test_the_dock_grows_to_two_full_rows_when_a_mask_is_chosen(studio_masks):
-    """Real window, 2026-12-06: the second row appeared inside the one-row height (both squeezed)."""
+def test_the_bubble_of_a_chosen_mask_has_room_for_every_button(studio_masks):
+    """Real window, 2026-12-06: a second row once appeared inside the one-row height (both squeezed).
+    2026-12-08 (draft C): the buttons of a chosen mask are a bubble of their own beside the object."""
     page, control = studio_masks
     control.set_tool('rect')
     drag(control, (24, 14), (70, 60))
@@ -69,13 +70,15 @@ def test_the_dock_grows_to_two_full_rows_when_a_mask_is_chosen(studio_masks):
     dock, size = control.canvas.dock, control.canvas.size()
     size = size.expandedTo(size.__class__(900, 600))
     dock.reflect(None, control.tool, False)
-    assert dock.place(size, True)
-    one_row = dock.height()
+    assert dock.place(size) and dock.islands['bubble'].isHidden()
     dock.reflect(control.current(), control.tool, False)     # no event loop turn in between
-    assert dock.place(size, True)
-    track = dock.buttons['track']
-    assert dock.height() > one_row + track.sizeHint().height() // 2
-    assert track.height() >= track.sizeHint().height() and dock.buttons['done'].height() >= track.sizeHint().height() - 6
+    assert dock.place(size, control.object_rect())
+    bubble = dock.islands['bubble'].geometry()
+    assert not bubble.intersects(dock.islands['shapes'].geometry()) and not bubble.intersects(dock.islands['corner'].geometry())
+    for key in ('track', 'use_mosaic', 'use_cutout', 'done'):
+        button = dock.buttons[key]
+        assert button.height() >= button.sizeHint().height() - 6 and button.width() >= button.sizeHint().width() - 6, key
+    assert all(bubble.contains(dock.rect_of(key)) for key in ('track', 'use_mosaic', 'use_cutout', 'reselect'))
 
 
 def test_the_mask_page_is_withdrawn_into_the_video_page(studio_masks):

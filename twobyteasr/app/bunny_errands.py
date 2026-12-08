@@ -109,6 +109,26 @@ NAP_S = (22.0, 42.0)          # one nap in a corner of the editor
 DOZE_S = (20.0, 35.0)         # 2026-12-01: dozed off with nothing to do, she wakes by herself after this
 EDITOR_QUIET_S = 1.0          # in the editor she may go to a corner even while the user works
 ONE_BUTTON = ('push', 'tug', 'knock', 'flick', 'tickle', 'polish', 'lift', 'blow', 'lean_nap')
+# 2026-12-08 (user: she keeps sneaking up on the pointer; let her rub her head on it to be petted like a
+# kitten instead of grabbing it, and now and then flop over and show her belly):
+NUZZLE_SHARE = 0.65           # of her approaches to the pointer (a button hover, after a throw): a nuzzle, not a pounce
+NUZZLE_HOVER_S = 1.0          # the pointer resting this long near her (off the buttons) ...
+NUZZLE_CHANCE = 0.45          # ... makes her creep up to nuzzle it now and then,
+NUZZLE_GAP_S = 14.0           # ... at most this often
+NUZZLE_REACH = 360.0          # px from her head to the pointer
+NUZZLE_STILL_PX = 8.0         # the pointer moving less than this between samples counts as resting
+NUZZLE_S = (2.6, 3.6)         # one nuzzle; petting keeps it going ...
+NUZZLE_MAX_S = 8.0            # ... up to this long
+NUZZLE_LEAN = 0.24            # rad she leans her head into the pointer
+HEAD_RUB = (606.0, 286.0)     # rig canvas: the upper side of her head she rubs with (facing right)
+PET_SPEED = (25.0, 900.0)     # px/s of the pointer over her head that reads as petting
+PET_BELLY_S = 2.4             # petted this long: she may roll over and show her belly ...
+PET_BELLY_CHANCE = 0.5
+BELLY_IDLE_CHANCE = 0.07      # of her fidgets, now and then: she lies down belly up by herself
+BELLY_GAP_S = 90.0            # ... at most this often (after petting: BELLY_PET_GAP_S)
+BELLY_PET_GAP_S = 25.0
+BELLY_LOOPS = (2, 3)          # rolls on her back; a rub or a click adds one, up to BELLY_MAX_LOOPS
+BELLY_MAX_LOOPS = 6
 RECENT_HISTORY = 4
 
 # 2026-11-28: Dual-style (lively = 活泼调皮, soft = 软萌乖巧) head-bubble pools (>= 10 unique lines each).
@@ -420,6 +440,45 @@ ERRAND_POOLS = {
          '仔细检查完啦，好像很可靠的呢！', '好棒的工具，等下完就能用咯～', '字都看清楚啦，兔白记在心里咯！',
          '哇，感觉这个模型好温柔好好用～', '凑近瞧瞧细节……嗯嗯不错不错！', '以后就拜托这位模型伙伴咯～'),
     ),
+    # 2026-12-08: rubbing her head on the pointer, and lying belly up.
+    'nuzzle_happy': (
+        ('嗯哼，今天的光标手感及格了。', '蹭够了！这份服务费记你账上。', '好啦好啦，头发都被你揉乱了。',
+         '舒服……咳，我只是在检查光标有没有静电。', '光标暖烘烘的，再借我靠两秒。', '刚才那几下力道刚好，准你继续上班。',
+         '呼——充电完毕，干活！', '头顶的呆毛被你摸得服服帖帖。', '哼，下次摸之前要先打招呼哦。',
+         '被摸头这件事……不许截图！'),
+        ('嘿嘿，好舒服～', '再摸摸嘛～', '暖暖的，好开心呀～', '头发软软的吧？', '谢谢你陪兔白玩～',
+         '蹭一蹭，心情变好啦～', '光标好温柔呀～', '摸摸头，好幸福～', '兔白喜欢这样～', '嘿嘿，耳朵都放松啦～'),
+    ),
+    'nuzzle_left': (
+        ('诶？手怎么跑了，我还没蹭完呢！', '走就走嘛，我才不追……就追一点点。', '摸一半就溜，这算半途而废吧？',
+         '哼，光标跑得比我还快。', '好吧，你去忙，我在这儿等着。', '刚靠过去就走了，耳朵白往后贴了。',
+         '光标先生，你掉了一只兔子。', '没摸完的部分先记账，回头补上。', '看来那边的按钮比我好玩……',
+         '嗯？走了啊……那我自己晃晃。'),
+        ('诶，走掉了呀……', '下次再来摸摸哦～', '好吧，你先忙～', '兔白在这里等你～', '呜，还想再蹭一下的……',
+         '光标拜拜～', '忙完记得回来呀～', '没关系，兔白不难过～', '那兔白自己玩一会儿～', '嗯……好像被留下了呢～'),
+    ),
+    'belly': (
+        ('翻个面晒晒肚皮，别看！', '躺一会儿，地板凉凉的正好。', '打个滚～这是兔子的高级休息法。',
+         '今天的工作量……先躺一下再说。', '咕噜咕噜，滚过来又滚过去。', '肚皮朝天，信任值拉满了哦。',
+         '别戳肚子，戳了要收费的。', '翻过来晒一晒，免得长蘑菇。', '躺着看屏幕，视角还挺新鲜。',
+         '嘿，倒过来看你的光标也挺顺眼。'),
+        ('翻个身～', '躺一下下～', '咕噜咕噜～', '地板凉凉的好舒服～', '打个滚给你看～', '肚皮晒晒太阳～',
+         '嘿嘿，滚来滚去～', '兔白躺下啦～', '软软的，躺着真好～', '倒过来看世界～'),
+    ),
+    'belly_rub': (
+        ('哈哈哈痒！住手住手！', '肚子是禁区！……好吧就一下。', '再挠我就要踢腿了！', '痒痒痒，投降投降！',
+         '你这是在挠痒痒还是在调试我？', '哎呀，笑得眼镜都歪了！', '不行不行，肚皮怕痒！',
+         '嘿嘿……咳，严肃点，在上班呢。', '这一下算你偷袭成功。', '最多再摸三下，三！二！'),
+        ('好痒呀～', '嘻嘻嘻～', '肚子痒痒的～', '哈哈，别挠啦～', '轻一点点嘛～', '好舒服又好痒～',
+         '兔白要笑出声啦～', '嘿嘿，再一下下～', '呀，被摸肚子了～', '痒得打滚啦～'),
+    ),
+    'belly_done': (
+        ('好，休息结束，起来干活！', '一骨碌爬起来，满血复活。', '滚够了，头发都沾上地板味了。',
+         '起来！刚才躺下的事不许说出去。', '嘿咻！重新开机完成。', '躺够啦，看看你在忙什么。', '翻身成功，稳稳站好。',
+         '拍拍背，继续营业。', '刚才那几圈滚得还挺标准吧？', '恢复站姿，耳朵也归位了。'),
+        ('起来啦～', '嘿咻～站好啦～', '休息好啦～', '滚够了呢～', '精神满满～', '继续陪着你～', '拍拍身上～',
+         '站直直～', '好舒服的一会儿～', '兔白回来啦～'),
+    ),
 }
 
 
@@ -713,6 +772,7 @@ class Dangle(Step):
         puck.shook = puck.phys.release((velocity.x(), velocity.y()))
         puck.started = puck.last = now
         puck.mode = 'fly'
+        puck.arm_edges()                        # 2026-12-08: an edge hit on the way down costs no frame
         puck.timer.start()
 
 
@@ -789,6 +849,169 @@ class Fall(_Move):
         return False
 
 
+class Watch(Step):
+    """She keeps her eyes on the pointer for ``seconds`` (it went away: she looks after it)."""
+
+    def __init__(self, errands, seconds: float):
+        self.e, self.seconds = errands, float(seconds)
+
+    def update(self, now: float) -> bool:
+        self.e._look_at(self.e._cursor_point())
+        return super().update(now)
+
+    def stop(self):
+        self.e._focus(None)
+
+
+class Nuzzle(Step):
+    """2026-12-08: she leans her head into the pointer and rubs it from side to side, eyes shut, ears
+    back, like a kitten asking to be petted — and never grabs it. The pointer moving gently over her
+    head is petting: it keeps her going (up to NUZZLE_MAX_S) and hearts float up. ``outcome``: 'done'
+    (time up), 'left' (the pointer went away), 'belly' (petted long enough to roll over) or 'taken'."""
+
+    def __init__(self, errands, side: int):
+        self.e, self.side = errands, side
+        self.outcome = ''
+        self.petted = 0.0
+        self.stroke_until = -1e9
+
+    def start(self, now: float):
+        super().start(now)
+        e, mascot = self.e, self.e.mascot
+        self.seconds = random.uniform(*NUZZLE_S)
+        self.end = now + self.seconds * PACE
+        self.last = now
+        self.cursor = e._cursor_point()
+        self.heart_at = now
+        self.leave = max(60.0, mascot.mascot_height * .62)      # px from her head: the pointer has gone
+        self.zone = max(40.0, mascot.mascot_height * .45)       # px from her head: a stroke on her head
+        self.belly_ok = e._belly_allowed(after_pet=True) and random.random() < PET_BELLY_CHANCE
+        mascot.play('nuzzle')                                   # with its 'pat' (bunny_sfx.MOVE_SOUNDS)
+        self._lean()
+
+    def _lean(self):
+        mascot = self.e.mascot
+        life = mascot.life
+        if life is None:
+            return
+        t = mascot.clock()
+        life.lean_target, life.lean_until = self.side * NUZZLE_LEAN, t + .3
+        life.patted_until = max(life.patted_until, t + .3)      # ears lie back, a warm blush
+
+    def update(self, now: float) -> bool:
+        e = self.e
+        if e.puck.mode != 'rest':
+            self.outcome = 'taken'
+            return True
+        point = e._cursor_point()
+        dt = max(1e-3, now - self.last)
+        self.last = now
+        moved = math.hypot(point.x() - self.cursor.x(), point.y() - self.cursor.y())
+        self.cursor = point
+        head = e.puck.window_point(HEAD_RUB)
+        distance = math.hypot(point.x() - head.x(), point.y() - head.y())
+        e._look_at(point)
+        if distance > self.leave:
+            self.outcome = 'left'
+            return True
+        speed = moved / dt                                      # the pointer's own speed (not paced)
+        if distance < self.zone and PET_SPEED[0] <= speed <= PET_SPEED[1]:
+            self.stroke_until = now + .2                        # (the pointer is read every frame: smoothed)
+        if distance < self.zone and now < self.stroke_until:
+            self.petted += dt
+            self.end = min(max(self.end, now + PACE), self.t0 + NUZZLE_MAX_S * PACE)
+            if now - self.heart_at > 1.3 * PACE:
+                self.heart_at = now
+                e.mascot.stick('heart')
+                e._sfx('pat')
+            if self.belly_ok and self.petted >= PET_BELLY_S * PACE:
+                self.outcome = 'belly'
+                return True
+        self._lean()
+        if now >= self.end:
+            self.outcome = 'done'
+            return True
+        return False
+
+    def poke(self, _region):
+        """A click on her while she rubs: a heart, a squeak, a little longer."""
+        e = self.e
+        e.mascot.stick('heart')
+        e._sfx('pat')
+        self.end = min(self.end + PACE, self.t0 + NUZZLE_MAX_S * PACE)
+        life = e.mascot.life
+        if life is not None:
+            life.squash.kick(math.pi / 2, 1.4, (0.0, e.puck.phys.radius()), e.mascot.clock())
+
+    def stop(self):
+        mascot = self.e.mascot
+        mascot.stop_move('nuzzle')
+        life = mascot.life
+        if life is not None:
+            life.lean_until = 0.0
+            life.focus = None
+
+
+class BellyUp(Step):
+    """2026-12-08: on her back, rolling from side to side for whole rolls (so she gets up from where a
+    roll starts). The pointer stroking over her or a click: a giggle, notes, one more roll."""
+
+    def __init__(self, errands, loops: int):
+        self.e, self.loops = errands, int(loops)
+        self.rubbed = 0.0
+        self.stroke_until = -1e9
+        self.react_at = -1e9
+        self.said_at = -1e9
+
+    def start(self, now: float):
+        from ..design.bunny_moves import BELLY_S
+        super().start(now)
+        self.roll_s = BELLY_S
+        self.last = now
+        self.cursor = self.e._cursor_point()
+        self.e.mascot.play('belly_up')
+
+    def update(self, now: float) -> bool:
+        e = self.e
+        if e.puck.mode != 'rest':
+            return True
+        point = e._cursor_point()
+        dt = max(1e-3, now - self.last)
+        self.last = now
+        moved = math.hypot(point.x() - self.cursor.x(), point.y() - self.cursor.y())
+        self.cursor = point
+        centre = e.puck.window_point((458.0, 540.0))            # lying, her body is low and wide
+        near = math.hypot(point.x() - centre.x(), point.y() - centre.y()) < max(50.0, e.mascot.mascot_height * .6)
+        if near and PET_SPEED[0] <= moved / dt <= PET_SPEED[1]:
+            self.stroke_until = now + .2
+        if near and now < self.stroke_until:
+            self.rubbed += dt
+            if self.rubbed >= .5 * PACE:
+                self.rubbed = 0.0
+                self._react(now)
+        return now - self.t0 >= self.loops * self.roll_s * PACE
+
+    def _react(self, now: float):
+        if now - self.react_at < 1.0 * PACE:
+            return
+        self.react_at = now
+        e, mascot = self.e, self.e.mascot
+        e._sfx('giggle')
+        mascot.stick('notes')
+        if mascot.life is not None:
+            mascot.life.face(mascot.clock(), open_=.5, blush=1.8)
+        self.loops = min(BELLY_MAX_LOOPS, self.loops + 1)
+        if now - self.said_at > 3.0 * PACE:
+            self.said_at = now
+            e._line(e._from_pool('belly_rub'))
+
+    def poke(self, _region):
+        self._react(self.e.clock())
+
+    def stop(self):
+        self.e.mascot.stop_move('belly_up')
+
+
 # ---------------------------------------------------------------------- the errands
 from .bunny_scenes import HOME_SUGGEST_IDLE_S, LOADING, SCENE_GAP_S, SCENES, SUGGEST_GAP_S, SceneErrands  # noqa: E402
 
@@ -832,11 +1055,7 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             pass
         self._closed = False
         self._guarded_library = None
-        self._guarded_controls = ()
         self.window.installEventFilter(self)
-        self._guarded_mascot = None
-        self._watch_source_guard()
-        self._watcher.timeout.connect(self._watch_source_guard)
         self._sync_activity()
         pages = getattr(chat.window_, 'pages', None)
         if pages is not None:
@@ -858,8 +1077,6 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         active = self.window.isVisible() and self.window.isActiveWindow() and not self.window.isMinimized()
         context = self.context() if active else None
         run = active and context != 'editor'
-        if context == 'editor':
-            self._watch_source_guard()
         for timer in (self._watcher, self._check):
             if run and not timer.isActive():
                 timer.start()
@@ -938,6 +1155,14 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         if math.hypot(point.x() - centre.x(), point.y() - centre.y()) > POUNCE_REACH + 140 or random.random() > .6:
             return None
         self.pounce_at = time.monotonic()
+        return self._sneak_choice(point)
+
+    def _sneak_choice(self, point: QPointF):
+        """She goes for the pointer: 2026-12-08 (user: when she sneaks up she should not always grab it,
+        but rub her head on it like a kitten) mostly a nuzzle, sometimes the old pounce."""
+        if random.random() < NUZZLE_SHARE and self._nuzzle_spot(point) is not None:
+            self.nuzzle_at = time.monotonic()
+            return ('nuzzle', point)
         return ('pounce', point)
 
     def _pick(self, lively: tuple, soft: tuple, *, key: str = '') -> str:
@@ -1571,6 +1796,16 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         if life is not None:
             life.focus = value
 
+    def _look_at(self, point: QPointF):
+        """Her eyes on ``point`` (window coordinates). Her gaze is drawn inside the mirror, so it is
+        turned round when she faces left."""
+        puck, mascot = self.puck, self.mascot
+        head = puck.window_point((458.0, 330.0))
+        reach = max(40.0, mascot.mascot_height * .8)
+        x = max(-1.0, min(1.0, (point.x() - head.x()) / reach))
+        y = max(-.6, min(.6, (point.y() - head.y()) / reach))
+        self._focus((-x if mascot.mirrored else x, y))
+
     @staticmethod
     def _contact(paw):
         from ..design.bunny_props import paw_point
@@ -2129,33 +2364,12 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         self.home = QPointF(puck.pos)
 
     def _source_controls(self):
+        """The open source monitor (its picture, desk and close button): like the main picture, a
+        place she does not pick to sit. 2026-12-08 (user: the source preview hid her): she used to be
+        masked out wherever she overlapped its controls, which read as the panel covering her; she is
+        now drawn whole above it, as above the main video, and only her spots keep clear of it."""
         monitor = getattr(self._studio(), 'source_monitor', None)
         return [widget for widget in getattr(monitor, 'bunny_exclusion_widgets', ()) if _visible(widget)]
-
-    def _watch_source_guard(self):
-        mascot = self.mascot
-        if mascot is not None and mascot is not self._guarded_mascot:
-            mascot.installEventFilter(self)
-            self._guarded_mascot = mascot
-        controls = tuple(self._source_controls())
-        if controls != self._guarded_controls:
-            self._guarded_controls = controls
-            for widget in controls:
-                widget.installEventFilter(self)
-            if mascot is not None and mascot.isVisible():
-                self._mask_source_controls(mascot)
-
-    def _mask_source_controls(self, mascot):
-        from PySide6.QtGui import QRegion
-        region = QRegion(mascot.rect())
-        for widget in self._source_controls():
-            origin = mascot.mapFromGlobal(widget.mapToGlobal(QPoint()))
-            region -= QRegion(QRect(origin, widget.size()))
-        if region == QRegion(mascot.rect()):
-            if not mascot.mask().isEmpty(): mascot.clearMask()
-        else:
-            effective = region if not region.isEmpty() else QRegion(-2, -2, 1, 1)
-            if effective != mascot.mask(): mascot.setMask(effective)
 
     def eventFilter(self, watched, event):
         kind = event.type()
@@ -2165,10 +2379,6 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
                 QEvent.Type.WindowActivate, QEvent.Type.WindowDeactivate, QEvent.Type.WindowStateChange,
                 QEvent.Type.Show, QEvent.Type.Hide):
             QTimer.singleShot(0, self, self._sync_activity)
-        if kind in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Hide):
-            if watched is self._guarded_mascot or watched in self._guarded_controls:
-                if self._guarded_mascot is not None:
-                    self._mask_source_controls(self._guarded_mascot)
         return False
 
     def _editor_blockers(self) -> list:
@@ -2295,6 +2505,9 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         """Something small while she waits: a move of her own, a hop, a glance, or a step or two."""
         mascot, puck = self.mascot, self.puck
         roll = random.random()
+        if may_step and random.random() < BELLY_IDLE_CHANCE and self._belly_allowed():
+            self.start('belly_up', False)              # 2026-12-08: now and then she flops on her back
+            return
         if may_step and roll < .3:
             here = puck.pos
             side = random.choice((-1, 1))
@@ -2335,10 +2548,10 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         if not self._watchable():
             self._cursor = None
             self._hover = None
+            self._rest_at = None
             return
-        from PySide6.QtGui import QCursor
         now = time.monotonic()
-        point = QPointF(self.window.mapFromGlobal(QCursor.pos()))
+        point = self._cursor_point()
         speed = 0.0
         if self._cursor is not None and now > self._cursor[1]:
             last, then = self._cursor
@@ -2356,7 +2569,9 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         button = self._button_under(point)
         if button is None:
             self._hover = None
+            self._resting_pointer(point, speed, now)
             return
+        self._rest_at = None
         if self._hover is None or self._hover[0] is not button:
             self._hover = (button, now)
             return
@@ -2365,7 +2580,42 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             if random.random() < SWAT_CHANCE:
                 self.swat_at = self.pounce_at = now
                 self._hover = None
-                self.start('pounce', point)
+                self.start(*self._sneak_choice(point))
+
+    def _resting_pointer(self, point: QPointF, speed: float, now: float):
+        """2026-12-08: the pointer resting near her (off the buttons) — now and then she creeps up and
+        nuzzles it. Not while the user clicks, types or holds a button, and not on a video or a dialog
+        (``_watchable`` / ``_free``)."""
+        rest = getattr(self, '_rest_at', None)
+        if rest is None or speed * WATCH_MS / 1000.0 > NUZZLE_STILL_PX \
+                or math.hypot(point.x() - rest[0].x(), point.y() - rest[0].y()) > NUZZLE_STILL_PX * 2:
+            self._rest_at = (point, now)
+            return
+        if now - rest[1] < NUZZLE_HOVER_S:
+            return
+        self._rest_at = (point, now + 3600)    # this rest is decided: once
+        if (now - self.input_at < INPUT_QUIET_S or now - getattr(self, 'nuzzle_at', -1e9) < NUZZLE_GAP_S
+                or QApplication.mouseButtons() != Qt.MouseButton.NoButton or not self.window.rect().contains(point.toPoint())):
+            return
+        head = self.puck.window_point(HEAD_RUB)
+        if math.hypot(point.x() - head.x(), point.y() - head.y()) > NUZZLE_REACH or self._over_video(point):
+            return
+        if random.random() < NUZZLE_CHANCE and self._nuzzle_spot(point) is not None:
+            self.nuzzle_at = now
+            self.start('nuzzle', point)
+
+    def _over_video(self, point: QPointF) -> bool:
+        """The pointer on a playing picture (a video frame, the studio's preview): she leaves it alone."""
+        try:
+            widget = self.window.childAt(point.toPoint())
+        except RuntimeError:
+            return True
+        while widget is not None and widget is not self.window:
+            name = type(widget).__name__.lower()
+            if 'video' in name or 'mpv' in name or 'player' in name or 'preview' in name:
+                return True
+            widget = widget.parentWidget()
+        return False
 
     def _button_under(self, point: QPointF):
         try:
@@ -2461,6 +2711,117 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             mascot.act(random.choice(('pout', 'hmph', 'smirk')))
             yield 1.0
         self.home = QPointF(puck.pos)          # she stays where she fell
+
+    # ------------------------------------------------------------ 2026-12-08: nuzzle the pointer, belly up
+    def _nuzzle_spot(self, point: QPointF):
+        """(where she stands to rub her head on ``point``, the side it is on: +1 her right), or None when
+        a window edge keeps her head from getting there."""
+        puck, mascot = self.puck, self.mascot
+        body = self._drawn(puck.pos)
+        side = 1 if point.x() >= body.center().x() else -1
+        h = float(mascot.mascot_height)
+        at = QPointF(point.x() - side * .08 * h, point.y() + .05 * h)   # the pointer's tip on her head
+        raw = puck.spot_for(HEAD_RUB, at, mirrored=side < 0)
+        spot = puck._clamp(raw)
+        head = QPointF(at.x() + spot.x() - raw.x(), at.y() + spot.y() - raw.y())
+        if math.hypot(point.x() - head.x(), point.y() - head.y()) > max(40.0, .4 * h):
+            return None
+        return spot, side
+
+    def touchable(self) -> bool:
+        """Nuzzling or on her back: a click is a pat for the errand (``touched``), not the end of it."""
+        return self._gen is not None and hasattr(self._step, 'poke')
+
+    def touched(self, region) -> bool:
+        step = self._step
+        if self._gen is None or not hasattr(step, 'poke'):
+            return False
+        step.poke(region)
+        return True
+
+    def _belly_allowed(self, after_pet: bool = False) -> bool:
+        mascot = self.mascot
+        if mascot is None or mascot.reduced_motion or self.context() in ('editor', LOADING):
+            return False
+        gap = BELLY_PET_GAP_S if after_pet else BELLY_GAP_S
+        return time.monotonic() - getattr(self, 'belly_at', -1e9) >= gap
+
+    def petted_long(self) -> bool:
+        """Her head patted a while by the pointer (BunnyTouch.hover): now and then she rolls over."""
+        if self.busy() or not self._free(allow_fidget=True) or not self._belly_allowed(after_pet=True):
+            return False
+        if random.random() >= PET_BELLY_CHANCE:
+            return False
+        return self.start('belly_up', True)
+
+    def _nuzzle(self, target):
+        """2026-12-08 (user: she keeps sneaking up on the pointer; instead of grabbing it she should rub
+        her head on it to be petted, like a kitten). She creeps up low, leans her head into the pointer
+        and rubs it from side to side (Nuzzle). Petted long enough she may roll onto her back; the
+        pointer gone, she looks after it and gives up. She never catches the pointer here."""
+        mascot, puck = self.mascot, self.puck
+        place = self._nuzzle_spot(QPointF(target))
+        if place is None:
+            return
+        spot, side = place
+        try:
+            mascot.stop_move()
+            self._face(side < 0)
+            self._look_at(QPointF(target))
+            distance = math.hypot(spot.x() - puck.pos.x(), spot.y() - puck.pos.y())
+            if distance > 3:
+                from . import ui_zoom
+                mascot.play('creep')
+                hops = max(2, min(MAX_HOPS, round(distance / (ui_zoom.px(HOP_PX) * .55))))
+                yield Hop(self, spot, trot=False, face=False, height=4.0, hops=hops)
+                mascot.stop_move('creep')
+            rub = Nuzzle(self, side)
+            yield rub
+            rub.stop()                                 # (a finished step is not stopped by _advance)
+            self.home = QPointF(puck.pos)
+            if rub.outcome == 'belly':
+                yield from self._belly_up(True)
+            elif rub.outcome == 'left':
+                mascot.play('tilt')
+                self._line(self._from_pool('nuzzle_left'))
+                yield Watch(self, 1.4)
+            elif rub.outcome == 'done':
+                mascot.stick('heart')
+                mascot.hop()
+                self._line(self._from_pool('nuzzle_happy'))
+                yield .9
+        finally:
+            mascot.stop_move('creep')
+            mascot.stop_move('nuzzle')
+            self._focus(None)
+            if mascot.life is not None:
+                mascot.life.lean_until = 0.0
+        self.home = QPointF(puck.pos)
+
+    def _belly_up(self, petted=False):
+        """2026-12-08 (user: now and then she just flops down and shows her belly): she rolls onto her
+        back (her rig turned about her feet, paws curled, feet up), rolls there for a few seconds — a rub
+        or a click makes her giggle and stay a little longer — and gets back up."""
+        from ..design.bunny_moves import ROLL_OVER_S, ROLL_UP_S
+        mascot = self.mascot
+        self.belly_at = time.monotonic()
+        try:
+            mascot.stop_move()
+            if not petted:
+                self._face(random.random() < .5)
+            mascot.play('roll_over')
+            yield ROLL_OVER_S - .02                # belly_up starts where roll_over ends (no upright frame)
+            self._line(self._from_pool('belly'))
+            yield BellyUp(self, random.randint(*BELLY_LOOPS))
+            mascot.play('roll_up')
+            yield ROLL_UP_S
+            if random.random() < .6:
+                self._line(self._from_pool('belly_done'))
+            yield .3
+        finally:
+            for name in ('roll_over', 'belly_up', 'roll_up'):
+                mascot.stop_move(name)
+        self.home = QPointF(self.puck.pos)
 
     # ------------------------------------------------------------ wandering on the home page
     def _wander_spot(self):

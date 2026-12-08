@@ -405,6 +405,8 @@ PRIMARY_MODEL_CHOICES = (
     ("Paraformer（中文快速时间戳）", "paraformer", {"paraformer"}),
     ("Fun-ASR Nano（中文与方言）", "funasr_nano", {"funasr_nano"}),
     ("Haas-ja-v1.0（日语，本机）", "haas_ja", {"haas_ja_q8_0"}),
+    ("Cohere Transcribe 2（日语，独立运行库）", "cohere_transcribe", {"cohere_transcribe"}),
+    ("Cohere Transcribe 2 Nano（日语，轻量）", "cohere_transcribe_nano", {"cohere_transcribe_nano"}),
     ("GLM-ASR Nano（独立运行库）", "glm_asr_nano", {"glm_asr_nano"}),
     ("Canary-Qwen（英语，独立运行库）", "canary_qwen", {"canary_qwen", "canary_qwen_tokenizer"}),
     # Apple Silicon only (MLX); the folders never exist elsewhere.
@@ -419,6 +421,8 @@ REVIEW_MODEL_CHOICES = (
     ("本地 SenseVoice Small（CPU 友好，约 0.9 GB）", "sensevoice", {"sensevoice"}),
     ("本地 Fun-ASR Nano 2512（中文方言，约 2.4 GB）", "funasr_nano", {"funasr_nano"}),
     ("Haas-ja-v1.0（日语文字复核）", "haas_ja", {"haas_ja_q8_0"}),
+    ("Cohere Transcribe 2（日语文字复核）", "cohere_transcribe", {"cohere_transcribe"}),
+    ("Cohere Transcribe 2 Nano（日语文字复核）", "cohere_transcribe_nano", {"cohere_transcribe_nano"}),
 )
 TIMELINE_MODEL_CHOICES = (
     ("Haas-ja-v1.0 原生时间（快速）", "haas_native", set()),
@@ -428,6 +432,8 @@ TIMELINE_MODEL_CHOICES = (
     ("Paraformer 字幕时间轴（中文时间戳）", "paraformer", {"paraformer"}),
     ("Qwen3 ForcedAligner 字幕时间轴（Apple Silicon · MLX）", "mlx_qwen_aligner", {"mlx_qwen_aligner"}),
     ("MFA 字幕时间轴（实验 · 中文 / 日语）", "mfa_aligner", {"mfa_aligner", "mfa_aligner_ja"}),
+    ("Cohere Transcribe 2 对齐（日语）", "cohere_aligner", {"cohere_transcribe"}),
+    ("Cohere Transcribe 2 Nano 对齐（日语，轻量）", "cohere_aligner_nano", {"cohere_transcribe_nano"}),
 )
 
 
@@ -1003,11 +1009,12 @@ def persist_asr_configuration(
     if models["primary_asr_backend"] not in {
         "moss", "firered", "qwen_local", "firered_llm", "whisper_turbo", "sensevoice",
         "paraformer", "funasr_nano", "haas_ja", "glm_asr_nano", "canary_qwen", "mlx_qwen3_asr",
-        "mlx_qwen3_asr_1_7b", "api", "none",
+        "mlx_qwen3_asr_1_7b", "cohere_transcribe", "cohere_transcribe_nano", "api", "none",
     }:
         raise RuntimeError("主力转写后端选项无效。")
     if models["qwen_asr_backend"] not in {
-        "api", "local", "firered", "firered_llm", "whisper_turbo", "sensevoice", "funasr_nano", "haas_ja", "off"
+        "api", "local", "firered", "firered_llm", "whisper_turbo", "sensevoice", "funasr_nano", "haas_ja",
+        "cohere_transcribe", "cohere_transcribe_nano", "off"
     }:
         raise RuntimeError("文字复核后端选项无效。")
     # A saved user deployment can outlive a removed preset. Retain its exact
@@ -1023,7 +1030,7 @@ def persist_asr_configuration(
         "mosi_transcriptions", "azure_speech_transcribe", "vercel_gateway_transcription",
     }:
         raise RuntimeError("ASR API 协议选项无效。")
-    if models["firered_asr_backend"] not in {"local", "qwen_aligner", "qwen_ultra_aligner", "qwen_ultra_head", "mlx_qwen_aligner", "mfa_aligner", "whisper_turbo", "paraformer", "haas_native", "off"}:
+    if models["firered_asr_backend"] not in {"local", "qwen_aligner", "qwen_ultra_aligner", "qwen_ultra_head", "mlx_qwen_aligner", "mfa_aligner", "cohere_aligner", "cohere_aligner_nano", "whisper_turbo", "paraformer", "haas_native", "off"}:
         raise RuntimeError("字幕时间轴后端选项无效。")
     missing_keys = []
     if models["qwen_asr_backend"] == "api" or models["primary_asr_backend"] == "api":
@@ -1139,7 +1146,7 @@ def _bind_home_shortcuts(window, owner):
     # of the main window (owner = the window, not the home action bar).
     studio = QShortcut(QKeySequence(), owner)
     studio.setContext(Qt.ShortcutContext.WindowShortcut)
-    studio.activated.connect(lambda: window.open_studio_project() if window._home_page_active() else None)
+    studio.activated.connect(lambda: window.open_studio_project(library=True) if window._home_page_active() else None)
     settings = QShortcut(QKeySequence("Ctrl+,"), window)
     settings.setContext(Qt.ShortcutContext.WindowShortcut)
 
@@ -1159,6 +1166,7 @@ from .background_recognition import BackgroundRecognitionMixin
 class MainWindow(BackgroundRecognitionMixin, QWidget):
     # 2026-10-13: background results for the home "现在先做什么" card and the example project.
     _completion_loaded = Signal(object)
+    _home_cover_ready = Signal(str, str)
     _onboarding_facts_ready = Signal(object)
     _sample_ready = Signal(object)
 
@@ -1334,7 +1342,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # P0: background preload of model install status + term index after first paint.
         # Never on click path; cheap FS/metadata only. No spinners.
         if startup_page == "project_library":
-            self.open_studio_project(source="startup_library")
+            self.open_studio_project(source="startup_library", library=True)
         elif not self._recognition_page_deferred:
             QTimer.singleShot(0, self, self._background_preload)
             QTimer.singleShot(0, self, self._restore_last_project_profile)
@@ -1710,7 +1718,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.subtitle_studio_button = AnimatedButton("字幕工作台")
         self.subtitle_studio_button.setObjectName("softAction")
         install_themed_icon(self.subtitle_studio_button, "fa5s.closed-captioning", "accent")
-        self.subtitle_studio_button.clicked.connect(lambda _checked=False: self.open_studio_project(source='header'))
+        self.subtitle_studio_button.clicked.connect(lambda _checked=False: self.open_studio_project(source='header', library=True))
         row.addWidget(self.subtitle_studio_button)
         self.model_workshop_button = AnimatedButton("模型工坊")
         self.model_workshop_button.setObjectName("softAction")
@@ -2456,21 +2464,42 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._after_page_motion(page, prepare)
 
     @navigation_timed('studio.entry.dispatch')
-    def open_studio_project(self, project_path=None, *, mode="edit", source="canonical", on_ready=None, expected_result_ref=None, motion_origin=None):
-        """Canonical Studio navigation entry for every project-opening source."""
+    def open_studio_project(self, project_path=None, *, mode="edit", source="canonical", on_ready=None, expected_result_ref=None, motion_origin=None, library=False):
+        """Canonical Studio navigation entry for every project-opening source.
+
+        ``library=True`` with no ``project_path`` is Home's 「字幕工作台」 entry
+        (top bar, the card and its button, the shortcut): it shows the project
+        library even when the project of the last visit is still loaded.
+        """
         if getattr(self, '_studio_close_pending', False) or getattr(self, '_studio_close_finalizing', False):
             return
+        library = bool(library and not project_path)
         studio = self.built_page('studio')
         if studio is not None:
             from ..projects.studio_save import cancel_navigation_after_save, defer_navigation_until_saved
             if defer_navigation_until_saved(studio, lambda: self.open_studio_project(
-                    project_path, mode=mode, source=source, on_ready=on_ready, expected_result_ref=expected_result_ref, motion_origin=motion_origin)):
+                    project_path, mode=mode, source=source, on_ready=on_ready, expected_result_ref=expected_result_ref, motion_origin=motion_origin, library=library)):
                 return
             cancel_navigation_after_save(studio)
+        if library and studio is not None and studio.project is not None:
+            if getattr(studio, '_recognition_running', False):
+                # The project waits for its recognition result; closing it here
+                # would drop that hand-over. Show it as before.
+                library = False
+            elif not studio.project_controller.dirty_guard.confirm(
+                    "关闭当前工程", on_saved=lambda: self.open_studio_project(
+                        mode=mode, source=source, on_ready=on_ready, motion_origin=motion_origin, library=True)):
+                # 2026-12-08: unsaved changes of the project left open are
+                # asked about before the library replaces it; 取消 stays on Home.
+                return
         if self.built_page('studio') is None:
             self._queue_studio_construction(project_path, mode=mode, source=source,
                 on_ready=on_ready, expected_result_ref=expected_result_ref, motion_origin=motion_origin)
             return
+        if library and self.studio_page.project is not None:
+            # Close the retained project first (its save question was answered
+            # above), so the entry below prepares the library, not that project.
+            self.studio_page.show_project_hub(skip_dirty_guard=True)
         proofread = getattr(self, "glossary_proofread_page", None)
         if proofread is not None and project_path and not proofread.settle_writes(project_path):
             # The proofreading edits of this file are not saved yet; Studio
@@ -3103,9 +3132,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 leftover.release()          # no switch took it: fade it anyway, never leave it up
 
     def _refresh_home_after_return(self):
-        self._apply_saved_ai_configuration(source='home')
-        self._refresh_available_asr_choices()
-        self._restore_global_recognition_plan_for_home()
+        from ..providers.llm_config import secrets_read_once
+        with secrets_read_once():           # 2026-12-08: one look at the key store, not 84, per return to Home
+            self._apply_saved_ai_configuration(source='home')
+            self._refresh_available_asr_choices()
+            self._restore_global_recognition_plan_for_home()
 
     def _cover_before_leaving_studio(self):
         studio = self.built_page('studio')
@@ -3293,6 +3324,71 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                     str(self._run_block_reason or "识别未能启动，请查看运行日志")
                 )
 
+    def _adopt_studio_recognition_result(self, project_path: str, snapshot, context):
+        """Write an unchanged project's full-run result into that project.
+
+        2026-12-08 (user): one file became two projects, 「原工程」 and
+        「原工程 · 识别结果」. Called only after the caller found the open
+        project identical to the run's snapshot; a saved, clean project also
+        means the file on disk is that snapshot. Returns the path to open and
+        the new result reference, or the delivered path and '' when the
+        independent result is kept (a picked-track or analysis run, unsaved
+        state, or any failure).
+        """
+        studio = self.studio_page
+        try:
+            from ..recognition.recognition_input import adopt_timeline_result, adoptable_result_path
+            loaded = getattr(studio.session, 'project_path', None)
+            if (str(context.get('recognition_purpose') or 'final') != 'final'
+                    or not adoptable_result_path(project_path, snapshot)
+                    or not studio.undo_stack.isClean()
+                    or getattr(studio, '_recovered_autosave_pending', False)
+                    or not loaded or Path(loaded).resolve() != Path(snapshot['project_path']).resolve()):
+                return project_path, ''
+            delivered = str(project_path)
+            adopted_path, reference = adopt_timeline_result(delivered, snapshot)
+        except Exception as exc:  # noqa: BLE001 - the delivered independent result stays usable
+            import traceback
+            studio._studio_trace('RECOGNITION_RESULT_KEPT_SEPARATE', project_path=str(project_path),
+                                 error=f'{type(exc).__name__}: {exc}', traceback=traceback.format_exc())
+            return project_path, ''
+        studio._studio_trace('RECOGNITION_RESULT_WRITTEN_TO_SOURCE', project_path=adopted_path,
+                             delivered_path=delivered, cue_count=int(reference.get('cue_count') or 0))
+        reference_json = json.dumps(reference, ensure_ascii=False)
+
+        def same(left, right):
+            return os.path.normcase(os.path.abspath(str(left))) == os.path.normcase(os.path.abspath(str(right)))
+        # The completion page, its retries and the task record follow the project.
+        job_id = ''
+        for item, _loaded in getattr(self, '_completion_tasks', ()) or ():
+            if getattr(item, 'project_path', '') and same(item.project_path, delivered):
+                job_id = str(getattr(item, 'job_id', '') or job_id)
+                # MediaResult is a frozen record; this is the same delivery at its final place.
+                for name, value in (('project_path', adopted_path),
+                                    ('project_id', str(reference.get('project_id') or item.project_id)),
+                                    ('result_revision', str(reference.get('result_revision') or item.result_revision)),
+                                    ('result_ref_json', reference_json)):
+                    object.__setattr__(item, name, value)
+                evidence = getattr(self, '_completion_task_evidence', {}).get(self._completion_task_key(item))
+                if isinstance(evidence, dict):
+                    for key in ('output_paths', 'path_lines'):
+                        if isinstance(evidence.get(key), list):
+                            evidence[key] = [str(value).replace(delivered, adopted_path) for value in evidence[key]]
+                    if isinstance(evidence.get('path_entries'), list):
+                        evidence['path_entries'] = [(label, str(target).replace(delivered, adopted_path))
+                                                    for label, target in evidence['path_entries']]
+                    if isinstance(evidence.get('details_html'), str):
+                        evidence['details_html'] = evidence['details_html'].replace(
+                            html.escape(delivered), html.escape(adopted_path))
+        if getattr(self, '_last_studio_project', '') and same(self._last_studio_project, delivered):
+            self._last_studio_project = adopted_path
+        try:
+            from ..recognition.task_journal import redirect_project_output
+            redirect_project_output(job_id or str(reference.get('job_id') or ''), delivered, adopted_path)
+        except Exception:  # noqa: BLE001
+            pass
+        return adopted_path, reference
+
     def _finish_studio_recognition(self, project_path: str, expected_result_ref=None) -> None:
         # 2026-11-20 (user): a Studio-run recognition finished, then 无法打开项目 -
         # 工程字幕数量或文本时间摘要与已保存结果不一致. _handle_result has
@@ -3332,6 +3428,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             studio.note_recognition_kept_in_memory()
             self._studio_recognition_context = None
             if unchanged:
+                project_path, adopted_ref = self._adopt_studio_recognition_result(project_path, snapshot, context)
+                if adopted_ref:
+                    open_result_ref = working_reference(adopted_ref) or None
                 if callable(guard):
                     target = str(Path(project_path).resolve())
                     source = current
@@ -3349,7 +3448,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             else:
                 if callable(done):
                     done(False)
-                self._show_task_notification("识别结果已保存", "当前工程已有变化；请从完成页打开独立识别结果。", QMessageBox.Icon.Information)
+                self._show_task_notification("识别结果已保存", tr("识别期间当前工程有改动，新字幕没有写进这个工程；已另存为「{name} · 识别结果」，可从完成页或工程库打开。",
+                    name=Path(str(snapshot.get("project_path") or "")).stem or tr("原工程")), QMessageBox.Icon.Information)
             return
         target = Path(str(project_path or ""))
         if not target.is_file():
@@ -4054,7 +4154,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if action == "choose_media":
             self._choose_media()
         elif action == "open_projects":
-            self.open_studio_project()
+            self.open_studio_project(library=True)
         elif action == "open_sample":
             self._open_sample_project()
         elif action == "choose_plan":
@@ -4777,6 +4877,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         media_row.addSpacing(12)
         self.choose_media_button = AnimatedButton("选择素材")
         self.choose_media_button.setObjectName("softAction")
+        # 2026-12-08: beside a loaded source the three actions are small tinted
+        # pills (home_qss._media_ready_actions); 字幕工作台 is the prominent one.
+        self.choose_media_button.setProperty("mediaAction", "quiet")
         install_themed_icon(self.choose_media_button, "fa5s.folder-open")
         self.choose_media_button.clicked.connect(self._choose_media)
         media_row.addWidget(self.choose_media_button)
@@ -4786,13 +4889,15 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.media_studio_button.setObjectName("softAction")
         bind_text(self.media_studio_button, "字幕工作台")
         bind_text(self.media_studio_button, "用这个素材新建工程，直接在字幕工作台里编辑", property="toolTip")
-        install_themed_icon(self.media_studio_button, "fa5s.film")
+        self.media_studio_button.setProperty("mediaAction", "primary")
+        install_themed_icon(self.media_studio_button, "fa5s.film", "accent")
         self.media_studio_button.clicked.connect(self._open_media_in_studio)
         self.media_studio_button.hide()
         media_row.addWidget(self.media_studio_button)
         self.link_download_button = AnimatedButton("链接下载")
         self.link_download_button.setObjectName("softAction")
         bind_text(self.link_download_button, "链接下载")
+        self.link_download_button.setProperty("mediaAction", "quiet")
         install_themed_icon(self.link_download_button, "fa5s.link")
         def open_link_download():
             from .link_download_controller import show_link_download
@@ -4829,7 +4934,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         studio_entry = StudioEntryCard()
         studio_entry.setObjectName("studioEntryCard")
         studio_entry.show_backdrop = False
-        studio_entry.clicked.connect(lambda: self.open_studio_project())
+        studio_entry.clicked.connect(lambda: self.open_studio_project(library=True))
         entry_layout = QVBoxLayout(studio_entry)
         entry_layout.setContentsMargins(20, 18, 20, 18)
         self._home_studio_layout = entry_layout
@@ -4867,7 +4972,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         entry_open = AnimatedButton("进入字幕工作台")
         entry_open.setObjectName("studioEntryPrimary")
         install_themed_icon(entry_open, "fa5s.closed-captioning")
-        entry_open.clicked.connect(lambda: self.open_studio_project())
+        entry_open.clicked.connect(lambda: self.open_studio_project(library=True))
         from ..design.presentation import button_role
         button_role(entry_open, "secondary", size="default")
         self.studio_entry_open = entry_open
@@ -4875,7 +4980,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         entry_layout.addLayout(entry_head)
 
         def open_recent(path):
-            self.open_studio_project(path) if path else self.open_studio_project()
+            self.open_studio_project(path) if path else self.open_studio_project(library=True)
 
         self.studio_recent_hero = RecentProjectHero(studio_entry)
         self.studio_recent_hero.open_requested.connect(open_recent)
@@ -5773,6 +5878,64 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self.ai_panel.set_expanded(True, animate=False)
         return page
 
+    def _request_missing_home_covers(self, records, studio) -> None:
+        """Recent projects without a cover picture get one in the background.
+
+        2026-12-08 (user: Home cards often show only the grey placeholder):
+        only the project library used to ask. Each project is asked for once
+        per run; the shared queue takes two frames at a time.
+        """
+        tried = self.__dict__.setdefault('_home_cover_tried', set())
+        if not tried and '_home_cover_connected' not in self.__dict__:
+            self._home_cover_connected = True
+            self._home_cover_ready.connect(self._on_home_cover_ready)
+        wanted = []
+        for item in (records if isinstance(records, list) else [])[:12]:
+            record = item if isinstance(item, dict) else {"path": str(item)}
+            path_text = str(record.get("path") or "")
+            if not path_text or path_text in tried:
+                continue
+            tried.add(path_text)
+            project = Path(path_text)
+            cover_text = str(record.get("cover_path") or "")
+            try:
+                if not project.is_file() or (project.parent / "preview" / "project-cover.jpg").is_file():
+                    continue
+                if cover_text and (Path(cover_text) if Path(cover_text).is_absolute()
+                                   else project.parent / cover_text).is_file():
+                    continue
+            except OSError:
+                continue
+            wanted.append(record)
+        if not wanted:
+            return
+        from ..projects.project_cover import COVER_QUEUE, make_cover
+        for record in wanted:
+            if studio is not None and hasattr(studio, '_queue_project_cover_backfill'):
+                studio._queue_project_cover_backfill(dict(record))  # also updates the library's cards
+                continue
+            path_text = str(record["path"])
+            signal = self._home_cover_ready
+
+            def done(_key, cover, path_text=path_text, signal=signal):
+                try:
+                    signal.emit(path_text, cover)
+                except RuntimeError:
+                    pass  # the window was closed
+
+            COVER_QUEUE.submit(path_text, lambda record=dict(record): make_cover(record["path"], record), done)
+
+    def _on_home_cover_ready(self, path_text: str, cover: str) -> None:
+        if not cover:
+            return
+        from ..projects.project_cover import record_project_cover
+        try:
+            record_project_cover(path_text, cover)
+        except OSError:
+            pass
+        self._studio_recent_key = None
+        self._refresh_studio_entry_card()
+
     def _refresh_studio_entry_card(self) -> None:
         if not hasattr(self, "studio_entry_recent"):
             return
@@ -5791,6 +5954,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 self.studio_entry_card.set_cover_path("")
                 return
         from .home_studio_entry import latest_studio_entry, recent_studio_entries
+        self._request_missing_home_covers(records, studio)
         name, cover_path = latest_studio_entry(records)
         bind_text(self.studio_entry_recent, "最近：{name}", name=name) if name else bind_text(self.studio_entry_recent, "最近：暂无工程")
         card = getattr(self, "studio_entry_card", None)
@@ -6497,9 +6661,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self.media_frame.setMinimumHeight(66)
             self.media_frame.setMaximumHeight(16777215)
         self.choose_media_button.setProperty("heroAction", hero)
-        install_themed_icon(self.choose_media_button, "fa5s.folder-open", "on_accent" if hero else "primary")
-        self.choose_media_button.style().unpolish(self.choose_media_button)
-        self.choose_media_button.style().polish(self.choose_media_button)
+        install_themed_icon(self.choose_media_button, "fa5s.folder-open", "on_accent" if hero else "secondary")
+        install_themed_icon(self.link_download_button, "fa5s.link", "primary" if hero else "secondary")
+        # The row's state (empty / loaded) picks these buttons' rules.
+        for button in (self.choose_media_button, self.media_studio_button, self.link_download_button):
+            button.style().unpolish(button)
+            button.style().polish(button)
         layout.invalidate()
 
     def _style_home_icons(self) -> None:
@@ -6561,7 +6728,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         studio_button.setObjectName("studioFooterButton")
         studio_button.setIcon(_icon("fa5s.closed-captioning"))
         bind_text(studio_button, '进入已有字幕工程与后期工作台', property='toolTip')
-        studio_button.clicked.connect(lambda: self.open_studio_project())
+        studio_button.clicked.connect(lambda: self.open_studio_project(library=True))
         self.studio_footer_button = studio_button
         button_role(studio_button, "secondary", size="default")
         self.start_button = AnimatedButton("开始生成字幕")
@@ -9969,6 +10136,14 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         output_box = column("字幕显示", self.subtitle_output, 1, output_row)
         self.subtitle_output_caption = output_box.caption
         self.translation_field = column("翻译成", self.translation_script, 1, output_row)
+        # 2026-12-08: the tone of the translation (built-in styles, the user's own, or 自己写…).
+        # It is the style the translation window last used; recognition reads it when it translates.
+        from .home_widgets import refilled_combo
+        self.translation_style = user_text(refilled_combo(self._sync_translation_styles))
+        self.translation_style.setObjectName("homeLanguageCombo")
+        self.translation_style_field = column("译文语气", self.translation_style, 1, output_row)
+        self.translation_style.activated.connect(self._translation_style_picked)
+        bind_text(self.translation_style, '翻译出来的语气：选一套，或选「自己写…」写提示词', property='toolTip')
         row.addWidget(self.subtitle_output_fields, 2)
         self._subtitle_language_row = row
         # 2026-10-13: punctuation default for new tasks (display/export only).
@@ -9986,7 +10161,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         bind_text(self.translation_script, '译文语言', property='toolTip')
         # Long choices (German, Russian…) must not widen the page: the dropdowns may shrink and
         # elide in a narrow window; the open list always shows the whole text.
-        for combo in (self.recognition_language, self.subtitle_output, self.translation_script, self.subtitle_punctuation):
+        for combo in (self.recognition_language, self.subtitle_output, self.translation_script, self.translation_style,
+                      self.subtitle_punctuation):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(6)
         layout.addLayout(row)
@@ -10123,6 +10299,34 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         finally:
             combo.blockSignals(blocked)
 
+    def _sync_translation_styles(self):
+        """The styles that fit the chosen target language, the current default selected."""
+        from ..subtitle_rules import translation_styles as styles
+        combo = self.__dict__.get("translation_style")
+        if combo is None:
+            return
+        target = str(self.translation_script.currentData() or "zh-Hans")
+        blocked = combo.blockSignals(True)
+        try:
+            combo.clear()
+            for style in styles.all_styles(target):
+                combo.addItem(str(tr(style["name"])) if style["builtin"] else style["name"], style["id"])
+            combo.addItem(str(tr("自己写…")), "")
+            combo.setCurrentIndex(max(0, combo.findData(styles.default_style(target)["id"])))
+        finally:
+            combo.blockSignals(blocked)
+
+    def _translation_style_picked(self, index):
+        from ..subtitle_rules import translation_styles as styles
+        identity = str(self.translation_style.itemData(index) or "")
+        if identity:
+            styles.set_default_style(identity)
+            return
+        from ..studio.translation_style_dialog import TranslationStyleDialog
+        target = str(self.translation_script.currentData() or "zh-Hans")
+        TranslationStyleDialog(None, self, target=target, current=styles.default_style(target)).exec()
+        self._sync_translation_styles()          # the dialog saved the choice; a cancel returns to it
+
     def _subtitle_language_changed(self, *_args, save=True):
         checks = self.__dict__.get('_language_guard_checks') or {}
         if checks:
@@ -10142,12 +10346,17 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._refresh_asr_summary()   # the timeline card names the model for this language
         translating = options["subtitle_output"] != "original"
         self.translation_script.setEnabled(translating)
+        style_field = self.__dict__.get("translation_style_field")
+        if style_field is not None:
+            style_field.setVisible(translating)
+            if translating:
+                self._sync_translation_styles()
         # 2026-10-21: 翻译成 shows only while translating; the output choices name
         # no language — the line under the row says it in words.
         field = self.__dict__.get("translation_field")
         if field is not None:
             field.setVisible(translating)
-            self._subtitle_language_row.setStretchFactor(self.subtitle_output_fields, 2 if translating else 1)
+            self._subtitle_language_row.setStretchFactor(self.subtitle_output_fields, 3 if translating else 1)
         summary = self.__dict__.get("subtitle_language_summary")
         if summary is not None:
             from ..subtitle_rules.subtitle_translation import TARGET_LABELS
@@ -10566,6 +10775,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             "funasr_nano": "Fun-ASR Nano",
             "mlx_qwen3_asr": "Qwen3-ASR 0.6B",
             "mlx_qwen3_asr_1_7b": "Qwen3-ASR 1.7B",
+            "cohere_transcribe": "Cohere Transcribe 2",
+            "cohere_transcribe_nano": "Cohere 2 Nano",
             "api": translate("在线 API", language),
             "none": translate("未选择", language),
         }
@@ -10576,6 +10787,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             "whisper_turbo": "Whisper",
             "sensevoice": "SenseVoice",
             "funasr_nano": "Fun-ASR Nano",
+            "cohere_transcribe": "Cohere Transcribe 2",
+            "cohere_transcribe_nano": "Cohere 2 Nano",
             "off": translate("已关闭", language),
         }
         timeline_short = {
@@ -10583,6 +10796,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             "qwen_aligner": "Aligner",
             "mlx_qwen_aligner": "Aligner",
             "mfa_aligner": "MFA",
+            "cohere_aligner": "Cohere Transcribe 2",
+            "cohere_aligner_nano": "Cohere 2 Nano",
             "whisper_turbo": "Whisper",
             "paraformer": "Paraformer",
             "off": translate("已关闭", language),
@@ -10633,11 +10848,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             # 2026-10-19: the experimental MFA aligner runs Japanese itself;
             # (2026-10-28) the Apple Silicon aligner runs every language
             # (run_qwen_aligner_worker), so its own files are what count.
-            runs_itself = firered_backend in {"mfa_aligner", "mlx_qwen_aligner", "qwen_ultra_aligner", "qwen_ultra_head"} and not language_stage["rerouted"]
+            runs_itself = firered_backend in {"mfa_aligner", "cohere_aligner", "cohere_aligner_nano", "mlx_qwen_aligner", "qwen_ultra_aligner", "qwen_ultra_head"} and not language_stage["rerouted"]
             timeline_backend = firered_backend if runs_itself else "qwen_aligner"
             if language_stage["rerouted"]:
                 from ..subtitle_rules.european_text import LABELS as european_labels
-                if spoken in european_labels:
+                if firered_backend in {"cohere_aligner", "cohere_aligner_nano"}:
+                    timeline_note = tr("字幕语言不是日语，{value0} 只用于日语", value0=timeline_name)
+                elif spoken in european_labels:
                     timeline_note = tr("字幕语言是{value1}，{value0} 只用于中文", value0=timeline_name,
                                        value1=tr(european_labels[spoken]))
                 else:

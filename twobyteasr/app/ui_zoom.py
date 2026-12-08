@@ -32,6 +32,44 @@ _PX = re.compile(r"(?<![\w.#-])(\d+(?:\.\d+)?)px")
 _state = {"percent": None, "touched": False}
 _WHEEL, _CTRL = QEvent.Type.Wheel, Qt.KeyboardModifier.ControlModifier
 _SHEET_CACHE: dict[tuple[str, int], str] = {}
+_TYPE_ATTRS: dict[tuple[type, str], bool] = {}
+
+
+def _attr(widget, name):
+    """``getattr(widget, name, None)`` without PySide's slow miss (2026-12-07).
+
+    A missing attribute on a Qt wrapper also searches Qt properties and
+    signals: about 5 us each. A zoom pass asked every widget three times and
+    ``effective_factor`` asked every parent, 9,938 misses (57 ms) for one step
+    on the model workshop page. Hooks assigned to one widget live in its
+    ``__dict__``; methods are looked up once per class.
+    """
+    own = widget.__dict__
+    if name in own:
+        return own[name]
+    return getattr(widget, name, None) if _class_has(widget, name) else None
+
+
+def _has(widget, name) -> bool:
+    """``hasattr(widget, name)`` with the same fast miss as :func:`_attr`."""
+    return name in widget.__dict__ or _class_has(widget, name)
+
+
+def _class_has(widget, name) -> bool:
+    key = (type(widget), name)
+    found = _TYPE_ATTRS.get(key)
+    if found is None:
+        found = _TYPE_ATTRS[key] = hasattr(type(widget), name)
+    return found
+
+
+def _remember(owner, name, value) -> None:
+    """Write zoom bookkeeping only when it changed.
+
+    Every setProperty sends a DynamicPropertyChange through the application's
+    Python event filters; a repeated pass rewrote ~2,500 unchanged values."""
+    if owner.property(name) != value:
+        owner.setProperty(name, value)
 
 
 def _settings():
@@ -54,7 +92,7 @@ def zoom_factor() -> float:
 
 
 def _scope_factor(widget, factor):
-    hook=getattr(widget,'ui_zoom_factor',None)
+    hook=_attr(widget,'ui_zoom_factor')
     return max(.5,min(4.,float(hook(factor)))) if callable(hook) else factor
 
 
@@ -63,7 +101,7 @@ def effective_factor(widget=None) -> float:
     factor=zoom_factor()
     current=widget
     while current is not None:
-        if callable(getattr(current,'ui_zoom_factor',None)):
+        if callable(_attr(current,'ui_zoom_factor')):
             return _scope_factor(current,factor)
         if current.isWindow():break
         current=current.parentWidget()
@@ -138,7 +176,7 @@ def _scaled_size(value: int, factor: float, *, maximum: bool) -> int:
 
 
 def _apply_sheet(widget: QWidget, factor: float) -> None:
-    if hasattr(widget, "_theme_root_sheet"):
+    if _has(widget, "_theme_root_sheet"):
         return  # window theme sheets are scaled by theme_manager.apply_root
     sheet = widget.styleSheet()
     if not sheet and widget.property("_uiZoomSheetLast") in (None, ""):
@@ -147,8 +185,8 @@ def _apply_sheet(widget: QWidget, factor: float) -> None:
     if sheet != widget.property("_uiZoomSheetLast"):
         base = sheet  # set (or replaced) by code since the last zoom step
     scaled = scale_qss(base or "", factor)
-    widget.setProperty("_uiZoomSheetBase", base or "")
-    widget.setProperty("_uiZoomSheetLast", scaled)
+    _remember(widget, "_uiZoomSheetBase", base or "")
+    _remember(widget, "_uiZoomSheetLast", scaled)
     if scaled != sheet:
         widget.setStyleSheet(scaled)
 
@@ -248,7 +286,7 @@ def _apply_sizes(widget: QWidget, factor: float) -> None:
             if value != last:
                 base = value  # set again by code since the last zoom step
         target = _scaled_size(base, factor, maximum=name.startswith("max"))
-        widget.setProperty(f"_uiZoom_{name}", [base, target])
+        _remember(widget, f"_uiZoom_{name}", [base, target])
         values[name] = target
     _write_sizes(widget, values, current)
 
@@ -262,8 +300,8 @@ def _apply_icon(widget: QWidget, factor: float) -> None:
     if base is None or last is None or tuple(last) != current:
         base = current
     target = (max(1, round(base[0] * factor)), max(1, round(base[1] * factor)))
-    widget.setProperty("_uiZoomIcon", list(base))
-    widget.setProperty("_uiZoomIconLast", list(target))
+    _remember(widget, "_uiZoomIcon", list(base))
+    _remember(widget, "_uiZoomIconLast", list(target))
     if target != current:
         widget.setIconSize(QSize(*target))
 
@@ -278,8 +316,8 @@ def _apply_font(widget: QWidget, factor: float) -> None:
     if base is None or last is None or abs(float(last) - float(current)) > 1e-3:
         base = current
     target = max(1, round(base * factor)) if pixel > 0 else max(1.0, float(base) * factor)
-    widget.setProperty("_uiZoomFont", float(base))
-    widget.setProperty("_uiZoomFontLast", float(target))
+    _remember(widget, "_uiZoomFont", float(base))
+    _remember(widget, "_uiZoomFontLast", float(target))
     if abs(float(target) - float(current)) > 1e-3:
         if pixel > 0:
             font.setPixelSize(int(target))
@@ -297,8 +335,8 @@ def _apply_layout(layout, factor: float) -> None:
     if base is None or last is None or tuple(last) != current:
         base = current
     target = tuple(value if value <= 0 else max(1, round(value * factor)) for value in base)
-    layout.setProperty("_uiZoomLayout", list(base))
-    layout.setProperty("_uiZoomLayoutLast", list(target))
+    _remember(layout, "_uiZoomLayout", list(base))
+    _remember(layout, "_uiZoomLayoutLast", list(target))
     if target != current:
         layout.setContentsMargins(*target[:4])
         if base[4] >= 0:
@@ -379,7 +417,7 @@ def apply_to(root: QWidget | None, factor: float | None = None) -> int:
     factor = effective_factor(root) if factor is None else float(factor)
     if abs(factor - 1.0) < 1e-6 and not _state["touched"] and root.property("_uiZoomApplied") is None:
         return 0  # nothing was ever scaled: leave startup alone
-    root.setProperty("_uiZoomApplied", round(factor * 100))
+    _remember(root, "_uiZoomApplied", round(factor * 100))
     visited = 0
     if isinstance(root, QDialog) and root.isWindow():
         _fit_dialog(root, factor)
@@ -401,7 +439,7 @@ def apply_to(root: QWidget | None, factor: float | None = None) -> int:
         _apply_layout(widget.layout(), factor)
         if type(widget).__module__.startswith("twobyteasr"):
             widget.updateGeometry()  # painted widgets measure from zoomed fonts
-        hook = getattr(widget, "apply_ui_zoom", None)
+        hook = _attr(widget, "apply_ui_zoom")
         if callable(hook):
             try:
                 hook(factor)

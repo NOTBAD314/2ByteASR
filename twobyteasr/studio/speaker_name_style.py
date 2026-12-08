@@ -133,8 +133,8 @@ class SpeakerNameStyleDialog(QDialog):
         self.show_names = QCheckBox(tr('同时开启「字幕前显示名字」'))
         self.show_names.setObjectName('speakerNameAlsoShow')
         self.show_names.setChecked(True)
-        self.show_names.setVisible(not names_shown)
         layout.addWidget(self.show_names)
+        self.show_names.setVisible(not names_shown)  # after it has a parent
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.reset_button = buttons.addButton(tr('恢复跟随字幕'), QDialogButtonBox.ButtonRole.ResetRole)

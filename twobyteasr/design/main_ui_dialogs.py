@@ -470,17 +470,27 @@ class SpringDialog(QDialog):
             backdrop.mousePressEvent = _press_backdrop
             backdrop.mouseReleaseEvent = _release_backdrop
             from . import motion_tokens as tokens
+            from .dialog_surface_motion import DialogSurfaceMotion
             from .transitions import handles, stage_cover
             self._modal_backdrop = backdrop
+            # 2026-12-08 (user: opening the AI settings, only the bands above and below darkened,
+            # then everything): the page stack is a native child window, and a dim inside the main
+            # window is drawn under it, so only the title area and the bottom bar went dark (and
+            # the rectangle of the dialog's own window, which paints the dim itself). Every dim is
+            # now drawn in the kept cover over the whole window, as the settings' already was.
+            cover = stage_cover(host)
+            if cover is not None:
+                cover.stack_over_owner()
+                backdrop.shade = _SettingsShade(backdrop, cover)
             if self.UNIFIED_TRANSITION:
-                cover = stage_cover(host)
-                if cover is not None:
-                    cover.stack_over_owner()
-                    backdrop.shade = _SettingsShade(backdrop, cover)
                 backdrop.flight_owned = handles(self)
             backdrop.show()
             backdrop.raise_()
-            if not backdrop.flight_owned:
+            # One clock for the dim: a dialog that grows on its own surface sets the dim with each
+            # of its frames (DialogSurfaceMotion.tick). A second fade of its own, on its own
+            # curve and length, made the dim jump between the two and repainted it twice a frame.
+            surface_owned = isinstance(self.graphicsEffect(), DialogSurfaceMotion)
+            if not backdrop.flight_owned and not surface_owned:
                 backdrop.fade_to(_FadingBackdrop.ALPHA,
                                  tokens.SETTINGS_TRANSITION if self.UNIFIED_TRANSITION else tokens.SCRIM_IN)
         self._apply_native_window_style()

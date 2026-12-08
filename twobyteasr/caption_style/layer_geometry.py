@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 
 from .caption_layer_transform import GEOMETRY, LAYER_KEY, target_ids
+from ..projects.document_read import read_fields, read_selected
 
 MISS = object()
 LAYERS = ('original', 'translation')
@@ -90,8 +91,8 @@ class _World:
 
     def __init__(self, project):
         from .bilingual_layout import settings_from_state, translations_of
-        self.settings = settings_from_state(project.studio_state)
-        self.translations = translations_of(project.generation_metadata)
+        self.settings = settings_from_state(read_fields(project, 'studio_state'))
+        self.translations = translations_of(read_fields(project, 'generation_metadata'))
         self.recipes = project.style_recipes
         # A shared group transform stores layer values in another space.
         self.direct = not self.settings.group_transform
@@ -169,9 +170,8 @@ class LayerGeometry:
     def store(self, project, snapshot):
         """Measured answers for the project as it is now: ``{cue id: {layer: values | None}}``."""
         self.bind(project)
-        for cue in project.cues:
-            layers = snapshot.get(cue.id)
-            if layers is not None:
+        for cue in read_selected(project, snapshot):
+            if (layers := snapshot[cue.id]) is not None:
                 self.entries[cue.id] = (cue.transform, _signature(cue), layers)
         self.serial += 1
 
@@ -190,7 +190,7 @@ class LayerGeometry:
     def known(self, cue):
         """Stored layer answers that still describe ``cue`` (``{}`` when none do)."""
         entry = self.entries.get(cue.id)
-        if entry is None or entry[0] is not cue.transform or entry[1] != _signature(cue):
+        if entry is None or (entry[0] is not cue.transform and entry[0] != cue.transform) or entry[1] != _signature(cue):
             return {}
         return entry[2]
 
@@ -230,9 +230,8 @@ class LayerGeometry:
         world = _World(project)
         if not world.direct:
             return False
-        wanted = set(cue_ids)
-        for cue in project.cues:
-            if cue.id not in wanted or not world.plain(cue):
+        for cue in read_selected(project, cue_ids):
+            if not world.plain(cue):
                 continue
             for layer in LAYERS:
                 value = self.everything(cue, layer, world)
@@ -245,8 +244,7 @@ class LayerGeometry:
 
         A value that is not known yet is taken from ``fallback`` (the summary
         shown last for the same selection) so the fields do not blank while a
-        measurement runs. Captions are read from ``project.cues``: those are
-        the objects a published transform is written to.
+        measurement runs.
         """
         self.bind(project)
         world = _World(project)
@@ -254,10 +252,7 @@ class LayerGeometry:
             return MISS
         layer = 'original' if language == 'linked' else language
         first, mixed, unknown = None, set(), set()
-        wanted = set(cue_ids)
-        for cue in project.cues:
-            if cue.id not in wanted:
-                continue
+        for cue in read_selected(project, cue_ids):
             if not world.plain(cue):
                 return MISS
             value = self.everything(cue, layer, world)

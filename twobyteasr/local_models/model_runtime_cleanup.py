@@ -97,7 +97,7 @@ def scan_unused_model_runtimes(*, data_root: Path | None = None) -> list[Runtime
     try: running = _running_paths(); process_error = ''
     except ImportError: running = []; process_error = '无法检查运行进程；保留运行环境'
     found = []
-    for role in ('main', 'moss', 'firered_llm', 'glm_asr', 'canary'):
+    for role in ('main', 'moss', 'firered_llm', 'glm_asr', 'canary', 'cohere'):
         parent = managed / role
         if not parent.is_dir() or _link(parent): continue
         record = registry.get(role) or {}

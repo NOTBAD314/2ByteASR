@@ -314,17 +314,20 @@ def grouping_origin_summary(cues):
     """Separate counts of how each final line was decided (2026-11-25).
 
     ai_first_pass: the model's first answer; ai_retry: a targeted correction;
+    ai_needs_review: the model's answer kept as it is and marked for a person;
     local_fallback: legal local split the model could not supply; pending: kept
     source lines of a range still waiting for an AI retry. The AI adoption
     rate counts only the first two.
     """
-    buckets = dict(ai_first_pass=0, ai_retry=0, local_fallback=0, pending=0, other=0)
+    buckets = dict(ai_first_pass=0, ai_retry=0, ai_needs_review=0, local_fallback=0, pending=0, other=0)
     for cue in cues:
         origin = str(getattr(cue, 'grouping_origin', '') or '')
         if origin in ('ai_accepted', 'ai_fast_path') or origin.startswith('ai_accepted'):
             buckets['ai_first_pass'] += 1
         elif origin == 'ai_targeted_correction':
             buckets['ai_retry'] += 1
+        elif origin == 'ai_overlimit_retained':
+            buckets['ai_needs_review'] += 1
         elif origin.startswith('local_'):
             buckets['local_fallback'] += 1
         elif origin in ('source_retained_after_local_rejection', 'unresolved'):
@@ -1475,22 +1478,25 @@ def call_grouping_api(
                 # lost protected cut goes back to the source boundaries.
                 from .ai_boundary_policy import (
                     must_retain_source, blocking_issues, unsplittable_lengths,
-                    resolve_residual_overlimit_spans,
+                    retain_residual_overlimit_spans, is_retained_overlimit,
                 )
                 boundary_offsets, unresolved_receipts = preserve_rejected_windows(
                     quality, boundary_offsets, source_cuts, record=record_run_event, statuses=retry_statuses,
                     retain=must_retain_source)
                 boundary_receipts.extend(unresolved_receipts)
-                boundary_offsets, overlimit_receipts = resolve_residual_overlimit_spans(
+                # 2026-12-07 (user: never a local split in place of the AI's answer):
+                # a line the AI still left over the limit keeps the AI's cut and is
+                # marked for a person to confirm; it does not leave the range unfinished.
+                overlimit_receipts = retain_residual_overlimit_spans(
                     quality, boundary_offsets, record=record_run_event, statuses=retry_statuses)
                 boundary_receipts.extend(overlimit_receipts)
-                unresolved_receipts.extend(r for r in overlimit_receipts if r.get('origin') == 'unresolved')
                 result, boundary_offsets, quality_issues = cues_from_quality(segment_batch,
                     boundary_offsets, firered_tokens,
                     protected=set(hard_break_offsets) | set(protected_source_offsets),
                     record=record_run_event, repair=False, quality=quality,
                     review_filter=lambda issues: [x for x in blocking_issues(issues)
-                                                  if x not in unsplittable_lengths(quality, issues)])
+                                                  if x not in unsplittable_lengths(quality, issues)
+                                                  and not is_retained_overlimit(x, overlimit_receipts)])
                 annotate(result, model_boundaries, boundary_offsets, boundary_receipts)
                 original_by_span = {(start, end): row for start, end, row in
                     zip([0, *source_cuts[:-1]], source_cuts, segment_batch)}
@@ -1506,7 +1512,8 @@ def call_grouping_api(
                 # Dictionary/POS doubts about the AI's final cut stay review notes;
                 # only a cuttable over-long line, a lost protected cut or a split
                 # confirmed term leaves the range unfinished.
-                quality_issues = blocking_issues(quality_issues)
+                quality_issues = [x for x in blocking_issues(quality_issues)
+                                  if not is_retained_overlimit(x, overlimit_receipts)]
                 # A line with no legal cut inside (a long number) cannot be
                 # fixed by anyone; it is a note, not an unfinished range.
                 unsplittable = unsplittable_lengths(quality, quality_issues)
@@ -2244,6 +2251,9 @@ def group_subtitles(
             results[index] = batch_cues
             batch_reviews.append((index, review_items))
     require_active()
+    # 2026-12-07 (13-minute report: every batch was back at 253.2 s, the stage ended at
+    # 263.6 s): the steps after the last batch are timed into cloud_batches_completed.
+    finalize_marks = [('batches_done', time.perf_counter())]
     # Review items wait for the thinking-escalation round: a batch it rescued must not keep
     # its 断句回退 warning.
     resolved_batches, escalation_reviews = (_escalate_failed_grouping(
@@ -2256,6 +2266,7 @@ def group_subtitles(
                              or item.get('category') != '断句回退'])
     extend_review_items(escalation_reviews)
     require_active()
+    finalize_marks.append(('format_retry', time.perf_counter()))
     if journal is not None and resolved_batches:
         for index, _, _, dependency, _ in jobs:
             if index in resolved_batches:
@@ -2269,6 +2280,7 @@ def group_subtitles(
         cues.extend(results[index])
     if use_ai:
         cues.sort(key=lambda cue: global_position[cue.source_spans[0]["source_id"]])
+    finalize_marks.append(('playback_order', time.perf_counter()))
     final_quality_issues = []
     if _quality_enabled():
         try:
@@ -2295,9 +2307,15 @@ def group_subtitles(
                 from .ai_boundary_policy import inspect
                 from .ai_boundary_policy import blocking_issues
                 from ..system.task_resources import python_cpu_section
+                # A line kept for review (the AI's over-limit answer) is already
+                # reported on the cue; it does not make the whole result unfinished.
+                reviewed_spans = {(0 if position == 0 else offsets[position-1], offsets[position])
+                    for position, cue in enumerate(cues)
+                    if (getattr(cue, 'grouping_boundary_receipt', None) or {}).get('requires_review')}
                 with python_cpu_section():
-                    final_quality_issues=blocking_issues(
+                    final_quality_issues=[x for x in blocking_issues(
                         inspect(quality_for_segments(ordered_segments,firered_tokens),offsets))
+                        if not (x['kind'] == 'length' and (x['start'], x['end']) in reviewed_spans)]
             else:
                 cues, _, final_quality_issues = cues_from_quality(ordered_segments, offsets, firered_tokens, record=record_run_event)
     elif not use_ai:
@@ -2316,6 +2334,7 @@ def group_subtitles(
             cues = merge_isolated_two_character_cues(cues)
             cues = repair_mid_word_adjacent_cues(cues, ordered_segments, firered_tokens)
             cues = merge_hanging_attribute_cues(cues)
+    finalize_marks.append(('whole_text_check', time.perf_counter()))
     postprocess_fallback = not _restore_grouped_source(ordered_segments, cues)
     if postprocess_fallback:
         record_run_event("grouping_postprocess_rejected", reason="source_contract_failed")
@@ -2337,6 +2356,7 @@ def group_subtitles(
         cue.cue_id = cue_id
     from .grouping_contract import attach_grouping_spans
     attach_grouping_spans(ordered_segments,cues)
+    finalize_marks.append(('source_contract', time.perf_counter()))
     pending = []
     for index, _, batch, _, _ in jobs:
         value = results[index]
@@ -2396,7 +2416,9 @@ def group_subtitles(
         provider_capacity=capacity, batch_policy=batch_policy, prompt_version=prompt_key,
         batch_count=len(jobs), remote_batch_count=sum(not job[-1] for job in jobs) if use_ai else 0,
         local_fast_batch_count=sum(bool(job[-1]) for job in jobs), protected_turn_count=getattr(batches, 'turn_count', len(batches)),
-        quality_retry_outcomes=quality_budget.summary(),result_origin=origin)
+        quality_retry_outcomes=quality_budget.summary(),result_origin=origin,
+        finalize_seconds={name: round(at-before, 3) for (_, before), (name, at)
+                          in zip(finalize_marks, finalize_marks[1:])})
     if use_ai:
         record_run_event('grouping_origin_summary', **grouping_origin_summary(cues))
     from .grouping_contract import capture_grouping_source

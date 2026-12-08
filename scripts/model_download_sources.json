@@ -67,6 +67,22 @@
     "mfa_aligner_ja": {
       "repository": "Tubai2Byte/japanese_mfa",
       "revision": "b40ed1849933ab08dd5850de8f6fdbba97494984"
+    },
+    "qwen_ultra_aligner": {
+      "repository": "Tubai2Byte/Qwen3-ForcedAligner-Ultra",
+      "revision": "ab6e4b0ab2e6138668f546a6e6f628407998c697"
+    },
+    "qwen_ultra_head": {
+      "repository": "Tubai2Byte/Qwen3-ForcedAligner-Ultra",
+      "revision": "ab6e4b0ab2e6138668f546a6e6f628407998c697"
+    },
+    "cohere_transcribe": {
+      "repository": "CohereLabs/cohere-transcribe-2.0",
+      "revision": "dea88ef62d5035d8f82f068ac692d7e3e6b26470"
+    },
+    "cohere_transcribe_nano": {
+      "repository": "CohereLabs/cohere-transcribe-2.0-nano",
+      "revision": "9ebe6cad1fbfaebfd632dfa7f3b6757313b111b5"
     }
   },
   "modelscope_partial": {

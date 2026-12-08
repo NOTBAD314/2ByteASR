@@ -72,6 +72,14 @@ SINGLE_REQUEST_SECONDS = 25 * 60
 REQUEST_MAX_SECONDS = 22.5 * 60
 # Requests MOSI has at the same time; it accepted four at once (2026-10-23).
 PARALLEL_REQUESTS = 3
+# 2026-12-07 (user's 12.6-minute video: one request, 108.8 s of waiting while
+# three short gap requests came back in about 6 s each): audio over 5 minutes
+# is sent as 2 parts, over 10 minutes as 3 parts (the requests MOSI runs at
+# once), cut at the quietest second; parts never exceed REQUEST_MAX_SECONDS.
+# Speakers are labelled per request and joined by the existing cross-request
+# voiceprint review, as for long recordings.
+SHORT_SINGLE_SECONDS = 5 * 60
+SHORT_PART_SECONDS = 5 * 60
 # A request MOSI's content review stopped is sent again only cut into pieces
 # of about 3 minutes, and only when the user asks (2026-10-24): a block then
 # costs a few minutes of subtitles instead of 20. Up to 4 minutes stays one
@@ -171,6 +179,16 @@ def worker_timeout_seconds(seconds: float) -> int:
 
 def plan_ranges(audio, *, single_seconds=None, max_seconds=None, search_seconds=None):
     """Plan MOSI requests using its existing seam-search budget."""
+    if single_seconds is None and max_seconds is None:
+        seconds = len(audio) / 16000
+        single = min(SHORT_SINGLE_SECONDS, SINGLE_REQUEST_SECONDS)
+        if seconds <= single:
+            return [(0, len(audio))]
+        usual = math.ceil(seconds / REQUEST_MAX_SECONDS) if seconds > SINGLE_REQUEST_SECONDS else 1
+        count = min(PARALLEL_REQUESTS, math.ceil(seconds / SHORT_PART_SECONDS))
+        if count > usual:
+            # One second of slack keeps ceil(seconds / part) at ``count``.
+            single_seconds, max_seconds = single, seconds / count + 1
     return _plan_ranges(
         audio,
         single_seconds=SINGLE_REQUEST_SECONDS if single_seconds is None else single_seconds,

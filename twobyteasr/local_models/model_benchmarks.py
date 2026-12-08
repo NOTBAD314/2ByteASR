@@ -733,6 +733,25 @@ _REFERENCE_INDEX: dict[tuple[str, str], dict] = {
         "scenes": {}, "default": None, "unsupported": {},
         "gap": "无公开速度数据；本机 CPU：3.7 分钟中文约 59 秒、23.7 分钟日语约 80 秒（含启动）",
     },
+    # 2026-12-08: Cohere Transcribe 2 is offered for Japanese only; the reference
+    # scenes are Chinese and English, so it has no score here. Cohere's own
+    # Japanese numbers are quoted as such.
+    ("cohere_transcribe", "accuracy"): {
+        "scenes": {}, "default": None, "unsupported": {},
+        "gap": "这里只用于日语，没有中文、英语场景的参考分；官方自测 FLEURS 日语错字率 2.28%",
+    },
+    ("cohere_transcribe", "speed"): {
+        "scenes": {}, "default": None, "unsupported": {},
+        "gap": "没有与其他模型同一口径的公开速度数据",
+    },
+    ("cohere_transcribe_nano", "accuracy"): {
+        "scenes": {}, "default": None, "unsupported": {},
+        "gap": "这里只用于日语，没有中文、英语场景的参考分；官方自测 FLEURS 日语错字率 4.17%",
+    },
+    ("cohere_transcribe_nano", "speed"): {
+        "scenes": {}, "default": None, "unsupported": {},
+        "gap": "没有与其他模型同一口径的公开速度数据",
+    },
     # ── 在线 API（按实际解析型号给分；密钥未配置不影响公开参考分）──
     ("qwen_api", "accuracy"): {
         "scenes": {

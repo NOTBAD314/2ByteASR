@@ -955,7 +955,7 @@ class StudioCueController:
                 page.cue_model.refresh()
             if delta.selection_after != self.session.selected_cue_id:
                 self.session.selected_cue_id = delta.selection_after
-        elif dirty & (
+        elif delta.caption_revision is None and dirty & (
             DirtyDomain.CUE_CONTENT
             | DirtyDomain.CUE_TIMING
             | DirtyDomain.CUE_STYLE
@@ -1217,19 +1217,21 @@ class StudioCueController:
     ) -> bool:
         project = self.session.project
         if not project:return False
-        try:cue=cue_by_id(project,str(cue_id))
+        from ..projects.document_read import read_cue_by_id, read_records, read_value
+        try:cue=read_cue_by_id(project,str(cue_id))
         except KeyError:return False
         if str(value) == cue.text:
             if origin != MutationOrigin.USER_EDIT or self.page.cue_model.original_text(cue) == cue.text:
                 return False
-        meta = getattr(project, "generation_metadata", None)
-        if (isinstance(meta, Mapping)
-                and str((meta.get("translations") or {}).get(cue.id, "") or "").strip()
-                and cue.id not in ((meta.get("translation_records") or {}).get("records") or {})):
+        if (str((read_value(project, "generation_metadata", "translations") or {}).get(cue.id, "") or "").strip()
+                and cue.id not in read_records(project)):
             # Preserve pre-edit original text in translation_records so status
             # cleanly derives `needs_update` and surfaces 「重翻此句」.
-            from ..subtitle_rules.subtitle_translation import migrate
-            migrate(project)
+            from ..timeline.managed_caption_fields import ensure_records, managed_root
+            root = managed_root(project)
+            if root is None or cue.id not in ensure_records(project, root).translation_keys(record=True):
+                from ..subtitle_rules.subtitle_translation import migrate
+                migrate(project)
         from ..timeline.studio_commands import LEARNABLE_TEXT_ORIGINS
 
         if origin in LEARNABLE_TEXT_ORIGINS:
@@ -1328,7 +1330,8 @@ class StudioCueController:
         project = self.session.project
         if not project:
             return False
-        if not any(cue.id == cue_id for cue in project.cues):
+        from ..projects.document_read import read_lookup
+        if cue_id not in read_lookup(project):
             return False
         # A typed translation is a manual record: protected from AI batches and
         # kept with its history (the render view follows the records).
@@ -1419,7 +1422,7 @@ class StudioCueController:
         if before == after:
             return
         token = new_evidence_token()
-        from .studio_glossary_autosave import collect_manual_edit
+        from .studio_glossary_autosave import after_evidence, collect_manual_edit
         collect_manual_edit(page, project,
             before,
             after,
@@ -1435,11 +1438,13 @@ class StudioCueController:
             recorded.append(token)
             del recorded[:-24]
         page._manual_text_baselines[cue_id] = after
-        try:
-            from .studio_finish_flow import on_manual_text_edited
-            on_manual_text_edited(page, before, after)
-        except Exception:  # noqa: BLE001
-            pass
+        def offer(_):
+            try:
+                from .studio_finish_flow import on_manual_text_edited
+                on_manual_text_edited(page, before, after)
+            except Exception:  # noqa: BLE001
+                pass
+        after_evidence(page, project, offer)        # its counts come from the evidence being written
 
     def translation_changed(self) -> None:
         cue_id = self.session.selected_cue_id

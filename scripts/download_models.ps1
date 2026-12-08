@@ -265,7 +265,8 @@ $haasNames = @('haas_ja_q8_0', 'haas_ja_q4_k', 'haas_ja_f16')
 $allowedOnlyNames = $haasNames + @(
     "moss", "firered_vad", "firered_aed", "qwen_asr", "speaker_embedding",
     "qwen_aligner", "whisper_turbo", "sensevoice", "paraformer", "funasr_nano",
-    "firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b", "mfa_aligner", "qwen_ultra_aligner", "qwen_ultra_head"
+    "firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b", "mfa_aligner", "qwen_ultra_aligner", "qwen_ultra_head",
+    "cohere_transcribe", "cohere_transcribe_nano"
 )
 $onlyNames = @(
     $Only -split ',' |
@@ -385,7 +386,7 @@ if (-not $VerifyOnly) {
     }
     if ($backendKeys.Count -gt 0) {
         $hasRuntimeInstall = @($backendKeys | Where-Object {
-            $_ -notin @("firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b")
+            $_ -notin @("firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b", "cohere_transcribe", "cohere_transcribe_nano")
         }).Count -gt 0
         if ($hasRuntimeInstall) {
             Write-Host '[2BYTEASR_PHASE] {"phase":"runtime_installing"}'

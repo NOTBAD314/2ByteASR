@@ -854,61 +854,6 @@ FALLBACK_REASONS = {
 }
 
 
-def minimal_fallback(quality, boundaries, *, record=None, statuses=None):
-    """Never borrow characters from accepted neighbours or relax the limit.
-
-    Only hard failures (length, protected edges, explicit terms) are repaired
-    locally; advisory risks keep the AI answer. The receipt reason says why
-    the AI did not fix the window (budget not allocated, request failed,
-    answer rejected...), never a blanket 'retry exhausted'.
-    """
-    result=list(boundaries)
-    receipts=[]
-    # Conservative local construction may avoid an inferred quantity/noun
-    # seam. This scoring constraint never participates in AI acceptance.
-    import copy
-    solver=copy.copy(quality)
-    quantity_tails={m.end() for m in re.finditer(r'(?:非常多|这么多|那么多|很多|许多|大量)(?:的)?',quality.index.content)}
-    for left,right in windows(quality,boundaries):
-        before=[x for x in result if left < x <= right]
-        issues = inspect(quality, result)
-        bad_edges = {x['start'] for x in issues
-                     if x['kind'] in {'semantic_boundary', 'incomplete_expression'}
-                     and x['start'] == x['end'] and left < x['start'] < right}
-        measured_cuts = {x['preferred_cut'] for x in issues if x.get('preferred_cut') is not None
-                         and left < x['preferred_cut'] < right and x['preferred_cut'] not in bad_edges}
-        solver.allowed = sorted((set(quality.allowed) | measured_cuts) - quantity_tails - bad_edges)
-        fixed = {left, right} | quality.required | measured_cuts
-        existing = sorted((set(before) - bad_edges) | measured_cuts)
-        candidate = existing
-        if not measured_cuts or any(b - a > quality.max_chars for a, b in zip([left, *existing], existing)):
-            mandatory = sorted(edge for edge in fixed if left <= edge <= right)
-            candidate = []
-            for a, b in zip(mandatory, mandatory[1:]):
-                selected = solver._solve(a, b, set(before), fixed=fixed, relax_time=True)
-                if not selected:
-                    candidate = None
-                    break
-                candidate.extend(selected)
-        proposed=sorted({x for x in result if not left < x <= right}|set(candidate or before))
-        failures=[x for x in inspect(quality,proposed) if left <= x['start'] < right]
-        accepted=bool(candidate) and not failures
-        if accepted:
-            result=proposed
-        status=_retry_status(statuses,left,right)
-        receipt=dict(content_start=left,content_end=right,
-                     origin='local_minimal_fallback' if accepted else 'unresolved',
-                     before=before,after=candidate if accepted else before,
-                     reason=FALLBACK_REASONS.get(status, 'retry_'+status),retry_status=status,
-                     remaining_issues=failures,
-                     remaining_advisory=[x for x in inspect(quality,proposed if accepted else result,advisory=True)
-                                         if left <= x['start'] < right and x['kind'] in ADVISORY_KINDS])
-        receipts.append(receipt)
-        if record:
-            record('grouping_minimal_fallback',**receipt)
-    return result,receipts
-
-
 def _retained_windows(quality, boundaries, retain):
     edges = [0, *boundaries]
     ranges = []
@@ -967,99 +912,40 @@ def preserve_rejected_windows(quality, boundaries, source_boundaries, *, record=
     return result, receipts
 
 
-def resolve_residual_overlimit_spans(quality, boundaries, *, record=None, statuses=None):
-    """Split residual blocking length spans locally, or mark them for review."""
-    initial_issues = inspect(quality, boundaries)
-    unsplittable = set(
-        (x['start'], x['end'])
-        for x in unsplittable_lengths(quality, initial_issues)
-    )
-    length_issues = [
-        x for x in initial_issues
-        if x['kind'] == 'length'
-        and x.get('reason') != 'indivisible_unit'
-        and (x['start'], x['end']) not in unsplittable
-    ]
-    if not length_issues:
-        return list(boundaries), []
-    import copy
-    result = list(boundaries)
+AI_OVERLIMIT_RETAINED = 'ai_overlimit_retained'
+
+
+def retain_residual_overlimit_spans(quality, boundaries, *, record=None, statuses=None):
+    """Receipts for cuttable lines the AI left over the limit; the boundaries are not touched.
+
+    2026-12-07 (user: no local split in place of the AI's answer): the AI's
+    line stands as it is and is marked for a person to confirm. Nothing here
+    computes a cut.
+    """
+    issues = inspect(quality, boundaries)
+    unsplittable = {(x['start'], x['end']) for x in unsplittable_lengths(quality, issues)}
     receipts = []
-    solver = copy.copy(quality)
-    quantity_tails = {
-        m.end()
-        for m in re.finditer(r'(?:非常多|这么多|那么多|很多|许多|大量)(?:的)?', quality.index.content)
-    }
-    for issue in length_issues:
+    for issue in issues:
         left, right = issue['start'], issue['end']
-        if left not in {0, *result} or right not in result:
+        if (issue['kind'] != 'length' or issue.get('reason') == 'indivisible_unit'
+                or (left, right) in unsplittable or left not in {0, *boundaries} or right not in boundaries):
             continue
         retry_status = _retry_status(statuses, left, right)
-        local_issues = inspect(quality, result)
-        bad_edges = {
-            x['start']
-            for x in local_issues
-            if x['kind'] in {'semantic_boundary', 'incomplete_expression'}
-            and x['start'] == x['end']
-            and left < x['start'] < right
-        }
-        solver.allowed = sorted(set(quality.allowed) - quantity_tails - bad_edges)
-        fixed = {left, right} | {edge for edge in quality.required if left < edge < right}
-        mandatory = sorted(fixed)
-        candidate = []
-        for a, b in zip(mandatory, mandatory[1:]):
-            selected = solver._solve(a, b, {right}, fixed=fixed, relax_time=True)
-            if not selected:
-                candidate = None
-                break
-            candidate.extend(selected)
-        proposed = (
-            sorted({x for x in result if not left < x <= right} | set(candidate))
-            if candidate else None
-        )
-        span_blocking = [issue]
-        if proposed is not None:
-            proposed_issues = inspect(quality, proposed)
-            proposed_unsplittable = {
-                (x['start'], x['end'])
-                for x in unsplittable_lengths(quality, proposed_issues)
-            }
-            span_blocking = [
-                x for x in blocking_issues(proposed_issues)
-                if left <= x['start'] < right
-                and not (x['kind'] == 'length' and (x['start'], x['end']) in proposed_unsplittable)
-            ]
-        if candidate and not span_blocking:
-            result = proposed
-            receipt = dict(
-                content_start=left,
-                content_end=right,
-                origin='local_minimal_fallback',
-                before=[right],
-                after=candidate,
-                reason=FALLBACK_REASONS.get(retry_status, 'retry_' + retry_status),
-                retry_status=retry_status,
-                remaining_issues=[],
-            )
-            receipts.append(receipt)
-            if record:
-                record('grouping_minimal_fallback', **receipt)
-        else:
-            receipt = dict(
-                content_start=left,
-                content_end=right,
-                origin='unresolved',
-                requires_review=True,
-                before=[right],
-                after=[right],
-                reason=FALLBACK_REASONS.get(retry_status, 'retry_' + retry_status),
-                retry_status=retry_status,
-                remaining_issues=[issue],
-            )
-            receipts.append(receipt)
-            if record:
-                record('grouping_overlimit_retained', **receipt)
-    return result, receipts
+        receipt = dict(content_start=left, content_end=right, origin=AI_OVERLIMIT_RETAINED,
+                       requires_review=True, before=[right], after=[right],
+                       reason=FALLBACK_REASONS.get(retry_status, 'retry_' + retry_status),
+                       retry_status=retry_status, remaining_issues=[issue])
+        receipts.append(receipt)
+        if record:
+            record('grouping_overlimit_retained', **receipt)
+    return receipts
+
+
+def is_retained_overlimit(issue, receipts):
+    """True for the length issue of a line already kept for review by ``receipts``."""
+    return issue['kind'] == 'length' and any(
+        r.get('origin') == AI_OVERLIMIT_RETAINED and r['content_start'] == issue['start']
+        and r['content_end'] == issue['end'] for r in receipts)
 
 
 def annotate(cues, model_boundaries, final_boundaries, receipts):
@@ -1081,5 +967,5 @@ def provenance(cues, validated):
     if not validated or 'unresolved' in origins:
         return 'fallback','unresolved'
     if any(o.startswith(('local_','source_retained')) for o in origins):
-        return 'mixed','local_minimal_fallback'
+        return 'mixed','local_split'
     return 'ai','ai_targeted_correction' if 'ai_targeted_correction' in origins else 'ai_accepted'

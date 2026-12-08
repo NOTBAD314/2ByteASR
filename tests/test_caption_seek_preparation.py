@@ -143,7 +143,7 @@ def test_seek_cover_is_foreground_and_not_a_caption_boundary_member():
     sent=[];options=[]
     def post(fn,**kwargs):options.append(kwargs);fn();return True
     owner=NS(_caption_boundary_publisher=NS(allows=lambda cue:False),_post=post,
-        _send=lambda command:sent.append(command) or {},_record_visual_applied=lambda *a:None)
+        _send=lambda command:sent.append(command) or {},_record_visual_applied=lambda *a:None,_offer_overlay=lambda n:None)
     MpvController.post_raw_overlay(owner,COVER_ID,'cover.rgba',x=0,y=0,width=8,height=8,stride=32,cue_id='cover')
     assert sent and options[-1]['foreground'] and not options[-1]['deferred']
     sent.clear()

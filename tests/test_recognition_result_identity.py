@@ -437,7 +437,10 @@ def test_studio_run_result_opens_after_open_time_preparation(tmp_path, owned_lib
     current = SimpleNamespace(project_id=snapshot["project_id"], to_dict=lambda: {})
     snapshot["project_revision"] = project_content_revision({})
     studio = SimpleNamespace(project=current, note_recognition_kept_in_memory=lambda: None)
+    # This case is the result kept as its own project (2026-12-08: an unchanged
+    # project normally takes the result itself, see the tests below).
     window = SimpleNamespace(studio_page=studio, _studio_recognition_context={"snapshot": snapshot},
+                             _adopt_studio_recognition_result=lambda target, _snapshot, _context: (target, ''),
                              open_studio_project=lambda *a, **k: calls.append((a, k)))
     MainWindow._finish_studio_recognition(window, str(path), result["result_ref_json"])
     (args, kwargs), = calls
@@ -449,6 +452,146 @@ def test_studio_run_result_opens_after_open_time_preparation(tmp_path, owned_lib
     opened.project_id = "someone-else"
     with pytest.raises(RecognitionResultMismatch):
         verify_result_reference(ref, project=opened, project_path=path)
+
+
+def _library(tmp_path):
+    return json.loads((tmp_path / "studio_settings.json").read_text("utf8"))["recent_projects"]
+
+
+def test_unchanged_project_takes_its_studio_run_result(tmp_path, owned_library, monkeypatch):
+    """2026-12-08 (user): recognizing from an open project left two projects,
+    「原工程」 and 「原工程 · 识别结果」. An unchanged project takes the result:
+    same file, same project id and name, one library entry."""
+    from twobyteasr.recognition.recognition_input import adopt_timeline_result, adoptable_result_path
+    from twobyteasr.recognition.recognition_result import WORKING_SCOPE, working_reference
+    _, studio_path, snapshot, result = studio_run_result(tmp_path, monkeypatch)
+    delivered = Path(result["project"])
+    before = load_project(studio_path)
+    assert [cue.text for cue in before.cues] != ["工作台识别"]
+    assert {Path(r["path"]) for r in _library(tmp_path)} == {studio_path.resolve(), delivered.resolve()}
+    assert adoptable_result_path(delivered, snapshot)
+
+    adopted_path, reference = adopt_timeline_result(delivered, snapshot)
+
+    assert Path(adopted_path) == studio_path.resolve()
+    after = load_project(studio_path)
+    assert [cue.text for cue in after.cues] == ["工作台识别"]
+    assert after.project_id == before.project_id == snapshot["project_id"]
+    assert after.created_at == before.created_at
+    for key in ("project_name", "project_name_automatic", "project_name_origin"):
+        assert after.studio_state.get(key) == before.studio_state.get(key)
+    origin = after.generation_metadata["timeline_recognition"]
+    assert origin["written_to_source_project"] is True
+    assert [row["text"] for row in origin["original_cues"]] == [cue.text for cue in before.cues]
+    # One project in the library, the original, with the new caption count.
+    record, = _library(tmp_path)
+    assert Path(record["path"]) == studio_path.resolve() and record["cue_count"] == 1
+    assert "识别结果" not in record["name"]
+    assert not delivered.exists() and not delivered.parent.exists()
+    assert not (studio_path.parent / "recognition-results").exists()
+    # The reference of the reopen names the original file and its project id.
+    assert reference["path"] == str(studio_path.resolve()) and reference["project_id"] == before.project_id
+    assert reference["job_id"] == "studio-job"
+    working = working_reference(reference)
+    assert json.loads(working)["scope"] == WORKING_SCOPE
+    assert verify_result_reference(working, project_path=studio_path).project_id == before.project_id
+    # The previous file is kept by the normal save policy.
+    assert any(studio_path.parent.rglob("*.2byteproj.bak")) or any((studio_path.parent / "backup").glob("*")) \
+        or len(list(studio_path.parent.rglob("*.2byteproj*"))) > 1
+
+
+def test_only_the_runs_own_full_result_is_written_back(tmp_path, owned_library, monkeypatch):
+    from twobyteasr.recognition.recognition_input import (ResultAdoptionRefused, adopt_timeline_result,
+                                                         adoptable_result_path)
+    _, studio_path, snapshot, result = studio_run_result(tmp_path, monkeypatch)
+    delivered = Path(result["project"])
+    # 只重新识别这一段 is spliced into the open project elsewhere.
+    assert not adoptable_result_path(delivered, dict(snapshot, range_ms=[0, 1000]))
+    # One picked audio track of several has its own result under lanes/.
+    lane = delivered.parent / "lanes" / "01-a" / delivered.name
+    lane.parent.mkdir(parents=True)
+    lane.write_bytes(delivered.read_bytes())
+    assert not adoptable_result_path(lane, snapshot)
+    # A result of another project is refused before anything is written.
+    stamp = studio_path.read_bytes()
+    with pytest.raises(ResultAdoptionRefused):
+        adopt_timeline_result(delivered, dict(snapshot, project_id="someone-else"))
+    assert studio_path.read_bytes() == stamp and delivered.is_file()
+
+
+def _finish_window(tmp_path, studio_path, snapshot, *, clean=True, same_content=True):
+    from twobyteasr.recognition.recognition_input import project_content_revision
+    calls, notices, traces = [], [], []
+    loaded = load_project(studio_path)
+    current = SimpleNamespace(project_id=snapshot["project_id"],
+                              to_dict=(lambda: loaded.to_dict()) if same_content else (lambda: {"edited": True}))
+    snapshot["project_revision"] = project_content_revision(loaded.to_dict())
+    studio = SimpleNamespace(project=current, note_recognition_kept_in_memory=lambda: None,
+                             session=SimpleNamespace(project_path=studio_path),
+                             undo_stack=SimpleNamespace(isClean=lambda: clean),
+                             _recovered_autosave_pending=False,
+                             _studio_trace=lambda name, **fields: traces.append((name, fields)))
+    window = SimpleNamespace(studio_page=studio, _completion_tasks=[], _completion_task_evidence={},
+                             _studio_recognition_context={"snapshot": snapshot, "recognition_purpose": "final"},
+                             open_studio_project=lambda *a, **k: calls.append((a, k)),
+                             _show_task_notification=lambda *a, **k: notices.append(a))
+    return window, calls, notices, traces
+
+
+def test_finish_opens_the_original_project_when_it_was_not_changed(tmp_path, owned_library, monkeypatch):
+    from twobyteasr.app.ui import MainWindow
+    from twobyteasr.recognition.service import MediaResult
+    _, studio_path, snapshot, result = studio_run_result(tmp_path, monkeypatch)
+    delivered = Path(result["project"])
+    window, calls, notices, traces = _finish_window(tmp_path, studio_path, snapshot)
+    item = MediaResult(media_path="x.wav", status="success", project_path=str(delivered), job_id="studio-job",
+                       report_json_path=str(tmp_path / "report.json"), result_ref_json=result["result_ref_json"])
+    window._completion_tasks = [(item, object())]
+    window._completion_task_key = MainWindow._completion_task_key
+    window._completion_task_evidence = {MainWindow._completion_task_key(item): dict(
+        output_paths=[str(delivered)], path_entries=[("工程", str(delivered))], path_lines=[f"工程：{delivered}"],
+        details_html=f"工程：{delivered}")}
+    window._adopt_studio_recognition_result = lambda *a: MainWindow._adopt_studio_recognition_result(window, *a)
+
+    MainWindow._finish_studio_recognition(window, str(delivered), result["result_ref_json"])
+
+    (args, kwargs), = calls
+    assert Path(args[0]) == studio_path.resolve() and kwargs["source"] == "studio_recognition"
+    opened = verify_result_reference(kwargs["expected_result_ref"], project_path=studio_path)
+    assert [cue.text for cue in opened.cues] == ["工作台识别"]
+    assert not notices and not delivered.exists()
+    assert [name for name, _ in traces] == ["RECOGNITION_RESULT_WRITTEN_TO_SOURCE"]
+    # The completion page follows the project.
+    assert Path(item.project_path) == studio_path.resolve()
+    assert json.loads(item.result_ref_json)["path"] == str(studio_path.resolve())
+    evidence = window._completion_task_evidence[MainWindow._completion_task_key(item)]
+    assert evidence["output_paths"] == [str(studio_path.resolve())]
+    assert str(delivered) not in evidence["details_html"]
+    record, = _library(tmp_path)
+    assert Path(record["path"]) == studio_path.resolve()
+
+
+@pytest.mark.parametrize("clean,same_content", [(True, False), (False, True)])
+def test_finish_keeps_the_independent_result_when_the_project_changed(tmp_path, owned_library, monkeypatch,
+                                                                     clean, same_content):
+    """Edits during the run (saved or not) are never overwritten: the result stays its own project."""
+    from twobyteasr.app.ui import MainWindow
+    _, studio_path, snapshot, result = studio_run_result(tmp_path, monkeypatch)
+    delivered = Path(result["project"])
+    original_bytes = studio_path.read_bytes()
+    window, calls, notices, traces = _finish_window(tmp_path, studio_path, snapshot, clean=clean,
+                                                    same_content=same_content)
+    window._adopt_studio_recognition_result = lambda *a: MainWindow._adopt_studio_recognition_result(window, *a)
+
+    MainWindow._finish_studio_recognition(window, str(delivered), result["result_ref_json"])
+
+    assert studio_path.read_bytes() == original_bytes and delivered.is_file()
+    assert {Path(r["path"]) for r in _library(tmp_path)} == {studio_path.resolve(), delivered.resolve()}
+    if same_content:      # unsaved state only: the result project is opened as before
+        (args, _kwargs), = calls
+        assert Path(args[0]) == delivered
+    else:                 # the open project differs: the user is told where the result is
+        assert not calls and len(notices) == 1 and "识别结果" in str(notices[0][1])
 
 
 def test_large_source_same_size_mtime_and_sample_middle_change(tmp_path):

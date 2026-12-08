@@ -103,6 +103,19 @@ def _notify_changed(
         changed()
 
 
+def _media_pool_signature(project: SubtitleProject) -> tuple[tuple[str, ...], frozenset[str]]:
+    """Pool assets and the assets V1 plays: what a waveform rescan depends on."""
+    from .studio_media_pool import primary_video_track_id
+
+    track_id = primary_video_track_id(project)
+    used = frozenset(
+        clip.asset_id
+        for track in project.video_tracks if track.id == track_id
+        for clip in track.clips
+    )
+    return tuple(asset.asset_id for asset in project.media_pool), used
+
+
 class EditSequenceCommand(QUndoCommand):
     """One undo step covering the video sequence and every affected cue."""
 
@@ -123,15 +136,28 @@ class EditSequenceCommand(QUndoCommand):
         # ``None`` is an explicit structural-sharing marker: _apply leaves the
         # project's canonical cues untouched on both redo and undo.
         cues_changed = after_cues is not None and after_cues != project.cues
-        self.before_cues = copy.deepcopy(project.cues) if cues_changed else None
-        self.after_cues = copy.deepcopy(after_cues) if cues_changed else None
+        # Delta undo (2026-12-06): both lists keep their order but own private
+        # copies of only the rows that differ; see ``cue_delta``.
+        self._cue_delta = None
+        if cues_changed:
+            from .cue_delta import CueListDelta
+
+            self._cue_delta = CueListDelta(project.cues, after_cues)
+        self.before_cues = self._cue_delta.before if cues_changed else None
+        self.after_cues = self._cue_delta.after if cues_changed else None
         self.changed = changed
 
     def _apply(self, sequence: EditSequence, cues: list[StudioCue] | None) -> None:
         before = copy.deepcopy(sequence_of(self.project))
         after = copy.deepcopy(sequence)
+        delta = self._cue_delta if (
+            cues is not None and self._cue_delta is not None and self._cue_delta.owns(cues)
+        ) else None
         if cues is None:
             affected_cues: set[str] = set()
+        elif delta is not None:
+            affected_cues = delta.affected(cues, self.project.cues)
+            after_cue_map = {cue.id for cue in cues}
         else:
             before_cue_map = {cue.id: cue for cue in self.project.cues}
             after_cue_map = {cue.id: cue for cue in cues}
@@ -161,11 +187,12 @@ class EditSequenceCommand(QUndoCommand):
         if clip_status_changed:
             dirty |= DirtyDomain.CLIP_STATUS
         if primary_track_changed:
-            dirty |= (
-                DirtyDomain.MEDIA_POOL
-                | DirtyDomain.VIDEO_TRACKS
-                | DirtyDomain.AUDIO_TRACKS
-            )
+            # MEDIA_POOL is added below only when the sync really adds an
+            # asset or changes which assets V1 uses: it makes the Studio
+            # rescan every pool asset for waveforms. Razor / ripple / segment
+            # deletes inside one recording never do (2026-12-06 root cause F).
+            # VIDEO_TRACKS still snapshots and validates the media graph.
+            dirty |= DirtyDomain.VIDEO_TRACKS | DirtyDomain.AUDIO_TRACKS
         # A Razor boundary changes V1 structure but not timeline-to-source
         # mapping or subtitle pixels. Rebuilding/writing/reloading the entire
         # ASS and rescanning cue QC here only creates a delayed interaction tail.
@@ -178,7 +205,17 @@ class EditSequenceCommand(QUndoCommand):
         if cues is not None and selection_after and selection_after not in after_cue_map:
             order = [cue.id for cue in cues]
             selection_after = order[0] if order else ""
-        with state.transaction(
+        if delta is not None:
+            # A new list is built and the previous one stays intact, so this
+            # command owns cue rollback: no full-list transaction snapshot.
+            from .cue_delta import owned_cue_rollback
+
+            guard = owned_cue_rollback(self.project, delta)
+        else:
+            from contextlib import nullcontext
+
+            guard = nullcontext()
+        with guard, state.transaction(
             self.project,
             action_id=self.text(),
             dirty=dirty,
@@ -186,13 +223,19 @@ class EditSequenceCommand(QUndoCommand):
             affected_sequence_ids=affected_segments,
             affected_ranges=ranges,
             selection_after=selection_after,
-        ):
+            snapshot_cues=delta is None,
+        ) as transaction:
             replace_runtime_sequence(self.project, after, validate=False)
             if primary_track_changed:
                 from .studio_media_pool import sync_primary_video_track_from_sequence
 
+                pool_before = _media_pool_signature(self.project)
                 sync_primary_video_track_from_sequence(self.project, after)
-            if cues is not None:
+                if _media_pool_signature(self.project) != pool_before:
+                    transaction.mark_dirty(DirtyDomain.MEDIA_POOL)
+            if delta is not None:
+                self.project.cues = delta.materialize(cues, self.project.cues)
+            elif cues is not None:
                 self.project.cues = copy.deepcopy(cues)
         if not state.has_subscribers:
             _notify_changed(self.changed, before, copy.deepcopy(after))

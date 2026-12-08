@@ -359,6 +359,8 @@ def _merge_known_settings(defaults, payload):
             "paraformer",
             "funasr_nano",
             "haas_ja",
+            "cohere_transcribe",
+            "cohere_transcribe_nano",
             "glm_asr_nano",
             "canary_qwen",
             "mlx_qwen3_asr",
@@ -367,9 +369,10 @@ def _merge_known_settings(defaults, payload):
             "none",
         },
         "qwen_asr_backend": {
-            "api", "local", "firered", "firered_llm", "whisper_turbo", "sensevoice", "funasr_nano", "haas_ja", "off"
+            "api", "local", "firered", "firered_llm", "whisper_turbo", "sensevoice", "funasr_nano", "haas_ja",
+            "cohere_transcribe", "cohere_transcribe_nano", "off"
         },
-        "firered_asr_backend": {"local", "qwen_aligner", "qwen_ultra_aligner", "qwen_ultra_head", "mlx_qwen_aligner", "mfa_aligner", "whisper_turbo", "paraformer", "haas_native", "off"},
+        "firered_asr_backend": {"local", "qwen_aligner", "qwen_ultra_aligner", "qwen_ultra_head", "mlx_qwen_aligner", "mfa_aligner", "cohere_aligner", "cohere_aligner_nano", "whisper_turbo", "paraformer", "haas_native", "off"},
     }
     allowed_backends["qwen_alignment_profile"]={"official-v1","ultra-v5"}
     allowed_backends["haas_quantization"] = {"q8_0", "f16", "q4_k"}

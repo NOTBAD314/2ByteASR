@@ -100,12 +100,15 @@ def main():
     if blas_threads is None:os.environ.pop('OPENBLAS_NUM_THREADS')
     else:os.environ['OPENBLAS_NUM_THREADS']=blas_threads
     from twobyteasr.recognition import asr
-    sample=root/('assets/diagnostics/speech_zh.wav' if model=='mfa_aligner' else 'assets/diagnostics/speech_en.wav')
+    cohere_models={'cohere_transcribe','cohere_transcribe_nano'}
+    sample=root/('assets/diagnostics/speech_zh.wav' if model=='mfa_aligner' else
+                 'assets/diagnostics/speech_ja.wav' if model in cohere_models else 'assets/diagnostics/speech_en.wav')
     with wave.open(str(sample),'rb') as stream:
         rate=stream.getframerate()
         audio=np.frombuffer(stream.readframes(stream.getnframes()),dtype='<i2').astype(np.float32)/32768
     duration=len(audio)/rate
-    role={'moss':'moss','firered_llm':'firered_llm','glm_asr_nano':'glm_asr','canary_qwen':'canary'}.get(model,'main')
+    role={'moss':'moss','firered_llm':'firered_llm','glm_asr_nano':'glm_asr','canary_qwen':'canary',
+          'cohere_transcribe':'cohere','cohere_transcribe_nano':'cohere'}.get(model,'main')
     # 2026-10-14: on an Apple Silicon Mac MOSS and FireRed AED run on the Apple GPU (MPS).
     hardware=dict(cuda=False,device='cpu') if model=='mfa_aligner' else probe_device()
     cuda=hardware['cuda'];device=hardware['device']
@@ -198,6 +201,16 @@ def main():
             output=asr.transcribe_firered_llm_reference(str(sample),[dict(start=0.,end=duration)],shared_audio=audio)
         elif model in {'glm_asr_nano','canary_qwen'}:
             output=asr.transcribe_primary_reference(model,str(sample),[dict(start=0.,end=duration)],audio,duration)
+        elif model in cohere_models:
+            # 2026-12-08: one Japanese line through the real worker: it loads, transcribes and
+            # times its tokens (the alignment heads the timeline role uses).
+            from twobyteasr.recognition import cohere_backend
+            payload=cohere_backend._run_worker('transcribe',model,audio,[dict(id='readiness-ja',window_start_ms=0,
+                window_end_ms=int(duration*1000),language='Japanese')])
+            output=[row for row in payload['results'] if str(row.get('text') or '').strip() and row.get('chunks')]
+            if not output:raise RuntimeError('Cohere Transcribe 2 没有返回带时间的日语文字')
+            result['languages_executed']=['Japanese']
+            result['device_executed']=payload.get('device')
         else:
             with tempfile.TemporaryDirectory(prefix='model_readiness_') as directory:
                 temporary=Path(directory);output_path=temporary/'output.json'

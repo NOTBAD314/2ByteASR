@@ -44,7 +44,14 @@ WHISPER = Capability('decode', auto=True, manual_field='language', timing='segme
 QWEN_LOCAL = Capability('decode', QWEN_LOCAL_LANGUAGE_CODES, True, 'language', QWEN_WORD_LANGUAGE_CODES,
                         True, 'segment', False, context=True, hotwords=True)
 FIRERED = Capability('detect', frozenset({'zh', 'en'}), True, mixed=True, timing='word', native_speakers=False)
+# 2026-12-08: Cohere Transcribe 2 knows 14 languages and can detect them; this
+# app offers it for Japanese only (what was asked for and tried).
+COHERE = Capability('fixed', frozenset({'ja'}), False, timing='native_token',
+                    native_speakers=False, context=False, hotwords=False,
+                    max_request_seconds=30, app_parallel=1)
 LOCAL = {
+    'cohere_transcribe': COHERE,
+    'cohere_transcribe_nano': COHERE,
     'haas_ja': Capability('fixed', frozenset({'ja'}), False, timing='native_token',
                           native_speakers=False, context=False, hotwords=False,
                           max_request_seconds=30, app_parallel=1),
@@ -132,6 +139,8 @@ def issue(backend, requested, *, endpoint=None, strict=True):
     if code == 'auto':
         if backend == 'haas_ja':
             return 'Haas-ja-v1.0 是日語專用模型。請先指定日語，或選用支援自動辨識的主力模型。'
+        if backend in {'cohere_transcribe', 'cohere_transcribe_nano'}:
+            return 'Cohere Transcribe 2 目前只用於日語。請先指定日語，或選用支援自動辨識的主力模型。'
         return ''
     capability = cloud_capability(endpoint or {}) if backend == 'api' else LOCAL.get(backend, UNKNOWN)
     model = (endpoint or {}).get('model') if backend == 'api' else backend

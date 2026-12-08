@@ -100,7 +100,7 @@ def eligible(context, legacy, seconds):
     if str(getattr(legacy,'QWEN_ASR_BACKEND','off')) != 'off' and getattr(legacy,'USE_QWEN_ASR_REFERENCE',False):
         return False, 'independent_asr_review_not_shard_ready'
     timeline=str(getattr(legacy,'FIRERED_ASR_BACKEND',''))
-    if timeline not in {'qwen_aligner','qwen_ultra_aligner','qwen_ultra_head','mlx_qwen_aligner','mfa_aligner','off','local'}:
+    if timeline not in {'qwen_aligner','qwen_ultra_aligner','qwen_ultra_head','mlx_qwen_aligner','mfa_aligner','cohere_aligner','cohere_aligner_nano','off','local'}:
         return False, 'selected_timeline_requires_its_own_acoustic_evidence'
     if context.requested_language=='zh':
         import os

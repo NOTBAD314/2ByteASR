@@ -162,8 +162,13 @@ def translate_runtime_cues(cues, runtime_context, legacy, *, provider=None) -> d
         from ..system.task_resources import cloud_request_workers
         workers = max(1, min(cloud_request_workers(snapshot,int(getattr(legacy, "CLOUD_BATCH_WORKERS", 1) or 1)),
                              int(GLOBAL_PROVIDER_SERVICE.scheduling_capacity()["effective_workers"])))
+    # 2026-12-08: the style last confirmed in the translation dialog ("标准" until one is chosen).
+    from .translation_styles import clean_prompt, default_style
+    style = default_style(target)
+    if style.get("prompt"):
+        print(f"   [翻译] 译文语气：{style['name']}")
     result = translate(translation_source(fake), None, provider, target=target,
-                       max_items=RECOMMENDED_BATCH_ITEMS,
+                       max_items=RECOMMENDED_BATCH_ITEMS, style_prompt=clean_prompt(style.get("prompt")),
                        game_context=str(getattr(runtime_context, "game_name", "") or ""),
                        cancel_check=(lambda: bool(token and token.is_cancelled)), progress=progress, cache=cache,
                        event=request_log, workers=workers, entrypoint="recognition_auto")

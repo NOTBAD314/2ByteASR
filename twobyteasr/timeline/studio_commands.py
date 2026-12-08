@@ -67,6 +67,7 @@ def _commit_mutation(
     prepared_geometry: dict | None = None,
     local_caption_state: bool = False,
     identified_splice: bool = False,
+    entries_replaced: bool = False,
 ) -> None:
     if (mutate is None) == (prepared_geometry is None):
         raise ValueError("supply one mutation or one prepared geometry patch")
@@ -80,8 +81,9 @@ def _commit_mutation(
     legacy_inputs=legacy_review_inputs(project)
     target_ids = tuple(str(item) for item in cue_ids if str(item))
     target_id_set = set(target_ids)
-    capture_ranges = sync_caption_words or bool(dirty & (
-        DirtyDomain.CUE_TIMING | DirtyDomain.CUE_MODEL | DirtyDomain.TIMELINE_INDEX))
+    # A command that names no caption (a display setting) leaves the caption list alone.
+    capture_ranges = bool(target_ids) and (sync_caption_words or bool(dirty & (
+        DirtyDomain.CUE_TIMING | DirtyDomain.CUE_MODEL | DirtyDomain.TIMELINE_INDEX)))
     before_ranges = {
         cue.id: (int(cue.start_ms), int(cue.end_ms))
         for cue in project.cues
@@ -114,7 +116,9 @@ def _commit_mutation(
                     if "instances" in old: copy_map["instances"] = dict(old["instances"])
                     entries = copy_map.get("instances",{})
                 else: entries=copy_map
-                for cid in target_id_set:
+                # A splice exchanges whole entries and edits none in place: nothing to copy
+                # (a deleted track copied the word evidence of every caption it removed).
+                for cid in () if entries_replaced else target_id_set:
                     if cid in entries: entries[cid] = copy.deepcopy(entries[cid])
                 project.studio_state[key] = copy_map
         if legacy_inputs and LEGACY_INPUTS not in project.studio_state:
@@ -131,7 +135,7 @@ def _commit_mutation(
             if cue.id in target_id_set
         } if capture_ranges else {}
         from .studio_caption_timeline import independent_captions, sync_caption_interval_words
-        if sync_caption_words and independent_captions(project):
+        if sync_caption_words and before_ranges and independent_captions(project):
             for cue in project.cues:
                 if cue.id in before_ranges and cue.id in after_ranges and before_ranges[cue.id] != after_ranges[cue.id]:
                     sync_caption_interval_words(project, cue, before_ranges[cue.id])
@@ -182,6 +186,9 @@ def cue_by_id(project: SubtitleProject, cue_id: str) -> StudioCue:
     raise KeyError(f"cue not found: {cue_id}")
 
 
+_INTERVAL_FIELDS = frozenset(('start_ms', 'end_ms', 'speaker_id', 'id'))
+
+
 class SetCueFieldsCommand(QUndoCommand):
     def __init__(
         self,
@@ -201,7 +208,12 @@ class SetCueFieldsCommand(QUndoCommand):
         legacy_review_inputs(project)
         from .studio_edit_sequence import map_timing_to_source, source_cue_id_of
         self.source_cue_id = source_cue_id_of(self.cue_id)
-        cue = cue_by_id(project, self.cue_id)
+        from .managed_caption_fields import managed_root
+        if managed_root(project) is not None and not _INTERVAL_FIELDS & set(changes):
+            from ..projects.document_read import read_cue_by_id
+            cue = read_cue_by_id(project, self.cue_id)
+        else:
+            cue = cue_by_id(project, self.cue_id)
         if project.render_settings.get('_cue_domain') == 'timeline':
             self.source_cue_id = cue.id
         # 剪辑模式下 UI 提交的是序列域时间；映射回源域（裁边 cue 无法
@@ -256,6 +268,45 @@ class SetCueFieldsCommand(QUndoCommand):
         self._manual_before = project.studio_state.get('manual_caption_text', {}).get(self.source_cue_id)
         self._manual_container_present = 'manual_caption_text' in project.studio_state
 
+    def _manual_texts(self, values):
+        """``manual_caption_text`` after these values; None when the container goes away."""
+        manual = dict(self.project.studio_state.get('manual_caption_text') or {})
+        if self.origin in {MutationOrigin.USER_EDIT, MutationOrigin.MODEL_ADOPTION, MutationOrigin.SEARCH_REPLACE}:
+            if values is not self.before:
+                manual[self.source_cue_id] = str(values['text'])
+            elif self._manual_before is None:
+                manual.pop(self.source_cue_id, None)
+            else:
+                manual[self.source_cue_id] = self._manual_before
+            if values is self.before and not manual and not self._manual_container_present:
+                return None
+        return manual
+
+    def _apply_managed(self, values, dirty) -> bool:
+        """The same edit as one replaced row; False when this project needs the ordinary transaction."""
+        from .caption_revision import editable
+        from .managed_caption_fields import commit_fields, managed_root, reviewed_inputs
+        if _INTERVAL_FIELDS & values.keys() or values.keys() - StudioCue.__dataclass_fields__.keys():
+            return False
+        root = managed_root(self.project)
+        row = root.tree.get_by_id(self.source_cue_id) if root is not None else None
+        fields = self.project.studio_state if row is not None else {}
+        if row is None or ('text' in values and self.origin in {MutationOrigin.ASR, MutationOrigin.LLM}
+                           and self.source_cue_id in (fields.get('manual_caption_text') or {})):
+            return False
+        state = reviewed_inputs(self.project)
+        if 'text' in values:
+            state['manual_caption_text'] = self._manual_texts(values)
+        cue = editable(row)
+        for key, value in values.items():
+            setattr(cue, key, copy.deepcopy(value))
+        if values.keys() & {"style_id", "base_preset_id", "effect_id", "appearance_override"}:
+            cue.appearance_generation = int(cue.appearance_generation) + 1
+        runtime = commit_fields(self.project, root, cue, 'fields', action_id=self.text(), dirty=dirty, state=state)
+        if self.changed is not None and not runtime.has_subscribers:
+            self.changed()
+        return True
+
     def _apply(self, values: Mapping[str, object]) -> None:
         text_applied = False
 
@@ -290,14 +341,17 @@ class SetCueFieldsCommand(QUndoCommand):
             # The text still invalidates the render, timing evidence and QC.
             # Its alignment marker is independent of authored layer styling.
             dirty &= ~(DirtyDomain.CUE_STYLE | DirtyDomain.TRANSFORM)
-        _commit_mutation(
-            self.project,
-            action_id=self.text(),
-            dirty=dirty,
-            cue_ids=(self.cue_id if self.project.render_settings.get('_cue_domain') == 'timeline' else self.source_cue_id,),
-            mutate=mutate,
-            changed=self.changed, local_caption_state=True, studio_state_keys=(("caption_timeline","manual_caption_text","term_word_overrides") if dirty & DirtyDomain.CUE_TIMING else ("manual_caption_text",)),
-        )
+        if self._apply_managed(values, dirty):
+            text_applied = 'text' in values
+        else:
+            _commit_mutation(
+                self.project,
+                action_id=self.text(),
+                dirty=dirty,
+                cue_ids=(self.cue_id if self.project.render_settings.get('_cue_domain') == 'timeline' else self.source_cue_id,),
+                mutate=mutate,
+                changed=self.changed, local_caption_state=True, studio_state_keys=(("caption_timeline","manual_caption_text","term_word_overrides") if dirty & DirtyDomain.CUE_TIMING else ("manual_caption_text",)),
+            )
         if (
             text_applied
             and 'text' in values
@@ -481,18 +535,27 @@ class ReplaceCuesCommand(QUndoCommand):
     ) -> None:
         super().__init__(text)
         self.project = project
-        self.before = copy.deepcopy(project.cues)
-        self.after = copy.deepcopy(list(replacement))
+        # Delta undo (2026-12-06): ``before`` / ``after`` keep both orders but
+        # own private copies of only the rows that differ. Every other entry
+        # is the project's cue object, used as an id placeholder -- see
+        # ``cue_delta``. Read their ids freely; read values only from rows the
+        # command changed (``_delta.private_rows``).
+        from .cue_delta import CueListDelta
+        self._delta = CueListDelta(project.cues, replacement)
+        self.before = self._delta.before
+        self.after = self._delta.after
         from .caption_translation_splice import TranslationSplice
-        before_by_id = {c.id:c for c in self.before}
+        changed_before = self._delta.private_rows(self.before)
+        changed_after = self._delta.private_rows(self.after)
+        before_by_id = {c.id:c for c in changed_before}
         from ..caption_style.text_marks import remapped_override
-        for cue in self.after:
+        for cue in changed_after:
             old=before_by_id.get(cue.id)
             if old is not None and old.text!=cue.text and old.appearance_override==cue.appearance_override:
                 cue.appearance_override=remapped_override(old,cue.text)
-        after_by_id = {c.id:c for c in self.after}
-        removed = [c for c in self.before if c.id not in after_by_id or c.text != after_by_id[c.id].text]
-        inserted = [c for c in self.after if c.id not in before_by_id or c.text != before_by_id[c.id].text]
+        after_by_id = {c.id:c for c in changed_after}
+        removed = [c for c in changed_before if c.id not in after_by_id or c.text != after_by_id[c.id].text]
+        inserted = [c for c in changed_after if c.id not in before_by_id or c.text != before_by_id[c.id].text]
         self._translations = TranslationSplice(project, removed, inserted)
         self.changed = changed
         self.origin = MutationOrigin(origin)
@@ -502,12 +565,17 @@ class ReplaceCuesCommand(QUndoCommand):
         self._translation_states = None
 
     def _apply(self, cues: list[StudioCue], selection_override: str | None = None) -> None:
-        before = {cue.id: cue for cue in self.project.cues}
-        after = {cue.id: cue for cue in cues}
-        affected = {
-            cue_id for cue_id in set(before) | set(after)
-            if before.get(cue_id) != after.get(cue_id)
-        }
+        delta = self._delta if self._delta.owns(cues) else None
+        if delta is not None:
+            affected = delta.affected(cues, self.project.cues)
+            after = {cue.id for cue in cues}
+        else:
+            before = {cue.id: cue for cue in self.project.cues}
+            after = {cue.id: cue for cue in cues}
+            affected = {
+                cue_id for cue_id in set(before) | set(after)
+                if before.get(cue_id) != after.get(cue_id)
+            }
         state = state_for(self.project)
         selection_after = state.selected_cue_id if selection_override is None else selection_override
         if selection_after and selection_after not in after:
@@ -523,28 +591,39 @@ class ReplaceCuesCommand(QUndoCommand):
                 if replacement_order
                 else ""
             )
-        _commit_mutation(
-            self.project,
-            action_id=self.text(),
-            dirty=(
-                DirtyDomain.CUE_MODEL
-                | DirtyDomain.CUE_CONTENT
-                | DirtyDomain.CUE_TIMING
-                | DirtyDomain.TIMELINE_INDEX
-                | DirtyDomain.TIMELINE_PIXELS
-                | DirtyDomain.NATIVE_SUBTITLE
-                | DirtyDomain.QC
-                | DirtyDomain.AUTOSAVE
-                | getattr(self, "additional_dirty", DirtyDomain.NONE)
-            ),
-            cue_ids=affected,
-            mutate=lambda: self._mutate(cues),
-            changed=self.changed,
-            selection_after=selection_after,
+        dirty = (
+            DirtyDomain.CUE_MODEL
+            | DirtyDomain.CUE_CONTENT
+            | DirtyDomain.CUE_TIMING
+            | DirtyDomain.TIMELINE_INDEX
+            | DirtyDomain.TIMELINE_PIXELS
+            | DirtyDomain.NATIVE_SUBTITLE
+            | DirtyDomain.QC
+            | DirtyDomain.AUTOSAVE
+            | getattr(self, "additional_dirty", DirtyDomain.NONE)
         )
+        if delta is None:
+            _commit_mutation(
+                self.project, action_id=self.text(), dirty=dirty, cue_ids=affected,
+                mutate=lambda: self._mutate(cues), changed=self.changed,
+                selection_after=selection_after,
+            )
+            return
+        # The command builds a new list and leaves the previous one intact,
+        # so it owns rollback: no full-list snapshot inside the transaction.
+        from .cue_delta import owned_cue_rollback
+        with owned_cue_rollback(self.project, delta):
+            _commit_mutation(
+                self.project, action_id=self.text(), dirty=dirty, cue_ids=affected,
+                mutate=lambda: self._mutate(cues), changed=self.changed,
+                selection_after=selection_after, snapshot_cues=False,
+            )
 
     def _mutate(self, cues: list[StudioCue]) -> None:
-        self.project.cues = copy.deepcopy(cues)
+        if self._delta.owns(cues):
+            self.project.cues = self._delta.materialize(cues, self.project.cues)
+        else:
+            self.project.cues = copy.deepcopy(cues)
         states = getattr(self, '_translation_states', None)
         if states is not None:
             from ..subtitle_rules.subtitle_translation import restore_snapshot
@@ -577,11 +656,18 @@ class CleanupCuesCommand(ReplaceCuesCommand):
 
     def _apply(self, cues, selection_override=None):
         state = state_for(self.project)
-        with state.transaction(
+        from contextlib import nullcontext
+        from .cue_delta import owned_cue_rollback
+        owned = self._delta.owns(cues)
+        # Handoff reconciliation and validation run when this outer
+        # transaction commits, so the rollback/adoption scope lives here.
+        guard = owned_cue_rollback(self.project, self._delta) if owned else nullcontext()
+        with guard, state.transaction(
             self.project, action_id="caption_cleanup",
             dirty=(DirtyDomain.CUE_MODEL | DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_TIMING
                    | DirtyDomain.PROJECT_METADATA | DirtyDomain.ADVANCED_PREVIEW),
             affected_cue_ids=(cue.id for cue in (*self.before, *self.after)),
+            snapshot_cues=not owned,
         ):
             super()._apply(cues, selection_override)
 
@@ -615,7 +701,15 @@ class SpliceCuesCommand(QUndoCommand):
     storage, and every inserted cue is validated (id uniqueness + timing)
     before the splice so the no-snapshot transaction cannot fail after the
     list has been mutated.
+
+    A subclass that changes more in the same step (a deleted track also removes its
+    speaker) sets ``also(forward)``, run inside the transaction after the splice, with
+    ``also_dirty``, ``also_cue_ids`` and ``also_state_keys``.
     """
+    also = None
+    also_dirty = DirtyDomain.NONE
+    also_cue_ids = frozenset()
+    also_state_keys = ()
 
     def __init__(
         self,
@@ -732,6 +826,8 @@ class SpliceCuesCommand(QUndoCommand):
                 for key,value in caption_receipts.items():
                     if value is None:receipts.pop(key,None)
                     else:receipts[key]=copy.deepcopy(value)
+            if self.also is not None:
+                self.also(inserted_source is self._after_cues)
 
         _commit_mutation(
             self.project,
@@ -745,14 +841,16 @@ class SpliceCuesCommand(QUndoCommand):
                 | DirtyDomain.NATIVE_SUBTITLE
                 | DirtyDomain.QC
                 | DirtyDomain.AUTOSAVE
+                | self.also_dirty
             ),
-            cue_ids=affected,
+            cue_ids=affected | self.also_cue_ids,
             mutate=mutate,
             changed=self.changed,
             selection_after=selection_after,
             snapshot_cues=False,
             sync_caption_words=caption_receipts is None, identified_splice=True,
-            local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"),
+            local_caption_state=True, entries_replaced=caption_receipts is not None,
+            studio_state_keys=("caption_timeline","term_word_overrides",*self.also_state_keys),
             generation_metadata_keys=("translations","translation_records"),
         )
 
@@ -1652,7 +1750,7 @@ def add_cue_command(
     spliced = _splice_add(project, cue, changed)
     if spliced is not None:
         return spliced
-    replacement = [*copy.deepcopy(project.cues), copy.deepcopy(cue)]
+    replacement = [*project.cues, cue]
     replacement.sort(key=lambda item: (item.start_ms, item.end_ms, item.id))
     return ReplaceCuesCommand(project, replacement, "Add subtitle", changed, selection_after=cue.id)
 
@@ -2179,15 +2277,21 @@ class BatchTimingCommand(QUndoCommand):
                 if cue.id in values:
                     cue.start_ms, cue.end_ms = values[cue.id]
 
-        _commit_mutation(
-            self.project,
-            action_id=self.text(),
-            local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"),
-            dirty=_field_domains(("start_ms", "end_ms")),
-            cue_ids=values.keys(),
-            mutate=mutate,
-            changed=self.changed,
-        )
+        # Only start/end change: this command owns their rollback, so the
+        # transaction does not deep-copy every target cue (all of them for
+        # "shift all subtitles": ~1 s of copies on 10,000 cues per redo/undo).
+        from .cue_delta import owned_timing_rollback
+        with owned_timing_rollback(self.project, values.keys()):
+            _commit_mutation(
+                self.project,
+                action_id=self.text(),
+                local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"),
+                dirty=_field_domains(("start_ms", "end_ms")),
+                cue_ids=values.keys(),
+                mutate=mutate,
+                changed=self.changed,
+                snapshot_cues=False,
+            )
 
     def redo(self): self._apply(self.after)
     def undo(self): self._apply(self.before)

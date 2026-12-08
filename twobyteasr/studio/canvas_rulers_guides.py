@@ -76,13 +76,20 @@ class CanvasRulers(QWidget):
         self._sync_geometry()
 
     def _watch_ancestors(self):
+        from shiboken6 import isValid
         owners = []
-        widget = self.picture
+        widget = self.picture if isValid(self.picture) else None
         while widget is not None:
             owners.append(widget)
             widget = widget.parentWidget()
+        # 2026-12-08: a former ancestor can be gone by now. The export page borrows the
+        # picture and is deleted right after handing it back; Qt runs that deletion before
+        # the queued re-sync, so the old list still named the page's frames. Touching one
+        # raised 「Internal C++ object (QFrame) already deleted」, the list was never
+        # replaced, and every later project open failed at 建立时间轴. A deleted widget
+        # has already dropped its event filters.
         for widget in self._owners:
-            if widget not in owners: widget.removeEventFilter(self)
+            if isValid(widget) and widget not in owners: widget.removeEventFilter(self)
         for widget in owners:
             if widget not in self._owners: widget.installEventFilter(self)
         self._owners = owners
@@ -99,8 +106,17 @@ class CanvasRulers(QWidget):
         except RuntimeError: return True
 
     def _sync_geometry(self):
+        from shiboken6 import isValid
         self._watch_ancestors()
         picture = self.picture
+        if not isValid(picture):
+            self._gate_timer.stop(); self.hide()
+            return
+        if not self.requested and self.isHidden():
+            # 2026-12-08: switched off. Every divider step resized the picture and re-measured,
+            # re-masked and repainted the hidden rulers; set_requested(True) measures again.
+            self._gate_timer.stop()
+            return
         origin = picture.mapToGlobal(QPoint()) if self.floating else QPoint()
         self.setGeometry(QRect(origin, picture.size()))
         self.redraw()
@@ -193,12 +209,17 @@ class CanvasRulers(QWidget):
         return QRect(left, top, width, height)
 
     def eventFilter(self, owner, event):
-        if owner in self._owners:
+        if owner in self.__dict__.get('_owners', ()):   # empty while the rulers are being torn down
             kind = event.type()
             if self.floating and kind == QEvent.Type.Hide:
                 self.hide()
-            if kind in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show, QEvent.Type.Hide,
-                        QEvent.Type.WindowStateChange, QEvent.Type.ParentChange, QEvent.Type.DevicePixelRatioChange):
+            if kind in (QEvent.Type.Resize, QEvent.Type.Move) and owner is self.picture and self.isVisible():
+                # 2026-12-08: the floating rulers are their own window; follow the picture in
+                # the same turn as its resize (the queued re-sync lagged a divider step behind).
+                self._sync_timer.stop()
+                self._sync_geometry()
+            elif kind in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show, QEvent.Type.Hide,
+                          QEvent.Type.WindowStateChange, QEvent.Type.ParentChange, QEvent.Type.DevicePixelRatioChange):
                 self._sync_timer.start()
         return False
 

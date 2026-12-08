@@ -18,10 +18,12 @@ PRIMARY_NAMES = {
     "moss": "MOSS", "sensevoice": "SenseVoice", "api": "在线 API", "qwen_local": "Qwen3-ASR",
     "firered": "FireRedASR2", "paraformer": "Paraformer", "whisper_turbo": "Whisper", "funasr_nano": "Fun-ASR Nano",
     "glm_asr_nano": "GLM-ASR", "canary_qwen": "Canary", "mlx_qwen3_asr": "Qwen3-ASR (MLX)",
+    "cohere_transcribe": "Cohere Transcribe 2", "cohere_transcribe_nano": "Cohere Transcribe 2 Nano",
 }
 TIMELINE_NAMES = {
     "local": "FireRedASR2-AED", "qwen_aligner": "Qwen3 对齐", "qwen_ultra_aligner": "Qwen3 Ultra 对齐", "qwen_ultra_head": "Qwen3 Ultra + Local Head", "mlx_qwen_aligner": "Qwen3 对齐",
     "mfa_aligner": "MFA（实验）", "paraformer": "Paraformer", "whisper_turbo": "Whisper", "off": "已关闭",
+    "cohere_aligner": "Cohere Transcribe 2", "cohere_aligner_nano": "Cohere Transcribe 2 Nano",
 }
 LANGUAGE_NAMES = {
     "zh": "中文", "ja": "日语", "en": "英语", "ko": "韩语", "es": "西班牙语", "de": "德语",

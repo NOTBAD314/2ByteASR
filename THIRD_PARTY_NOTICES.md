@@ -67,12 +67,13 @@
 | Cubic11 1.451、SourceHan2.005、ZCOOL2.001/1.000、SmileySans2.0.1 | A/B，字体原件及副本 | OFL全文和具体版权保留；WOFF2本地转换及保留字体名条件另列；font逐项含来源 |
 | JetBrains Mono 2.304 Regular（2026-11-22 起，下一版安装包随附） | A/B，`assets/fonts/JetBrainsMono-Regular.ttf` 及 `renderer/public/fonts/` 同字节副本；只用于 AI 设计动态模板的装饰小字 | OFL-1.1，Copyright 2020 The JetBrains Mono Project Authors；未修改。原文 `assets/fonts/JetBrainsMono-OFL.txt`，来源、提交与 SHA-256 见 `JetBrainsMono-SOURCE.json`；[上游固定标签](https://github.com/JetBrains/JetBrainsMono/tree/v2.304) |
 | QtAwesome1.4.0与12个TTF | B | 代码MIT不覆盖字体：FA5.15.4/6.7.2字体OFL/图标CC-BY/代码MIT；Codicon0.0.36 CC-BY4；MDI5.9.55/6.9.96字体Apache2；Phosphor1.3.0 MIT；Remixicon2.5.0 Apache2。Elusive2.0精确原文仍缺。`materials/fonts/`及逐项官方版本来源 |
+| RapidOCR 3.10.0（含 PP-OCRv6 small 检测/识别与方向分类共 3 个 ONNX 模型）、ONNX Runtime 1.23.2 CPU、opencv-python-headless 4.11.0.86、NumPy 2.2.6、Shapely 2.1.2、pyclipper 1.4.0、omegaconf 2.4.0、PyYAML、Pillow、tqdm、colorama、requests、charset-normalizer、idna、urllib3、certifi、colorlog、coloredlogs、humanfriendly、pyreadline3、flatbuffers、protobuf、sympy、mpmath、packaging、six（共 26 个 wheel，版本与 SHA-256 锁在 `scripts/ocr_runtime_packages.json`） | C，首次使用时下载：用户第一次在工作台「画面证据」用本地扫字并同意后，从 PyPI 官方或国内镜像下载到独立的运行环境（`runtimes/ocr/`，约 106 MB 下载、270 MB 落盘）。**不在安装包里**，主程序不加载这些包 | RapidOCR 代码 Apache-2.0；PP-OCRv6 模型出自 PaddleOCR（Apache-2.0），经 RapidAI 转为 ONNX，随 RapidOCR wheel 分发；ONNX Runtime MIT；OpenCV Apache-2.0（wheel 内含 FFmpeg 等组件，各自许可见 wheel 内文件）；NumPy、sympy、mpmath、colorama、idna、omegaconf、protobuf BSD-3-Clause；Shapely BSD-3-Clause（内含 GEOS，LGPL-2.1，动态链接）；Pillow MIT-CMU；requests、flatbuffers Apache-2.0；packaging Apache-2.0 或 BSD-2-Clause；tqdm MPL-2.0 与 MIT；certifi MPL-2.0；pyclipper、PyYAML、charset-normalizer、urllib3、colorlog、coloredlogs、humanfriendly、six MIT；pyreadline3 BSD-3-Clause。文件由用户的电脑直接从包索引取得，各 wheel 自带的许可文件原样留在运行环境里；许可类别按各包元数据填写，逐项原文没有并入 `licenses/materials/`。[RapidOCR v3.10.0](https://github.com/RapidAI/RapidOCR/tree/v3.10.0)、[ONNX Runtime v1.23.2](https://github.com/microsoft/onnxruntime/tree/v1.23.2) |
 | GIMP bridge本地快照 | A/B，插件源码 | 插件GPL3+及全文保留；完整GIMP为D/E，未在Setup。保留GPL3-or-later，不能统一改为only |
 | ag-psd31.0.2、pako/base64-js bundle | A/B，PSD处理 | 原许可保留，后两者精确版本/构建锁仍未查明；vendored逐项记录 |
 | 参考图与封面模板、商标、技能文本 | A/B，实际资源/模板 | 2026-10-01源码替换：原游戏/CBR拼图和录播背景退出新资源，改为随附可编辑SVG的原创几何示意/山谷，适用项目GPL-3.0-only；保留OFL字体原文。旧test.3发行物仍含旧图，不能追溯重标。其他商标和技能文本保持各自权利范围，源码替换不自动证明新Setup已更新 |
 | 用户另配ASR/LLM/OSS及CLI服务 | D；客户SDK另列B | 各服务独立条款，未提供用户密钥。软件许可不豁免服务、模型或素材条件 |
 
-当前B未发现QtWebEngine、ONNX Runtime、libmpv/Python-mpv或HyperFrames运行时，不把整个开发环境当作安装包。QtPdf/PDFium与独立Chromium仍需单列；名为HyperFrames的作品目录、直接分发的技能文本和渲染输出也是不同范围。
+当前B未发现QtWebEngine、ONNX Runtime、libmpv/Python-mpv或HyperFrames运行时（ONNX Runtime 只在首次使用时下载的 RapidOCR 运行环境里，属C），不把整个开发环境当作安装包。QtPdf/PDFium与独立Chromium仍需单列；名为HyperFrames的作品目录、直接分发的技能文本和渲染输出也是不同范围。
 
 部分原生DLL（含Microsoft运行组件）、下载运行环境及资产的精确来源/再分发依据仍未闭合，见“未取得独立原文”的项。不能由父包许可、免费发布或能够下载推定许可已确认。
 

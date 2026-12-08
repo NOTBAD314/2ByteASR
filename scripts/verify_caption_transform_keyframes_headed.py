@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 COUNT = 250
 
 
-def _fixture(out: Path) -> Path:
+def _fixture(out: Path, tools: Path) -> Path:
     from twobyteasr.app.sample_project import SAMPLE_SECONDS, ensure_sample_project, sample_root
     from twobyteasr.projects.studio_project import project_from_runtime_cues, save_project
     ensure_sample_project()
@@ -37,9 +37,9 @@ def _fixture(out: Path) -> Path:
     return save_project(project, path)
 
 
-def main() -> int:
+def main(scenario='caption-transform-keyframes', build=_fixture, about=__doc__) -> int:
     from verify_smooth_dialogs_bunny_headed import SETTINGS, _project_root
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=about)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--tools', type=Path, help='a folder with ffmpeg/ and mpv/ (default: the project tools/)')
     parser.add_argument('--timeout', type=int, default=300)
@@ -55,7 +55,8 @@ def main() -> int:
     sys.path.insert(0, str(ROOT))
     from twobyteasr.test_isolation import install
     install()
-    fixture = _fixture(out)
+    tools = (args.tools or invoker / 'tools').resolve()
+    fixture = build(out, tools)
     local, roaming = out / 'local', out / 'roaming'
     local.mkdir()
     roaming.mkdir()
@@ -65,14 +66,13 @@ def main() -> int:
     if args.exe is not None:                           # the package reads 2BYTEASR_USER_DATA_ROOT (local/)
         (local / '2ByteASR').mkdir()
         (local / '2ByteASR' / settings.name).write_text(settings.read_text('utf-8'), 'utf-8')
-    tools = (args.tools or invoker / 'tools').resolve()
     path = os.pathsep.join([str(tools / 'mpv'), str(tools / 'ffmpeg' / 'bin'), str(tools / 'ffmpeg'),
                             os.environ.get('PATH', '')])
     env = {k: v for k, v in os.environ.items() if not k.startswith('TWOBYTEASR_')}
     env.update(LOCALAPPDATA=str(local), APPDATA=str(roaming), **{'2BYTEASR_USER_DATA_ROOT': str(local)},
                PATH=path, TWOBYTEASR_STARTUP_PROJECT=str(fixture), TWOBYTEASR_TEST_ROOT=str(profile),
                PYTHONUTF8='1', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONFAULTHANDLER='1',
-               TWOBYTEASR_ACCEPTANCE_DIR=str(out), TWOBYTEASR_ACCEPTANCE_SCENARIO='caption-transform-keyframes',
+               TWOBYTEASR_ACCEPTANCE_DIR=str(out), TWOBYTEASR_ACCEPTANCE_SCENARIO=scenario,
                TWOBYTEASR_INVOKER_CWD=str(invoker), TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',
                TWOBYTEASR_STARTUP_RAISE='1', QT_QPA_PLATFORM='windows',
                NO_PROXY='127.0.0.1,localhost', HTTP_PROXY='http://127.0.0.1:9', HTTPS_PROXY='http://127.0.0.1:9')

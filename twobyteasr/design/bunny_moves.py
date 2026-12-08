@@ -54,6 +54,7 @@ class Pose:
     glare: float | None = None      # force the glasses' glare sweep to this progress (0..1)
     base: bool = True               # keep the mood's own idle motion underneath
     hang: float = 0.0               # degrees about the key ring (dangling from a control, 2026-11-26)
+    gravity: bool = False           # 2026-12-08: ``turn`` also tips her loose parts (ears and hair hang to the floor)
 
     def valid(self) -> bool:
         # Bounds are in the authored 900 × 888 canvas, independent of screen DPI.
@@ -544,6 +545,99 @@ def _drum(k, t):          # 陪你打字：两爪轮流在桌边敲敲敲（loop
                 layer_turn=_ears(-6 + 6 * a, 6 + 6 * a), layer_shift={'眉毛': (0, 4)}, base=False)
 
 
+# 2026-12-08 (user: "she keeps sneaking up on the pointer; let her not grab it but rub her head on it to
+# be petted, like a kitten; and now and then just flop over and show her belly"). Built only from her
+# own rig: the whole body's turn about the feet, layer turns and shifts, the paws, the feet layer.
+CREEP_S = 0.5
+NUZZLE_S = 0.9
+ROLL_OVER_S = 0.75
+BELLY_S = 1.6                       # one roll from side to side on her back (loops)
+ROLL_UP_S = 0.9
+BELLY_ANGLE = -104.0                # degrees she lies at: on her back, head a little low, feet up
+# Her outline on the rig canvas (alpha bounds of the layers): the key ring, ear tips, the widest hair,
+# the bottom of the hair, her shoes. Where she touches the floor when turned is the lowest of these.
+_OUTLINE = ((452.0, 12.0), (302.0, 92.0), (616.0, 92.0), (178.0, 420.0), (739.0, 420.0),
+            (214.0, 610.0), (702.0, 610.0), (400.0, 668.0), (512.0, 668.0))
+_PIVOT = FEET
+
+
+def _lie_offset(degrees: float) -> tuple[float, float]:
+    """(dx, dy) that keeps her turned by ``degrees`` (about her feet) lying on the floor she stood on,
+    centred where she stood (canvas units)."""
+    a = math.radians(degrees)
+    c, s = math.cos(a), math.sin(a)
+    xs, ys = [], []
+    for x, y in _OUTLINE:
+        ox, oy = x - _PIVOT[0], y - _PIVOT[1]
+        xs.append(ox * c - oy * s)
+        ys.append(ox * s + oy * c)
+    floor = 668.0 - _PIVOT[1]
+    middle = (178.0 + 739.0) / 2 - _PIVOT[0]
+    return middle - (min(xs) + max(xs)) / 2, floor - max(ys)
+
+
+def _creep(k, t):         # 蹑手蹑脚：压低身子，耳朵朝前，小爪轮流往前挪（loops: one loop a step）
+    a = math.sin(k * 2 * math.pi)
+    return Pose(sy=.9, sx=1.05, dy=10 + 3 * abs(a), turn=4 + 2 * a,
+                layer_turn={**_ears(14 + 4 * a, -14 + 4 * a), '脚': 10 * a},
+                paws={'left': (-4, -14 - 10 * max(0.0, a), -8), 'right': (4, -14 - 10 * max(0.0, -a), 8)},
+                layer_shift={'眉毛': (0, -8)}, base=False)
+
+
+def _nuzzle(k, t):        # 蹭蹭：像小猫一样把头歪过去来回蹭，眯眼脸红，耳朵往后贴，小爪踩奶（loops: one rub）
+    a = math.sin(k * 2 * math.pi)                      # the rub, from side to side
+    press = .5 - .5 * math.cos(k * 4 * math.pi)        # pressing in, twice a rub
+    knead = math.sin(t * 2 * math.pi * 2.2)
+    return Pose(turn=6 * a, dx=8 * a, dy=6 * press, sx=1 + .03 * press, sy=1 - .035 * press,
+                eyes_closed=True, blush=1.9,
+                layer_turn={**_ears(-26 + 7 * a, 26 + 7 * a), '头饰': 5 * a, '左发': 3 * a, '右发': 3 * a},
+                layer_shift={'刘海': (-5 * a, 0), '眉毛': (0, 8)},
+                paws={'left': (12, -10 - 8 * max(0.0, knead), 14, 1.05), 'right': (-12, -10 - 8 * max(0.0, -knead), -14, 1.05)},
+                base=False)
+
+
+def _belly_pose(angle: float, lying: float, kick: float = 0.0, mouth: bool = False) -> Pose:
+    """Lying turned by ``angle`` (about her feet); ``lying`` 0..1 how far her paws and feet are up;
+    ``kick`` -1..1 her feet pedalling. The same arguments give the same pose, so the three moves join up."""
+    dx, dy = _lie_offset(angle)
+    w = lying
+    return Pose(turn=angle, dx=dx, dy=dy, gravity=True, eyes_closed=w > .35, blush=1 + 1.1 * w,
+                mouth_open=mouth,
+                # In her own (turned) frame "up in the air" is +x: paws curled up at her chest, feet raised.
+                paws={'left': (96 * w, -40 * w + 10 * kick * w, -80 * w, 1 + .25 * w),
+                      'right': (70 * w, -44 * w - 10 * kick * w, -50 * w, 1 + .25 * w)},
+                layer_shift={'脚': (88 * w, -10 * w), '眉毛': (0, 6 * w)},
+                layer_turn={**_ears(-18 * w, -10 * w), '脚': -22 * w + 16 * kick * w},
+                base=False)
+
+
+def _roll_over(k, t):     # 躺倒：往后一歪，侧着躺下，小爪小脚收起来
+    if k < .7:
+        u = k / .7
+        angle = BELLY_ANGLE * u * u                    # tips over, faster as she goes (gravity)
+    else:
+        u = (k - .7) / .3
+        angle = BELLY_ANGLE + 7 * math.sin(math.pi * u)   # a little bounce on the floor
+    return _belly_pose(angle, ease(max(0.0, (k - .35) / .65)))
+
+
+def _belly_up(k, t):      # 翻肚皮：仰躺着左右打滚，小爪蜷在胸前，小脚在空中蹬（loops: one roll）
+    roll = math.sin(k * 2 * math.pi)
+    return _belly_pose(BELLY_ANGLE + 9 * roll, 1.0, kick=math.sin(k * 4 * math.pi), mouth=roll > .55)
+
+
+def _roll_up(k, t):       # 翻身起来：一骨碌坐起，蹦一下站好，耳朵弹一弹
+    u = ease(min(1.0, k / .7))
+    angle = BELLY_ANGLE * (1 - u)
+    pose = _belly_pose(angle, 1 - u)
+    hop = math.sin(math.pi * min(1.0, k / .7)) * 34
+    pose.dy -= hop
+    spring = math.sin(max(0.0, k - .7) / .3 * math.pi * 2) * (1 - k) * 3
+    pose.layer_turn = {**pose.layer_turn, **_ears(pose.layer_turn['左耳'] + 18 * spring,
+                                                  pose.layer_turn['右耳'] - 18 * spring)}
+    return pose
+
+
 MOVES = {
     'tilt': Move(1.6, _tilt, title='歪头疑惑'),
     'ears_up': Move(1.0, _ears_up, title='耳朵竖直抖一抖'),
@@ -600,6 +694,11 @@ MOVES = {
     'dust_off': Move(1.4, _dust_off, title='拍拍身上的灰'),
     'rub_head': Move(1.6, _rub_head, title='揉揉摔疼的头'),
     'drum': Move(0.42, _drum, loop=True, title='陪你敲键盘'),
+    'creep': Move(CREEP_S, _creep, loop=True, title='蹑手蹑脚靠近'),
+    'nuzzle': Move(NUZZLE_S, _nuzzle, loop=True, title='蹭蹭光标'),
+    'roll_over': Move(ROLL_OVER_S, _roll_over, title='躺倒'),
+    'belly_up': Move(BELLY_S, _belly_up, loop=True, title='翻肚皮打滚'),
+    'roll_up': Move(ROLL_UP_S, _roll_up, title='翻身起来'),
 }
 
 

@@ -127,7 +127,9 @@ def test_bad_edit_span_falls_back_only_for_that_cue(context, monkeypatch, edits)
         assert result.succeeded=={1,2} and not result.failures
         assert result.details[2]['rejected_edits'][0]['rule_id']=='source_quote_not_found'
     else:
-        assert result.succeeded == {1} and result.failures == {2: 'semantic_validation'}
+        # 2026-12-07: two edits on the same range are settled locally (the first
+        # stands); the cue is no longer sent back to its original text.
+        assert result.succeeded == {1, 2} and not result.failures
     assert result[2] == 'A second line'
 
 

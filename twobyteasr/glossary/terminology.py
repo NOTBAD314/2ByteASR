@@ -184,7 +184,10 @@ class GlossarySnapshot:
 
     def evidence(self) -> dict[str, Any]:
         spellings = TermResolver(self).canonical_spellings
-        aliases, corrections = [], []
+        # Each pair once, in file order. Sets remember what is listed: looking every pair up in
+        # the lists themselves took seconds per call on 10,000 aliases (2026-12-07; the proofread
+        # page asks once per 160 captions, and its window crawled meanwhile).
+        aliases, corrections, listed = [], [], set()
         for library in self.libraries:
             for term in library.terms:
                 if not term.confirmed or not term.correction_enabled:
@@ -192,13 +195,14 @@ class GlossarySnapshot:
                 canonical = spellings.get(term.canonical.casefold(), term.canonical)
                 for alias in term.aliases:
                     if alias != canonical:
-                        row = {"alias": alias, "canonical": canonical}
-                        if row not in aliases:
-                            aliases.append(row)
-                        correction = {"wrong": alias, "correct": canonical,
-                            "category": term.category, "origin": term.origin}
-                        if correction not in corrections:
-                            corrections.append(correction)
+                        if (alias, canonical) not in listed:
+                            listed.add((alias, canonical))
+                            aliases.append({"alias": alias, "canonical": canonical})
+                        key = (alias, canonical, term.category, term.origin)
+                        if key not in listed:
+                            listed.add(key)
+                            corrections.append({"wrong": alias, "correct": canonical,
+                                "category": term.category, "origin": term.origin})
         return {"enabled_glossary_ids": [x.id for x in self.libraries],
             "game_or_content_names": [x.name for x in self.libraries],
             "canonical_terms": list(dict.fromkeys(

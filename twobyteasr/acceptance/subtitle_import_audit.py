@@ -18,7 +18,7 @@ def start(window, output):
     from ..projects.subtitle_import import imported_track
     from ..projects.studio_runtime_state import state_for
     from ..timeline.studio_commands import SetSpeakersVisibilityCommand
-    from ..timeline.studio_track_delete import DeleteTrackCommand
+    from ..timeline.studio_track_delete import DeleteSubtitleTracksCommand
     from ..exports.studio_subtitle_export import compile_srt, export_subtitle_artifacts, SubtitleExportOptions
     from ..design.theme_manager import apply_theme
     from .blank_project_audit import _capture
@@ -153,7 +153,7 @@ def start(window, output):
             yield .2
             self.check("track output visibility independent", len(p.project.visible_cues()) == 6 and len(p.project.cues) == 7)
             p._undo_interactive()
-            p.undo_stack.push(DeleteTrackCommand(p.project, "subtitle", target, p))
+            p.undo_stack.push(DeleteSubtitleTracksCommand(p.project, [target], p))
             yield .2
             self.check("independent track deletion", len(p.project.cues) == 6)
             p._undo_interactive()

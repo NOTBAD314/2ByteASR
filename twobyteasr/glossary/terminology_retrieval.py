@@ -133,8 +133,11 @@ def _shared(left, right):
     return sum(min(count, right.get(char, 0)) for char, count in left.items())
 
 
-def retrieve_candidates(snapshot, segments, context_before='', context_after='', *, scene=None):
-    """Complete enabled recall with per-position evidence; fuzzy rows never edit."""
+def retrieve_candidates(snapshot, segments, context_before='', context_after='', *, scene=None, checkpoint=None):
+    """Complete enabled recall with per-position evidence; fuzzy rows never edit.
+
+    ``checkpoint()`` is called once per term: where a caller cancels the recall or lets it wait
+    (the proofread page pauses it while the user scrolls or types)."""
     catalog, variant_sounds = _catalog_index(snapshot)
     texts = []
     primary_texts = []
@@ -175,6 +178,8 @@ def retrieve_candidates(snapshot, segments, context_before='', context_after='',
         by_sound[(len(value), sound[-3:])].add(value)
     retrieved = []
     for row in catalog.values():
+        if checkpoint is not None:
+            checkpoint()
         best = {}
         for variant in (row['canonical'], *row['aliases']):
             term = content(variant)

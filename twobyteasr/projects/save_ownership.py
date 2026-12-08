@@ -8,7 +8,9 @@ session. Its formal saves use the existing deep comparison.
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from functools import wraps
+from operator import is_
 
+from .document_read import FieldDirectory
 from .studio_project import SubtitleProject
 
 MUTABLE_FIELDS = frozenset((
@@ -30,6 +32,54 @@ class SaveOwner:
         self.field_signatures = {}
         self.cue_borrows = 0
         self.studio_bound = False
+        self._evidence = {}
+        self.watched = ()           # borrowed captions someone still holds (caption_reclaim)
+        self.on_retire = None
+
+    def watched_change(self):
+        """Someone wrote to a caption borrowed before the managed document: publish that write.
+
+        Asked before every managed edit and save."""
+        if not self.watched or self.legacy or self.read_depth:return
+        from marshal import dumps
+        late = {cue.id for cue, data in self.watched if dumps(vars(cue), 2) != data}
+        if not late:return
+        from .studio_runtime_state import DirtyDomain as D, state_for
+        project = self.project()
+        self.retire()
+        runtime = state_for(project)
+        if runtime._active is None:
+            with runtime.transaction(project, action_id='borrowed_caption_write', affected_cue_ids=late,
+                                     dirty=D.CUE_MODEL|D.CUE_CONTENT|D.CUE_TIMING|D.CUE_STYLE|D.TIMELINE_INDEX|D.TIMELINE_PIXELS
+                                     |D.NATIVE_SUBTITLE|D.ADVANCED_PREVIEW|D.QC|D.AUTOSAVE):
+                pass
+
+    def _lend_watched(self, project):
+        """The caption list again, with the objects others still hold in their old places."""
+        from marshal import dumps, loads
+        rows = vars(project)['_caption_revision'].field('cues')
+        places = {cue.id: i for i, cue in enumerate(rows)}
+        for cue, data in self.watched:
+            before = loads(data)
+            i = places.get(before['id'])
+            if i is None:continue
+            written = {key: value for key, value in vars(cue).items() if value != before.get(key)} if dumps(vars(cue), 2) != data else {}
+            for key, value in {**vars(rows[i]), **written}.items():setattr(cue, key, value)
+            rows[i] = cue
+        vars(project)['cues'] = rows
+
+    def know_evidence(self, kind, subject, rows):
+        self._evidence[kind] = subject, dict(rows)
+
+    def knows_evidence(self, kind, subject, rows):
+        """These recognition rows are the objects whose content ``subject`` holds.
+
+        Comparing 10,000 rows by content took 30 ms of every edit. Editing code adds
+        or replaces rows and never changes one in place (studio_revisions._frozen_evidence);
+        a formal save still compares their content."""
+        known = self._evidence.get(kind)
+        return (known is not None and known[0] is subject and len(known[1]) == len(rows)
+                and all(map(is_, rows.values(), map(known[1].get, rows))))
 
     @contextmanager
     def reading(self):
@@ -44,9 +94,12 @@ class SaveOwner:
         self.legacy = True
         self.snapshot = None
         project = self.project()
+        if self.watched and project is not None and 'cues' not in vars(project):self._lend_watched(project)
+        self.watched = ()
         if project is not None:
             for name,bank in self.banks.items():
                 vars(project).setdefault(name,bank.release())
+        if self.on_retire is not None and self.studio_bound:self.on_retire()
 
     def lend(self, name=None):
         if self.read_depth:return
@@ -59,7 +112,6 @@ class SaveOwner:
             self.exposed.add(name)
 
     def directory(self, project, name):
-        from .document_read import FieldDirectory
         root=vars(project).get('_caption_revision')
         if (not self.studio_bound or self.legacy or self.snapshot is None or root is None or 'cues' in vars(project)
                 or name in vars(project) or (self.read_depth and name not in self.banks)):
@@ -71,8 +123,10 @@ class SaveOwner:
                 self.banks[name].update(marshal.loads(vars(project)['_caption_view_state']))
         return self.banks[name]
 
-    def pin(self, project):
-        """Capture only previously lent non-caption fields; cue geometry stays pinned."""
+    def pin(self, project, *, deep=True):
+        """Capture only previously lent non-caption fields; cue geometry stays pinned.
+
+        ``deep=False`` trusts recognition rows it has seen before."""
         if self.snapshot is None or not self.studio_bound:return self.snapshot
         import marshal
         from .studio_revisions import FrozenBlob, RenderStyleDTO, SpeakerDTO, MediaDTO, freeze_json
@@ -91,6 +145,7 @@ class SaveOwner:
             for name in self.exposed-graph-{'edit_sequence','_edit_sequence_runtime'}:
                 if name not in attrs:continue
                 v=attrs[name]
+                if name=='asr_evidence' and not deep and self.knows_evidence('pin',self.snapshot.asr_evidence,v):continue
                 if name=='media':v=record(v)
                 elif name in ('styles','speakers'):v=[record(row) for row in v]
                 values[name]=v
@@ -100,7 +155,7 @@ class SaveOwner:
                     clip_candidates=[record(c) for c in sequence.clip_candidates],markers=[record(m) for m in sequence.markers])
             # A single C-level equality proof covers mutable non-caption fields
             # and exactly the bank keys that have real outstanding aliases.
-            bank_inputs=[(name,id(bank.root),bank.live,tuple(sorted(bank.deleted))) for name,bank in self.banks.items()]
+            bank_inputs=[(name,id(bank.root),bank.live,bank.journal_serial,tuple(sorted(bank.deleted))) for name,bank in self.banks.items()]
             proof=marshal.dumps((values,bank_inputs),2)
             prior=getattr(self,'_last_pin',None)
             if prior is not None and prior[0] is self.snapshot and prior[1]==proof:return self.snapshot
@@ -124,6 +179,7 @@ class SaveOwner:
                 else:updates[name]=FrozenBlob(data)
             if updates:self.publish(replace(self.snapshot,**updates))
             self.field_signatures=signatures
+            if 'asr_evidence' in values:self.know_evidence('pin',self.snapshot.asr_evidence,values['asr_evidence'])
             self._last_pin=self.snapshot,proof
             return self.snapshot
 
@@ -150,6 +206,11 @@ class SaveOwner:
         view = vars(project).get('_caption_view_state')
         if view:
             state = FrozenMap(tuple(sorted({**dict(state.items), **{k:freeze_json(v) for k,v in loads(view).items()}}.items())))
+        if delta.local_caption_state and not delta.affected_sequence_ids:
+            # Text, translation or look of some captions: the media graph is the one already held.
+            self.publish(replace(self.snapshot, generation=delta.revision, cues=root.tree,
+                                 studio_state=state, generation_metadata=CaptionField(root, 'generation_metadata')))
+            return
         self.publish(replace(self.snapshot, generation=delta.revision, cues=root.tree,
                              studio_state=state, generation_metadata=CaptionField(root, 'generation_metadata'),
                              edit_sequence=FrozenBlob.capture(sequence_of(project).to_dict(borrow_lineage=True)),

@@ -537,6 +537,19 @@ class MarkedPill(QLabel):
         painter.end()
 
 
+def refilled_combo(refill):
+    """A dropdown that calls ``refill`` just before its list opens: its choices live in a file
+    that another window also edits (the translation styles, 2026-12-08)."""
+    from ..design.main_ui_popup import FramelessPopupCombo
+
+    class RefilledCombo(FramelessPopupCombo):
+        def showPopup(self):  # noqa: N802 - Qt override
+            refill()
+            super().showPopup()
+
+    return RefilledCombo()
+
+
 class LanguageField(QFrame):
     """One filled 字幕语言与输出 field: its caption inside, over the dropdown,
     and a round chevron; a click anywhere opens the dropdown (2026-10-23)."""

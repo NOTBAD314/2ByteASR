@@ -45,6 +45,10 @@ class FieldChanges:
         for key,item in self.replacements:value[key]=thaw_json(item)
         return value
 
+    def without(self, key):
+        return FieldChanges(self.source, tuple(pair for pair in self.replacements if pair[0] != key),
+                            self.deleted | {key})
+
 
 @dataclass(frozen=True,slots=True)
 class CaptionRowsPatch:
@@ -75,6 +79,15 @@ class CaptionField:
     def thaw(self):
         value = self.revision.field(self.name)
         return value[self.key] if self.key is not None else value
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class DeferredJSON:
+    """An immutable value its owner writes out on demand (``source.thaw()``)."""
+    source: object
+
+    def thaw(self):
+        return self.source.thaw()
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,7 +203,7 @@ def freeze_json(value: Any) -> FrozenJSON:
 
 
 def thaw_json(value: FrozenJSON) -> Any:
-    if isinstance(value, (CaptionField, FieldChanges, CaptionRowsPatch)):
+    if isinstance(value, (CaptionField, FieldChanges, CaptionRowsPatch, DeferredJSON)):
         return value.thaw()
     if isinstance(value, FrozenReceiptRows):
         return value.thaw()
@@ -515,6 +528,8 @@ class StudioRevisionStore:
         owner = vars(project).get('_formal_owner')
         if owner is not None:
             owner.publish(self._persistence)
+            with access(project):
+                owner.know_evidence('pin', self._persistence.asr_evidence, project.asr_evidence or {})
 
     def _initialize(self, project, revision):
         from ..timeline.caption_revision import current
@@ -609,7 +624,7 @@ class StudioRevisionStore:
         what a render revision carries. Saves keep the default."""
         state = self.project.studio_state or {}
         from .document_read import FieldDirectory
-        if isinstance(state,FieldDirectory):return state.frozen_map()
+        if isinstance(state,FieldDirectory):return state.frozen_map(history=history)
         if not history:
             if EDIT_JOURNAL_KEY in state:
                 state = {key: value for key, value in state.items() if key != EDIT_JOURNAL_KEY}
@@ -907,8 +922,14 @@ class StudioRevisionStore:
         from .document_read import read_value
         language = read_value(self.project, 'generation_metadata', 'language') or {}
         from ..subtitle_rules.punctuation_style import manual_translation_epochs
-        epochs=manual_translation_epochs({'translation_records':read_value(self.project,'generation_metadata','translation_records')})
-        return FrozenMap((*fields.items, ('manual_translation_epochs',freeze_json(epochs)),
+        from .document_read import FieldDirectory
+        metadata=self.project.generation_metadata
+        if isinstance(metadata,FieldDirectory) and metadata.released is None:
+            epochs=metadata.root.manual_epochs()
+        else:
+            epochs=freeze_json(manual_translation_epochs(
+                {'translation_records':read_value(self.project,'generation_metadata','translation_records')}))
+        return FrozenMap((*fields.items, ('manual_translation_epochs',epochs),
                 ('canonical_terms', freeze_json(protected_terms_of(self.project))),
                           ('language', freeze_json(language.get('code', '') if isinstance(language, dict) else language))))
 
@@ -1069,7 +1090,11 @@ class StudioRevisionStore:
         """
         owner=vars(self.project).get('_formal_owner')
         if owner is not None and owner.studio_bound and owner.snapshot is not None:
-            return replace(owner.pin(self.project), generation=self.render.revision_id)
+            snapshot = owner.pin(self.project, deep=False)
+            # No rule reads the edit journal; a long one would travel to the QC process on every scan.
+            if isinstance(snapshot.studio_state, FieldChanges):
+                snapshot = replace(snapshot, studio_state=snapshot.studio_state.without(EDIT_JOURNAL_KEY))
+            return replace(snapshot, generation=self.render.revision_id)
         if not self._qc_base_current:
             runtime = getattr(self.project, '_studio_state_runtime', None)
             generation=getattr(runtime, 'revision', self._persistence.generation)
@@ -1095,13 +1120,14 @@ class StudioRevisionStore:
             meta_bank=banks.get('generation_metadata')
             self._cues = self._timeline_cues = root.tree
             self._render_cues = ()
-            self.mapping_revision += 1
+            if not delta.local_caption_state or dirty & DirtyDomain.CUE_TIMING:
+                self.mapping_revision += 1
             self.visual_revision += 1
             self.render = replace(self.render, revision_id=delta.revision, cues=(), timeline_cues=root.tree,
                 visual_revision=self.visual_revision, mapping_revision=self.mapping_revision,
                 generation_metadata=(self._render_punctuation_metadata(meta_bank.frozen_map(('translations','speaker_names'))) if meta_bank is not None
                                      else CaptionField(root,'render_metadata')),
-                studio_state=state_bank.frozen_map() if state_bank is not None else root.render_state())
+                studio_state=state_bank.frozen_map(history=False) if state_bank is not None else root.render_state())
             self._render_pending_revision = None
             self._persistence_pending = delta.revision
             self._qc_base_current = False
@@ -1252,8 +1278,9 @@ class StudioRevisionStore:
         if runtime is not None and runtime._active is not None:
             raise RuntimeError('不能在媒体编辑事务提交前捕获保存快照')
         owner = vars(self.project).get('_formal_owner')
+        if owner is not None:owner.watched_change()
         if owner is not None and owner.snapshot is not None:
-            self._persistence = replace(owner.pin(self.project), generation=generation)
+            self._persistence = replace(owner.pin(self.project, deep=deep), generation=generation)
             self._persistence_pending = None
             return self._persistence
         # Studio viewport/layout fields are captured immediately before the

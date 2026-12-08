@@ -166,7 +166,7 @@ def run(output):
                 time.sleep(.02)  # Yield the GIL to the real export worker and pipe readers.
                 if getattr(window, '_progress_payload', {}).get('stage') == 'validate' and not validation_seen:
                     validation_seen = True
-                    require('检查成片' in window.processing_time.text(), window.processing_time.text())
+                    require('检查成片' in window.current_stage_title.text(), window.current_stage_title.text())
                     require(window._progress_target < 100, 'export acceptance requirement failed')
                     require(any(('检查成片' in label.text() for label in window.render_stage_labels if label.isVisible())), 'export acceptance requirement failed')
                     _capture(window, folder/'checking-output.png')

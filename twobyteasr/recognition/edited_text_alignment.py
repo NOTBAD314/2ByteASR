@@ -36,7 +36,36 @@ def _validate_tokens(segment, segments, tokens, job, worker_row, content_exact):
     return None
 
 
-def realign_edited_segments(segments, audio, legacy, *, enabled, language, evidence_dir, previous_text=None):
+# Timeline backends that are forced aligners the user chose; the word clock of
+# such a task comes from the aligner, so edited lines go back to it.
+SELECTED_ALIGNERS = frozenset({'qwen_aligner', 'qwen_ultra_aligner', 'qwen_ultra_head',
+                               'mfa_aligner', 'mlx_qwen_aligner', 'cohere_aligner', 'cohere_aligner_nano'})
+
+
+def aligner_available(backend, context=None):
+    """True when edited lines may use the aligner without a cold model load for them.
+
+    2026-12-07 (13-minute report): with the FireRed timeline and no aligner
+    stage, one edited 0.32 s line started Qwen3-ForcedAligner-Ultra (20.5 s
+    load, 37 s in all) and got no tokens back. The aligner now runs for edited
+    lines only when it is the task's own timeline backend or its process is
+    already loaded in this queue.
+    """
+    if str(backend) in SELECTED_ALIGNERS:
+        return True
+    if context is None:
+        from .run_context import get_runtime_context
+        context = get_runtime_context()
+    for session in list(getattr(context, 'aligner_sessions', {}).values()):
+        process = getattr(session, 'process', None)
+        if process is not None and process.poll() is None:
+            return True
+    return False
+
+
+def realign_edited_segments(segments, audio, legacy, *, enabled, language, evidence_dir, previous_text=None,
+                            aligner_loaded=True):
+    import time
     from .asr import aligner_tokens, run_qwen_aligner_worker
     from .service import CancelledError
     from .timing_evidence import save_aligner_payload
@@ -45,6 +74,8 @@ def realign_edited_segments(segments, audio, legacy, *, enabled, language, evide
 
     pending = {}
     jobs = []
+    mapped = []
+    started = time.perf_counter()
     previous_text = previous_text or {}
     for segment in segments:
         arbitration = segment.caption_arbitration
@@ -67,6 +98,15 @@ def realign_edited_segments(segments, audio, legacy, *, enabled, language, evide
                     text_sha256=hashlib.sha256(segment.text.encode('utf8')).hexdigest(),
                     measured_range_ms=[measured[0]['start_ms'],measured[-1]['end_ms']])
                 continue
+        if enabled and not aligner_loaded and not suspect_words and segment.words:
+            # No aligner is loaded: the words mapped from the existing word
+            # times when the text was edited stay, marked as mapped.
+            arbitration['edited_text_alignment'] = dict(status='mapped',
+                reason='aligner_not_loaded_existing_word_times_kept',
+                text_sha256=hashlib.sha256(segment.text.encode('utf8')).hexdigest(),
+                word_range_ms=[round(segment.words[0].start*1000), round(segment.words[-1].end*1000)])
+            mapped.append(segment.segment_id)
+            continue
         key = f"edited:{segment.segment_id}"
         start = round(segment.start * 1000)
         end = round(segment.end * 1000)
@@ -84,13 +124,17 @@ def realign_edited_segments(segments, audio, legacy, *, enabled, language, evide
         arbitration.pop("acoustic_words", None)
         segment.words = []
         pending[key] = segment
-        if enabled and language and end - start >= 180 and content_exact(segment.text):
+        if enabled and aligner_loaded and language and end - start >= 180 and content_exact(segment.text):
             jobs.append({"id": key, "window_start_ms": max(0, start - 100),
                          "window_end_ms": end + 100, "text": segment.text, "language": language,
                          "speaker": segment.speaker, "parent_ids": [str(segment.segment_id)],
                          "parent_pcm_range_ms": [start, end], "source_clock_verified": True,
                          "material_contiguous": True})
     if not pending:
+        if mapped:
+            legacy.record_run_event("edited_text_alignment", aligned=[], pending=[], mapped=mapped,
+                submitted_windows=0, worker_completed=0, applied_windows=0, evidence=None,
+                aligner_started=False, elapsed_seconds=round(time.perf_counter()-started, 3))
         return
     payload = {}
     if jobs:
@@ -152,8 +196,10 @@ def realign_edited_segments(segments, audio, legacy, *, enabled, language, evide
         pending=[segment.segment_id for segment in pending.values() if segment.segment_id not in aligned],
         submitted_windows=len(jobs),
         worker_completed=sum(row.get("status") == "aligned" for row in results.values()),
-        applied_windows=len(aligned), evidence=evidence)
+        applied_windows=len(aligned), evidence=evidence, mapped=mapped, aligner_started=bool(jobs),
+        elapsed_seconds=round(time.perf_counter()-started, 3))
     if jobs:
         legacy.record_run_event("pipeline_work_progress", **progress,
             state="completed" if payload else "failed", done=len(jobs), applied=len(aligned),
-            review_required=len(aligned) < len(pending))
+            review_required=len(aligned) < len(pending),
+            elapsed_seconds=round(time.perf_counter()-started, 3))

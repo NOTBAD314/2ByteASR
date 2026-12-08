@@ -32,6 +32,7 @@ def _receive(connection):
 
 class AudioProcessBridge(QObject):
     telemetry = Signal(object)
+    meter = Signal(object)
     synchronize_complete = Signal()
 
     def __init__(self, ffmpeg):
@@ -255,6 +256,8 @@ class AudioProcessBridge(QObject):
                         state['endpoint_alive']=process.poll() is None
                         state['pipe_state']='connected'
                         self.telemetry.emit(state)
+                    elif message.get('kind') == 'meter':
+                        self.meter.emit(message.get('payload') or {})
                     elif message.get('kind') == 'ready':
                         self._diagnostic('ready_handshake', child_pid=process.pid,worker_pid=message.get('worker_pid'))
                     elif message.get('kind') == 'milestone':
@@ -394,6 +397,7 @@ def main(args=None):
     condition = threading.Condition()
     controls = deque()
     latest = [None]
+    latest_meter = [None]
     closed = threading.Event()
     def queue_control(value):
         with condition:
@@ -401,7 +405,11 @@ def main(args=None):
             condition.notify()
     def telemetry(value):
         with condition:
-            latest[0] = {'kind':'telemetry','payload':{**value,**session_status.value,'endpoint_pid':os.getpid()}}
+            # Latest-only slot. A partial (hot-path) record must not replace an
+            # unsent full one, or its diagnostic fields would never cross.
+            from .audio_engine import merge_telemetry
+            pending = latest[0]['payload'] if latest[0] is not None else None
+            latest[0] = {'kind':'telemetry','payload':{**merge_telemetry(pending, value),**session_status.value,'endpoint_pid':os.getpid()}}
             condition.notify()
         # One bounded event per generation/phase, no PCM or private paths.
         generation=(value.get('session_generation'), tuple(value.get('transport_generation') or ()))
@@ -422,16 +430,25 @@ def main(args=None):
         try:
             while not closed.is_set():
                 with condition:
-                    condition.wait_for(lambda: controls or latest[0] is not None or closed.is_set())
+                    condition.wait_for(lambda: controls or latest[0] is not None
+                                       or latest_meter[0] is not None or closed.is_set())
                     messages = list(controls); controls.clear()
                     if latest[0] is not None:
                         messages.insert(0, latest[0]); latest[0] = None
+                    if latest_meter[0] is not None:
+                        messages.append(latest_meter[0]); latest_meter[0] = None
                 for value in messages: _send(connection, value)
         except (OSError, EOFError):
             app.quit()
     threading.Thread(target=writer, name='audio-observation-writer', daemon=True).start()
     queue_control({'kind':'ready','worker_pid':os.getpid()})
     worker.telemetry.connect(telemetry)
+    def meter(value):
+        # Latest-only, like telemetry: a slow pipe never queues stale levels.
+        with condition:
+            latest_meter[0] = {'kind': 'meter', 'payload': value}
+            condition.notify()
+    worker.meter.connect(meter)
     worker.synchronize_complete.connect(lambda: queue_control({'kind':'ack'}))
 
     class Receiver(QObject):

@@ -177,3 +177,58 @@ def test_hex_entry_keeps_alpha_and_rejects_partial():
     picker.hsb_spins[0].setValue(200)
     assert abs(picker.color().hsvHue() - 200) <= 1
     dialog.close()
+
+
+def test_pick_colour_is_the_style_popup_for_one_opaque_colour():
+    """2026-12-08 (user): colours of the workbench that are not caption fills (a colour layer, the
+    block over an object, a key colour) are chosen in this popup instead of the Windows colour box:
+    solid only, no opacity, and the preview is a block of the colour, not a sample caption."""
+    from PySide6.QtCore import QTimer
+    from twobyteasr.caption_style import studio_fill_editors as editors
+    _app()
+    seen = {}
+
+    def answer(accept):
+        dialog = next(widget for widget in _app().topLevelWidgets()
+                      if isinstance(widget, FillEditorDialog) and widget.isVisible())
+        seen.update(block=dialog.preview.block, alpha=dialog.picker.alpha_slider.isVisible(), title=dialog.windowTitle(),
+                    subtitle=dialog.subtitle.text(), modes=len(dialog.mode_group.buttons()),
+                    start=dialog.picker.color().name())
+        dialog.picker.set_color(QColor(21, 163, 206, 120))
+        dialog.accept() if accept else dialog.reject()
+
+    QTimer.singleShot(0, lambda: answer(True))
+    colour = editors.pick_colour(None, '#F06597', '色块颜色', '对象蒙版')
+    assert colour.name() == '#15a3ce' and colour.alpha() == 255
+    assert seen == dict(block=True, alpha=False, title='色块颜色', subtitle='对象蒙版', modes=1, start='#f06597')
+    QTimer.singleShot(0, lambda: answer(False))
+    assert editors.pick_colour(None, '#F06597', '色块颜色') is None
+
+
+def test_one_colour_fills_the_left_column_beside_the_wheel():
+    """2026-12-08 (user: 「讓左邊的部分能居中或者往下點…調大點或讓顏色盒多一些」): with one colour the
+    gradient rail is away and the left column was half the height of the wheel's, with a blank
+    under it.  Now the sample is taller, 常用 has three lines, and what slack is left is shared
+    above and below."""
+    _app()
+    dialog = _shown(FillEditorDialog("#FFF06597", allow_gradients=False))
+    plain = [button for button in dialog._swatches if not button.stops and not button.add]
+    assert len(plain) == 24 and len({button.color.name() for button in plain}) == 24
+    assert [button.color.name().upper() for button in plain[:8]] == list(FillEditorDialog.COMMON_COLORS)
+    assert sum(button.selected for button in plain) == 1               # the mask's own pink is one of them
+    card = dialog._palette_host.parentWidget()
+    column = card.parentWidget()
+    top = dialog.preview.mapTo(column, QPoint(0, 0)).y()
+    bottom = card.mapTo(column, QPoint(0, 0)).y() + card.height()
+    assert dialog.preview.height() == 204
+    assert bottom - top >= dialog.picker.height() - 70                 # as tall as the wheel's column, near enough
+    assert abs(top - (column.height() - bottom)) <= 2                  # and level with its middle
+    dialog.close()
+    both = _shown(FillEditorDialog(_linear("#FF7EB6", "#7C5CFF")))
+    assert both.preview.height() == 156 and both._gradient_card.isVisible()
+    both._palette_tabs["common"].click()
+    assert len(both._swatches) == 8                                     # the rail takes the room
+    both.mode_group.button(0).click()
+    _app().processEvents()
+    assert both.preview.height() == 204 and len(both._swatches) == 24 and not both._gradient_card.isVisible()
+    both.close()

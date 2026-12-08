@@ -7,7 +7,7 @@ from stat import S_ISDIR
 from PySide6.QtCore import QEvent, QTimer, Qt
 from PySide6.QtWidgets import (
     QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QLineEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
 from ..design.app_events import listen, unlisten
@@ -214,22 +214,22 @@ class CoverSavePicker(QDialog):
         job.start(probe)
 
     def _confirm_overwrite(self, path):
-        box = QMessageBox(QMessageBox.Question, tr('确认另存为'),
-                          tr('目标位置已有同名文件。要覆盖吗？'),
-                          QMessageBox.Yes | QMessageBox.No, self)
-        box.setInformativeText(path.name)
-        box.setDefaultButton(QMessageBox.No)
-        self._confirmation = box
+        # Rounded in-app question instead of a Windows message box (2026-12-06).
+        from ..app.candy_message import CandyChoice, open_candy
+        holder = {}
 
-        def finished(result):
+        def finished(value):
+            box = holder.get('box')
             if self._confirmation is box:
                 self._confirmation = None
-                if result == QMessageBox.Yes:
+                if value == 'overwrite':
                     self._accepted_path(path)
-            box.deleteLater()
 
-        box.finished.connect(finished)
-        box.open()
+        holder['box'] = self._confirmation = open_candy(
+            self, finished, title=tr('确认另存为'), heading=tr('目标位置已有同名文件。要覆盖吗？'),
+            detail=path.name, icon='fa5s.copy', default='keep', cancel_value='keep',
+            choices=[CandyChoice('overwrite', str(tr('覆盖')), str(tr('替换原来的文件')), 'drop', 'fa5s.exchange-alt'),
+                     CandyChoice('keep', str(tr('不覆盖')), str(tr('换个名字再存')), 'back', 'fa5s.undo-alt')])
 
     def _accepted_path(self, path):
         self.path = path

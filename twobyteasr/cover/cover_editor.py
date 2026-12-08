@@ -10,7 +10,7 @@ from PySide6.QtCore import QEvent, QRect, QRectF, QSettings, QSize, Qt, QTimer, 
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog,
     QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
     QToolBar, QToolButton, QMenu, QGridLayout, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget, QSizePolicy, QFrame)
 
@@ -448,6 +448,8 @@ class CoverEditor(QDialog):
         yield from self._build_properties(properties, canvas_column)
         properties.addStretch()
         canvas_column.addStretch()
+        self._side_hosts = (property_host, canvas_host_widget)
+        self._fit_sidebar_to_content()
         yield
 
         self.feed_preview = FeedPreview(self.session)
@@ -544,6 +546,31 @@ class CoverEditor(QDialog):
         index = self._side_keys.index(key) if key in self._side_keys else 0
         self.side_pages.setCurrentIndex(index)
         self.side_tabs.set_value(self._side_keys[index])
+        self._fit_sidebar_to_content()
+
+    def _fit_sidebar_to_content(self):
+        """Never let the side panel be narrower than its widest property row.
+
+        The property pages scroll vertically only. When a row (colour swatches,
+        the shadow choices) needed more width than the panel had — after a UI
+        zoom step or dragging the splitter — the whole page was clipped on the
+        right, arrows and values included (2026-12-06 screenshot). The panel's
+        minimum now follows the content, in logical px so zoom steps rescale it.
+        """
+        hosts = getattr(self, '_side_hosts', ())
+        sidebar = getattr(self, 'sidebar', None)
+        if not hosts or sidebar is None:
+            return
+        from ..app import ui_zoom
+        need = max(host.minimumSizeHint().width() for host in hosts)
+        margins = sidebar.layout().contentsMargins()
+        bar = self.scroll.style().pixelMetric(self.style().PixelMetric.PM_ScrollBarExtent, None, self.scroll)
+        need += margins.left() + margins.right() + bar + 2 * self.scroll.frameWidth()
+        logical = max(300, ui_zoom.logical(need, sidebar))
+        record = sidebar.property('_uiZoom_min_w')
+        if record is not None and int(record[0]) == logical:
+            return
+        ui_zoom.set_size(sidebar, min_w=logical)
 
     def side_tab(self):
         return self._side_keys[self.side_pages.currentIndex()]
@@ -558,6 +585,8 @@ class CoverEditor(QDialog):
         def sync(on):
             bind_text(button, '{name} ▾' if on else '{name} ▸', name=tr(title))
             content.setVisible(on)
+            if on:  # an opened section may be the widest row
+                QTimer.singleShot(0, self._fit_sidebar_to_content)
         button.toggled.connect(sync)
         button.setChecked(opened)
         sync(opened)
@@ -730,14 +759,12 @@ class CoverEditor(QDialog):
         from ..caption_style.font_metadata import local_faces
         self.font_faces = local_faces()
         self.font_family = FontFamilyCombo(self.font_faces)
-        self.font_family.setMinimumContentsLength(6)
         self.font_family.activated.connect(self.choose_font)
         self.font_family.lineEdit().editingFinished.connect(self.choose_font)
         self.font_family.completer().activated[str].connect(self.choose_font_completion)
         text_layout.addWidget(form_row('字体', self.font_family))
-        self.font_weight = QComboBox()
-        self.font_weight.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.font_weight.setMinimumContentsLength(6)
+        from .cover_font_picker import SidePanelCombo
+        self.font_weight = SidePanelCombo()
         self.font_weight.activated.connect(self.choose_weight)
         text_layout.addWidget(form_row('字重', self.font_weight))
         self.font_warning = QLabel()
@@ -1368,13 +1395,15 @@ class CoverEditor(QDialog):
             return False
         if not self.session.dirty:
             return True
-        choice = QMessageBox.warning(self, tr('封面有未保存修改'), tr('保存可编辑封面工程后再继续？'),
-            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
-        if choice == QMessageBox.Save:
+        # The app's rounded save question, not a Windows message box (2026-12-06).
+        from ..projects.save_changes_dialog import ask_save_changes
+        choice = ask_save_changes(self, tr('继续'), title=tr('封面有未保存修改'),
+                                  detail=tr('这张封面有没保存的修改；保存为可编辑封面工程后再继续'))
+        if choice == 'save':
             self._after_save = continuation
             self.save_dialog()
             return False
-        return choice == QMessageBox.Discard
+        return choice == 'discard'
 
     def new_document(self):
         if not self.maybe_discard(self.new_document):
@@ -1535,8 +1564,8 @@ class CoverEditor(QDialog):
         name=QLineEdit(Path(self.session.filename).stem if self.session.filename else '我的封面模板')
         layout.addWidget(name)
         include=QCheckBox('同时把本次视频截图存入模板底图')
+        layout.addWidget(include)  # parent first: no flash of a top-level window
         include.setVisible(bool(self.session.document.source.get('project_id')))
-        layout.addWidget(include)
         self._dialog_buttons(dialog,layout,'保存')
         self.fit_small(dialog)
         if dialog.exec()==QDialog.Accepted and name.text().strip():
@@ -1798,12 +1827,13 @@ class CoverEditor(QDialog):
             event.ignore()
             return
         if self.session.dirty:
-            choice = QMessageBox.warning(self, tr('封面有未保存修改'), tr('保存可编辑封面工程后关闭？'),
-                QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
-            if choice == QMessageBox.Cancel:
+            from ..projects.save_changes_dialog import ask_save_changes
+            choice = ask_save_changes(self, tr('关闭封面'), title=tr('封面有未保存修改'),
+                                      detail=tr('这张封面有没保存的修改；可以保存为可编辑封面工程'))
+            if choice == 'cancel':
                 event.ignore()
                 return
-            if choice == QMessageBox.Save:
+            if choice == 'save':
                 self._close_after_save = True
                 self.save_dialog()
                 event.ignore()

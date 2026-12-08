@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import hashlib
 import json
 import marshal
@@ -628,10 +629,23 @@ def _normalized_media_source(value: str) -> str:
     source = str(value or "").strip()
     if not source:
         return ""
+    if os.path.isabs(source):
+        return _normalized_absolute_source(source)
+    return _normalize_source(source)  # relative: depends on the cwd, never cached
+
+
+def _normalize_source(source: str) -> str:
     try:
         return os.path.normcase(os.path.abspath(os.fspath(Path(source).expanduser())))
     except (OSError, ValueError):
         return os.path.normcase(source)
+
+
+@functools.lru_cache(maxsize=4096)
+def _normalized_absolute_source(source: str) -> str:
+    """2026-12-06: projecting 10k cues normalized the same few paths 680k
+    times through pathlib (331 ms each time playback crossed a cue)."""
+    return _normalize_source(source)
 
 
 def _asset_has_audio(asset: MediaAsset) -> bool:
@@ -751,6 +765,22 @@ def _repair_primary_media_contract(project: SubtitleProject) -> None:
                 segment["source_out_ms"] = source_in + duration_ms
                 segment["timeline_out_ms"] = timeline_in + duration_ms
         object.__setattr__(project, "edit_sequence", sequence)
+
+    # An open project reads its live sequence, not the mapping above. Left at zero length it
+    # sent every seek to 0 after the media details arrived late (2026-12-08).
+    runtime = getattr(project, "_edit_sequence_runtime", None)
+    live = getattr(runtime, "sequence", None)
+    if live is not None and duration_ms:
+        grown = int(live.source_duration_ms or 0) <= 0
+        if grown:
+            live.source_duration_ms = duration_ms
+        for segment in live.segments:
+            if segment.source_out_ms <= segment.source_in_ms and segment.timeline_out_ms <= segment.timeline_in_ms:
+                segment.source_out_ms = segment.source_in_ms + duration_ms
+                segment.timeline_out_ms = segment.timeline_in_ms + duration_ms
+                grown = True
+        if grown:
+            runtime.reindex(validate=False)
 
 
 def _audio_track_number(track_id: str) -> int:
@@ -1642,8 +1672,46 @@ def register_recent_project(
     }
     if name_origin:
         record["name_origin"] = dict(name_origin)
+    # 2026-12-08: the cover written with the project is in the index from the
+    # start, so the library and Home show it without a later backfill.
+    cover = target.parent / "preview" / "project-cover.jpg"
+    if cover.is_file():
+        record["cover_path"] = str(cover)
     records.insert(0, record)
     payload["recent_projects"] = records[:18]
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def adopt_recent_project_result(original: str | os.PathLike[str], result: str | os.PathLike[str],
+                                *, cue_count: int) -> None:
+    """One library entry after a result was written back into its source project.
+
+    The source project keeps its own record (name, cover, times) with the new
+    caption count and moves to the front; the independent result's record goes.
+    """
+    def same(left, right):
+        return os.path.normcase(os.path.abspath(str(left))) == os.path.normcase(os.path.abspath(str(right)))
+    settings = studio_settings_path()
+    try:
+        payload = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
+    except (OSError, ValueError, TypeError):
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    records = [item for item in payload.get("recent_projects", []) if isinstance(item, dict)]
+    kept = next((item for item in records if same(item.get("path", ""), original)), None)
+    dropped = next((item for item in records if same(item.get("path", ""), result)), None)
+    if kept is None:
+        target = Path(original).resolve()
+        kept = {"path": str(target), "name": target.stem,
+                "source_media": str((dropped or {}).get("source_media") or "")}
+    kept["cue_count"] = int(cue_count)
+    cover = Path(original).resolve().parent / "preview" / "project-cover.jpg"
+    if cover.is_file():
+        kept["cover_path"] = str(cover)
+    others = [item for item in records if item is not kept and item is not dropped]
+    payload["recent_projects"] = [kept, *others][:18]
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -2015,9 +2083,14 @@ def save_project_revision(
     # creates a second set of every word object. Small state still follows the
     # normal normalization path (including transient review-risk removal).
     state_heavy = {}
+    if isinstance(revision, PersistenceRevision):
+        from dataclasses import replace
+        from .document_read import field_map
+        from .studio_revisions import EDIT_JOURNAL_KEY
+        revision = replace(revision, studio_state=field_map(revision.studio_state))
     if isinstance(revision, PersistenceRevision) and isinstance(revision.studio_state, FrozenMap):
         state_heavy = {key: value for key, value in revision.studio_state.items
-                       if key in {'caption_timeline', 'term_word_overrides'}}
+                       if key in {'caption_timeline', 'term_word_overrides', EDIT_JOURNAL_KEY}}
     # Parsing/validation normalizes exactly the same project schema as the
     # synchronous writer, but only on the worker's private materialized copy
     # (owned: the thawed payload is not shared, so it is not copied again).
@@ -2027,7 +2100,6 @@ def save_project_revision(
                    and revision.content_token is not None and isinstance(revision.cues, CaptionTree))
     snapshot = revision
     if pinned_cues:
-        from dataclasses import replace
         snapshot = replace(revision, cues=())
     captured = snapshot.to_payload(skip=skip) if skip else snapshot.to_payload()
     if state_heavy:
@@ -2638,6 +2710,10 @@ def _save_frozen_autosave_revision(revision, project_path, base, *, session_id: 
         "media_graph_integrity": graph_integrity(graph),
     }
     cache = _autosave_text_cache(target)
+    from dataclasses import replace
+    from .document_read import field_map
+    revision = replace(revision, studio_state=field_map(revision.studio_state),
+                       generation_metadata=field_map(revision.generation_metadata))
     _prefetch_evidence(cache, revision, caption_state=True, wait=True)
     parts = persistence_parts(revision, cache)
     rows = _evidence_row_texts(revision, cache)
@@ -2736,10 +2812,10 @@ def discard_autosave(candidate: Path) -> None:
 
 def _prefetch_evidence(cache, revision, *, caption_state: bool = False, wait: bool = False) -> None:
     """Rows not encoded yet (first save of a session) go to the resident worker."""
-    from .studio_revisions import FrozenMap, FrozenBlob
+    from .studio_revisions import CaptionField, DeferredJSON, FrozenMap, FrozenBlob
     evidence = getattr(revision, "asr_evidence", None)
     evidence_values = [value for _key, value in evidence.items] if isinstance(evidence, FrozenMap) else []
-    blobs = []
+    blobs, nodes, fields = [], [], []
     if caption_state:
         # Formal saves also contain the independent captions' word receipts.
         # Their JSON encoding belongs on the same resident process as ASR
@@ -2747,6 +2823,10 @@ def _prefetch_evidence(cache, revision, *, caption_state: bool = False, wait: bo
         def collect(value):
             if isinstance(value, FrozenBlob):
                 blobs.append(value)
+            elif isinstance(value, DeferredJSON):
+                nodes.append(value)
+            elif isinstance(value, CaptionField):
+                fields.append(value)
             elif isinstance(value, FrozenMap):
                 for _key, item in value.items:collect(item)
         collect(getattr(revision, 'studio_state', None))
@@ -2754,10 +2834,11 @@ def _prefetch_evidence(cache, revision, *, caption_state: bool = False, wait: bo
         # sent thousands of evidence rows to the process but left that entire
         # translation/history graph on the GUI's competing Python thread.
         metadata=getattr(revision,'generation_metadata',None)
+        if isinstance(metadata,FrozenMap):collect(metadata)
         if isinstance(metadata,FrozenBlob) and len(metadata.data)>=256*1024:blobs.append(metadata)
     with _AUTOSAVE_TEXT_CACHES_LOCK:
         sources = (*_AUTOSAVE_TEXT_CACHES.values(), *_FORMAL_TEXT_CACHES.values())
-    reused, characters = cache.reuse_from([*evidence_values, *blobs], sources)
+    reused, characters = cache.reuse_from([*evidence_values, *blobs, *nodes, *fields], sources)
     from ..diagnostics.save_trace import current as current_save_trace
     trace = current_save_trace()
     if trace:
@@ -2766,6 +2847,8 @@ def _prefetch_evidence(cache, revision, *, caption_state: bool = False, wait: bo
     cache.prefetch(evidence_values,wait=wait)
     if caption_state:
         cache.prefetch(blobs,wait=wait)
+        cache.prefetch_captions(fields,wait=wait)
+        cache.prefetch_journal(nodes,wait=wait)
 
 
 def _evidence_row_texts(revision, cache) -> dict[str, str] | None:
@@ -3494,6 +3577,13 @@ def create_studio_outputs(
     if not (recognition_snapshot or {}).get("range_ms"):
         # A range run's result only feeds the open project's replacement
         # (2026-10-25); it is not another project in the library.
+        try:
+            # 2026-12-08: one frame of the picture as the project's cover, now,
+            # so a recognised project is not a grey placeholder in the library.
+            from .project_cover import write_project_cover
+            write_project_cover(project_path, project, timeout=8)
+        except Exception:  # noqa: BLE001 - a cover is optional; the library fills it in later
+            pass
         if recognition_snapshot:
             # 2026-11-20 (user): a Studio-run result showed up as "timeline" -
             # media_path is the rendered timeline.wav input. The library names

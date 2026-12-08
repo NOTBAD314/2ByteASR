@@ -20,6 +20,7 @@ from ..projects.studio_project import SubtitleProject
 from ..timeline.studio_sequence_mapper import timeline_to_source
 from ..design.studio_theme import create_studio_menu
 from .studio_widgets import _icon
+from ..playback.transport_coordinator import Forwarded, TransportCoordinator, clock_domain_of, transport_of
 from ..rendering.visual_runtime import VisualOwner
 from .studio_analysis_request import begin_request, current_request, retain_worker
 
@@ -80,6 +81,39 @@ class StudioVideoFlowMixin:
             if not _practising():
                 self._cut_tutorial_queued = True
                 QTimer.singleShot(0, self, lambda: mark('cut_video'))
+
+    def _freeze_frame_at_playhead(self) -> bool:
+        """Hold the picture under the playhead as its own clip on a track above (2026-12-08, user).
+
+        The new clip is selected, so the object mask tool works on that one frame at once.
+        """
+        if self.project is None:
+            return False
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+        from ..timeline.freeze_frame import FREEZE_CLIP_MS, freeze_at
+        self.video.set_paused(True)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            command = freeze_at(self.project, int(self.timeline.playhead_ms),
+                                getattr(self.timeline, 'selected_video_clip_id', None))
+        except (ValueError, KeyError, StopIteration, RuntimeError, OSError) as exc:
+            self.save_state.setText(str(exc))
+            return False
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.undo_stack.push(command)
+        self._video_clip_selected(command.track_id, command.clip_id)
+        masks = getattr(self.video, 'object_masks', None)
+        if masks is not None and getattr(masks, 'opened', False):
+            masks.refresh()                    # mask editing goes on, on the frozen picture
+        text = (f'已在播放头生成 {FREEZE_CLIP_MS // 1000} 秒静止帧（{command.track_id}）。'
+                '拖片段右边缘可以拉长；用对象蒙版工具（P）可以直接抠这一帧。')
+        self.save_state.setText(text)
+        hint = getattr(self, '_show_studio_hint', None)
+        if callable(hint):
+            hint(text)
+        return True
 
     def _commit_playhead_edit(self, action):
         if self.project is None:
@@ -918,10 +952,7 @@ class StudioVideoFlowMixin:
             color = QColor(str(chroma.get("color") or "#00FF00"))
             if not color.isValid():
                 color = QColor("#00FF00")
-            self.video_key_color_hex.setText(color.name().upper())
-            self.video_key_color.setStyleSheet(
-                f"background: {color.name()}; border: 0; border-radius: 9px;"
-            )
+            self.video_key_pick.set_colour(color)
             self.video_key_similarity.setValue(round(float(chroma.get("similarity", 0.32) or 0.0) * 100))
             self.video_key_smoothness.setValue(round(float(chroma.get("smoothness", 0.10) or 0.0) * 100))
             self.video_key_spill.setChecked(bool(chroma.get("spillSuppression", True)))
@@ -969,19 +1000,20 @@ class StudioVideoFlowMixin:
         self._sync_video_compositor(int(self.timeline.playhead_ms))
 
     def _video_key_color_clicked(self) -> None:
-        from PySide6.QtWidgets import QColorDialog
+        from ..caption_style.studio_fill_editors import pick_colour
 
         current = QColor(str(self.video_key_color_hex.text() or "#00FF00"))
         if not current.isValid():
             current = QColor("#00FF00")
-        color = QColorDialog.getColor(current, self, "选择键控颜色（要抠掉的颜色）")
-        if not color.isValid():
+        color = pick_colour(self, current, "要抠掉的颜色", "绿幕抠像 · 画面里这种颜色会变透明")
+        if color is None:
             return
-        self.video_key_color_hex.setText(color.name().upper())
-        self.video_key_color.setStyleSheet(
-            f"background: {color.name()}; border: 1px solid rgba(255,255,255,0.35); border-radius: 4px;"
-        )
+        self._set_video_key_color(color)
         self._video_effects_control_committed()
+
+    def _set_video_key_color(self, color) -> None:
+        """Show ``color`` on the swatch and its hex; the caller commits."""
+        self.video_key_pick.set_colour(color)
 
     def _refresh_video_transform_panel(self) -> None:
         backdrop = getattr(self, 'canvas_background', None)
@@ -1548,6 +1580,11 @@ class StudioVideoFlowMixin:
                 append_action = menu.addAction('移到 V1 并接在末尾')
                 append_action.setEnabled(not track.locked)
                 append_action.triggered.connect(lambda: self._append_video_clips_to_primary(track_id, clip_id))
+                here = int(self.timeline.playhead_ms)
+                freeze = menu.addAction('在播放头生成静止帧    Ctrl+Shift+K')
+                freeze.setToolTip('把播放头这一帧定住，放到上方轨道；默认 5 秒，可拖长，可以直接抠这一帧')
+                freeze.setEnabled(clip.timeline_in_ms <= here < clip.timeline_out_ms)
+                freeze.triggered.connect(lambda: (self._video_clip_selected(track_id, clip_id), self._freeze_frame_at_playhead()))
                 asset = next((a for a in project.media_pool if a.asset_id == clip.asset_id), None)
                 if asset is not None and asset.offline:
                     menu.addAction('重新链接素材…',
@@ -1708,7 +1745,7 @@ class StudioVideoFlowMixin:
             current = cut.current()
             if current is not None:
                 self.video._duration_override = self.video._duration = current[1].duration_ms/1000
-                self._playback_mode = 'cut_preview'
+                transport_of(self).enter_cut_preview()
                 return
         scene = getattr(self, 'video_compositor', None)
         if callable(getattr(scene, 'retain_clip_ids', None)):
@@ -1747,7 +1784,15 @@ class StudioVideoFlowMixin:
             self.video._duration_override = 0.0
             if int(sequence.source_duration_ms) > 0:
                 self.video._duration = int(sequence.source_duration_ms) / 1000.0
-        self._playback_mode = "source" if linear else "mapped"
+        # 2026-12-06 cut/undo loop: an edit refresh used to force "mapped"
+        # even while the canvas still published PROJECT time for a
+        # multitrack/imported clip. The mode is now derived from the canvas'
+        # own clock domain, and a project-time canvas keeps its timeline
+        # duration (a source duration here clamped seeks into the tail).
+        mode = transport_of(self).refresh_after_edit(linear=linear, domain=clock_domain_of(self.video))
+        if mode == "multitrack" and not linear:
+            self.video._duration_override = duration
+            self.video._duration = duration
 
     def _multitrack_preview_target(self, timeline_ms: int, *, layers=None, audio_layers=None) -> dict[str, object] | None:
         """Resolve the bottom composition layer used as the mpv clock/base."""
@@ -2023,24 +2068,35 @@ class StudioVideoFlowMixin:
 
             mapped = map_project_time(clip, int(timeline_ms))
             source_ms = mapped.source_ms if mapped.active else int(clip.source_in_ms)
-            record_clip_time_trace(
-                ClipTimeTrace(
-                    project_target_ms=int(timeline_ms),
-                    clip_id=clip.id,
-                    track_id=track.id,
-                    timeline_in_ms=int(clip.timeline_in_ms),
-                    source_in_ms=int(clip.source_in_ms),
-                    playback_rate=float(getattr(clip, "playback_rate", 1.0) or 1.0),
-                    computed_source_ms=int(source_ms),
-                    decoder_requested_ms=int(source_ms),
-                    decoder_reported_ms=None,
-                    frame_pts_ms=None,
-                    presentation_ms=int(timeline_ms),
-                    reason="preview_layer",
+            # One record when a clip comes under the playhead (or on a seek),
+            # not one dataclass per layer per 60 Hz frame (2026-12-06).
+            traced = getattr(self, '_clip_time_traced', None)
+            if traced is None:
+                traced = self._clip_time_traced = {}
+            if traced.get(track.id) != clip.id or getattr(self, '_explicit_project_seek', False):
+                traced[track.id] = clip.id
+                record_clip_time_trace(
+                    ClipTimeTrace(
+                        project_target_ms=int(timeline_ms),
+                        clip_id=clip.id,
+                        track_id=track.id,
+                        timeline_in_ms=int(clip.timeline_in_ms),
+                        source_in_ms=int(clip.source_in_ms),
+                        playback_rate=float(getattr(clip, "playback_rate", 1.0) or 1.0),
+                        computed_source_ms=int(source_ms),
+                        decoder_requested_ms=int(source_ms),
+                        decoder_reported_ms=None,
+                        frame_pts_ms=None,
+                        presentation_ms=int(timeline_ms),
+                        reason="preview_layer",
+                    )
                 )
-            )
             source_path = self._preview_media_path(asset.canonical_source)
-            primary_route = track.id == primary_id and source_path == primary_path
+            # Case/separator differences (Z:\a.FLV vs z:/a.flv) must not
+            # demote the primary source to a project-time multitrack route.
+            primary_route = track.id == primary_id and (
+                source_path == primary_path
+                or os.path.normcase(source_path) == os.path.normcase(primary_path))
             if not primary_route:
                 # 与主画面同源的叠加层强制走代理（force），否则 compositor 按
                 # "mpv 已服务"跳过该层——V1/V2 放同一个文件时 V2 不显示。
@@ -2412,7 +2468,7 @@ class StudioVideoFlowMixin:
             self._active_video_preview_source_path = str(target['source_path'])
             self._active_video_preview_source_in_ms = 0
             self._active_video_preview_timeline_in_ms = 0
-            self._playback_mode = 'multitrack'
+            transport_of(self).enter_project_time()
             self._audio_only_subtitle_active = False
             self.video.set_project_time_mapping(enabled=False)
             self.video.set_external_clock_enabled(False)
@@ -2483,11 +2539,14 @@ class StudioVideoFlowMixin:
                 )
                 self._resync_compositor_after_keep(timeline_ms)
                 return None
+            seam_ms = self._subframe_seam_target(int(timeline_ms))
+            if seam_ms is not None:
+                return self._resolve_multitrack_preview(seam_ms)
             if self._active_video_preview_key != "__gap__":
                 self._composition_keep_resynced = False
                 previous_key = self._active_video_preview_key
                 self._playhead_ui_pending = None
-                self._playback_mode = "multitrack"
+                transport_of(self).enter_gap()
                 self._active_video_preview_key = "__gap__"
                 self._active_video_preview_track_id = ""
                 self._active_video_preview_clip_id = ""
@@ -2501,6 +2560,7 @@ class StudioVideoFlowMixin:
                     self.media_availability.show_gap(timeline_ms)
                 if hasattr(self, "media_pool_panel"):
                     bind_text(self.media_pool_panel.preview_contract, '预览：当前位置没有可用的启用片段')
+            self._prepare_gap_exit(int(timeline_ms))
             return None
         key = str(target["key"])
         source_path = str(target["source_path"])
@@ -2558,6 +2618,13 @@ class StudioVideoFlowMixin:
             if asset is not None:
                 self.video._duration = asset.duration_ms / 1000.0
         switched = key != self._active_video_preview_key or source_path != self._active_video_preview_source_path
+        # The page mode follows the mapping set above on EVERY resolve, before
+        # any early return: a cut/undo refresh between two frames of the same
+        # clip used to leave "mapped" on a project-time canvas (2026-12-06).
+        if target.get("mode") == "multitrack":
+            transport_of(self).enter_project_time()
+        elif target.get("mode") != "audio_only":
+            transport_of(self).enter_primary(linear=sequence_of(self.project).is_linear_source(), switched=switched)
         if target.get('mode') == 'audio_only':
             # Publish ownership before position_changed can reenter this route.
             self._active_video_preview_key = key
@@ -2566,7 +2633,7 @@ class StudioVideoFlowMixin:
             self._active_video_preview_source_path = source_path
             self._active_video_preview_source_in_ms = int(target['source_in_ms'])
             self._active_video_preview_timeline_in_ms = int(target['timeline_in_ms'])
-            self._playback_mode = 'multitrack'  # canvas publishes project time
+            transport_of(self).enter_project_time()  # canvas publishes project time
             if switched or not self.video._clock_only:
                 self.video.enter_audio_only_source(int(timeline_ms), timeline_duration_ms(self.project))
             self._sync_video_compositor(timeline_ms, layers=layers, audio_layers=audio_layers)
@@ -2669,15 +2736,6 @@ class StudioVideoFlowMixin:
             self._active_video_preview_source_path = source_path
             self._active_video_preview_source_in_ms = int(target["source_in_ms"])
             self._active_video_preview_timeline_in_ms = int(target["timeline_in_ms"])
-            self._playback_mode = (
-                "multitrack"
-                if target["mode"] == "multitrack"
-                else (
-                    "source"
-                    if sequence_of(self.project).is_linear_source()
-                    else "mapped"
-                )
-            )
             if hasattr(self, "media_pool_panel"):
                 from ..timeline.studio_media_pool import audio_master_track_id
 
@@ -2693,6 +2751,46 @@ class StudioVideoFlowMixin:
         self._sync_video_compositor(timeline_ms, layers=layers, audio_layers=audio_layers)
         self._apply_active_video_track_volume(str(target["track_id"]))
         return target, switched
+
+    _gap_exit_prepared = Forwarded('transport', 'gap_exit', TransportCoordinator)
+
+    def _prepare_gap_exit(self, timeline_ms: int) -> None:
+        """Have the clip after this gap decoded before the playhead arrives.
+
+        Runs on every frame inside a gap; does work once per (edit, next clip).
+        """
+        from ..playback.playback_plan import playback_plan
+        plan = playback_plan(self.project)
+        start = plan.next_video_start(timeline_ms)
+        wanted = (id(plan), plan.revision, start)
+        if start is None or not transport_of(self).want_gap_exit(wanted):
+            return
+        target = self._multitrack_preview_target(start)
+        prepare = getattr(self.video, 'prepare_gap_exit', None)
+        if target is not None and target.get('mode') != 'audio_only' and callable(prepare):
+            prepare(str(target['source_path']), int(target['source_ms']) / 1000.0)
+
+    def _subframe_seam_target(self, timeline_ms: int) -> int | None:
+        """A seam narrower than one frame between clips is not a gap.
+
+        2026-12-06 (user screenshot, playhead on a cut at 00:00:06.535): grid
+        rounding leaves 1-30 ms between two pieces. The half-open lookup saw
+        "no clip", entered a timeline gap, unloaded mpv and the preview went
+        gray. Like the export (``snap_subframe_gap``) the seam shows the next
+        clip's first frame: return that clip's in-point to resolve instead.
+        """
+        from ..timeline.caption_frame_time import project_frame_rate
+        from ..timeline.clip_time_mapper import frame_tolerance_ms
+        try:
+            frame_ms = frame_tolerance_ms(project_frame_rate(self.project))
+        except (AttributeError, TypeError, ValueError):
+            frame_ms = 42
+        following = self._multitrack_preview_target(int(timeline_ms) + frame_ms)
+        if following is None:
+            return None
+        start = int(following.get('timeline_in_ms') or 0)
+        # Nothing covers ``timeline_ms`` itself, so the next clip starts after it.
+        return start if int(timeline_ms) < start <= int(timeline_ms) + frame_ms else None
 
     def _silence_mix_audio_engines(self) -> None:
         pool = getattr(self, "_mix_audio_engines", None)

@@ -124,6 +124,110 @@ class ElidedLabel(QLabel):
         super().setText(self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, width))
 
 
+SAMPLE_LINES = 3      # lines besides the representative one (2026-12-08: about four in all)
+
+
+def snippet_range(start_ms: int, end_ms: int) -> tuple[int, int]:
+    """The 2–4 s that a sample plays, from just before the line begins."""
+    begin = max(0, int(start_ms) - 150)
+    return begin, begin + min(4000, max(2000, int(end_ms) - int(start_ms) + 300))
+
+
+def spread_samples(lines, count: int = SAMPLE_LINES, *, avoid: tuple[int, int] | None = None,
+                   shown_text: str = "") -> list[tuple]:
+    """Pick ``count`` lines spread over a speaker's appearances (beginning, middle, end).
+
+    ``lines`` are ``(start_ms, end_ms, text)``. The appearances are cut into ``count``
+    runs in time order and each run gives its clearest line: some real text first, then
+    the longer one. A line whose text is already shown (``shown_text`` or an earlier
+    pick) gives way to a different one of the same run when there is one. Lines that
+    overlap ``avoid`` (the representative line already shown) are left out. The result
+    is in time order."""
+    rows = sorted((int(a), int(b), str(text or "")) for a, b, text in lines if int(b) > int(a))
+    if avoid is not None:
+        rows = [row for row in rows if row[1] <= avoid[0] or row[0] >= avoid[1]]
+    count = min(max(0, int(count)), len(rows))
+
+    def plain(text):
+        return "".join(str(text).split())
+    seen = {plain(shown_text)} if shown_text else set()
+    picked = []
+    for index in range(count):
+        run = rows[len(rows) * index // count:len(rows) * (index + 1) // count]
+        if run:
+            ranked = sorted(run, key=lambda row: (len(plain(row[2])) >= 4, min(row[1] - row[0], 6000),
+                                                  len(row[2]), -row[0]), reverse=True)
+            choice = next((row for row in ranked if plain(row[2]) not in seen), ranked[0])
+            seen.add(plain(choice[2]))
+            picked.append(choice)
+    return picked
+
+
+class SampleRows(QWidget):
+    """Extra sample lines under the representative one: play, time, text on each row."""
+
+    play_clicked = Signal(int)   # 1-based: the representative line is row 0 elsewhere
+
+    def __init__(self, parent=None, *, play_name: str = "speakerPlay", text_name: str = "speakerExcerpt",
+                 play_size: int = 26, icon_size: int = 11, spacing: int = 4):
+        super().__init__(parent)
+        self._play_name, self._text_name = play_name, text_name
+        self._play_size, self._icon_size = play_size, icon_size
+        self.rows: list[tuple[QToolButton, QLabel, ElidedLabel]] = []
+        self._playing = 0
+        self._column = QVBoxLayout(self)
+        self._column.setContentsMargins(0, 0, 0, 0)
+        self._column.setSpacing(spacing)
+        self.hide()
+
+    def _row(self):
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        play = QToolButton(self)
+        play.setObjectName(self._play_name)
+        play.setFixedSize(self._play_size, self._play_size)
+        play.setIconSize(QSize(self._icon_size, self._icon_size))
+        play.setCursor(Qt.CursorShape.PointingHandCursor)
+        index = len(self.rows) + 1
+        play.clicked.connect(lambda _checked=False, value=index: self.play_clicked.emit(value))
+        row.addWidget(play)
+        time = QLabel(self)
+        time.setObjectName("speakerTime")
+        row.addWidget(time)
+        text = ElidedLabel(parent=self)
+        text.setObjectName(self._text_name)
+        row.addWidget(text, 1)
+        self._column.addLayout(row)
+        self.rows.append((play, time, text))
+        return self.rows[-1]
+
+    def set_samples(self, samples) -> None:
+        """``samples``: dicts with ``time`` and ``text`` (and ``range``)."""
+        samples = list(samples or ())
+        while len(self.rows) < len(samples):
+            self._row()
+        for index, (play, time, text) in enumerate(self.rows):
+            shown = index < len(samples)
+            for widget in (play, time, text):
+                widget.setVisible(shown)
+            if shown:
+                time.setText(str(samples[index].get("time") or ""))
+                text.set_full_text(str(samples[index].get("text") or ""))
+        self.setVisible(bool(samples))
+        self.set_playing(self._playing)
+
+    def set_playing(self, index: int) -> None:
+        """Mark row ``index`` (1-based) as playing; 0 marks none."""
+        self._playing = int(index or 0)
+        for number, (play, _time, _text) in enumerate(self.rows, 1):
+            playing = number == self._playing
+            play.setProperty("playing", playing)
+            play.setIcon(themed_icon("fa5s.stop" if playing else "fa5s.play", "on_accent" if playing else "accent"))
+            bind_text(play, "停止试听" if playing else "试听这一句（约 3 秒）", property="toolTip")
+            play.style().unpolish(play)
+            play.style().polish(play)
+
+
 class TimeStrip(QWidget):
     """Where a speaker talks across the recording; a click previews there."""
 
@@ -265,8 +369,8 @@ class SpeakerCard(QFrame):
         # 2026-11-12 (speaker board, 方案 B): the card is now the right-hand
         # detail column; chips in the boxes only select and drag.
         root = QVBoxLayout(self)
-        root.setContentsMargins(2, 4, 2, 8)
-        root.setSpacing(8)
+        root.setContentsMargins(2, 2, 2, 6)
+        root.setSpacing(6)
 
         head = QHBoxLayout()
         head.setSpacing(6)
@@ -350,6 +454,11 @@ class SpeakerCard(QFrame):
         self.excerpt_label = ElidedLabel(parent=self)
         self.excerpt_label.setObjectName("speakerExcerpt")
         excerpt.addWidget(self.excerpt_label, 1)
+        # 2026-12-08 (user): a few more lines from the beginning, middle and end, each with
+        # its time and its own play button, to be surer who this is.
+        self.samples = SampleRows(self)
+        self.samples.play_clicked.connect(lambda index: owner._card_preview(self, index))
+        root.addWidget(self.samples)
 
         self.status_label = QLabel(self)
         self.status_label.setObjectName("speakerStatus")
@@ -415,13 +524,17 @@ class SpeakerCard(QFrame):
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         return button
 
-    def set_playing(self, playing: bool) -> None:
+    def set_playing(self, playing: bool, index: int = 0) -> None:
+        """``index``: which line plays (0 the representative one, 1… the extra samples)."""
+        playing = bool(playing) and not index
         self.play_button.setProperty("playing", playing)
         self.play_button.setIcon(themed_icon("fa5s.stop" if playing else "fa5s.play",
                                              "on_accent" if playing else "accent"))
         bind_text(self.play_button, "停止试听" if playing else "试听这一句（约 3 秒）", property="toolTip")
         self.play_button.style().unpolish(self.play_button)
         self.play_button.style().polish(self.play_button)
+        if hasattr(self, "samples"):
+            self.samples.set_playing(index)
 
     def set_name_text(self, name: str) -> None:
         """Model name; an uncommitted draft in the field is left alone."""
@@ -474,6 +587,7 @@ class SpeakerCard(QFrame):
         self.play_button.setEnabled(bool(data.get("excerpt_range")))
         self.time_label.setText(str(data.get("excerpt_time") or ""))
         self.excerpt_label.set_full_text(str(data.get("excerpt") or tr("还没有字幕")))
+        self.samples.set_samples(data.get("samples") or ())
         status = str(data.get("status") or "")
         self.status_label.setText(status)
         self.status_label.setVisible(bool(status))

@@ -208,7 +208,7 @@ def include_adjacent_context(cues, project, language):
     return [project.cues[i] for i in sorted(included)]
 
 
-def repair_chinese_range(unit, action, project, *, fallback=False):
+def repair_chinese_range(unit, action, project):
     """Run the recognition quality engine on an immutable Studio range.
 
     Real word evidence is copied in project seconds. Missing words permit
@@ -252,11 +252,8 @@ def repair_chinese_range(unit, action, project, *, fallback=False):
     else:
         boundaries = [display_length(unit.cue.text[:index+1]) for index in action.split_after_chars]
         boundaries.append(quality.total)
-    from .ai_boundary_policy import inspect, minimal_fallback
-    if fallback:
-        final, _receipts = minimal_fallback(quality,boundaries)
-    else:
-        final = boundaries
+    from .ai_boundary_policy import inspect
+    final = boundaries
     issues = inspect(quality,final)
     if issues:
         from .ai_boundary_policy import windows
@@ -271,7 +268,7 @@ def repair_chinese_range(unit, action, project, *, fallback=False):
     repaired = CueRefineAction(unit.cue.id, 'split', split_after_chars=offsets)
     # This check also refuses newly inferred cuts with no word/source timing.
     build_range_replacement(unit, repaired, project, set())
-    return repaired, [dict(reason='local_minimal_fallback' if fallback else 'ai_accepted', before=boundaries, after=final)]
+    return repaired, [dict(reason='ai_accepted', before=boundaries, after=final)]
 
 
 def validate_quality(unit, action, language, *, hard_limit=None, project=None):
@@ -297,38 +294,6 @@ def validate_quality(unit, action, language, *, hard_limit=None, project=None):
         if any(length(piece) > hard_limit for piece in pieces):
             raise RefineError(f"结果超过单条字幕硬限制 {hard_limit}，需要重新选择完整词语之间的断点", "constraint_conflict")
     return pieces
-
-
-def chinese_repair_plans(unit, project, hard_limit):
-    """Bounded local proposals. Every option passes the ordinary writeback checks."""
-    from .sentence_refine import CueRefineAction
-
-    if unit.owner_id or len(unit.cue.text) > 48:
-        return []
-    proposals = [CueRefineAction(unit.cue.id, 'split')]
-    try:
-        action, _ = repair_chinese_range(unit, CueRefineAction(unit.cue.id, 'keep'), project, fallback=True)
-        if action.action == 'split':
-            proposals.append(action)
-    except RefineError:
-        pass
-    for offset in sorted(unit.candidates.values(), key=lambda x: abs(2 * (x + 1) - len(unit.cue.text))):
-        proposals.append(CueRefineAction(unit.cue.id, 'split', split_after_chars=[offset]))
-    by_offset = {offset: key for key, offset in unit.candidates.items()}
-    plans = []
-    for action in proposals:
-        try:
-            validate_quality(unit, action, 'zh', hard_limit=hard_limit, project=project)
-            verified, _ = repair_chinese_range(unit, action, project)
-            pieces = validate_quality(unit, verified, 'zh', hard_limit=hard_limit, project=project)
-            ids = [by_offset[offset] for offset in verified.split_after_chars]
-        except (RefineError, KeyError):
-            continue
-        if all(plan['break_after'] != ids for plan in plans):
-            plans.append(dict(plan_id=f'p{len(plans)+1}', break_after=ids, pieces=pieces))
-        if len(plans) >= 4:
-            break
-    return plans
 
 
 def refinement_limits(language):

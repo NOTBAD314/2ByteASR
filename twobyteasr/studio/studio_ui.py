@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from twobyteasr.projects.document_read import read_cues
+from twobyteasr.projects.document_read import read_cues, root_of
 
 from ..diagnostics.navigation_timing import timed as navigation_timed
 from ..diagnostics.studio_events import observed
@@ -207,6 +207,7 @@ from .studio_widgets import ScrubDoubleSpinBox, ScrubSpinBox, _icon, _icon_label
 _ORIGINAL_SAVE_AUTOSAVE = save_autosave
 # Geometry events the page filter acts on only for the video, the tool drawer
 # and the window (2026-10-22: a divider step moves/resizes ~200 widgets).
+_MOVE_OR_RESIZE = frozenset({QEvent.Type.Move, QEvent.Type.Resize})
 _GEOMETRY_EVENT_TYPES = frozenset({
     QEvent.Type.Move,
     QEvent.Type.Resize,
@@ -242,6 +243,30 @@ class SubtitleStudioPage(
     StudioAdvancedFlowMixin,
     QWidget,
 ):
+
+    # 2026-12-06: the 60 Hz playback path asks for these optional states with
+    # getattr(..., default) ~60 times a frame. On a Qt object a miss falls
+    # into Shiboken's slow lookup (~12 us each). Class defaults equal to the
+    # getattr defaults make every read a plain hit; behaviour is unchanged
+    # (no hasattr / __dict__ / delattr use of these names anywhere).
+    _caption_seek_preparation = None
+    _closing_project = False
+    _caption_scene = None
+    _subtitle_transform_handoff_cue_id = ""
+    _subtitle_navigation_target = None
+    _explicit_project_seek = False
+    _project_gain_preview = None
+    _cut_preview = None
+    _silent_preview_selected = False
+    _dispatching_project_seek = False
+    _loading_project_media = False
+    _defer_next_video_position_follow = False
+    _highlight_preview = None
+    _rough_cut_seam_session = None
+    _timeline_scrub_active = False
+    _caption_waiting_observation = None
+    _caption_draft = None
+    _selection_geometry = None
 
     workspace_built = Signal()
     workspace_build_progress = Signal(str)
@@ -339,6 +364,10 @@ class SubtitleStudioPage(
             journal = getattr(self, '_timing_journal', None)
             if journal is not None:
                 previous.unsubscribe(journal.consume)
+            ownership = getattr(self, '_caption_ownership', None)
+            if ownership is not None:
+                previous.unsubscribe(ownership.edited)
+                ownership.bind(None)
                 journal.close()
             self._timing_journal = None
         heap = getattr(self, '_project_heap', None)
@@ -420,6 +449,11 @@ class SubtitleStudioPage(
                                            frozen_cues=lambda rev: self._revision_store.journal_cues(rev))
         runtime.subscribe(self._timing_journal.consume)
         self.session.runtime = runtime
+        from .caption_ownership import CaptionOwnership
+        if getattr(self, '_caption_ownership', None) is None:
+            self._caption_ownership = CaptionOwnership(self)
+        self._caption_ownership.bind(value)
+        runtime.subscribe(self._caption_ownership.edited)
         from ..projects.project_open_preparation import prepared
         preparation = prepared(value)
         self._revision_store = preparation[4] if preparation is not None else StudioRevisionStore(value, revision=runtime.revision)
@@ -449,6 +483,10 @@ class SubtitleStudioPage(
             self._schedule_keyframe_picture(delta)
             return
         media_changed = delta.touches(MEDIA_DOMAINS)
+        if getattr(delta,'caption_revision',None) is not None and delta.local_caption_state and not media_changed:
+            from .published_caption_edit import publish_fields
+            publish_fields(self,delta)
+            return
         if getattr(delta,'caption_revision',None) is not None and not delta.retained_razor:
             from .published_caption_edit import publish
             cut=getattr(self,'_cut_preview',None)
@@ -1411,6 +1449,7 @@ class SubtitleStudioPage(
             "audio_transition": lambda: self._apply_default_transition("audio"),
             "razor_tool": lambda: self._set_timeline_tool("razor"),
             "split_at_playhead": self._split_video_at_playhead,
+            "freeze_frame": self._freeze_frame_at_playhead,
             "merge_tool": lambda: self._set_timeline_tool("merge"),
             "object_mask_tool": lambda: self._set_timeline_tool("object_mask"),
             "trim_start": lambda: self._trim_to_playhead("start"),
@@ -1573,6 +1612,13 @@ class SubtitleStudioPage(
     def eventFilter(self, watched, event) -> bool:
         state = vars(self)
         event_type = event.type()
+        if event_type in _MOVE_OR_RESIZE and watched is not self and watched is not state.get('video'):
+            # 2026-12-08: a divider step moves and resizes ~100 widgets and each event came
+            # through every check below before the geometry exit further down.
+            scroll = state.get('project_library_scroll')
+            if (watched is not state.get('context_drawer') and watched is not state.get('video_overlay_host')
+                    and watched is not self.window() and (scroll is None or watched is not scroll.viewport())):
+                return False
         if (event_type in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride)
                 and isinstance(event, QKeyEvent) and event.key() in
                 (Qt.Key_Control, Qt.Key_Shift, Qt.Key_Alt, Qt.Key_Meta)):
@@ -2481,14 +2527,27 @@ class SubtitleStudioPage(
         labels = ("AI设计", "样式", "动效", "视频", "剪辑助手", "素材")
         full = labels
         self._context_tab_mode = 'full'
-        drawer.setProperty('tabMode', 'full')
+        if drawer.property('tabMode') != 'full':
+            drawer.setProperty('tabMode', 'full')
+        # 2026-12-08: every divider step resizes the drawer and lands here. The labels are
+        # fixed, so rewrite them (and re-flow the tool selector, which follows its own
+        # width by itself) only when a text actually changed, e.g. a language switch.
+        changed = False
         for index, label in enumerate(labels):
             if index >= drawer.count():
                 break
-            drawer.setTabText(index, tr(label))
-            drawer.setTabToolTip(index, tr(full[index]))
+            text = tr(label)
+            if drawer.tabText(index) != text:
+                drawer.setTabText(index, text)
+                changed = True
+            if drawer.tabToolTip(index) != tr(full[index]):
+                drawer.setTabToolTip(index, tr(full[index]))
+                changed = True
         selector = getattr(self, 'context_tools', None)
-        if selector is not None: selector.sync()
+        key = (drawer.count(), drawer.currentIndex())
+        if selector is not None and (changed or self.__dict__.get('_context_tab_sync_key') != key):
+            self._context_tab_sync_key = key
+            selector.sync()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -3661,10 +3720,21 @@ class SubtitleStudioPage(
         # 2026-10-18 (user): 跳转 numbers the captions as listed here and
         # follows the selection (see _sync_jump_position).
         store=getattr(self,'_revision_store',None)
-        jump_key=((id(self.project),id(read_cues(self.project)),len(read_cues(self.project)),store.mapping_revision)
+        root=root_of(self.project) if view_cues is read_cues(self.project) else None
+        names=root.identities() if root is not None else None      # one object until a caption comes or goes
+        if names is not None:self._cue_jump_order=view_cues        # a live view: current times, no copies
+        jump_key=names if names is not None else ((id(self.project),id(read_cues(self.project)),len(read_cues(self.project)),store.mapping_revision)
                   if self.project is not None and self.project.render_settings.get('_cue_domain')=='timeline'
                   and store is not None and store.project is self.project else None)
-        if jump_key is None or jump_key != getattr(self,'_cue_jump_cache_key',None):
+        known=getattr(self,'_cue_jump_cache_key',None)
+        if names is not None:
+            if known is not names:
+                from ..timeline.studio_edit_sequence import source_cue_id_of
+                self._cue_jump_index={key:i for i,(key,_) in enumerate(names)}
+                if root._derived():
+                    for i,(key,_) in enumerate(names):self._cue_jump_index.setdefault(source_cue_id_of(key),i)
+                self._cue_jump_cache_key=names
+        elif jump_key is None or jump_key != known:
             self._cue_jump_order = list(view_cues)
             self._cue_jump_index = {}
             for index, cue in enumerate(view_cues):
@@ -3686,7 +3756,8 @@ class SubtitleStudioPage(
         if scope is not None or self.cue_model.query.strip():
             counted_cues = [cue for cue in view_cues if (scope is None or cue.id in scope)
                             and self.cue_model.matches_query(cue)]
-        counted_ids = {cue.id for cue in counted_cues}
+        counted_ids = ({key for key,_ in names} if names is not None and counted_cues is view_cues else
+                       {cue.id for cue in counted_cues})
         counts = {"all": len(counted_cues), "priority": 0, "critical": 0, "pending": 0, "issue": 0, "done": 0}
         # One risk table and QC result for the whole pass (per-cue lookups
         # rebuilt the table each time: O(n^2), ~0.5 s per edit at 3000 cues).

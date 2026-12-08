@@ -625,6 +625,9 @@ class StudioHubMixin:
         eligible={self._library_card_key(record,card_width) for record in records}
         pool={}
         old_cards=list(getattr(self,'_hub_card_widgets',()))+list(getattr(self,'_hub_reusable_cards',{}).values())
+        from shiboken6 import isValid
+        # A card whose row was deleted with an earlier view cannot be reused or asked for its parent.
+        old_cards=[card for card in old_cards if isValid(card)]
         for card in old_cards:
             key=getattr(card,'_library_card_key',None)
             if key in eligible and key not in pool and len(pool)<64:
@@ -1188,6 +1191,9 @@ class StudioHubMixin:
     def _build_project_card(self, record: dict[str, object], card_width: int) -> QToolButton:
         key=self._library_card_key(record,card_width)
         reused=getattr(self,'_hub_reusable_cards',{}).pop(key,None)
+        if reused is not None:
+            from shiboken6 import isValid
+            if not isValid(reused):reused=None
         if reused is not None:
             status=reused.findChild(QLabel,'projectCardStatus')
             if status is not None:self._register_status_widget(record,'card',status,reused)

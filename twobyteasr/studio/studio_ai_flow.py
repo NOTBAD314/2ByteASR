@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
-from PySide6.QtCore import (QTimer, Qt)
+from PySide6.QtCore import (QEvent, QObject, QTimer, Qt)
 from PySide6.QtGui import (QPixmap)
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout)
 from ..rendering.advanced_live_renderer import (composite_live_scene_layers, composition_pivot_for_snapshot, render_live_layers)
@@ -74,6 +74,20 @@ def _revision_feedback_dialog(parent, index: int) -> tuple[str, bool]:
     accepted = dialog.exec() == QDialog.DialogCode.Accepted
     return editor.toPlainText().strip(), accepted
 
+class _RefreshWhenShown(QObject):
+    """Recompute a deferred label the moment it becomes visible."""
+
+    def __init__(self, label, refresh):
+        super().__init__(label)
+        self._refresh = refresh
+        label.installEventFilter(self)
+
+    def eventFilter(self, watched, event):  # noqa: N802
+        if event.type() == QEvent.Type.Show:
+            QTimer.singleShot(0, self._refresh)
+        return False
+
+
 class StudioAIFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
@@ -81,6 +95,19 @@ class StudioAIFlowMixin:
         label = getattr(self, 'ai_design_target_label', None)
         if label is None:
             return
+        if not label.isVisible():
+            # 2026-12-06: playback re-selects the clock cue at every caption
+            # boundary, and this label projected every cue of the project to
+            # find one (331 ms per boundary at 10k cues). A hidden label is
+            # brought up to date when it is shown.
+            self._ai_design_target_stale = True
+            if getattr(self, '_ai_design_target_watch', None) is None:
+                self._ai_design_target_watch = _RefreshWhenShown(label, self._refresh_stale_ai_design_target)
+            return
+        self._update_ai_design_target_label(label)
+
+    def _update_ai_design_target_label(self, label):
+        self._ai_design_target_stale = False
         from ..timeline.studio_design_target import design_cue
         cue = design_cue(self.project, self.selected_cue_id)
         if cue is None:
@@ -88,6 +115,11 @@ class StudioAIFlowMixin:
         else:
             bind_text(label, '当前设计对象：{value0} · {value1:.3f}–{value2:.3f} 秒', value0=cue.text[:48], value1=cue.start_ms / 1000, value2=cue.end_ms / 1000)
             bind_text(label, '多选时为当前活动字幕；应用范围由下方选项决定。', property='toolTip')
+
+    def _refresh_stale_ai_design_target(self):
+        label = getattr(self, 'ai_design_target_label', None)
+        if label is not None and getattr(self, '_ai_design_target_stale', False):
+            self._update_ai_design_target_label(label)
 
     def _theme_drafts(self):
         value = getattr(self, '_theme_draft_coordinator', None)

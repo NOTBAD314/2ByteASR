@@ -12,7 +12,7 @@ from collections.abc import Mapping, Set
 from types import MappingProxyType, SimpleNamespace
 
 from .caption_interval_tree import CaptionTree, EditCost
-from .studio_caption_timeline import KEY
+from .studio_caption_timeline import KEY, shift_caption
 from ..projects.studio_project import StudioCue
 from ..projects.studio_revisions import CaptionField, FrozenMap, RenderCueDTO, freeze_json
 
@@ -78,7 +78,11 @@ class TimeColumn:
 
     def __getitem__(self, key):
         if isinstance(key, slice):
-            return tuple(getattr(self.tree.at_rank(i), self.column) for i in range(*key.indices(len(self))))
+            from itertools import islice
+            start, stop, step = key.indices(len(self))
+            if step == 1:
+                return tuple(getattr(row, self.column) for row in islice(self.tree.from_rank(start), max(0, stop-start)))
+            return tuple(getattr(self.tree.at_rank(i), self.column) for i in range(start, stop, step))
         index = key + len(self) if key < 0 else key
         return getattr(self.tree.at_rank(index), self.column)
 
@@ -157,6 +161,24 @@ def _merge_borrowed(old, live, target):
     return target
 
 
+def _legacy_record(change, key, text):
+    """The record an old text-only translation gets when the first record is written."""
+    if not str(text or '').strip():return None
+    from ..subtitle_rules import subtitle_translation as tr
+    row=change.before.tree.get_by_id(key)
+    return tr._record(text,row.text if row else '',origin=tr.ORIGIN_MANUAL,legacy=True,updated_at=change.stamp)
+
+
+def changed_translation_ids(a, b):
+    """Captions whose record differs between two revisions."""
+    keys=set()
+    for side in (a,b):
+        values,creator=side._translation_changes()
+        keys.update(values)
+        if creator is not None:keys.update(side.translation_keys(record=True))
+    return [key for key in keys if a.translation_at(key,record=True)!=b.translation_at(key,record=True)]
+
+
 class CaptionRevision:
     def __setattr__(self, name, value):
         if vars(self).get('_sealed'):
@@ -186,8 +208,8 @@ class CaptionRevision:
         if not independent_captions(project) or project.studio_state.get("link_imports"):
             return None
         timeline = project.studio_state.get(KEY)
-        # Domain migration and editorial handoff reconciliation have separate
-        # source-clock semantics. Keep the established transaction for those.
+        # Domain migration has separate source-clock semantics: keep the established
+        # transaction for it. Editorial hand-offs are settled per edit (managed_handoffs).
         if timeline is None:
             if project.asr_evidence or project.studio_state.get('term_word_overrides'):
                 return None
@@ -196,13 +218,10 @@ class CaptionRevision:
                 or project.studio_state.get('intentional_empty_sources')):
             return None
         rows = project.cues
-        if any(type(c) is not StudioCue or c.transform.get('display_handoff') or
+        if any(type(c) is not StudioCue or
                vars(c).keys() != StudioCue.__dataclass_fields__.keys() for c in rows):
             return None
         evidence = project.asr_evidence
-        if any(any(k in v for k in ('acoustic_start_ms','moss_start','firered_start','independent_speech_intervals'))
-               for v in evidence.values() if isinstance(v, dict)):
-            return None
         root = cls()
         root.tree = CaptionTree.capture(RenderCueDTO.capture(c) for c in rows)
         root.wire_cues=marshal.dumps([vars(row) for row in rows],4)
@@ -219,6 +238,9 @@ class CaptionRevision:
         valid=isinstance(stored,dict) and isinstance(stored.get('records'),dict)
         root.translation_bank=PackedRows(stored['records'] if valid else {})
         root.translation_header=_PACK({k:v for k,v in stored.items() if k!='records'}) if valid else None
+        from ..subtitle_rules.punctuation_style import manual_translation_epochs
+        epochs=manual_translation_epochs(meta) if valid else {}
+        root._manual_epochs=epochs,freeze_json(epochs)
         root.overrides = PackedRows(project.studio_state.get('term_word_overrides', {}))
         root.state_blobs = MappingProxyType({k:_PACK(v) for k,v in project.studio_state.items()})
         root.metadata_blobs = MappingProxyType({k:_PACK(v) for k,v in project.generation_metadata.items()})
@@ -237,16 +259,27 @@ class CaptionRevision:
                                asr_evidence=self.evidence)
 
     def row_state(self, identity):
-        from .studio_caption_timeline import shift_caption
+        """One caption's receipt and word override here: fresh objects, the caller may change them."""
+        # A repaint asks for every visible caption again after each ripple and
+        # undo; replaying all earlier cuts for each took 6 ms of the paint.
+        memo = vars(self).setdefault('_row_states', {})
+        known = memo.get(identity)
+        if known is not None:
+            return marshal.loads(known)
         steps = []
         node = self
         while node.parent is not None and identity not in node.boundaries:
+            if node is not self and (known := vars(node).get('_row_states', {}).get(identity)) is not None:
+                break
             parent = node.parent
-            row = parent.tree.get_by_id(identity)
-            if row is not None and row.speaker_id not in node.locked and row.start_ms >= node.end:
-                steps.append((row, node.start-node.end))
+            if node.start != node.end:
+                row = parent.tree.get_by_id(identity)
+                if row is not None and row.speaker_id not in node.locked and row.start_ms >= node.end:
+                    steps.append((row, node.start-node.end))
             node = parent
-        if node.parent is None:
+        if known is not None:
+            receipt, override = marshal.loads(known)
+        elif node.parent is None:
             receipt, override = node.receipts.get(identity), node.overrides.get(identity)
         else:
             receipt, override = marshal.loads(node.boundaries[identity])
@@ -255,6 +288,9 @@ class CaptionRevision:
             shift_caption(mini, editable(row), delta)
             receipt = mini.studio_state[KEY]['instances'][identity]
             override = mini.studio_state['term_word_overrides'].get(identity)
+        if len(memo) >= 2048:
+            memo.clear()
+        memo[identity] = _PACK((receipt, override))
         return receipt, override
 
     def cut(self, start, end, locked):
@@ -306,10 +342,19 @@ class CaptionRevision:
         if name == 'cues':
             return [editable(row) for row in self.tree]
         if name == 'generation_metadata':
-            current = self
-            while current.parent is not None and current.metadata_patch is None:
+            # Proofreading makes one small step per caption: they are applied in turn to
+            # one copy of the bank, not each to its own.
+            current, rows = self, []
+            while current.parent is not None:
+                if hasattr(current.metadata_patch, 'apply'):
+                    rows.append(current.metadata_patch)
+                elif current.metadata_patch is not None:
+                    break
                 current = current.parent
-            return marshal.loads(current.metadata_patch.result[0] if current.parent is not None else current.base_metadata)
+            value = marshal.loads(current.metadata_patch.result[0] if current.parent is not None else current.base_metadata)
+            for change in reversed(rows):
+                change.apply(value)
+            return value
         if name == 'render_metadata':
             meta = self.field('generation_metadata')
             from ..subtitle_rules.punctuation_style import protected_terms_of
@@ -353,6 +398,8 @@ class CaptionRevision:
         node=self
         while node.parent is not None:
             change=node.metadata_patch
+            own=getattr(change,'record_header',None)
+            if own is not None and (header:=own()) is not None:return header
             if change is not None and change.creates_records:
                 from ..subtitle_rules.subtitle_translation import DEFAULT_TARGET
                 return {'version':1,'target':DEFAULT_TARGET,'history':[]}
@@ -374,25 +421,111 @@ class CaptionRevision:
                     seen.add(key)
                     yield key
 
-    def translation_at(self, key, *, record=False):
-        node=self
-        while node.parent is not None:
-            change=node.metadata_patch
-            if change is not None:
-                if key in getattr(change,'changed_ids',change.added_ids):
-                    rows=change.narrow
-                    return rows[1 if record else 0].get(key)
-                if change.geometry.get_by_id(key) is None and change.before.tree.get_by_id(key) is not None:
-                    return None
-                if record and change.creates_records:
-                    from ..subtitle_rules import subtitle_translation as tr
-                    text=change.before.translation_at(key)
-                    if not str(text or '').strip():return None
-                    row=change.before.tree.get_by_id(key)
-                    return tr._record(text,row.text if row else '',origin=tr.ORIGIN_MANUAL,
-                                      legacy=True,updated_at=change.stamp)
+    def translation_count(self, *, record=False):
+        """How many captions hold a translation (``record``: a record), from the opened
+        document's count and this session's changes. ``None``: only the whole bank can tell
+        (old text-only translations got their records in this session)."""
+        values,creator=self._translation_changes()
+        if record and creator is not None:return None
+        base=getattr(self,'base',None) or self
+        stored=(base.translation_bank if record else base.translation_view).data
+        index=1 if record else 0
+        return len(stored)+sum((value[index] is not None)-(key in stored) for key,value in values.items())
+
+    def _translation_changes(self):
+        """``({caption id: (text, record)}, step that created the records)`` since the opened document.
+
+        Kept per revision: a paint and the preview ask for many captions, and a
+        proofreading session is hundreds of steps long."""
+        known=vars(self).get('_translations_since')
+        if known is not None:return known
+        steps,node=[],self
+        while node.parent is not None and '_translations_since' not in vars(node):
+            if node.metadata_patch is not None:steps.append(node.metadata_patch)
             node=node.parent
-        return (node.translation_bank if record else node.translation_view).get(key)
+        values,creator=vars(node).get('_translations_since') or ({},None)
+        if steps:values=dict(values)
+        for change in reversed(steps):
+            if creator is None and change.creates_records:
+                creator=change
+                for key,(text,record) in values.items():
+                    if record is None:values[key]=text,_legacy_record(change,key,text)
+            for row in getattr(change,'removed',()):values[row.id]=None,None
+            texts,records,_=change.narrow
+            for key in getattr(change,'changed_ids',change.added_ids):values[key]=texts.get(key),records.get(key)
+        vars(self)['_translations_since']=result=values,creator
+        return result
+
+    def translation_at(self, key, *, record=False):
+        values,creator=self._translation_changes()
+        if key in values:return values[key][1 if record else 0]
+        base=getattr(self,'base',None) or self
+        if not record:return base.translation_view.get(key)
+        value=base.translation_bank.get(key)
+        return _legacy_record(creator,key,base.translation_view.get(key)) if value is None and creator is not None else value
+
+    same_captions = False       # with_rows: the same captions, order and speakers as the parent
+
+    def _carried(self, name, whole, step):
+        """A per-document answer: the nearest revision that has it, then one ``step`` per edit of a few rows."""
+        steps,node=[],self
+        while name not in vars(node) and node.same_captions:
+            steps.append(node);node=node.parent
+        if name not in vars(node):vars(node)[name]=whole(node)
+        value=vars(node)[name]
+        for edit in reversed(steps):vars(edit)[name]=value=step(edit,value)
+        return value
+
+    def identities(self):
+        """``(caption ID, speaker ID)`` in document order; one object until a caption comes, goes or changes speaker."""
+        return self._carried('_identities',lambda root:tuple((row.id,row.speaker_id) for row in root.tree),
+                             lambda _,value:value)
+
+    def untranslated(self):
+        """IDs that show no translation; one object until one gets or loses its translation."""
+        from .studio_edit_sequence import source_cue_id_of
+        def empty(root,key):
+            text=root.translation_at(key)
+            return not (root.translation_at(source_cue_id_of(key)) if text is None else text)
+        def whole(root):return frozenset(key for key,_ in root.identities() if empty(root,key))
+        def step(root,value):
+            change=root.metadata_patch
+            flipped=[k for k in change.changed_ids if bool(root.translation_at(k))!=bool(root.parent.translation_at(k))
+                     ] if change is not None else ()
+            if not flipped:return value
+            # A caption derived from another one shows that one's translation.
+            if root._derived():return whole(root)
+            return value.difference(flipped).union(key for key in flipped if empty(root,key))
+        return self._carried('_untranslated',whole,step)
+
+    def _derived(self):
+        from .studio_edit_sequence import source_cue_id_of
+        return self._carried('_has_derived',lambda root:any(source_cue_id_of(key)!=key for key,_ in root.identities()),
+                             lambda _,value:value)
+
+    def manual_epochs(self):
+        """``punctuation_style.manual_translation_epochs`` of this revision, frozen.
+
+        Each edit starts from the answer of the one before it: reading all 10,000
+        records again took 60 ms of every ripple and undo."""
+        steps,node=[],self
+        while '_manual_epochs' not in vars(node):
+            steps.append(node);node=node.parent
+        for step in reversed(steps):
+            epochs,frozen=vars(step.parent)['_manual_epochs']
+            change=step.metadata_patch
+            if change is not None:
+                if change.creates_records:keys,kept=step.translation_keys(record=True),{}
+                else:
+                    keys=getattr(change,'changed_ids',change.added_ids)
+                    gone={row.id for row in getattr(change,'removed',())}.union(keys)
+                    kept=epochs if gone.isdisjoint(epochs) else {k:v for k,v in epochs.items() if k not in gone}
+                new={k:record.get('manual_punctuation_epoch',0) for k in keys
+                     if (record:=step.translation_at(k,record=True)) and record.get('origin')=='manual'}
+                if new or kept is not epochs:
+                    epochs={**kept,**new};frozen=freeze_json(epochs)
+            vars(step)['_manual_epochs']=epochs,frozen
+        return vars(self)['_manual_epochs'][1]
 
     def bind_translations(self, before, *, stamp=None):
         from .caption_translation_revision import TranslationChange, TranslatedCue
@@ -451,6 +584,8 @@ def current(project):
 def available(project):
     owner = vars(project).get('_formal_owner')
     if owner is not None and not owner.legacy:
+        owner.watched_change()
+    if owner is not None and not owner.legacy:
         state=owner.banks.get('studio_state')
         if (any(bank.structural_change() for bank in owner.banks.values()) or
                 state is not None and (state.peek('link_imports') or state.peek('intentional_empty_sources'))):
@@ -463,7 +598,12 @@ def available(project):
         if owner is not None and not owner.legacy and 'asr_evidence' not in owner.exposed:
             return existing
         live = vars(project).get('asr_evidence', {})
+        base = getattr(existing, 'base', None) or existing
+        if owner is not None and owner.knows_evidence('root', base, live):
+            return existing
         if len(live) == len(existing.evidence) and all(existing.evidence.data.get(k) == _PACK(v) for k,v in live.items()):
+            if owner is not None:
+                owner.know_evidence('root', base, live)
             return existing
         if owner is not None and not owner.legacy:
             owner.retire()

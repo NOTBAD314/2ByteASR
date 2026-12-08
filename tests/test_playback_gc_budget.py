@@ -6,13 +6,15 @@ APP = QApplication.instance() or QApplication([])
 
 
 def test_defers_only_generation_two_and_restores_on_pause():
-    before=gc.get_threshold()
-    budget=PlaybackGcBudget(memory_reader=lambda:1000)
+    before=gc.get_threshold(); memory=[1000]
+    budget=PlaybackGcBudget(memory_reader=lambda:memory[0])
     try:
         budget.set_playing(True)
         assert gc.isenabled()
         assert gc.get_threshold()[:2] == before[:2]
         assert gc.get_threshold()[2] >= 1_000_000
+        # The paused sweep runs only after real growth (2026-10-22).
+        memory[0] += budget.SWEEP_GROWTH
         budget.set_playing(False)
         assert gc.get_threshold() == before
         assert budget.idle_collect.isActive()
@@ -58,3 +60,11 @@ def test_unmeasurable_memory_and_pre_disabled_gc_are_not_overridden():
         assert not budget.held and not gc.isenabled()
         budget.close()
     finally: gc.enable()
+
+
+def test_a_short_play_arms_no_paused_sweep():
+    budget=PlaybackGcBudget(memory_reader=lambda:1000)
+    try:
+        budget.set_playing(True); budget.set_playing(False)
+        assert not budget.idle_collect.isActive()
+    finally: budget.close()

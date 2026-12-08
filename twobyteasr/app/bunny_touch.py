@@ -28,12 +28,14 @@ TICKLE_TURNS = 5
 TURN_WINDOW_S = 1.4
 TICKLE_SPEED = 450.0          # px/s of the pointer over her paws or face
 PAT_HOLD_S = 0.5              # the pat goes on this long after the pointer stops
+LONG_PAT_S = 2.4              # 2026-12-08: one pat this long asks her errands for a belly roll (petted_long)
 HEART_EVERY_S = 1.6
 CHEEK_TAPS = 3                # taps within CHEEK_WINDOW_S that make her pout
 CHEEK_WINDOW_S = 2.5
 LINE_GAP_S = 1.0              # at most one touch line this often
 EAR_PULL_LIFT = 1.4           # an ear pulled this many ear-lengths past its own lifts her by it
 RECENT_HISTORY = 4            # avoid repeating any of the last N lines per interaction
+BUMP_LINE_DELAY_MS = 220      # after she comes to rest, her words about the hardest bump
 
 # Dual-style (lively = 活泼调皮, soft = 软萌乖巧) touch/grab/shake/pat pools (>= 10 unique lines each).
 TOUCH_POOLS = {
@@ -529,6 +531,7 @@ class BunnyTouch:
         self.pat = _Rub()
         self.tickle = _Rub()
         self.patting = False
+        self.pat_since, self.long_pat = 0.0, True
         self.heart_at = -9.0
         self.cheek_taps = []
         self.line_at = -9.0
@@ -709,6 +712,9 @@ class BunnyTouch:
         life, mascot = self.life, self.mascot
         if life is None or not self._at_rest():
             return
+        errands = getattr(self.chat, 'errands', None)
+        if errands is not None and errands.touchable():
+            return                     # 2026-12-08: nuzzling or on her back, the errand reads the pointer
         now = self._now()
         point = QPointF(event.position())
         region = region_at(*mascot.rig_point(point))
@@ -721,6 +727,11 @@ class BunnyTouch:
                 if now >= life.patted_until:
                     self._sfx('pat')
                     self._line(self._from_pool('pat'), 'shy')
+                    self.pat_since, self.long_pat = now, False
+                elif not self.long_pat and now - self.pat_since >= LONG_PAT_S:
+                    self.long_pat = True       # 2026-12-08: petted a while, she may roll over for a belly rub
+                    if errands is not None:
+                        errands.petted_long()
                 life.patted_until = now + PAT_HOLD_S
                 head = mascot.rig_to_widget(*HEAD)
                 life.lean_target = max(-1.0, min(1.0, (point.x() - head.x()) / 40)) * .1
@@ -767,8 +778,21 @@ class BunnyTouch:
         self._line(self._from_pool('hop'), 'happy', .45)
 
     def bumped(self, power: float):
-        if power > .6:
-            self._line(self._from_pool('bump'), 'surprised', .55)
+        """She hit an edge in flight. 2026-12-08 (user: she stutters as she hits a screen edge): a line
+        lays out her card or the bubble over her head (6–19 ms measured), so the hardest bump is only
+        remembered here and spoken once she rests (``settled``); the hit frame stays as cheap as flying."""
+        self.__dict__['_bump'] = max(self.__dict__.get('_bump', 0.0), float(power))
+
+    def settled(self, folded: bool = False):
+        """Her flight ended. Folded away, her landing reaction (bunny_errands) speaks for her instead."""
+        power, self.__dict__['_bump'] = self.__dict__.get('_bump', 0.0), 0.0
+        if power > .6 and not folded:
+            def speak():
+                try:
+                    self._line(self._from_pool('bump'), 'surprised', .55)
+                except RuntimeError:               # her chat closed meanwhile
+                    pass
+            QTimer.singleShot(BUMP_LINE_DELAY_MS, speak)
 
     def startle(self):
         """The pointer rushed past her on the card."""

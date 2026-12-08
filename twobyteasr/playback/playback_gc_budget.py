@@ -15,7 +15,8 @@ import sys
 import time
 from contextlib import contextmanager
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, Qt, QTimer
+from PySide6.QtGui import QGuiApplication
 
 from ..diagnostics.playback_probe import mark
 
@@ -153,11 +154,19 @@ class GuiThreadCollector(QObject):
     INPUT_IDLE_S = 1.0
     INPUT_MAX_GROWTH = 128 * 1024 * 1024
     INPUT_FALLBACK_S = 2.0
+    # 2026-12-07: while playback or input defers collection, a young
+    # generation that is still small is collected (about 1 ms for 20,000
+    # surviving containers; generations 1 and 2 still wait). The whole tick
+    # used to return, so a long play left one large young scan for the
+    # first idle tick, and cyclic garbage made during playback counted
+    # against the playback memory guard.
+    YOUNG_BUSY_LIMIT = 20_000
 
-    def __init__(self, parent=None, *, memory_reader=private_bytes, clock=time.monotonic):
+    def __init__(self, parent=None, *, memory_reader=private_bytes, clock=time.monotonic, pointer_down=None):
         super().__init__(parent)
         self._memory_reader = memory_reader
         self._clock = clock
+        self._pointer_down = pointer_down or _pointer_down
         self.active = False
         self.collections = [0, 0, 0]
         self._baseline = None
@@ -231,8 +240,20 @@ class GuiThreadCollector(QObject):
         self._input_until = now + self.INPUT_IDLE_S
 
     def _input_is_busy(self):
+        if self._pointer_down():
+            # Press-and-hold: a drag paused under the pointer sends no
+            # MouseMove, so its window expired and a full collection could
+            # land mid-drag. Only the deadline moves: the growth guard and
+            # fallback below keep measuring from when the window opened.
+            if self._input_until:
+                self._input_until = max(self._input_until, self._clock() + self.INPUT_IDLE_S)
+            else:
+                self.note_interaction()
+        elif not self._input_until:
+            return False  # no input window open (no clock read)
         now = self._clock()
         if now >= self._input_until:
+            self._input_until = 0.0
             self._input_baseline = None
             return False
         current = self._memory_reader()
@@ -240,21 +261,33 @@ class GuiThreadCollector(QObject):
             return now-self._input_started < self.INPUT_FALLBACK_S
         return current-self._input_baseline < self.INPUT_MAX_GROWTH
 
-    def tick(self):
-        if not self.active or gc.isenabled():
-            return
-        if _interaction_window_busy():return
+    def _deferring(self):
+        if _interaction_window_busy():
+            return True
         # Reader-owned JSON graphs generate millions of young containers.
         # Even gen-0/1 collections can scan them for hundreds of milliseconds.
         # Loading/playback holds are bounded by their existing deadlines and
-        # private-growth guard; do not collect on the animation's GUI tick.
-        if _holders:
+        # private-growth guard; no full or generation-1 scan on the
+        # animation's GUI tick (small young scans: _collect_young_while_busy).
+        # Input first: it keeps the window's state current on every tick.
+        if self._input_is_busy() or _holders:
             from ..system.memory_budget import memory_status
-            if memory_status()['available']>1024**3:return
-        if self._input_is_busy():
-            from ..system.memory_budget import memory_status
-            if memory_status()['available'] > 1024**3:
-                return
+            return memory_status()['available'] > 1024**3
+        return False
+
+    def _collect_young_while_busy(self):
+        counts = gc.get_count()
+        threshold = gc.get_threshold()[0]
+        if 0 < threshold < counts[0] <= self.YOUNG_BUSY_LIMIT:
+            gc.collect(0)
+            self.collections[0] += 1
+
+    def tick(self):
+        if not self.active or gc.isenabled():
+            return
+        if self._deferring():
+            self._collect_young_while_busy()
+            return
         if time.monotonic() >= getattr(self, '_next_cache_pressure', 0):
             self._next_cache_pressure = time.monotonic()+2
             from ..projects.project_read_cache import trim
@@ -275,6 +308,10 @@ class GuiThreadCollector(QObject):
                 gc.collect(generation)
             self.collections[generation] += 1
             return
+
+
+def _pointer_down():
+    return QGuiApplication.instance() is not None and QGuiApplication.mouseButtons() != Qt.MouseButton.NoButton
 
 
 def install_gui_thread_collector(app):

@@ -574,9 +574,10 @@ def test_libraries_are_inherited_from_the_recognition_snapshot_by_id(tmp_path):
         page.open_task(str(path), load_project(path))
         assert page._selected_ids() == (identity,)
         # 2026-10-23: the count beside the title, the whole sentence as its tooltip,
-        # what needs attention under the list.
-        assert "沿用本次识别的词库" in page.library_summary.toolTip() and "识别后已更新" in page.library_note.text()
+        # what needs attention under the list. 2026-12-07: the libraries are read on a
+        # thread while the page opens, so the summary is there once the checks have started.
         assert _wait(page)
+        assert "沿用本次识别的词库" in page.library_summary.toolTip() and "识别后已更新" in page.library_note.text()
         [issue] = _row(page, "c1")["issues"]
         assert (issue["kind"], issue["replacement"], issue["checked"], issue["default"]) == ("term", "CHICHOO", False, True)
         assert "本地，未使用 AI" in page.status_label.text()

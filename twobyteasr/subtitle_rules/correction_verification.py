@@ -16,6 +16,12 @@ SCHEMA = {'type': 'object', 'properties': {'answers': {'type': 'array', 'items':
     'required': ['id', 'better', 'reason']}}}, 'required': ['answers']}
 
 
+def enabled(context):
+    """True when the task's settings ask for the diagnostic vote (``switches.correction_second_opinion``)."""
+    settings = getattr(context, 'asr_settings_snapshot', None) or {}
+    return bool((settings.get('switches') or {}).get('correction_second_opinion'))
+
+
 def system_prompt(domain):
     scene = f"《{domain}》相关视频" if domain else "视频"
     return (

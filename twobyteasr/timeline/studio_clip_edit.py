@@ -171,6 +171,10 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
     for original in project.audio_tracks:
         if original.locked and original != sounds.get(original.id):
             raise ValueError(f'关联音轨 {original.name or original.id} 已锁定，请先解锁')
+    # The commit's validation puts every lane in time order. The step's history
+    # record has to describe that order, or it can never be walked back.
+    for track in working.audio_tracks:
+        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
     from .studio_edit_sequence import timeline_duration_ms
     duration = timeline_duration_ms(working)
     for name in ('in_point_ms', 'out_point_ms'):
@@ -299,6 +303,8 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
         for a, b in reversed(ranges):
             after = after.cut(a, b, locked)
         after.bind_translations(before)
+        from .managed_handoffs import after_cut
+        after = after_cut(project, before, after, locked)
         media = copy.copy(project)
         vars(media).pop('_caption_revision', None)
         media.cues, media.studio_state, media.generation_metadata = [], light, {}
@@ -723,6 +729,10 @@ class ClipEditCommand(QUndoCommand):
         # only. A pure media edit takes this branch without reading any cue.
         if self.before_cues is None and self.receipt_patch is None:
             return {}
+        roots = getattr(self, 'caption_roots', None)
+        from .caption_revision import current
+        if roots and current(project) is roots[0]:
+            return self._root_state(project)
         from ..projects.document_read import read_cues, read_fields
         from ..projects.studio_project import borrowed_record
         from ..projects.save_ownership import access
@@ -736,6 +746,17 @@ class ClipEditCommand(QUndoCommand):
                 view = read_fields(project, name)
                 fields[name] = {k: copy.deepcopy(view[k]) for k in keys if k in view}
         return fields
+
+    def _root_state(self, project):
+        """The small state beside the caption roots; the roots hold everything else a ripple changes."""
+        from ..projects.document_read import read_fields
+        from ..projects.edit_journal import ROOT_STATE
+        from ..projects.save_ownership import access
+        with access(project):
+            view = read_fields(project, 'studio_state')
+            return {'small': marshal.dumps({key: view[key] for key in
+                    (self.state_keys | {'intentional_empty_sources', 'review_confirmations'}) - set(ROOT_STATE)
+                    if key in view}, 2)}
 
     def journal_delta(self, project, changes):
         from ..projects.studio_project import borrowed_record
@@ -765,7 +786,22 @@ class ClipEditCommand(QUndoCommand):
         changes(self._before[3].to_dict(), self._after[3].to_dict(), ['edit_sequence'], result)
         if self.before_settings is not None:
             changes(marshal.loads(self.before_settings), marshal.loads(self.after_settings), ['render_settings'], result)
-        if getattr(self, '_journal_inputs', None):
+        inputs = getattr(self, '_journal_inputs', None)
+        if inputs and 'small' in inputs:
+            from ..projects.edit_journal import CaptionChange, JournalRecords
+            from .caption_revision import current
+            before, after = self.caption_roots
+            del self._journal_inputs
+            if current(project) is after:
+                captions = CaptionChange(before, after, marshal.dumps(
+                    (marshal.loads(inputs['small']), marshal.loads(self._root_state(project)['small'])), 2))
+                return JournalRecords.of(result, captions)
+            # An older holder of caption rows kept its own edits across the switch: compare with what is there.
+            previous = CaptionChange.fields(before, marshal.loads(inputs['small']))
+            after = self.journal_before(project)
+            for name, old in previous.items():
+                changes(old, after[name], [name], result)
+        elif inputs:
             after = self.journal_before(project)
             for name, previous in self._journal_inputs.items():
                 changes(previous, after[name], [name], result)
@@ -891,6 +927,8 @@ class ClipEditCommand(QUndoCommand):
                 if page._playhead_centered():
                     page.timeline.center_playhead(target,force=True)
                 page._published_seek = (id(project),state.revision,target,resume_rolling)
+                # Show the edit before the player, the table and the panels take their turn.
+                page.timeline.repaint()
             elif self.text() != '拆分视频片段' or resume_rolling:
                 page._seek(target / 1000.0)
                 if resume_rolling:

@@ -29,17 +29,20 @@ def test_real_probe_recovers_stale_flags_and_distinguishes_corrupt_media(tmp_pat
     assert decoded[str(valid)]['status'] == 'decode_failed'
 
 
-def test_timeout_and_cancel_reap_the_owned_probe_process(tmp_path):
+def test_timeout_and_cancel_reap_the_owned_probe_process(tmp_path, monkeypatch):
     source = tmp_path/'readable'
     source.write_bytes(b'a')
-    # A cold worker cannot answer within 1 ms, which stands in for a hung path.
+    # The worker's own start no longer counts against the file (see the next
+    # tests), so a reader that sleeps stands in for a hung path.
     shutdown_probe_worker()
+    monkeypatch.setenv('TWOBYTEASR_TEST_MEDIA_DELAY', '3')
     baseline = {p.pid for p in multiprocessing.active_children()}
-    started = time.monotonic()
-    result = probe_sources([str(source)], timeout=.001)
+    result = probe_sources([str(source)], timeout=.05)
     assert result[str(source)]['status'] == 'slow'
-    assert time.monotonic() - started < 3
+    assert result[str(source)]['reason'].startswith('素材读取较慢')
+    assert result[str(source)]['probe_elapsed_ms'] < 3000 + 20000
     assert {p.pid for p in multiprocessing.active_children()} == baseline
+    monkeypatch.delenv('TWOBYTEASR_TEST_MEDIA_DELAY')
     deadline = time.monotonic() + .03
     with pytest.raises(InterruptedError):
         probe_sources([str(source)], cancel_check=lambda: time.monotonic() > deadline)
@@ -70,7 +73,8 @@ def test_missing_probe_binary_does_not_mark_readable_footage_offline(tmp_path, m
 
     monkeypatch.setattr(studio_helpers, 'probe_media_identity', missing_probe)
     availability._probe_worker(Connection())
-    record, = result
+    ready, record = result
+    assert ready == availability._READY
     assert record['status'] == 'probe_unavailable'
     assert record['verified_available']
     project = SubtitleProject(media=StudioMedia(str(source), duration_ms=2000, width=1920, height=1080))
@@ -96,6 +100,117 @@ def test_periodic_checks_reuse_one_worker_until_it_is_discarded(tmp_path):
     assert probe_sources([str(source)], timeout=0)[str(source)]['status'] in {'timeout', 'missing'}
     shutdown_probe_worker()
     assert {p.pid for p in multiprocessing.active_children()} == baseline
+
+
+class _FakeWorker:
+    """A checker whose replies and start-up are scripted; no process."""
+
+    def __init__(self, replies, *, ready=False):
+        self.replies, self.ready, self.sent, self.closed = list(replies), ready, [], False
+        self.connection = self
+
+    def send(self, request):
+        self.sent.append(request)
+
+    def poll(self, timeout):
+        if self.replies and callable(self.replies[0]):
+            self.replies.pop(0)()
+            return False
+        return bool(self.replies)
+
+    def recv(self):
+        reply = self.replies.pop(0)
+        return dict(reply, path=self.sent[-1][0]) if isinstance(reply, dict) else reply
+
+    def alive(self):
+        return not self.closed
+
+    def close(self, graceful=False):
+        self.closed = True
+
+
+def _use_fake_worker(monkeypatch, worker):
+    import twobyteasr.media.media_availability as availability
+    shutdown_probe_worker()
+    monkeypatch.setattr(availability, '_shared_worker', worker)
+    monkeypatch.setattr(availability, '_recent', {})
+    return availability
+
+
+def test_a_slow_start_of_the_checker_is_not_a_slow_file(monkeypatch):
+    # 2026-12-08: the checker took 8 s to start against a 6 s limit and the export failed.
+    clock = [0.]
+    worker = _FakeWorker([lambda: clock.__setitem__(0, clock[0] + 8), 'ready', dict(status='available', reason='', signature=[1, 2])])
+    availability = _use_fake_worker(monkeypatch, worker)
+    monkeypatch.setattr(availability.time, 'monotonic', lambda: clock[0])
+    result = availability.probe_sources(['clip.mp4'], timeout=6)
+    assert result['clip.mp4']['status'] == 'available' and worker.ready
+
+
+def test_a_file_that_stays_silent_after_the_start_is_still_reported_slow(monkeypatch):
+    clock = [0.]
+    worker = _FakeWorker(['ready'] + [lambda: clock.__setitem__(0, clock[0] + 2)] * 5)
+    availability = _use_fake_worker(monkeypatch, worker)
+    monkeypatch.setattr(availability.time, 'monotonic', lambda: clock[0])
+    result = availability.probe_sources(['clip.mp4'], timeout=6)['clip.mp4']
+    assert result['status'] == 'slow' and result['reason'].startswith('素材读取较慢') and worker.closed
+
+
+def test_a_checker_that_never_starts_is_reported_within_its_own_limit(monkeypatch):
+    clock = [0.]
+    worker = _FakeWorker([lambda: clock.__setitem__(0, clock[0] + 7)] * 5)
+    availability = _use_fake_worker(monkeypatch, worker)
+    monkeypatch.setattr(availability.time, 'monotonic', lambda: clock[0])
+    result = availability.probe_sources(['clip.mp4'], timeout=6)['clip.mp4']
+    assert result['status'] == 'slow' and '启动较慢' in result['reason'] and worker.closed
+
+
+def test_a_checker_still_exiting_after_its_kill_does_not_replace_the_result(monkeypatch):
+    # 2026-12-08: the failure page showed "Cannot close a process while it is still running".
+    import twobyteasr.media.media_availability as availability
+
+    class Process:
+        pid = 0
+        def is_alive(self): return False
+        def join(self, timeout=None): pass
+        def close(self): raise ValueError('Cannot close a process while it is still running')
+
+    class Pipe:
+        def close(self): pass
+
+    worker = object.__new__(availability._ProbeProcess)
+    worker.connection, worker.process, worker.ready = Pipe(), Process(), True
+    worker.close()
+    assert worker.process is None
+
+
+def test_export_reuses_a_fresh_check_and_spares_the_probe_of_an_unchanged_file(monkeypatch):
+    clock = [100.]
+    identity = dict(has_video=True, duration_ms=3000)
+    worker = _FakeWorker([dict(status='available', reason='', signature=[1, 2], identity=identity, ffprobe_count=1)], ready=True)
+    availability = _use_fake_worker(monkeypatch, worker)
+    monkeypatch.setattr(availability.time, 'monotonic', lambda: clock[0])
+    first = availability.probe_sources(['clip.mp4'], decode=True)
+    assert availability.recent_results(['clip.mp4', 'other.mp4'], decode=True) == first
+    # Within the renewal time nothing is asked at all.
+    clock[0] += 5
+    again = availability.probe_sources(['clip.mp4'], decode=True, previous=availability.recent_results(['clip.mp4']))
+    assert again == first and len(worker.sent) == 1
+    # Later the file is looked at again, and the worker is told what is already known about it.
+    clock[0] += 60
+    worker.replies.append(dict(status='available', reason='', signature=[1, 2], identity=identity, ffprobe_count=0))
+    availability.probe_sources(['clip.mp4'], decode=True, previous=availability.recent_results(['clip.mp4']))
+    assert worker.sent[1][2]['identity'] == identity and worker.sent[1][2]['signature'] == [1, 2]
+    # A failed check is not hidden by the older good answer.
+    clock[0] += 60
+    worker.replies.append(dict(status='missing', reason='文件不存在'))
+    availability.probe_sources(['clip.mp4'], decode=True, previous=availability.recent_results(['clip.mp4']))
+    assert availability.recent_results(['clip.mp4']) == {}
+    # A check that only found the file does not stand in for reading its media.
+    clock[0] += 60
+    worker.replies.append(dict(status='available', reason='', signature=[1, 2]))
+    availability.probe_sources(['clip.mp4'])
+    assert availability.recent_results(['clip.mp4']) and availability.recent_results(['clip.mp4'], decode=True) == {}
 
 
 def test_idle_worker_exit_is_not_reported_as_offline_media(tmp_path, monkeypatch):

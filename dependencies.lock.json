@@ -990,6 +990,164 @@
         }
       }
     },
+    "cohere_transcribe": {
+      "repository": "CohereLabs/cohere-transcribe-2.0",
+      "revision": "48365bd792a8542f8a833ee468c261106a9dc80d",
+      "modelscope_repository": "CohereLabs/cohere-transcribe-2.0",
+      "modelscope_revision": "master",
+      "path": "models/cohere-transcribe-2.0",
+      "required_files": [
+        "alignment_tokenizer/tokenizer.json",
+        "alignment_tokenizer/tokenizer_config.json",
+        "chat_template.jinja",
+        "config.json",
+        "generation_config.json",
+        "model.safetensors",
+        "processor_config.json",
+        "special_tokens_map.json",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "download_bytes": 4298293756,
+      "runtime_environment": ".venv-cohere",
+      "license": "Apache-2.0",
+      "sha256": {
+        "alignment_tokenizer/tokenizer.json": "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587",
+        "alignment_tokenizer/tokenizer_config.json": "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68",
+        "chat_template.jinja": "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c",
+        "config.json": "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68",
+        "generation_config.json": "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4",
+        "model.safetensors": "fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30",
+        "processor_config.json": "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773",
+        "special_tokens_map.json": "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf",
+        "tokenizer.json": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5",
+        "tokenizer_config.json": "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"
+      },
+      "integrity_provenance": {
+        "metadata_url": "https://huggingface.co/api/models/CohereLabs/cohere-transcribe-2.0/tree/48365bd792a8542f8a833ee468c261106a9dc80d?recursive=true",
+        "files": {
+          "alignment_tokenizer/tokenizer.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "6945f556ff731cf5188098aaefa083aac70f6ad3"
+          },
+          "alignment_tokenizer/tokenizer_config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "01ee1ee7e4ef6e812a7b5cc8e14b72a440db3a8e"
+          },
+          "chat_template.jinja": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "b0fb6e41154d035db76b0950b88a1be13495c64a"
+          },
+          "config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "5ba0a28b6ae9c5dd92ecd3b0c10f7c02d5a41679"
+          },
+          "generation_config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "42c2b9b1b90418714b53765425d19b6ebef69ede"
+          },
+          "model.safetensors": {
+            "method": "upstream LFS SHA256",
+            "upstream_oid": "fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30"
+          },
+          "processor_config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "4a1748576c0244f653a3ca291a5f387b19f66460"
+          },
+          "special_tokens_map.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "33344ee8224d3570e8cb99f7325e278a89139929"
+          },
+          "tokenizer.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "16371a71ddd4380f565fff11ee3faed9a746fc43"
+          },
+          "tokenizer_config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "fe9d73ee297dc8a7f1e8eb8b41d5c123ddfcc838"
+          }
+        }
+      }
+    },
+    "cohere_transcribe_nano": {
+      "repository": "CohereLabs/cohere-transcribe-2.0-nano",
+      "revision": "5c711e69110b7a9759876fe2e1ad4d831ab7bdc8",
+      "modelscope_repository": "CohereLabs/cohere-transcribe-2.0-nano",
+      "modelscope_revision": "master",
+      "path": "models/cohere-transcribe-2.0-nano",
+      "required_files": [
+        "alignment_tokenizer/tokenizer.json",
+        "alignment_tokenizer/tokenizer_config.json",
+        "chat_template.jinja",
+        "config.json",
+        "generation_config.json",
+        "model.safetensors",
+        "processor_config.json",
+        "special_tokens_map.json",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "download_bytes": 915617602,
+      "runtime_environment": ".venv-cohere",
+      "license": "Apache-2.0",
+      "sha256": {
+        "alignment_tokenizer/tokenizer.json": "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587",
+        "alignment_tokenizer/tokenizer_config.json": "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68",
+        "chat_template.jinja": "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c",
+        "config.json": "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95",
+        "generation_config.json": "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4",
+        "model.safetensors": "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14",
+        "processor_config.json": "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773",
+        "special_tokens_map.json": "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf",
+        "tokenizer.json": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5",
+        "tokenizer_config.json": "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"
+      },
+      "integrity_provenance": {
+        "metadata_url": "https://huggingface.co/api/models/CohereLabs/cohere-transcribe-2.0-nano/tree/5c711e69110b7a9759876fe2e1ad4d831ab7bdc8?recursive=true",
+        "files": {
+          "alignment_tokenizer/tokenizer.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "6945f556ff731cf5188098aaefa083aac70f6ad3"
+          },
+          "alignment_tokenizer/tokenizer_config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "01ee1ee7e4ef6e812a7b5cc8e14b72a440db3a8e"
+          },
+          "chat_template.jinja": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "b0fb6e41154d035db76b0950b88a1be13495c64a"
+          },
+          "config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "ed1cfecb6d0c82285e3c34eff01438c7fd34f3f2"
+          },
+          "generation_config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "42c2b9b1b90418714b53765425d19b6ebef69ede"
+          },
+          "model.safetensors": {
+            "method": "upstream LFS SHA256",
+            "upstream_oid": "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14"
+          },
+          "processor_config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "4a1748576c0244f653a3ca291a5f387b19f66460"
+          },
+          "special_tokens_map.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "33344ee8224d3570e8cb99f7325e278a89139929"
+          },
+          "tokenizer.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "16371a71ddd4380f565fff11ee3faed9a746fc43"
+          },
+          "tokenizer_config.json": {
+            "method": "computed after verifying upstream Git blob SHA1; not a published upstream SHA256",
+            "upstream_oid": "fe9d73ee297dc8a7f1e8eb8b41d5c123ddfcc838"
+          }
+        }
+      }
+    },
     "canary_qwen": {
       "repository": "nvidia/canary-qwen-2.5b",
       "revision": "b1469e1bba1cfe140205529c79c434ca47180960",
@@ -1635,13 +1793,7 @@
         }
       },
       "download_bytes": 1851446605,
-      "purpose": "Experimental Ultra word/character alignment; Japanese replacement quality not yet accepted",
-      "source_manifests": {
-        "modelscope": {
-          "compatible": false,
-          "reason": "No audited ModelScope copy for the pinned Ultra revision"
-        }
-      }
+      "purpose": "Experimental Ultra word/character alignment; Japanese replacement quality not yet accepted"
     },
     "qwen_ultra_head": {
       "repository": "17slever17/Qwen3-ForcedAligner-Ultra",
@@ -1689,12 +1841,6 @@
       },
       "download_bytes": 1647772,
       "purpose": "Optional Local Head with pinned companion 0.1.1; requires Ultra base; not default",
-      "source_manifests": {
-        "modelscope": {
-          "compatible": false,
-          "reason": "No audited ModelScope copy for the pinned Ultra revision"
-        }
-      },
       "required_models": [
         "qwen_ultra_aligner"
       ]
@@ -1728,6 +1874,19 @@
         "tokenizers": "0.22.2",
         "safetensors": "0.8.0",
         "librosa": "0.11.0",
+        "soundfile": "0.14.0"
+      }
+    },
+    "cohere": {
+      "python": "3.12",
+      "torch": "2.11.0",
+      "torchaudio": "2.11.0",
+      "packages": {
+        "transformers": "5.27.0",
+        "huggingface_hub": "2.5.0",
+        "tokenizers": "0.23.3",
+        "safetensors": "0.8.0",
+        "kernels": "0.19.1",
         "soundfile": "0.14.0"
       }
     },

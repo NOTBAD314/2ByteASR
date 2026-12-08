@@ -646,6 +646,7 @@ def test_a_pointer_resting_on_a_nearby_button_gets_pounced(app, page, monkeypatc
     at = QPointF(button.geometry().center())
     from twobyteasr.app import bunny_errands
     monkeypatch.setattr(bunny_errands, 'SWAT_CHANCE', 1.0)
+    monkeypatch.setattr(bunny_errands, 'NUZZLE_SHARE', 0.0)    # 2026-12-08: else mostly a nuzzle
     monkeypatch.setattr(bunny_errands, 'SWAT_HOVER_S', 0.3)
     monkeypatch.setattr(bunny_errands, 'DANGLE_S', (0.6, 0.6))
     monkeypatch.setattr(errands, '_watchable', lambda: True)

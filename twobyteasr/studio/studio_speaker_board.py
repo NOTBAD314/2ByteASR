@@ -285,6 +285,10 @@ class FlowLayout(QLayout):
         if self._column_min or self._uniform:
             column_min = self._column_min or max(item.sizeHint().width() for item in items)
             columns = max(1, (rect.width() + gap) // (column_min + gap))
+            if self._column_min:
+                # 2026-12-08: one main card used to keep half the row empty; fewer cards
+                # than columns share the whole width.
+                columns = min(columns, len(items))
             width = max(1, (rect.width() - gap * (columns - 1)) // columns)
             y = rect.y()
             for start in range(0, len(items), columns):
@@ -371,6 +375,14 @@ class SpeakerTile(QFrame):
         self.play_button.setIconSize(QSize(10 if main else 9, 10 if main else 9))
         self.play_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.play_button.clicked.connect(lambda: owner._card_preview(self))
+        # 2026-12-07 (user): delete a speaker with the captions right on the card. Before, it was
+        # the last entry of the "…" menu of the panel on the right, behind a confirmation.
+        self.delete_button = QToolButton(self)
+        self.delete_button.setObjectName("speakerIcon")
+        self.delete_button.setFixedSize(28 if main else 22, 28 if main else 22)
+        self.delete_button.setIconSize(QSize(14 if main else 11, 14 if main else 11))
+        self.delete_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.delete_button.clicked.connect(lambda: owner._delete_speakers({self.key}))
         if main:
             self._build_main()
         else:
@@ -389,14 +401,15 @@ class SpeakerTile(QFrame):
         self.count_label.setObjectName("speakerTileCount")
         row.addWidget(self.count_label)
         row.addWidget(self.play_button)
+        row.addWidget(self.delete_button)
         self.name_label.setMaximumWidth(120)
 
     def _build_main(self) -> None:
         from .studio_speaker_cards import ElidedLabel, RoleSegment, TimeStrip
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         column = QVBoxLayout(self)
-        column.setContentsMargins(12, 10, 12, 12)
-        column.setSpacing(8)
+        column.setContentsMargins(12, 8, 12, 10)
+        column.setSpacing(6)
         top = QHBoxLayout()
         top.setSpacing(10)
         top.addWidget(self.avatar, 0, Qt.AlignmentFlag.AlignTop)
@@ -420,6 +433,7 @@ class SpeakerTile(QFrame):
         self.visible_button.clicked.connect(lambda checked: self.owner._card_set_visible(self, checked))
         top.addWidget(self.host_button, 0, Qt.AlignmentFlag.AlignTop)
         top.addWidget(self.visible_button, 0, Qt.AlignmentFlag.AlignTop)
+        top.addWidget(self.delete_button, 0, Qt.AlignmentFlag.AlignTop)
         column.addLayout(top)
         self.strip = TimeStrip(self)
         self.strip.seek_requested.connect(lambda ms: self.owner._card_preview_at(self, ms))
@@ -437,6 +451,12 @@ class SpeakerTile(QFrame):
         self.roles.role_clicked.connect(lambda role: self.owner._card_role_clicked(self, role))
         excerpt.addWidget(self.roles)
         column.addLayout(excerpt)
+        # 2026-12-08 (user): two more lines (each with time and play) under the main one.
+        from .studio_speaker_cards import SampleRows
+        self.samples = SampleRows(self, play_name="speakerTilePlay", text_name="speakerTileExcerpt",
+                                  play_size=26, icon_size=10, spacing=4)
+        self.samples.play_clicked.connect(lambda index: self.owner._card_preview(self, index))
+        column.addWidget(self.samples)
 
     # ---------------------------------------------------------------- data
     def update_data(self, data: dict) -> None:
@@ -455,6 +475,9 @@ class SpeakerTile(QFrame):
             tip.append(str(data["status"]))
         self.setToolTip("\n".join(part for part in tip if part))
         self.play_button.setEnabled(bool(data.get("excerpt_range")))
+        self.delete_button.setIcon(themed_icon("fa5s.trash-alt", "muted", theme))
+        bind_text(self.delete_button, "删除这位说话人和字幕（Ctrl+Z 撤销）", property="toolTip")
+        self.delete_button.setVisible(present and not data.get("group"))
         if not self.main:
             self.count_label.setText(str(count))
             self.adjustSize()
@@ -470,6 +493,7 @@ class SpeakerTile(QFrame):
         self.strip.setToolTip(str(data.get("strip_tip") or ""))
         self.time_label.setText(str(data.get("excerpt_time") or ""))
         self.excerpt_label.set_full_text(str(data.get("excerpt") or tr("还没有字幕")))
+        self.samples.set_samples(list(data.get("samples") or ())[:2])
         host = bool(data.get("host"))
         self.host_button.setChecked(host)
         self.host_button.setIcon(themed_icon("fa5s.star", "warning" if host else "muted", theme))
@@ -487,7 +511,11 @@ class SpeakerTile(QFrame):
         self.roles.set_role(str(role or ""))
         self.updateGeometry()
 
-    def set_playing(self, playing: bool) -> None:
+    def set_playing(self, playing: bool, index: int = 0) -> None:
+        """``index``: which line plays (0 the main one, 1… the extra lines of a main card)."""
+        if hasattr(self, "samples"):
+            self.samples.set_playing(index if playing else 0)
+        playing = bool(playing) and not index
         self.play_button.setProperty("playing", playing)
         self.play_button.setIcon(themed_icon("fa5s.stop" if playing else "fa5s.play", "on_accent" if playing else "accent"))
         bind_text(self.play_button, "停止试听" if playing else "试听这一句（约 3 秒）", property="toolTip")
@@ -587,10 +615,15 @@ class SpeakerBox(QFrame):
         self.setObjectName("speakerBox")
         self.setAcceptDrops(True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        compact = kind in {"game", "ignore"}
-        outer = QHBoxLayout(self) if compact else QVBoxLayout(self)
-        outer.setContentsMargins(12, 10, 12, 12) if not compact else outer.setContentsMargins(10, 8, 10, 8)
-        outer.setSpacing(10)
+        # 2026-12-08 (user: "忽略之后这数量和名称占了整整两大排，其它的只显示两个就换行"):
+        # 游戏声 / 已忽略 used to put their title beside the chips in a row of their own,
+        # and sat side by side at half width each. The title column ate the width, and its
+        # count label stretched to the box's full height (the tall green strip). Every box
+        # now has its title row on top and the chips flow across the whole width below it.
+        self.compact = compact = kind in {"game", "ignore"}
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(12, 8, 12, 10) if not compact else outer.setContentsMargins(12, 7, 12, 8)
+        outer.setSpacing(8)
         head = QHBoxLayout()
         head.setSpacing(8)
         self.stack = ColorStack(18, self)
@@ -610,24 +643,30 @@ class SpeakerBox(QFrame):
         self.count = QLabel(self)
         self.count.setObjectName("speakerBoxCount")
         head.addWidget(self.count)
+        # An empty 游戏声 / 已忽略 shows its drop hint in the title row, so the box stays one row.
+        self.hint = QLabel(self if compact else None)
+        self.hint.setObjectName("speakerDropHint")
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hint.setWordWrap(False)
+        if compact:
+            head.addWidget(self.hint)
         self.desc = QLabel(self)
         self.desc.setObjectName("speakerBoxDesc")
         self.desc.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         head.addWidget(self.desc, 1)
+        if compact:
+            self.desc.hide()
+            head.addStretch(1)
         self.actions = QHBoxLayout()
         self.actions.setSpacing(6)
         head.addLayout(self.actions)
-        outer.addLayout(head) if not compact else outer.addLayout(head, 0)
+        outer.addLayout(head)
         self.body = FlowHost(self)
         self.flow = FlowLayout(self.body, spacing=8 if kind != "main" else 10,
-                               column_min=300 if kind == "main" else 0, uniform=kind == "secondary")
-        self.hint = QLabel(self.body)
-        self.hint.setObjectName("speakerDropHint")
-        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.hint.setWordWrap(False)
-        outer.addWidget(self.body, 1 if compact else 0)
-        if compact:
-            self.desc.hide()
+                               column_min=300 if kind == "main" else 0, uniform=kind != "main")
+        if not compact:
+            self.hint.setParent(self.body)
+        outer.addWidget(self.body)
 
     def add_action(self, widget: QWidget) -> QWidget:
         self.actions.addWidget(widget)
@@ -644,14 +683,16 @@ class SpeakerBox(QFrame):
             self.tiles = list(tiles)
         if hint:
             bind_text(self.hint, hint)
-        if self.hint not in [self.flow.itemAt(i).widget() for i in range(self.flow.count())]:
+        if not self.compact and self.hint not in [self.flow.itemAt(i).widget() for i in range(self.flow.count())]:
             self.flow.addWidget(self.hint)
         self.refresh_hint()
 
     def refresh_hint(self) -> None:
         empty = not any(not tile.isHidden() for tile in self.tiles)
         self.hint.setVisible(empty)
-        if empty:
+        if self.compact:
+            self.body.setVisible(not empty)
+        elif empty:
             self.hint.setMinimumWidth(max(120, self.body.width() - 2))
         self.flow.invalidate()
         self.body.fit()

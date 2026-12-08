@@ -291,12 +291,16 @@ class ProjectStateRuntime:
                       if index is not None and stop-left > 32 else range(left, stop))
         return tuple(cue for i in candidates if (cue := self._view_by_id[self._cue_order[i]]).end_ms > start)
 
+    def started_by(self, milliseconds: int) -> int:
+        """How many captions start at or before this time (the place of the next one in ``_cue_order``)."""
+        tree = getattr(self, '_caption_tree', None)
+        return tree.starts_before(milliseconds + 1) if tree is not None else bisect.bisect_right(self._cue_starts, milliseconds)
+
     def cues_before(self, milliseconds: int):
         """Nearest completed timeline cues first, without scanning future cues."""
         if getattr(self, '_caption_tree', None) is not None:
             from ..timeline.caption_revision import editable
-            yield from (editable(c) for c in sorted((r for r in self._caption_tree if r.end_ms <= milliseconds),
-                                                    key=attrgetter('end_ms','start_ms','id'), reverse=True))
+            yield from (editable(c) for c in self._caption_tree.ending_by(int(milliseconds)))
             return
         index = bisect.bisect_right(self._cue_ends, int(milliseconds)) - 1
         while index >= 0:
@@ -605,8 +609,17 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             )
             active.selection_after = self.selection_after
             return self
-        self.state._active = self
         owner = vars(self.project).get('_formal_owner')
+        if owner is not None and self.caption_switch and not owner.legacy:
+            # Undo of an edit made before the captions were borrowed and taken back
+            # (caption_reclaim): its revisions know nothing of the edits in between.
+            # The ordinary document keeps those when the old revision is installed.
+            opened = lambda root: getattr(root, 'base', None) or root
+            live = vars(self.project).get('_caption_revision')
+            if live is not None and opened(live) is not opened(self.caption_switch[0]):
+                owner.retire()
+                for name in ('cues', 'studio_state', 'generation_metadata'):getattr(self.project, name)
+        self.state._active = self
         if owner is not None:
             if self.caption_switch or (owner.studio_bound and self.action_id in ('video_keyframe', 'razor_splice')):
                 self._owner = owner
@@ -722,8 +735,12 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                         self._generation_snapshot[key]=(key in self.project.generation_metadata,
                             value if key in self._replace_generation_keys else _json_snapshot(value))
                 if self._studio_key_snapshot is None:
+                    from .document_read import EDIT_JOURNAL_KEY,read_value
                     self._studio_key_snapshot={
-                        key:(key in self.project.studio_state,self.project.studio_state.get(key)
+                        key:(key in self.project.studio_state,
+                             # The journal is replaced whole; lending it would write out every packed node.
+                             read_value(self.project,'studio_state',key) if key==EDIT_JOURNAL_KEY and key in self._replace_state_keys
+                             else self.project.studio_state.get(key)
                              if key in self._replace_state_keys else _json_snapshot(self.project.studio_state.get(key)))
                         for key in self._studio_state_keys}
             else:
@@ -908,7 +925,12 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                 self.state.reindex_cues(self.project)
         self.state.selected_cue_id = self.selection_after
         self.state.revision += 1
-        if self.dirty & (DirtyDomain.CUE_STYLE | DirtyDomain.TRANSFORM | DirtyDomain.PROJECT_METADATA | DirtyDomain.CUE_MODEL):
+        selection = DirtyDomain.CUE_SELECTION | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.TRANSFORM
+        picked_only = self.dirty & DirtyDomain.CUE_SELECTION and not self.dirty & ~selection     # no look changed
+        # One caption's words or translation on a managed timeline: every look stays.
+        own_words = self.caption_switch and getattr(self, 'local_caption_state', False) and not self.dirty & (
+            DirtyDomain.CUE_STYLE | DirtyDomain.TRANSFORM | DirtyDomain.CUE_MODEL)
+        if not picked_only and not own_words and self.dirty & (DirtyDomain.CUE_STYLE | DirtyDomain.TRANSFORM | DirtyDomain.PROJECT_METADATA | DirtyDomain.CUE_MODEL):
             self.state.presentation_revision += 1
         if self.dirty & (DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_TIMING | DirtyDomain.CUE_MODEL
                          | SEQUENCE_DOMAINS):
@@ -931,8 +953,9 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                 plan.revision = self.state.playback_revision
             self.state._playback_plan = plan
         if self.dirty & (DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_MODEL):
-            for cue_id in self.affected_cue_ids:
-                self.state.content_revisions[cue_id] = self.state.revision
+            if self.affected_cue_ids:
+                # Never enumerates the ripples before it: that took 4 s in a 10,000-caption project.
+                self.state._pending_content_roots.append((tuple(self.affected_cue_ids), self.state.revision))
         if self.dirty & (DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_TIMING | DirtyDomain.CUE_MODEL):
             # Intent to omit an empty source belongs to one committed state.
             # Text/track/timing edits (including undo) retire that intent; style
@@ -950,7 +973,7 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             from ..timeline.caption_revision import ChangedIds
             before, after = self.caption_switch
             local = after if after.parent is before else before if before.parent is after else None
-            ids = getattr(local, 'splice_ids', None)
+            ids = getattr(self, 'caption_ids', None) or getattr(local, 'splice_ids', None)
             if ids is None:
                 ids = ChangedIds(before.tree, after.tree)
             self.state._pending_content_roots.append((ids, self.state.revision))

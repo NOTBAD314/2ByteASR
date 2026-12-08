@@ -428,6 +428,25 @@ class CaptionTree(Sequence):
     def starts_before(self, time):
         return sum(self._starts_before(node, time) for node in self.lanes.values())
 
+    def from_rank(self, index):
+        """Rows in time order from ``index`` on, read as they are asked for."""
+        if index >= len(self):
+            return iter(())
+        from itertools import islice
+        low = self.at_rank(index).start_ms
+        rows = (r for r in self.query_range(low, float('inf')) if r.start_ms >= low)
+        return islice(rows, index-self.starts_before(low), None)
+
+    def ending_by(self, time, window=60_000):
+        """Rows that ended by ``time``, the last to end first; far ones are read only when asked for."""
+        high = time
+        first = min((node.start_ms for node in self.lanes.values() if node is not None), default=high)
+        while high > first:
+            low = max(high-window, first)
+            yield from sorted((r for r in self.query_range(low, high) if low < r.end_ms <= high),
+                              key=attrgetter('end_ms', 'start_ms', 'id'), reverse=True)
+            high, window = low, window*2
+
     def at_rank(self, index):
         if index < 0 or index >= len(self):
             raise IndexError(index)

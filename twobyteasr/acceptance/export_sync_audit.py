@@ -134,7 +134,7 @@ def start(window, out):
                         pixmap=view.pixmap()
                         check('preview_aspect_fit',abs(rect.width()/rect.height()-pixmap.width()/pixmap.height())<.01)
                         check('preview_fills_viewport',rect.width()>=size.width()-2 or rect.height()>=size.height()-2)
-                        check('details_expanded',ui.running_details_button.isChecked() and ui.running_log.isVisible())
+                        check('details_follow_button',ui.running_details_button.isChecked()==ui.running_log.isVisible())
                         report.setdefault('layout',[]).append(dict(window=[window.width(),window.height()],
                             dpr=window.devicePixelRatioF(),viewport=[size.width(),size.height()],
                             frame=[rect.x(),rect.y(),rect.width(),rect.height()],split=ui.render_body.sizes(),

@@ -36,6 +36,7 @@ def capture_manual_save(page, project, generation):
     if store is None or store.project is not project:
         store = page._revision_store = StudioRevisionStore(project)
     owner = vars(project).get('_formal_owner')
+    if owner is not None:owner.watched_change()
     if owner is not None and owner.snapshot is not None:
         return replace(owner.pin(project), generation=int(generation), updated_at=_utc_now())
     # Autosaves trust an evidence row object they have seen; a formal save

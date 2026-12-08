@@ -28,6 +28,7 @@ GAIN = 0.75                       # all effects, against her voice (1.0)
 VARIANTS = 4                      # pitch variants per sound, so repeated hops are not identical
 DEFAULT_GAP_S = 0.06
 WARM_AFTER_S = 6.0                # after the start's busy seconds (startup holds the GIL)
+WARM_OUTPUT_AFTER_S = 3.0         # her audio process, started while she is quiet (not on her first sound)
 GAPS = {'hop': 0.085, 'bonk': 0.16, 'snore': 2.5, 'catch': 0.4, 'grab': 0.25, 'whee': 0.5,
         'giggle': 0.6, 'page': 0.25, 'swing': 0.35, 'sparkle': 0.3, 'spin': 0.4, 'dizzy': 1.5}
 # A move of hers (bunny_moves.MOVES) and the sound it starts with (BunnyMascot.play).
@@ -37,6 +38,8 @@ MOVE_SOUNDS = {
     'flick': 'pop', 'heart_hands': 'sparkle', 'beam': 'sparkle', 'wake': 'pop', 'pout': 'hmph',
     'turn_away': 'hmph', 'shy': 'pat', 'push': 'tap', 'sit': 'plop', 'read': 'page',
     'wave': 'pat', 'ears_up': 'pip', 'yawn': 'yawn', 'wipe_brow': 'puff', 'glint': 'sparkle',
+    # 2026-12-08: nuzzling the pointer, rolling onto her back and up again
+    'nuzzle': 'pat', 'roll_over': 'plop', 'belly_up': 'giggle', 'roll_up': 'hop',
 }
 
 
@@ -284,6 +287,28 @@ class BunnySfx:
             timer = threading.Timer(WARM_AFTER_S, warm_up)
             timer.daemon = True
             timer.start()
+        if warm and hasattr(voice, 'warm_up'):
+            self._warm_output_later(WARM_OUTPUT_AFTER_S)
+
+    def _warm_output_later(self, seconds: float, tries: int = 6) -> None:
+        """2026-12-08 (measured: the first sound of a session — often the "bonk" as a throw hits an
+        edge — started her audio process in that frame, 12–30 ms): start it once she is quiet a few
+        seconds after she appears, never in the middle of a motion (frame_clock.motion_active)."""
+        from PySide6.QtCore import QTimer
+
+        def warm():
+            voice = self.voice
+            try:
+                if voice is None or not getattr(voice, 'enabled', False):
+                    return
+                from ..design.frame_clock import motion_active
+                if motion_active() and tries > 1:
+                    self._warm_output_later(2.0, tries - 1)
+                    return
+                voice.warm_up()
+            except RuntimeError:                   # her chat (and its voice) closed meanwhile
+                pass
+        QTimer.singleShot(round(seconds * 1000), warm)
 
     def play(self, name: str, *, volume: float = 1.0, pitch: float = 1.0) -> bool:
         voice = self.voice

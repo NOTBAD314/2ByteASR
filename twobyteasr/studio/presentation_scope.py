@@ -4,7 +4,7 @@ from twobyteasr.projects.document_read import read_fields
 
 from twobyteasr.projects.document_read import lookup_for_runtime
 
-from twobyteasr.projects.document_read import read_cues
+from twobyteasr.projects.document_read import read_cues, read_lookup, root_of
 from dataclasses import dataclass
 from ..caption_style.caption_layer_transform import target_ids
 from ..caption_style.bilingual_layout import translation_for_cue,translations_of
@@ -20,11 +20,11 @@ class PresentationScope:
     missing_layer_ids: tuple[str,...]=()
 
 
-def _speaker_owners(project, cues=None):
+def _speaker_owners(project, speakers):
     roles=read_fields(project, 'generation_metadata').get('speaker_recovery',{}).get('roles',{})
     decisions=read_fields(project, 'generation_metadata').get('speaker_organization',{}).get('decisions',{})
     result={}
-    for original in {cue.speaker_id for cue in (project.cues if cues is None else cues)}:
+    for original in speakers:
         identity=original;seen=set()
         while identity not in seen:
             seen.add(identity)
@@ -68,32 +68,59 @@ def capture_scope(page, *, scope=None, layer=None, ids=None):
         cues=found;wanted={c.id for c in cues}
     locked_speakers=set(read_fields(project, 'studio_state').get('locked_speakers',()))|set(getattr(getattr(page,'timeline',None),'locked_speakers',()))
     locked={str(item) for item in read_fields(project, 'studio_state').get('locked_cue_ids',())}
-    owners=_speaker_owners(project,cues) if locked_speakers or (kind=='speaker' and ids is None) else {}
+    by_speaker=kind=='speaker' and ids is None
+    root=None if bounded else root_of(project)
+    if root is not None:pairs=root.identities()
+    else:
+        pairs=[(c.id,c.speaker_id) for c in cues]
+        locked.update(str(c.id) for c in cues if getattr(c,'locked',False))
+    owners={}
+    if locked_speakers or by_speaker:
+        owners=_speaker_owners(project,root.tree.lanes if root is not None else {speaker for _,speaker in pairs})
+    speakers=None
     if bounded:pass
     elif ids is not None:wanted=target_ids(project,ids)
     elif kind=='all':wanted=None
     elif kind=='current':wanted=target_ids(project,[current]) if current else set()
     elif kind=='speaker':
         current_ids=target_ids(project,[current])
-        reference=next((c for c in cues if c.id in current_ids),None)
-        wanted={c.id for c in cues if reference is not None and owners[c.speaker_id]==owners[reference.speaker_id]}
+        if root is not None:reference=next((row.speaker_id for key in current_ids if (row:=root.tree.get_by_id(key)) is not None),None)
+        else:reference=next((speaker for key,speaker in pairs if key in current_ids),None)
+        wanted=None
+        speakers=frozenset(key for key,owner in owners.items() if reference is not None and owner==owners[reference])
     else:
         selection=getattr(getattr(page,'selection_model',None),'scope',None)
         if selection is None:wanted=set()
         else:
-            order=[c.id for c in getattr(getattr(page,'timeline',None),'_cues_by_start',())] or [c.id for c in cues]
-            wanted=target_ids(project,selection.materialize(order))
-    translations=translations_of(read_fields(project, 'generation_metadata')) if language=='translation' else {}
+            from ..timeline.selection_scope import SelectionMode
+            if root is not None and selection.mode==SelectionMode.EXPLICIT_IDS:
+                wanted={key for key in selection.explicit_ids if root.tree.get_by_id(key) is not None}
+            else:
+                order=[c.id for c in getattr(getattr(page,'timeline',None),'_cues_by_start',())] or [key for key,_ in pairs]
+                wanted=target_ids(project,selection.materialize(order))
+    if language!='translation':empty=()
+    elif root is not None:empty=root.untranslated()
+    else:
+        translations=translations_of(read_fields(project, 'generation_metadata'))
+        empty={key for key,_ in pairs if (wanted is None or key in wanted) and not translation_for_cue(translations,key)}
     translation_locked=language=='translation' and 'translation' in locked_speakers
+    # The inspector asks for the same captions several times per selection and edit.
+    # Text and timing edits keep both per-document answers, so they keep this one too.
+    key=(project,pairs,empty,wanted,speakers,locked,locked_speakers,owners) if root is not None else None
+    cache=vars(page).setdefault('_presentation_scopes',{}) if key is not None and hasattr(page,'__dict__') else {}
+    known=cache.get((kind,language))
+    if known is not None and all(a is b for a,b in zip(known[0][:3],key)) and known[0][3:]==key[3:]:return known[1]
     eligible=[];skipped=[];missing=[]
-    for cue in cues:
-        if wanted is not None and cue.id not in wanted:continue
-        if (getattr(cue,'locked',False) or str(cue.id) in locked or translation_locked
-                or (locked_speakers and (cue.speaker_id in locked_speakers or owners[cue.speaker_id] in locked_speakers))):
-            skipped.append(cue.id)
-        elif language=='translation' and not translation_for_cue(translations,cue.id):missing.append(cue.id)
-        else:eligible.append(cue.id)
-    return PresentationScope(str(project.project_id),kind,language,tuple(eligible),tuple(skipped),tuple(missing))
+    for identity,speaker in pairs:
+        if wanted is not None and identity not in wanted or speakers is not None and speaker not in speakers:continue
+        if (str(identity) in locked or translation_locked
+                or (locked_speakers and (speaker in locked_speakers or owners[speaker] in locked_speakers))):
+            skipped.append(identity)
+        elif identity in empty:missing.append(identity)
+        else:eligible.append(identity)
+    result=PresentationScope(str(project.project_id),kind,language,tuple(eligible),tuple(skipped),tuple(missing))
+    cache[kind,language]=key,result
+    return result
 
 
 def describe_scope(page, scope):
@@ -105,7 +132,7 @@ def describe_scope(page, scope):
     elif scope.scope == 'selected':
         text = tr('已选 {count} 条 · {layer}', count=count, layer=layer)
     elif scope.scope == 'speaker':
-        cue = next((c for c in page.project.cues if c.id == page.selected_cue_id), None)
+        cue = read_lookup(page.project).get(page.selected_cue_id)
         text = tr('说话人 {speaker} · {layer} · 共 {count} 条', speaker=cue.speaker_id if cue else '—', layer=layer, count=count)
     else:
         text = tr('全部{layer} · 共 {count} 条', layer=layer, count=count)

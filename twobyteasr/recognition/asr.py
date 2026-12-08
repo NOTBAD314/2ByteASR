@@ -658,7 +658,8 @@ def run_qwen_aligner_worker(audio, jobs, *, passes=("word", "char"), batch_size=
             return _run_qwen_aligner_worker_once(audio,missing,passes=passes,batch_size=batch_size,engine=engine)
         with LOCAL_ALIGNMENT_GATE.lease(_raise_if_queue_cancelled):
             return _run_qwen_aligner_worker_once(audio,missing,passes=passes,batch_size=batch_size,engine=engine)
-    if not context.alignment_checkpoint_dir or backend=='mlx_qwen_aligner' or (backend=='mfa_aligner' and engine!='qwen3'):
+    # MFA and Cohere keep their own checkpoints (their own identity), inside their adapters.
+    if not context.alignment_checkpoint_dir or backend=='mlx_qwen_aligner' or (backend in {'mfa_aligner','cohere_aligner','cohere_aligner_nano'} and engine!='qwen3'):
         return execute(jobs)
     from .alignment_backend import request_identity, selected_backend
     from .alignment_checkpoints import run_cached
@@ -693,6 +694,16 @@ def _run_qwen_aligner_worker_once(audio, jobs, *, passes=("word", "char"), batch
             try:
                 return mfa_aligner.run_aligner(audio, jobs, passes=passes, batch_size=batch_size)
             except mfa_aligner.MfaUnavailableError as exc:
+                raise AlignerUnavailableError(str(exc)) from exc
+    cohere_timeline = str(((task_settings or {}).get("models") or {}).get("firered_asr_backend"))
+    if cohere_timeline in {"cohere_aligner", "cohere_aligner_nano"} and engine != "qwen3":
+        from . import cohere_backend
+        if cohere_backend.handles(jobs):
+            # 2026-12-08: Cohere Transcribe 2 times Japanese text with its own
+            # alignment heads, same rows; other languages fall through to Qwen3.
+            try:
+                return cohere_backend.run_aligner(audio, jobs, backend=cohere_timeline)
+            except cohere_backend.CohereUnavailableError as exc:
                 raise AlignerUnavailableError(str(exc)) from exc
     model_path = resolve_qwen_aligner_local_source()
     if not model_path:
@@ -924,6 +935,9 @@ def transcribe_qwen_aligner_reference(audio_source, transcript_segments, *, lang
     if str(((get_runtime_context().asr_settings_snapshot or {}).get("models") or {}).get("firered_asr_backend")) == "mfa_aligner":
         from . import mfa_aligner
         engine = "MFA（实验）" if mfa_aligner.handles(jobs) else engine
+    if str(((get_runtime_context().asr_settings_snapshot or {}).get("models") or {}).get("firered_asr_backend")) in {"cohere_aligner", "cohere_aligner_nano"}:
+        from . import cohere_backend
+        engine = "Cohere Transcribe 2" if cohere_backend.handles(jobs) else engine
     print(f"   {engine}（{language}）：对齐 {len(jobs)} 段主力转写…")
     try:
         payload = run_qwen_aligner_worker(audio, jobs)
@@ -2015,6 +2029,44 @@ class _MaiBatch:
         self.lock = threading.Lock()
         self.failed = set()
         self.reason = ""
+        self.flying = 0
+        self.serial = False
+        self.turn = threading.Lock()
+
+    def one_at_a_time(self):
+        """Send the rest of the batch singly; True the first time."""
+        with self.lock:
+            first, self.serial = not self.serial, True
+        return first
+
+    def slot(self, check=lambda: None):
+        """Around one HTTP request. Once ``serial``, a request waits its turn
+        and for the requests sent before the switch to return."""
+        from contextlib import contextmanager
+
+        @contextmanager
+        def held():
+            alone = self.serial
+            if alone:
+                while not self.turn.acquire(timeout=.1):
+                    check()
+            try:
+                while True:
+                    with self.lock:
+                        if not alone or not self.flying:
+                            self.flying += 1
+                            break
+                    check()
+                    time.sleep(.05)
+                try:
+                    yield
+                finally:
+                    with self.lock:
+                        self.flying -= 1
+            finally:
+                if alone:
+                    self.turn.release()
+        return held()
 
     def check(self):
         with self.lock:
@@ -2030,6 +2082,24 @@ class _MaiBatch:
                 if len(self.failed) >= 3 and not self.reason:
                     self.reason = f"三个不同分片连续遇到上游错误，已停止派发：{error}"
         self.check()
+
+
+# 2026-12-08: OpenRouter holds an estimate for every unfinished request. An
+# account that can pay for the audio may still get HTTP 402 on the second
+# parallel request: "would exceed your available credits given your current
+# in-flight requests. Retry after in-flight requests settle". That is a
+# concurrency limit, so the request is resent alone (waits in seconds).
+_CREDIT_HOLD_RETRY_SECONDS = (0, 4, 10)
+
+
+def _is_credit_hold(response) -> bool:
+    if getattr(response, "status_code", 0) != 402:
+        return False
+    try:
+        text = json.dumps(response.json())
+    except Exception:
+        text = str(getattr(response, "text", "") or "")
+    return "in-flight" in text.lower()
 
 
 def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
@@ -2171,15 +2241,17 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                            **{k:v for k,v in body.items() if k != "input_audio"}))
         if gate is not None:
             gate.check()
-        return requests_module.post(
-            endpoint["url"],
-            headers={
-                "Authorization": f"Bearer {endpoint['api_key']}",
-                "Content-Type": "application/json",
-            },
-            json=body,
-            timeout=(15, 100 if fast_mai else 180),
-        )
+        from contextlib import nullcontext
+        with gate.slot(check_request_cancelled) if gate is not None else nullcontext():
+            return requests_module.post(
+                endpoint["url"],
+                headers={
+                    "Authorization": f"Bearer {endpoint['api_key']}",
+                    "Content-Type": "application/json",
+                },
+                json=body,
+                timeout=(15, 100 if fast_mai else 180),
+            )
 
     mai_locale_ok = True
     mai_extras_ok = True
@@ -2214,6 +2286,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     gate = endpoint.get("_mai_batch")
     attempts = 1 if repair else (4 if bounded else 6)
     transient = 0
+    credit_holds = 0
     bounded_non_transport_failures = 0
     for_index = endpoint.get("language_request_index", 0)
     for attempt in range(attempts):
@@ -2262,6 +2335,22 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 if not bounded and not repair and response.status_code == 400 and provider_ok:
                     provider_ok = False
                     response = _post_openrouter(False, False, False)
+                while (not repair and credit_holds < len(_CREDIT_HOLD_RETRY_SECONDS)
+                       and _is_credit_hold(response)):
+                    delay_seconds = _CREDIT_HOLD_RETRY_SECONDS[credit_holds]
+                    credit_holds += 1
+                    if gate is not None and gate.one_at_a_time():
+                        print("   [提示] OpenRouter 的可用额度不够同时预扣多个请求，"
+                              "改为逐个发送，会慢一些。", flush=True)
+                    record_run_event("asr_request_retry", backend="api", model=endpoint.get("model", ""),
+                                     request=request_id, attempt=credit_holds,
+                                     max_attempts=len(_CREDIT_HOLD_RETRY_SECONDS),
+                                     delay_seconds=delay_seconds,
+                                     reason="OpenRouter 额度被其他未完成的请求占用，等它们结束后单独重发")
+                    until = time.monotonic() + delay_seconds
+                    while time.monotonic() < until:
+                        check_request_cancelled();time.sleep(min(.1, max(0., until - time.monotonic())))
+                    response = _post_openrouter(granularities_ok, verbose_ok, provider_ok)
             elif is_multipart:
                 response_format = "verbose_json" if verbose_ok else "json"
                 data = {"prompt": context[:900], "response_format": response_format}
@@ -2351,6 +2440,10 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
             message = str(payload.get("message", "") or response.reason or "未知错误")
             if isinstance(payload, dict) and payload.get("error"):
                 code, message = mai.error_message(payload, message)
+            if is_openrouter_json and _is_credit_hold(response):
+                message = ("OpenRouter 的可用额度不够预扣这一个请求：已等其他请求结束并单独重发 "
+                           f"{credit_holds} 次，仍被拒绝。请到 OpenRouter 充值，或放宽这把 API Key 的额度上限；"
+                           f"同一账户有别的程序在用时也会占用额度。服务商原话：{message}")
             last_error = RuntimeError(
                 f"ASR API 请求失败（HTTP {response.status_code} / {code or 'no-code'}）：{message}"
             )
@@ -3167,6 +3260,24 @@ def transcribe_qwen_reference(
             record_run_event('haas_review_failed', error_type=type(exc).__name__)
             add_review_item(0.0, 'Haas 複核失敗', str(exc)[:160], priority=2)
             return []
+    if backend in {'cohere_transcribe', 'cohere_transcribe_nano'}:
+        from . import cohere_backend
+        from ..subtitle_rules.language_rules import normalize_language
+        task = get_runtime_context()
+        if normalize_language(task.requested_language) != 'ja':
+            record_run_event('cohere_review_skipped', backend=backend, reason='japanese_scope_unconfirmed')
+            return []
+        try:
+            audio = shared_audio if shared_audio is not None else decode_audio_to_array(audio_path)
+            return cohere_backend.transcribe(backend, audio, speech_regions, task)
+        except CancelledError:
+            raise
+        except Exception as exc:
+            if backend_override is not None:
+                raise
+            record_run_event('cohere_review_failed', backend=backend, error_type=type(exc).__name__)
+            add_review_item(0.0, 'Cohere 复核失败', str(exc)[:160], priority=2)
+            return []
     if backend == "whisper_turbo":
         try:
             return transcribe_whisper_reference(audio_path, speech_regions, shared_audio)
@@ -3377,7 +3488,8 @@ def _reported_worker_device(stdout):
     """Device actually reported by a worker; never infer CUDA from success."""
     device='unknown'
     prefixes=('[2BYTEASR_FUNASR] ', '[2BYTEASR_FIRERED_AED] ', '[2BYTEASR_QWEN] ',
-              '[2BYTEASR_QWEN3_ALIGNER] ','[2BYTEASR_MFA_ALIGNER] ','[2BYTEASR_JA_CTC_ALIGNER] ')
+              '[2BYTEASR_QWEN3_ALIGNER] ','[2BYTEASR_MFA_ALIGNER] ','[2BYTEASR_JA_CTC_ALIGNER] ',
+              '[2BYTEASR_COHERE] ','[2BYTEASR_COHERE_ALIGNER] ')
     for line in stdout.splitlines():
         if not line.startswith(prefixes):
             continue
@@ -3460,7 +3572,8 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
                     last_heartbeat=now
                     record_run_event('alignment_progress',engine=model_id,worker_pid=process.pid,
                         label={'MFA-ALIGNER':'MFA 切点复核','QWEN3-ALIGNER':'Qwen3 字级对齐',
-                               'JA-CTC-ALIGNER':'日语 CTC 句首复核'}.get(model_id,str(model_id)),
+                               'JA-CTC-ALIGNER':'日语 CTC 句首复核',
+                               'COHERE-ALIGNER':'Cohere 字词对齐'}.get(model_id,str(model_id)),
                         worker_state='running',heartbeat=True,process_alive=process.poll() is None,
                         last_output_seconds=round(now-last_output,1))
                 continue
@@ -3473,7 +3586,8 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
             captured[kind].append(line)
             for marker, engine_label in (('[2BYTEASR_QWEN3_ALIGNER] ', 'Qwen3 字级对齐'),
                                          ('[2BYTEASR_MFA_ALIGNER] ', 'MFA 切点复核'),
-                                         ('[2BYTEASR_JA_CTC_ALIGNER] ', '日语 CTC 句首复核')):
+                                         ('[2BYTEASR_JA_CTC_ALIGNER] ', '日语 CTC 句首复核'),
+                                         ('[2BYTEASR_COHERE_ALIGNER] ', 'Cohere 字词对齐')):
                 if line.startswith(marker):
                     detail = json.loads(line[len(marker):])
                     record_run_event('alignment_progress', engine=model_id, label=engine_label,
@@ -3575,8 +3689,10 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
             error = RuntimeError(tls_problem['message'] + ' ' + tls_problem['action'] + '\n\n' + log)
             error.problem = tls_problem
             raise error
+        # 2026-12-08: a refused online request is not a broken local runtime.
         error = RuntimeError(
-            f'模型运行时（{command[0]}）启动或执行失败。请在模型工坊校验与修复该模型运行环境。\n' + log)
+            ('在线识别没有完成：服务商拒绝了请求或连接出错，原因见下方。\n' if model_id == 'PRIMARY_API' else
+             f'模型运行时（{command[0]}）启动或执行失败。请在模型工坊校验与修复该模型运行环境。\n') + log)
         if model_id == 'firered_vad':
             progress = {}
             for line in stdout.splitlines():
@@ -4218,6 +4334,9 @@ def transcribe_primary_reference(
         task = get_runtime_context()
         cache_dir = media_cache_context(audio_path)['cache_dir']
         return transcribe(shared_audio, speech_regions, task, cache_dir=cache_dir)
+    if backend in {'cohere_transcribe', 'cohere_transcribe_nano'}:
+        from . import cohere_backend
+        return cohere_backend.transcribe(backend, shared_audio, speech_regions, get_runtime_context())
     if backend == 'canary_qwen':
         return _transcribe_dedicated_reference('canary','Canary','canary-qwen-2.5b','canary_asr_worker.py',shared_audio,speech_regions)
     if backend in {'vibevoice_1_5b','vibevoice_7b'}:

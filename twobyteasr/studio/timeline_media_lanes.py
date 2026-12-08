@@ -1,0 +1,553 @@
+"""Timeline video lanes: painting, media drop preview and dragging clips.
+
+Part of ``WaveformTimeline`` (see ``studio_timeline.py``).
+"""
+
+from __future__ import annotations
+
+from time import perf_counter
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QApplication
+from ..timeline.studio_edit_sequence import sequence_of
+from .studio_video_track import paint_project_video_track, paint_video_track, paint_video_track_header
+from ..design.timeline_theme import TimelinePalette
+from ..i18n import tr
+
+
+class TimelineMediaLanesMixin:
+    def set_media_drop_preview(self, plan) -> None:
+        """Where a dragged media-pool source will land (2026-10-25); None clears it."""
+        changed = plan != getattr(self, '_media_drop_preview', None)
+        self._media_drop_preview = plan
+        if changed:
+            self.update()
+
+    def _paint_media_drop_preview(self, painter, palette) -> None:
+        plan = getattr(self, '_media_drop_preview', None)
+        if not plan or not self.project:
+            return
+        left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(plan['timeline_in_ms']))
+        right = min(self._content_right(), self._time_to_x(plan['timeline_out_ms']))
+        if right <= left:
+            return
+        video_rects, audio_rects = self._video_track_rects(), self._audio_track_rects()
+        ghosts = []  # (row, label, new track)
+        if plan['part'] in ('both', 'video'):
+            if plan['new_video_track']:
+                row = video_rects.get(plan.get('pointer_video_track_id')) or audio_rects.get(
+                    plan.get('pointer_audio_track_id'))
+                ghosts.append((row, tr('新建视频轨'), True))
+            else:
+                ghosts.append((video_rects.get(plan['video_track_id']), plan['video_track_id'], False))
+                lane = next((g.audio_track_id for g in self.project.av_track_groups
+                             if g.linked and g.video_track_id == plan['video_track_id']), '')
+                if plan['part'] == 'both' and lane:
+                    ghosts.append((audio_rects.get(lane), lane, False))
+        else:
+            if plan['new_audio_track']:
+                row = audio_rects.get(plan.get('pointer_audio_track_id')) or video_rects.get(
+                    plan.get('pointer_video_track_id'))
+                ghosts.append((row, tr('新建音频轨'), True))
+            else:
+                ghosts.append((audio_rects.get(plan['audio_track_id']), plan['audio_track_id'], False))
+        accent = QColor(palette.clip_selected_border)
+        fill = QColor(accent)
+        fill.setAlpha(60)
+        painter.save()
+        for row, label, new in ghosts:
+            if row is None:
+                continue
+            rect = QRectF(left, row.top() + 2, right - left, max(4.0, row.height() - 4))
+            painter.fillRect(rect, fill)
+            pen = QPen(accent, 2)
+            if new:
+                pen.setStyle(Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            painter.drawRoundedRect(rect, 4, 4)
+            painter.drawText(rect.adjusted(6, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, str(label))
+        painter.restore()
+
+    def set_stream_lanes_collapsed(self, video_track_id: str, collapsed: bool) -> None:
+        """Fold or unfold one source's further audio streams (a view choice)."""
+        if not self.project:
+            return
+        state = self.project.studio_state
+        folded = set(state.get('audio_stream_lanes_collapsed') or ())
+        folded = folded | {str(video_track_id)} if collapsed else folded - {str(video_track_id)}
+        state['audio_stream_lanes_collapsed'] = sorted(folded)
+        if collapsed and self.selected_audio_track_id in {t.id for t in self._stream_lanes(video_track_id)}:
+            self.selected_audio_track_id = ''
+        self._sync_track_minimum_height()
+        self._sync_scrollbars()
+        self.update()
+
+    def dragEnterEvent(self, event):
+        from .effects_library_ui import handle_drop
+        if not handle_drop(self, event, entering=True):
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        from .effects_library_ui import handle_drop
+        if not handle_drop(self, event):
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        from .effects_library_ui import handle_drop
+        if not handle_drop(self, event, commit=True):
+            super().dropEvent(event)
+
+    def _clip_drag_preview(self) -> dict[str, tuple[int, int]]:
+        drag = self._clip_drag
+        if not drag:
+            return {}
+        clip_id = str(drag.get("clip_id") or "")
+        if not clip_id:
+            return {}
+        preview = {clip_id: (int(drag["preview_in"]), int(drag["preview_out"]))}
+        if drag['mode'] == 'move':
+            delta = int(drag['preview_in']) - int(drag['origin_in'])
+            preview.update({key:(a+delta,b+delta) for key,(a,b) in drag.get('group_intervals',{}).items()})
+        return preview
+
+    def _begin_video_drag(self, track_id, clip, event):
+        self.hold_manual_view()
+        from ..timeline.studio_clip_edit import trim_bounds, media_edit_limit
+        from ..timeline.studio_media_pool import asset_by_id
+        x = event.position().x()
+        distance, edge = min((abs(x-self._time_to_x(clip.timeline_in_ms)), 'trim_left'),
+                             (abs(x-self._time_to_x(clip.timeline_out_ms)), 'trim_right'))
+        mode = edge if distance <= self.VIDEO_CLIP_TRIM_HANDLE_PX else 'move'
+        low, high = trim_bounds(clip, media_edit_limit(asset_by_id(self.project, clip.asset_id)))
+        self._snap_target = None
+        self._clip_drag = dict(track_id=track_id, clip_id=clip.id, mode=mode,
+            origin_x=x, origin_y=event.position().y(), origin_in=clip.timeline_in_ms,
+            origin_out=clip.timeline_out_ms, origin_source_in=clip.source_in_ms,
+            origin_source_out=clip.source_out_ms, preview_in=clip.timeline_in_ms,
+            preview_out=clip.timeline_out_ms, min_in=low, max_out=high,
+            target_track_id=track_id, swap_target_id='', moved=False,
+            origin_pointer_ms=self._x_to_time(x), pointer=QPointF(event.position()), modifiers=Qt.NoModifier)
+        self._clip_drag['group_intervals'] = {c.id:(c.timeline_in_ms,c.timeline_out_ms)
+            for t in self.project.video_tracks if t.id == track_id for c in t.clips
+            if c.id in self.selected_segment_ids and mode == 'move'}
+        self.interaction_changed.emit(True)
+
+    def _update_clip_drag(self, point, modifiers):
+        drag = self._clip_drag
+        if not drag:
+            return
+        started = perf_counter()
+        drag['pointer'], drag['modifiers'] = QPointF(point), modifiers
+        delta = self._x_to_time(point.x()) - drag['origin_pointer_ms']
+        origin_in, origin_out = drag['origin_in'], drag['origin_out']
+        if (abs(point.x() - drag['origin_x']) >= QApplication.startDragDistance()
+                or abs(point.y() - drag['origin_y']) >= QApplication.startDragDistance()):
+            drag['moved'] = True
+        mode = drag['mode']
+        target = drag['track_id']
+        if mode == 'move':
+            earliest = min((a for a, b in drag['group_intervals'].values()), default=origin_in)
+            start = origin_in + max(-earliest, delta)
+            end = start + origin_out - origin_in
+            target = self._video_track_at(point.toPoint())
+            if not target:
+                audio_id = self._audio_track_at(point.toPoint())
+                target = next((g.video_track_id for g in self.project.av_track_groups
+                               if g.audio_track_id == audio_id), '')
+        elif mode == 'trim_left':
+            start, end = min(origin_out - 1, max(drag['min_in'], origin_in + delta)), origin_out
+        else:
+            start, end = origin_in, min(drag['max_out'], max(origin_in + 1, origin_out + delta))
+        drag['limit'] = ''
+        if mode != 'move':
+            from ..timeline.media_edit_time import asset_frame_rate, frame_time
+            from ..timeline.studio_media_pool import asset_by_id
+            clip = next(c for t in self.project.video_tracks if t.id == drag['track_id'] for c in t.clips if c.id == drag['clip_id'])
+            rate = asset_frame_rate(asset_by_id(self.project, clip.asset_id))
+            if mode == 'trim_left':
+                start = min(origin_out - 1, max(drag['min_in'], frame_time(clip, start, rate, extending=True)[0]))
+                if origin_in + delta < drag['min_in']:
+                    drag['limit'] = tr('已到可用素材开头')
+            else:
+                end = min(drag['max_out'], max(origin_in + 1, frame_time(clip, end, rate, extending=True)[0]))
+                if origin_out + delta > drag['max_out']:
+                    drag['limit'] = tr('已到可用素材结尾')
+        drag['target_track_id'] = target
+        self._snap_bypass = bool(modifiers & Qt.KeyboardModifier.AltModifier)
+        start, end = self._snap_video_interval(start, end, drag)
+        if mode != 'move' and rate is not None:
+            before_edge = start if mode == 'trim_left' else end
+            if mode == 'trim_left':
+                start = min(origin_out - 1, max(drag['min_in'], frame_time(clip, start, rate, extending=True)[0]))
+            else:
+                end = min(drag['max_out'], max(origin_in + 1, frame_time(clip, end, rate, extending=True)[0]))
+            after_edge = start if mode == 'trim_left' else end
+            if self._snap_target and after_edge != before_edge:
+                self._snap_target = dict(self._snap_target, time=after_edge, label=self._snap_target['label'] + ' · ' + tr('帧对齐'))
+        drag['preview_in'], drag['preview_out'] = start, end
+        key = (target, start, end, tuple(sorted(self.locked_speakers)))
+        if key != drag.get('preview_key'):
+            drag['preview_key'] = key
+            try:
+                if not target:
+                    raise ValueError('请放到视频轨道或其关联音频行；移出泳道将取消')
+                from ..timeline.studio_clip_edit import preview_clip_edit
+                drag['snapshot'] = preview_clip_edit(self.project, drag, self.locked_speakers)
+                drag['invalid'] = ''
+            except (ValueError, KeyError) as exc:
+                drag['snapshot'] = None
+                drag['invalid'] = str(exc)
+        self.setCursor(Qt.CursorShape.ForbiddenCursor if drag.get('invalid') else
+                       Qt.SizeHorCursor if mode != 'move' else Qt.ClosedHandCursor)
+        self.setToolTip(str(drag.get('invalid') or drag.get('limit') or ''))
+        at_edge = point.x() < self.TRACK_HEADER_WIDTH + 24 or point.x() > self._content_right() - 24
+        if drag['moved'] and at_edge and not drag.get('limit'):
+            self._clip_scroll_timer.start()
+        else:
+            self._clip_scroll_timer.stop()
+        drag.setdefault('update_ms', []).append((perf_counter() - started) * 1000)
+        self.update()
+
+    def _scroll_clip_drag(self):
+        range_drag = self._range_drag
+        drag = self._clip_drag or range_drag
+        if not drag:
+            self._clip_scroll_timer.stop()
+            return
+        if drag.get('limit'):
+            self._clip_scroll_timer.stop()
+            return
+        x = drag['pointer'].x()
+        direction = -1 if x < self.TRACK_HEADER_WIDTH + 24 else 1 if x > self._content_right() - 24 else 0
+        if not direction:
+            self._clip_scroll_timer.stop()
+            return
+        width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+        penetration = self.TRACK_HEADER_WIDTH + 24 - x if direction < 0 else x - (self._content_right() - 24)
+        step = max(1, round(min(16, max(1, penetration * .5)) * self.visible_duration_ms / width))
+        start = max(0, self.visible_start_ms + direction * step)
+        # Moving beyond the current project tail must be possible. This extent
+        # belongs only to the drag viewport, never the persisted timeline.
+        if not range_drag:
+            limit = start + self.visible_duration_ms
+            if drag['mode'] != 'move':
+                limit = min(drag['max_out'], limit)
+            drag['extent_ms'] = max(self._project_duration_ms, limit)
+        before = self.visible_start_ms
+        self.set_visible_window(start, self.visible_duration_ms)
+        if range_drag:
+            self._range_move(drag['pointer'], drag.get('modifiers', Qt.NoModifier))
+        if self.visible_start_ms == before:
+            self._clip_scroll_timer.stop()
+
+    def _snap_video_interval(self, start, end, drag):
+        """One logical-pixel threshold, one shared displacement, integer ms."""
+        held = self._snap_target
+        self._snap_target = None
+        if not self.snap_enabled or self._snap_bypass:
+            return start, end
+        threshold = 8.0 * self.visible_duration_ms / max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+        moving_ids = set(drag.get('group_intervals', {})) | {drag['clip_id']}
+        candidates = [(0, '时间轴零点'), (self.playhead_ms, '播放头')]
+        for track in [*self.project.video_tracks, *self.project.audio_tracks]:
+            for clip in track.clips:
+                if clip.id in moving_ids or getattr(clip, 'linked_video_clip_id', '') in moving_ids:
+                    continue
+                candidates.extend(((clip.timeline_in_ms, f'{track.id} 片段开头'), (clip.timeline_out_ms, f'{track.id} 片段结尾')))
+        candidates.extend((m.time_ms, f'标记 {m.label}') for m in sequence_of(self.project).markers)
+        from ..timeline.studio_media_pool import primary_video_track_id
+        primary_drag = drag['track_id'] == primary_video_track_id(self.project)
+        for cue in self.visible_cues():
+            if any(cue.id.endswith('#' + key) for key in moving_ids) or (primary_drag and sequence_of(self.project).is_identity()):
+                continue
+            candidates.extend(((cue.start_ms, '字幕开头'), (cue.end_ms, '字幕结尾')))
+        mode = drag['mode']
+        edges = [('left', start), ('right', end)] if mode == 'move' else [('left', start)] if mode == 'trim_left' else [('right', end)]
+        target_id = (drag.get('target_track_id') or drag['track_id']) if mode == 'move' else drag['track_id']
+        track = next(t for t in self.project.video_tracks if t.id == target_id)
+        def legal(a, b):
+            if a < 0 or b <= a or (mode != 'move' and (a < drag['min_in'] or b > drag['max_out'])):
+                return False
+            delta = a - drag['origin_in']
+            intervals = [(a,b)]
+            if mode == 'move':
+                intervals = [(x+delta,y+delta) for x,y in drag.get('group_intervals',{}).values()] or intervals
+            return all(x >= 0 and not any(c.id not in moving_ids and x < c.timeline_out_ms and y > c.timeline_in_ms for c in track.clips) for x,y in intervals)
+        options = []
+        for edge, value in edges:
+            for target, label in candidates:
+                if not self.visible_start_ms <= target <= self.visible_start_ms + self.visible_duration_ms:
+                    continue
+                delta = target - value
+                stable = bool(held and held['time'] == target and held.get('moving_edge') == edge)
+                if abs(delta) > threshold * (1.5 if stable else 1):
+                    continue
+                a = start + delta if mode == 'move' or edge == 'left' else start
+                b = end + delta if mode == 'move' or edge == 'right' else end
+                if legal(a, b):
+                    options.append((not stable, abs(delta), target, edge, label, a, b))
+        if options:
+            _, _, target, edge, label, start, end = min(options)
+            self._snap_target = dict(time=target, label=label, cue_id='', edge='', moving_edge=edge)
+        return start, end
+
+    def _paint_video_lanes(
+        self,
+        painter: QPainter,
+        palette: TimelinePalette,
+        *,
+        sequence,
+        visible_segments,
+    ) -> None:
+        """Paint every video lane (headers + clips) in stable z order.
+
+        主渲染路径与视频区快速重绘路径共用——快速路径此前只画播放头，
+        局部 invalidation 命中时泳道内容（含轨道头图标）会被背景清除。
+        """
+
+        video_rects = self._video_track_rects()
+        snapshot = self._clip_drag.get('snapshot') if self._clip_drag else None
+        tracks = list(snapshot[0] if snapshot else self.project.video_tracks) if self.project else []
+        if snapshot:
+            sequence = snapshot[3]
+            visible_segments = sequence.segments
+        from ..timeline.studio_media_pool import primary_video_track_id
+
+        primary_track_id = primary_video_track_id(self.project) if self.project else ""
+        primary = next(
+            (track for track in tracks if track.id == primary_track_id),
+            tracks[0] if tracks else None,
+        )
+        primary_id = primary.id if primary is not None else "V1"
+        offline_sources = {asset.canonical_source for asset in self.project.media_pool if asset.offline} if self.project else set()
+        thumbnails = self._thumbnails if self.filmstrip_visible else None
+        if thumbnails is not None:
+            from .video_filmstrip import FilmstripView,filmstrip_lod_ms
+            from .media_clip_folder import clip_shape,thumbnail_cells,thumbnail_height
+            view_left=self.TRACK_HEADER_WIDTH+1;view_right=self._content_right()-1
+            view_width=max(1,view_right-view_left)
+            # A small card can request one full-width thumbnail. Include
+            # that cell and the existing prefetch area before culling clips.
+            cell_margin=max((rect.height() for rect in video_rects.values()),default=0)*16/9+4
+            fetch_start=self._x_to_time(view_left-view_width*.15-cell_margin)-1
+            fetch_end=self._x_to_time(view_right+view_width*.15+cell_margin)+1
+            views=[]
+            def collect(path,tin,tout,sin,sout,track_id,owner,join_left=False,join_right=False):
+                if not path or tout<=tin:return
+                # FLV 的优化副本路由在 FilmstripCache 解码端内部完成：
+                # key/身份统一基于 canonical 路径（paint 查询的就是它），
+                # 此前 collect 侧路由到 optimized/proxy 身份导致两边身份
+                # 永不相等、解码出的格子永远画不上。
+                rect=video_rects.get(track_id,QRectF())
+                if rect.bottom()<0 or rect.top()>=self.height():return
+                left,right=self._time_to_x(tin),self._time_to_x(tout)
+                # 2026-11-23: request exactly the clip card's pinned
+                # first/last/even cells (the painter asks for the same times).
+                shape=clip_shape(left,right,rect.top()+4,rect.height()-8,self.TRACK_HEADER_WIDTH,self._content_right(),
+                                 join_left=join_left,join_right=join_right)
+                lod=filmstrip_lod_ms((right-left)*1000/max(1,sout-sin),thumbnail_height(shape))
+                visible=tuple(t for _cell,t in thumbnail_cells(shape,sin,sout,view_left,view_right,lod))
+                nearby=tuple(t for _cell,t in thumbnail_cells(shape,sin,sout,view_left-view_width*.15,view_right+view_width*.15,lod) if t not in visible)
+                if visible or nearby:
+                    focus=sin+max(0,min(tout-tin,self.playhead_ms-tin))*(sout-sin)/(tout-tin)
+                    token=f'{id(self.project):x}:{self.project.project_id}:{track_id}:{owner}'
+                    views.append(FilmstripView(path,visible,nearby,int(focus),token,int(sin),int(sout),lod))
+            def seg_split(a,b):
+                return (a.source_path or sequence.source_path)==(b.source_path or sequence.source_path) and a.source_out_ms==b.source_in_ms
+            seg_by_out={s.timeline_out_ms:s for s in sequence.segments};seg_by_in={s.timeline_in_ms:s for s in sequence.segments}
+            for segment in sequence.segments:
+                if segment.timeline_out_ms<fetch_start or segment.timeline_in_ms>fetch_end:
+                    continue
+                if (segment.source_path or sequence.source_path) in offline_sources:
+                    continue
+                collect(segment.source_path or sequence.source_path,segment.timeline_in_ms,segment.timeline_out_ms,
+                        segment.source_in_ms,segment.source_out_ms,primary_id,segment.id,
+                        (p:=seg_by_out.get(segment.timeline_in_ms)) not in (None,segment) and seg_split(p,segment),
+                        (n:=seg_by_in.get(segment.timeline_out_ms)) not in (None,segment) and seg_split(segment,n))
+            media={asset.asset_id:asset for asset in self.project.media_pool} if self.project else {}
+            for item in tracks:
+                if item is primary:continue
+                clip_by_out={c.timeline_out_ms:c for c in item.clips};clip_by_in={c.timeline_in_ms:c for c in item.clips}
+                for clip in item.clips:
+                    if clip.timeline_out_ms<fetch_start or clip.timeline_in_ms>fetch_end:
+                        continue
+                    asset=media.get(clip.asset_id)
+                    if asset and not asset.offline:
+                        collect(asset.canonical_source,clip.timeline_in_ms,clip.timeline_out_ms,clip.source_in_ms,clip.source_out_ms,item.id,clip.id,
+                                (p:=clip_by_out.get(clip.timeline_in_ms)) not in (None,clip) and p.asset_id==clip.asset_id and p.source_out_ms==clip.source_in_ms,
+                                (n:=clip_by_in.get(clip.timeline_out_ms)) not in (None,clip) and n.asset_id==clip.asset_id and clip.source_out_ms==n.source_in_ms)
+            thumbnails.set_view(views)
+        # 2026-11-09 (user screenshot): a project without video tracks has no
+        # lane rect; painting the primary header into QRectF() put a clipped
+        # "V1" over the ruler corner.
+        if primary is not None and primary_id in video_rects: paint_video_track(
+            painter,
+            sequence,
+            palette,
+            video_rects.get(primary_id, self._video_track_rect()),
+            self.TRACK_HEADER_WIDTH,
+            self._content_right(),
+            self._time_to_x,
+            self.selected_segment_id,
+            thumbnails,
+            sequence.video_track_locked,
+            self._hover_header_action == (f"video:{primary_id}", "locked"),
+            self.thumbnail_requests_enabled,
+            set(self.selected_segment_ids),
+            visible_segments,
+            track_id=primary_id,
+            track_name=primary.name if primary is not None else "视频",
+            enabled=primary.enabled if primary is not None else True,
+            muted=primary.muted if primary is not None else False,
+            hovered_action=(
+                self._hover_header_action[1]
+                if self._hover_header_action and self._hover_header_action[0] == f"video:{primary_id}"
+                else ""
+            ),
+            role_label=self._video_header_role(primary_id),
+            paint_stats=getattr(self, '_paint_item_counts', None),
+            offline_sources=offline_sources,
+            damage=getattr(self, '_partition_time_window', None),
+        )
+        assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
+        for track in (item for item in tracks if item is not primary):
+            paint_project_video_track(
+                painter,
+                track,
+                assets,
+                palette,
+                video_rects[track.id],
+                self.TRACK_HEADER_WIDTH,
+                self._content_right(),
+                self._time_to_x,
+                selected_clip_id=self.selected_video_clip_id,
+                thumbnails=thumbnails,
+                request_missing_thumbnails=self.thumbnail_requests_enabled,
+                clip_preview={},
+                hovered_action=(
+                    self._hover_header_action[1]
+                    if self._hover_header_action and self._hover_header_action[0] == f"video:{track.id}"
+                    else ""
+                ),
+                role_label=self._video_header_role(track.id),
+                paint_stats=getattr(self, '_paint_item_counts', None),
+            )
+        if self._clip_drag and self._clip_drag.get('moved'):
+            drag = self._clip_drag
+            rect = video_rects.get(drag.get('target_track_id') or drag['track_id'])
+            if rect is not None:
+                invalid = str(drag.get('invalid') or '')
+                color = QColor('#E66B79' if invalid else palette.playhead)
+                painter.save()
+                painter.setPen(QPen(color, 2))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(QRectF(self.TRACK_HEADER_WIDTH, rect.top(),
+                                       self._content_right() - self.TRACK_HEADER_WIDTH, rect.height()))
+                if invalid:
+                    painter.fillRect(QRectF(self.TRACK_HEADER_WIDTH, rect.top(),
+                                           self._content_right() - self.TRACK_HEADER_WIDTH, 24), QColor(35, 25, 30, 235))
+                    painter.drawText(QRectF(self.TRACK_HEADER_WIDTH + 8, rect.top(),
+                                           self._content_right() - self.TRACK_HEADER_WIDTH - 16, 24),
+                                     Qt.AlignmentFlag.AlignVCenter, '不能放置：' + invalid)
+                painter.restore()
+        if self._track_reorder_drag and self._track_reorder_drag.get("target_track_id"):
+            highlight = self._video_track_rect(str(self._track_reorder_drag["target_track_id"]))
+            painter.fillRect(
+                QRectF(0, highlight.top(), self._content_right(), highlight.height()),
+                QColor(palette.header_hover),
+            )
+        if self._segment_drag and self._segment_drag.get("target_track_id"):
+            # 主轨 segment 上移的落点泳道高亮（与轨道换序同款提示）。
+            highlight = self._video_track_rect(str(self._segment_drag["target_track_id"]))
+            painter.fillRect(
+                QRectF(0, highlight.top(), self._content_right(), highlight.height()),
+                QColor(palette.header_hover),
+            )
+        swap_source = ""
+        swap_target = ""
+        if self._clip_drag and self._clip_drag.get("swap_target_id"):
+            # 四十八轮（agy 评审）：拖片段到主轨泳道=层级对调待定。反馈必须是
+            # 整轨级联动（双泳道高亮+交界指示条），只画幽灵片段会被读成
+            # "插入到这个时间点"——用户上一轮正是这么误解的。
+            swap_source = str(self._clip_drag.get("track_id") or "")
+            swap_target = str(self._clip_drag.get("swap_target_id") or "")
+        if swap_source and swap_target:
+            source_rect = video_rects.get(swap_source, QRectF())
+            target_rect = video_rects.get(swap_target, QRectF())
+            for rect in (source_rect, target_rect):
+                if rect.isEmpty():
+                    continue
+                painter.fillRect(
+                    QRectF(0, rect.top(), self._content_right(), rect.height()),
+                    QColor(58, 134, 255, 25),
+                )
+            if not source_rect.isEmpty() and not target_rect.isEmpty():
+                top = min(source_rect.bottom(), target_rect.bottom())
+                bottom = max(source_rect.top(), target_rect.top())
+                divider_y = round((top + bottom) / 2.0)
+                badge = QRectF(self._content_right() / 2.0 - 118, divider_y - 13, 236, 26)
+                painter.setPen(QPen(QColor("#3A86FF"), 1.5))
+                painter.setBrush(QColor(30, 30, 35, 220))
+                painter.drawRoundedRect(badge, 13, 13)
+                painter.setPen(QColor(Qt.GlobalColor.white))
+                painter.drawText(
+                    badge,
+                    Qt.AlignmentFlag.AlignCenter,
+                    f"⇄ 松手交换 {swap_source}/{swap_target} 层级",
+                )
+
+    def _video_header_role(self, track_id: str) -> str:
+        """四十八轮（agy）：轨道头角色徽标——用户不知道谁盖谁。"""
+
+        if not self.project:
+            return ""
+        from ..timeline.studio_media_pool import primary_video_track_id
+
+        if track_id == primary_video_track_id(self.project):
+            return tr("主画面·底层")
+        tracks = list(self.project.video_tracks)
+        if len(tracks) > 1 and tracks and track_id == tracks[-1].id:
+            return "顶层·覆盖"
+        return ""
+
+    def _paint_video_lane_headers(
+        self,
+        painter: QPainter,
+        palette: TimelinePalette,
+        dirty: QRect,
+    ) -> None:
+        """Repaint video-lane headers intersecting ``dirty`` (header-column fast path)."""
+        from ..timeline.studio_clip_edit import video_track_locked
+
+        if self.project is None:
+            return
+        from ..timeline.studio_media_pool import primary_video_track_id
+
+        sequence = sequence_of(self.project)
+        primary_id = primary_video_track_id(self.project)
+        tracks = {track.id: track for track in self.project.video_tracks}
+        for track_id, rect in self._video_track_rects().items():
+            lane_header = QRectF(rect.left(), rect.top(), self.TRACK_HEADER_WIDTH, rect.height())
+            if not lane_header.intersects(QRectF(dirty)):
+                continue
+            track = tracks.get(track_id)
+            is_primary = track_id == primary_id
+            paint_video_track_header(
+                painter,
+                palette,
+                rect,
+                track_id=track_id,
+                track_name=track.name if track is not None else track_id,
+                enabled=track.enabled if track is not None else True,
+                muted=track.muted if track is not None else False,
+                locked=(
+                    video_track_locked(self.project, track)
+                    if track is not None else False
+                ),
+                hovered_action=(
+                    self._hover_header_action[1]
+                    if self._hover_header_action and self._hover_header_action[0] == f"video:{track_id}"
+                    else ""
+                ),
+                role_label=self._video_header_role(track_id),
+            )

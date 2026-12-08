@@ -41,6 +41,22 @@ VRAM_MB = 1536
 # panel has a 「释放显存」 button for giving the memory back sooner.
 IDLE_SECONDS = 1800
 START_SECONDS = 180
+# A small object is followed in a square crop this many times its size (2026-12-06). Since
+# 2026-12-08 the crop moves with the object instead of giving way to the whole picture.
+VIEW_SCALE = 2.5
+VIEW_MINIMUM = 224
+VIEW_STEADY_FRAMES = 8      # frames the object must be seen in the whole picture before cropping in again
+# Two consecutive frames of one shot correlate above 0.85 on a 68 x 38 thumbnail; across a cut
+# the measured values were below 0.3 (2026-12-08, game cutscenes at 30 and 60 fps).
+CUT_CORRELATION = .4
+AREA_JUMP = 1.8             # the mask growing or shrinking this much in one step is not the same object
+# After a cut the model sometimes reports another thing as the object for a second or more. Until
+# it has been seen steadily again, a candidate must be about the size and the colours of the
+# object in the last good frame; otherwise the frame counts as "not in the picture" (reason 4).
+PROBE_AREA = 3.
+# Measured 2026-12-08 on two clips with hard cuts: the object back in view scores 0.97-0.98,
+# other things the model offered 0.30-0.62.
+PROBE_COLOUR = .75          # histogram intersection, 64 RGB bins
 REPLY_SECONDS = 120
 
 _lock = threading.Lock()
@@ -150,13 +166,25 @@ class Engine:
         self.used = time.monotonic()
         self.log = None
         self._reaper = None
+        self.light_source = None    # callable giving the tracking model's file, asked when the worker starts
+        self._viewport = self._last_view_seed = self._light = self._side = None
+        self._steady, self._thumb, self._area, self._probe = 0, None, 0, None
+        self.tracking_label = LABEL
 
     # ---- process
     def _start(self):
         from ..system.processes import popen_hidden_subprocess
         self.log = tempfile.TemporaryFile(prefix='2byteasr-sam2-')
+        command = list(self.command)
+        try:
+            light = self.light_source() if self.light_source else None
+        except Exception:
+            light = None
+        if light:
+            # Both models are loaded and run once before the worker says it is ready (2026-12-08).
+            command += ['--light', str(light)]
         self.process = popen_hidden_subprocess(
-            self.command, purpose='SAM 2.1 object mask worker', log_command=['SAM 2.1 object mask worker'],
+            command, purpose='SAM 2.1 object mask worker', log_command=['SAM 2.1 object mask worker'],
             cwd=self.cwd, env=self.environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log)
         try:
             header, _ = self._read(START_SECONDS)
@@ -317,28 +345,61 @@ class Engine:
         return np.frombuffer(body, np.uint8).reshape(height, width)
 
     def seed(self, rgb, alpha, *, side=None, light=None):
-        self._viewport = None
-        self._last_view_seed = None
-        self._light = light
-        if light:
-            from PIL import Image
-            box = Image.fromarray(np.asarray(alpha,np.uint8)).getbbox()
-            h,w = rgb.shape[:2]
-            if box:
-                l,t,r,b = box
-                extent = max(224, round(max(r-l,b-t)*2.5))
-                if extent < .85*min(h,w):
-                    x = min(max(0,(l+r-extent)//2), w-extent)
-                    y = min(max(0,(t+b-extent)//2), h-extent)
-                    self._send_seed(rgb[y:y+extent,x:x+extent],alpha[y:y+extent,x:x+extent],side=512,light=light)
-                    if self.tracking_label == EFFICIENT_LABEL:
-                        self._viewport = (x,y,x+extent,y+extent)
-                        self._last_view_seed = rgb,alpha
-                        return
-                    self._send_seed(rgb,alpha,side=side)
-                    self.tracking_label = LABEL+' · 轻模型回退'
-                    return
-        self._send_seed(rgb,alpha,side=side,light=light)
+        self._viewport = self._last_view_seed = None
+        self._light, self._side, self._steady, self._probe = light, side, 0, None
+        self._thumb = None
+        self._cuts([rgb])
+        self._area = int(np.count_nonzero(np.asarray(alpha) > 127))
+        if light and self._enter_view(rgb, alpha):
+            return
+        self._send_seed(rgb, alpha, side=side, light=light)
+
+    def _cuts(self, images):
+        """For each frame, whether a new shot starts on it (a hard cut from the frame before)."""
+        marks = []
+        for rgb in images:
+            thumb = rgb[8::16, 8::16].astype(np.float32).mean(axis=2)
+            thumb -= thumb.mean()
+            previous, self._thumb = self._thumb, thumb
+            cut = False
+            if previous is not None and previous.shape == thumb.shape:
+                scale = float(np.sqrt((previous*previous).sum()*(thumb*thumb).sum()))
+                cut = scale > 0 and float((previous*thumb).sum())/scale < CUT_CORRELATION
+            marks.append(cut)
+        return marks
+
+    @staticmethod
+    def _view_box(alpha, shape):
+        """A square around the object with room to move in, or None when it fills the picture."""
+        from PIL import Image
+        box = Image.fromarray((np.asarray(alpha) > 127).astype(np.uint8)).getbbox()
+        if not box:
+            return None
+        h, w = shape
+        l, t, r, b = box
+        extent = max(VIEW_MINIMUM, round(max(r-l, b-t)*VIEW_SCALE))
+        if extent >= .85*min(h, w):
+            return None
+        x = min(max(0, (l+r-extent)//2), w-extent)
+        y = min(max(0, (t+b-extent)//2), h-extent)
+        return x, y, x+extent, y+extent
+
+    def _enter_view(self, rgb, alpha):
+        """Seed the tracking model on a crop around a small object. False: the object is too large."""
+        box = self._view_box(alpha, rgb.shape[:2])
+        if box is None:
+            return False
+        x, y, r, b = box
+        self._send_seed(rgb[y:b, x:r], alpha[y:b, x:r], side=512, light=self._light)
+        if self.tracking_label != EFFICIENT_LABEL:
+            # The worker could not use the tracking model: Base+ takes the whole picture.
+            self._light = None
+            self._send_seed(rgb, alpha, side=self._side)
+            self.tracking_label = LABEL+' · 轻模型回退'
+            return True
+        self._viewport = box
+        self._last_view_seed = rgb, alpha
+        return True
 
     def _send_seed(self, rgb, alpha, *, side=None, light=None):
         rgb, width, height = self._picture(rgb)
@@ -350,34 +411,119 @@ class Engine:
         self.tracking_label = reply.get('backend') or LABEL
         self.batch_size = max(1,min(16,int(reply.get('batch_size',self.batch_size))))
 
+    @staticmethod
+    def _colours(rgb, mask):
+        """Coarse colour histogram of the pixels under a mask (64 bins), or None for an empty one."""
+        pixels = rgb[mask]
+        if not len(pixels):
+            return None
+        levels = (pixels >> 6).astype(np.int32)
+        counts = np.bincount(levels[:, 0]*16+levels[:, 1]*4+levels[:, 2], minlength=64).astype(np.float32)
+        return counts/counts.sum()
+
     def next_batch(self, images, *, output_size=None, with_reasons=False):
-        box = getattr(self,'_viewport',None)
-        if box is None:
-            return self._next_batch(images,output_size=output_size,with_reasons=with_reasons)
         from .mask_alpha_region import AlphaRegion
-        x,y,r,b = box
-        w,h = images[0].shape[1::-1]
-        if output_size and tuple(output_size)!=(w,h):
+        w, h = images[0].shape[1::-1]
+        native = not output_size or tuple(output_size) == (w, h)
+        cuts = self._cuts(images)
+        if self._viewport is None:
+            return self._whole_batch(images, cuts, output_size, with_reasons)
+        if not native:
             raise ValueError('viewport needs native mask coordinates')
-        group = self._next_batch([rgb[y:b,x:r] for rgb in images],with_reasons=True)
-        result = []
-        for i,(region,present,code) in enumerate(group):
-            l,t,u,v = region.box
-            margin = max(12, min(r-x,b-y)//12)
-            near_edge = (x>0 and l<margin or y>0 and t<margin or r<w and u>r-x-margin or b<h and v>b-y-margin)
-            if not present or near_edge:
-                # Reject the clipped prediction. Restart on the last accepted
-                # image in full source coordinates and recompute only the suffix.
-                old_rgb,old_mask = self._last_view_seed
-                if isinstance(old_mask, AlphaRegion):
-                    old_mask = old_mask.at((0,0,w,h))
-                self._viewport = self._last_view_seed = None
-                self._send_seed(old_rgb,old_mask,side=512,light=self._light)
-                result.extend(self._next_batch(images[i:],output_size=output_size,with_reasons=with_reasons))
+        result, start, moved = [], 0, -1
+        while start < len(images):
+            x, y, r, b = self._viewport
+            group = self._next_batch([rgb[y:b, x:r] for rgb in images[start:]], with_reasons=True)
+            again = None
+            for offset, (region, present, code) in enumerate(group):
+                index = start+offset
+                l, t, u, v = region.box
+                area = int(np.count_nonzero(region.pixels > 127)) if present else 0
+                # A new shot, or a mask that is suddenly another size: what the crop shows is no
+                # longer known to be the object. It is looked for again from the last good frame.
+                suspect = cuts[index] or (present and self._area and not 1/AREA_JUMP < area/self._area < AREA_JUMP)
+                margin = max(12, min(r-x, b-y)//12)
+                # The object reached an inner edge of the crop, or shrank to a fifth of it.
+                drifted = present and index != moved and (
+                    x > 0 and l < margin or y > 0 and t < margin or r < w and u > r-x-margin or b < h and v > b-y-margin
+                    or (r-x > VIEW_MINIMUM and max(u-l, v-t)*VIEW_SCALE*2 < r-x))
+                if not present or suspect or drifted:
+                    again = index, present and not suspect
+                    break
+                full = AlphaRegion((w, h), (l+x, t+y, u+x, v+y), region.pixels)
+                self._last_view_seed, self._area = (images[index], full), area
+                result.append((full, present, code) if with_reasons else (full.at((0, 0, w, h)), present))
+            if again is None:
                 break
-            full = AlphaRegion((w,h),(l+x,t+y,u+x,v+y),region.pixels)
-            self._last_view_seed = images[i],full
-            result.append((full,present,code) if with_reasons else (full.at((0,0,w,h)),present))
+            index, follow = again
+            # The rejected prediction is dropped. The last accepted picture seeds the next view,
+            # and only the frames after it are computed again.
+            old_rgb, old_mask = self._last_view_seed
+            if isinstance(old_mask, AlphaRegion):
+                old_mask = old_mask.at((0, 0, w, h))
+            self._viewport = None
+            if follow and self._enter_view(old_rgb, old_mask):
+                # 2026-12-08: the crop follows the object. Before, any approach to its edge sent the
+                # rest of the run to the whole picture at 512, where a small object was soon lost.
+                if self._viewport is not None:
+                    start = moved = index
+                    continue
+            else:
+                # Gone from the crop (a cut, or it left quickly), or grown to fill the picture:
+                # the whole picture is searched, with the last good frame as the reference.
+                self._steady = 0
+                if not follow:
+                    self._probe = self._colours(old_rgb, old_mask > 127)
+                self._send_seed(old_rgb, old_mask, side=512, light=self._light)
+            result.extend(self._whole_batch(images[index:], cuts[index:], output_size, with_reasons))
+            break
+        return result
+
+    def _whole_batch(self, images, cuts, output_size, with_reasons):
+        """Track in the whole picture; after a cut only what still looks like the object counts."""
+        from .mask_alpha_region import AlphaRegion
+        result = self._next_batch(images, output_size=output_size, with_reasons=with_reasons)
+        if not with_reasons or not result or not isinstance(result[0][0], AlphaRegion):
+            return result
+        h, w = images[0].shape[:2]
+        scale_x, scale_y = w/result[0][0].size[0], h/result[0][0].size[1]
+        for index, ((region, present, code), cut) in enumerate(zip(result, cuts)):
+            if cut:
+                self._steady = 0
+                if self._probe is None and self._last_view_seed is not None:
+                    old_rgb, old_mask = self._last_view_seed
+                    if isinstance(old_mask, AlphaRegion):
+                        old_mask = old_mask.at((0, 0, *old_mask.size))
+                    if old_mask.shape == old_rgb.shape[:2]:
+                        self._probe = self._colours(old_rgb, old_mask > 127)
+            if not present:
+                self._steady = 0
+                continue
+            solid = region.pixels > 127
+            area = int(np.count_nonzero(solid)*scale_x*scale_y)
+            if self._probe is not None:
+                l, t, r, b = (round(v*f) for v, f in zip(region.box, (scale_x, scale_y)*2))
+                seen = None
+                if scale_x == scale_y == 1 and area:
+                    seen = self._colours(images[index][t:b, l:r], solid)
+                same = (area and (not self._area or 1/PROBE_AREA < area/self._area < PROBE_AREA)
+                        and (seen is None or float(np.minimum(seen, self._probe).sum()) >= PROBE_COLOUR))
+                if not same:
+                    result[index] = (AlphaRegion(region.size, (0, 0, 0, 0), np.zeros((0, 0), np.uint8)), False, 4)
+                    self._steady = 0
+                    continue
+            self._steady += 1
+            self._area = area
+            if scale_x == scale_y == 1:
+                self._last_view_seed = images[index], region
+            if self._steady >= VIEW_STEADY_FRAMES:
+                self._probe = None
+        if self._light and self._steady >= VIEW_STEADY_FRAMES and scale_x == scale_y == 1 and result[-1][1]:
+            # Seen steadily in the whole picture: a small object goes back to a crop of its own.
+            mask = np.where(result[-1][0].at((0, 0, w, h)) > 127, 255, 0).astype(np.uint8)
+            self._steady = 0
+            if self._view_box(mask, (h, w)) is not None:
+                self._enter_view(images[-1], mask)
         return result
 
     def _next_batch(self, images, *, output_size=None, with_reasons=False):
@@ -405,6 +551,7 @@ class Engine:
 
     def end(self):
         self._viewport = self._last_view_seed = None
+        self._steady, self._thumb, self._probe = 0, None, None
         if self.process is not None and self.process.poll() is None:
             try:
                 self._ask(dict(op='end'), seconds=20)
@@ -428,6 +575,7 @@ def shared():
             environment['TQDM_DISABLE'] = '1'
             _engine = Engine([runtime_python(), '-B', '-X', 'utf8', '-I', worker_script(), '--model', model_path()],
                              environment=environment, cwd=str(paths.install_root))
+            _engine.light_source = lambda: tracking_weights('standard')
         return _engine
 
 

@@ -465,6 +465,7 @@ class _FillPreview(QWidget):
         self._desc = ""
         self._snapshot = None
         self._raster = None
+        self.block = False                 # a colour that is not a caption's: shown as a block of it
         self.backdrop = "scene"
         self.setFixedHeight(156)
         self.setCursor(Qt.CursorShape.ArrowCursor)
@@ -548,6 +549,16 @@ class _FillPreview(QWidget):
                 self._raster = (key, render_live_snapshot(self._snapshot, width=self.width(),
                     height=self.height(), device_pixel_ratio=self.devicePixelRatioF()))
             painter.drawImage(QPointF(0, 0), self._raster[1])
+        elif self.block:
+            from ..studio.studio_helpers import resolve_fill_brush as brush
+            swatch = QRectF(0, 0, min(rect.width() - 96, 240), rect.height() - 84)
+            swatch.moveCenter(QPointF(rect.center().x(), rect.center().y() - 2))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(0, 0, 0, 70))
+            painter.drawRoundedRect(swatch.translated(0, 4), 16, 16)
+            painter.setBrush(brush(self._fill, swatch))
+            painter.setPen(QPen(QColor(255, 255, 255, 215), 2))
+            painter.drawRoundedRect(swatch, 16, 16)
         else:
             font = QFont()
             font.setFamilies(list(TITLE_FONT_FAMILIES))
@@ -640,6 +651,12 @@ class FillEditorDialog(QDialog):
 
     recent_colors: list[str] = []
     COMMON_COLORS = ("#FFFFFF", "#000000", "#FFE45E", "#FF4FA3", "#20D9FF", "#7C5CFF", "#FF6B6B", "#7CF29A")
+    # 2026-12-08 (user: 「讓顏色盒多一些」): two more lines under 常用 while the fill is one colour --
+    # stronger colours, then greys and soft ones.  With a gradient the box keeps one line, since
+    # the gradient rail takes the room.
+    MORE_COLORS = ("#F06597", "#E53935", "#FB8C00", "#F4B400", "#43A047", "#00ACC1", "#1E88E5", "#8E24AA",
+                   "#F5F0E6", "#C9CDD2", "#8A9099", "#4A4F57", "#1F2328", "#8D6E63", "#FFC1D8", "#BFE6FF")
+    PREVIEW_TALL = {False: 204, True: 156}                 # by "is a gradient"
     GRADIENT_PRESETS = (
         ("莓果汽水", ("#FF7EB6", "#7C5CFF")),
         ("薄荷", ("#20D9FF", "#7CF29A")),
@@ -723,6 +740,7 @@ class FillEditorDialog(QDialog):
         left = QVBoxLayout(left_host)
         left.setContentsMargins(0, 0, 0, 0)
         left.setSpacing(12)
+        left.addStretch(1)                 # with the one below: the column sits level with the wheel's middle
         self.preview = _FillPreview()
         left.addWidget(self.preview)
 
@@ -1050,8 +1068,9 @@ class FillEditorDialog(QDialog):
 
         if key == "gradient" and self.mode_group.checkedId() == 0:
             key = "common"
+        common = self.COMMON_COLORS + (self.MORE_COLORS if self.mode_group.checkedId() <= 0 else ())
         signature = (key, repr(self.GRADIENT_PRESETS) if key == 'gradient' else
-                     tuple(self.COMMON_COLORS if key == 'common' else self.recent_colors[:7]))
+                     tuple(common if key == 'common' else self.recent_colors[:7]))
         if getattr(self, '_palette_signature', None) == signature:
             self._palette_tabs[key].setChecked(True)
             self._sync_swatches()
@@ -1072,7 +1091,7 @@ class FillEditorDialog(QDialog):
                 button.clicked.connect(lambda _c=False, s=stops: self._apply_preset(s))
                 swatches.append(button)
         else:
-            colors = self.COMMON_COLORS if key == "common" else tuple(self.recent_colors[:7])
+            colors = common if key == "common" else tuple(self.recent_colors[:7])
             for value in colors:
                 button = SwatchButton(value)
                 button.setToolTip(QColor(value).name(QColor.NameFormat.HexRgb).upper())
@@ -1123,8 +1142,13 @@ class FillEditorDialog(QDialog):
         self._angle_host.setVisible(mode == 1)
         self._radius_host.setVisible(mode == 2)
         self._palette_tabs["gradient"].setVisible(gradient_mode)
+        # One colour: the rail is away, so the sample is taller and 常用 has three lines -- the
+        # left column is then as tall as the wheel's, not half of it with a blank under it.
+        self.preview.setFixedHeight(self.PREVIEW_TALL[gradient_mode])
         if gradient_mode != (self._palette == "gradient"):
             self._set_palette("gradient" if gradient_mode else "common")
+        elif self._palette == "common":
+            self._set_palette("common")
         if gradient_mode and self.gradient._selected in self.gradient._stops:
             self._set_picker_color(QColor(self.gradient._selected.color))
             self.picker.set_previous(QColor(self.gradient._selected.color))
@@ -1233,6 +1257,35 @@ class FillEditorDialog(QDialog):
     def selectedColor(self) -> QColor:
         value = self._current_value()
         return QColor(value if isinstance(value, str) else value['stops'][0]['color'])
+
+
+def pick_colour(parent, initial, title, subtitle='', *, caption=False):
+    """One opaque colour, chosen in the 样式 page's own colour popup: a ``QColor``, or ``None`` when
+    it is closed without 确定.  For every colour of the workbench that is not a caption fill (a
+    colour layer, a block over an object, a key colour, the canvas behind the picture), in place
+    of the Windows colour box.  ``caption`` keeps the sample caption as the preview; otherwise the
+    preview is a block of the colour."""
+    start = QColor(initial) if initial is not None else QColor()
+    if not start.isValid():
+        start = QColor('#FFFFFF')
+    start.setAlpha(255)
+    dialog = FillEditorDialog(start.name(QColor.NameFormat.HexArgb), parent, title=title, allow_gradients=False)
+    try:
+        dialog.preview.block = not caption
+        dialog.picker.set_opaque()
+        if subtitle:
+            bind_text(dialog.subtitle, subtitle)
+        elif not caption:
+            dialog.subtitle.hide()
+        dialog._refresh_preview()
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        colour = QColor(dialog.selectedColor())
+        dialog.value()                                      # remembers it under 最近
+        colour.setAlpha(255)
+        return colour
+    finally:
+        dialog.deleteLater()
 
 
 class FontPickerDialog(QDialog):

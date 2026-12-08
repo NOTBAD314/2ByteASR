@@ -51,6 +51,7 @@ class SubtitleSnapshot:
             raise RuntimeError('不能在编辑事务提交前创建导出快照')
         from ..projects.save_ownership import access
         owner = vars(project).get('_formal_owner')
+        if owner:owner.watched_change()
         revision = owner.pin(project) if owner and owner.studio_bound and not owner.legacy else None
         with access(project):
             return cls._capture_document(project, runtime, revision)

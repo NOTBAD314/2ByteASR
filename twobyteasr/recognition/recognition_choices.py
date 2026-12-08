@@ -22,6 +22,12 @@ CPU_TIMELINE = {'qwen_aligner', 'qwen_ultra_aligner', 'qwen_ultra_head', 'whispe
 # CPU, a Windows conda runtime. Other languages are aligned by Qwen3 instead.
 MFA_TIMELINE = 'mfa_aligner'
 MFA_LANGUAGES = ('zh', 'ja')
+# 2026-12-08: Cohere Transcribe 2 (2B and Nano), Japanese only for now: primary,
+# review, and a timeline aligner each (timeline backend -> the model it runs).
+# Other languages are aligned by Qwen3 instead. Windows runtime (CUDA or CPU).
+COHERE_TIMELINES = {'cohere_aligner': 'cohere_transcribe', 'cohere_aligner_nano': 'cohere_transcribe_nano'}
+COHERE_LANGUAGES = ('ja',)
+COHERE_MODELS = {'cohere_transcribe': 'Cohere Transcribe 2', 'cohere_transcribe_nano': 'Cohere Transcribe 2 Nano'}
 # 2026-10-14: on an Apple Silicon Mac MOSS and FireRed AED run on the Apple GPU
 # (MPS) once the model workshop prepared them (macos_model_prepare.prepare_local).
 APPLE_GPU_PRIMARY = {'moss', 'firered'}
@@ -30,7 +36,7 @@ APPLE_GPU_PLAN_MODELS = frozenset({'moss', 'firered_vad', 'speaker_embedding', '
 MLX_PRIMARY = {'mlx_qwen3_asr': 'Apple Silicon 本地 Qwen3-ASR 0.6B（MLX）',
                'mlx_qwen3_asr_1_7b': 'Apple Silicon 本地 Qwen3-ASR 1.7B（MLX）'}
 REVIEW_LABELS = {'api': '云端识别服务', 'whisper_turbo': 'Whisper', 'sensevoice': 'SenseVoice',
-                 'funasr_nano': 'Fun-ASR Nano', 'haas_ja': 'Haas-ja-v1.0',
+                 'funasr_nano': 'Fun-ASR Nano', 'haas_ja': 'Haas-ja-v1.0', **COHERE_MODELS,
                  'firered': 'FireRedASR2-AED', 'firered_llm': 'FireRedASR2-LLM'}
 # 2026-10-18: Japanese and English (2026-10-19: and Korean) audio is timed by Qwen3-ForcedAligner
 # whatever timeline model is chosen; FireRed / Whisper / Paraformer are Chinese
@@ -39,7 +45,8 @@ REVIEW_LABELS = {'api': '云端识别服务', 'whisper_turbo': 'Whisper', 'sense
 # the stage through language_timeline so they never disagree.
 LANGUAGE_ALIGNERS = frozenset({'qwen_aligner', 'qwen_ultra_aligner', 'qwen_ultra_head', 'mlx_qwen_aligner'})
 ALIGNED_LANGUAGES = ('ja', 'en', 'ko', 'es', 'de', 'fr', 'pt', 'it', 'ru')
-TIMELINE_LABELS = {'local': 'FireRedASR2-AED', 'whisper_turbo': 'Whisper', 'paraformer': 'Paraformer'}
+TIMELINE_LABELS = {'local': 'FireRedASR2-AED', 'whisper_turbo': 'Whisper', 'paraformer': 'Paraformer',
+                   'cohere_aligner': 'Cohere Transcribe 2 对齐', 'cohere_aligner_nano': 'Cohere Transcribe 2 Nano 对齐'}
 
 
 @dataclass(frozen=True)
@@ -107,7 +114,7 @@ def unavailable_on_host(role: str, backend: str, host: HostProfile | None = None
         return '需要 NVIDIA 显卡'
     if backend in {'mlx_qwen3_asr', 'mlx_qwen3_asr_1_7b', 'mlx_qwen_aligner'} and not host.apple_silicon:
         return '只能在 Apple Silicon Mac 上运行'
-    if backend == MFA_TIMELINE and host.system != 'win32':
+    if (backend == MFA_TIMELINE or backend in COHERE_TIMELINES or backend in COHERE_MODELS) and host.system != 'win32':
         return '目前只能在 Windows 上运行'
     return ''
 
@@ -122,7 +129,8 @@ def cloud_followups(models: dict, installed: set, host: HostProfile) -> tuple[di
     patch, notes = {}, []
     timeline = str(models.get('firered_asr_backend', 'local'))
     needs = {'qwen_ultra_aligner':'qwen_ultra_aligner', 'qwen_ultra_head':'qwen_ultra_head', 'local': 'firered_aed', 'qwen_aligner': 'qwen_aligner', 'whisper_turbo': 'whisper_turbo',
-             'paraformer': 'paraformer', 'mlx_qwen_aligner': 'mlx_qwen_aligner', MFA_TIMELINE: 'mfa_aligner'}
+             'paraformer': 'paraformer', 'mlx_qwen_aligner': 'mlx_qwen_aligner', MFA_TIMELINE: 'mfa_aligner',
+             **COHERE_TIMELINES}
     ultra=models.get('qwen_alignment_profile')=='ultra-v5'
     if ultra:needs['qwen_aligner']='qwen_ultra_aligner'
     mlx_aligner_ready = 'mlx_qwen_aligner' in installed and host.apple_silicon and host.mlx_runtime
@@ -253,17 +261,25 @@ def language_timeline(timeline: str, spoken: str, settings: dict) -> dict | None
     """What the timeline stage runs for a chosen spoken language; None: as chosen.
 
     None for Chinese and auto (auto decides per task) and for a stage that is
-    off. Otherwise ``name`` is the model name the home card shows, ``rerouted``
+    off; a Cohere timeline with Chinese is the exception (rerouted). Otherwise ``name`` is the model name the home card shows, ``rerouted``
     says the chosen model is not used for this language, and ``ctc`` that
     Japanese line starts are then checked by the CTC aligner (switched on and
     installed).
     """
     timeline = str(timeline or 'off')
+    if timeline in COHERE_TIMELINES and spoken == 'zh':
+        # Cohere is offered for Japanese only: a Chinese task is aligned by Qwen3, like any other language.
+        return {'spoken': spoken, 'rerouted': True, 'ctc': False, 'name': 'Qwen3 对齐'}
     if spoken not in ALIGNED_LANGUAGES or timeline == 'off':
         return None
     if timeline == 'haas_native' and spoken == 'ja':
         return {'spoken': spoken, 'rerouted': False, 'ctc': False, 'name': 'Haas 原生片段与 token 时间'}
     ctc = False  # legacy result field; the dedicated Japanese CTC stage is retired
+    if timeline in COHERE_TIMELINES:
+        if spoken in COHERE_LANGUAGES:
+            return {'spoken': spoken, 'rerouted': False, 'ctc': False,
+                    'name': COHERE_MODELS[COHERE_TIMELINES[timeline]] + ' 对齐'}
+        return {'spoken': spoken, 'rerouted': True, 'ctc': False, 'name': 'Qwen3 对齐'}
     if timeline == MFA_TIMELINE:
         if spoken in MFA_LANGUAGES:
             return {'spoken': spoken, 'rerouted': False, 'ctc': ctc,
@@ -338,7 +354,16 @@ def run_disclosure(settings: dict) -> dict:
         info['engine'] = f'Haas-ja-v1.0 · {config.quantization.upper()} · {config.device.upper()}'
         info['speakers'] = '本机独立说话人分离' if models.get('haas_diarization') else '单轨'
         native = 'Haas 原生片段与 token 时间'
-    if timeline == MFA_TIMELINE:
+    if primary in COHERE_MODELS:
+        info['engine'] = f'本地 {COHERE_MODELS[primary]}'
+        info['speakers'] = '没有说话人区分（单轨）'
+        native = 'Cohere 自带的 token 时间'
+        info['local'][-1] = COHERE_MODELS[primary] + '（无 NVIDIA 显卡时用 CPU，较慢）'
+    if timeline in COHERE_TIMELINES:
+        info['timestamps'] = ('本地 Cohere Transcribe 2 实测的日语字词时间，其他语言用 Qwen3 对齐（对不上的地方保留'
+                              + native + '并标为估算）')
+        info['local'].append('Cohere Transcribe 2 对齐（无 NVIDIA 显卡时用 CPU）')
+    elif timeline == MFA_TIMELINE:
         info['timestamps'] = ('本地 MFA（实验）实测的中文 / 日语字词时间，其他语言用 Qwen3 对齐（对不上的地方保留'
                               + native + '并标为估算）')
         info['local'].append('MFA 对齐（实验，CPU）')
@@ -377,8 +402,9 @@ def run_disclosure(settings: dict) -> dict:
         from ..subtitle_rules.european_text import LABELS as european_labels
         spoken = {'ja': '日语', 'ko': '韩语', **european_labels}.get(language_stage['spoken'], '英语')
         if language_stage['rerouted']:
+            only = '日语' if chosen_timeline in COHERE_TIMELINES else '中文'
             info['notes'].append(f"字幕语言为{spoken}：所选 {TIMELINE_LABELS.get(chosen_timeline, chosen_timeline)} "
-                                 f"只用于中文，这次由 Qwen3 对齐模型对齐{spoken}字词时间。")
+                                 f"只用于{only}，这次由 Qwen3 对齐模型对齐{spoken}字词时间。")
         if language_stage['ctc']:
             info['notes'].append('日语句首再由日语 CTC 对齐模型校正。')
             info['local'].append('日语 CTC 对齐模型')

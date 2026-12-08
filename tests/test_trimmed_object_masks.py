@@ -178,7 +178,7 @@ def test_trimmed_flv_panel_can_continue_on_pending_frame(flv, tmp_path, monkeypa
         await_gui(lambda:c.frame and c.frame.ms==ANCHOR, c.panel.status.text,seconds=8)
         c.select(mask.id)
         assert c.panel.track_bar.span[:2] == (LOW,HIGH)
-        c.tracking, c.track_span = object(), (ANCHOR-700, ANCHOR+100, ANCHOR)
+        c.tracking, c.track_span = (object(), c._identity(), mask), (ANCHOR-700, ANCHOR+100, ANCHOR)
         c.panel._reflect_tracking((), mask)
         left, right = c.panel.track_bar.fraction()
         assert right-left == pytest.approx(.8/20)
