@@ -1,0 +1,4 @@
+{
+  "zh": "· 译文语气：翻译前选口语、网感、字幕组等语气，也能自己写提示词并先试译几句。\n· 日语识别新选择：Cohere Transcribe 2 可做主力转写、复核和字幕时间轴，在本机运行。\n· 对象蒙版更好用：目标离开画面再回来会接着追，操作按钮就在对象旁边；新增静止帧。\n· 长工程更快：万条字幕的工程打开查找替换从 4.5 秒降到约 0.03 秒，拆分、改字、撤销都更快。\n· 说话人管理：每人多几句可试听的台词，次要角色一键全部忽略。",
+  "en": "Choose a tone for translations or write your own prompt and try it on a few lines first. Cohere Transcribe 2 runs locally for Japanese transcription, review and subtitle timing. Object masks keep tracking when the target leaves and returns, with controls next to the object, and freeze frames are new. Find and Replace, splitting, editing and undo are much faster on long projects, and the speaker manager plays several sample lines per person and ignores minor speakers in one click."
+}
