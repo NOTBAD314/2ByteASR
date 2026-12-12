@@ -9,7 +9,7 @@ from types import SimpleNamespace
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QUndoStack
-from PySide6.QtWidgets import QApplication, QFrame, QTabWidget, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QTabWidget, QWidget
 
 from twobyteasr.app.micro_upgrade import MicroUpgradeOffer
 from twobyteasr.glossary.quick_term_dialog import QuickTermCaptureWidget
@@ -67,17 +67,18 @@ def test_slim_terms_and_plan_tab_has_no_banner_and_short_switches():
     # Redundant top pipeline banner MUST be completely removed
     assert panel.findChild(QFrame, "finishPipelineBanner") is None
 
-    # The scheme card's three upright stamps: a count over a short label (<= 6 chars), with tooltips
-    assert set(panel._inline_switches.keys()) == {"run_glossary", "run_speakers", "run_style_preset"}
-    for stamp in panel._inline_switches.values():
-        assert _clean_len(stamp.accessibleName()) <= 6
-        assert stamp.toolTip().strip()
+    # 2026-12-10 (series folder): the scheme card's four short pages and one 「新片自动套用」 switch;
+    # which parts a run applies (the old stamps) stays in the ⚙ dialog.
+    tabs = panel.findChildren(QPushButton, "folderTab")
+    assert [tab.property("folderTab") for tab in tabs] == ["new", "terms", "cast", "style"]
+    for tab in tabs:
+        assert _clean_len(tab.text()) <= 6
     assert panel.pipeline_btn.isVisible() or panel.pipeline_btn.parent() is not panel
 
     toggled = []
     panel.pipeline_config_changed.connect(toggled.append)
-    panel._inline_switches["run_style_preset"].setChecked(True)
-    assert len(toggled) == 1 and toggled[0].run_style_preset is True and toggled[0].enabled is True
+    panel._auto_switch.setChecked(False)
+    assert len(toggled) == 1 and toggled[0].enabled is False and toggled[0].run_speakers is True
 
     saved = []
     panel.save_to_plan_requested.connect(saved.append)
@@ -157,13 +158,18 @@ def test_live_finish_flow_replace_undo_inline_switch_and_friction_pill(tmp_path:
     install_studio_finish_wiring(page)
     refresh_finish_checklist(page)
 
-    # A stamp toggle persists directly to SeriesStore; 「新片自动」 is its own switch (draft B)
-    panel._inline_switches["run_style_preset"].setChecked(False)
+    # 2026-12-09: with no scheme yet the card offers 「把当前工程存为常用方案」 instead of empty stamps.
+    from twobyteasr.studio.studio_finish_flow import save_project_as_scheme
+    assert panel._auto_switch is None and panel.findChildren(QPushButton, "finishSaveAsScheme")
+    save_project_as_scheme(page, "瓦罗兰特双排")
+
+    # 「新片自动套用」 on the folder card persists directly to SeriesStore (2026-12-10)
+    panel._auto_switch.setChecked(True)
     store = SeriesStore()
     saved_series = store.get(store.last_selected_id())
     assert saved_series is not None
-    assert saved_series.pipeline["run_style_preset"] is False
-    assert saved_series.pipeline["enabled"] is False
+    assert saved_series.pipeline["enabled"] is True
+    assert saved_series.pipeline["run_style_preset"] is True
 
     hits = replace_all_and_add_term(page, "杰风", "捷风")
     assert hits == 2

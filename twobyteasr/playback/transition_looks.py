@@ -19,6 +19,8 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QTransform
 
+from . import blend_modes
+
 _MAX_TAPS = 24
 _MAX_ZOOM_TAPS = 32
 _MIN_BLUR = 2.     # canvas pixels; shorter streaks are invisible and not worth a buffer pass
@@ -197,10 +199,20 @@ def paint_with_effects(painter: QPainter, size: tuple[int, int], image: QImage, 
     width, height = size
     if 'catalog' in fx:
         from .video_effects_engine import paint_source
-        image, local, matrix = paint_source(painter, size, image, local, matrix, fx['catalog'])
+        image, local, matrix = paint_source(painter, size, image, local, matrix, fx['catalog'], motion=fx.get('motion'))
     if fx['rgb_split'] > 0 or fx['glitch'] > 0:
         image = pixel_effects(image, fx)
-    full = matrix*effect_transform(local, matrix, fx, width, height)
+    shift = effect_transform(local, matrix, fx, width, height)
+    middle, full = local.center(), matrix*shift
+    if fx.get('motion') and not (fx.get('catalog') or {}).get('adjustment'):
+        # A shape or text layer with an open shutter: from here on its picture is what it left on the canvas.
+        from .layer_shutter import along
+        back, possible = shift.inverted()
+        passed = along(image, fx['motion'], size, back.mapRect(QRectF(0, 0, width, height))) if possible else None
+        if passed is None:
+            return
+        middle, full = matrix.map(middle), shift
+        image, local = passed
     blur_x, blur_y = fx['blur_x']*width, fx['blur_y']*height
     blur_x, blur_y = (blur_x if blur_x >= _MIN_BLUR else 0.), (blur_y if blur_y >= _MIN_BLUR else 0.)
     zoom = fx['zoom_blur']
@@ -210,10 +222,9 @@ def paint_with_effects(painter: QPainter, size: tuple[int, int], image: QImage, 
     if not blur_x and not blur_y and not zoom and fx['tint_alpha'] <= 0:
         painter.save()
         painter.setOpacity(opacity)
-        painter.setCompositionMode(mode)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         painter.setTransform(full, False)
-        painter.drawImage(local, image)
+        blend_modes.draw(painter, local, image, mode)
         painter.restore()
         return
     reduce_x = max(1., blur_x/_TAP_SPACING)
@@ -236,7 +247,7 @@ def paint_with_effects(painter: QPainter, size: tuple[int, int], image: QImage, 
     if blur_x or blur_y:
         buffer = _motion_blur(buffer, blur_x/reduce_x, blur_y/reduce_y)
     if zoom:
-        buffer = _zoom_blur(buffer, (full*shrink).map(local.center()), zoom)
+        buffer = _zoom_blur(buffer, (full*shrink).map(middle), zoom)
     if fx['tint_alpha'] > 0:
         tint = QPainter(buffer)
         tint.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceAtop)
@@ -247,7 +258,6 @@ def paint_with_effects(painter: QPainter, size: tuple[int, int], image: QImage, 
     painter.save()
     painter.resetTransform()
     painter.setOpacity(opacity)
-    painter.setCompositionMode(mode)
     painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-    painter.drawImage(QRectF(0, 0, buffer.width()*reduce_x, buffer.height()*reduce_y), buffer)
+    blend_modes.draw(painter, QRectF(0, 0, buffer.width()*reduce_x, buffer.height()*reduce_y), buffer, mode)
     painter.restore()

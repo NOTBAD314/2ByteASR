@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 from . import api_setup_catalog as catalog
 from . import cloud_api_test as tests
 from ..i18n import bind_text, tr, ui_literal
+from ..system.qt_threads import delete_after
 from ..design.main_ui_dialogs import SpringDialog
 from ..design.typography import emphasis_qss, weighted_font
 
@@ -1617,7 +1618,7 @@ class ApiSetupDialog(SpringDialog):
         runner.failed.connect(lambda text: self.status.setText(tr('检查失败：') + ui_literal(text)))
         for signal in (runner.finished, runner.failed):
             signal.connect(thread.quit)
-        thread.finished.connect(runner.deleteLater)
+        delete_after(thread, runner)
         thread.finished.connect(lambda: self._threads.remove(item) if item in self._threads else None)
         item = (thread, runner)
         self._threads.append(item)

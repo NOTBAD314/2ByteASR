@@ -75,6 +75,67 @@ def test_native_source_snapshot_does_not_copy_host_binaries_or_private_config(tm
     assert all(macos_build.sha256(output/row["path"])==row["sha256"] for row in rows)
 
 
+def test_the_snapshot_has_the_kernel_sources_without_what_was_built_from_them(tmp_path):
+    names=("native/twobyte_engine/Cargo.lock","native/twobyte_engine/crates/tb-py/src/lib.rs","native/twobyte_engine/vendor/hokusai/Cargo.toml",
+           "native/twobyte_engine/artifacts/twobyte_gpu.cpython-310-darwin.so","native/twobyte_engine/target/release/x.rlib")
+    for name in names:
+        path=tmp_path/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text("x",encoding="utf8")
+    assert [path.relative_to(tmp_path).as_posix() for path in macos_build.input_paths(tmp_path)]==sorted(names[:3])
+    real={path.relative_to(ROOT).as_posix() for path in macos_build.input_paths(ROOT)}
+    tracked=subprocess.run(["git","-c","safe.directory=*","-C",str(ROOT),"ls-files","native/twobyte_engine"],capture_output=True,text=True).stdout.split()
+    assert tracked and set(tracked)<=real
+
+
+def test_the_kernel_is_built_from_the_snapshot_for_the_oldest_supported_macos(tmp_path,monkeypatch):
+    source,output=tmp_path/"source",tmp_path/"output"
+    artifacts=source/"native/twobyte_engine/artifacts";artifacts.mkdir(parents=True);output.mkdir()
+    calls=[]
+    def run(command,**options):
+        calls.append((list(map(str,command)),options))
+        (artifacts/"twobyte_gpu.cpython-310-darwin.so").write_bytes(b"kernel")
+    monkeypatch.setattr(macos_build,"run",run)
+    monkeypatch.setattr(macos_build.subprocess,"check_output",lambda *a,**k:"rustc 1.100.0 (0ef1bc386 2026-11-09)\n")
+    record=macos_build.build_native_engine(source,output)
+    command,options=calls[0]
+    assert command[3]==str(source/"scripts/build_native_engine.py") and "--without-adapter" in command
+    assert options["cwd"]==source and options["env"]["MACOSX_DEPLOYMENT_TARGET"]=="14.0"
+    assert record["sha256"]==macos_build.sha256(artifacts/"twobyte_gpu.cpython-310-darwin.so") and record["rustc"].startswith("rustc 1.100.0")
+    assert record["passed"] is False, "only the copy inside the app counts"
+
+    app=output/"2ByteASR.app";bundled=app/"Contents/Frameworks/native/twobyte_gpu.cpython-310-darwin.so"
+    from scripts import build_native_engine
+    monkeypatch.setattr(build_native_engine,"check",lambda python,module,*,adapter:dict(version="0.1.0",adapter=None))
+    missing=macos_build.verify_packaged_engine(app,record)
+    assert missing["passed"] is False and "Expected one compositing kernel" in missing["error"]
+    bundled.parent.mkdir(parents=True);bundled.write_bytes(b"signed kernel")
+    shipped=macos_build.verify_packaged_engine(app,record)
+    assert shipped["passed"] and shipped["packaged"]=="Contents/Frameworks/native/twobyte_gpu.cpython-310-darwin.so"
+    def broken(*a,**k):raise SystemExit("cannot draw")
+    monkeypatch.setattr(build_native_engine,"check",broken)
+    assert macos_build.verify_packaged_engine(app,record)["error"]=="cannot draw"
+
+
+def test_a_kernel_that_does_not_build_leaves_the_app_and_says_so(tmp_path,monkeypatch):
+    def run(*args,**options):raise RuntimeError("Command failed (1); see native-engine.log")
+    monkeypatch.setattr(macos_build,"run",run)
+    record=macos_build.build_native_engine(tmp_path,tmp_path)
+    assert record==dict(passed=False,error="Command failed (1); see native-engine.log",log="native-engine.log")
+    assert macos_build.verify_packaged_engine(tmp_path/"2ByteASR.app",record)==record
+
+
+def test_the_workflow_builds_the_kernel_with_the_toolchain_whose_licenses_are_shipped():
+    steps=yaml.load((ROOT/".github/workflows/macos-experimental.yml").read_text(encoding="utf8"),Loader=yaml.BaseLoader)["jobs"]["native-arm64"]["steps"]
+    order=[step.get("id") for step in steps]
+    assert order.index("kernel_tools")<order.index("build")<order.index("kernel_tests")<order.index("dmg")
+    tools=next(step for step in steps if step.get("id")=="kernel_tools")["run"]
+    assert 'licenses/native-engine-crates.json' in tools and '["rust_std"]["version"]' in tools and "maturin==" in tools
+    tests=next(step for step in steps if step.get("id")=="kernel_tests")["run"]
+    named=[word for word in tests.split() if word.startswith("tests/test_")]
+    assert named and all((ROOT/name).is_file() for name in named)
+    from twobyteasr.playback.gpu_engine import ENVIRONMENT_MODULE
+    assert ENVIRONMENT_MODULE+'="$engine"' in tests
+
+
 def test_non_mac_builder_refuses_before_creating_artifact_directory(tmp_path):
     if sys.platform=="darwin" and platform.machine()=="arm64":pytest.skip("This rejection applies to other hosts")
     output=tmp_path/"unexecuted-app-build"

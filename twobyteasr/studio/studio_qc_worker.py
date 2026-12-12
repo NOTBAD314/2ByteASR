@@ -33,6 +33,26 @@ class StudioQCWorker(QObject):
     def _execute(self,snapshot,config,terminology,token,serial,submitted):
         if self._closed or serial!=self._serial:self.discarded+=1;return
         try:
+            from ..system.resident_worker import shared_worker
+            resident=shared_worker()
+            if resident is not None:
+                from io import BytesIO
+                at=time.perf_counter()
+                packet=BytesIO()
+                write_packet(packet,(snapshot,config,terminology))
+                stopped=lambda:self._closed or serial!=self._serial
+                raw=resident.call('twobyteasr.subtitle_rules.qc_process:resident_packet',packet.getvalue(),
+                                  discard_if=stopped)
+                if stopped():
+                    self.discarded+=1
+                    return
+                if raw is not None:
+                    reply=read_packet(BytesIO(raw))
+                    self.completed+=1
+                    self.ready.emit(token,reply['result'],dict(queue_ms=(at-submitted)*1000,
+                        roundtrip_ms=(time.perf_counter()-at)*1000,compute_ms=reply['compute_ms'],
+                        pid=reply['pid']),reply.get('issue_cache'))
+                    return
             with self._lock:
                 if self._closed:return
                 process=self._process

@@ -1402,7 +1402,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
     def hideEvent(self, event):
         keys = getattr(self, '_embedded_keys', None)
         if keys is not None:
-            QApplication.instance().removeEventFilter(keys)
+            from ..design.app_events import unlisten
+            unlisten(keys)
         native = getattr(self, '_native_escape', None)
         if native is not None:
             QApplication.instance().removeNativeEventFilter(native)
@@ -1435,7 +1436,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         if self._defer_project:
             if not hasattr(self, '_embedded_keys'):
                 self._embedded_keys = _FindKeys(self)
-            QApplication.instance().installEventFilter(self._embedded_keys)
+            from ..design.app_events import listen_types
+            listen_types(self._embedded_keys, 'KeyPress', 'ShortcutOverride')
             if sys.platform == 'win32' and QApplication.platformName() == 'windows':
                 if getattr(self, '_native_escape', None) is None:
                     self._native_escape = _native_escape_filter(self)

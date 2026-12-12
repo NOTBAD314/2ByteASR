@@ -29,6 +29,9 @@ class TransportCursorOverlay(QWidget):
         painter = QPainter(self)
         painter.setFont(timeline.font())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        area = getattr(timeline,'_render_work_area',None)
+        if area is not None and event.rect().top()<5:
+            area.paint_bar(painter,timeline)
         timeline._paint_transport_cursor(painter, timeline._timeline_palette())
         timeline._paint_coincident_razor(painter, timeline._timeline_palette())
         painter.end()

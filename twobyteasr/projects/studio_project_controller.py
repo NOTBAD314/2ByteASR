@@ -45,7 +45,7 @@ from .studio_project import (
 from ..subtitle_rules.studio_qc import terminology_from_project
 from .studio_session import StudioSession
 from ..design.studio_theme import apply_secondary_surface_theme, studio_message_box
-from .project_dirty_guard import ProjectDirtyGuard
+from .project_dirty_guard import ProjectDirtyGuard, nested_navigation_pending
 from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 
 from ..i18n import bind_text
@@ -148,7 +148,7 @@ class StudioProjectController:
         from .studio_save import defer_navigation_until_saved
         if defer_navigation_until_saved(page, lambda: self.show_project_hub(skip_dirty_guard=skip_dirty_guard)):
             return False
-        if not skip_dirty_guard and not self.dirty_guard.confirm("关闭当前工程", on_saved=lambda: self.show_project_hub()):
+        if (not skip_dirty_guard or nested_navigation_pending(page)) and not self.dirty_guard.confirm("关闭当前工程", on_saved=lambda: self.show_project_hub()):
             return False
         page._cancel_media_ingest()
         if hasattr(page, "_close_export_workspace"):
@@ -229,60 +229,63 @@ class StudioProjectController:
 
     def _remember_recent_project(self, path: Path, *, settings_path_fn=studio_settings_path,
                                  background_index: bool = False) -> None:
+        if getattr(self.page, "working_copy", False):
+            return          # a nest's editor (nested_sequence_ui): never listed as a project of the user's
         settings_path = settings_path_fn()
-        try:
-            payload = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.is_file() else {}
-        except (OSError, ValueError, TypeError):
-            payload = {}
-        resolved = str(path.resolve())
-        existing = payload.get("recent_projects", []) if isinstance(payload, dict) else []
-        previous = next(
-            (
-                dict(item)
-                for item in existing
-                if isinstance(item, dict) and str(item.get("path", "")) == resolved
-            ),
-            {},
-        )
-        project = self.session.project
-        existing_cover = previous.get("cover_path", "")
-        canonical_cover = path.resolve().parent / "preview" / "project-cover.jpg"
-        cover_path = str(canonical_cover) if canonical_cover.is_file() else existing_cover
-        current = {
-            "path": resolved,
-            "name": str(project.studio_state.get("project_name") or path.stem) if project else path.stem,
-            "name_origin": dict(project.studio_state.get("project_name_origin") or {}) if project else {},
-            "name_custom": bool(project and project.studio_state.get("project_name") and not project.studio_state.get("project_name_automatic")),
-            "source_media": project.media.path if project else "",
-            "modified": project.updated_at if project else "",
-            "last_opened": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "created_at": project.created_at if project else "",
-            "updated_at": project.updated_at if project else "",
-            "duration_ms": project.media.duration_ms if project else 0,
-            "cue_count": len(read_records_only(project)) if project else 0,
-            "cover_path": str(cover_path or ""),
-            "status": "已保存",
-            "pinned": bool(previous.get("pinned", False)),
-        }
-        if project is not None:
-            from .project_summary import summary_from_payload
-            summary=summary_from_payload(path,dict(project_id=project.project_id,
-                media=vars(project.media),studio_state=project.studio_state,
-                generation_metadata=project.generation_metadata,cues=len(read_records_only(project)),
-                created_at=project.created_at,updated_at=project.updated_at),current)
-            # Preserve the existing settings contract; extra summary fields
-            # belong only to the rebuildable library index.
-            current.update({key:summary[key] for key in current if key in summary})
-        retained = []
-        for item in existing:
-            item_path = item.get("path", "") if isinstance(item, dict) else item
-            if str(item_path) != resolved:
-                retained.append(item)
-        retained.sort(key=lambda item: not bool(item.get("pinned", False)) if isinstance(item, dict) else True)
-        payload["recent_projects"] = [current] + retained[:9]
-        settings_path.parent.mkdir(parents=True, exist_ok=True)
-        settings_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        self._touch_library_index_entry(path, current, background=background_index)
+        from ..storage.studio_settings import update_settings
+
+        def mutate(payload):
+            resolved = str(path.resolve())
+            existing = payload.get("recent_projects", []) if isinstance(payload, dict) else []
+            previous = next(
+                (
+                    dict(item)
+                    for item in existing
+                    if isinstance(item, dict) and str(item.get("path", "")) == resolved
+                ),
+                {},
+            )
+            project = self.session.project
+            existing_cover = previous.get("cover_path", "")
+            canonical_cover = path.resolve().parent / "preview" / "project-cover.jpg"
+            cover_path = str(canonical_cover) if canonical_cover.is_file() else existing_cover
+            current = {
+                "path": resolved,
+                "name": str(project.studio_state.get("project_name") or path.stem) if project else path.stem,
+                "name_origin": dict(project.studio_state.get("project_name_origin") or {}) if project else {},
+                "name_custom": bool(project and project.studio_state.get("project_name") and not project.studio_state.get("project_name_automatic")),
+                "source_media": project.media.path if project else "",
+                "modified": project.updated_at if project else "",
+                "last_opened": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "created_at": project.created_at if project else "",
+                "updated_at": project.updated_at if project else "",
+                "duration_ms": project.media.duration_ms if project else 0,
+                "cue_count": len(read_records_only(project)) if project else 0,
+                "cover_path": str(cover_path or ""),
+                "status": "已保存",
+                "pinned": bool(previous.get("pinned", False)),
+            }
+            if project is not None:
+                from .project_summary import summary_from_payload
+                summary=summary_from_payload(path,dict(project_id=project.project_id,
+                    media=vars(project.media),studio_state=project.studio_state,
+                    generation_metadata=project.generation_metadata,cues=len(read_records_only(project)),
+                    created_at=project.created_at,updated_at=project.updated_at),current)
+                # Preserve the existing settings contract; extra summary fields
+                # belong only to the rebuildable library index.
+                current.update({key:summary[key] for key in current if key in summary})
+            retained = []
+            for item in existing:
+                item_path = item.get("path", "") if isinstance(item, dict) else item
+                if str(item_path) != resolved:
+                    retained.append(item)
+            retained.sort(key=lambda item: not bool(item.get("pinned", False)) if isinstance(item, dict) else True)
+            payload["recent_projects"] = [current] + retained[:9]
+            return current
+
+        current = update_settings(settings_path, mutate, required=False)
+        if current:
+            self._touch_library_index_entry(path, current, background=background_index)
 
     def _touch_library_index_entry(self, path: Path, recent_record: dict, *, background: bool = False) -> None:
         """Keep the persisted Library index fresh for one project (save/open).
@@ -579,7 +582,7 @@ class StudioProjectController:
             current_path is None
             or requested_path.resolve() != Path(current_path).resolve()
         )
-        if replacing and not skip_dirty_guard and not self.dirty_guard.confirm("打开其它工程", on_saved=lambda: self.open_project(
+        if (replacing and not skip_dirty_guard or nested_navigation_pending(page)) and not self.dirty_guard.confirm("打开其它工程", on_saved=lambda: self.open_project(
                 path, single_shot_fn=single_shot_fn, expected_result_ref=expected_result_ref)):
             return
         page._cancel_media_ingest()

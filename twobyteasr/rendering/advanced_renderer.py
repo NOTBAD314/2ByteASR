@@ -192,6 +192,7 @@ def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int
     native, _advanced = split_renderer_cues(project)
     segment = deepcopy(project)
     segment.cues = []
+    segment._caption_clock_ms = getattr(project, '_caption_clock_ms', 0)+start_ms     # parents keep project time
     segment._word_animation_plans = {}
     from ..caption_style.bilingual_layout import project_display_cues
     from ..caption_style.collision_layout import project_layout_schedule
@@ -772,6 +773,8 @@ def compile_composition_data(
     project = copy(project)
     project.cues = visible_subtitle_cues(project)
     schedule = project_layout_schedule(project)
+    from ..caption_style.caption_parents import Carriers
+    carriers = Carriers(project).among(project.cues)
     recipes: dict[str, object] = {}
     cues = []
     font_faces={}
@@ -826,13 +829,16 @@ def compile_composition_data(
                 continue
             placed = shifted_snapshot(snapshot, offset)
             keyed = {}
-            if snapshot.caption_keys or snapshot.caption_opacity != 1.:
+            carrier = carriers.get(cue.id)
+            if snapshot.caption_keys or snapshot.caption_opacity != 1. or carrier:
                 from math import ceil
                 from ..caption_style.caption_keyframes import snapshot_pose
                 first = ceil((a-start_ms)*fps/1000)
                 poses = []
                 for frame in range(first, ceil((b-start_ms)*fps/1000)):
                     pose = snapshot_pose(snapshot, start_ms+frame*1000/fps-cue.start_ms)
+                    if carrier:
+                        pose = carrier.pose(pose, start_ms+frame*1000/fps)
                     poses.append([(pose['position_x']-snapshot.position_x)*width/snapshot.playres_x,
                                   (pose['position_y']-snapshot.position_y)*height/snapshot.playres_y,
                                   pose['rotation']-snapshot.rotation, pose['scale_x']/(100*snapshot.scale_x),

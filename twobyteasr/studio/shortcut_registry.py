@@ -138,11 +138,15 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('quick_palette', '万能秒搜', 'Ctrl+P', category='工作台', note='窗口内双击 Ctrl 也能打开（剪辑与桌面工具菜单里开启）'),
     _a('ai_palette', 'AI 指令框', 'Ctrl+/', category='工作台', note='搜 AI 功能并选范围运行；打字时也能用'),
     _a('screen_pin', '框选屏幕并贴图', 'Ctrl+Shift+A', category='工作台'),
+    _a('screen_translate', '框选屏幕并翻译', 'Ctrl+Shift+T', category='工作台',
+       note='读出框里的文字，用文字 AI 服务翻译，译文卡片跟在贴图下面'),
     _a('pin_frame', '截取播放头画面并贴图', '', category='工作台'),
     _a('pin_frame_region', '框选播放头画面并贴图', '', category='工作台'),
     _a('restore_pins', '恢复贴图鼠标交互', '', category='工作台'),
     _a('operation_history', '工程操作历史', 'Ctrl+Shift+H', category='工作台'),
     _a('clipboard_history', '剪贴板历史', 'Alt+V', category='工作台'),
+    _a('chapter_wizard', '打开章节向导', 'Alt+C', category='工作台',
+       note='分章、外观、位置三步做画面上的章节进度条'),
     _a('copy_fragment', '复制时间轴片段', '', category='剪辑'),
     _a('pip_keyframes', '编辑画中画关键帧', '', category='剪辑'),
     _a('pip_pop', '应用画中画弹入动画', '', category='剪辑'),
@@ -490,25 +494,20 @@ def current_values() -> dict[str, str]:
 
 def save_values(values: dict[str, str]) -> None:
     """Merge into the Studio settings file, keeping every other key."""
-    from ..storage.atomic_files import write_text_atomic
-    path = settings_path()
-    try:
-        payload = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
-        if not isinstance(payload, dict):
-            payload = {}
-    except (OSError, ValueError, TypeError):
-        payload = {}
-    stored = dict(payload.get('shortcuts') or {})
-    _migrate_review_pronoun(stored)
+    from ..storage.studio_settings import update_settings
     values = dict(values)
     _migrate_review_pronoun(values)
-    stored.update({key: normalize(value) for key, value in values.items() if key in BY_ID})
-    stored.pop('edit_review', None)
-    for marker in MIGRATION_MARKERS:
-        stored[marker] = '1'
-    payload['shortcuts'] = stored
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2) + '\n')
+
+    def mutate(payload):
+        stored = dict(payload.get('shortcuts') or {})
+        _migrate_review_pronoun(stored)
+        stored.update({key: normalize(value) for key, value in values.items() if key in BY_ID})
+        stored.pop('edit_review', None)
+        for marker in MIGRATION_MARKERS:
+            stored[marker] = '1'
+        payload['shortcuts'] = stored
+
+    update_settings(settings_path(), mutate)
     _notify()
 
 

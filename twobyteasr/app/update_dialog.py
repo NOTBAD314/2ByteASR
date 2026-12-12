@@ -184,6 +184,7 @@ def offer_qss(theme) -> str:
         f"QPushButton#updateOfferPrimary {{ background: {theme.accent}; color: {on_accent}; border: 0;"
         f" border-radius: 16px; min-height: 52px; max-height: 52px; font-size: 16px; font-weight: 700; }}",
         f"QLabel#updateOfferAlso {{ color: {theme.text_muted}; font-size: 11.5px; background: transparent; }}",
+        f"QLabel#updateOfferCommunity {{ color: {theme.text_muted}; font-size: 12px; background: transparent; }}",
         f"QPushButton#updateOfferPrimary:hover {{ background: {theme.accent_hover}; }}",
         f"QPushButton#updateOfferPrimary:pressed {{ background: {theme.accent_pressed}; }}",
         f"QPushButton#updateOfferLater {{ background: {theme.surface}; color: {theme.text};"
@@ -309,6 +310,10 @@ class UpdateOfferDialog(SpringDialog):
         buttons.addWidget(page)
         buttons.addWidget(later)
         layout.addLayout(buttons)
+        # 2026-12-03 / 12-10 (user): the update announcement also says where to find 兔白. Its own
+        # line: the button row is already full with the reminder box in longer languages.
+        self.community_line = self._community_line()
+        layout.addWidget(self.community_line)
         if self.remind_box is not None:
             # 2026-11-12 (user): the line under the buttons is gone; the box
             # explains itself on hover.
@@ -316,6 +321,25 @@ class UpdateOfferDialog(SpringDialog):
         self._fit_height()
 
     # -- pieces ---------------------------------------------------------
+    def _community_line(self):
+        import html
+        theme = self._offer_theme
+        line = QLabel(html.escape(tr('加群第一时间知道新版，问题直接找我。'))
+                      # The link on a line of its own: run on, Japanese split it over two lines.
+                      + f'<br><a href="community" style="color:{theme.accent_text}; text-decoration:none;">'
+                      + html.escape(tr('加入群聊')) + '&nbsp;›</a>')
+        line.setObjectName('updateOfferCommunity')
+        line.setTextFormat(Qt.TextFormat.RichText)
+        line.setWordWrap(True)
+        line.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        line.linkActivated.connect(lambda _link: self._open_community())
+        return line
+
+    def _open_community(self):
+        """「加入群聊」 over the offer; opening it does not answer the offer."""
+        from .community_links import open_community_dialog
+        return open_community_dialog(self)
+
     def _fit_height(self):
         """Word-wrapped cards need the height for this fixed width; the
         default size hint is for an unwrapped line and squeezes them."""

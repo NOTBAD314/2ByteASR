@@ -101,7 +101,8 @@ class PressMotion(QObject):
         super().__init__(app)
         self.setObjectName('pressMotion')
         self._presses: dict[int, _Press] = {}
-        self._timer = QTimer(self)
+        from .frame_clock import FrameTimer
+        self._timer = FrameTimer(self, motion=True)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self._step)
         self._last = time.perf_counter()

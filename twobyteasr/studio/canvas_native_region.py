@@ -237,6 +237,7 @@ class CanvasNativeRegionMixin:
         hwnd = int(self.internalWinId() or 0)
         if not hwnd or hwnd != getattr(self, '_embed_hwnd', 0) or self.controller is None:
             return False
+        CanvasNativeRegionMixin._replace_full_picture(self)
         api = _child_window_api()
         child = api.find(hwnd)
         if not child:
@@ -245,6 +246,42 @@ class CanvasNativeRegionMixin:
         if width <= 0 or height <= 0 or api.client_size(child) == (width, height):
             return False
         return api.resize_async(child, width, height)
+
+    def _replace_full_picture(self) -> bool:
+        """Put the last composed picture at the surface's new size at once (2026-12-10).
+
+        User: while a divider moved, the video showed overlapping copies of the picture (a 3D
+        layer, the main picture, a standee). With layers or a look the whole picture is one
+        raster that mpv shows over its own video, placed in mpv's window in window pixels. mpv's
+        window takes the new size at once; the raster drawn for that size arrives 50-110 ms later
+        (drawn, written, sent), and in between mpv drew its own video at the new size under the
+        raster of the old size. The raster already queued for the old size goes to mpv again,
+        scaled to the new place, through the same publisher (no drawing; the new one replaces it).
+        True when it was queued."""
+        overlay = int(getattr(self, 'VIDEO_OVERLAY_ID', 0))
+        if overlay not in getattr(self, '_active_compositor_overlays', ()):
+            return False
+        mailbox = getattr(self, '_video_fast_queue', None)
+        item = (getattr(mailbox, 'latest', None) or {}).get(overlay)
+        if item is None:
+            return False
+        epoch, slot, image, rect, context = item
+        if not (context.get("full_picture") or context.get("caller") == "video_compositor"):
+            return False  # a placed overlay is not the entire video viewport
+        if (epoch != getattr(self, '_video_overlay_epoch', None) or image is None or image.isNull()
+                or rect.width() <= 0 or rect.height() <= 0):
+            return False
+        ratio = max(1.0, float(self.devicePixelRatioF()))
+        width, height = self.width() * ratio, self.height() * ratio
+        aspect = rect.width() / rect.height()
+        fitted_w = min(width, height * aspect)
+        fitted_h = fitted_w / aspect
+        target = QRect(round((width - fitted_w) / 2), round((height - fitted_h) / 2),
+                       max(1, round(fitted_w)), max(1, round(fitted_h)))
+        if all(abs(new - old) <= 1 for new, old in zip(target.getRect(), rect.getRect())):
+            return False
+        mailbox.put((epoch, slot, image, target, dict(context, replaced_for_size=True)))
+        return True
 
     def _paint_surface_now(self) -> bool:
         """Fill the grown surface with its own colour before the layout pass paints (2026-12-08).

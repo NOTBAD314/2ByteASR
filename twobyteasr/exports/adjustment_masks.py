@@ -13,7 +13,7 @@ def fold_adjustment(graph):
         return graph
     base, layer = (track['clips'][0] for track in tracks)
     effects = layer.get('effects') or {}
-    if not (effects.get('colorAdjustmentV1') or effects.get('fxLayer') == 'adjustment'):
+    if not (effects.get('colorAdjustmentV1') or effects.get('fxLayer') == 'adjustment') or effects.get('affectBelow') is False:
         return graph
     rows = effects.get('object_masks', ())
     if len(rows) != 1 or rows[0]['use'] not in ('adjust', 'blur', 'mosaic'):

@@ -13,7 +13,7 @@ import json
 import threading
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout,
                                QWidget, QApplication)
 
@@ -267,6 +267,13 @@ class SubtitleTranslationDialog(QDialog):
         row.addWidget(self.style_pill)
         row.addWidget(self.style_peek, 1)
         row.addWidget(self.style_button)
+        # 2026-12-09 精翻: literal → reflection → polish; unticked = the single-step translation.
+        self.refine_check = QCheckBox(tr('精翻'))
+        self.refine_check.setObjectName('translationRefine')
+        self.refine_check.setToolTip(tr('直译 → 反思 → 润色：每批多发两次请求，译文更自然；'
+                                        '润色后没通过检查的句子保留直译。不勾就是原来的一步翻译'))
+        self.refine_check.setChecked(self.project.generation_metadata.get('translation_mode') == 'refined')
+        row.addWidget(self.refine_check)
         layout.addWidget(self.style_section)
         self._refresh_style()
 
@@ -915,6 +922,10 @@ class SubtitleTranslationDialog(QDialog):
         self.project.generation_metadata["translation_context"] = self.context.text().strip()
         from ..subtitle_rules.translation_styles import clean_prompt, remember_project_style
         remember_project_style(self.project, self._style)
+        if self.refine_check.isChecked():
+            self.project.generation_metadata["translation_mode"] = "refined"
+        else:
+            self.project.generation_metadata.pop("translation_mode", None)
         from dataclasses import replace
         from ..subtitle_rules.subtitle_translation import normalize_glossary
         source = replace(source, inline_pairs=normalize_glossary(pairs))
@@ -931,7 +942,8 @@ class SubtitleTranslationDialog(QDialog):
         from ..subtitle_rules.subtitle_translation import RECOMMENDED_BATCH_ITEMS
         options = dict(entrypoint="studio", target=self._target(), game_context=self.context.text().strip(), glossary_pairs=pairs,
                        workers=workers, max_items=RECOMMENDED_BATCH_ITEMS,
-                       style_prompt=clean_prompt(self._style.get('prompt')))
+                       style_prompt=clean_prompt(self._style.get('prompt')),
+                       mode='refined' if self.refine_check.isChecked() else 'single')
         self._request_target = options['target']
         import uuid
         self._usage_task_id = uuid.uuid4().hex
@@ -939,6 +951,7 @@ class SubtitleTranslationDialog(QDialog):
         self.start_button.setEnabled(False)
         self.script.setEnabled(False)
         self.style_button.setEnabled(False)
+        self.refine_check.setEnabled(False)
         self.settings_button.setEnabled(False)
         for button in self.scope_buttons.values():
             button.setEnabled(False)
@@ -1068,6 +1081,7 @@ class SubtitleTranslationDialog(QDialog):
         self._set_phase('done')
         self.script.setEnabled(True)
         self.style_button.setEnabled(True)
+        self.refine_check.setEnabled(True)
         self.settings_button.setEnabled(True)
         for key, button in self.scope_buttons.items():
             button.setEnabled(key != 'selected' or bool(self._selected))
@@ -1167,6 +1181,12 @@ class SubtitleTranslationDialog(QDialog):
             parts.append(tr('跳过 {count} 条已修改、撤销或删除的字幕', count=len(result.discarded)))
         if result.cache_hits:
             parts.append(tr("其中 {count} 条来自翻译缓存", count=len(result.cache_hits)))
+        refine = getattr(result, 'refine', None)
+        if refine is not None:
+            parts.append(tr('精翻润色 {count} 条，{same} 条直译已合适，{kept} 条保留直译',
+                            count=len(refine.polished), same=len(refine.unchanged), kept=len(refine.kept_literal)))
+            if refine.problems:
+                parts.append(refine.problems[0])
         if result.failed:
             parts.append(tr("失败 {count} 条（选“待处理”可以再试）", count=len(result.failed)))
             from ..providers.provider_diagnostics import redact_diagnostics

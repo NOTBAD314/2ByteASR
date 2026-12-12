@@ -9,6 +9,8 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QSettings, Q
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QRegion, QShortcut
 from PySide6.QtWidgets import QApplication, QToolButton, QWidget
 
+from ..timeline.parenting import on_canvas
+
 
 @dataclass
 class Guide:
@@ -376,14 +378,13 @@ class LayerDragSnap(QObject):
     def eventFilter(self, scene, event):
         if event.type() != QEvent.Type.MouseMove or not self.rulers.magnet or self.rulers.isHidden(): return False
         drag = scene._drag
-        if not drag or drag['mode'] != 'move' or event.modifiers() & Qt.KeyboardModifier.AltModifier: return False
+        if not drag or drag['hit'].kind != 'move' or event.modifiers() & Qt.KeyboardModifier.AltModifier: return False
         width, height = max(1, scene.width()), max(1, scene.height())
-        values = dict(drag['transform']); delta = event.position()-drag['start']
+        # 2026-12-09: the place seen on the canvas snaps; a child's parents are taken out again by the scene.
+        values = on_canvas(drag['transform'], width, height); delta = event.position()-drag['start']
         values['position_x'], values['position_y'] = self.rulers.snap(
             values.get('position_x', .5)+delta.x()/width, values.get('position_y', .5)+delta.y()/height, 1., 1.)
-        layer = scene._selected_layer()
-        if layer is not None: layer['transform'] = values
-        scene.transform_preview.emit(drag['track_id'], drag['clip_id'], values); scene.update(); event.accept()
+        scene.show_dragged(values); event.accept()
         return True
 
 

@@ -591,6 +591,8 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
     def __enter__(self) -> "StateTransaction":
         active = self.state._active
         if active is not None:
+            if getattr(active,'keyframe_change',None) or getattr(active,'clip_composition_before',None):
+                raise RuntimeError("a scoped clip replacement must own the transaction")
             if self._replace_media or active._replace_media or self._replace_cues or active._replace_cues:
                 raise RuntimeError("prepared replacements must own the transaction")
             self._parent = active
@@ -752,7 +754,7 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                 )
         if domains & DirtyDomain.ASSET_CATALOG and self._media_pool_snapshot is None:
             self._media_pool_snapshot = copy.deepcopy(self.project.media_pool)
-        if domains & MEDIA_DOMAINS:
+        if domains & MEDIA_DOMAINS and not (getattr(self,'keyframe_change',None) or getattr(self,'clip_composition_before',None)):
             if self._media_pool_snapshot is None:
                 self._media_pool_snapshot = copy.deepcopy(self.project.media_pool)
             if self._video_tracks_snapshot is None:
@@ -764,6 +766,11 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                 self._av_track_groups_snapshot = own(self.project.av_track_groups)
 
     def _rollback(self) -> None:
+        for clip,effects,transform in getattr(self,"clip_composition_before",()):
+            clip.effects,clip.transform = effects,transform
+        if change := getattr(self, "keyframe_change", None):
+            clip, previous = change
+            clip.effects = previous
         if self._geometry_snapshot is not None:
             for cue, transform, generation in self._geometry_snapshot:
                 cue.transform = transform
@@ -839,6 +846,8 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             change = getattr(self, 'keyframe_change', None)
             if change and self.state._playback_plan is not None:
                 clip, _ = change
+                if hasattr(self.state._playback_plan, "_catalog_index"):
+                    del self.state._playback_plan._catalog_index
                 proxy = self.state._playback_plan.window_clips.get(clip.id)
                 if proxy is not None:
                     proxy.effects = clip.effects
@@ -907,7 +916,8 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
         if self.dirty & MEDIA_DOMAINS and not self.retained_razor:
             from ..timeline.studio_media_pool import validate_media_graph
 
-            validate_media_graph(self.project)
+            if not (getattr(self,"keyframe_change",None) or getattr(self,"clip_composition_before",None)):
+                validate_media_graph(self.project)
         elif self.dirty & DirtyDomain.ASSET_CATALOG:
             for asset in self.project.media_pool:asset.validate()
         if self.caption_switch:

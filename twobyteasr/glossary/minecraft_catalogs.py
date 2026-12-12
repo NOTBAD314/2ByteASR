@@ -39,15 +39,10 @@ def translation_terms(payload):
             yield dict(term=value.strip(), category_key=kind, category=label, registry_key=key)
 
 
-def fetch_official_terms(board, emit):
-    """Bounded public JSON chain, content hashes verified before parsing terms.
-
-    No client JAR, game binaries or model downloads. A fresh build checks latest;
-    a completed checkpoint retains its explicitly recorded version/scope.
-    """
+def json_fetcher(board, emit):
+    """``get_json(url, sha1=None, expected_size=None)`` bounded to Mojang's public hosts."""
     import hashlib
     import json
-    import re
     import time
     from urllib.parse import urlsplit
     from ..providers import network_policy
@@ -100,6 +95,11 @@ def fetch_official_terms(board, emit):
             health.record_failure(redact_diagnostics(str(exc))[:160])
             raise
 
+    return get_json
+
+
+def release_assets(get_json):
+    """(version, release entry, asset index objects) of the latest Java release."""
     manifest = get_json(MANIFEST)
     version = str(manifest.get('latest', {}).get('release', ''))
     entry = next((v for v in manifest.get('versions', []) if v.get('id') == version and v.get('type') == 'release'), None)
@@ -108,14 +108,48 @@ def fetch_official_terms(board, emit):
     release = get_json(entry['url'], entry['sha1'])
     asset = release['assetIndex']
     index = get_json(asset['url'], asset['sha1'], asset.get('size'))
-    language = index['objects']['minecraft/lang/zh_cn.json']
+    return version, entry, index.get('objects') or {}
+
+
+def language_asset(get_json, objects, locale):
+    """(payload, url, sha1) of ``minecraft/lang/<locale>.json``; KeyError when absent."""
+    import re
+    language = objects['minecraft/lang/' + locale + '.json']
     digest = language['hash']
     if not re.fullmatch('[0-9a-f]{40}', digest):
         raise ValueError('官方语言资源哈希非法')
-    language_url = f'https://resources.download.minecraft.net/{digest[:2]}/{digest}'
-    terms = list(translation_terms(get_json(language_url, digest, language['size'])))
+    url = f'https://resources.download.minecraft.net/{digest[:2]}/{digest}'
+    return get_json(url, digest, language['size']), url, digest
+
+
+def key_statistics(payload):
+    """(keys looked at, keys of the registered-entity pattern, pattern keys with unusable values)."""
+    import re
+    pattern = re.compile(r'(entity|block|item|enchantment|effect|biome)\.minecraft\.([a-z0-9_]+)')
+    recognized = empty = 0
+    for key, value in payload.items():
+        if pattern.fullmatch(str(key)):
+            recognized += 1
+            if not (isinstance(value, str) and 1 <= len(value.strip()) <= 64 and not re.search(r'[%{}§\r\n]', value)):
+                empty += 1
+    return len(payload), recognized, empty
+
+
+def fetch_official_terms(board, emit):
+    """Bounded public JSON chain, content hashes verified before parsing terms.
+
+    No client JAR, game binaries or model downloads. A fresh build checks latest;
+    a completed checkpoint retains its explicitly recorded version/scope.
+    """
+    import time
+    get_json = json_fetcher(board, emit)
+    version, entry, objects = release_assets(get_json)
+    payload, language_url, digest = language_asset(get_json, objects, 'zh_cn')
+    terms = list(translation_terms(payload))
     if not terms:
         raise ValueError('官方语言资源未取得实体名称')
+    total, recognized, empty = key_statistics(payload)
     return dict(terms=terms, version=version, url=language_url, release_url=entry['url'],
                 scope=f'Java {version} 官方简体中文名称；不含模组/基岩差异/结构机制或社区别名',
-                fetched_at=time.time(), asset_sha1=digest)
+                fetched_at=time.time(), asset_sha1=digest,
+                payload_keys=total, pattern_keys=recognized, empty_values=empty)

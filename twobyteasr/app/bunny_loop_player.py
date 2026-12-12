@@ -355,6 +355,19 @@ def child_main(folder: str) -> int:
                                 0, 0, 1, 1, None, None, instance, None)
     if not hwnd:
         return 1
+    # 2026-12-10 (user: opening a project, 兔白 vanished, came back and vanished again): where
+    # Windows animations are on, Windows fades a new window in and out (DWM transitions). She
+    # stopped drawing herself at "shown" while this window was only starting to fade in, and at the
+    # hand-back it faded out over her as she changed size. It is put up and taken down at once,
+    # like the app's other picture windows (floating_anchor.no_system_animation).
+    try:
+        dwm = ctypes.WinDLL('dwmapi')
+        dwm.DwmSetWindowAttribute.argtypes = [HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        dwm.DwmSetWindowAttribute.restype = ctypes.c_long
+        off = ctypes.c_int(1)
+        dwm.DwmSetWindowAttribute(hwnd, 3, ctypes.byref(off), ctypes.sizeof(off))     # TRANSITIONS_FORCEDISABLED
+    except (OSError, AttributeError):
+        pass
     memory = gdi.CreateCompatibleDC(None)
     blend = BLENDFUNCTION(0, 0, 255, 1)                  # AC_SRC_OVER, AC_SRC_ALPHA
     message = (ctypes.c_byte * 64)()

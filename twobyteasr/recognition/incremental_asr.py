@@ -114,7 +114,7 @@ class IncrementalASRPipeline:
         event_sink: Callable[[CueDelta], None] | None = None,
         cancelled: Callable[[], bool] | None = None,
         chunk_ms: int = 45_000,
-        overlap_ms: int = 500,
+        overlap_ms: int | None = None,
         cache_manager: RuntimeCacheManager | None = None,
         governor: ResourceGovernor | None = None,
         audio_stream: Mapping[str, object] | None = None,
@@ -133,7 +133,9 @@ class IncrementalASRPipeline:
         self.event_sink = event_sink
         self.cancelled = cancelled or (lambda: False)
         self.chunk_ms = max(5_000, int(chunk_ms))
-        self.overlap_ms = max(0, min(self.chunk_ms // 4, int(overlap_ms)))
+        self.quiet_seams = overlap_ms is None and self.backend in {"qwen_local", "whisper_turbo", "funasr_nano", "sensevoice"}
+        default_overlap = 0 if self.quiet_seams else 500
+        self.overlap_ms = max(0, min(self.chunk_ms // 4, int(default_overlap if overlap_ms is None else overlap_ms)))
         self.cache_manager = cache_manager or GLOBAL_RUNTIME_CACHE
         self.governor = governor or GLOBAL_RESOURCE_GOVERNOR
         self.identity = CacheIdentity.for_file(
@@ -144,6 +146,7 @@ class IncrementalASRPipeline:
                 **self.settings,
                 "duration_ms": self.duration_ms,
                 "chunk_ms": self.chunk_ms,
+                **({"quiet_boundary_version": 1} if self.quiet_seams else {}),
                 "overlap_ms": self.overlap_ms,
                 **({"audio_stream": {key: self.audio_stream.get(key) for key in
                                      ("ordinal", "stream_index", "offset_ms", "lead_ms")}}
@@ -179,6 +182,21 @@ class IncrementalASRPipeline:
         }
         all_cues: list[dict[str, object]] = []
         specs = self.specs()
+        cuts = {0: 0, len(specs): self.duration_ms}
+
+        def cut(index):
+            if index not in cuts:
+                nominal = specs[index].start_ms
+                prev = records.get(index - 1)
+                if prev and nominal - 1000 <= prev.end_ms <= nominal:
+                    cuts[index] = prev.end_ms
+                else:
+                    cuts[index] = self._quiet_boundary(index, nominal)
+            return cuts[index]
+
+        def owned(index):
+            return ASRChunkSpec(index, cut(index), cut(index + 1)) if self.quiet_seams else specs[index]
+
 
         def completed(spec: ASRChunkSpec) -> bool:
             record = records.get(spec.index)
@@ -196,7 +214,8 @@ class IncrementalASRPipeline:
             nonlocal decode_future, decode_index
             if decode_future is not None:
                 return
-            for candidate in specs[start_index:]:
+            for i in range(start_index, len(specs)):
+                candidate = owned(i)
                 if completed(candidate):
                     continue
                 target = self.root / "chunks" / f"{candidate.index:06d}.wav"
@@ -206,8 +225,9 @@ class IncrementalASRPipeline:
 
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="asr-decode-ahead") as decoder:
             start_decode(decoder, 0)
-            for spec_offset, spec in enumerate(specs):
+            for spec_offset in range(len(specs)):
                 self._raise_if_cancelled()
+                spec = owned(spec_offset)
                 record = records.get(spec.index) or ASRChunkRecord(
                     index=spec.index,
                     start_ms=spec.start_ms,
@@ -222,6 +242,7 @@ class IncrementalASRPipeline:
                     )
                     self._emit(spec, rows, reused=True)
                     continue
+                record.start_ms, record.end_ms = spec.start_ms, spec.end_ms
                 record.status = "RUNNING"
                 record.error = ""
                 self._save_manifest(records)
@@ -314,6 +335,26 @@ class IncrementalASRPipeline:
                 "source": str(raw.get("source") or self.backend),
             })
         return tuple(result)
+
+    def _quiet_boundary(self, index, nominal):
+        import wave
+        import numpy as np
+        from .quiet_cut import quiet_offset
+        self._raise_if_cancelled()
+        start = max(0, nominal - 1000)
+        path = self.root / "seams" / f"{index:06d}.wav"
+        self._extract_chunk(ASRChunkSpec(index, start, nominal), path)
+        try:
+            with wave.open(str(path), "rb") as reader:
+                if reader.getsampwidth() != 2 or reader.getnchannels() != 1:
+                    return nominal
+                rate = reader.getframerate()
+                pcm = np.frombuffer(reader.readframes(rate), dtype="<i2")
+            if len(pcm) < round((nominal-start)*rate/1000):
+                return nominal
+            return min(nominal, start + round(quiet_offset(pcm, rate)*1000/rate))
+        except (OSError, wave.Error, EOFError):
+            return nominal
 
     def _extract_chunk(self, spec: ASRChunkSpec, target: Path) -> None:
         if not self.ffmpeg_path.is_file():

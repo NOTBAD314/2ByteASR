@@ -105,10 +105,12 @@ SEATS = ('start_button', 'media_frame', 'studio_recent_hero', 'home_process_card
          'home_task_settings_button')
 HOME_PAGE, STUDIO_PAGE, WORKSHOP_PAGE = '首页', '字幕工作台', '模型工坊'
 SMALL_HEIGHT = 96             # her height in the studio's editor (logical px at 100 %)
+RESIZE_S = .38                # her size eases to another page's over this long (``Resize``)
 NAP_S = (22.0, 42.0)          # one nap in a corner of the editor
 DOZE_S = (20.0, 35.0)         # 2026-12-01: dozed off with nothing to do, she wakes by herself after this
 EDITOR_QUIET_S = 1.0          # in the editor she may go to a corner even while the user works
 ONE_BUTTON = ('push', 'tug', 'knock', 'flick', 'tickle', 'polish', 'lift', 'blow', 'lean_nap')
+SNACKS = ('carrot', 'tea')    # 2026-12-08: what she has on a break (``_snack``)
 # 2026-12-08 (user: she keeps sneaking up on the pointer; let her rub her head on it to be petted like a
 # kitten instead of grabbing it, and now and then flop over and show her belly):
 NUZZLE_SHARE = 0.65           # of her approaches to the pointer (a button hover, after a throw): a nuzzle, not a pounce
@@ -122,6 +124,21 @@ NUZZLE_MAX_S = 8.0            # ... up to this long
 NUZZLE_LEAN = 0.24            # rad she leans her head into the pointer
 HEAD_RUB = (606.0, 286.0)     # rig canvas: the upper side of her head she rubs with (facing right)
 PET_SPEED = (25.0, 900.0)     # px/s of the pointer over her head that reads as petting
+# 2026-12-08 (user: going for the pointer should move in richer, more natural ways):
+POUNCE_WIND_S = 0.45          # before a leap she settles low and shimmies, her eyes on the pointer ('wiggle')
+POUNCE_LOST = 300.0           # px past her reach: the pointer gone this far while she took aim, she lets it go
+SKID_SHARE = 0.45             # of her misses: she lands on her feet and looks round (the others fall flat)
+RETRY_CHANCE = 0.5            # ... and then, the pointer still near, she leaps once more
+RETRY_NEAR = 80.0             # px past her reach that still counts as near
+BAT_REACH = 0.9               # of her height, from her head: a pointer dawdling this near she bats at
+BAT_HOVER_S = 0.7             # ... once it has been there this long
+BAT_MOVED_PX = 30.0           # ... and has moved this far (a pointer at rest she nuzzles instead),
+BAT_CHANCE = 0.5              # ... now and then,
+BAT_GAP_S = 12.0              # ... at most this often
+BAT_SWATS = (2, 4)            # swats in one go
+BAT_RADIUS = 0.4              # of her height, from her paw to the pointer: the swat lands
+BAT_UP = 0.25                 # of her height: a pointer this far above her head's middle she reaches up for
+HEAD_MIDDLE = (458.0, 330.0)  # rig canvas
 PET_BELLY_S = 2.4             # petted this long: she may roll over and show her belly ...
 PET_BELLY_CHANCE = 0.5
 BELLY_IDLE_CHANCE = 0.07      # of her fidgets, now and then: she lies down belly up by herself
@@ -129,6 +146,36 @@ BELLY_GAP_S = 90.0            # ... at most this often (after petting: BELLY_PET
 BELLY_PET_GAP_S = 25.0
 BELLY_LOOPS = (2, 3)          # rolls on her back; a rub or a click adds one, up to BELLY_MAX_LOOPS
 BELLY_MAX_LOOPS = 6
+# 2026-12-11 (user: petting her on her back gave a grating 「嘻嘻嘻」; she should purr like a kitten, with
+# more sounds and more detail):
+BELLY_CENTRE = (458.0, 540.0)  # rig canvas: her tummy as she lies (where a stroke is petting)
+BELLY_PET_SPEED = (25.0, 1600.0)  # px/s: a brisk tummy rub is still petting (on her head it would be a rush)
+BELLY_MAX_S = 24.0            # on her back at most this long, however long she is petted
+BELLY_PEEK_AFTER_S = 1.5      # petted this long and then left: she opens her eyes and beckons — more?
+BELLY_PEEK_GAP_S = 5.0        # ... at most this often
+BELLY_REACH_GAP_S = 1.4       # the pointer hovering above her: a swat up at it at most this often
+PURR_SOFT = 0.45              # her purr's loudness for the slowest stroke ...
+PURR_FULL_SPEED = 450.0       # ... full from this pointer speed (px/s) up
+# 2026-12-11 (user: more ways to play with the pointer): what the pointer's last seconds add up to
+# (bunny_pointer_games.PointerTrail), as her pointer watch sees it while she stands free:
+GAME_GAP_S = 6.0              # one pointer game at most this often
+CIRCLE_S = 4.0                # the pointer going round her within this long ...
+CIRCLE_TURNS = 2.0            # ... this many times: she gets dizzy (from half a turn her eyes follow it)
+CIRCLE_RING = (.45, 2.4)      # ... between these many of her heights from her middle
+TOY_S = 1.5                   # the pointer wiggled to and fro this recently ...
+TOY_TURNS = 4                 # ... turning back this often ...
+TOY_SPEED = 250.0             # ... this fast (px/s) ...
+TOY_SWING = 24.0              # ... in swings this long (px), near her: she pounces like at a cat toy
+SHY_S = 1.2                   # the pointer creeping up to her face over this long ...
+SHY_CLOSER = .5               # ... this much nearer (of her height) ...
+SHY_SPEED = 160.0             # ... never faster (px/s) ...
+SHY_WITHIN = .5               # ... ending this near her face (of her height): she turns shy
+SHY_CHANCE = .6
+SNIFF_NEAR = .22              # of her height: the pointer resting this near her nose ...
+SNIFF_HOVER_S = .6            # ... this long: she sniffs it
+NOSE = (458.0, 500.0)         # rig canvas
+WELCOME_AWAY_S = 45.0         # the pointer out of the window (or the app behind) this long, then back: welcome
+WELCOME_GAP_S = 300.0
 RECENT_HISTORY = 4
 
 # 2026-11-28: Dual-style (lively = 活泼调皮, soft = 软萌乖巧) head-bubble pools (>= 10 unique lines each).
@@ -188,14 +235,39 @@ ERRAND_POOLS = {
          '小兔白挂在指针上啦，好不好玩？', '逮住啦～今天也要陪着我呀！', '蹭蹭光标，让我挂一会儿嘛～',
          '抓得牢牢的，风吹不走咯～', '跟着鼠标一起滑呀滑～'),
     ),
+    'pounce_lost': (
+        ('瞄了半天，你倒先跑了！', '欸欸，我还没数到三呢！', '刚蹲好就溜，耍赖是吧？', '算你溜得快，这回先记账上。',
+         '屁股都扭热了，目标没了……', '跑这么远，当我长了弹簧腿啊？', '哼，不追了，省点力气下回用。',
+         '别以为跑远了我就忘了，等着。', '起跳姿势白摆了，可惜没人看见。', '这距离……算了，兔子不做亏本买卖。',
+         '好嘛，热身完毕，就当做了组深蹲。'),
+        ('咦，跑远啦……', '还没准备好你就走了呀～', '蹲了好久呢，下次等等我嘛。', '太远了，跳不到呀……',
+         '那我先歇一下，等你回来～', '呼，白扭了半天屁股。', '跑得好快，看不见啦。', '下次慢一点点好不好？',
+         '没关系，我在这儿等你～', '嘿嘿，就当做了个小热身。'),
+    ),
+    'bat_hit': (
+        ('啪！拍到了，手感不错。', '别在我脑袋边上晃，晃一次拍一次！', '嘿，这下老实了吧？', '连中！今天爪子状态在线。',
+         '再晃？再晃还拍你。', '就这点速度，躲得过我的爪子？', '拍拍拍——好玩，再来一轮！', '光标先生，你被兔白盯上了。',
+         '打地鼠我可是练过的！', '一爪一个准，服不服？', '在我头顶转悠，就得交过路费。'),
+        ('啪嗒，拍到啦～', '嘿嘿，碰到你了！', '软软地拍一下，不疼吧？', '再陪我玩一会儿嘛～', '拍拍，抓到小光标啦。',
+         '你一晃我就想伸爪子呀。', '好好玩，再来一次～', '轻轻拍一下，打个招呼。', '碰到啦，今天运气真好！',
+         '小爪子也是很准的哦～'),
+    ),
+    'bat_miss': (
+        ('啧，空气倒是拍了不少。', '躲什么躲，又不疼！', '爪子短了一截……不对，是你犯规。', '一下都没碰着？这不科学。',
+         '有本事别动，让我拍一下！', '行吧，今天先放你一马。', '晃完就跑，没礼貌。', '差一点点！真的就一点点。',
+         '我那是在赶蚊子，没在拍你。', '下回把你按在原地再拍。'),
+        ('咦，没拍到……', '你躲得好快呀～', '爪子够不着啦。', '差一点点就碰到了呢。', '再靠近一点点好不好？',
+         '呜，拍了个空。', '走掉啦？下次再玩哦～', '我的小爪子太短了嘛……', '没关系，下次一定拍到！',
+         '回来嘛，我还没玩够呢～'),
+    ),
     'pounce_missed': (
         ('欸？跑掉了，手速溜得跟泥鳅一样！', '差一厘米！刚才差点就抱住它尾巴了！', '切，跑得真快……其实刚才我只是想原地跳一下！',
          '可恶！就差 0.1 秒就能挂上去了！', '扭这么快干嘛，故意躲着我玩对不对？', '呜哇扑空了……才没有扑空，我本来就是想跳高高玩！',
-         '停停停！怎么爪子一伸过去你就闪开了！', '啪叽落地……地面太滑不算数！', '滑走也太狡猾了吧，有本事再原速晃一次！',
+         '停停停！怎么爪子一伸过去你就闪开了！', '稳稳落地……可惜爪子里是空的。', '滑走也太狡猾了吧，有本事再原速晃一次！',
          '算你跑得快，等下蹲好角度再逮你一次！'),
         ('欸？跑掉了', '好快！', '下次一定抓到', '呜哇，扑了个空呢……',
          '滑溜溜的好难抓呀～', '就差一点点了嘛……', '鼠标跑得好快呀，追不上咯～',
-         '哼唧，不跟我玩捉迷藏吗～', '啪叽落地……下次瞄准一点！', '乖乖停下来让我抱一下嘛～'),
+         '哼唧，不跟我玩捉迷藏吗～', '落地啦……可是没抓到呢。', '乖乖停下来让我抱一下嘛～'),
     ),
     'fix_gear_start': (
         ('齿轮卡着看着难受，我拿扳手拧两下～', '这只齿轮转一顿一顿的，等我看看咋回事。', '交给兔白吧，逛归逛，修东西可顺手了！',
@@ -431,6 +503,23 @@ ERRAND_POOLS = {
          '这么多作品真厉害呀！', '逛了一圈好满足～', '一二三，平安跳完回原地啦！',
          '呼～深呼吸，开心的小巡逻结束咯！', '每张都暖洋洋的，真好～', '跳完收工，回去坐好陪着你～'),
     ),
+    # 2026-12-08 (user: more props than the book and the wrench): a break where she stands
+    'snack_carrot': (
+        ('逛累了，先啃根胡萝卜。', '咔嚓！补充一下兔子能量。', '这根是我藏了好久的，终于能吃了。',
+         '吃东西的时候别跟我说话……好吧可以说。', '胡萝卜配软件界面，下饭。', '啃到一半才想起来，你要不要也歇会儿？',
+         '脆的！今天这根选对了。', '兔子的下午茶就是这么朴素。', '吃完这根就去帮你看看还有什么要弄的。',
+         '咔嚓咔嚓，声音大了点，见谅。', '我吃我的，你要开始识别随时叫我。'),
+        ('啃根胡萝卜歇一歇～', '咔嚓咔嚓，好脆呀～', '甜甜的胡萝卜～', '兔白的小零食时间～', '吃饱了才有力气陪你～',
+         '你也休息一下吧～', '小口小口慢慢吃～', '这根胡萝卜好新鲜～', '嚼嚼嚼，真好吃～', '吃完就继续陪着你哦～'),
+    ),
+    'snack_tea': (
+        ('泡了杯茶，站着喝也挺有腔调。', '呼——先喝一口，事情慢慢来。', '热茶在手，再长的视频也不慌。',
+         '你要是也渴了，就去倒杯水吧。', '茶是好茶，就是杯子比我爪子还大。', '喝茶的时候适合发呆，别催我。',
+         '嘶，烫烫烫……吹两下再喝。', '这一口下去，耳朵都舒展开了。', '下午茶时间，今天不配点心。',
+         '喝完这杯，陪你把今天的活干完。', '软件开着，茶泡着，日子就算有着落了。'),
+        ('喝口热茶暖暖的～', '呼，好舒服呀～', '茶香香的～', '慢慢喝，不着急～', '你也喝点水吧～', '有点烫，吹一吹～',
+         '捧着杯子暖暖爪子～', '兔白的茶歇时间～', '喝完更有精神啦～', '陪你一起歇一会儿～'),
+    ),
     'inspect': (
         ('这个模型看着挺猛，回头做字幕肯定靠它！', '嗯……下载要等一小会儿，不急，我帮你看着进度～', '兔白记住它名字了！下回换方案好帮你找！',
          '仔仔细细瞧了一遍——嗯，参数看着挺靠谱的呀！', '凑近看看说明，这不正好对上你平时的需求吗？', '研究完毕：确实实用，适合放进常用列表！',
@@ -478,6 +567,49 @@ ERRAND_POOLS = {
          '拍拍背，继续营业。', '刚才那几圈滚得还挺标准吧？', '恢复站姿，耳朵也归位了。'),
         ('起来啦～', '嘿咻～站好啦～', '休息好啦～', '滚够了呢～', '精神满满～', '继续陪着你～', '拍拍身上～',
          '站直直～', '好舒服的一会儿～', '兔白回来啦～'),
+    ),
+    # 2026-12-11 (user: her purr when petted, more ways to play with the pointer)
+    'belly_purr': (
+        ('咕噜咕噜……这是开机自检的声音，不是撒娇。', '肚子这块，算你摸对地方了。', '好吧，就允许你多摸一会儿。',
+         '咕噜……我在思考，别停。', '这个手法，给你打五颗星。', '嗯……字幕的事待会儿再说。',
+         '再这样摸下去我要睡着了喔。', '咕噜声是自己冒出来的，不怪我。', '躺平中，勿扰——你除外。',
+         '舒服到耳朵都不想竖起来了。'),
+        ('咕噜咕噜～', '好舒服呀～', '再摸摸嘛～', '暖乎乎的～', '兔白要睡着啦～', '嗯……好喜欢这样～',
+         '肚皮软软的～', '慢慢摸，慢慢摸～', '呼噜……呼噜……', '舒服得不想起来～'),
+    ),
+    'belly_more': (
+        ('嗯？怎么停了？', '还没摸完呢，继续。', '手呢？我还躺着呢。', '就这？再来一点。', '喂，刚才那个再来一次。',
+         '停下来是要收费吗？', '我还没喊停呢！', '再摸三下，说好的。', '肚子还在这里，没走。', '加个班嘛，就一下。'),
+        ('还要～', '再摸摸嘛～', '怎么不摸啦？', '嗯？还想要～', '再一下下好不好～', '手手回来～', '兔白还没够呢～',
+         '别走嘛～', '继续继续～', '肚皮在等你哦～'),
+    ),
+    'hug': (
+        ('抓到了！这个光标归我了。', '抱住，不许跑。', '这样按着我，是想干嘛？', '好吧，抱一下，就一下。',
+         '光标被我扣押了。', '按住不放？那我也不放。', '这是拥抱，不是拖拽，记住了。', '安静一会儿……充个电。',
+         '嗯，你的手很稳嘛。', '抱紧了，数到三再松开。'),
+        ('抱抱～', '暖暖的～', '抓住你啦～', '不放开～', '这样好安心～', '嗯……再抱一会儿～', '光标好温暖～',
+         '兔白抱紧啦～', '不许跑哦～', '靠一下下～'),
+    ),
+    'welcome': (
+        ('你回来啦！刚才去哪了？', '哟，终于想起我了！', '回来得正好，我正无聊呢。', '我数到第三百只羊你才回来。',
+         '欢迎回来，进度我替你看着呢。', '嘿！这边这边！', '还以为你下班了。', '我在这儿守了好久了！',
+         '回来啦？那继续干活！', '刚好，我正想你的光标呢。'),
+        ('你回来啦～', '欢迎回来～', '等你好久啦～', '嘿嘿，又见面啦～', '兔白在这里哦～', '回来就好～', '想你啦～',
+         '终于回来啦～', '一起继续吧～', '见到你好开心～'),
+    ),
+    'sniff': (
+        ('嗯？这个光标闻起来有加班的味道。', '闻一闻……是刚剪完视频的手。', '咦，有点咖啡味。', '先验个货。嗯，合格。',
+         '这是什么？能吃吗？', '闻到字幕的味道了。', '嗅嗅……没有 bug 的味道。', '这个箭头好像刚点过保存。',
+         '嗯，熟悉的光标，放行。', '鼻子痒痒的……阿嚏！'),
+        ('嗅嗅～', '闻一闻～', '是你的味道～', '香香的～', '这是什么呀？', '嗯……好熟悉～', '鼻子动一动～',
+         '小鼻子在工作～', '咦？是光标呀～', '阿嚏～'),
+    ),
+    'shy': (
+        ('别、别靠这么近……', '你盯着我看干嘛啦。', '离脸太近了，会脸红的！', '停！安全距离！',
+         '这么近……眼镜都要起雾了。', '慢慢靠过来，是想吓我吗？', '咳，这个距离不太合适吧。', '看够了没有……',
+         '我脸上有字幕吗？', '再近我就要躲起来了！'),
+        ('好近呀……', '会不好意思的～', '别盯着看嘛～', '脸红红了～', '呜……太近啦～', '躲起来～', '有点难为情～',
+         '捂住脸～', '嘿嘿……好近～', '看什么呀～'),
     ),
 }
 
@@ -546,6 +678,55 @@ class Beats(Step):
             index, self.fired = self.fired, self.fired + 1
             self.on_beat(index)
         return elapsed >= self.count * self.period
+
+
+class Resize(Step):
+    """Her height eases to ``height`` about the point under her shoes (2026-12-08; user: changing
+    pages she jerked off her place and back — it was a spin with the new size put on in one frame).
+
+    Growing, the bigger pictures come first, drawn at the old size; shrinking, they come last. Either
+    way the pictures on screen are the bigger set made smaller (``BunnyMascot.zoom``), so nothing is
+    blown up and the change of set is not seen."""
+
+    seconds = RESIZE_S
+
+    def __init__(self, errands, height: int):
+        self.e, self.height = errands, int(height)
+        self.done = False
+
+    def start(self, now: float):
+        self.t0 = now
+        mascot, puck = self.e.mascot, self.e.puck
+        old = mascot.mascot_height
+        self.grow = self.height > old
+        self.small = (old / self.height) if self.grow else (self.height / max(1, old))
+        if self.grow:
+            mascot.zoom = self.small
+            puck.set_bunny_height(self.height)
+
+    def update(self, now: float) -> bool:
+        if self.done:
+            return True
+        k = max(0.0, min(1.0, (now - self.t0) / max(1e-6, self.seconds * PACE)))
+        eased = k * k * (3 - 2 * k)
+        mascot = self.e.mascot
+        mascot.zoom = self.small + (1 - self.small) * eased if self.grow else 1 + (self.small - 1) * eased
+        mascot.keep_lively(.2)
+        mascot.update()
+        if k >= 1.0:
+            self.stop()
+        return self.done
+
+    def stop(self):
+        """Also when something cuts in: she ends at the size she was going to."""
+        if self.done:
+            return
+        self.done = True
+        mascot, puck = self.e.mascot, self.e.puck
+        mascot.zoom = 1.0
+        if not self.grow:
+            puck.set_bunny_height(self.height)
+        mascot.update()
 
 
 class _Move(Step):
@@ -824,9 +1005,9 @@ class Fall(_Move):
 
     GRAVITY = 2600.0               # px/s² at 100 %
 
-    def __init__(self, errands, to: QPointF, drift: float = 0.0):
+    def __init__(self, errands, to: QPointF, drift: float = 0.0, thud: bool = True):
         super().__init__(errands, to, face=False)
-        self.drift = drift
+        self.drift, self.thud = drift, thud       # thud False: she comes down on her feet (``_skid``)
 
     def start(self, now: float):
         super().start(now)
@@ -842,9 +1023,11 @@ class Fall(_Move):
         mascot.stretch = .1 * u                        # stretched out as she falls
         self._place(QPointF(x, y), .2 * u * (1 if self.drift >= 0 else -1))
         if u >= 1:
-            self._land(3.0)
+            self._land(3.0 if self.thud else 1.8)
             self.e._sfx('land')
-            self.e._sfx('bonk', volume=.8)
+            if self.thud:
+                from .bunny_sfx import part_volume
+                self.e._sfx('bonk', volume=.8 * part_volume('bonk'))
             return self._end()
         return False
 
@@ -918,12 +1101,14 @@ class Nuzzle(Step):
         if distance < self.zone and PET_SPEED[0] <= speed <= PET_SPEED[1]:
             self.stroke_until = now + .2                        # (the pointer is read every frame: smoothed)
         if distance < self.zone and now < self.stroke_until:
+            from .bunny_sfx import purr
             self.petted += dt
             self.end = min(max(self.end, now + PACE), self.t0 + NUZZLE_MAX_S * PACE)
+            # 2026-12-11 (user: petting should sound like a kitten's purr): she purrs while stroked
+            purr(e.chat, PURR_SOFT + (1 - PURR_SOFT) * min(1.0, speed / PURR_FULL_SPEED), sleepy=False)
             if now - self.heart_at > 1.3 * PACE:
                 self.heart_at = now
                 e.mascot.stick('heart')
-                e._sfx('pat')
             if self.belly_ok and self.petted >= PET_BELLY_S * PACE:
                 self.outcome = 'belly'
                 return True
@@ -944,7 +1129,9 @@ class Nuzzle(Step):
             life.squash.kick(math.pi / 2, 1.4, (0.0, e.puck.phys.radius()), e.mascot.clock())
 
     def stop(self):
+        from .bunny_sfx import stop_purr
         mascot = self.e.mascot
+        stop_purr(self.e.chat)
         mascot.stop_move('nuzzle')
         life = mascot.life
         if life is not None:
@@ -953,15 +1140,23 @@ class Nuzzle(Step):
 
 
 class BellyUp(Step):
-    """2026-12-08: on her back, rolling from side to side for whole rolls (so she gets up from where a
-    roll starts). The pointer stroking over her or a click: a giggle, notes, one more roll."""
+    """2026-12-08: on her back, rolling from side to side. 2026-12-11 (user: petting her there gave a
+    grating 「嘻嘻嘻」; it should be a kitten's purr, with more detail): the pointer stroking her tummy —
+    she stops rolling, shuts her eyes and purrs (``bunny_sfx.Purr``: soft, then deep with a 咕噜, then
+    sleepy), and stays while she is petted (up to BELLY_MAX_S). Petted a good while and then left, she
+    opens her eyes and beckons with a paw — more? A click on her tummy: her feet kick (ticklish). The
+    pointer hovering above her: she swats up at it."""
+
+    ONE_SHOTS = ('kick', 'peek', 'reach')
 
     def __init__(self, errands, loops: int):
         self.e, self.loops = errands, int(loops)
-        self.rubbed = 0.0
+        self.state = 'roll'                 # roll, purr, or a one-shot: kick, peek, reach
         self.stroke_until = -1e9
-        self.react_at = -1e9
-        self.said_at = -1e9
+        self.purred = 0.0                   # seconds of this spell of petting
+        self.back_at = 0.0                  # when the one-shot is over
+        self.kick_at = self.peek_at = self.reach_at = self.said_at = self.heart_at = -1e9
+        self.hover_since = None
 
     def start(self, now: float):
         from ..design.bunny_moves import BELLY_S
@@ -971,7 +1166,19 @@ class BellyUp(Step):
         self.cursor = self.e._cursor_point()
         self.e.mascot.play('belly_up')
 
+    @property
+    def end(self) -> float:
+        return self.t0 + min(self.loops * self.roll_s + self.extra, BELLY_MAX_S) * PACE
+
+    extra = 0.0                             # seconds she stays on beyond her rolls (petted)
+
+    def _play(self, state: str, move: str, blend: float = .25):
+        self.state = state
+        self.e.mascot.play(move, blend=blend)
+
     def update(self, now: float) -> bool:
+        from ..design.bunny_moves import BELLY_PEEK_S
+        from .bunny_sfx import purr, stop_purr
         e = self.e
         if e.puck.mode != 'rest':
             return True
@@ -980,36 +1187,93 @@ class BellyUp(Step):
         self.last = now
         moved = math.hypot(point.x() - self.cursor.x(), point.y() - self.cursor.y())
         self.cursor = point
-        centre = e.puck.window_point((458.0, 540.0))            # lying, her body is low and wide
-        near = math.hypot(point.x() - centre.x(), point.y() - centre.y()) < max(50.0, e.mascot.mascot_height * .6)
-        if near and PET_SPEED[0] <= moved / dt <= PET_SPEED[1]:
-            self.stroke_until = now + .2
-        if near and now < self.stroke_until:
-            self.rubbed += dt
-            if self.rubbed >= .5 * PACE:
-                self.rubbed = 0.0
-                self._react(now)
-        return now - self.t0 >= self.loops * self.roll_s * PACE
+        speed = moved / dt                                      # the pointer's own speed (not paced)
+        h = float(e.mascot.mascot_height)
+        centre = e.puck.window_point(BELLY_CENTRE)              # lying, her body is low and wide
+        near = math.hypot(point.x() - centre.x(), point.y() - centre.y()) < max(50.0, h * .6)
+        if near and BELLY_PET_SPEED[0] <= speed <= BELLY_PET_SPEED[1]:
+            self.stroke_until = now + .25
+        petted = near and now < self.stroke_until
+        if self.state in self.ONE_SHOTS and now < self.back_at and not (petted and self.state == 'peek'):
+            return False
+        if petted:
+            if self.state != 'purr':
+                self._play('purr', 'belly_purr')
+            self.purred += dt
+            purr(e.chat, PURR_SOFT + (1 - PURR_SOFT) * min(1.0, speed / PURR_FULL_SPEED))
+            self.extra = max(self.extra, (now - self.t0) / PACE + 1.2 - self.loops * self.roll_s)
+            if now - self.heart_at > 2.4 * PACE:
+                self.heart_at = now
+                e.mascot.stick('heart')
+            if self.purred > 1.5 * PACE and now - self.said_at > 7.0 * PACE:
+                self.said_at = now
+                e._line(e._from_pool('belly_purr'))
+        elif self.state == 'purr':
+            if now < self.stroke_until + .3 * PACE:
+                return False                                    # a pause between strokes
+            stop_purr(e.chat)                                   # (its own timer may not have noticed yet)
+            if self.purred >= BELLY_PEEK_AFTER_S * PACE and now - self.peek_at > BELLY_PEEK_GAP_S * PACE:
+                self.peek_at, self.back_at = now, now + BELLY_PEEK_S * PACE
+                self._play('peek', 'belly_peek')                # with its 「mi?」 (MOVE_SOUNDS)
+                e._look_at(point)
+                self.extra = max(self.extra, (now - self.t0) / PACE + BELLY_PEEK_S + .8 - self.loops * self.roll_s)
+                if now - self.said_at > 2.0 * PACE:
+                    self.said_at = now
+                    e._line(e._from_pool('belly_more'))
+            else:
+                self._play('roll', 'belly_up')
+            self.purred = 0.0
+            return False
+        elif self.state in self.ONE_SHOTS:
+            self._play('roll', 'belly_up')
+            e._focus(None)
+        elif self._above(point, centre, h) and speed < PET_SPEED[1]:
+            if self.hover_since is None:
+                self.hover_since = now
+            elif now - self.hover_since > .35 * PACE and now - self.reach_at > BELLY_REACH_GAP_S * PACE:
+                self._reach(now, point)
+        else:
+            self.hover_since = None
+        return now >= self.end
 
-    def _react(self, now: float):
-        if now - self.react_at < 1.0 * PACE:
-            return
-        self.react_at = now
+    @staticmethod
+    def _above(point, centre, h: float) -> bool:
+        """The pointer over her as she lies (within a paw's reach above her tummy)."""
+        return abs(point.x() - centre.x()) < .45 * h and .3 * h < centre.y() - point.y() < 1.0 * h
+
+    def _reach(self, now: float, point):
+        from ..design.bunny_moves import BELLY_REACH_S
+        e = self.e
+        self.reach_at, self.back_at, self.hover_since = now, now + BELLY_REACH_S * PACE, None
+        self._play('reach', 'belly_reach', blend=.12)
+        e._look_at(point)
+        e._sfx('swat')
+
+    def poke(self, _region):
+        """A click on her tummy: her feet kick, she squirms (ticklish), and stays a little longer."""
+        from ..design.bunny_moves import BELLY_KICK_S
         e, mascot = self.e, self.e.mascot
-        e._sfx('giggle')
+        now = e.clock()
+        if now - self.kick_at < .25 * PACE:
+            return
+        self.kick_at, self.back_at = now, now + BELLY_KICK_S * PACE
+        self._play('kick', 'belly_kick', blend=.1)              # with its kick sound (MOVE_SOUNDS)
         mascot.stick('notes')
-        if mascot.life is not None:
-            mascot.life.face(mascot.clock(), open_=.5, blush=1.8)
+        life = mascot.life
+        if life is not None:
+            t = mascot.clock()
+            life.face(t, closed=.5, blush=1.8)
+            life.squash.kick(math.pi / 2, 1.6, (0.0, e.puck.phys.radius()), t)
         self.loops = min(BELLY_MAX_LOOPS, self.loops + 1)
         if now - self.said_at > 3.0 * PACE:
             self.said_at = now
             e._line(e._from_pool('belly_rub'))
 
-    def poke(self, _region):
-        self._react(self.e.clock())
-
     def stop(self):
-        self.e.mascot.stop_move('belly_up')
+        from .bunny_sfx import stop_purr
+        stop_purr(self.e.chat)
+        for name in ('belly_up', 'belly_purr', 'belly_peek', 'belly_kick', 'belly_reach'):
+            self.e.mascot.stop_move(name)
 
 
 # ---------------------------------------------------------------------- the errands
@@ -1037,12 +1301,18 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         self._frame.timeout.connect(self.tick)
         self._check = QTimer(self)
         self._check.setInterval(CHECK_MS)
-        self._check.timeout.connect(self._consider)
+        self._check.timeout.connect(self._look_round)
         self._check.start()
         self.fidget_at = time.monotonic() + random.uniform(*FIDGET_S)
         self._cursor = None                # (window point, time) of the last pointer sample
         self._hover = None                 # (button, since) the pointer rests on
         self.pounce_at = self.swat_at = -1e9
+        from .bunny_pointer_games import PointerTrail
+        self._trail = PointerTrail()       # 2026-12-11: the pointer's last seconds (her pointer games)
+        self.game_at = self.welcome_at = -1e9
+        self._present_at = time.monotonic()  # the pointer last seen in the window
+        self._following = False
+        self._sniff_rest = None
         self._watcher = QTimer(self)
         self._watcher.setInterval(WATCH_MS)
         self._watcher.timeout.connect(self._watch)
@@ -1074,14 +1344,42 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         if library is not None and self._guarded_library is not library:
             self._guarded_library = library
             library.installEventFilter(self)
-        active = self.window.isVisible() and self.window.isActiveWindow() and not self.window.isMinimized()
-        context = self.context() if active else None
-        run = active and context != 'editor'
-        for timer in (self._watcher, self._check):
+        # 2026-12-08 (user: entering the library or a project she simply paused, sometimes for good; "I
+        # still want her to move normally"): since 2026-12-05 both timers stopped whenever the window
+        # was activated with a project open, and only a page change started them again — one dialog or
+        # Alt+Tab in the editor and she never moved again; while a project loaded, the stillness of the
+        # loading was never taken back either. Now: the pointer watch (30 a second) runs while the app
+        # is the one in front, in the editor too; the look round (CHECK_MS) runs whenever the window is
+        # on the screen, and behind another program it only ends a loading stillness (``_look_round``).
+        try:
+            on_screen = self.window.isVisible() and not self.window.isMinimized()
+            front = on_screen and self._in_front()
+        except RuntimeError:
+            return
+        self._front = front
+        for timer, run in ((self._watcher, front), (self._check, on_screen)):
             if run and not timer.isActive():
                 timer.start()
             elif not run and timer.isActive():
                 timer.stop()
+
+    def _in_front(self) -> bool:
+        """The main window, her card or her own layer has the focus."""
+        if self.window.isActiveWindow():
+            return True
+        active = QApplication.activeWindow()
+        return active is not None and active is not self.window and self._ours(active)
+
+    def _look_round(self):
+        """``_check``'s beat. Behind another program she starts nothing new, but a project that
+        finished loading there still gives her back her own drawing (``_release_still``)."""
+        if getattr(self, '_front', True):
+            self._consider()
+            return
+        try:
+            self._release_still(time.monotonic())
+        except RuntimeError:
+            pass
 
     # ------------------------------------------------------------ helpers
     @property
@@ -1191,7 +1489,9 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         if self.overlay is None:
             from .bunny_overlay import FxOverlay
             self.overlay = FxOverlay(self.puck.carrier)
-            self.overlay.sound = self._sfx      # 2026-11-27: flights pop, sparkles ring
+            from .bunny_sfx import part_volume
+            # 2026-11-27: flights pop, sparkles ring
+            self.overlay.sound = lambda name: self._sfx(name, volume=part_volume(name))
         return self.overlay
 
     def _sfx(self, name: str, **options) -> bool:
@@ -1698,6 +1998,7 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             random.shuffle(buttons)
             for button in buttons[:1]:
                 found.append((random.choice(('polish', 'knock', 'flick', 'tickle')), button))
+            found.append(('snack', random.choice(SNACKS)))     # 2026-12-08: a break where she stands
             return found
         if context in SCENES:
             found += self.scene_candidates(context)
@@ -1723,6 +2024,8 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         seats = [widget for widget in seats if _visible(widget) and self._seat_spot(widget) is not None]
         if seats:
             found.append(('sit_on', random.choice(seats)))
+        if context not in SCENES:
+            found.append(('snack', random.choice(SNACKS)))     # 2026-12-08: a break where she stands
         buttons = self._buttons()
         row = self._row(buttons)
         if row:
@@ -1766,7 +2069,7 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             widget = target[0] if isinstance(target, list) else target
             try:
                 rect = self._rect(widget)
-            except (RuntimeError, AttributeError):
+            except (RuntimeError, AttributeError, TypeError):     # no widget to go to ('snack')
                 return 1.0
             return 1.0 / (1.0 + math.hypot(rect.center().x() - here.x(), rect.center().y() - here.y()) / 600)
         return random.choices(fresh, weights=[weight(item) for item in fresh])[0]
@@ -2325,23 +2628,45 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             side = yield from self._approach(card, PAW_FRONT)
             if not side:
                 return
-            mascot.play('search')
-            mascot.stick('magnifier')
+            mascot.play('peer')                        # 2026-12-08: a real magnifier in her paw
+            mascot.hold('magnifier')
             self._focus((.85 * side, .1))
             now = self.clock()
             self.fx.shake(card, 1.2, now, px=.8, degrees=.8)
-            yield 2.0
-            mascot.unstick('magnifier')
-            mascot.stop_move('search')
+            yield 2.2
+            mascot.stop_move('peer')
+            mascot.put_away('magnifier')
             self._focus(None)
             self.fx.kick(card, pivot=(.5, 1.0), angle=20 * side)
             mascot.act(random.choice(('idea', 'excited', 'hmm')))
             self._line(self._from_pool('inspect'))
             yield 1.4
         finally:
-            mascot.unstick('magnifier')
-            self._cleanup(card, moves=('search',), prop=False)
+            self._cleanup(card, moves=('peer',))
         yield Hop(self, self.home)
+
+    def _snack(self, kind):
+        """2026-12-08 (user: 「可以給她新增更多道具讓她不止讀書和扳手修理」): a break where she stands — a
+        carrot nibbled down bite by bite (``kind`` 'carrot'), or a cup of hot tea ('tea')."""
+        from ..design.bunny_moves import SIP_S
+        from ..design.bunny_props import CARROT_BITE_S, CARROT_BITES
+        mascot = self.mascot
+        tea = kind == 'tea'
+        move, prop = ('sip', 'teacup') if tea else ('nibble', 'carrot')
+        try:
+            mascot.stop_move()
+            mascot.play(move)
+            mascot.hold(prop)
+            yield SIP_S - .1 if tea else CARROT_BITE_S * 2
+            if random.random() < .75:
+                self._line(self._from_pool('snack_tea' if tea else 'snack_carrot'))
+            yield SIP_S if tea else CARROT_BITE_S * (CARROT_BITES - 2) + .7
+            mascot.stop_move(move)
+            mascot.put_away(prop)
+            mascot.act(random.choice(('yes', 'bloom')))
+            yield .9
+        finally:
+            self._cleanup(moves=(move,))
 
     # ------------------------------------------------------------ studio editor: smaller, in the corners
     def _resize(self, height):
@@ -2351,16 +2676,9 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         while not self._height_ready(height) and waited < 1.5:
             yield .05
             waited += .05
-        try:
-            mascot.play('spin')
-            centre = puck.window_point((458.0, 430.0))
-            self._overlay().burst('sparkle', centre, self.clock(), .9, size=1.2)
-            yield .45
-            puck.set_bunny_height(height)
-            self._overlay().burst('sparkle', puck.window_point((458.0, 430.0)), self.clock(), .7)
-            yield .55
-        finally:
-            mascot.stop_move('spin')
+        if mascot.current_move:
+            mascot.stop_move()                     # a fidget under way would be scaled along
+        yield Resize(self, height)
         self.home = QPointF(puck.pos)
 
     def _source_controls(self):
@@ -2545,18 +2863,30 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         return QRectF(top.x() - half, top.y() - 150, 2 * half, face.y() - top.y() + 150)
 
     def _watch(self):
+        now = time.monotonic()
+        point = self._cursor_point()
+        back = self._returned(point, now)
         if not self._watchable():
             self._cursor = None
             self._hover = None
             self._rest_at = None
+            self._dawdle = None
+            self._trail.clear()
+            self._sniff_rest = None
+            if self._following:
+                self._following = False
+                self._focus(None)
             return
-        now = time.monotonic()
-        point = self._cursor_point()
+        if back and self.start('welcome', point):
+            return
         speed = 0.0
         if self._cursor is not None and now > self._cursor[1]:
             last, then = self._cursor
             speed = math.hypot(point.x() - last.x(), point.y() - last.y()) / (now - then)
         self._cursor = (point, now)
+        self._trail.add(point.x(), point.y(), now)
+        if self._pointer_games(point, speed, now):
+            return
         if speed > POUNCE_SPEED and self._head_zone().contains(point):
             if now - self.pounce_at > POUNCE_GAP_S and random.random() < POUNCE_CHANCE:
                 self.pounce_at = now
@@ -2569,9 +2899,11 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         button = self._button_under(point)
         if button is None:
             self._hover = None
-            self._resting_pointer(point, speed, now)
+            if not self._dawdling_pointer(point, speed, now):
+                self._resting_pointer(point, speed, now)
             return
         self._rest_at = None
+        self._dawdle = None
         if self._hover is None or self._hover[0] is not button:
             self._hover = (button, now)
             return
@@ -2581,6 +2913,94 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
                 self.swat_at = self.pounce_at = now
                 self._hover = None
                 self.start(*self._sneak_choice(point))
+
+    def _returned(self, point: QPointF, now: float) -> bool:
+        """2026-12-11: the pointer is back in the window after WELCOME_AWAY_S away (out of the window, or
+        the app behind another one — her watch only runs while it is in front)."""
+        try:
+            inside = self.window.rect().contains(point.toPoint())
+        except RuntimeError:
+            return False
+        if not inside:
+            return False
+        away, self._present_at = now - self._present_at, now
+        return away >= WELCOME_AWAY_S and now - self.welcome_at >= WELCOME_GAP_S
+
+    def _pointer_games(self, point: QPointF, speed: float, now: float) -> bool:
+        """2026-12-11 (user: more ways to play with the pointer): it goes round and round her — dizzy (her
+        eyes follow it from half a turn); it wiggles to and fro near her like a cat toy — she pounces; it
+        creeps up to her face — shy; it rests at her nose — she sniffs it. Not while the user clicks,
+        types or holds a button. True when she set off."""
+        if (now - self.input_at < INPUT_QUIET_S or QApplication.mouseButtons() != Qt.MouseButton.NoButton
+                or now - self.game_at < GAME_GAP_S):
+            return False
+        h = float(self.mascot.mascot_height)
+        middle = QPointF(self._drawn(self.puck.pos).center())
+        turned = self._trail.circled(middle.x(), middle.y(), CIRCLE_RING[0] * h, CIRCLE_RING[1] * h, CIRCLE_S)
+        if turned >= CIRCLE_TURNS * 2 * math.pi:
+            return self._game('dizzy_circle', point, now)
+        if turned >= math.pi:
+            self._following = True
+            self._look_at(point)
+        elif self._following:
+            self._following = False
+            self._focus(None)
+        near = math.hypot(point.x() - middle.x(), point.y() - middle.y()) <= POUNCE_REACH
+        if (near and now - self.pounce_at > POUNCE_GAP_S * .5 and not self._over_video(point)
+                and self._trail.wiggles(TOY_S, TOY_SPEED, TOY_SWING) >= TOY_TURNS):
+            self.pounce_at = now
+            return self._game('pounce', point, now)
+        nose = self.puck.window_point(NOSE)
+        if (self._trail.creeping(nose.x(), nose.y(), SHY_S, SHY_CLOSER * h, SHY_SPEED, SHY_WITHIN * h)
+                and random.random() < SHY_CHANCE):
+            return self._game('shy', point, now)
+        if math.hypot(point.x() - nose.x(), point.y() - nose.y()) <= SNIFF_NEAR * h \
+                and speed * WATCH_MS / 1000.0 <= NUZZLE_STILL_PX:
+            if self._sniff_rest is None:
+                self._sniff_rest = now
+            elif now - self._sniff_rest >= SNIFF_HOVER_S:
+                self._sniff_rest = None
+                self._rest_at = (point, now + 3600)     # this rest is the sniff's, not a nuzzle's
+                return self._game('sniff', point, now)
+        else:
+            self._sniff_rest = None
+        return False
+
+    def _game(self, name: str, point: QPointF, now: float) -> bool:
+        self.game_at = now
+        self._trail.clear()
+        if self._following:
+            self._following = False
+            self._focus(None)
+        return self.start(name, point)
+
+    def _bat_zone(self, point: QPointF) -> bool:
+        head = self.puck.window_point(HEAD_MIDDLE)
+        return math.hypot(point.x() - head.x(), point.y() - head.y()) <= BAT_REACH * self.mascot.mascot_height
+
+    def _dawdling_pointer(self, point: QPointF, speed: float, now: float) -> bool:
+        """2026-12-08 (user: going for the pointer should be richer): the pointer moving about right by her
+        head — not rushing past (a leap), not at rest (a nuzzle) — now and then she bats at it with a paw.
+        True when she set off."""
+        if speed > POUNCE_SPEED or not self._bat_zone(point):
+            self._dawdle = None
+            return False
+        dawdle = getattr(self, '_dawdle', None)
+        if dawdle is None:
+            self._dawdle = (now, 0.0)
+            return False
+        since, moved = dawdle
+        moved += speed * WATCH_MS / 1000.0
+        self._dawdle = (since, moved)
+        if now - since < BAT_HOVER_S or moved < BAT_MOVED_PX:
+            return False
+        self._dawdle = (now + 3600, 0.0)       # this visit is decided: once
+        if (now - self.input_at < INPUT_QUIET_S or now - getattr(self, 'bat_at', -1e9) < BAT_GAP_S
+                or QApplication.mouseButtons() != Qt.MouseButton.NoButton or self._over_video(point)
+                or random.random() >= BAT_CHANCE):
+            return False
+        self.bat_at = now
+        return self.start('bat', point)
 
     def _resting_pointer(self, point: QPointF, speed: float, now: float):
         """2026-12-08: the pointer resting near her (off the buttons) — now and then she creeps up and
@@ -2637,10 +3057,21 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         from PySide6.QtGui import QCursor
         return QPointF(self.window.mapFromGlobal(QCursor.pos()))
 
-    def _pounce(self, target):
+    def _pointer_lost(self, past=None) -> bool:
+        """The pointer more than ``past`` px (POUNCE_LOST) beyond what she can leap, in the window or out of it."""
+        point = self._cursor_point()
+        centre = QPointF(self._drawn(self.puck.pos).center())
+        past = POUNCE_LOST if past is None else past
+        return math.hypot(point.x() - centre.x(), point.y() - centre.y()) > POUNCE_REACH + past
+
+    def _pounce(self, target, again=False):
         """Leap for the pointer like a cat: in the air she keeps homing in on where it is now
         (2026-11-27, user: she used to jump to one fixed spot). Caught, she hangs on it for a few
-        seconds, dangling as it moves, then lets go and drops; missed, she lands and sulks."""
+        seconds, dangling as it moves, then lets go and drops; missed, she lands and sulks.
+
+        2026-12-08 (user: going for the pointer should move in richer, more natural ways): she takes aim
+        first — low, shimmying, her eyes on it — and lets it go if it has run far off meanwhile; a miss
+        ends flat on the floor or on her feet (``_skid``), from where she may leap once more (``again``)."""
         mascot, puck = self.mascot, self.puck
         start = QPointF(puck.pos)
         button = self._button_under(QPointF(target))
@@ -2659,6 +3090,17 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             mascot.stick('exclaim')
             first = aim()
             self._face(first.x() < start.x() - 4)
+            if not again:
+                mascot.play('wiggle')
+                yield Watch(self, POUNCE_WIND_S)
+                mascot.stop_move('wiggle')
+                if self._pointer_lost():
+                    mascot.play('tilt')
+                    if random.random() < .7:
+                        self._line(self._from_pool('pounce_lost'))
+                    yield Watch(self, 1.3)
+                    return
+                self._face(aim().x() < start.x() - 4)
             mascot.play('catch')
             chase = Chase(self, aim, height=18, crouch=.12)
             yield chase
@@ -2678,11 +3120,86 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             # 2026-12-01 (user: she pounced and came straight back, abrupt; a miss should leave her on
             # the floor, then a few words — mischief that failed): she drops where she is, falls flat,
             # lies there a moment, gets up, dusts off or rubs her head, and stays where she fell.
-            yield from self._flop(start)
+            if random.random() < SKID_SHARE:
+                yield from self._skid(start, again)
+            else:
+                yield from self._flop(start)
         finally:
-            mascot.stop_move('catch')
-            mascot.stop_move('cling')
+            for name in ('wiggle', 'catch', 'cling', 'search'):
+                mascot.stop_move(name)
             mascot.unstick('stars')
+            self._focus(None)
+
+    def _skid(self, start: QPointF, again: bool):
+        """2026-12-08: a miss that does not end flat on her face — she comes down on her feet, looks
+        round for where it went and, the pointer still near, has one more go at it (once)."""
+        mascot, puck = self.mascot, self.puck
+        here = QPointF(puck.pos)
+        ground = QPointF(here.x(), max(start.y(), here.y()))
+        if not self._fits(ground):
+            ground = puck._clamp(ground)
+        mascot.stop_move('catch')
+        yield Fall(self, ground, drift=18.0 if mascot.mirrored else -18.0, thud=False)
+        self._overlay().burst('dust', puck.window_point(FEET), self.clock(), .5, direction=-math.pi / 2)
+        self.home = QPointF(puck.pos)          # she stays where she came down
+        mascot.play('search')
+        yield .9
+        mascot.stop_move('search')
+        if not again and random.random() < RETRY_CHANCE and not self._pointer_lost(RETRY_NEAR):
+            yield from self._pounce(self._cursor_point(), again=True)
+            return
+        self._line(self._from_pool('pounce_missed'))
+        if random.random() < .5:
+            mascot.act(random.choice(('pout', 'hmph', 'smirk')))
+            yield 1.0
+        self.home = QPointF(puck.pos)
+
+    def _bat(self, target):
+        """2026-12-08 (user: going for the pointer should be richer and more natural): the pointer
+        dawdling by her head, she bats at it with one paw like a kitten, a few times, her eyes on it —
+        reaching up when it is over her head. A swat that lands gives a tap. She stays where she stands
+        and never catches it; the pointer gone, she looks after it."""
+        from ..design.bunny_moves import BAT_HIT, BAT_PAW, BAT_S, BAT_UP_PAW
+        mascot, puck = self.mascot, self.puck
+        swats = hits = 0
+        try:
+            mascot.stop_move()
+            for _ in range(random.randint(*BAT_SWATS)):
+                point = self._cursor_point()
+                if not self._bat_zone(point) or QApplication.mouseButtons() != Qt.MouseButton.NoButton:
+                    break
+                head = puck.window_point(HEAD_MIDDLE)
+                self._face(point.x() < head.x())
+                self._look_at(point)
+                up = head.y() - point.y() > BAT_UP * mascot.mascot_height
+                mascot.play('bat_up' if up else 'bat')     # each swat from its start
+                yield BAT_S * BAT_HIT
+                swats += 1
+                point = self._cursor_point()
+                paw = self._paw_point(BAT_UP_PAW if up else BAT_PAW)
+                if math.hypot(point.x() - paw.x(), point.y() - paw.y()) <= BAT_RADIUS * mascot.mascot_height:
+                    hits += 1
+                    self._overlay().burst('tap', point, self.clock(), .3, direction=-math.pi / 2)
+                yield BAT_S * (1 - BAT_HIT)
+            mascot.stop_move('bat')
+            mascot.stop_move('bat_up')
+            if not swats:
+                return
+            if hits:
+                if random.random() < .7:
+                    self._line(self._from_pool('bat_hit'))
+                mascot.stick(random.choice(('notes', 'sparkle')))
+                mascot.hop()
+                yield .8
+            else:
+                mascot.play('tilt')
+                if random.random() < .6:
+                    self._line(self._from_pool('bat_miss'))
+                yield Watch(self, 1.2)
+        finally:
+            mascot.stop_move('bat')
+            mascot.stop_move('bat_up')
+            self._focus(None)
 
     def _flop(self, start: QPointF):
         from ..design.bunny_moves import FLOP_S, FLOP_UP
@@ -2798,10 +3315,71 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
                 mascot.life.lean_until = 0.0
         self.home = QPointF(puck.pos)
 
+    # ------------------------------------------------------------ 2026-12-11: her pointer games
+    def _dizzy_circle(self, target):
+        """The pointer went round and round her: she gets dizzy."""
+        mascot = self.mascot
+        try:
+            mascot.stop_move()
+            mascot.play('dizzy')                   # with its wobbly 「woo-woo」 (bunny_sfx.MOVE_SOUNDS)
+            mascot.stick('stars')
+            self._line(self._from_pool('land_dizzy'))
+            yield 2.4
+        finally:
+            mascot.stop_move('dizzy')
+            self._focus(None)
+
+    def _shy(self, target):
+        """The pointer crept up to her face: she hides it behind her paws, blushing."""
+        mascot = self.mascot
+        try:
+            mascot.stop_move()
+            self._look_at(QPointF(target))
+            mascot.play('shy')                     # with its small 「i～mi」
+            if random.random() < .7:
+                self._line(self._from_pool('shy'))
+            yield 2.0
+        finally:
+            mascot.stop_move('shy')
+            self._focus(None)
+
+    def _sniff(self, target):
+        """The pointer resting at her nose: she leans in and sniffs it."""
+        from ..design.bunny_moves import SNIFF_S
+        mascot = self.mascot
+        try:
+            mascot.stop_move()
+            self._face(QPointF(target).x() < self._drawn(self.puck.pos).center().x())
+            self._look_at(QPointF(target))
+            mascot.play('sniff')                   # with her sniffing (bunny_sfx.MOVE_SOUNDS)
+            if random.random() < .5:
+                self._line(self._from_pool('sniff'))
+            yield SNIFF_S
+        finally:
+            mascot.stop_move('sniff')
+            self._focus(None)
+
+    def _welcome(self, target):
+        """The pointer is back after a long while: she waves it welcome."""
+        mascot = self.mascot
+        self.welcome_at = time.monotonic()
+        try:
+            mascot.stop_move()
+            self._look_at(QPointF(target))
+            self._sfx('welcome')
+            mascot.play('wave', sound=False)
+            mascot.stick('heart')
+            self._line(self._from_pool('welcome'))
+            yield 1.8
+        finally:
+            mascot.stop_move('wave')
+            self._focus(None)
+
     def _belly_up(self, petted=False):
         """2026-12-08 (user: now and then she just flops down and shows her belly): she rolls onto her
         back (her rig turned about her feet, paws curled, feet up), rolls there for a few seconds — a rub
-        or a click makes her giggle and stay a little longer — and gets back up."""
+        or a click makes her giggle and stay a little longer — and gets back up. 2026-12-11: petted there
+        she purrs instead (BellyUp)."""
         from ..design.bunny_moves import ROLL_OVER_S, ROLL_UP_S
         mascot = self.mascot
         self.belly_at = time.monotonic()
@@ -2813,13 +3391,16 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             yield ROLL_OVER_S - .02                # belly_up starts where roll_over ends (no upright frame)
             self._line(self._from_pool('belly'))
             yield BellyUp(self, random.randint(*BELLY_LOOPS))
-            mascot.play('roll_up')
+            from .bunny_sfx import stop_purr
+            stop_purr(self.chat)
+            self._focus(None)
+            mascot.play('roll_up', blend=.25)          # (she may be purring or peeking, not mid-roll)
             yield ROLL_UP_S
             if random.random() < .6:
                 self._line(self._from_pool('belly_done'))
             yield .3
         finally:
-            for name in ('roll_over', 'belly_up', 'roll_up'):
+            for name in ('roll_over', 'belly_up', 'belly_purr', 'belly_peek', 'belly_kick', 'belly_reach', 'roll_up'):
                 mascot.stop_move(name)
         self.home = QPointF(self.puck.pos)
 

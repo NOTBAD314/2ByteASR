@@ -4,6 +4,7 @@ from fractions import Fraction
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from twobyteasr.exports.export_scratch import diagnostic_path
 import pytest
 from twobyteasr.exports.studio_render import RenderJob,RenderSettings
 from twobyteasr.exports import video_export
@@ -56,7 +57,7 @@ def test_actual_raster_loop_and_final_command_share_exact_finite_frames(tmp_path
         assert float(command[command.index('-t')+1])>float(Fraction(count-1)/Fraction(str(fps)))
         # Original ASS remains at project time; resolved media is not seeked twice.
         assert '-ss' not in command
-    receipt=json.loads(Path(job.output_path).with_suffix('.composition-frame-clock.json').read_text('utf8'))
+    receipt=json.loads(diagnostic_path(job, '.composition-frame-clock.json').read_text('utf8'))
     assert receipt['status']=='raster_encoded' and receipt['written_frames']==count
     assert job.duration_seconds==duration and job.export_context=={'owner':'unchanged'}
 

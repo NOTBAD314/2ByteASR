@@ -29,7 +29,10 @@ def build_control_qss(theme: ThemeDefinition) -> str:
     bg3 = theme.input_surface
     hover = theme.selected
     pressed = theme.accent_soft
-    popup = theme.surface_elevated
+    # Opened lists, menus and tips stand off the panel (2026-12-10, ``soft_qss.popup_tokens``).
+    from .soft_qss import popup_tokens
+    lifted = popup_tokens(theme)
+    popup, popup_edge, popup_hover = lifted.sheet, lifted.edge, lifted.hover
     modal = theme.surface
     border = theme.border
     border_d = theme.border_strong
@@ -100,7 +103,7 @@ QComboBox::down-arrow, QComboBox::down-arrow:on {{
 QComboBox QAbstractItemView, QComboBox QListView, QComboBox QTreeView {{
     background: {popup};
     color: {text};
-    border: 1px solid {border_d};
+    border: 1px solid {popup_edge};
     outline: 0;
     selection-background-color: {hover};
     selection-color: {text};
@@ -112,7 +115,7 @@ QComboBox QAbstractItemView::item, QComboBox QListView::item {{
     background: {popup};
 }}
 QComboBox QAbstractItemView::item:hover, QComboBox QListView::item:hover {{
-    background: {hover};
+    background: {popup_hover};
     color: {text};
 }}
 QComboBox QAbstractItemView::item:selected, QComboBox QListView::item:selected {{
@@ -156,7 +159,7 @@ QHeaderView::section {{
 QMenu {{
     background: {popup};
     color: {text};
-    border: 1px solid {border_d};
+    border: 1px solid {popup_edge};
     border-radius: {RADIUS_SCALE['control']}px;
     padding: 5px;
     font-family: {UI_FONT_STACK}; font-size: 13px; font-weight: 500;
@@ -169,7 +172,7 @@ QMenu::item {{
     border-radius: 6px;
 }}
 QMenu::item:selected {{
-    background: {hover};
+    background: {popup_hover};
     color: {text};
 }}
 QMenu::item:disabled {{
@@ -177,14 +180,14 @@ QMenu::item:disabled {{
 }}
 QMenu::separator {{
     height: 1px;
-    background: {border};
+    background: {lifted.separator};
     margin: 4px 8px;
 }}
 QMenu::right-arrow {{ image: url({submenu_arrow}); width: 12px; height: 12px; }}
 QToolTip {{
     background: {popup};
     color: {text};
-    border: 1px solid {border_d};
+    border: 1px solid {popup_edge};
     padding: 6px 10px;
     font-family: {UI_FONT_STACK}; font-size: 12px; font-weight: 500;
 }}

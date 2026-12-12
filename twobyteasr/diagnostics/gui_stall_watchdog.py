@@ -115,9 +115,8 @@ class GuiStallWatchdog(QObject):
         self.stall_count = 0
         self.longest_stall_ms = 0.0
         self.recent: deque[dict] = deque(maxlen=64)
-        self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self._timer.setInterval(BEAT_MS)
+        from ..design.gui_heartbeat import GuiHeartbeat
+        self._timer=GuiHeartbeat(self,BEAT_MS)
         self._timer.timeout.connect(self._beat)
         self._thread = threading.Thread(target=self._watch, name="gui-stall-watchdog", daemon=True)
         self._dump_file = None

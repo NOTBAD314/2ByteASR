@@ -83,14 +83,11 @@ def start(window, out):
                 if index.data(Qt.ItemDataRole.UserRole)==asset_id:
                     panel.assets.setCurrentIndex(index); panel.assets.scrollTo(index)
                     if double:
-                        # QListView doubleClicked is exercised with actual Qt mouse input.
+                        # A click on the card opens it in the source monitor (2026-12-10: a double
+                        # click now adds it at the playhead), exercised with actual Qt mouse input.
                         rect=panel.assets.visualRect(index)
                         QTest.mouseClick(panel.assets.viewport(),Qt.MouseButton.LeftButton,
                                          Qt.KeyboardModifier.NoModifier,rect.center())
-                        QTest.mouseDClick(panel.assets.viewport(),Qt.MouseButton.LeftButton,
-                                          Qt.KeyboardModifier.NoModifier,rect.center())
-                        QTest.mouseRelease(panel.assets.viewport(),Qt.MouseButton.LeftButton,
-                                           Qt.KeyboardModifier.NoModifier,rect.center())
                     return
             raise KeyError(asset_id)
 

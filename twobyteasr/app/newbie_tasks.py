@@ -39,6 +39,8 @@ TASKS = (
     Task('translate', '翻译一次字幕', '工作台「翻译所选」，或首页「字幕显示」选双语', 'ai'),
     Task('cut_video', '在播放头切开一次视频', '工作台：播放头放好按 Ctrl+K', 'cut'),
     Task('render', '压制一段带字幕的视频', '工作台「导出音视频」（Ctrl+Shift+E）', 'render'),
+    # 2026-12-10: the 章节向导 (ticked when it writes chapters).
+    Task('chapter_wizard', '用章节向导给片子分章', '视频页「章节进度条」→「打开章节向导」（Alt+C）'),
 )
 BY_KEY = {task.key: task for task in TASKS}
 

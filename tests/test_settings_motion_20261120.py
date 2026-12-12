@@ -22,7 +22,10 @@ def app():
     app = QApplication.instance() or QApplication([])
     from twobyteasr.design import transitions
     transitions.install(app)
-    return app
+    yield app
+    from PySide6.QtCore import QCoreApplication,QEvent
+    QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
+    app.processEvents()
 
 
 def _translucent_stack():
@@ -182,3 +185,19 @@ def test_bunny_layers_wait_while_a_motion_plays_but_never_for_long(monkeypatch):
     began = time.monotonic()
     mascot_assets._wait_for_quiet(began + 5)
     assert time.monotonic() - began < 0.05
+
+def test_hidden_surface_retires_its_frame_timer(app):
+    from PySide6.QtWidgets import QDialog
+    from twobyteasr.design.dialog_surface_motion import DialogSurfaceMotion
+    dialog=QDialog()
+    dialog.setProperty('transitionMotion',False)
+    effect=DialogSurfaceMotion(dialog,None,16,lambda:None)
+    dialog.setGraphicsEffect(effect)
+    dialog.show()
+    effect.prepare()
+    timer=effect.timer
+    assert timer.isActive()
+    dialog.hide()
+    assert not timer.isActive()
+    app.processEvents()
+    dialog.deleteLater()

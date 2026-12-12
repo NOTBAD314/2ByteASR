@@ -157,6 +157,19 @@ class RecognitionOutcome:
             lines.extend(line("原任务诊断：{reason}", reason=error) for error in self.historical_core_errors)
         return tuple(lines)
 
+def delivered_text_edits(events):
+    """(names written into the subtitles, suggestions waiting), or None when unrecorded.
+
+    A shard that ran again replaces its earlier count.
+    """
+    rows = {row.get("shard_id") or index: row for index, row in enumerate(events)
+            if isinstance(row, dict) and row.get("event") == "recognition_text_proposals"}
+    if not rows:
+        return None
+    return (sum(_int(row.get("alias_edits_applied")) for row in rows.values()),
+            sum(_int(row.get("proposal_count")) for row in rows.values()))
+
+
 def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutcome:
     """Derive display state without mutating or upgrading historical evidence."""
     payload = _dict(payload)
@@ -198,6 +211,10 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
     processed_records = _int(result.get("segment_count")) or success_records + fallback_records
     context = _dict(polish.get("term_context"))
     accepted_edits = _int(context.get("accepted_edits")) if "accepted_edits" in context else sum(len(row.get("edits") or []) for row in events if row.get("event") == "cloud_correction_applied")
+    delivery = delivered_text_edits(events)
+    if delivery is not None:
+        # The analysis counts edits before delivery; only these reached the subtitles.
+        accepted_edits = delivery[0]
     if polish.get('status')=='partial' or fallback_records or _int(polish.get("fallback_batches")):
         polish_status, polish_label = "partial", "部分AI文字校对未完成"
     elif polish and (polish.get('status')=='completed' or success_records or _int(polish.get("success_batches"))):

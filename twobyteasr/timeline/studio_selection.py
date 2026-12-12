@@ -190,6 +190,13 @@ def copy_selection_command(project, selection, delta_ms, *, page=None, locked_sp
         clone.timeline_out_ms += delta
         track.clips.append(clone)
         copied.audio_ids.add(clone.id)
+    from . import parenting
+    for track in working.video_tracks:
+        for clone in track.clips:
+            if clone.id in copied.video_ids and (ref := (clone.effects or {}).get(parenting.KEY)):
+                clone.effects.update(parenting.remap({parenting.KEY: ref}, video_ids))
+    from . import clip_matte
+    clip_matte.after_copy([clip for track in working.video_tracks for clip in track.clips if clip.id in copied.video_ids])
     receipts = working.studio_state.get(KEY, {}).get('instances', {})
     copied_cues = {}
     for cue in cues:
@@ -197,6 +204,7 @@ def copy_selection_command(project, selection, delta_ms, *, page=None, locked_sp
         clone.id = f'cue-{uuid.uuid4().hex[:12]}'
         if cue.id in receipts:
             receipts[clone.id] = copy.deepcopy(receipts[cue.id])
+            receipts[clone.id].update(parenting.remap({parenting.KEY: receipts[clone.id].get(parenting.KEY)}, video_ids))
         shift_caption(working, clone, delta)
         working.cues.append(clone)
         copied_cues[cue.id] = clone.id

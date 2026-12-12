@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "twobyte-gpu"
+version = "0.1.0"
+description = "Compositing engine for 2ByteASR (Rust + wgpu)"
+requires-python = ">=3.10"
+license = "GPL-3.0-only"
+
+[tool.maturin]
+manifest-path = "crates/tb-py/Cargo.toml"
+module-name = "twobyte_gpu"
+features = ["pyo3/extension-module"]

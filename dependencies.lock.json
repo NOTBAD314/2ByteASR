@@ -2021,5 +2021,31 @@
     "uv_url": "https://github.com/astral-sh/uv/releases/download/0.11.7/uv-x86_64-pc-windows-msvc.zip",
     "uv_sha256": "fe0c7815acf4fc45f8a5eff58ed3cf7ae2e15c3cf1dceadbd10c816ec1690cc1",
     "python_version": "3.12.13"
+  },
+  "optional_components": {
+    "puppet-core-pack": {
+      "title": "木偶动画核心包",
+      "summary": "给立绘放图钉、让头发和衣摆摆动，以及骨骼与参数变形用的引擎和编辑器",
+      "version": "0.1.0",
+      "license": "GPL-3.0-only",
+      "entry": "engine/index.ts",
+      "entry_sha256": ""
+    },
+    "puppet-ai-decompose": {
+      "title": "木偶 AI 拆层",
+      "summary": "把单张立绘拆成分层并补全被遮住的部分",
+      "version": "0.0.0",
+      "license": "见组件说明",
+      "entry": "",
+      "entry_sha256": ""
+    },
+    "puppet-ai-autorig": {
+      "title": "木偶 AI 绑骨",
+      "summary": "从单张图找出关节并生成骨架",
+      "version": "0.0.0",
+      "license": "见组件说明",
+      "entry": "",
+      "entry_sha256": ""
+    }
   }
 }

@@ -37,6 +37,32 @@ def normalized(text):
 class OcrLine:
     text: str
     confidence: float | None = None
+    # Where the line is in the frame, as fractions of its width and height: (x, y, w, h).
+    # None for indexes written before 2026-12-09 and for engines that do not say.
+    box: tuple[float, float, float, float] | None = None
+
+
+def _box(value, width=None, height=None):
+    """A normalized (x, y, w, h), from [x, y, w, h] in pixels or fractions, or four corner points."""
+    try:
+        if not value:
+            return None
+        if all(isinstance(point, (list, tuple)) for point in value):
+            xs, ys = [float(p[0]) for p in value], [float(p[1]) for p in value]
+            x, y, w, h = min(xs), min(ys), max(xs)-min(xs), max(ys)-min(ys)
+        else:
+            x, y, w, h = (float(part) for part in value)
+        if width and height:
+            x, y, w, h = x/width, y/height, w/width, h/height
+        x, y = max(0., min(1., x)), max(0., min(1., y))
+        w, h = max(0., min(1.-x, w)), max(0., min(1.-y, h))
+        return (round(x, 5), round(y, 5), round(w, 5), round(h, 5)) if w > 0 and h > 0 else None
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _stored_line(row):
+    return OcrLine(str(row['text']), row.get('confidence'), _box(row.get('box')))
 
 
 @dataclass(frozen=True)
@@ -89,8 +115,11 @@ try {
      $stream=Await-Op ($file.OpenReadAsync()) $streamT
      $decoder=Await-Op ($decoderT::CreateAsync($stream)) $decoderT
      $bitmap=Await-Op ($decoder.GetSoftwareBitmapAsync()) $bitmapT
-     $lines=@(); foreach ($engine in $engines) { $result=Await-Op ($engine.RecognizeAsync($bitmap)) $resultT; foreach ($line in $result.Lines) { $lines+=@($line.Text) } }
-     Emit @{lines=@($lines)}
+     $lines=@(); foreach ($engine in $engines) { $result=Await-Op ($engine.RecognizeAsync($bitmap)) $resultT; foreach ($line in $result.Lines) {
+       $l=[double]::MaxValue; $t=[double]::MaxValue; $r=0.0; $b=0.0
+       foreach ($word in $line.Words) { $box=$word.BoundingRect; $l=[Math]::Min($l,$box.X); $t=[Math]::Min($t,$box.Y); $r=[Math]::Max($r,$box.X+$box.Width); $b=[Math]::Max($b,$box.Y+$box.Height) }
+       if ($r -gt $l) { $lines+=@(@{t=$line.Text; b=@($l,$t,($r-$l),($b-$t))}) } else { $lines+=@(@{t=$line.Text}) } } }
+     Emit @{lines=@($lines); w=$bitmap.PixelWidth; h=$bitmap.PixelHeight}
    } catch { Emit @{error=$_.Exception.Message} } finally { if ($null -ne $bitmap) { $bitmap.Dispose() }; if ($null -ne $stream) { $stream.Dispose() } }
  }
 } catch { Emit @{error=$_.Exception.Message}; exit 1 }
@@ -144,16 +173,25 @@ class WinRTOcr:
         self.reader.start()
         self.languages = tuple(self._read(cancel)['languages'])
 
+    def start(self, cancel):
+        """Start the bridge now, so the first picture does not wait for it."""
+        if self.process is None:
+            self._open(cancel)
+
     def recognize(self, path, cancel):
         if self.process is None:
             self._open(cancel)
         self.process.stdin.write(base64.b64encode(str(path.resolve()).encode())+b'\n')
         self.process.stdin.flush()
         seen, lines = set(), []
-        for line in self._read(cancel)['lines']:
-            key = normalized(line)
+        reply = self._read(cancel)
+        width, height = reply.get('w'), reply.get('h')
+        for row in reply['lines']:
+            # Before 2026-12-09 the bridge sent bare strings; a running copy may still.
+            text, box = (row, None) if isinstance(row, str) else (str(row.get('t', '')), row.get('b'))
+            key = normalized(text)
             if key and key not in seen:
-                lines.append(OcrLine(line.strip()))
+                lines.append(OcrLine(text.strip(), None, _box(box, width, height)))
                 seen.add(key)
         return tuple(lines)
 
@@ -240,16 +278,25 @@ class RapidOcr:
         self.reader.start()
         self._read(cancel, self.START_TIMEOUT_S)
 
+    def start(self, cancel):
+        """Start the worker now, so the first picture does not wait for the models to load."""
+        if self.process is None:
+            self._open(cancel)
+
     def recognize(self, path, cancel):
         try:
             if self.process is None:
                 self._open(cancel)
             self.process.stdin.write(json.dumps({'path': str(Path(path).resolve())}).encode('utf-8')+b'\n')
             self.process.stdin.flush()
-            rows = self._read(cancel, self.READ_TIMEOUT_S)['lines']
+            reply = self._read(cancel, self.READ_TIMEOUT_S)
         except (BrokenPipeError, OSError) as exc:
             raise BackendUnavailable('RapidOCR 识别进程意外退出；可改用 Windows OCR。') from exc
-        return tuple(OcrLine(str(text).strip(), round(float(score), 4)) for text, score in rows if str(text).strip())
+        width, height = (reply.get('size') or (None, None))[:2]
+        # Rows are [text, score] or, since 2026-12-09, [text, score, corner points].
+        return tuple(OcrLine(str(row[0]).strip(), round(float(row[1]), 4),
+                             _box(row[2], width, height) if len(row) > 2 else None)
+                     for row in reply['lines'] if str(row[0]).strip())
 
     def close(self):
         if self.process is not None:
@@ -341,10 +388,67 @@ def decoded_frames(source, start_ms, end_ms, step_ms, directory, cancel):
                     yield stamp, file
 
 
-def scan_identity(source, start_ms, end_ms, step_ms, backend):
+def scan_identity(source, start_ms, end_ms, step_ms, backend, region=None, skip_bottom=0.):
     source = Path(source).resolve(strict=True)
     stat = source.stat()
-    return [3, os.path.normcase(str(source)), stat.st_size, stat.st_mtime_ns, start_ms, end_ms, step_ms, backend.cache_id]
+    identity = [3, os.path.normcase(str(source)), stat.st_size, stat.st_mtime_ns, start_ms, end_ms, step_ms, backend.cache_id]
+    region, skip_bottom = clean_area(region, skip_bottom)
+    if region is not None or skip_bottom:
+        # Only a limited scan says so: an index of the whole picture keeps its old identity.
+        identity.append(['area', list(region) if region else None, skip_bottom])
+    return identity
+
+
+def clean_area(region=None, skip_bottom=0.):
+    """(region, skip): the part of the picture to read as (x, y, w, h) fractions, None for all of
+    it, and how much of the bottom to leave out (the burned-in subtitle band), 0 to 0.6."""
+    box = _box(region) if region is not None else None
+    if box is not None and box[2]*box[3] >= .999:
+        box = None
+    try:
+        skip = round(max(0., min(.6, float(skip_bottom or 0))), 4)
+    except (TypeError, ValueError):
+        skip = 0.
+    return box, skip
+
+
+def read_area(backend, path, cancel, region=None, skip_bottom=0., scratch=None):
+    """OCR only ``region`` of the picture, with the bottom ``skip_bottom`` of the frame blacked out;
+    boxes come back in whole-frame fractions and a line whose middle is in the skipped band is
+    dropped (2026-12-09, user: 框选 ROI 与「跳过底部主字幕带」)."""
+    region, skip = clean_area(region, skip_bottom)
+    if region is None and not skip:
+        return tuple(backend.recognize(Path(path), cancel))
+    x, y, w, h = region or (0., 0., 1., 1.)
+    band = 1. - skip
+    with Image.open(path) as image:
+        picture = image.convert('RGB')
+    width, height = picture.size
+    left, top = round(x*width), round(y*height)
+    right, bottom = max(left+1, round((x+w)*width)), max(top+1, round((y+h)*height))
+    crop = picture.crop((left, top, right, bottom))
+    if skip:
+        cut = round(band*height) - top
+        if cut <= 0:
+            return ()
+        if cut < crop.height:
+            crop.paste((0, 0, 0), (0, cut, crop.width, crop.height))
+    handle, name = tempfile.mkstemp(suffix='.png', prefix='area-', dir=scratch)
+    os.close(handle)
+    try:
+        crop.save(name)
+        lines = backend.recognize(Path(name), cancel)
+    finally:
+        Path(name).unlink(missing_ok=True)
+    kept, cw, ch = [], (right-left)/width, (bottom-top)/height
+    for line in lines:
+        box = line.box
+        if box is not None:
+            box = _box((left/width + box[0]*cw, top/height + box[1]*ch, box[2]*cw, box[3]*ch))
+            if box is not None and box[1] + box[3]/2 >= band:
+                continue
+        kept.append(replace(line, box=box))
+    return tuple(kept)
 
 
 def _location(cache, identity):
@@ -362,21 +466,29 @@ def load_cached(cache, identity):
             name = row['thumbnail']
             if not re.fullmatch(r'[a-f0-9]{64}\.jpg', name) or not (root/name).is_file():
                 return None
-            frames.append(FrameRecord(row['at_ms'], row['last_ms'], str(root/name), tuple(OcrLine(**line) for line in row['lines'])))
+            frames.append(FrameRecord(row['at_ms'], row['last_ms'], str(root/name), tuple(_stored_line(line) for line in row['lines'])))
         return ScanResult(tuple(frames), data['samples'], data['backend'], tuple(data['languages']), True)
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
+def has_boxes(result):
+    """False when the index has text but no line says where it is (written before boxes existed)."""
+    lines = [line for frame in result.frames for line in frame.lines]
+    return not lines or any(line.box is not None for line in lines)
+
+
 def scan_video(source, start_ms, end_ms, *, cache, step_ms=2000, backend=None, cancel=None,
-               progress=None, decoder=decoded_frames):
+               progress=None, decoder=decoded_frames, region=None, skip_bottom=0., require_boxes=False):
     if start_ms < 0 or end_ms <= start_ms or not 250 <= step_ms <= 30_000:
         raise ValueError('区间须非空；采样步长须为 0.25–30 秒')
     backend = backend or select_backend()
-    identity = scan_identity(source, start_ms, end_ms, step_ms, backend)
+    region, skip_bottom = clean_area(region, skip_bottom)
+    area = dict(region=region, skip_bottom=skip_bottom) if region is not None or skip_bottom else {}
+    identity = scan_identity(source, start_ms, end_ms, step_ms, backend, **area)
     cancel = cancel or threading.Event()
     existing = load_cached(cache, identity)
-    if existing is not None:
+    if existing is not None and (not require_boxes or has_boxes(existing)):
         return existing
     cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
@@ -395,7 +507,7 @@ def scan_video(source, start_ms, end_ms, *, cache, step_ms=2000, backend=None, c
                 if same_frame(previous, current) and stamp-frames[-1].last_ms <= step_ms*1.6:
                     frames[-1] = replace(frames[-1], last_ms=stamp)
                 else:
-                    lines = backend.recognize(path, cancel)
+                    lines = read_area(backend, path, cancel, region, skip_bottom, staging)
                     digest = hashlib.sha256(path.read_bytes()).hexdigest()+'.jpg'
                     if not (staging/digest).exists():
                         shutil.copyfile(path, staging/digest)
@@ -411,7 +523,7 @@ def scan_video(source, start_ms, end_ms, *, cache, step_ms=2000, backend=None, c
             raise ScanCancelled()
         if not count:
             raise ValueError('所选区间没有可解码的视频帧')
-        if identity != scan_identity(source, start_ms, end_ms, step_ms, backend):
+        if identity != scan_identity(source, start_ms, end_ms, step_ms, backend, **area):
             raise RuntimeError('扫描期间素材已改变；请重新扫描')
         data = dict(identity=identity, backend=backend.name, languages=backend.languages,
                     samples=count, frames=[asdict(frame) for frame in frames])

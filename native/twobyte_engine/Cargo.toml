@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+tb-geom = { path = "crates/tb-geom" }
+tb-scene = { path = "crates/tb-scene" }
+tb-gpu = { path = "crates/tb-gpu" }
+tb-vector = { path = "crates/tb-vector" }
+tb-text = { path = "crates/tb-text" }
+tb-paint = { path = "crates/tb-paint" }
+hokusai = { path = "vendor/hokusai" }      # a trimmed copy, see vendor/hokusai/README.md
+glam = "0.34"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wgpu = "31"
+log = "0.4"
+pollster = "1"
+bytemuck = { version = "1", features = ["derive"] }
+pyo3 = "0.30"
+# Shape layers (tb-vector). Pinned exactly: their output is part of what preview = export means.
+kurbo = "=0.13.1"
+i_overlay = "=9.3.0"
+tiny-skia = { version = "=0.11.4", default-features = false, features = ["std", "simd"] }
+# Text layers (tb-text). Parley's engine crate: shaping (HarfRust), bidi and line break opportunities
+# (ICU4X). Pinned exactly for the same reason. No `system` font lookup anywhere in here.
+parley_engine = { version = "=0.14.0", default-features = false, features = ["std"] }
+parlance = { version = "=0.1.2", default-features = false, features = ["std"] }
+linebender_resource_handle = { version = "=0.1.1", default-features = false }
+harfrust = { version = "=0.16.2", default-features = false, features = ["std"] }
+skrifa = { version = "=0.50.0", default-features = false, features = ["std"] }
+icu_properties = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
+# WOFF2 and WOFF to TTF/OTF (tb-text woff.rs): Brotli and zlib streams, pure Rust.
+brotli-decompressor = { version = "=6.4.2", default-features = false }
+miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
+# Paint layers (tb-paint): exp, sin and the like for brush strokes, the same on every CPU.
+libm = "=0.2.16"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4

@@ -430,7 +430,8 @@ class _TitleDrag(QObject):
         bounds = getattr(window, '_window_bounds', None)
         if bounds is not None:
             bounds.begin_interaction('title-armed')
-        QApplication.instance().installEventFilter(self)
+        from ..design.app_events import listen_types
+        listen_types(self, 'Close', 'Hide', 'KeyPress', 'MouseButtonRelease', 'UngrabMouse', 'WindowDeactivate')
         self.timer = QTimer(self)
         self.timer.setInterval(10)
         self.timer.timeout.connect(self.poll)
@@ -444,7 +445,8 @@ class _TitleDrag(QObject):
         native = self.phase == 'native'
         self.phase = 'finished'
         self.timer.stop()
-        QApplication.instance().removeEventFilter(self)
+        from ..design.app_events import unlisten
+        unlisten(self)
         if getattr(self.window, '_title_drag', None) is self:
             self.window._title_drag = None
         bounds = getattr(self.window, '_window_bounds', None)
@@ -745,7 +747,8 @@ class WindowBounds(QObject):
         self._prior_user_position = self.user_position
         self.user_position = None
         if owner == 'manual-resize':
-            QApplication.instance().installEventFilter(self)
+            from ..design.app_events import listen_types
+            listen_types(self, 'Close', 'Hide', 'KeyPress', 'MouseButtonPress', 'Move', 'Resize', 'ScreenChangeInternal', 'Show', 'UngrabMouse', 'WindowDeactivate', 'WindowStateChange')
         trace_motion(self.widget, 'interaction-start', actor=owner, reason='new-user-intent')
 
     def end_interaction(self, reason, *, moved=True):
@@ -753,7 +756,8 @@ class WindowBounds(QObject):
         was_manual_resize = self.owner == 'manual-resize'
         self.owner = 'idle'
         if was_manual_resize:
-            QApplication.instance().removeEventFilter(self)
+            from ..design.app_events import unlisten
+            unlisten(self)
             self.widget._resize_dragging = False
             self.widget._resize_edge = None
             self.widget._resize_start_geom = self.widget._resize_start_pos = None

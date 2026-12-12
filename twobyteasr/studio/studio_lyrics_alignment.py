@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QProgressDialog, QVBoxLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QVBoxLayout,
 )
 
 from ..i18n import tr
@@ -271,7 +271,8 @@ def show(page, *, draft_text="", enhanced=False, scene_hint=""):
 
     progress_text = ("正在判断选区声音…" if request.scene_probe else
                      "正在对齐选区歌词…" if lines else "正在生成歌词草稿…")
-    progress = QProgressDialog(tr(progress_text), tr("取消"), 0, 0, page)
+    from ..app.busy_dialog import BusyDialog
+    progress = BusyDialog(tr(progress_text), tr("取消"), 0, 0, page)
     progress.setWindowModality(Qt.WindowModality.NonModal)
     progress.canceled.connect(cancel.set)
     page.destroyed.connect(lambda *_: cancel.set())

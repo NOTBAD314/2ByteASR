@@ -197,7 +197,8 @@ class CompletionExportDialog(QDialog):
         self._subtitle_task = SubtitleExportTask(snapshot, folder, self.name.text(), options.formats,
             (), options.speaker_mode, True, export_subtitle_artifacts, export_language_layers,
             time.perf_counter() - began, label_combined_txt=options.label_combined_txt,
-            punctuation_mode=options.punctuation_mode)
+            punctuation_mode=options.punctuation_mode, jianying_mode=options.jianying_mode,
+            karaoke_tag=options.karaoke_tag)
         self.export_button.setEnabled(False)
         self._subtitle_poll = QTimer(self)
         self._subtitle_poll.setInterval(30)

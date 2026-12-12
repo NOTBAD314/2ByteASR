@@ -295,7 +295,8 @@ def test_workbench_headed_source_pixels(app, tmp_path):
         for label, rec in records.items():
             assert all((green > red+45 if label=='landscape' else red > green+45) for red,green,blue in rec['mpv_samples']), rec
             if os.getenv('W2A_REQUIRE_DESKTOP'): assert rec['matches'] or rec['desktop_match'], rec
-            assert 0 <= rec['top'] < 50 and 0 <= rec['gap'] <= 6, rec
+            # 2026-12-10: the size grip sits between the picture and the desk.
+            assert 0 <= rec['top'] < 50 and 0 <= rec['gap'] <= 6 + monitor.size_grip.height(), rec
             assert abs(rec['side_margins'][0]-rec['side_margins'][1]) <= 2, rec
             assert all(rec['inside']) and all(rec['guarded']) and all(rec['pool_tools_direct']) and rec['ruler'] and rec['meter'], rec
             width,height = rec['video']; reference = 16/9 if label=='landscape' else 9/16
@@ -439,7 +440,9 @@ def test_audio_panel_live_clock_scan_and_marker(app, stereo_fixture, tmp_path, m
 def test_source_desk_three_clicks_and_drag_selected_range(app, workbench, monkeypatch):
     from PySide6.QtCore import QPointF
     from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
-    from tests.test_studio_source_monitor_ui import _double_click, _lane_point
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QMouseEvent
+    from tests.test_studio_source_monitor_ui import _lane_point
     from twobyteasr.studio import studio_source_monitor
     panel = workbench.media_pool_panel
     monitor = workbench.source_monitor
@@ -449,7 +452,15 @@ def test_source_desk_three_clicks_and_drag_selected_range(app, workbench, monkey
                  if panel.proxy.index(row, 0).data(Qt.ItemDataRole.UserRole + 1).display_name == 'clip.mp4')
     asset = index.data(Qt.ItemDataRole.UserRole + 1)
     panel.assets.doItemsLayout()
-    _double_click(panel.assets.viewport(), panel.assets.visualRect(index).center())
+    # 2026-12-10 (user): a single click previews in the source monitor (a double click adds at the playhead).
+    viewport, spot = panel.assets.viewport(), panel.assets.visualRect(index).center()
+    for kind, buttons in ((QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+                          (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+        QApplication.sendEvent(viewport, QMouseEvent(kind, QPointF(spot), QPointF(viewport.mapToGlobal(spot)),
+                                                     Qt.MouseButton.LeftButton, buttons, Qt.KeyboardModifier.NoModifier))
+    QApplication.processEvents()
+    assert stack.index() == stack.count() and not [c for t in workbench.project.video_tracks for c in t.clips
+                                                   if c.asset_id == asset.asset_id]
     assert workbench.source_tabs.currentWidget() is monitor and monitor.asset_id == asset.asset_id
     monitor.set_boundary('in_ms', 500); monitor.set_boundary('out_ms', 2500)
     def clips(tracks):
@@ -489,8 +500,9 @@ def test_source_desk_three_clicks_and_drag_selected_range(app, workbench, monkey
 
 
 def test_workbench_guide_adapters_snap_caption_and_compositor(app, workbench, monkeypatch):
-    from PySide6.QtCore import QEvent, QPointF, QSignalBlocker
-    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtCore import QEvent, QPointF, QRectF, QSignalBlocker
+    from PySide6.QtGui import QMouseEvent, QTransform
+    from twobyteasr.playback.transform_gizmo import Hit
     from twobyteasr.studio.canvas_rulers_guides import Guide
     rulers = workbench.canvas_guides
     rulers.set_requested(True, remember=False)  # off by default since 2026-12-04
@@ -507,8 +519,9 @@ def test_workbench_guide_adapters_snap_caption_and_compositor(app, workbench, mo
     monkeypatch.setattr(scene, '_layers', [layer]); monkeypatch.setattr(scene, '_selected_clip_id', 'guide-test')
     values = {'position_x': .32 - 1 / scene.width(), 'position_y': .5 - 1 / scene.height()}
     start = QPointF(25, 25)
-    monkeypatch.setattr(scene, '_drag', {'clip_id': 'guide-test', 'track_id': 'V2', 'mode': 'move',
-                                        'start': start, 'transform': values})
+    monkeypatch.setattr(scene, '_drag', {'clip_id': 'guide-test', 'track_id': 'V2', 'hit': Hit('move'),
+                                        'start': start, 'transform': values,
+                                        'frame': (QRectF(-50, -50, 100, 100), QTransform())})
     with QSignalBlocker(scene):
         for modifier, wanted in ((Qt.KeyboardModifier.NoModifier, (.32, .5)),
                                  (Qt.KeyboardModifier.AltModifier, tuple(values.values()))):

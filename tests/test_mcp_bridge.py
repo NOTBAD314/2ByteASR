@@ -278,7 +278,7 @@ def test_official_sdk_client_full_flow(bridge):
         time.sleep(0.01)
     thread.join(5)
     assert log.get("done"), (log.get("error"), sorted(log))
-    assert "preview_text_edits" in log["tools"] and "run_shell" not in log["tools"] and len(log["tools"]) == 31
+    assert "preview_text_edits" in log["tools"] and "run_shell" not in log["tools"] and len(log["tools"]) == 44
     assert {"preview_replace", "preview_punctuation_style"} <= set(log["tools"])
     assert {"list_glossaries", "search_glossary", "preview_glossary_changes"} <= set(log["tools"])
     # A real handshake plus tool calls: the app now knows the client actually connected.

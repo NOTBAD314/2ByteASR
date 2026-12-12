@@ -101,6 +101,34 @@ def hops(k: float, count: int, height: float) -> float:
     return -abs(math.sin(k * count * math.pi)) * height
 
 
+def blend_poses(a: Pose, b: Pose, w: float) -> Pose:
+    """2026-12-11: pose ``a`` easing into ``b`` (``w`` 0..1) — every number in between, the switches
+    (eyes, mouth, facing, base, gravity) already ``b``'s. Moves that do not start where the last one
+    stopped (her moves on her back, switched mid-roll) blend for a moment instead of jumping."""
+    w = ease(w)
+
+    def mix(x, y):
+        return x + (y - x) * w
+
+    def paw(value):
+        x, y, angle, *scale = value
+        return x, y, angle, (scale[0] if scale else 1.0)
+
+    def mixed(first, second, rest):
+        return {key: tuple(mix(p, q) for p, q in zip(first.get(key, rest), second.get(key, rest)))
+                for key in set(first) | set(second)}
+
+    turns = {key: mix(a.layer_turn.get(key, 0.0), b.layer_turn.get(key, 0.0)) for key in set(a.layer_turn) | set(b.layer_turn)}
+    paws = mixed({key: paw(value) for key, value in a.paws.items()}, {key: paw(value) for key, value in b.paws.items()},
+                 (0.0, 0.0, 0.0, 1.0))
+    return Pose(dx=mix(a.dx, b.dx), dy=mix(a.dy, b.dy), turn=mix(a.turn, b.turn), sx=mix(a.sx, b.sx), sy=mix(a.sy, b.sy),
+                spin=mix(a.spin, b.spin), mirror=b.mirror, layer_turn=turns,
+                layer_shift=mixed(a.layer_shift, b.layer_shift, (0.0, 0.0)), blush=mix(a.blush, b.blush),
+                blush_scale=mix(a.blush_scale, b.blush_scale), lens_flash=mix(a.lens_flash, b.lens_flash), paws=paws,
+                fog=mix(a.fog, b.fog), eyes_closed=b.eyes_closed, mouth_open=b.mouth_open, glare=b.glare, base=b.base,
+                hang=mix(a.hang, b.hang), gravity=b.gravity)
+
+
 def _ears(left: float, right: float) -> dict:
     return {'左耳': left, '右耳': right}
 
@@ -202,11 +230,23 @@ def _shake(k, t):         # A14 摇头
     return Pose(turn=15 * swing, dx=10 * swing, layer_turn=_ears(-14 * swing, -14 * swing))
 
 
+STRETCH_TALL = .05        # how much taller she gets at the top of a stretch (and STRETCH_TALL / 2 thinner)
+
+
 def _stretch(k, t):       # A15 伸懒腰
-    up = window(k, 0, .35, .55, .7)
-    down = window(k, .62, .72, .8, 1)
-    return Pose(sx=1 - .14 * up + .1 * down, sy=1 + .24 * up - .12 * down,
-                paws={'left': (-205 * up, -170 * up, -25 * up, 1 + .6 * up), 'right': (205 * up, -170 * up, 25 * up, 1 + .6 * up)},
+    """2026-12-08 (user: stretching, her whole head goes pointed — odd): she is all head, and the old
+    stretch drew the whole picture a quarter taller and a seventh thinner, an egg with a point. Now
+    the stretch is in what she does: up on tiptoe, ears straight up and quivering, paws up and out, a
+    slow sway from side to side, then she sinks back with a small soft squash and her ears flop."""
+    up = window(k, 0, .3, .6, .74)
+    down = window(k, .66, .78, .84, 1)
+    sway = math.sin(t * 2 * math.pi * .9) * up
+    quiver = 2.5 * math.sin(t * 2 * math.pi * 12) * up
+    return Pose(dy=-30 * up + 6 * down, turn=3.5 * sway,
+                sx=1 - STRETCH_TALL / 2 * up + .03 * down, sy=1 + STRETCH_TALL * up - .05 * down,
+                layer_turn=_ears(5 * up + quiver - 9 * down, -5.5 * up - quiver + 9 * down),
+                paws={'left': (-150 * up, -150 * up, -28 * up, 1 + .4 * up),
+                      'right': (150 * up, -150 * up, 28 * up, 1 + .4 * up)},
                 eyes_closed=up > .4, mouth_open=.3 < up < .9, base=False)
 
 
@@ -584,6 +624,115 @@ def _creep(k, t):         # 蹑手蹑脚：压低身子，耳朵朝前，小爪�
                 layer_shift={'眉毛': (0, -8)}, base=False)
 
 
+# 2026-12-08 (user: going for the pointer should move in richer, more natural ways): before she
+# leaps she settles low and shimmies like a kitten taking aim; a pointer dawdling by her head she
+# bats at with one paw.
+WIGGLE_S = 0.3                      # one shimmy from side to side (loops)
+BAT_S = 0.46                        # one swat (loops)
+BAT_HIT = .4                        # the part of a swat at which her paw lands
+BAT_READY = (150.0, -190.0, -34.0, 1.5)    # her right paw cocked back over her shoulder ...
+BAT_PAW = (214.0, -112.0, 30.0, 1.7)       # ... and where it comes down, out in front of her face
+BAT_UP_READY = (196.0, -250.0, 30.0, 1.5)  # the same for a pointer over her head: her paw out at her side ...
+BAT_UP_PAW = (128.0, -430.0, -24.0, 1.7)   # ... swung up over her head
+
+
+def _wiggle(k, t):        # 扑之前蹲低、扭屁股瞄准：头不动，身子左右扭，耳朵朝前（loops: one shimmy）
+    a = math.sin(k * 2 * math.pi)
+    # Her rig turns about her feet: the shift one way and the turn the other keep her head where it is.
+    return Pose(sy=.86, sx=1.07, dy=12, dx=30 * a, turn=3 - 3.8 * a,
+                layer_turn={**_ears(18 + 3 * a, -6 + 3 * a), '脚': 8 * a},
+                paws={'left': (14, -20, 10, 1.05), 'right': (22, -26, 14, 1.05)},
+                layer_shift={'眉毛': (0, 12)}, mouth_open=False, eyes_closed=False, base=False)
+
+
+def _swat(k, ready, paw, up: bool) -> Pose:
+    hit = window(k, .26, BAT_HIT, .52, .9)
+    paw = tuple(a + (b - a) * hit for a, b in zip(ready, paw))
+    bounce = math.sin(max(0.0, k - BAT_HIT) / (1 - BAT_HIT) * math.pi * 3) * (1 - k) if k > BAT_HIT else 0.0
+    if up:                # she stretches up after it, on tiptoe
+        return Pose(turn=3 - 5 * hit, dy=-22 * hit, sy=1 + .04 * hit, sx=1 - .02 * hit,
+                    paws={'right': paw, 'left': (10, -24, 8, 1.05)},
+                    layer_turn=_ears(8 + 10 * hit + 6 * bounce, -6 - 14 * hit + 6 * bounce),
+                    layer_shift={'眉毛': (0, -16)}, mouth_open=hit > .6, eyes_closed=False, base=False)
+    return Pose(turn=-4 + 10 * hit, dx=10 * hit, dy=-8 * (1 - hit), sy=1.02 - .03 * hit, sx=.99 + .015 * hit,
+                paws={'right': paw, 'left': (10, -24, 8, 1.05)},
+                layer_turn=_ears(10 - 12 * hit + 6 * bounce, -8 + 16 * hit + 6 * bounce),
+                layer_shift={'眉毛': (0, -12)}, mouth_open=hit > .6, eyes_closed=False, base=False)
+
+
+def _bat(k, t):           # 伸爪拍光标：一只爪举高，啪地拍下去，再收回来（loops: one swat）
+    return _swat(k, BAT_READY, BAT_PAW, False)
+
+
+def _bat_up(k, t):        # 光标在头顶：踮脚，爪子从旁边往头顶上捞（loops: one swat）
+    return _swat(k, BAT_UP_READY, BAT_UP_PAW, True)
+
+
+# 2026-12-08 (user: more props than the book and the wrench, richer things to do on every page): what
+# she does with the new things in her paws (``bunny_props``) — each loops until the errand stops it.
+SIP_S = 3.4                         # one sip of tea: up to her mouth, a sip, down, a breath out
+NIBBLE_S = 0.9                      # one bite of the carrot (bunny_props.CARROT_BITE_S)
+PEER_S = 2.6                        # one sweep of the magnifier
+WRITE_S = 2.8                       # one line in the notepad, and a look at it
+BOB_S = 0.56                        # one beat with the headphones on
+FLAG_S = 0.8                        # one wave of the flag
+
+
+def _sip(k, t):           # 捧着茶杯：举到嘴边抿一口，眯眼，放下来呼一口气（loops: one sip）
+    up = window(k, .08, .26, .56, .72)
+    tip = window(k, .3, .4, .5, .6)                     # the cup tilted to drink
+    sigh = window(k, .72, .8, .86, .98)
+    return Pose(dy=4 * sigh - 3 * tip, turn=-3 * tip, sy=1 - .015 * sigh, sx=1 + .01 * sigh,
+                paws={'right': (-6, -46 * up, -12 * tip, 1.1), 'left': (6, -46 * up, 12 * tip, 1.1)},
+                layer_turn=_ears(-6 * up - 8 * sigh, 6 * up + 8 * sigh), blush=1 + .6 * up,
+                eyes_closed=up > .5 or sigh > .3, mouth_open=sigh > .5, base=False)
+
+
+def _nibble(k, t):        # 啃胡萝卜：两爪捧到嘴边，小口小口快速嚼，脸鼓鼓（loops: one bite）
+    chew = math.sin(k * 2 * math.pi * 6)                # six quick chews a loop
+    bite = max(0.0, math.sin(k * 2 * math.pi)) ** 2     # she leans in for a bite once a loop
+    return Pose(dy=2 * chew + 4 * bite, sx=1 + .012 * chew, sy=1 - .012 * chew, turn=2 * bite,
+                paws={'right': (-4, -34 - 6 * bite, -6, 1.15), 'left': (10, -30 - 6 * bite, 8, 1.15)},
+                layer_turn=_ears(-6 + 5 * chew, 6 + 5 * chew), blush=1.5, mouth_open=chew > .3,
+                eyes_closed=bite > .6, base=False)
+
+
+def _peer(k, t):          # 举着放大镜凑近看：身子前倾，镜片慢慢扫过去又扫回来（loops: one sweep）
+    sweep = math.sin(k * 2 * math.pi)
+    return Pose(turn=7 + 2 * sweep, dx=14 + 6 * sweep, dy=4,
+                paws={'right': (54 + 26 * sweep, -44 + 8 * math.cos(k * 2 * math.pi), -8 + 10 * sweep, 1.25)},
+                layer_turn=_ears(8 + 4 * sweep, 16 + 4 * sweep), layer_shift={'眉毛': (0, -10)}, base=False)
+
+
+def _write(k, t):         # 在小本本上记：右爪握笔唰唰写一行，抬笔看一眼（loops: one line）
+    along = ease(k / .7) if k < .7 else 1 - ease((k - .7) / .3)
+    writing = window(k, .02, .08, .64, .7)
+    scribble = math.sin(t * 2 * math.pi * 6) * writing
+    look = window(k, .74, .82, .9, .98)                 # pencil up, a look at what she wrote
+    return Pose(dy=8 - 4 * look, turn=-3 + 6 * look,
+                paws={'right': (-36 + 40 * along + 3 * scribble, -4 - 5 * abs(scribble) - 30 * look, -10 + 6 * scribble + 14 * look, 1.1),
+                      'left': (-16, -8, -10, 1.1)},
+                layer_turn=_ears(-8 + 3 * scribble + 10 * look, 6 + 3 * scribble + 10 * look),
+                layer_shift={'眉毛': (0, 8 - 18 * look)}, base=False)
+
+
+def _bob(k, t):           # 戴着耳机跟着节拍点头：一拍一下，耳朵跟着弹，小爪打拍子（loops: one beat）
+    down = math.sin(k * math.pi) ** 2
+    sway = math.sin(t * 2 * math.pi / (4 * BOB_S))      # a lean one way and back over four beats
+    return Pose(dy=14 * down, sy=1 - .035 * down, sx=1 + .02 * down, turn=4 * sway, dx=6 * sway,
+                paws={'left': (-8, -10 - 12 * down, -6), 'right': (8, -22 + 12 * down, 6)},
+                layer_turn=_ears(9 * down - 4 * sway, -9 * down - 4 * sway),
+                eyes_closed=math.sin(t * 2 * math.pi / 6.5) > .1, base=False)
+
+
+def _wave_flag(k, t):     # 挥小旗加油：右爪举高左右挥，脚下一跳一跳（loops: one wave）
+    swing = math.sin(k * 2 * math.pi)
+    hop = abs(swing)
+    return Pose(dy=-16 * hop, turn=3 * swing, sy=1 + .02 * hop,
+                paws={'right': (96 + 10 * swing, -96 - 10 * hop, 18 * swing, 1.3), 'left': (-30, -40 - 16 * hop, -14, 1.2)},
+                layer_turn=_ears(-6 + 8 * swing, 10 + 8 * swing), mouth_open=hop > .5, base=False)
+
+
 def _nuzzle(k, t):        # 蹭蹭：像小猫一样把头歪过去来回蹭，眯眼脸红，耳朵往后贴，小爪踩奶（loops: one rub）
     a = math.sin(k * 2 * math.pi)                      # the rub, from side to side
     press = .5 - .5 * math.cos(k * 4 * math.pi)        # pressing in, twice a rub
@@ -636,6 +785,85 @@ def _roll_up(k, t):       # 翻身起来：一骨碌坐起，蹦一下站好，�
     pose.layer_turn = {**pose.layer_turn, **_ears(pose.layer_turn['左耳'] + 18 * spring,
                                                   pose.layer_turn['右耳'] - 18 * spring)}
     return pose
+
+
+# 2026-12-11 (user: petting her on her back should be a kitten's purr, with more sounds and more ways
+# to play with the pointer): what she does on her back besides rolling — each starts and ends in the
+# still lying pose (``_belly_pose(BELLY_ANGLE, 1)``); BunnyMascot.play(..., blend=) eases between them.
+BELLY_PURR_S = 1.8                  # one slow breath, lying still, eyes shut (loops)
+BELLY_PEEK_S = 1.7                  # the petting stopped: she opens her eyes and beckons with a paw — more?
+BELLY_KICK_S = 0.6                  # a poke in the tummy: her feet kick, she squirms
+BELLY_REACH_S = 0.5                 # the pointer above her: a paw swats up at it
+HUG_S = 1.6                         # pressed and held: she hugs the pointer, eyes shut (loops)
+SNIFF_S = 1.1                       # the pointer resting at her nose: she leans in and sniffs it
+TWIRL_S = 0.8                       # a double click: a hop and a turn in the air
+
+
+def _belly_purr(k, t):    # 被摸肚皮：不打滚了，闭着眼躺着慢慢呼吸，小爪一下一下踩（loops: one breath）
+    breath = math.sin(k * 2 * math.pi)
+    knead = math.sin(t * 2 * math.pi * 1.4)
+    pose = _belly_pose(BELLY_ANGLE + 2.5 * breath, 1.0, kick=.3 * knead)
+    pose.eyes_closed, pose.blush = True, 2.3
+    pose.layer_turn = {**pose.layer_turn, **_ears(-26 + 3 * breath, -18 + 3 * breath)}   # ears laid back, relaxed
+    return pose
+
+
+def _belly_peek(k, t):    # 不摸了：睁开眼睛看你，举起一只小爪勾一勾——「还要」
+    w = window(k, 0, .16, .82, 1)
+    beckon = math.sin((k - .22) / .56 * 2 * math.pi * 2) if .22 < k < .78 else 0.0     # two beckons
+    pose = _belly_pose(BELLY_ANGLE - 5 * w, 1.0)
+    pose.eyes_closed, pose.mouth_open, pose.blush = False, .28 < k < .42, 1.6 + .5 * w
+    x, y, angle, scale = pose.paws['left']
+    pose.paws = {**pose.paws, 'left': (x + 110 * w, y - 26 * w + 12 * beckon, angle + 60 * w + 36 * beckon,
+                                       scale + .25 * w)}
+    pose.layer_turn = {**pose.layer_turn, **_ears(-18 + 14 * w, -10 + 14 * w)}             # ears perk up a little
+    return pose
+
+
+def _belly_kick(k, t):    # 戳肚皮：小脚一阵乱蹬，扭一扭，眯眼张嘴
+    w = window(k, 0, .1, .7, 1)
+    kick = math.sin(k * 2 * math.pi * 3.5) * w
+    pose = _belly_pose(BELLY_ANGLE + 6 * math.sin(k * 2 * math.pi * 1.5) * w, 1.0, kick=kick)
+    pose.eyes_closed, pose.mouth_open, pose.blush = True, w > .3, 2.1 + .5 * w
+    pose.dy -= 10 * abs(math.sin(k * 2 * math.pi * 1.75)) * w                              # a little bounce
+    feet = pose.layer_shift['脚']
+    pose.layer_shift = {**pose.layer_shift, '脚': (feet[0] + 26 * abs(kick), feet[1])}
+    return pose
+
+
+def _belly_reach(k, t):   # 光标在上面：躺着伸出小爪往上一捞
+    hit = window(k, .1, .36, .5, 1)
+    pose = _belly_pose(BELLY_ANGLE - 4 * hit, 1.0)
+    pose.eyes_closed, pose.mouth_open = False, hit > .6
+    x, y, angle, scale = pose.paws['right']
+    pose.paws = {**pose.paws, 'right': (x + 150 * hit, y - 40 * hit, angle + 70 * hit, scale + .3 * hit)}
+    return pose
+
+
+def _hug(k, t):           # 按住不动：抱住光标，闭眼脸红，轻轻左右晃（loops: one sway）
+    sway = math.sin(k * 2 * math.pi)
+    squeeze = .5 - .5 * math.cos(k * 4 * math.pi)
+    return Pose(turn=3 * sway, dx=4 * sway, dy=8 + 3 * squeeze, sx=1 + .03 + .015 * squeeze, sy=1 - .04 - .015 * squeeze,
+                eyes_closed=True, blush=2.4, blush_scale=1.15,
+                layer_turn={**_ears(-22 + 4 * sway, 22 + 4 * sway), '左发': 2 * sway, '右发': 2 * sway},
+                paws={'left': (40, -64 - 4 * squeeze, 30, 1.3), 'right': (-40, -64 - 4 * squeeze, -30, 1.3)},
+                layer_shift={'眉毛': (0, 8)}, base=False)
+
+
+def _sniff(k, t):         # 闻一闻：探过头去，鼻子一抽一抽，耳朵朝前
+    w = window(k, 0, .18, .78, 1)
+    twitch = max(0.0, math.sin(k * 2 * math.pi * 4)) * w
+    return Pose(turn=7 * w, dx=16 * w, dy=6 * w - 3 * twitch, sy=1 - .02 * w + .015 * twitch,
+                layer_turn=_ears(16 * w + 4 * twitch, 4 * w - 4 * twitch),
+                layer_shift={'眉毛': (0, -10 * w)}, eyes_closed=False, mouth_open=False, base=False)
+
+
+def _twirl(k, t):         # 双击：原地一跳，在空中转个身
+    u = ease(k)
+    side = math.cos(u * 2 * math.pi)                                   # 1 → -1 (her back) → 1
+    return Pose(dy=hops(k, 1, 70), sx=max(.22, abs(side)), mirror=side < 0, sy=1 + .05 * math.sin(k * math.pi),
+                layer_turn=_ears(-14 * math.sin(k * math.pi), 14 * math.sin(k * math.pi)),
+                mouth_open=.2 < k < .8, eyes_closed=.2 < k < .8, base=False)
 
 
 MOVES = {
@@ -699,6 +927,22 @@ MOVES = {
     'roll_over': Move(ROLL_OVER_S, _roll_over, title='躺倒'),
     'belly_up': Move(BELLY_S, _belly_up, loop=True, title='翻肚皮打滚'),
     'roll_up': Move(ROLL_UP_S, _roll_up, title='翻身起来'),
+    'belly_purr': Move(BELLY_PURR_S, _belly_purr, loop=True, title='躺着被摸肚皮，眯眼呼噜'),
+    'belly_peek': Move(BELLY_PEEK_S, _belly_peek, title='睁眼勾勾爪：还要'),
+    'belly_kick': Move(BELLY_KICK_S, _belly_kick, title='被戳肚皮蹬蹬脚'),
+    'belly_reach': Move(BELLY_REACH_S, _belly_reach, title='躺着伸爪捞光标'),
+    'hug': Move(HUG_S, _hug, loop=True, title='抱住光标'),
+    'sniff': Move(SNIFF_S, _sniff, title='闻一闻光标'),
+    'twirl': Move(TWIRL_S, _twirl, title='跳起来转个身'),
+    'wiggle': Move(WIGGLE_S, _wiggle, loop=True, title='蹲低扭屁股瞄准'),
+    'bat': Move(BAT_S, _bat, loop=True, title='伸爪拍光标'),
+    'bat_up': Move(BAT_S, _bat_up, loop=True, title='踮脚够头顶的光标'),
+    'sip': Move(SIP_S, _sip, loop=True, title='捧着茶杯喝一口'),
+    'nibble': Move(NIBBLE_S, _nibble, loop=True, title='啃胡萝卜'),
+    'peer': Move(PEER_S, _peer, loop=True, title='举着放大镜看'),
+    'write': Move(WRITE_S, _write, loop=True, title='在小本本上记'),
+    'bob': Move(BOB_S, _bob, loop=True, title='戴着耳机点头'),
+    'wave_flag': Move(FLAG_S, _wave_flag, loop=True, title='挥小旗加油'),
 }
 
 

@@ -26,7 +26,9 @@ from .subtitle_metadata import write_srt_metadata, track_language
 from ..projects.subtitle_import import sidecar_path
 
 
-SUPPORTED_SUBTITLE_FORMATS = frozenset({"srt", "ass", "txt", "json"})
+SUPPORTED_SUBTITLE_FORMATS = frozenset({"srt", "ass", "txt", "json", "vtt", "bcc", "fcpxml", "jianying"})
+# 2026-12-09: WebVTT, Bilibili BCC, FCPXML and 剪映 drafts (subtitle_formats_extra).
+EXTRA_FORMATS = frozenset({"vtt", "bcc", "fcpxml", "jianying"})
 SPEAKER_EXPORT_MODES = frozenset({"combined", "per_speaker", "both"})
 
 
@@ -36,10 +38,23 @@ class SubtitleExportOptions:
     speaker_mode: str = "combined"
     label_combined_txt: bool = False
     punctuation_mode: str | None = None
+    jianying_mode: str = "speaker"      # 剪映 tracks: "speaker" (one per speaker) or "bilingual" (原文 / 译文)
+    karaoke_tag: str = ""               # ASS K-axis tags for timed captions: "", "k", "kf" or "ko"
+    # 2026-12-10: the chosen language layers (原文 / 译文 / 双语) apply to every
+    # format but JSON (and 剪映 原文/译文分轨, which holds both): one file per
+    # layer, named like the SRT layers. Empty: follow the display mode.
+    language_layers: tuple = ()
+    translation_first: bool = True      # 双语 layer: translation above the original
 
     def validate(self) -> None:
         if not self.formats or not self.formats <= SUPPORTED_SUBTITLE_FORMATS:
             raise ValueError("select at least one supported subtitle format")
+        if not set(self.language_layers) <= set(LANGUAGE_LAYERS):
+            raise ValueError("unsupported language layer")
+        if self.jianying_mode not in ("speaker", "bilingual"):
+            raise ValueError("unsupported 剪映 track mode")
+        if self.karaoke_tag not in ("", "k", "kf", "ko"):
+            raise ValueError("unsupported karaoke tag")
         if self.speaker_mode not in SPEAKER_EXPORT_MODES:
             raise ValueError("unsupported speaker export mode")
         if self.punctuation_mode is not None and self.punctuation_mode not in MODES:
@@ -53,6 +68,16 @@ class SubtitleExportArtifact:
     speaker_id: str
     cue_count: int
     labeled_txt: bool = False
+    # 译文 / 双语 layer files: visible cues without a translation (skipped / kept as the original).
+    missing_translation_ids: tuple[str, ...] = ()
+
+
+def missing_translation_count(task) -> int:
+    """Visible cues without a translation in any language-layer file of one finished export task."""
+    ids = set(getattr(task.layered, "missing_translation_ids", ()) or ())
+    for artifact in task.artifacts or ():
+        ids.update(getattr(artifact, "missing_translation_ids", ()) or ())
+    return len(ids)
 
 
 class SubtitlePublicationError(OSError):
@@ -481,8 +506,12 @@ def _compile_json(project: SubtitleProject) -> str:
     return "".join(_json_chunks(project, _ordered(_export_view_cues(project, styled=False))))
 
 
-def _display_text_cues(project: SubtitleProject, view=None, *, preview=False):
-    """Plain exports follow the visible language mode, retaining untranslated cues."""
+def _display_text_cues(project: SubtitleProject, view=None, *, preview=False, layer=None):
+    """Plain exports follow the visible language mode, retaining untranslated cues.
+
+    ``layer`` ("original" / "translation") forces one language, as the 剪映
+    bilingual draft needs; a forced translation layer keeps translated cues only.
+    """
     from ..caption_style.bilingual_layout import settings_from_state
     from ..subtitle_rules.subtitle_translation import translation_view
     from ..subtitle_rules.punctuation_style import math_enabled, project_mode, style_translation, protected_terms_of
@@ -490,6 +519,9 @@ def _display_text_cues(project: SubtitleProject, view=None, *, preview=False):
         view = _export_view_cues(project)
     from ..caption_style.speaker_names import display_text_cues
     settings = settings_from_state(project.studio_state)
+    if layer is not None:
+        import dataclasses
+        settings = dataclasses.replace(settings, mode=layer)
     if settings.mode == "original":
         from ..caption_style.subtitle_visibility import layer_visible
         return display_text_cues(project, [c for c in view if c.text.strip() and layer_visible(project,c,'original')])
@@ -506,7 +538,7 @@ def _display_text_cues(project: SubtitleProject, view=None, *, preview=False):
                     mode, math=math, verbatim=translation_verbatim(project.studio_state,project.generation_metadata,key), protected_terms=terms)) for key, info in records.items()}
     result, missing, _ = layer_cues(view, translations, settings.mode,
                                    translation_first=settings.order == "translation_first",project=project)
-    if settings.mode == "translation":
+    if settings.mode == "translation" and layer is None:
         missing_ids = set(missing)
         from ..caption_style.subtitle_visibility import layer_visible
         result.extend(c for c in view if c.id in missing_ids and c.text.strip() and layer_visible(project,c,'original'))
@@ -639,6 +671,108 @@ def _atomic_text_write(path: Path, content: str | Iterable[str]) -> None:
             pass
 
 
+def _layered_formats(options: SubtitleExportOptions) -> frozenset[str]:
+    """Formats written once per chosen language layer.
+
+    JSON already carries both languages; a 剪映 draft with 原文 / 译文 tracks too.
+    """
+    if not options.language_layers:
+        return frozenset()
+    kept = {"json"} | ({"jianying"} if options.jianying_mode == "bilingual" else set())
+    return frozenset(options.formats - kept)
+
+
+def _language_layer_project(project, layer: str, translation_first: bool = True):
+    """A view of ``project`` that displays one language layer (original / translation / bilingual).
+
+    Only ``studio_state["bilingual"]`` of the copy changes. The workspace's own
+    look is kept when it already shows that layer; an old boolean-switch project
+    starts from the current defaults, as the 显示 menu does on its first choice.
+    """
+    from ..caption_style.bilingual_layout import BilingualSettings, compact_defaults, settings_from_state
+    view = copy.copy(project)
+    view._export_language_layer = layer
+    current = settings_from_state(project.studio_state)
+    order = "translation_first" if translation_first else "original_first"
+    if current.mode == layer and (layer != "bilingual" or current.order == order):
+        return view
+    values = (BilingualSettings(mode=layer) if current.legacy else current).to_dict()
+    if "bilingual" not in project.studio_state and not current.legacy and layer == "bilingual":
+        values.update(compact_defaults())
+    values.update(mode=layer, order=order)
+    view.studio_state = dict(project.studio_state, bilingual=values, bilingual_mode=layer != "original")
+    return view
+
+
+def _layer_suffixes(project):
+    """``suffix(layer, speaker_id)``: the language-layer part of a file name (``ja`` / ``zh`` / ``bilingual``)."""
+    from ..subtitle_rules.language_rules import project_language
+    from ..subtitle_rules.subtitle_translation import container_target
+    original = project_language(project) or "und"
+    translation = _translation_suffix(container_target(project))
+
+    def suffix(layer, speaker_id=""):
+        source = (track_language(project, speaker_id, original) or "und") if speaker_id else original
+        return _layer_suffix(layer, source, translation)
+    return suffix
+
+
+def _translated_cues(project, cues):
+    """Cues that have a visible translation; the 译文 layer leaves the others out, as the SRT layer does."""
+    from ..caption_style.bilingual_layout import translation_for_cue, translations_of
+    from ..caption_style.subtitle_visibility import layer_visible
+    records = scope_translations(project)
+    rendered = translations_of(project.generation_metadata)
+    kept = []
+    for cue in cues:
+        text = ((cue.appearance_override.get("translation_group") or {}).get("text")
+                or (_lookup_translation(records, cue.id) or {}).get("text")
+                or translation_for_cue(rendered, cue.id) or "")
+        if str(text).strip() and layer_visible(project, cue, "translation"):
+            kept.append(cue)
+    return kept
+
+
+def _export_passes(project, options: SubtitleExportOptions):
+    """(project view, formats, layer) per staging pass: display-mode formats, then each chosen layer."""
+    layered = _layered_formats(options)
+    if options.formats - layered:
+        yield project, options.formats - layered, None
+    if layered:
+        for layer in dict.fromkeys(options.language_layers):
+            yield _language_layer_project(project, layer, options.translation_first), layered, layer
+
+
+def _pass_scopes(view, layer, speaker_mode, stem):
+    visible_cues = view.visible_cues()
+    if layer in ("translation", "bilingual"):
+        translated = _translated_cues(view, visible_cues)
+        kept = {cue.id for cue in translated}
+        view._export_missing_translations = {cue.id: cue.speaker_id for cue in visible_cues if cue.id not in kept}
+    if layer == "translation":
+        if not translated:
+            from ..subtitle_rules.subtitle_translation import container_target
+            raise ValueError(f"当前范围没有可导出的译文（目标语言 {container_target(view)}，缺译 {len(visible_cues)} 条）。"
+                             "请先补译，或选择原文／双语导出；未发布本批文件。")
+        visible_cues = translated
+    view._export_validated_rows = {c.id: c for c in visible_cues}
+    scopes = _artifact_scopes(view, visible_cues, speaker_mode, stem)
+    if not layer:
+        return scopes
+    suffix = _layer_suffixes(view)
+    return ((sid, scoped, f"{scope_stem}.{suffix(layer, sid)}") for sid, scoped, scope_stem in scopes)
+
+
+def _pass_items(project, options, stem, displays):
+    """Every staged (pass number, layer, display projection, staging item) of one export."""
+    from .subtitle_snapshot import ExportDisplayProjection
+    for number, (view, formats, layer) in enumerate(_export_passes(project, options)):
+        scopes = _pass_scopes(view, layer, options.speaker_mode, stem)
+        display = displays.enter_context(ExportDisplayProjection())
+        for item in _staging_order(scopes, formats, display):
+            yield number, layer, display, item
+
+
 def _staging_order(scopes, formats, display):
     deferred = []
     serial = 0
@@ -646,7 +780,9 @@ def _staging_order(scopes, formats, display):
         styled = _export_view_cues(scoped)
         if not speaker_id and 'ass' in formats:
             display.start(scoped, styled)
-        plain = _ordered(_display_text_cues(scoped, styled)) if formats & {'srt','txt'} else ()
+        layer = getattr(scoped, '_export_language_layer', None)
+        plain = (_ordered(_display_text_cues(scoped, styled, layer=layer))
+                 if formats & ({'srt','txt'} | EXTRA_FORMATS) else ())
         raw = scoped._export_raw_view
         checked = {id(styled): styled} if len(raw) == len(styled) and all(a is b for a,b in zip(raw, styled)) else {}
         for fmt in sorted(formats):
@@ -673,8 +809,6 @@ def export_subtitle_artifacts(
     project = _with_export_punctuation(copy.copy(owned_export_project(project)), options.punctuation_mode)
     from ..caption_style.export_caption_metrics import ExportCaptionMetrics
     project._export_caption_metrics = ExportCaptionMetrics()
-    from .subtitle_snapshot import ExportDisplayProjection
-    display = ExportDisplayProjection()
     target_dir = Path(directory).resolve()
     # The base is shared with video naming. Speaker-label normalization would
     # replace intentional spaces and truncate a long confirmed affix/base.
@@ -684,45 +818,59 @@ def export_subtitle_artifacts(
     export_id = uuid.uuid4().hex
     # 三十八轮：被隐藏的说话人轨不进成片/导出（编辑器内仍可见可改）。
     project._export_track_visibility = {}
-    visible_cues = project.visible_cues()
-    project._export_validated_rows = {c.id:c for c in visible_cues}
-    scopes = _artifact_scopes(project, visible_cues, options.speaker_mode, stem)
     target_dir.mkdir(parents=True, exist_ok=True)
     # All candidates use the destination filesystem and pass read-back before
     # any existing user file is replaced. Multi-file rename is not atomic:
     # a later locked target produces an explicit partial-publication receipt.
-    with display, tempfile.TemporaryDirectory(prefix=temporary_prefix("export"), dir=target_dir, ignore_cleanup_errors=True) as stage:
+    from contextlib import ExitStack
+    with ExitStack() as displays, tempfile.TemporaryDirectory(prefix=temporary_prefix("export"), dir=target_dir, ignore_cleanup_errors=True) as stage:
         pending = []
-        for order, speaker_id, scoped_project, scoped_stem, styled, plain, checked, format_name in _staging_order(scopes, options.formats, display):
-            target = target_dir / f"{scoped_stem}.{format_name}"
-            candidate = Path(stage) / target.name
+        from .subtitle_formats_extra import artifact_name
+        for number, layer, display, (order, speaker_id, scoped_project, scoped_stem, styled, plain, checked,
+                                     format_name) in _pass_items(project, options, stem, displays):
+            target = target_dir / artifact_name(scoped_stem, format_name)
+            candidate = Path(stage) / f"{number}-{order}" / target.relative_to(target_dir)
             expected = copy.copy(scoped_project)
             expected.cues = styled
-            if format_name in {"srt", "txt"}:
+            if format_name in {"srt", "txt"} | EXTRA_FORMATS:
                 expected.cues = plain
             elif format_name == "ass":
                 expected.cues = display.for_scope(scoped_project, styled, speaker_id)
+                if layer == "translation":
+                    # An untranslated line is drawn as its original; the 译文 file leaves it out.
+                    expected.cues = [row for row in expected.cues
+                                     if (row.transform or {}).get("_language_materialized") == "translation"]
             if id(expected.cues) not in checked:
                 require_consistent_view(scoped_project, expected.cues, speaker_id=speaker_id)
                 checked[id(expected.cues)] = expected.cues
             labeled_txt = format_name == "txt" and not speaker_id and options.label_combined_txt
+            extra_rows = companion = None
             with export_stage("formatting"):
-                if format_name == "srt":
+                if format_name in EXTRA_FORMATS:
+                    content, extra_rows, companion = _compile_extra(
+                        format_name, scoped_project, plain, options, scoped_stem, target, candidate)
+                elif format_name == "srt":
                     content = _srt_chunks(plain)
                 elif format_name == "txt":
                     labels = transcript_speaker_names(scoped_project) if labeled_txt else {}
                     content = ((labels[c.speaker_id] + "：" if labeled_txt else "") +
                                txt_body(c, labeled=labeled_txt) + "\n" for c in plain) if plain else ("" if labeled_txt else "\n")
                 elif format_name == "ass":
-                    content = _compile_positioned_ass(scoped_project, cues=styled, display_cues=expected.cues,
+                    ass_project = scoped_project
+                    if options.karaoke_tag:
+                        ass_project = copy.copy(scoped_project)
+                        ass_project._export_karaoke_tag = options.karaoke_tag
+                    content = _compile_positioned_ass(ass_project, cues=styled, display_cues=expected.cues,
                                                       validated=True, stream=True)
                 else:
                     content = _json_chunks(scoped_project, _ordered(scoped_project._export_raw_view))
             with export_stage("write"):
                 _atomic_text_write(candidate, content)
-            artifact = SubtitleExportArtifact(candidate, format_name, speaker_id, len(expected.cues), labeled_txt)
+            artifact = SubtitleExportArtifact(candidate, format_name, speaker_id,
+                                              len(extra_rows) if extra_rows is not None else len(expected.cues), labeled_txt)
             with export_stage("readback"):
-                verification = verify_subtitle_artifact(artifact, expected)
+                verification = (_verify_extra(artifact, extra_rows) if extra_rows is not None
+                                else verify_subtitle_artifact(artifact, expected))
             count_invalid = (
                 verification.cue_count < artifact.cue_count
                 if format_name == "ass"
@@ -730,22 +878,86 @@ def export_subtitle_artifacts(
             )
             if not verification.valid or count_invalid:
                 raise SubtitleVerificationError(target, speaker_id, verification)
-            companion = write_srt_metadata(candidate, scoped_project, expected.cues,
-                export_id=export_id, layer="display") if format_name == "srt" else None
-            pending.append((order, candidate, SubtitleExportArtifact(target, format_name, speaker_id, len(expected.cues), labeled_txt), companion))
+            if format_name == "srt":
+                companion = (write_srt_metadata(candidate, scoped_project, expected.cues,
+                             export_id=export_id, layer=layer or "display"), sidecar_path(target))
+            missing = tuple(cue_id for cue_id, owner in getattr(scoped_project, "_export_missing_translations", {}).items()
+                            if not speaker_id or owner == speaker_id) if layer else ()
+            pending.append(((number, order), candidate, SubtitleExportArtifact(target, format_name, speaker_id, artifact.cue_count,
+                                                                               labeled_txt, missing), companion))
         for _, candidate, artifact, companion in sorted(pending, key=lambda item:item[0]):
             checkpoint(artifacts)
             try:
+                artifact.path.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(candidate, artifact.path)
             except OSError as exc:
                 raise SubtitlePublicationError(artifact.path, artifacts, exc) from exc
             artifacts.append(artifact)
             if companion is not None:
+                source, destination = companion
                 try:
-                    os.replace(companion, sidecar_path(artifact.path))
+                    os.replace(source, destination)
                 except OSError as exc:
-                    raise SubtitlePublicationError(sidecar_path(artifact.path), artifacts, exc) from exc
+                    raise SubtitlePublicationError(destination, artifacts, exc) from exc
     return tuple(artifacts)
+
+
+def _compile_extra(format_name, project, plain, options, stem, target, candidate):
+    """(file content, rows the read-back must find, companion (staged, final) or None)."""
+    from . import subtitle_formats_extra as extra
+    media = getattr(project, "media", None)
+    fps = _project_fps(project)
+    width, height = getattr(media, "width", 0) or 0, getattr(media, "height", 0) or 0
+    if format_name == "vtt":
+        rows = [extra.Row(c.start_ms, c.end_ms, c.text) for c in plain]
+        return extra.compile_vtt(plain), rows, None
+    if format_name == "bcc":
+        from ..subtitle_rules.language_rules import project_language
+        from ..subtitle_rules.subtitle_translation import container_target
+        rows = [extra.Row(c.start_ms, c.end_ms, normalize_srt_text(c.text)) for c in plain]
+        translated = getattr(project, "_export_language_layer", None) == "translation"
+        language = _translation_suffix(container_target(project)) if translated else project_language(project)
+        return extra.compile_bcc(plain, language=language or ""), rows, None
+    if format_name == "fcpxml":
+        order = list(dict.fromkeys(c.speaker_id for c in plain))
+        lanes = {speaker: index + 1 for index, speaker in enumerate(order)}
+        rows = [extra.Row(c.start_ms, c.end_ms, normalize_srt_text(c.text)) for c in plain]
+        return (extra.compile_fcpxml(plain, name=stem, fps=fps, width=width, height=height, lanes=lanes),
+                rows, None)
+    if options.jianying_mode == "bilingual":
+        view = _export_view_cues(project)
+        rows = extra.bilingual_rows(_ordered(_display_text_cues(project, view, layer="original")),
+                                    _ordered(_display_text_cues(project, view, layer="translation")))
+    else:
+        rows = extra.speaker_rows(project, plain)
+    content, meta = extra.compile_jianying(rows, name=target.parent.name, fps=fps, width=width, height=height,
+                                           folder=str(target.parent))
+    staged_meta = candidate.parent / "draft_meta_info.json"
+    _atomic_text_write(staged_meta, meta)
+    return content, rows, (staged_meta, target.parent / "draft_meta_info.json")
+
+
+def _project_fps(project) -> float:
+    media = getattr(project, "media", None)
+    for key in ("frame_rate", "fps"):
+        value = getattr(media, key, None)
+        if value:
+            return float(value)
+    state = getattr(project, "studio_state", None)
+    rate = state.get("sequence_fps") if isinstance(state, dict) else None
+    try:
+        return float(rate) if rate else 30.0
+    except (TypeError, ValueError):
+        return 30.0
+
+
+def _verify_extra(artifact, rows):
+    from .subtitle_formats_extra import verify_rows
+    count, mismatches, structure = verify_rows(artifact.format, artifact.path.read_text(encoding="utf-8"), rows)
+    fields = {item["field"] for item in mismatches}
+    return ArtifactVerification(artifact.path, artifact.format, count, "timestamps" not in fields, True,
+                                "text" not in fields, len(rows), count == len(rows), structure,
+                                mismatches[0] if mismatches else None, "embedded")
 
 
 def _ass_visible_text(text: str) -> str:
@@ -905,6 +1117,26 @@ def verify_subtitle_artifact(
 
 LANGUAGE_LAYERS = ("original", "translation", "bilingual")
 SUPPORTED_LANGUAGE_LAYERS = frozenset({*LANGUAGE_LAYERS, "json"})
+LANGUAGE_CHOICE_SETTING = "subtitle/export_language_layers"
+TRANSLATION_FIRST_SETTING = "subtitle/export_translation_first"
+
+
+def saved_language_choice(settings) -> tuple[tuple[str, ...], bool]:
+    """The last (language layers, 双语译文在上) choice; all three and translation first before any export."""
+    stored = settings.value(LANGUAGE_CHOICE_SETTING, None)
+    if stored is None:
+        layers = LANGUAGE_LAYERS
+    else:
+        values = stored if isinstance(stored, (list, tuple)) else str(stored).split(",")
+        layers = tuple(layer for layer in LANGUAGE_LAYERS if layer in {str(value).strip() for value in values})
+    first = settings.value(TRANSLATION_FIRST_SETTING, True)
+    return layers, str(first).strip().lower() not in {"false", "0", "no"}
+
+
+def remember_language_choice(settings, layers, translation_first: bool) -> None:
+    """Shared by the 导出字幕 window and the export page; an empty choice is remembered too."""
+    settings.setValue(LANGUAGE_CHOICE_SETTING, ",".join(layer for layer in LANGUAGE_LAYERS if layer in set(layers)))
+    settings.setValue(TRANSLATION_FIRST_SETTING, bool(translation_first))
 
 
 @dataclass(frozen=True)
@@ -1017,10 +1249,14 @@ def _layer_filename(scope_stem: str, layer: str, original_suffix: str, translati
     stem = scope_stem if counter <= 1 else f"{scope_stem} ({counter})"
     if layer == "json":
         return f"{stem}.json"
+    return f"{stem}.{_layer_suffix(layer, original_suffix, translation_suffix)}.srt"
+
+
+def _layer_suffix(layer: str, original_suffix: str, translation_suffix: str) -> str:
     suffix = {"original": original_suffix, "translation": translation_suffix, "bilingual": "bilingual"}[layer]
     if layer == "translation" and original_suffix.casefold() == translation_suffix.casefold():
         suffix = "translation." + suffix
-    return f"{stem}.{suffix}.srt"
+    return suffix
 
 
 def _publish_new(candidate: Path, target: Path) -> None:
@@ -1190,14 +1426,19 @@ class PlannedSubtitleFile:
     status: str = "new"
 
 
-def _planned_scope_stems(project: SubtitleProject, stem: str, speaker_mode: str, *, all_language_layers=False) -> list[tuple[str, str]]:
-    """Same scopes and per-speaker names as the two export functions."""
+def _planned_scope_stems(project: SubtitleProject, stem: str, speaker_mode: str, *, all_language_layers=False,
+                         visible=None) -> list[tuple[str, str]]:
+    """Same scopes and per-speaker names as the two export functions.
+
+    ``visible`` (a callable) gives the cues of one language layer.
+    """
     scopes: list[tuple[str, str]] = []
     if speaker_mode in {"combined", "both"}:
         scopes.append(("", stem))
     if speaker_mode in {"per_speaker", "both"}:
         from ..subtitle_rules.display_continuity import visible_display_cues
-        visible_cues = visible_display_cues(project, mode='bilingual') if all_language_layers else project.visible_cues()
+        visible_cues = (visible() if visible is not None else visible_display_cues(project, mode='bilingual')
+                        if all_language_layers else project.visible_cues())
         mapping = {speaker.id: str(speaker.name or "").strip() or speaker.id for speaker in project.speakers}
         used_names: set[str] = set()
         for speaker_id in dict.fromkeys(cue.speaker_id for cue in visible_cues):
@@ -1222,7 +1463,8 @@ def planned_subtitle_files(
 
     With language ``layers`` the SRT (and JSON) files come from
     ``export_language_layers``; the other formats from
-    ``export_subtitle_artifacts`` — the same split the export dialogs use.
+    ``export_subtitle_artifacts`` — the same split the export dialogs use —
+    one file per layer, except JSON and 剪映 原文/译文分轨.
     ``directory`` may be ``None`` when the folder is chosen later.
     """
     from .export_preferences import output_basename
@@ -1233,7 +1475,7 @@ def planned_subtitle_files(
         return ()
     scopes = _planned_scope_stems(project, output_basename(base_name or "subtitles"), options.speaker_mode)
     planned: list[PlannedSubtitleFile] = []
-    layers = tuple(dict.fromkeys(layer for layer in layers if layer in LANGUAGE_LAYERS))
+    layers = tuple(dict.fromkeys(layer for layer in (layers or options.language_layers) if layer in LANGUAGE_LAYERS))
     if layers and "srt" in formats:
         layer_scopes=_planned_scope_stems(project,output_basename(base_name or "subtitles"),options.speaker_mode,all_language_layers=True)
         from ..subtitle_rules.language_rules import project_language
@@ -1255,11 +1497,27 @@ def planned_subtitle_files(
                     _layer_filename(scope_stem, layer, source_suffix(speaker_id), translation_suffix, counter),
                     "json" if layer == "json" else "srt", speaker_id, "renamed" if counter > 1 else "new"))
         formats -= {"srt", "json"}
-    for speaker_id, scope_stem in scopes:
-        for format_name in sorted(formats):
-            name = f"{scope_stem}.{format_name}"
-            exists = target_dir is not None and (target_dir / name).exists()
-            planned.append(PlannedSubtitleFile(name, format_name, speaker_id, "replace" if exists else "new"))
+    from dataclasses import replace
+    from .subtitle_formats_extra import artifact_name
+    layered = (_layered_formats(replace(options, formats=frozenset(formats), language_layers=layers))
+               if layers and formats else frozenset())
+
+    def add(scope_list, format_names, layer=None):
+        for speaker_id, scope_stem in scope_list:
+            for format_name in sorted(format_names):
+                name = artifact_name(f"{scope_stem}.{suffix(layer, speaker_id)}" if layer else scope_stem, format_name)
+                exists = target_dir is not None and (target_dir / name).exists()
+                planned.append(PlannedSubtitleFile(name, format_name, speaker_id, "replace" if exists else "new"))
+    add(scopes, formats - layered)
+    if layered:
+        from ..subtitle_rules.display_continuity import visible_display_cues
+        suffix = _layer_suffixes(project)
+        for layer in layers:
+            def visible(layer=layer):
+                cues = visible_display_cues(project, mode=layer)
+                return _translated_cues(project, cues) if layer == "translation" else cues
+            add(_planned_scope_stems(project, output_basename(base_name or "subtitles"), options.speaker_mode,
+                                     visible=visible), layered, layer)
     return tuple(planned)
 
 

@@ -155,6 +155,10 @@ class AIClient(AIProvider):
             self.provider_id = "grok_oauth"
         elif self.transport is AITransport.CODEX_CLI:
             self.provider_id = "openai_codex_cli"
+        elif self.transport.value.endswith("_cli"):
+            from .agent_cli_providers import provider_class
+            agent = provider_class(self.transport)
+            self.provider_id = agent.provider_id if agent is not None else self.transport.value
         else:
             self.provider_id = str(effective_endpoint.get('provider') or "custom")
         self.last_timings: dict[str, float | bool] = {}

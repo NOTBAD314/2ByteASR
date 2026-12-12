@@ -332,6 +332,35 @@ class ApplicationSettingsDialog(SpringDialog):
             self.firered_full_pass_for_api.setObjectName('fireredFullPassForApi')
             self.firered_full_pass_for_api.setAccessibleName(title)
             row(group,title,self.firered_full_pass_for_api,tr('默认关闭。带可靠字级时间的在线主稿仅补查人声缺口，适合长录播。开启后恢复全片三路核对。本地主稿始终全片复核。'))
+            group=section(advanced,'工作台画面')
+            title=tr('GPU 画面合成')
+            self.compositor_gpu=toggle(settings.get('performance',{}).get('compositor_backend','auto')!='off')
+            self.compositor_gpu.setObjectName('compositorGpu')
+            self.compositor_gpu.setAccessibleName(title)
+            row(group,title,self.compositor_gpu,tr('默认开启。显卡可用时用它合成工作台画面，不可用时自动改用原来的合成方式。画面异常时可以关闭。'))
+            from PySide6.QtWidgets import QSpinBox
+            from ..playback.render_cache_settings import options
+            from ..playback.render_cache_settings import profile
+            from .render_cache_preferences import CacheUsage
+            enabled, memory, disk = options()
+            self.render_cache_profile=StudioComboBox()
+            for key,label in (('preview','预览档（硬件解码）'),('exact','精确档（无损）')):
+                self.render_cache_profile.addItem(tr(label),key)
+            self.render_cache_profile.setCurrentIndex(self.render_cache_profile.findData(profile()))
+            row(group,tr('预渲染画质'),self.render_cache_profile)
+            self.render_cache_usage=CacheUsage(self)
+            group.addWidget(self.render_cache_usage)
+            self.render_cache = toggle(enabled)
+            row(group, tr('工作台预渲染'), self.render_cache)
+            for key, title, value, maximum, suffix in (
+                    ('replay_mib', '内存回放上限', memory, 16384, ' MiB'),
+                    ('render_cache_gib', '预渲染磁盘上限', disk, 512, ' GiB')):
+                control = QSpinBox()
+                control.setRange(1, maximum)
+                control.setValue(value)
+                control.setSuffix(suffix)
+                setattr(self,key,control)
+                row(group,tr(title),control)
             groups = (
                 ('识别范围', (('dialogue_coverage', '对白覆盖', '控制角色与主播对白的保留范围'),
                             ('expected_speakers', '预计说话人数', '不确定时保留自动'))),
@@ -421,6 +450,17 @@ class ApplicationSettingsDialog(SpringDialog):
             row(doing, '兔白性格风格', self.bunny_style,
                 '默认「活泼调皮」更像单纯可爱的小孩子，爱玩爱捣蛋也会主动帮人；选「软萌乖巧」保留更温柔安静的陪伴语气；'
                 '无论哪种风格，遇到报错和正事都会优先认真解决')
+            # 2026-12-11 (user): her sound effects in one of three styles.
+            self.bunny_sound_style = field_width(StudioComboBox(), 'preferred')
+            self.bunny_sound_style.setObjectName('bunnySoundStyleSetting')
+            for value in bunny_permissions.SOUND_STYLES:
+                self.bunny_sound_style.addItem(tr(bunny_permissions.SOUND_STYLE_LABELS[value]), value)
+            self.bunny_sound_style.setCurrentIndex(
+                max(0, self.bunny_sound_style.findData(values.get('sound_style', 'bunny'))))
+            bind_text(self.bunny_sound_style, '兔白声音风格', property='accessibleName')
+            row(doing, '兔白声音风格', self.bunny_sound_style,
+                '她跳、被抓、被摸时的音效，被摸时三种都会打呼噜。「小猫」会喵喵叫；「安静」不出人声，音量也低一些。'
+                '聊天框里的声音开关关掉后，哪种风格都不响')
             reading = section(bunny)
             self.bunny_read_subtitles = toggle(values['read_subtitles'])
             bind_text(self.bunny_read_subtitles, '让兔白读字幕原文', property='accessibleName')
@@ -565,13 +605,13 @@ class ApplicationSettingsDialog(SpringDialog):
             apply_to(page)
             apply_ui_language(page, current_language())
 
-    def add_report_button(self, text):
-        """回报问题／导出诊断 as a quiet link at the footer's left (2026-11-12)."""
+    def add_report_button(self, text, *, name='settingsReport', position=0):
+        """回报问题／导出诊断 (2026-11-12) and 加入群聊 (2026-12-10) as quiet links at the footer's left."""
         button = bind_text(QPushButton(), text)
-        button.setObjectName('settingsReport')
+        button.setObjectName(name)
         button.setAutoDefault(False)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._footer.insertWidget(0, button)
+        self._footer.insertWidget(position, button)
         return button
 
     def _show_tip(self, index):
@@ -1482,6 +1522,8 @@ class ApplicationSettingsDialog(SpringDialog):
         from .onboarding import load_state, save_state
         bunny_permissions.save({'level': level.currentData(),
                                 'style': (self.bunny_style.currentData() if self.__dict__.get('bunny_style') is not None else 'lively'),
+                                **({'sound_style': self.bunny_sound_style.currentData()}
+                                   if self.__dict__.get('bunny_sound_style') is not None else {}),
                                 'read_subtitles': self.bunny_read_subtitles.isChecked(),
                                 'read_diagnostics': self.bunny_read_diagnostics.isChecked(),
                                 'allow_paid': self.bunny_allow_paid.isChecked(),

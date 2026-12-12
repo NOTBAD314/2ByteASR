@@ -20,6 +20,8 @@ import os
 from pathlib import Path
 import queue
 import sqlite3
+
+from ..storage.sqlite_paths import read_only_uri
 import threading
 import time
 import uuid
@@ -188,7 +190,7 @@ def read_rows(path=None):
     path = Path(path) if path else ledger_path()
     if not path.is_file():
         return []
-    with sqlite3.connect(path.as_uri()+'?mode=ro', uri=True, timeout=.2) as db:
+    with sqlite3.connect(read_only_uri(path), uri=True, timeout=.2) as db:
         return [json.loads(row[0]) for row in db.execute('SELECT row FROM requests ORDER BY at DESC')]
 
 

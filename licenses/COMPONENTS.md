@@ -4,7 +4,7 @@
 
 版权字段仅展示可定位到组件专属授权前言或核对过的源文件头的声明，不代表穷尽全部权利人。通用许可起草者、字体例外和条约句子不作为组件权利人；未核实项保留状态，完整原文不裁剪。
 
-基于品牌Setup `0d2796a1…c88878c`。本目录记录新补到源码树的材料，不表示旧Setup已含这些文件，也不代表发行兼容性已获批准。623条为分层记录（2026-10-13 补 0.7.0 新增 18 条：MCP 依赖链 17 个随包 Python 组件与日语 CTC 对齐模型；另 8 个原离线 wheel 组件同时进入主程序 PYZ；2026-10-17 补 mpv 的 Vulkan 运行库兜底，编号 624：0.7.5 发布线上的第 623 条是 pylatexenc，本文件还没有收入），含重复依赖及未查明原生库。各项保持原审计证据等级。
+基于品牌Setup `0d2796a1…c88878c`。本目录记录新补到源码树的材料，不表示旧Setup已含这些文件，也不代表发行兼容性已获批准。623条为分层记录（2026-10-13 补 0.7.0 新增 18 条：MCP 依赖链 17 个随包 Python 组件与日语 CTC 对齐模型；另 8 个原离线 wheel 组件同时进入主程序 PYZ；2026-10-17 补 mpv 的 Vulkan 运行库兜底，编号 624：0.7.5 发布线上的第 623 条是 pylatexenc，本文件还没有收入；2026-12-10 补 3D 合成内核 `twobyte_gpu` 静态链接的 74 个 Rust crate 与 Rust 标准库，编号 625–699，在文末由 `scripts/collect_native_engine_licenses.py` 生成的段落里），含重复依赖及未查明原生库。各项保持原审计证据等级。
 
 A＝随源码分发；B＝实际Setup载荷（含离线wheel/实际附带开发包）；C＝首次准备下载；D＝用户另配；E＝仅开发。自有代码现采用GPL-3.0-only；独立第三方许可不变，旧禁售目标已经撤销。
 
@@ -6245,3 +6245,1319 @@ A＝随源码分发；B＝实际Setup载荷（含离线wheel/实际附带开发�
 - 用途/集成：随包 `mpv.exe` 的导入表直接依赖 `vulkan-1.dll`，它只随显卡驱动安装。Windows 工作台启动 mpv 时把这个文件夹追加到 mpv 进程 PATH 的末尾，所以系统 System32 里有（显卡驱动带的）就用系统的，只有没有时才用这份。mpv 只用 D3D11，不创建 Vulkan 实例。修改/补丁：无，官方签名二进制原样随附。
 - 源码与配套义务：Apache-2.0、MIT、HPND 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。上游仓库没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
 - 证据/兼容性：有初步证据；自有GPL已采用，旧禁售目标撤销；Apache-2.0 与 GPLv3 兼容，且是独立 DLL；当前组合与源码问题见GPL3_ROUTE.md。待查：固定标签与二进制的逐字节对应未自行重建核实。
+
+<!-- native-engine-crates:start -->
+
+以下第 625–755 条由 `scripts/collect_native_engine_licenses.py` 生成，不要手改：合成内核 `twobyte_gpu` 静态链接的 130 个 Rust crate（Windows 版 120 个、Mac 版 108 个）和 Rust 标准库。只在编译时运行的过程宏、构建脚本，以及只给测试、两个平台都用不到的 crate 不进模块，列在 [native-engine-crates.json](native-engine-crates.json)。
+
+## 625. adler2（Rust crate）— 2.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：0BSD OR MIT OR Apache-2.0。组件版权声明：Copyright (C) Jonas Schievink <jonasschievink@gmail.com>。版权行不代表穷尽全部权利人。
+- 来源：[crates.io adler2 2.0.1](https://crates.io/crates/adler2/2.0.1)（发行包 SHA-256 `32011957…abefa`，与 Cargo.lock 一致）；[上游固定提交 89a031a0](https://github.com/oyvindln/adler2/tree/89a031a0f42eeff31c70dc598b398cbf31f1680f)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#adler2@2.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-0BSD](materials/rust/adler2-2.0.1/LICENSE-0BSD)；[LICENSE-APACHE](materials/rust/adler2-2.0.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/adler2-2.0.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：0BSD、Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；许可里有 0BSD，与 GPLv3 的关系待查；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 626. alloc-no-stdlib（Rust crate）— 3.0.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：BSD-3-Clause。组件版权声明：Copyright (c) 2016 Dropbox, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io alloc-no-stdlib 3.0.0](https://crates.io/crates/alloc-no-stdlib/3.0.0)（发行包 SHA-256 `c2fb6cfd…fcc7a`，与 Cargo.lock 一致）；[上游固定提交 c8778125](https://github.com/dropbox/rust-alloc-no-stdlib/tree/c87781251c135aa8d099da54b60287f4ff0ccf1c)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#alloc-no-stdlib@3.0.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/alloc-no-stdlib-3.0.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：BSD-3-Clause 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 627. allocator-api2（Rust crate）— 0.2.22
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Zakarum。版权行不代表穷尽全部权利人。
+- 来源：[crates.io allocator-api2 0.2.22](https://crates.io/crates/allocator-api2/0.2.22)（发行包 SHA-256 `57b212da…5a014`，与 Cargo.lock 一致）；[上游固定提交 e5f95eb0](https://github.com/zakarumych/allocator-api2/tree/e5f95eb0f8ec7569c816d01bd9a4bb1415fb995e)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#allocator-api2@0.2.22` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/allocator-api2-0.2.22/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/allocator-api2-0.2.22/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 628. arrayref（Rust crate）— 0.3.9
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：BSD-2-Clause。组件版权声明：Copyright (c) 2015 David Roundy <roundyd@physics.oregonstate.edu>。版权行不代表穷尽全部权利人。
+- 来源：[crates.io arrayref 0.3.9](https://crates.io/crates/arrayref/0.3.9)（发行包 SHA-256 `76a2e812…8fecb`，与 Cargo.lock 一致）；[上游固定提交 f8d0299d](https://github.com/droundy/arrayref/tree/f8d0299d863922db6c409d08098941e833b70d69)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#arrayref@0.3.9` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/arrayref-0.3.9/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：BSD-2-Clause 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 629. arrayvec（Rust crate）— 0.7.9
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Ulrik Sverdrup "bluss" 2015-2023。版权行不代表穷尽全部权利人。
+- 来源：[crates.io arrayvec 0.7.9](https://crates.io/crates/arrayvec/0.7.9)（发行包 SHA-256 `47a64a0f…9675d`，与 Cargo.lock 一致）；[上游固定提交 f1a57539](https://github.com/bluss/arrayvec/tree/f1a57539648565150cace9873f86240a7186aa0e)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#arrayvec@0.7.9` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/arrayvec-0.7.9/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/arrayvec-0.7.9/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 630. ash（Rust crate）— 0.38.0+1.3.281
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright 2016 Maik Klein；Copyright (c) 2016 ASH。版权行不代表穷尽全部权利人。
+- 来源：[crates.io ash 0.38.0+1.3.281](https://crates.io/crates/ash/0.38.0+1.3.281)（发行包 SHA-256 `0bb44936…3a46f`，与 Cargo.lock 一致）；[上游固定提交 b724b78d](https://github.com/ash-rs/ash/tree/b724b78dac8d83879ed7a1aad2b91bb9f2beb5cf/ash)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#ash@0.38.0+1.3.281` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/ash-0.38.0+1.3.281/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/ash-0.38.0+1.3.281/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 631. bit-set（Rust crate）— 0.11.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2023 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io bit-set 0.11.1](https://crates.io/crates/bit-set/0.11.1)（发行包 SHA-256 `56d87354…a691c`，与 Cargo.lock 一致）；[上游固定提交 cd5b4392](https://github.com/contain-rs/bit-vec/tree/cd5b4392be151fb507f3bdbf71ce1e73885dbc28/set)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#bit-set@0.11.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/bit-set-0.11.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/bit-set-0.11.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 632. bit-vec（Rust crate）— 0.10.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2023 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io bit-vec 0.10.2](https://crates.io/crates/bit-vec/0.10.2)（发行包 SHA-256 `72503af1…082a0`，与 Cargo.lock 一致）；[上游固定提交 3de27646](https://github.com/contain-rs/bit-vec/tree/3de27646deb47a4bd01a6ebfc29e973f5fa32506/vec)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#bit-vec@0.10.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/bit-vec-0.10.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/bit-vec-0.10.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 633. bitflags（Rust crate）— 2.13.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2014 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io bitflags 2.13.2](https://crates.io/crates/bitflags/2.13.2)（发行包 SHA-256 `3ded4057…c0b06`，与 Cargo.lock 一致）；[上游固定提交 80ce9b54](https://github.com/bitflags/bitflags/tree/80ce9b545acb0bd42150695fc351889cac1d8eb4)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#bitflags@2.13.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/bitflags-2.13.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/bitflags-2.13.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 634. block2（Rust crate）— 0.6.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Mads Marquart。版权行不代表穷尽全部权利人。
+- 来源：[crates.io block2 0.6.2](https://crates.io/crates/block2/0.6.2)（发行包 SHA-256 `cdeb9d87…58ef5`，与 Cargo.lock 一致）；[上游固定提交 b4167b58](https://github.com/madsmtm/objc2/tree/b4167b582b2f75f9a1be75495c41b765344fd03c/crates/block2)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#block2@0.6.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-MIT.txt](materials/rust/block2-0.6.2/LICENSE-MIT.txt)；[LICENSE.md](materials/rust/block2-0.6.2/LICENSE.md)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游 LICENSE.md 说这些 crate 多数由 Apple 的 Xcode SDK 生成，SDK 许可对分发派生作品怎么说它没有定论；只有 Mac 版链接它们，Mac 版带内核发行前要由用户决定。
+
+## 635. brotli-decompressor（Rust crate）— 6.4.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：BSD-3-Clause/MIT。组件版权声明：Copyright (c) 2016 Dropbox, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io brotli-decompressor 6.4.2](https://crates.io/crates/brotli-decompressor/6.4.2)（发行包 SHA-256 `968e28b5…502c2`，与 Cargo.lock 一致）；[上游固定提交 e41b4179](https://github.com/dropbox/rust-brotli-decompressor/tree/e41b4179f5c500f1d7d4df8c38ac8d6d616fab4e)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#brotli-decompressor@6.4.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/brotli-decompressor-6.4.2/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：BSD-3-Clause、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 636. bytemuck（Rust crate）— 1.25.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Zlib OR Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2019 Daniel "Lokathor" Gee.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io bytemuck 1.25.2](https://crates.io/crates/bytemuck/1.25.2)（发行包 SHA-256 `95832e84…53797`，与 Cargo.lock 一致）；[上游固定提交 f363643e](https://github.com/Lokathor/bytemuck/tree/f363643e951a7ac9e4b9921de982f2b0918902e3)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#bytemuck@1.25.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/bytemuck-1.25.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/bytemuck-1.25.2/LICENSE-MIT)；[LICENSE-ZLIB](materials/rust/bytemuck-1.25.2/LICENSE-ZLIB)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 637. cfg-if（Rust crate）— 1.0.5
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2014 Alex Crichton。版权行不代表穷尽全部权利人。
+- 来源：[crates.io cfg-if 1.0.5](https://crates.io/crates/cfg-if/1.0.5)（发行包 SHA-256 `4e764817…14600`，与 Cargo.lock 一致）；[上游固定提交 8b0a2b0f](https://github.com/rust-lang/cfg-if/tree/8b0a2b0fc1fa3b3741b9e72895f390cf499fe36f)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#cfg-if@1.0.5` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/cfg-if-1.0.5/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/cfg-if-1.0.5/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 638. codespan-reporting（Rust crate）— 0.13.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Brendan Zabarauskas。版权行不代表穷尽全部权利人。
+- 来源：[crates.io codespan-reporting 0.13.1](https://crates.io/crates/codespan-reporting/0.13.1)（发行包 SHA-256 `af491d56…ff681`，与 Cargo.lock 一致）；[上游固定提交 ef354877](https://github.com/brendanzab/codespan/tree/ef354877a16c83e678051830b260a8f9a53778bd/codespan-reporting)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#codespan-reporting@0.13.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/codespan-reporting-0.13.1/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 639. concurrent-queue（Rust crate）— 2.5.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Stjepan Glavina、Taiki Endo、John Nunley。版权行不代表穷尽全部权利人。
+- 来源：[crates.io concurrent-queue 2.5.0](https://crates.io/crates/concurrent-queue/2.5.0)（发行包 SHA-256 `4ca0197a…d3973`，与 Cargo.lock 一致）；[上游固定提交 e874f701](https://github.com/smol-rs/concurrent-queue/tree/e874f701f8413de01948c4903f894e5c845d8950)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#concurrent-queue@2.5.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/concurrent-queue-2.5.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/concurrent-queue-2.5.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 640. crossbeam-utils（Rust crate）— 0.8.23
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2019 The Crossbeam Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io crossbeam-utils 0.8.23](https://crates.io/crates/crossbeam-utils/0.8.23)（发行包 SHA-256 `a31eee39…08ac6`，与 Cargo.lock 一致）；[上游固定提交 2920c984](https://github.com/crossbeam-rs/crossbeam/tree/2920c984290229ab4e0ca0452ef09e48a82063f3/crossbeam-utils)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#crossbeam-utils@0.8.23` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/crossbeam-utils-0.8.23/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/crossbeam-utils-0.8.23/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 641. equivalent（Rust crate）— 1.0.3
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2016--2023。版权行不代表穷尽全部权利人。
+- 来源：[crates.io equivalent 1.0.3](https://crates.io/crates/equivalent/1.0.3)（发行包 SHA-256 `00d174d5…bd826`，与 Cargo.lock 一致）；[上游固定提交 4ee88130](https://github.com/indexmap-rs/equivalent/tree/4ee88130bd4ab3229e785533da2af641be22deac)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#equivalent@1.0.3` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/equivalent-1.0.3/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/equivalent-1.0.3/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 642. foldhash（Rust crate）— 0.2.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Zlib。组件版权声明：Copyright (c) 2024 Orson Peters。版权行不代表穷尽全部权利人。
+- 来源：[crates.io foldhash 0.2.0](https://crates.io/crates/foldhash/0.2.0)（发行包 SHA-256 `77ce24cb…56fdb`，与 Cargo.lock 一致）；[上游固定提交 8f878c63](https://github.com/orlp/foldhash/tree/8f878c636fda9c9e93384824ea45e06d03f009f5)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#foldhash@0.2.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/foldhash-0.2.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Zlib 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 643. font-types（Rust crate）— 0.12.7
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright 2019 Fontations Developers；Copyright (c) 2019 Fontations Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io font-types 0.12.7](https://crates.io/crates/font-types/0.12.7)（发行包 SHA-256 `835ae9d7…2f35d`，与 Cargo.lock 一致）；[上游固定提交 ef666662](https://github.com/googlefonts/fontations/tree/ef666662f5985965bbbb726c4f77d15481831a1b/font-types)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#font-types@0.12.7` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/font-types-0.12.7/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/font-types-0.12.7/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 644. glam（Rust crate）— 0.34.3
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright 2020 Cameron Hart。版权行不代表穷尽全部权利人。
+- 来源：[crates.io glam 0.34.3](https://crates.io/crates/glam/0.34.3)（发行包 SHA-256 `62700391…cd0ff`，与 Cargo.lock 一致）；[上游固定提交 26f184cb](https://github.com/bitshifter/glam-rs/tree/26f184cbb7e6e71c35c624aad1eeb5e33d6ac88d)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#glam@0.34.3` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/glam-0.34.3/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/glam-0.34.3/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 645. glow（Rust crate）— 0.18.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0 OR Zlib。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Joshua Groves、Dzmitry Malyshau。版权行不代表穷尽全部权利人。
+- 来源：[crates.io glow 0.18.0](https://crates.io/crates/glow/0.18.0)（发行包 SHA-256 `263218b0…d1386`，与 Cargo.lock 一致）；[上游固定提交 62250dc6](https://github.com/grovesNL/glow/tree/62250dc64e7e531c280beea251f39aa49ba0b2f1)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#glow@0.18.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/glow-0.18.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/glow-0.18.0/LICENSE-MIT)；[LICENSE-ZLIB](materials/rust/glow-0.18.0/LICENSE-ZLIB)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 646. glutin_wgl_sys（Rust crate）— 0.6.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0。组件版权声明：Copyright 2022 Kirill Chibisov。版权行不代表穷尽全部权利人。
+- 来源：[crates.io glutin_wgl_sys 0.6.1](https://crates.io/crates/glutin_wgl_sys/0.6.1)（发行包 SHA-256 `2c4ee00b…2cf3e`，与 Cargo.lock 一致）；[上游固定提交 d9b4fd70](https://github.com/rust-windowing/glutin/tree/d9b4fd7036386c5f23b0a1015a31a986805d4db3/glutin_wgl_sys)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#glutin_wgl_sys@0.6.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/glutin_wgl_sys-0.6.1/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 647. gpu-allocator（Rust crate）— 0.28.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright 2021 Traverse Research B.V.；Copyright (c) 2021 Traverse Research B.V.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io gpu-allocator 0.28.0](https://crates.io/crates/gpu-allocator/0.28.0)（发行包 SHA-256 `51255ea7…f8795`，与 Cargo.lock 一致）；[上游固定提交 3d4466e3](https://github.com/Traverse-Research/gpu-allocator/tree/3d4466e3331c43d1f85b937b775427b07d7a32fe)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#gpu-allocator@0.28.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/gpu-allocator-0.28.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/gpu-allocator-0.28.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 648. half（Rust crate）— 2.7.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Kathryn Long。版权行不代表穷尽全部权利人。
+- 来源：[crates.io half 2.7.1](https://crates.io/crates/half/2.7.1)（发行包 SHA-256 `6ea2d84b…0d84b`，与 Cargo.lock 一致）；[上游固定提交 8cc891f3](https://github.com/VoidStarKat/half-rs/tree/8cc891f3e4aad956eca7fa79b1f42f87ecd141ae)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#half@2.7.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/half-2.7.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/half-2.7.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 649. harfrust（Rust crate）— 0.16.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：Copyright (c) HarfBuzz developers；Copyright (c) 2020 Yevhenii Reizner；Copyright © 1991-2026 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io harfrust 0.16.2](https://crates.io/crates/harfrust/0.16.2)（发行包 SHA-256 `d29463af…e155f`，与 Cargo.lock 一致）；[上游固定提交 bc38b4e8](https://github.com/harfbuzz/harfrust/tree/bc38b4e8f1e42a67b063e23151346edcabdb0a91/harfrust)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#harfrust@0.16.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/harfrust-0.16.2/LICENSE)；[LICENSE-UNICODE](materials/rust/harfrust-0.16.2/LICENSE-UNICODE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 650. hashbrown（Rust crate）— 0.16.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2016 Amanieu d'Antras。版权行不代表穷尽全部权利人。
+- 来源：[crates.io hashbrown 0.16.1](https://crates.io/crates/hashbrown/0.16.1)（发行包 SHA-256 `841d1cc9…d9100`，与 Cargo.lock 一致）；[上游固定提交 1876e4f0](https://github.com/rust-lang/hashbrown/tree/1876e4f02708b93903d55ef598f68e82a826518f)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#hashbrown@0.16.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/hashbrown-0.16.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/hashbrown-0.16.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 651. hashbrown（Rust crate）— 0.17.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2016 Amanieu d'Antras。版权行不代表穷尽全部权利人。
+- 来源：[crates.io hashbrown 0.17.2](https://crates.io/crates/hashbrown/0.17.2)（发行包 SHA-256 `735eaa21…921bc`，与 Cargo.lock 一致）；[上游固定提交 83846431](https://github.com/rust-lang/hashbrown/tree/838464314d0fac9e797c9dc1da99e5a4c07c54ae)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#hashbrown@0.17.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/hashbrown-0.17.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/hashbrown-0.17.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 652. i_float（Rust crate）— 5.0.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：Copyright (c) 2023 iShape-Rust。版权行不代表穷尽全部权利人。
+- 来源：[crates.io i_float 5.0.0](https://crates.io/crates/i_float/5.0.0)（发行包 SHA-256 `9ecaff1c…141e2`，与 Cargo.lock 一致）；[上游固定提交 1f3c41ef](https://github.com/iShape-Rust/iFloat/tree/1f3c41ef54bcdd2a7aa8b85b60e2c52c4ffdd543)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#i_float@5.0.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/i_float-5.0.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 653. i_key_sort（Rust crate）— 0.12.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：Copyright (c) 2024 iShape-Rust。版权行不代表穷尽全部权利人。
+- 来源：[crates.io i_key_sort 0.12.0](https://crates.io/crates/i_key_sort/0.12.0)（发行包 SHA-256 `14269ee3…90b6f`，与 Cargo.lock 一致）；[上游固定提交 688424e0](https://github.com/iShape-Rust/iKeySort/tree/688424e09b7758d04e62e350160d164c7384f54b/iKeySort)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#i_key_sort@0.12.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/i_key_sort-0.12.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 654. i_overlay（Rust crate）— 9.3.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Nail Sharipov。版权行不代表穷尽全部权利人。
+- 来源：[crates.io i_overlay 9.3.0](https://crates.io/crates/i_overlay/9.3.0)（发行包 SHA-256 `a30d80d5…bc363`，与 Cargo.lock 一致）；[上游固定提交 5fc87dfa](https://github.com/iShape-Rust/iOverlay/tree/5fc87dfa69706b65dadb3779c2a78cedd1ce762b/iOverlay)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#i_overlay@9.3.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：crates.io 发行包里没有许可文件；按 Apache-2.0 使用，全文见 [apache-2.0.txt](materials/common/apache-2.0.txt)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游固定提交的许可文件未取回比对。
+
+## 655. i_shape（Rust crate）— 5.0.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：Copyright (c) 2023 iShape-Rust。版权行不代表穷尽全部权利人。
+- 来源：[crates.io i_shape 5.0.0](https://crates.io/crates/i_shape/5.0.0)（发行包 SHA-256 `fa1878f9…20ae5`，与 Cargo.lock 一致）；[上游固定提交 761e9400](https://github.com/iShape-Rust/i_shape/tree/761e9400bce203b27e916e4a5cee56d8b5714d54)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#i_shape@5.0.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/i_shape-5.0.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 656. i_tree（Rust crate）— 0.20.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：Copyright (c) 2024 iShape-Rust。版权行不代表穷尽全部权利人。
+- 来源：[crates.io i_tree 0.20.0](https://crates.io/crates/i_tree/0.20.0)（发行包 SHA-256 `048af31d…07d84`，与 Cargo.lock 一致）；[上游固定提交 9563ed41](https://github.com/iShape-Rust/iTree/tree/9563ed41d7f81c2b3503554895160af4c3985054)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#i_tree@0.20.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/i_tree-0.20.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 657. icu_collections（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_collections 2.4.0](https://crates.io/crates/icu_collections/2.4.0)（发行包 SHA-256 `fe090a42…105dd`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/components/collections)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_collections@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_collections-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 658. icu_locale_core（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_locale_core 2.4.0](https://crates.io/crates/icu_locale_core/2.4.0)（发行包 SHA-256 `25d29b57…984c0`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/components/locale_core)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_locale_core@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_locale_core-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 659. icu_locale_fallback（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_locale_fallback 2.4.0](https://crates.io/crates/icu_locale_fallback/2.4.0)（发行包 SHA-256 `406e9ae5…8a43c`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/components/locale_fallback)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_locale_fallback@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_locale_fallback-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 660. icu_locale_fallback_data（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_locale_fallback_data 2.4.0](https://crates.io/crates/icu_locale_fallback_data/2.4.0)（发行包 SHA-256 `3632ebbd…aa87c`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/provider/data/locale_fallback)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_locale_fallback_data@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_locale_fallback_data-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 661. icu_normalizer（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_normalizer 2.4.0](https://crates.io/crates/icu_normalizer/2.4.0)（发行包 SHA-256 `404a3b8c…7c599`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/components/normalizer)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_normalizer@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_normalizer-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 662. icu_normalizer_data（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_normalizer_data 2.4.0](https://crates.io/crates/icu_normalizer_data/2.4.0)（发行包 SHA-256 `20f0088b…e8cbc`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/provider/data/normalizer)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_normalizer_data@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_normalizer_data-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 663. icu_properties（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_properties 2.4.0](https://crates.io/crates/icu_properties/2.4.0)（发行包 SHA-256 `2ea83d99…a379f`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/components/properties)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_properties@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_properties-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 664. icu_properties_data（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_properties_data 2.4.0](https://crates.io/crates/icu_properties_data/2.4.0)（发行包 SHA-256 `b98f29af…ddfcf`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/provider/data/properties)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_properties_data@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_properties_data-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 665. icu_provider（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_provider 2.4.0](https://crates.io/crates/icu_provider/2.4.0)（发行包 SHA-256 `41309931…68514`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/provider/core)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_provider@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_provider-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 666. icu_segmenter（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_segmenter 2.4.0](https://crates.io/crates/icu_segmenter/2.4.0)（发行包 SHA-256 `61b195dc…7a710`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/components/segmenter)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_segmenter@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_segmenter-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 667. icu_segmenter_data（Rust crate）— 2.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io icu_segmenter_data 2.4.0](https://crates.io/crates/icu_segmenter_data/2.4.0)（发行包 SHA-256 `913a7d29…4b9a3`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/provider/data/segmenter)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#icu_segmenter_data@2.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/icu_segmenter_data-2.4.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 668. indexmap（Rust crate）— 2.14.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2016--2017。版权行不代表穷尽全部权利人。
+- 来源：[crates.io indexmap 2.14.2](https://crates.io/crates/indexmap/2.14.2)（发行包 SHA-256 `cc4e190f…4c855`，与 Cargo.lock 一致）；[上游固定提交 41a87088](https://github.com/indexmap-rs/indexmap/tree/41a870887c4c77adf665886e63df08f406bfe37a)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#indexmap@2.14.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/indexmap-2.14.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/indexmap-2.14.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 669. itoa（Rust crate）— 1.0.19
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：David Tolnay。版权行不代表穷尽全部权利人。
+- 来源：[crates.io itoa 1.0.19](https://crates.io/crates/itoa/1.0.19)（发行包 SHA-256 `3bd1574e…284d4`，与 Cargo.lock 一致）；[上游固定提交 9339ca99](https://github.com/dtolnay/itoa/tree/9339ca99a43c550b5ee36e2afe524d1c90413461)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#itoa@1.0.19` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/itoa-1.0.19/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/itoa-1.0.19/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 670. khronos-egl（Rust crate）— 6.0.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT/Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Timothée Haudebourg、Sean Kerr。版权行不代表穷尽全部权利人。
+- 来源：[crates.io khronos-egl 6.0.0](https://crates.io/crates/khronos-egl/6.0.0)（发行包 SHA-256 `6aae1df2…fdf76`，与 Cargo.lock 一致）；[上游固定提交 5605af04](https://github.com/timothee-haudebourg/khronos-egl/tree/5605af04fb91ca3e5cc314ac374d21c452bb6855)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#khronos-egl@6.0.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/khronos-egl-6.0.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/khronos-egl-6.0.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 671. kurbo（Rust crate）— 0.13.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2018 Raph Levien。版权行不代表穷尽全部权利人。
+- 来源：[crates.io kurbo 0.13.1](https://crates.io/crates/kurbo/0.13.1)（发行包 SHA-256 `4b60dfc3…450e2`，与 Cargo.lock 一致）；[上游固定提交 838b69ef](https://github.com/linebender/kurbo/tree/838b69ef35f3381cefc007d86aa8364f5a6dc673/kurbo)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#kurbo@0.13.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/kurbo-0.13.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/kurbo-0.13.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 672. libc（Rust crate）— 0.2.191
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io libc 0.2.191](https://crates.io/crates/libc/0.2.191)（发行包 SHA-256 `65cd87c9…1240a`，与 Cargo.lock 一致）；[上游固定提交 ccc2ff4a](https://github.com/rust-lang/libc/tree/ccc2ff4aaab962f7fde7b8edda7379c045b1ca12)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#libc@0.2.191` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/libc-0.2.191/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/libc-0.2.191/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 673. libloading（Rust crate）— 0.8.9
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：ISC。组件版权声明：Copyright © 2015, Simonas Kazlauskas。版权行不代表穷尽全部权利人。
+- 来源：[crates.io libloading 0.8.9](https://crates.io/crates/libloading/0.8.9)（发行包 SHA-256 `d7c4b021…fdc55`，与 Cargo.lock 一致）；[上游固定提交 f4ec9e70](https://github.com/nagisa/rust_libloading/tree/f4ec9e702de2d0778bccff8525dc44e4cacac2d1)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#libloading@0.8.9` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/libloading-0.8.9/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：ISC 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 674. libm（Rust crate）— 0.2.16
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：Copyright (c) 2018 Jorge Aparicio；Copyright © 2005-2020 Rich Felker, et al.；Copyright © 1993,2004 Sun Microsystems or；Copyright © 2003-2011 David Schultz or；Copyright © 2003-2009 Steven G. Kargl or；Copyright © 2003-2009 Bruce D. Evans or；Copyright © 2008 Stephen L. Moshier or；Copyright © 2017-2018 Arm Limited。版权行不代表穷尽全部权利人。
+- 来源：[crates.io libm 0.2.16](https://crates.io/crates/libm/0.2.16)（发行包 SHA-256 `b6d2cec3…07981`，与 Cargo.lock 一致）；[上游固定提交 dfd2203a](https://github.com/rust-lang/compiler-builtins/tree/dfd2203a4d6110820ad7bb65cafe1bf331a03a3d/libm)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#libm@0.2.16` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.txt](materials/rust/libm-0.2.16/LICENSE.txt)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 675. linebender_resource_handle（Rust crate）— 0.1.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：许可文件里没有版权行，Cargo.toml 也没写作者。版权行不代表穷尽全部权利人。
+- 来源：[crates.io linebender_resource_handle 0.1.1](https://crates.io/crates/linebender_resource_handle/0.1.1)（发行包 SHA-256 `d4a5ff6b…e64f4`，与 Cargo.lock 一致）；[上游固定提交 bd8694ff](https://github.com/linebender/raw_resource_handle/tree/bd8694ffca7550e8d569346c50de5fdcb5c51a7f)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#linebender_resource_handle@0.1.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/linebender_resource_handle-0.1.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/linebender_resource_handle-0.1.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 676. litemap（Rust crate）— 0.8.3
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io litemap 0.8.3](https://crates.io/crates/litemap/0.8.3)（发行包 SHA-256 `47d9d19d…cefae`，与 Cargo.lock 一致）；[上游固定提交 a14f2dad](https://github.com/unicode-org/icu4x/tree/a14f2dad852be26bad277ae704abf27a15cbfed1/utils/litemap)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#litemap@0.8.3` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/litemap-0.8.3/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 677. lock_api（Rust crate）— 0.4.14
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2016 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io lock_api 0.4.14](https://crates.io/crates/lock_api/0.4.14)（发行包 SHA-256 `224399e7…ce965`，与 Cargo.lock 一致）；[上游固定提交 d7828fff](https://github.com/Amanieu/parking_lot/tree/d7828fff7b5d6327ae608e82db45f888b344449a/lock_api)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#lock_api@0.4.14` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/lock_api-0.4.14/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/lock_api-0.4.14/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 678. log（Rust crate）— 0.4.35
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2014 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io log 0.4.35](https://crates.io/crates/log/0.4.35)（发行包 SHA-256 `5d15f86d…1005c`，与 Cargo.lock 一致）；[上游固定提交 a46450ba](https://github.com/rust-lang/log/tree/a46450ba763280c29d35b53aa8ad0ff1fc1d78d0)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#log@0.4.35` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/log-0.4.35/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/log-0.4.35/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 679. macro_rules_attribute（Rust crate）— 0.2.3
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT OR Zlib。组件版权声明：Copyright 2019 Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>；Copyright (c) 2019 Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>；(C) 2019 Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>。版权行不代表穷尽全部权利人。
+- 来源：[crates.io macro_rules_attribute 0.2.3](https://crates.io/crates/macro_rules_attribute/0.2.3)（发行包 SHA-256 `b3ae8f6d…ded3c`，与 Cargo.lock 一致）；[上游固定提交 ecc27fb0](https://github.com/danielhenrymantilla/macro_rules_attribute-rs/tree/ecc27fb03c53d885036a4fa053db65a889991e0d)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#macro_rules_attribute@0.2.3` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/macro_rules_attribute-0.2.3/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/macro_rules_attribute-0.2.3/LICENSE-MIT)；[LICENSE-ZLIB](materials/rust/macro_rules_attribute-0.2.3/LICENSE-ZLIB)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 680. memchr（Rust crate）— 2.8.4
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unlicense OR MIT。组件版权声明：Copyright (c) 2015 Andrew Gallant。版权行不代表穷尽全部权利人。
+- 来源：[crates.io memchr 2.8.4](https://crates.io/crates/memchr/2.8.4)（发行包 SHA-256 `4566d79b…6eb36`，与 Cargo.lock 一致）；[上游固定提交 9a179612](https://github.com/BurntSushi/memchr/tree/9a179612d1a534ccd33546b9b21b44cc4ab3dfa6)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#memchr@2.8.4` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[COPYING](materials/rust/memchr-2.8.4/COPYING)；[LICENSE-MIT](materials/rust/memchr-2.8.4/LICENSE-MIT)；[UNLICENSE](materials/rust/memchr-2.8.4/UNLICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT、Unlicense 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 681. miniz_oxide（Rust crate）— 0.9.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Zlib OR Apache-2.0。组件版权声明：Copyright 2013-2014 RAD Game Tools and Valve Software；Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC；Copyright (c) 2017 Frommi；Copyright (c) 2017-2024 oyvindln；Copyright (c) 2020 Frommi。版权行不代表穷尽全部权利人。
+- 来源：[crates.io miniz_oxide 0.9.1](https://crates.io/crates/miniz_oxide/0.9.1)（发行包 SHA-256 `b63fbc4a…c4b4c`，与 Cargo.lock 一致）；[上游固定提交 4e582392](https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide/tree/4e582392df3a739d2b0dfd2c537dc33e8942be38/miniz_oxide)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#miniz_oxide@0.9.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/miniz_oxide-0.9.1/LICENSE)；[LICENSE-APACHE.md](materials/rust/miniz_oxide-0.9.1/LICENSE-APACHE.md)；[LICENSE-MIT.md](materials/rust/miniz_oxide-0.9.1/LICENSE-MIT.md)；[LICENSE-ZLIB.md](materials/rust/miniz_oxide-0.9.1/LICENSE-ZLIB.md)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 682. naga（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io naga 31.0.1](https://crates.io/crates/naga/31.0.1)（发行包 SHA-256 `17ba9a16…7f508`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/naga)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#naga@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/naga-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/naga-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 683. naga-types（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io naga-types 31.0.1](https://crates.io/crates/naga-types/31.0.1)（发行包 SHA-256 `2428c828…80cc3`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/naga-types)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#naga-types@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/naga-types-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/naga-types-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 684. num-traits（Rust crate）— 0.2.19
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2014 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io num-traits 0.2.19](https://crates.io/crates/num-traits/0.2.19)（发行包 SHA-256 `071dfc06…62841`，与 Cargo.lock 一致）；[上游固定提交 7ec3d41d](https://github.com/rust-num/num-traits/tree/7ec3d41d39b28190ec1d42db38021107b3951f3a)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#num-traits@0.2.19` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/num-traits-0.2.19/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/num-traits-0.2.19/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 685. objc2（Rust crate）— 0.6.5
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Mads Marquart。版权行不代表穷尽全部权利人。
+- 来源：[crates.io objc2 0.6.5](https://crates.io/crates/objc2/0.6.5)（发行包 SHA-256 `08849bbd…981f8`，与 Cargo.lock 一致）；[上游固定提交 d7d2fa23](https://github.com/madsmtm/objc2/tree/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df/crates/objc2)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#objc2@0.6.5` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-MIT.txt](materials/rust/objc2-0.6.5/LICENSE-MIT.txt)；[LICENSE.md](materials/rust/objc2-0.6.5/LICENSE.md)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游 LICENSE.md 说这些 crate 多数由 Apple 的 Xcode SDK 生成，SDK 许可对分发派生作品怎么说它没有定论；只有 Mac 版链接它们，Mac 版带内核发行前要由用户决定。
+
+## 686. objc2-core-foundation（Rust crate）— 0.3.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Zlib OR Apache-2.0 OR MIT。组件版权声明：许可文件里没有版权行，Cargo.toml 也没写作者。版权行不代表穷尽全部权利人。
+- 来源：[crates.io objc2-core-foundation 0.3.2](https://crates.io/crates/objc2-core-foundation/0.3.2)（发行包 SHA-256 `2a180dd8…9d536`，与 Cargo.lock 一致）；[上游固定提交 7b1abfd7](https://github.com/madsmtm/objc2/tree/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/framework-crates/objc2-core-foundation)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#objc2-core-foundation@0.3.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：crates.io 发行包里没有许可文件；按 Apache-2.0 使用，全文见 [apache-2.0.txt](materials/common/apache-2.0.txt)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游固定提交的许可文件未取回比对；上游 LICENSE.md 说这些 crate 多数由 Apple 的 Xcode SDK 生成，SDK 许可对分发派生作品怎么说它没有定论；只有 Mac 版链接它们，Mac 版带内核发行前要由用户决定。
+
+## 687. objc2-core-graphics（Rust crate）— 0.3.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Zlib OR Apache-2.0 OR MIT。组件版权声明：许可文件里没有版权行，Cargo.toml 也没写作者。版权行不代表穷尽全部权利人。
+- 来源：[crates.io objc2-core-graphics 0.3.2](https://crates.io/crates/objc2-core-graphics/0.3.2)（发行包 SHA-256 `e022c9d0…0a807`，与 Cargo.lock 一致）；[上游固定提交 7b1abfd7](https://github.com/madsmtm/objc2/tree/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/framework-crates/objc2-core-graphics)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#objc2-core-graphics@0.3.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：crates.io 发行包里没有许可文件；按 Apache-2.0 使用，全文见 [apache-2.0.txt](materials/common/apache-2.0.txt)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游固定提交的许可文件未取回比对；上游 LICENSE.md 说这些 crate 多数由 Apple 的 Xcode SDK 生成，SDK 许可对分发派生作品怎么说它没有定论；只有 Mac 版链接它们，Mac 版带内核发行前要由用户决定。
+
+## 688. objc2-encode（Rust crate）— 4.1.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Mads Marquart。版权行不代表穷尽全部权利人。
+- 来源：[crates.io objc2-encode 4.1.0](https://crates.io/crates/objc2-encode/4.1.0)（发行包 SHA-256 `ef25abbc…d0c33`，与 Cargo.lock 一致）；[上游固定提交 8d214f54](https://github.com/madsmtm/objc2/tree/8d214f5477365ffcbcbb7de058c86ed9a518efb7/crates/objc2-encode)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#objc2-encode@4.1.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-MIT.txt](materials/rust/objc2-encode-4.1.0/LICENSE-MIT.txt)；[LICENSE.md](materials/rust/objc2-encode-4.1.0/LICENSE.md)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游 LICENSE.md 说这些 crate 多数由 Apple 的 Xcode SDK 生成，SDK 许可对分发派生作品怎么说它没有定论；只有 Mac 版链接它们，Mac 版带内核发行前要由用户决定。
+
+## 689. objc2-foundation（Rust crate）— 0.3.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：许可文件里没有版权行，Cargo.toml 也没写作者。版权行不代表穷尽全部权利人。
+- 来源：[crates.io objc2-foundation 0.3.2](https://crates.io/crates/objc2-foundation/0.3.2)（发行包 SHA-256 `e3e0adef…f3272`，与 Cargo.lock 一致）；[上游固定提交 7b1abfd7](https://github.com/madsmtm/objc2/tree/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/framework-crates/objc2-foundation)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#objc2-foundation@0.3.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-MIT.txt](materials/rust/objc2-foundation-0.3.2/LICENSE-MIT.txt)；[LICENSE.md](materials/rust/objc2-foundation-0.3.2/LICENSE.md)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游 LICENSE.md 说这些 crate 多数由 Apple 的 Xcode SDK 生成，SDK 许可对分发派生作品怎么说它没有定论；只有 Mac 版链接它们，Mac 版带内核发行前要由用户决定。
+
+## 690. objc2-metal（Rust crate）— 0.3.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Zlib OR Apache-2.0 OR MIT。组件版权声明：许可文件里没有版权行，Cargo.toml 也没写作者。版权行不代表穷尽全部权利人。
+- 来源：[crates.io objc2-metal 0.3.2](https://crates.io/crates/objc2-metal/0.3.2)（发行包 SHA-256 `a0125f77…04794`，与 Cargo.lock 一致）；[上游固定提交 7b1abfd7](https://github.com/madsmtm/objc2/tree/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/framework-crates/objc2-metal)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#objc2-metal@0.3.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：crates.io 发行包里没有许可文件；按 Apache-2.0 使用，全文见 [apache-2.0.txt](materials/common/apache-2.0.txt)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游固定提交的许可文件未取回比对；上游 LICENSE.md 说这些 crate 多数由 Apple 的 Xcode SDK 生成，SDK 许可对分发派生作品怎么说它没有定论；只有 Mac 版链接它们，Mac 版带内核发行前要由用户决定。
+
+## 691. objc2-quartz-core（Rust crate）— 0.3.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Zlib OR Apache-2.0 OR MIT。组件版权声明：许可文件里没有版权行，Cargo.toml 也没写作者。版权行不代表穷尽全部权利人。
+- 来源：[crates.io objc2-quartz-core 0.3.2](https://crates.io/crates/objc2-quartz-core/0.3.2)（发行包 SHA-256 `96c13584…37f1f`，与 Cargo.lock 一致）；[上游固定提交 7b1abfd7](https://github.com/madsmtm/objc2/tree/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/framework-crates/objc2-quartz-core)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#objc2-quartz-core@0.3.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：crates.io 发行包里没有许可文件；按 Apache-2.0 使用，全文见 [apache-2.0.txt](materials/common/apache-2.0.txt)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游固定提交的许可文件未取回比对；上游 LICENSE.md 说这些 crate 多数由 Apple 的 Xcode SDK 生成，SDK 许可对分发派生作品怎么说它没有定论；只有 Mac 版链接它们，Mac 版带内核发行前要由用户决定。
+
+## 692. once_cell（Rust crate）— 1.21.4
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Aleksey Kladov。版权行不代表穷尽全部权利人。
+- 来源：[crates.io once_cell 1.21.4](https://crates.io/crates/once_cell/1.21.4)（发行包 SHA-256 `9f7c3e4b…13b50`，与 Cargo.lock 一致）；[上游固定提交 80fe900b](https://github.com/matklad/once_cell/tree/80fe900b21f6d76c1a2ed74d3343e8a3a88c46d0)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#once_cell@1.21.4` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/once_cell-1.21.4/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/once_cell-1.21.4/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 693. ordered-float（Rust crate）— 5.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：Copyright (c) 2015 Jonathan Reem。版权行不代表穷尽全部权利人。
+- 来源：[crates.io ordered-float 5.4.0](https://crates.io/crates/ordered-float/5.4.0)（发行包 SHA-256 `c860fd32…62e96`，与 Cargo.lock 一致）；[上游固定提交 2409c9f6](https://github.com/reem/rust-ordered-float/tree/2409c9f6bb3c6d8ebaa7678d07629cd56bf7f0b7)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#ordered-float@5.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-MIT](materials/rust/ordered-float-5.4.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 694. parking_lot（Rust crate）— 0.12.5
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2016 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io parking_lot 0.12.5](https://crates.io/crates/parking_lot/0.12.5)（发行包 SHA-256 `93857453…45a1a`，与 Cargo.lock 一致）；[上游固定提交 d7828fff](https://github.com/Amanieu/parking_lot/tree/d7828fff7b5d6327ae608e82db45f888b344449a)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#parking_lot@0.12.5` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/parking_lot-0.12.5/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/parking_lot-0.12.5/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 695. parking_lot_core（Rust crate）— 0.9.12
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2016 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io parking_lot_core 0.9.12](https://crates.io/crates/parking_lot_core/0.9.12)（发行包 SHA-256 `26216859…b64c1`，与 Cargo.lock 一致）；[上游固定提交 d7828fff](https://github.com/Amanieu/parking_lot/tree/d7828fff7b5d6327ae608e82db45f888b344449a/core)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#parking_lot_core@0.9.12` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/parking_lot_core-0.9.12/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/parking_lot_core-0.9.12/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 696. parlance（Rust crate）— 0.1.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright 2020 the Parley Authors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io parlance 0.1.2](https://crates.io/crates/parlance/0.1.2)（发行包 SHA-256 `d4dcf649…e03ef`，与 Cargo.lock 一致）；[上游固定提交 030e8f77](https://github.com/linebender/parley/tree/030e8f77d21a23591412c9b77d22d2c48cf65e40/parlance)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#parlance@0.1.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/parlance-0.1.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/parlance-0.1.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 697. parley_data（Rust crate）— 0.14.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright 2020 the Parley Authors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io parley_data 0.14.0](https://crates.io/crates/parley_data/0.14.0)（发行包 SHA-256 `adaec415…de6fb`，与 Cargo.lock 一致）；[上游固定提交 030e8f77](https://github.com/linebender/parley/tree/030e8f77d21a23591412c9b77d22d2c48cf65e40/parley_data)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#parley_data@0.14.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/parley_data-0.14.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/parley_data-0.14.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 698. parley_emoji（Rust crate）— 0.14.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：Copyright 2020 the Parley Authors；Copyright (c) 2026 Christian Hansen <chansen@cpan.org>。版权行不代表穷尽全部权利人。
+- 来源：[crates.io parley_emoji 0.14.0](https://crates.io/crates/parley_emoji/0.14.0)（发行包 SHA-256 `5bbf00ee…1f7a1`，与 Cargo.lock 一致）；[上游固定提交 030e8f77](https://github.com/linebender/parley/tree/030e8f77d21a23591412c9b77d22d2c48cf65e40/parley_emoji)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#parley_emoji@0.14.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-MIT](materials/rust/parley_emoji-0.14.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 699. parley_engine（Rust crate）— 0.14.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright 2025 the Parley Authors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io parley_engine 0.14.0](https://crates.io/crates/parley_engine/0.14.0)（发行包 SHA-256 `69dd62a7…d06b9`，与 Cargo.lock 一致）；[上游固定提交 030e8f77](https://github.com/linebender/parley/tree/030e8f77d21a23591412c9b77d22d2c48cf65e40/parley_engine)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#parley_engine@0.14.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/parley_engine-0.14.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/parley_engine-0.14.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 700. pollster（Rust crate）— 1.0.3
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2020-2021 Joshua Barretto。版权行不代表穷尽全部权利人。
+- 来源：[crates.io pollster 1.0.3](https://crates.io/crates/pollster/1.0.3)（发行包 SHA-256 `7e9b9cf6…550ab`，与 Cargo.lock 一致）；[上游固定提交 3870c259](https://github.com/zesterer/pollster/tree/3870c2593a34f012868e874ec5e4552487ad0b6a)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#pollster@1.0.3` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/pollster-1.0.3/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/pollster-1.0.3/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 701. polycool（Rust crate）— 0.4.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2018 Raph Levien。版权行不代表穷尽全部权利人。
+- 来源：[crates.io polycool 0.4.0](https://crates.io/crates/polycool/0.4.0)（发行包 SHA-256 `50596ddc…2a5a6`，与 Cargo.lock 一致）；[上游固定提交 0ffc830e](https://github.com/linebender/kurbo/tree/0ffc830eca99e68ba6bab54224cfac2c66bde2f9/polycool)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#polycool@0.4.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/polycool-0.4.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/polycool-0.4.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 702. potential_utf（Rust crate）— 0.1.6
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io potential_utf 0.1.6](https://crates.io/crates/potential_utf/0.1.6)（发行包 SHA-256 `d83eb9bc…d7661`，与 Cargo.lock 一致）；[上游固定提交 a14f2dad](https://github.com/unicode-org/icu4x/tree/a14f2dad852be26bad277ae704abf27a15cbfed1/utils/potential_utf)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#potential_utf@0.1.6` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/potential_utf-0.1.6/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 703. presser（Rust crate）— 0.3.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2019 Embark Studios。版权行不代表穷尽全部权利人。
+- 来源：[crates.io presser 0.3.1](https://crates.io/crates/presser/0.3.1)（发行包 SHA-256 `e8cf8e6a…77bfa`，与 Cargo.lock 一致）；[上游固定提交 eea26399](https://github.com/EmbarkStudios/presser/tree/eea263995892b761aae6307b0c2952cc7170a6bb)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#presser@0.3.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/presser-0.3.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/presser-0.3.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 704. profiling（Rust crate）— 1.0.18
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Philip Degarmo。版权行不代表穷尽全部权利人。
+- 来源：[crates.io profiling 1.0.18](https://crates.io/crates/profiling/1.0.18)（发行包 SHA-256 `3d595e54…6bcf5`，与 Cargo.lock 一致）；[上游固定提交 82715511](https://github.com/aclysma/profiling/tree/8271551172eb6fa4cba47369aedd93790c623df9/profiling)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#profiling@1.0.18` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：crates.io 发行包里没有许可文件；按 Apache-2.0 使用，全文见 [apache-2.0.txt](materials/common/apache-2.0.txt)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游固定提交的许可文件未取回比对。
+
+## 705. pyo3（Rust crate）— 0.30.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2017-present PyO3 Project and Contributors.  https://github.com/PyO3；Copyright (c) 2023-present PyO3 Project and Contributors.  https://github.com/PyO3。版权行不代表穷尽全部权利人。
+- 来源：[crates.io pyo3 0.30.1](https://crates.io/crates/pyo3/0.30.1)（发行包 SHA-256 `229ca13b…e0de4`，与 Cargo.lock 一致）；[上游固定提交 f1685386](https://github.com/pyo3/pyo3/tree/f168538672f2c32e32f7c1b702a502ee92de1edf)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#pyo3@0.30.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/pyo3-0.30.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/pyo3-0.30.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 706. pyo3-ffi（Rust crate）— 0.30.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2017-present PyO3 Project and Contributors.  https://github.com/PyO3；Copyright (c) 2023-present PyO3 Project and Contributors.  https://github.com/PyO3。版权行不代表穷尽全部权利人。
+- 来源：[crates.io pyo3-ffi 0.30.1](https://crates.io/crates/pyo3-ffi/0.30.1)（发行包 SHA-256 `5e7ff73c…4d1c4`，与 Cargo.lock 一致）；[上游固定提交 f1685386](https://github.com/pyo3/pyo3/tree/f168538672f2c32e32f7c1b702a502ee92de1edf/pyo3-ffi)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#pyo3-ffi@0.30.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/pyo3-ffi-0.30.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/pyo3-ffi-0.30.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 707. range-alloc（Rust crate）— 0.1.5
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2023 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io range-alloc 0.1.5](https://crates.io/crates/range-alloc/0.1.5)（发行包 SHA-256 `ca454197…d1d08`，与 Cargo.lock 一致）；[上游固定提交 34a5b93f](https://github.com/gfx-rs/range-alloc/tree/34a5b93f04850e25315f87841d2555f2c0e0ed80)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#range-alloc@0.1.5` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/range-alloc-0.1.5/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/range-alloc-0.1.5/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 708. raw-window-handle（Rust crate）— 0.6.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0 OR Zlib。组件版权声明：Copyright (c) 2019 Osspial；Copyright (c) 2020 Osspial。版权行不代表穷尽全部权利人。
+- 来源：[crates.io raw-window-handle 0.6.2](https://crates.io/crates/raw-window-handle/0.6.2)（发行包 SHA-256 `20675572…1c539`，与 Cargo.lock 一致）；[上游固定提交 5fda8e84](https://github.com/rust-windowing/raw-window-handle/tree/5fda8e8420b069368e9450e70c2869e32dcdffc1)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#raw-window-handle@0.6.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE.md](materials/rust/raw-window-handle-0.6.2/LICENSE-APACHE.md)；[LICENSE-MIT.md](materials/rust/raw-window-handle-0.6.2/LICENSE-MIT.md)；[LICENSE-ZLIB.md](materials/rust/raw-window-handle-0.6.2/LICENSE-ZLIB.md)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 709. raw-window-metal（Rust crate）— 1.1.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行，Cargo.toml 也没写作者。版权行不代表穷尽全部权利人。
+- 来源：[crates.io raw-window-metal 1.1.0](https://crates.io/crates/raw-window-metal/1.1.0)（发行包 SHA-256 `40d21345…ce135`，与 Cargo.lock 一致）；[上游固定提交 1b92ba84](https://github.com/rust-windowing/raw-window-metal/tree/1b92ba84006b2d924e066d42ed77aaa58c0b4c62)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#raw-window-metal@1.1.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/raw-window-metal-1.1.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/raw-window-metal-1.1.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 710. read-fonts（Rust crate）— 0.47.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright 2019 Fontations Developers；Copyright (c) 2019 Fontations Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io read-fonts 0.47.0](https://crates.io/crates/read-fonts/0.47.0)（发行包 SHA-256 `a39d2f8f…53897`，与 Cargo.lock 一致）；[上游固定提交 73fab693](https://github.com/googlefonts/fontations/tree/73fab6938e44c6bd9f3afe2f4eda1cd66a603eec/read-fonts)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#read-fonts@0.47.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/read-fonts-0.47.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/read-fonts-0.47.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 711. renderdoc-sys（Rust crate）— 1.1.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2022 Eyal Kalderon。版权行不代表穷尽全部权利人。
+- 来源：[crates.io renderdoc-sys 1.1.0](https://crates.io/crates/renderdoc-sys/1.1.0)（发行包 SHA-256 `19b30a45…c4832`，与 Cargo.lock 一致）；[上游固定提交 0276afc3](https://github.com/ebkalderon/renderdoc-rs/tree/0276afc3686dd3ee9475798ed8ab89026d74143d/renderdoc-sys)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#renderdoc-sys@1.1.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/renderdoc-sys-1.1.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/renderdoc-sys-1.1.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 712. rustc-hash（Rust crate）— 1.1.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0/MIT。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io rustc-hash 1.1.0](https://crates.io/crates/rustc-hash/1.1.0)（发行包 SHA-256 `08d43f7a…c6ce2`，与 Cargo.lock 一致）；[上游固定提交 6fc9a706](https://github.com/rust-lang-nursery/rustc-hash/tree/6fc9a706a9312ee801c7e77ca06c0782fa9eadef)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#rustc-hash@1.1.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/rustc-hash-1.1.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/rustc-hash-1.1.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 713. scopeguard（Rust crate）— 1.2.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io scopeguard 1.2.0](https://crates.io/crates/scopeguard/1.2.0)（发行包 SHA-256 `94143f37…e9f49`，与 Cargo.lock 一致）；[上游固定提交 bb988222](https://github.com/bluss/scopeguard/tree/bb988222848d39b0b9037b29da3a3a1eb05ebf4b)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#scopeguard@1.2.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/scopeguard-1.2.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/scopeguard-1.2.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 714. serde（Rust crate）— 1.0.230
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Erick Tryzelaar、David Tolnay。版权行不代表穷尽全部权利人。
+- 来源：[crates.io serde 1.0.230](https://crates.io/crates/serde/1.0.230)（发行包 SHA-256 `8437a8b4…4f7a9`，与 Cargo.lock 一致）；[上游固定提交 0233d417](https://github.com/serde-rs/serde/tree/0233d417233589e5429d6235cacdb93d738d543a/serde)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#serde@1.0.230` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/serde-1.0.230/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/serde-1.0.230/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 715. serde_core（Rust crate）— 1.0.230
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Erick Tryzelaar、David Tolnay。版权行不代表穷尽全部权利人。
+- 来源：[crates.io serde_core 1.0.230](https://crates.io/crates/serde_core/1.0.230)（发行包 SHA-256 `10d1b8f4…d9d28`，与 Cargo.lock 一致）；[上游固定提交 0233d417](https://github.com/serde-rs/serde/tree/0233d417233589e5429d6235cacdb93d738d543a/serde_core)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#serde_core@1.0.230` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/serde_core-1.0.230/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/serde_core-1.0.230/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 716. serde_json（Rust crate）— 1.0.157
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行，Cargo.toml 也没写作者。版权行不代表穷尽全部权利人。
+- 来源：[crates.io serde_json 1.0.157](https://crates.io/crates/serde_json/1.0.157)（发行包 SHA-256 `debc07d7…eb9cc`，与 Cargo.lock 一致）；[上游固定提交 fb0e0849](https://github.com/serde-rs/json/tree/fb0e0849a5f39efdf2847519d762fd130ec9f290)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#serde_json@1.0.157` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/serde_json-1.0.157/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/serde_json-1.0.157/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 717. skrifa（Rust crate）— 0.50.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright 2019 Fontations Developers；Copyright (c) 2019 Fontations Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io skrifa 0.50.0](https://crates.io/crates/skrifa/0.50.0)（发行包 SHA-256 `e85ba678…79dfe`，与 Cargo.lock 一致）；[上游固定提交 73fab693](https://github.com/googlefonts/fontations/tree/73fab6938e44c6bd9f3afe2f4eda1cd66a603eec/skrifa)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#skrifa@0.50.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/skrifa-0.50.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/skrifa-0.50.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 718. smallvec（Rust crate）— 1.16.6
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2018 The Servo Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io smallvec 1.16.6](https://crates.io/crates/smallvec/1.16.6)（发行包 SHA-256 `32445425…f7b59`，与 Cargo.lock 一致）；[上游固定提交 347b5c34](https://github.com/smallvec/smallvec/tree/347b5c346168f9648bf4298d6ed49deda7e18aeb)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#smallvec@1.16.6` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/smallvec-1.16.6/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/smallvec-1.16.6/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 719. spirv（Rust crate）— 0.4.0+sdk-1.4.341.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Lei Zhang。版权行不代表穷尽全部权利人。
+- 来源：[crates.io spirv 0.4.0+sdk-1.4.341.0](https://crates.io/crates/spirv/0.4.0+sdk-1.4.341.0)（发行包 SHA-256 `d9571ea9…6744f`，与 Cargo.lock 一致）；[上游固定提交 8afc3d0a](https://github.com/gfx-rs/rspirv/tree/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4/spirv)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#spirv@0.4.0+sdk-1.4.341.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：crates.io 发行包里没有许可文件；按 Apache-2.0 使用，全文见 [apache-2.0.txt](materials/common/apache-2.0.txt)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验；上游固定提交的许可文件未取回比对。
+
+## 720. stable_deref_trait（Rust crate）— 1.2.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2017 Robert Grosse。版权行不代表穷尽全部权利人。
+- 来源：[crates.io stable_deref_trait 1.2.1](https://crates.io/crates/stable_deref_trait/1.2.1)（发行包 SHA-256 `6ce2be8d…10596`，与 Cargo.lock 一致）；[上游固定提交 30002b42](https://github.com/storyyeller/stable_deref_trait/tree/30002b4228f7cdee309217b6bf6eee099dda0b00)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#stable_deref_trait@1.2.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/stable_deref_trait-1.2.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/stable_deref_trait-1.2.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 721. static_assertions（Rust crate）— 1.1.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2017 Nikolai Vazquez。版权行不代表穷尽全部权利人。
+- 来源：[crates.io static_assertions 1.1.0](https://crates.io/crates/static_assertions/1.1.0)（发行包 SHA-256 `a2eb9349…7543f`，与 Cargo.lock 一致）；[上游固定提交 18bc65a0](https://github.com/nvzqz/static-assertions-rs/tree/18bc65a094d890fe1faa5d3ccb70f12b89eabf56)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#static_assertions@1.1.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/static_assertions-1.1.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/static_assertions-1.1.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 722. strict-num（Rust crate）— 0.1.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：Copyright (c) 2022 Yevhenii Reizner。版权行不代表穷尽全部权利人。
+- 来源：[crates.io strict-num 0.1.1](https://crates.io/crates/strict-num/0.1.1)（发行包 SHA-256 `6637bab7…06731`，与 Cargo.lock 一致）；[上游固定提交 edf5020c](https://github.com/RazrFalcon/strict-num/tree/edf5020c215063c3a9eb8fcac463c82eaceba6df)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#strict-num@0.1.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/strict-num-0.1.1/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 723. thiserror（Rust crate）— 2.0.21
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：David Tolnay。版权行不代表穷尽全部权利人。
+- 来源：[crates.io thiserror 2.0.21](https://crates.io/crates/thiserror/2.0.21)（发行包 SHA-256 `09e52cb8…d189e`，与 Cargo.lock 一致）；[上游固定提交 b1827ee0](https://github.com/dtolnay/thiserror/tree/b1827ee06f81a7d7f954e676771e19a97f9f8e3b)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#thiserror@2.0.21` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/thiserror-2.0.21/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/thiserror-2.0.21/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 724. tiny-skia（Rust crate）— 0.11.4
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：BSD-3-Clause。组件版权声明：Copyright (c) 2011 Google Inc. All rights reserved.；Copyright (c) 2020 Yevhenii Reizner All rights reserved.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io tiny-skia 0.11.4](https://crates.io/crates/tiny-skia/0.11.4)（发行包 SHA-256 `83d13394…b09ab`，与 Cargo.lock 一致）；[上游固定提交 ce3fe9ba](https://github.com/RazrFalcon/tiny-skia/tree/ce3fe9bab0659fb928d6c22c03b74e009a8a2b77)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#tiny-skia@0.11.4` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/tiny-skia-0.11.4/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：BSD-3-Clause 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 725. tiny-skia-path（Rust crate）— 0.11.4
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：BSD-3-Clause。组件版权声明：Copyright (c) 2011 Google Inc. All rights reserved.；Copyright (c) 2020 Yevhenii Reizner All rights reserved.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io tiny-skia-path 0.11.4](https://crates.io/crates/tiny-skia-path/0.11.4)（发行包 SHA-256 `9c9e7fc0…bdc93`，与 Cargo.lock 一致）；[上游固定提交 ce3fe9ba](https://github.com/RazrFalcon/tiny-skia/tree/master/path/tree/ce3fe9bab0659fb928d6c22c03b74e009a8a2b77/path)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#tiny-skia-path@0.11.4` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/tiny-skia-path-0.11.4/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：BSD-3-Clause 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 726. tinystr（Rust crate）— 0.8.5
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io tinystr 0.8.5](https://crates.io/crates/tinystr/0.8.5)（发行包 SHA-256 `abc840c2…9801a`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/utils/tinystr)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#tinystr@0.8.5` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/tinystr-0.8.5/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 727. unicode-ident（Rust crate）— 1.0.27
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：(MIT OR Apache-2.0) AND Unicode-3.0。组件版权声明：Copyright © 1991-2023 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io unicode-ident 1.0.27](https://crates.io/crates/unicode-ident/1.0.27)（发行包 SHA-256 `a2c754d6…46563`，与 Cargo.lock 一致）；[上游固定提交 c1ac3afb](https://github.com/dtolnay/unicode-ident/tree/c1ac3afb721f3cea6527bc2255340a04d0de3ca0)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#unicode-ident@1.0.27` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/unicode-ident-1.0.27/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/unicode-ident-1.0.27/LICENSE-MIT)；[LICENSE-UNICODE](materials/rust/unicode-ident-1.0.27/LICENSE-UNICODE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：(MIT OR Apache-2.0) AND Unicode-3.0 里的许可都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 728. unicode-width（Rust crate）— 0.2.3
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2015 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io unicode-width 0.2.3](https://crates.io/crates/unicode-width/0.2.3)（发行包 SHA-256 `ca718471…ed557`，与 Cargo.lock 一致）；[上游固定提交 f8c8b20d](https://github.com/unicode-rs/unicode-width/tree/f8c8b20d0ef0102dc4c136bcd5a1b39d2aef8a69)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#unicode-width@0.2.3` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[COPYRIGHT](materials/rust/unicode-width-0.2.3/COPYRIGHT)；[LICENSE-APACHE](materials/rust/unicode-width-0.2.3/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/unicode-width-0.2.3/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 729. utf8_iter（Rust crate）— 1.1.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Henri Sivonen。版权行不代表穷尽全部权利人。
+- 来源：[crates.io utf8_iter 1.1.0](https://crates.io/crates/utf8_iter/1.1.0)（发行包 SHA-256 `af3bd9d3…3edf0`，与 Cargo.lock 一致）；[上游固定提交 17ac91ec](https://github.com/hsivonen/utf8_iter/tree/17ac91ec5c6e18cf31a38dc1c0a704aebd35bb1f)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#utf8_iter@1.1.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[COPYRIGHT](materials/rust/utf8_iter-1.1.0/COPYRIGHT)；[LICENSE-APACHE](materials/rust/utf8_iter-1.1.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/utf8_iter-1.1.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 730. utf_types（Rust crate）— 1.0.0
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Apache-2.0 OR MIT。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Henri Sivonen。版权行不代表穷尽全部权利人。
+- 来源：[crates.io utf_types 1.0.0](https://crates.io/crates/utf_types/1.0.0)（发行包 SHA-256 `3a3b4252…50bb6`，与 Cargo.lock 一致）；[上游固定提交 3e8dc643](https://github.com/hsivonen/utf_types/tree/3e8dc643be477f9f0be8cfa21e519b742649fa80)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#utf_types@1.0.0` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[COPYRIGHT](materials/rust/utf_types-1.0.0/COPYRIGHT)；[LICENSE-APACHE](materials/rust/utf_types-1.0.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust/utf_types-1.0.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 731. wgpu（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io wgpu 31.0.1](https://crates.io/crates/wgpu/31.0.1)（发行包 SHA-256 `317ad732…9b4cf`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/wgpu)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#wgpu@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/wgpu-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/wgpu-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 732. wgpu-core（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io wgpu-core 31.0.1](https://crates.io/crates/wgpu-core/31.0.1)（发行包 SHA-256 `6db6d9be…72827`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/wgpu-core)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#wgpu-core@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/wgpu-core-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/wgpu-core-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 733. wgpu-core-deps-apple（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io wgpu-core-deps-apple 31.0.1](https://crates.io/crates/wgpu-core-deps-apple/31.0.1)（发行包 SHA-256 `a7e39e02…f5b58`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/wgpu-core/platform-deps/apple)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#wgpu-core-deps-apple@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/wgpu-core-deps-apple-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/wgpu-core-deps-apple-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 734. wgpu-core-deps-windows（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io wgpu-core-deps-windows 31.0.1](https://crates.io/crates/wgpu-core-deps-windows/31.0.1)（发行包 SHA-256 `e74fbf15…7a0c9`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/wgpu-core/platform-deps/windows)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#wgpu-core-deps-windows@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/wgpu-core-deps-windows-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/wgpu-core-deps-windows-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 735. wgpu-hal（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io wgpu-hal 31.0.1](https://crates.io/crates/wgpu-hal/31.0.1)（发行包 SHA-256 `97ba5a34…5e2db`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/wgpu-hal)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#wgpu-hal@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/wgpu-hal-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/wgpu-hal-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 736. wgpu-naga-bridge（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io wgpu-naga-bridge 31.0.1](https://crates.io/crates/wgpu-naga-bridge/31.0.1)（发行包 SHA-256 `c4f06350…01229`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/wgpu-naga-bridge)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#wgpu-naga-bridge@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/wgpu-naga-bridge-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/wgpu-naga-bridge-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 737. wgpu-sync（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io wgpu-sync 31.0.1](https://crates.io/crates/wgpu-sync/31.0.1)（发行包 SHA-256 `3d69b34b…20ba8`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/wgpu-sync)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#wgpu-sync@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/wgpu-sync-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/wgpu-sync-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 738. wgpu-types（Rust crate）— 31.0.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2026 The gfx-rs developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io wgpu-types 31.0.1](https://crates.io/crates/wgpu-types/31.0.1)（发行包 SHA-256 `0862eb60…55878`，与 Cargo.lock 一致）；[上游固定提交 c1581b33](https://github.com/gfx-rs/wgpu/tree/c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951/wgpu-types)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#wgpu-types@31.0.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE.APACHE](materials/rust/wgpu-types-31.0.1/LICENSE.APACHE)；[LICENSE.MIT](materials/rust/wgpu-types-31.0.1/LICENSE.MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 739. windows（Rust crate）— 0.62.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows 0.62.2](https://crates.io/crates/windows/0.62.2)（发行包 SHA-256 `527fadee…d8580`，与 Cargo.lock 一致）；[上游固定提交 32c31444](https://github.com/microsoft/windows-rs/tree/32c3144490c016fe496a0aed769bce60987a2e9d/crates/libs/windows)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#windows@0.62.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust/windows-0.62.2/license-apache-2.0)；[license-mit](materials/rust/windows-0.62.2/license-mit)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 740. windows-collections（Rust crate）— 0.3.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-collections 0.3.2](https://crates.io/crates/windows-collections/0.3.2)（发行包 SHA-256 `23b2d95a…c6610`，与 Cargo.lock 一致）；[上游固定提交 32c31444](https://github.com/microsoft/windows-rs/tree/32c3144490c016fe496a0aed769bce60987a2e9d/crates/libs/collections)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#windows-collections@0.3.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust/windows-collections-0.3.2/license-apache-2.0)；[license-mit](materials/rust/windows-collections-0.3.2/license-mit)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 741. windows-core（Rust crate）— 0.62.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-core 0.62.2](https://crates.io/crates/windows-core/0.62.2)（发行包 SHA-256 `b8e83a14…e9deb`，与 Cargo.lock 一致）；[上游固定提交 32c31444](https://github.com/microsoft/windows-rs/tree/32c3144490c016fe496a0aed769bce60987a2e9d/crates/libs/core)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#windows-core@0.62.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust/windows-core-0.62.2/license-apache-2.0)；[license-mit](materials/rust/windows-core-0.62.2/license-mit)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 742. windows-future（Rust crate）— 0.3.2
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-future 0.3.2](https://crates.io/crates/windows-future/0.3.2)（发行包 SHA-256 `e1d6f902…605cb`，与 Cargo.lock 一致）；[上游固定提交 32c31444](https://github.com/microsoft/windows-rs/tree/32c3144490c016fe496a0aed769bce60987a2e9d/crates/libs/future)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#windows-future@0.3.2` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust/windows-future-0.3.2/license-apache-2.0)；[license-mit](materials/rust/windows-future-0.3.2/license-mit)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 743. windows-link（Rust crate）— 0.2.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-link 0.2.1](https://crates.io/crates/windows-link/0.2.1)（发行包 SHA-256 `f0805222…a4fe5`，与 Cargo.lock 一致）；[上游固定提交 d468916a](https://github.com/microsoft/windows-rs/tree/d468916ac27a36fb8a12bafc1bf5c0ec2fe92238/crates/libs/link)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#windows-link@0.2.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust/windows-link-0.2.1/license-apache-2.0)；[license-mit](materials/rust/windows-link-0.2.1/license-mit)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 744. windows-numerics（Rust crate）— 0.3.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-numerics 0.3.1](https://crates.io/crates/windows-numerics/0.3.1)（发行包 SHA-256 `6e2e4084…b0f26`，与 Cargo.lock 一致）；[上游固定提交 32c31444](https://github.com/microsoft/windows-rs/tree/32c3144490c016fe496a0aed769bce60987a2e9d/crates/libs/numerics)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#windows-numerics@0.3.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust/windows-numerics-0.3.1/license-apache-2.0)；[license-mit](materials/rust/windows-numerics-0.3.1/license-mit)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 745. windows-result（Rust crate）— 0.4.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-result 0.4.1](https://crates.io/crates/windows-result/0.4.1)（发行包 SHA-256 `7781fa89…53eb5`，与 Cargo.lock 一致）；[上游固定提交 32c31444](https://github.com/microsoft/windows-rs/tree/32c3144490c016fe496a0aed769bce60987a2e9d/crates/libs/result)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#windows-result@0.4.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust/windows-result-0.4.1/license-apache-2.0)；[license-mit](materials/rust/windows-result-0.4.1/license-mit)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 746. windows-strings（Rust crate）— 0.5.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-strings 0.5.1](https://crates.io/crates/windows-strings/0.5.1)（发行包 SHA-256 `7837d08f…37091`，与 Cargo.lock 一致）；[上游固定提交 32c31444](https://github.com/microsoft/windows-rs/tree/32c3144490c016fe496a0aed769bce60987a2e9d/crates/libs/strings)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#windows-strings@0.5.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust/windows-strings-0.5.1/license-apache-2.0)；[license-mit](materials/rust/windows-strings-0.5.1/license-mit)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 747. windows-threading（Rust crate）— 0.2.1
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-threading 0.2.1](https://crates.io/crates/windows-threading/0.2.1)（发行包 SHA-256 `3949bd5b…75b37`，与 Cargo.lock 一致）；[上游固定提交 d468916a](https://github.com/microsoft/windows-rs/tree/d468916ac27a36fb8a12bafc1bf5c0ec2fe92238/crates/libs/threading)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#windows-threading@0.2.1` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust/windows-threading-0.2.1/license-apache-2.0)；[license-mit](materials/rust/windows-threading-0.2.1/license-mit)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 748. writeable（Rust crate）— 0.6.4
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io writeable 0.6.4](https://crates.io/crates/writeable/0.6.4)（发行包 SHA-256 `3ad82d2a…679dc`，与 Cargo.lock 一致）；[上游固定提交 a14f2dad](https://github.com/unicode-org/icu4x/tree/a14f2dad852be26bad277ae704abf27a15cbfed1/utils/writeable)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#writeable@0.6.4` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/writeable-0.6.4/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 749. yoke（Rust crate）— 0.8.4
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io yoke 0.8.4](https://crates.io/crates/yoke/0.8.4)（发行包 SHA-256 `417ef3fc…340b3`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/utils/yoke)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#yoke@0.8.4` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/yoke-0.8.4/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 750. zerocopy（Rust crate）— 0.8.66
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：BSD-2-Clause OR Apache-2.0 OR MIT。组件版权声明：Copyright 2023 The Fuchsia Authors；Copyright 2019 The Fuchsia Authors.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io zerocopy 0.8.66](https://crates.io/crates/zerocopy/0.8.66)（发行包 SHA-256 `cba8a86a…ff42a`，与 Cargo.lock 一致）；[上游固定提交 6ad9091b](https://github.com/google/zerocopy/tree/6ad9091bae1e9e2d7007c3c77ee85a3386e688e2/zerocopy)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#zerocopy@0.8.66` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust/zerocopy-0.8.66/LICENSE-APACHE)；[LICENSE-BSD](materials/rust/zerocopy-0.8.66/LICENSE-BSD)；[LICENSE-MIT](materials/rust/zerocopy-0.8.66/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、BSD-2-Clause、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 751. zerofrom（Rust crate）— 0.1.8
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io zerofrom 0.1.8](https://crates.io/crates/zerofrom/0.1.8)（发行包 SHA-256 `0ec05a11…c5272`，与 Cargo.lock 一致）；[上游固定提交 e9575f7e](https://github.com/unicode-org/icu4x/tree/e9575f7e4b5aeddfeeb87ada5d3e715950e8233e/utils/zerofrom)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#zerofrom@0.1.8` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/zerofrom-0.1.8/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 752. zerotrie（Rust crate）— 0.2.5
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io zerotrie 0.2.5](https://crates.io/crates/zerotrie/0.2.5)（发行包 SHA-256 `4ea269c3…95a3f`，与 Cargo.lock 一致）；[上游固定提交 a14f2dad](https://github.com/unicode-org/icu4x/tree/a14f2dad852be26bad277ae704abf27a15cbfed1/utils/zerotrie)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#zerotrie@0.2.5` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/zerotrie-0.2.5/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 753. zerovec（Rust crate）— 0.11.9
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：Unicode-3.0。组件版权声明：Copyright © 2020-2024 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io zerovec 0.11.9](https://crates.io/crates/zerovec/0.11.9)（发行包 SHA-256 `f58a2799…e6a40`，与 Cargo.lock 一致）；[上游固定提交 031d9e89](https://github.com/unicode-org/icu4x/tree/031d9e89f6a3fd26a14491e090729d46094328fd/utils/zerovec)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#zerovec@0.11.9` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust/zerovec-0.11.9/LICENSE)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Unicode-3.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 754. zmij（Rust crate）— 1.0.23
+
+- 范围/位置：B；静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`（合成内核 `twobyte_gpu`，源码 `native/twobyte_engine/`）。2026-12-11 列入；12-10 00:19 起的 Windows 本机日常带这个模块，已发布的安装包都没有，Mac 的包还没做过。
+- 许可：MIT。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：David Tolnay。版权行不代表穷尽全部权利人。
+- 来源：[crates.io zmij 1.0.23](https://crates.io/crates/zmij/1.0.23)（发行包 SHA-256 `29666d0a…cfc1b`，与 Cargo.lock 一致）；[上游固定提交 7b7cc48b](https://github.com/dtolnay/zmij/tree/7b7cc48b58028e8af7be87e94c0c1c8936f1a57c)。版本依据及 SHA 见机器索引 `cargo:native/twobyte_engine/Cargo.lock#zmij@1.0.23` 和 [native-engine-crates.json](native-engine-crates.json)。
+- 完整原文及现有材料：[LICENSE-MIT](materials/rust/zmij-1.0.23/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进 Python 扩展模块 `twobyte_gpu`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 755. Rust 标准库（core、alloc、std、panic_unwind 及其依赖）— 1.100.0
+
+- 范围/位置：B；rustc 静态链接进 `native/twobyte_gpu.cp310-win_amd64.pyd`、`native/twobyte_gpu.cpython-310-darwin.so`。2026-12-11 列入。
+- 许可：Apache-2.0 OR MIT；个别文件与构建标准库用到的第三方 crate 另有许可，逐项列在 COPYRIGHT-library.html。组件版权声明：The Rust Project Developers（见 https://thanks.rust-lang.org）。
+- 来源：工具链 rustc 1.100.0（提交 `0ef1bc386`）随附的 `share/doc/rust/COPYRIGHT-library.html`；已构建模块里记录的 rustc 提交：0ef1bc386。[上游固定提交](https://github.com/rust-lang/rust/tree/0ef1bc386059596dada8fb65b50425aab2ea637a/library)。
+- 完整原文及现有材料：[COPYRIGHT-library.html](materials/rust/rust-std-1.100.0/COPYRIGHT-library.html)（含各许可全文）
+- 用途/集成：rustc 把标准库静态链接进模块。修改/补丁：无。
+- 源码与配套义务：Apache-2.0 / MIT 可任选其一，都不要求提供源码；随附这份版权与许可声明即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；Apache-2.0 / MIT 与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：这份声明覆盖整个标准库的构建依赖，没有按目标平台再筛。
+
+<!-- native-engine-crates:end -->

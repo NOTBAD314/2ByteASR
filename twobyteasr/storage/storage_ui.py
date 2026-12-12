@@ -291,7 +291,11 @@ class StoragePanel(QWidget):
         self.recommended.clicked.connect(lambda:self.clean(True));self.selected.clicked.connect(lambda:self.clean(False))
         self.details.clicked.connect(self.show_details);self.open_button.clicked.connect(self.open_directory)
         self.uv.clicked.connect(self.prune_uv);self.models.clicked.connect(self.open_models)
-        self.destroyed.connect(self._stop_worker)
+        targets = self._scan_cancellations = []
+        self.destroyed.connect(lambda *_: [stop.set() for stop in targets])
+        host = self.window()
+        if isinstance(host, QDialog):
+            host.finished.connect(self._stop_worker)
         self._toggle_clean(False)
 
     def _stop_worker(self,*args):
@@ -350,11 +354,27 @@ class StoragePanel(QWidget):
         worker=StorageWorker(fn);self.worker=worker
         self.scan_button.setEnabled(False);self.uv.setEnabled(False);self.cancel_button.setEnabled(True);self._toggle_clean(False)
         self.save_media.setEnabled(False);self.relink_media.setEnabled(False)
-        worker.result.connect(done);worker.error.connect(lambda e:self.summary.setText(tr('操作未完成：')+e))
-        worker.finished.connect(lambda:self._finished(worker));worker.start()
-    def _finished(self,worker):
+        self._scan_cancellations[:] = [worker.cancel]
+        self._storage_callback = done
+        worker.result.connect(self._storage_result)
+        worker.error.connect(self._storage_error)
+        worker.finished.connect(self._finished)
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
+
+    def _storage_result(self, result):
+        if self.worker and not self.worker.cancel.is_set():
+            self._storage_callback(result)
+
+    def _storage_error(self, reason):
+        if self.worker and not self.worker.cancel.is_set():
+            self.summary.setText(tr('操作未完成：') + reason)
+
+    def _finished(self):
+        worker = self.sender()
+        self._scan_cancellations.clear()
+        self._storage_callback = None
         self.scan_button.setEnabled(True);self.uv.setEnabled(True);self.cancel_button.setEnabled(False)
-        worker.deleteLater()
         if self.worker is worker:self.worker=None
         self._update_media_controls()
         self._update_clean_controls()

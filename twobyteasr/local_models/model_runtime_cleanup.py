@@ -234,6 +234,11 @@ class MfaRuntimePlan:
         return sum(plan.logical_bytes for plan in self.removals) or self.logical_bytes
 
 
+def mfa_installer(plan) -> RemovalPlan | None:
+    """The installer's folder (mfa-install) in an ``MfaRuntimePlan``'s removals, when it has one."""
+    return next((removal for removal in plan.removals if removal.root != plan.root), None)
+
+
 def _owned_tree(root: Path) -> tuple[RemovalPlan, int]:
     """Every file and link under ``root`` (conda-meta last), without following links; and the file count."""
     paths, markers, infos, logical, exclusive, files = [], [], {}, 0, 0, 0

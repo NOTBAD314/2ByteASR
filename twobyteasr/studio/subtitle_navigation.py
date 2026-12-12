@@ -19,20 +19,15 @@ PREFERENCE = 'playhead_centered'
 
 def save_center_preference(enabled):
     from ..projects.studio_project import studio_settings_path
-    from ..storage.atomic_files import write_text_atomic
-    path = studio_settings_path()
-    try:
-        payload = json.loads(path.read_text('utf8')) if path.is_file() else {}
-    except (OSError, ValueError, TypeError):
-        payload = {}
-    if not isinstance(payload, dict):
-        payload = {}
-    preferences = payload.get('studio_preferences')
-    preferences = dict(preferences) if isinstance(preferences, dict) else {}
-    preferences[PREFERENCE] = bool(enabled)
-    payload['studio_preferences'] = preferences
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2) + '\n')
+    from ..storage.studio_settings import update_settings
+
+    def mutate(payload):
+        preferences = payload.get('studio_preferences')
+        preferences = dict(preferences) if isinstance(preferences, dict) else {}
+        preferences[PREFERENCE] = bool(enabled)
+        payload['studio_preferences'] = preferences
+
+    update_settings(studio_settings_path(), mutate)
 
 
 class StudioSubtitleNavigationMixin:

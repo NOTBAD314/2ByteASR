@@ -1,4 +1,5 @@
 """A quiet, cached project-cover backdrop for the Home Studio entrance."""
+import os
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, Signal, QTimer
@@ -60,13 +61,16 @@ def recent_studio_entries(records, limit=12):
     seen = set()
     for item in records if isinstance(records, list) else []:
         record = item if isinstance(item, dict) else {"path": str(item)}
-        key = str(Path(str(record.get("path") or "")).resolve()).casefold()
+        path = str(record.get("path") or "")
+        if not path:
+            continue
+        key = os.path.normcase(os.path.normpath(path))
         if key in seen:
             continue
         seen.add(key)
-        name, cover = latest_studio_entry([record])
-        if not name:
-            continue
+        from ..projects.project_display_name import display_project_name
+        name = display_project_name(record, read=False)
+        cover = str(record.get("cover_path") or "")
         entries.append({"path": str(record.get("path") or ""), "name": name, "cover": cover,
                         "count": int(record.get("cue_count", 0) or 0), "edited": _edited_text(record),
                         "duration_ms": int(record.get("duration_ms", 0) or 0)})
@@ -153,7 +157,10 @@ class RecentProjectHero(_HoverButton):
     def set_entry(self, entry):
         self.entry = dict(entry or {})
         self.setAccessibleName(self.entry.get("name", ""))
-        self._cover = _load_cover(self.entry.get("cover") or "", self._cover)
+        if "cover_image" in self.entry:
+            self._cover = None, self.entry["cover_image"] or QImage()
+        else:
+            self._cover = _load_cover(self.entry.get("cover") or "", self._cover)
         self.update()
 
     def paintEvent(self, _event):
@@ -560,6 +567,11 @@ class StudioEntryCard(QFrame):
             event.accept()
         else:
             super().keyPressEvent(event)
+
+    def set_cover_image(self, image):
+        self._cover = image or QImage()
+        self._cover_key = None
+        self.update()
 
     def set_cover_path(self, path: str) -> None:
         target = Path(path) if path else None

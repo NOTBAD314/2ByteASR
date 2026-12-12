@@ -66,6 +66,7 @@ class PlaybackClock:
         self._observed_perf_counter_ts = None
         self._presentation_anchor_ms = 0.0
         self._presentation_anchor_ts = current
+        self._presentation_anchor_perf = time.perf_counter() + (self._presentation_anchor_ts-time.monotonic())
         self._playback_rate = 1.0
         self._rate_correction = 0.0
         self._paused = True
@@ -205,6 +206,10 @@ class PlaybackClock:
         effective_rate = max(0.0, self._playback_rate + self._rate_correction)
         return max(0.0, self._presentation_anchor_ms + elapsed * 1000.0 * effective_rate)
 
+    def precise_presentation_ms(self):
+        """Same presentation anchor and rate at sub-tick resolution on Windows Python 3.10."""
+        return self.presentation_position_ms(elapsed_ms=(time.perf_counter()-self._presentation_anchor_perf)*1000)
+
     def set_presentation_hold(self, held: bool) -> None:
         """Hold an acknowledged frame while its physical transport resumes.
 
@@ -216,6 +221,7 @@ class PlaybackClock:
             return
         self._presentation_anchor_ms = self._snapshot.presentation_media_ms
         self._presentation_anchor_ts = time.monotonic()
+        self._presentation_anchor_perf = time.perf_counter() + (self._presentation_anchor_ts-time.monotonic())
         self._presentation_held = held
 
     @measured('clock_sample')
@@ -257,6 +263,7 @@ class PlaybackClock:
         self._rate_correction = 0.0
         self._presentation_anchor_ms = target
         self._presentation_anchor_ts = current
+        self._presentation_anchor_perf = time.perf_counter() + (self._presentation_anchor_ts-time.monotonic())
         self._source = str(reason)
         self._snapshot = self._make_snapshot(current, target)
         self._record("force_position", accepted=True, reason=reason)
@@ -310,6 +317,7 @@ class PlaybackClock:
         self._rate_correction = 0.0
         self._presentation_anchor_ms = self._seek_target_ms
         self._presentation_anchor_ts = current
+        self._presentation_anchor_perf = time.perf_counter() + (self._presentation_anchor_ts-time.monotonic())
         self._source = "optimistic_seek"
         self._snapshot = self._make_snapshot(current, self._seek_target_ms)
         self._record("seek", accepted=True, reason="optimistic")
@@ -393,6 +401,10 @@ class PlaybackClock:
                 reason = "seek_target_not_acknowledged"
                 self._record("observation", accepted=False, reason=reason)
                 return self._snapshot, False, reason
+
+            if seeking or not seek_completed or generation != self._generation:
+                self._record("observation", accepted=False, reason="seek_decoder_pending")
+                return self._snapshot, False, "seek_decoder_pending"
 
         pause_acknowledged = False
         if self._pause_target is not None:
@@ -483,6 +495,7 @@ class PlaybackClock:
 
         self._presentation_anchor_ms = max(0.0, anchor)
         self._presentation_anchor_ts = current_ts
+        self._presentation_anchor_perf = time.perf_counter() + (self._presentation_anchor_ts-time.monotonic())
         self._snapshot = self._make_snapshot(current_ts, self._presentation_anchor_ms)
         self._record("observation", accepted=True, reason=reason)
         self._audit_write(source, previous_snapshot_ms, self._presentation_anchor_ms)

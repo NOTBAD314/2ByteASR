@@ -66,14 +66,13 @@ class TimelinePointerMotionMixin:
             # Lanes stack downward from the ruler (M16): dragging a lane's
             # lower edge down makes it taller and the edge follows the
             # pointer (shared subtitle height moves every lane's edge).
-            delta = event.globalPosition().y() - drag["start_y"]
-            if drag["kind"] == "subtitle":
-                delta /= max(1, len(self.speaker_ids()))
+            delta = (event.globalPosition().y() - drag["start_y"]) / max(1, int(drag.get("divisor", 1)))
             self.set_track_height(str(drag["kind"]), int(round(drag["start_height"] + delta)))
             event.accept()
             return
         # 分界线悬停光标（仅无其它拖拽/手势活动时接管光标）。
-        boundary = self._track_resize_boundary_at(event.position().toPoint())
+        target = (self._track_resize_target_at(event.position().toPoint())
+                  if event.buttons() == Qt.MouseButton.NoButton else None)
         pointer_busy = (
             self._drag is not None
             or self._pan_drag
@@ -84,18 +83,37 @@ class TimelinePointerMotionMixin:
             or self._segment_drag
             or self._marquee_origin is not None
         )
-        if boundary is not None and not pointer_busy:
-            kind, _y = boundary
-            if not self._track_resize_hover or self._track_resize_hover_kind != kind:
-                self.update()  # 把手强调态即时反馈
+        if target is not None and not pointer_busy:
+            # 2026-12-10: the edge owns the pointer here. Returning keeps the
+            # cursor: the hover code below used to reset it to an arrow, so
+            # the lanes never showed that the edge can be dragged.
+            from .timeline_track_height import EDGE_TOOLTIPS
+            kind, key = target[0], target[1]
+            if self._track_resize_hover_target != key:
+                self._track_resize_hover_x = event.position().x()
+                self.update()
             self._track_resize_hover = True
             self._track_resize_hover_kind = kind
+            self._track_resize_hover_target = key
+            if self._hover_header_action is not None:
+                previous_hover, self._hover_header_action = self._hover_header_action, None
+                self._update_header_hover(previous_hover, None)
+            if self._resize_hover is not None or getattr(self, '_media_edge_hover', None) is not None:
+                self._resize_hover = self._media_edge_hover = None
+                QWidget.update(self)
+            if self._razor_hover is not None:
+                self._clear_razor_preview()
+            if self._merge_hover_id:
+                self._merge_hover_id = ""
+                self._refresh_merge_preview()
             self.setCursor(Qt.CursorShape.SizeVerCursor)
-            names = {"video": "视频轨", "audio": "音频轨", "subtitle": "字幕轨"}
-            bind_text(self, '拖动调整{value0}高度 · 双击恢复默认', property='toolTip', value0=names.get(kind, kind))
-        elif getattr(self, "_track_resize_hover", False):
+            bind_text(self, EDGE_TOOLTIPS[kind], property='toolTip')
+            event.accept()
+            return
+        if getattr(self, "_track_resize_hover", False) or self._track_resize_hover_target:
             self._track_resize_hover = False
             self._track_resize_hover_kind = ""
+            self._track_resize_hover_target = ""
             self.setToolTip("")
             self.unsetCursor()
             self.update()
@@ -480,6 +498,7 @@ class TimelinePointerMotionMixin:
         self._resize_hover = None
         self._track_resize_hover = False
         self._track_resize_hover_kind = ""
+        self._track_resize_hover_target = ""
         QWidget.update(self)
         previous_hover = self._hover_header_action
         self._hover_header_action = None
@@ -539,7 +558,9 @@ class TimelinePointerMotionMixin:
         if event.button() == Qt.MouseButton.LeftButton and self._track_resize_drag is not None:
             self._track_resize_drag = None
             self.interaction_changed.emit(False)
-            self.unsetCursor()
+            # The pointer is still on the edge: keep its cursor and highlight
+            # until it moves away (the next move decides).
+            self.update()
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton and self._scrub_drag:
@@ -661,7 +682,11 @@ class TimelinePointerMotionMixin:
                     self.edit_blocked.emit(drag['limit'])
             elif str(drag["mode"]) == "move":
                 source_track = str(drag["track_id"])
-                if str(drag.get("target_track_id") or "") and str(drag["target_track_id"]) != source_track:
+                if drag.get('new_track_index') is not None:
+                    self.video_clip_reassign_committed.emit(
+                        source_track, f"new:{int(drag['new_track_index'])}", str(drag["clip_id"]), int(drag["preview_in"])
+                    )
+                elif str(drag.get("target_track_id") or "") and str(drag["target_track_id"]) != source_track:
                     self.video_clip_reassign_committed.emit(
                         source_track, str(drag["target_track_id"]), str(drag["clip_id"]), int(drag["preview_in"])
                     )

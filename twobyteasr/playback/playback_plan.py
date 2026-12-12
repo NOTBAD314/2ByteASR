@@ -57,33 +57,80 @@ class IntervalIndex:
         return result
 
 
+def project_fps(project):
+    """Frame rate of the project's reference picture, 0 when its media does not say."""
+    reference = next((asset for asset in project.media_pool if asset.canonical_source == project.media.path), None)
+    if reference is None:
+        used = {clip.asset_id for track in project.video_tracks for clip in track.clips}
+        reference = next((asset for asset in project.media_pool if asset.asset_id in used), None)
+    metadata = (reference.video_metadata or {}) if reference else {}
+    return float(metadata.get('fps') or (25 if not project.media.path else 0))
+
+
+def frame_duration_ms(fps):
+    return 1000/(float(fps or 0) or 30.)
+
+
+def project_frame_ms(project):
+    return frame_duration_ms(project_fps(project))
+
+
+def own_raster(clip):
+    """True when mpv's own picture of the primary track cannot show this clip: the compositor decodes it too."""
+    from . import layer_crop
+    from .color_grading_engine import has_color
+    from ..timeline import clip_matte
+    from ..timeline.parenting import KEY as PARENT
+    from ..timeline.keyframe_modifiers import moves_without_keys
+    effects = clip.effects or {}
+    curves = effects.get('video_keyframes') or {}
+    if (clip_matte.any_in(effects) or effects.get('fxStack') or effects.get('object_masks') or effects.get(PARENT) or has_color(effects)
+            or moves_without_keys(effects)
+            or effects.get('blendMode', 'normal') != 'normal' or (effects.get('chromaKey') or {}).get('enabled')
+            or layer_crop.of(effects) is not None):
+        return True
+    if curves:          # position and scale curves move the picture inside mpv
+        return (any(v != 0 for _, v, _ in curves.get('rotation', ()))
+                or any(v != 1 for _, v, _ in curves.get('opacity', ())))
+    still = dict(position_x=.5, position_y=.5, scale_x=1., scale_y=1., rotation=0., opacity=1.,
+                 anchor_x=.5, anchor_y=.5, fit_mode='contain')
+    return any(getattr(clip.transform, name, value) != value for name, value in still.items())
+
+
 class PlaybackPlan:
     def __init__(self, project, revision):
         from ..timeline.studio_edit_sequence import timeline_duration_ms
         from ..timeline.studio_media_pool import primary_video_track_id, media_graph_duration_ms
         from ..timeline.studio_transitions import transition_records, transition_windows
         from .audio_graph import capture_audio_graph
+        from ..timeline import clip_matte
 
         began = perf_counter()
         self.revision = revision
         self.project_identity = id(project)
         self.assets = {asset.asset_id: asset for asset in project.media_pool}
         self.primary_track_id = primary_video_track_id(project)
+        self.frame_ms = project_frame_ms(project)
         self.duration_ms = timeline_duration_ms(project)
         self.graph_duration_ms = media_graph_duration_ms(project)
         self.windows = transition_windows(project, 'video')
         transitions = transition_records(project, 'video')
+        # Which layer cuts which (轨道遮罩); None in a project without mattes.
+        self.mattes = mattes = clip_matte.links(project.video_tracks, lambda clip: (
+            (asset := self.assets.get(clip.asset_id)) is not None and not asset.offline))
         self.tracks = []
         self.window_clips = {}
         upcoming = []
         for track in sorted(project.video_tracks, key=lambda item: item.z_index):
-            if not track.enabled:
+            if not track.enabled and mattes is None:
                 continue
             clips = []
             for original in track.clips:
                 asset = self.assets.get(original.asset_id)
-                if not original.enabled or asset is None or asset.offline:
+                if asset is None or asset.offline:
                     continue
+                if not (track.enabled and original.enabled) and (mattes is None or not mattes.behind(original.id)):
+                    continue        # a hidden layer stays only while another is cut by it
                 window = self.windows.get((track.id, original.id), self.windows.get(original.id))
                 clip = original
                 if window:
@@ -93,7 +140,7 @@ class PlaybackPlan:
                         setattr(clip, name, window[name])
                 clips.append(clip)
                 if track.id != self.primary_track_id:
-                    upcoming.append((original.timeline_in_ms, track, original, asset))
+                    upcoming.append((clip.timeline_in_ms, track, clip, asset))
             index = IntervalIndex(clips, lambda x: x.timeline_in_ms, lambda x: x.timeline_out_ms)
             seams = IntervalIndex([x for x in transitions if x.get('track_id') == track.id and x.get('edge') == 'seam'],
                                   lambda x: x['start_ms'], lambda x: x['end_ms'])
@@ -118,6 +165,19 @@ class PlaybackPlan:
             seam_clips = [clip for clip in active if clip.id in seam_ids]
             matches.extend((track, clip) for clip in (seam_clips or active[-1:]))
         return matches
+
+    def next_video_boundary(self, milliseconds):
+        cached=getattr(self,'_video_edges',None)
+        if cached is None or cached[0]!=self.revision:
+            edges={self.duration_ms}
+            for _,index,seams in self.tracks:
+                for grid in (index,seams):
+                    edges.update(grid.starts)
+                    edges.update(row[2] for row in grid.rows)
+            cached=self._video_edges=self.revision,sorted(edges)
+        edges=cached[1]
+        i=bisect_right(edges,milliseconds)
+        return edges[i] if i<len(edges) else self.duration_ms
 
     def audio_at(self, milliseconds, *, decoder_spans=False):
         active = [{**row, 'project_ms': int(milliseconds),
@@ -157,20 +217,30 @@ class PlaybackPlan:
         first = bisect_right(self.upcoming_starts, milliseconds)
         last = bisect_right(self.upcoming_starts, milliseconds + horizon_ms)
         warm = list(self.upcoming[first:last])
-        # Primary position/scale curves use the already-open mpv decoder.
-        # Look ahead only for curves that require a separate raster.
+        # The primary track plays in mpv. Look ahead for what mpv cannot show by itself: clips with
+        # effects and the two sides of a transition (the outgoing clip from the transition's first frame).
         for track, index, _ in self.tracks:
             if track.id != self.primary_track_id:
                 continue
             lo = bisect_right(index.starts, milliseconds)
             hi = bisect_right(index.starts, milliseconds + horizon_ms)
-            for _, clip, _ in index.rows[lo:hi]:
-                effects = clip.effects or {}
-                curves = effects.get('video_keyframes') or {}
-                if curves and (effects.get('fxStack') or effects.get('object_masks')
-                               or any(v != 0 for _,v,_ in curves.get('rotation', ()))
-                               or any(v != 1 for _,v,_ in curves.get('opacity', ()))):
-                    warm.append((clip.timeline_in_ms, track, clip, self.assets[clip.asset_id]))
+            for position in range(max(0, lo-2), hi):
+                _, clip, end = index.rows[position]
+                if end <= milliseconds:
+                    continue
+                starts = [env['start_ms'] for env in self.windows.get((track.id, clip.id), {}).get('envelopes', ())
+                          if milliseconds < env['start_ms'] <= milliseconds + horizon_ms]
+                if position >= lo and own_raster(clip):
+                    starts.append(clip.timeline_in_ms)
+                if not starts:
+                    continue
+                entry, start = clip, min(starts)
+                if start > clip.timeline_in_ms:
+                    rate = float(getattr(clip, 'playback_rate', 1.) or 1.)
+                    entry = copy.copy(clip)
+                    entry.source_in_ms = clip.source_in_ms + round((start-clip.timeline_in_ms)*rate)
+                    entry.timeline_in_ms = start
+                warm.append((start, track, entry, self.assets[clip.asset_id]))
         return tuple(sorted(warm, key=lambda row: row[0]))
 
     def next_video_start(self, milliseconds):
@@ -193,7 +263,7 @@ class PlaybackPlan:
     def splice_linked_razor(self, index, removed, video_track, audio_track, inserted):
         """Publish a local replacement only for a one-to-one linked, audible primary lane."""
         began = perf_counter()
-        if len(self.tracks) != 1 or self.windows or self.upcoming or self.audio_graph['clip_transitions']:
+        if len(self.tracks) != 1 or self.mattes or self.windows or self.upcoming or self.audio_graph['clip_transitions']:
             return None
         old_track, video_index, seams = self.tracks[0]
         layers = self.audio_graph['inputs']

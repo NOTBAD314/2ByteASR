@@ -15,7 +15,7 @@ from typing import Any, Callable
 from functools import wraps
 
 from .learning_review import storage_lock
-from .silent_term_harvester import project_tokens, selection_stamp, settle, sound_similarity
+from .silent_term_harvester import project_tokens, selection_stamp, settle, term_sound_score
 
 
 SCHEMA_VERSION = 4
@@ -87,7 +87,160 @@ def _looks_like_term(source: str, target: str) -> bool:
         return False
     if not any(char.isalnum() for char in source) or not any(char.isalnum() for char in target):
         return False
-    return True
+    return not multiplier_tweak(source, target)
+
+
+# 2026-12-09: the former fixed -2/+1 context window learned 个武系技 and
+# 们的萌系技. A learned term starts and ends on word boundaries and never
+# carries a particle, measure word or the tail of a pronoun at its edges.
+EDGE_PARTICLES = frozenset("们个的地得了吗呢吧啊呀嘛着过")
+_CLASSIFIERS = frozenset("个位种些样边里么时次把件只条张块场天年回下点")
+_PROPER_TAGS = frozenset({"nr", "nrt", "nrfg", "ns", "nt", "nz"})
+_MULTIPLIER_MARKS = frozenset("xX×✕*＊乘")
+MULTIPLIER = re.compile(r"[xX×✕*＊乘]\s*\d|\d\s*[xX×✕*＊]")
+
+
+def multiplier_tweak(source: str, target: str) -> bool:
+    """Only a multiplier sign changed next to a number (奖金×3 -> 奖金x3, 伤害乘2 -> 伤害x2)."""
+    def strip(text):
+        return "".join(char for char in text if char not in _MULTIPLIER_MARKS and not char.isspace())
+    if strip(source) != strip(target):
+        return False
+    return bool(MULTIPLIER.search(source) or MULTIPLIER.search(target))
+
+
+def _stop_char(char: str, tag: str) -> bool:
+    """A single-character word that ends the growth of a name span."""
+    from ..subtitle_rules.stutter_cleanup import (CLOSED, COMMON_VERBS, COMMON_VERBS_FUNCTION, FUNCTION_TAGS,
+                                                  INTERJECTIONS, NUMERALS)
+    return (not char.isalnum() or char.isdigit() or char in EDGE_PARTICLES or char in CLOSED
+            or char in COMMON_VERBS or char in COMMON_VERBS_FUNCTION or char in INTERJECTIONS
+            or char in NUMERALS or tag in FUNCTION_TAGS)
+
+
+def _proper_word(word: str, tag: str) -> bool:
+    from ..subtitle_rules.stutter_cleanup import ORDINARY_WORD_FREQ, word_frequency
+    return (tag in _PROPER_TAGS and any("一" <= char <= "鿿" for char in word)
+            and not any(char in EDGE_PARTICLES for char in word) and word_frequency(word) < ORDINARY_WORD_FREQ)
+
+
+def _cover(spans, start: int, end: int) -> tuple[int, int]:
+    """Smallest token-aligned span around [start, end); an empty span inside a word takes the word."""
+    low, high = start, end
+    for s, e in spans:
+        if start == end:
+            if s < start < e:
+                low, high = s, e
+        elif s < end and start < e:
+            low, high = min(low, s), max(high, e)
+    return low, high
+
+
+def _word_span(before: str, after: str, a: int, b: int, c: int, d: int,
+               left_room: int, right_room: int) -> tuple[int, int] | None:
+    """How far before[a:b] -> after[c:d] grows into the shared context.
+
+    First to whole words on both sides (a word is never cut in half). When the
+    misheard side is only single characters (jieba knows no word there, as with
+    那维来特), the span then takes neighbouring single content characters and a
+    whole proper-name word, and stops at any particle, pronoun, measure word,
+    number, common verb or ordinary multi-character word."""
+    from .glossary_autosave import _posseg
+    from ..subtitle_rules.stutter_cleanup import _tokens
+    before_spans = [(s, e) for _word, s, e in _tokens(before)]
+    tagged = _posseg(after)
+    after_spans = [(s, e) for _word, _tag, s, e in tagged]
+    left = right = 0
+    for _attempt in range(8):
+        sb, eb = _cover(before_spans, a - left, b + right)
+        sa, ea = _cover(after_spans, c - left, d + right)
+        grown = max(left, a - sb, c - sa), max(right, eb - b, ea - d)
+        if grown == (left, right):
+            break
+        left, right = grown
+    else:
+        return None
+    if left > left_room or right > right_room:
+        return None
+    if not all(e - s == 1 for s, e in before_spans if a - left <= s and e <= b + right):
+        return left, right
+    cuts = {s for s, _e in before_spans} | {e for _s, e in before_spans}
+    by_start = {s: (word, tag, s, e) for word, tag, s, e in tagged}
+    by_end = {e: (word, tag, s, e) for word, tag, s, e in tagged}
+
+    def length():
+        return (d + right) - (c - left)
+
+    while (row := by_start.get(d + right)) is not None:
+        word, tag, s, e = row
+        size = e - s
+        if (right + size > right_room or length() + size > MAX_TERM_LENGTH
+                or b + right not in cuts or b + right + size not in cuts):
+            break
+        if size == 1 and not _stop_char(word, tag):
+            right += 1
+            continue
+        if size > 1 and _proper_word(word, tag):
+            right += size
+        break
+    while (row := by_end.get(c - left)) is not None:
+        word, tag, s, e = row
+        size = e - s
+        if (left + size > left_room or length() + size > MAX_TERM_LENGTH
+                or a - left not in cuts or a - left - size not in cuts):
+            break
+        if size == 1 and word in "这那":
+            # 这/那 opens a name only before a non-measure character and only
+            # for a name of four or more characters (那维莱特, not 那萌系).
+            head = after[c - left] if c - left < len(after) else ""
+            if head and length() + 1 >= 4 and head not in _CLASSIFIERS and not _stop_char(head, ""):
+                left += 1
+            break
+        if size == 1 and not _stop_char(word, tag):
+            left += 1
+            continue
+        if size > 1 and _proper_word(word, tag):
+            left += size
+        break
+    return left, right
+
+
+def _equal_room(opcodes, index: int, step: int) -> int:
+    neighbour = index + step
+    if 0 <= neighbour < len(opcodes) and opcodes[neighbour][0] == "equal":
+        _tag, a, b, _c, _d = opcodes[neighbour]
+        return b - a
+    return 0
+
+
+def dirty_term_pair(source: str, target: str, contexts=()) -> bool:
+    """A stored candidate that today's extraction would never produce.
+
+    Rows learned before 2026-12-09 can hold a cut word with a particle or a
+    pronoun tail (个武系技, 们的萌系技) or a multiplier spelling (奖金x3).
+    ``contexts`` are caption texts that contain the corrected form."""
+    source, target = _clean_term(source), _clean_term(target)
+    if not source or not target or source == target or multiplier_tweak(source, target):
+        return True
+    if len(target) > 1 and (target[0] in EDGE_PARTICLES or target[-1] in EDGE_PARTICLES):
+        return True
+    if len(source) > 1 and ((source[0] == target[0] and source[0] in EDGE_PARTICLES)
+                            or (source[-1] == target[-1] and source[-1] in EDGE_PARTICLES)):
+        return True
+    try:
+        from ..subtitle_rules.stutter_cleanup import _tokens
+        verdicts = []
+        for text in contexts:
+            text = str(text or "")
+            start = text.find(target)
+            if start < 0:
+                continue
+            end = start + len(target)
+            inside = lambda point: any(s < point < e and e - s > 1 for _word, s, e in _tokens(text))
+            verdicts.append(inside(start) and inside(end))
+        return bool(verdicts) and all(verdicts)
+    except Exception:  # no lexicon: judge by the pair alone
+        return False
 
 
 def extract_term_replacements(before: str, after: str, *, canonical_terms=()) -> list[tuple[str, str]]:
@@ -126,7 +279,7 @@ def extract_term_replacements(before: str, after: str, *, canonical_terms=()) ->
                     and before[:old_token.start()] == after[:new_token.start()]
                     and before[old_token.end():] == after[new_token.end():]):
                 return [(source, target)]
-    for tag, left_start, left_end, right_start, right_end in opcodes:
+    for index, (tag, left_start, left_end, right_start, right_end) in enumerate(opcodes):
         if tag == "equal":
             continue
         source = before[left_start:left_end]
@@ -138,34 +291,37 @@ def extract_term_replacements(before: str, after: str, *, canonical_terms=()) ->
                 for word, a, b in _tokens(before))
             if ordinary_rewrite:
                 continue
-            if len(source) == len(target) <= 2 and (left_start or left_end < len(before)):
-                # A Chinese proper-name correction often differs by one homophone.
-                # Include a small equal context window so 来->莱 becomes 那维来特->那维莱特.
-                left_context = min(2, left_start, right_start)
-                right_context = min(1, len(before) - left_end, len(after) - right_end)
-                trailing = before[left_end:left_end + right_context]
-                # Do not absorb a common sentence particle into a three-character name:
-                # 星见鸦很强 -> 星见雅很强 should learn 星见鸦 -> 星见雅.
-                if trailing in set("很的是了啊吧吗呢在和也都就真又把被给去来はがのをにでとへもや"):
-                    right_context = 0
-                source = before[left_start - left_context:left_end + right_context]
-                target = after[right_start - left_context:right_end + right_context]
             from ..subtitle_rules.pronouns import is_pronoun_swap
             if is_pronoun_swap(source, target):
                 # 他 → 她 is a context decision, never a term (2026-10-15).
                 continue
+            # Grow the change to whole words (2026-12-09, replaces the fixed
+            # two-left / one-right window that cut 这个 and 技能 in half).
+            grown = _word_span(before, after, left_start, left_end, right_start, right_end,
+                               _equal_room(opcodes, index, -1), _equal_room(opcodes, index, 1))
+            if grown is None:
+                continue
+            old_start, new_start = left_start - grown[0], right_start - grown[0]
+            source = before[old_start:left_end + grown[1]]
+            target = after[new_start:right_end + grown[1]]
+            if is_pronoun_swap(source, target):
+                continue
             if _looks_like_term(source, target):
-                old_start, new_start = before.find(source), after.find(target)
                 target_tokens = _posseg(target)
                 whole_name = len(target_tokens) == 1 and target_tokens[0][1] in {"nr", "nrt", "nrfg", "ns", "nt"}
                 if source[:1] in "我你他她它您咱俺" and not whole_name:
+                    continue
+                if len(target) > 1 and (target[0] in EDGE_PARTICLES or target[-1] in EDGE_PARTICLES):
                     continue
                 if len(source) == len(target) == 1 and source == before and target == after:
                     from ..subtitle_rules.stutter_cleanup import CLOSED
                     if source not in CLOSED and target not in CLOSED:
                         replacements.append((source, target))
                     continue
-                if (_ordinary_language(before, old_start, old_start + len(source))
+                # A misheard ordinary word (武器) may be fixed to a rare term
+                # (武系); an ordinary correction target is never a term.
+                if ((_ordinary_language(before, old_start, old_start + len(source))
+                        and word_frequency(target) >= ORDINARY_WORD_FREQ)
                         or _ordinary_language(after, new_start, new_start + len(target))
                         or _contains_ordinary_word(after, new_start, new_start + len(target))):
                     continue
@@ -374,7 +530,7 @@ class GlossaryLearningStore:
             }
             if evidence_details:
                 evidences[evidence_token].update(evidence_details, source=source_label,
-                    phonetic=sound_similarity(source, target), known_canonical=target in canonical_terms,
+                    phonetic=term_sound_score(source, target), known_canonical=target in canonical_terms,
                     after_hash=hashlib.sha256(after.encode('utf-8')).hexdigest())
                 if origin in ('user_edit', 'visual_adopted'):
                     evidences[evidence_token]['hits'] = max(1, after.casefold().count(target.casefold())
@@ -615,7 +771,8 @@ class GlossaryLearningStore:
         dedupe_keys = entry.setdefault("dedupe_keys", [])
         if key not in dedupe_keys:
             dedupe_keys.append(key)
-        entry.update(original_term=source, corrected_term=target, glossary_id=str(glossary_id))
+        # The user wrote this pair themself: the harvest no longer second-guesses it.
+        entry.update(original_term=source, corrected_term=target, glossary_id=str(glossary_id), edited_at=_utc_now())
         entry.pop("last_error", None)
         self._save(payload)
 

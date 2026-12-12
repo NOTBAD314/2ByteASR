@@ -1,13 +1,13 @@
 """Left-tab Studio ``专名与方案`` panel + Action-First ``MicroUpgradePill``.
 
-2026-11-25 v5 refinement:
-  - Single-page, zero redundant status banners (no ``finishPipelineBanner``).
-  - No box-in-box: whitespace + 1px thin dividers + borderless tonal surfaces.
-  - Short labels <= 6 chars with full explanations in hover ``toolTip``:
-      - Header: ``专名与方案`` + ``⚙ 自动开关``
-      - Section 1: ``本片重复错词`` (``替换并加入`` / ``跳过``)
-      - Optional 1-line link: ``待确认 N 处 → 字幕列表``
-      - Section 2: ``常用方案`` (inline 3 <=6-char auto switches + ``加入常用方案``)
+One scrolling page, top to bottom (2026-12-10, series folder draft 2):
+  - Title 「专名与方案」 and one status line saying what the last click did.
+  - A bound scheme: its folder card (``series_folder_card.SchemeFolderCard``: 「系列方案 · 第 N 集」,
+    「换」 and ⚙, the pages 本片新词 / 术语 / 人名 / 样式, 「新片自动套用」 and 「现在套用到本片」), then
+    what 「现在套用到本片」 just did. No bound scheme: 「本片词库」 (the glossaries this episode checks).
+  - 「本片要处理」: repeated wrong words as cards (「改 N 处」 / 「跳过」), the 「本片术语」 link when no
+    scheme is bound, 「N 句待确认」 (to the subtitle list) and the new changes to keep in the scheme.
+  - No bound scheme: 「给这个系列建一份方案」 (``series_folder_card.NewSchemeCard``) at the bottom.
 """
 from __future__ import annotations
 
@@ -18,9 +18,9 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -36,6 +36,7 @@ from ..design.ui_theme import blend_hex, theme_definition
 from ..i18n import tr
 from ..projects.auto_pipeline import AutoPipelineConfig
 from ..projects.mission_plan import MissionItem, MissionPlan
+from .series_folder_card import NewSchemeCard, SchemeFolderCard, folder_qss
 
 
 def _theme():
@@ -55,7 +56,6 @@ def _panel_qss(t) -> str:
     card_bg = blend_hex(t.surface, t.text, 0.045 if t.is_light else 0.065)
     scheme_bg = blend_hex(t.surface, t.accent, 0.13 if t.is_light else 0.22)
     scheme_edge = blend_hex(t.border, t.accent, 0.40)
-    stamp_on = blend_hex(t.surface, t.accent, 0.18 if t.is_light else 0.30)
     warn_bg = blend_hex(t.surface, t.warning, 0.14 if t.is_light else 0.22)
     ok_bg = blend_hex(t.surface, t.success, 0.14 if t.is_light else 0.22)
     pill_bg = blend_hex(t.surface, t.danger, 0.14 if t.is_light else 0.24)
@@ -106,25 +106,34 @@ def _panel_qss(t) -> str:
     QFrame#finishChecklistPanel QLabel#finishSchemeKicker {{ color: {t.accent_text}; font-family: {TITLE_FONT_STACK};
         font-size: 11px; font-weight: 800; letter-spacing: 1px; }}
     QFrame#finishChecklistPanel QLabel#finishSchemeName {{ font-family: {PLAYFUL_FONT_STACK}; font-size: 19px; }}
-    QFrame#finishChecklistPanel QLabel#finishAutoBadge {{ color: {t.text_muted}; font-size: 11px; }}
-    QFrame#finishChecklistPanel QLabel#finishAutoBadge[active="true"] {{ color: {t.accent_text}; }}
     QFrame#finishChecklistPanel QCheckBox#finishAutoSwitch::indicator {{ width: 36px; height: 20px; border: 0;
         border-radius: 0; background: transparent; image: url({icon['switch_off']}); }}
     QFrame#finishChecklistPanel QCheckBox#finishAutoSwitch::indicator:checked {{ image: url({icon['switch_on']}); }}
-    QFrame#finishChecklistPanel QPushButton#finishStamp {{ background: transparent; color: {t.text_muted};
-        border: 1.5px dashed {t.border_strong}; border-radius: 12px; min-height: 56px; padding: 0; }}
-    QFrame#finishChecklistPanel QLabel#finishStampCount {{ color: {t.text}; font-family: {TITLE_FONT_STACK};
-        font-size: 17px; font-weight: 800; }}
-    QFrame#finishChecklistPanel QLabel#finishStampLabel {{ color: {t.text_muted}; font-family: {TITLE_FONT_STACK};
-        font-size: 12px; font-weight: 700; }}
-    QFrame#finishChecklistPanel QLabel#finishStampCount[on="true"],
-    QFrame#finishChecklistPanel QLabel#finishStampLabel[on="true"] {{ color: {t.accent_text}; }}
-    QFrame#finishChecklistPanel QPushButton#finishStamp:hover {{ background: {blend_hex(scheme_bg, t.text, 0.04)}; }}
-    QFrame#finishChecklistPanel QPushButton#finishStamp:checked {{ background: {stamp_on}; color: {t.accent_text};
-        border: 1.5px solid {t.accent}; }}
+    QFrame#finishChecklistPanel QCheckBox#finishAutoSwitch {{ font-family: {TITLE_FONT_STACK}; font-size: 13px;
+        font-weight: 700; spacing: 8px; }}
     QFrame#finishChecklistPanel QPushButton#finishGear {{ background: transparent; border: 0; border-radius: 13px;
         min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; }}
     QFrame#finishChecklistPanel QPushButton#finishGear:hover {{ background: {blend_hex(scheme_bg, t.text, 0.08)}; }}
+    QFrame#finishChecklistPanel QLabel#finishGlossaryChip {{ background: {k.chip}; color: {t.accent_text};
+        border-radius: 8px; padding: 2px 8px; font-family: {TITLE_FONT_STACK}; font-size: 12px; font-weight: 700; }}
+    QFrame#finishChecklistPanel QPushButton#finishCheckWithGlossary, QFrame#finishChecklistPanel QPushButton#finishSwitchGlossary,
+    QFrame#finishChecklistPanel QPushButton#finishManageGlossary, QFrame#finishChecklistPanel QPushButton#finishSaveAsScheme,
+    QFrame#finishChecklistPanel QPushButton#finishHitApply {{
+        border: 0; border-radius: 9px; min-height: 28px; padding: 0 10px; font-family: {TITLE_FONT_STACK};
+        font-size: 12px; font-weight: 700; background: {k.chip}; color: {t.accent_text}; }}
+    QFrame#finishChecklistPanel QPushButton#finishCheckWithGlossary:hover, QFrame#finishChecklistPanel QPushButton#finishSwitchGlossary:hover,
+    QFrame#finishChecklistPanel QPushButton#finishManageGlossary:hover, QFrame#finishChecklistPanel QPushButton#finishSaveAsScheme:hover,
+    QFrame#finishChecklistPanel QPushButton#finishHitApply:hover {{
+        background: {k.chip_hover}; }}
+    QFrame#finishChecklistPanel QPushButton#finishCheckWithGlossary:disabled {{ background: {k.fill}; color: {t.text_muted}; }}
+    QFrame#finishChecklistPanel QPushButton#finishSaveAsScheme {{ background: {t.accent}; color: {t.text_on_accent}; }}
+    QFrame#finishChecklistPanel QPushButton#finishSaveAsScheme:hover {{ background: {t.accent_hover}; }}
+    QFrame#finishChecklistPanel QPushButton#finishHarvestLink {{ background: {ok_bg}; color: {t.success}; border: 0;
+        border-radius: 12px; padding: 9px 12px; text-align: left; font-family: {TITLE_FONT_STACK}; font-size: 13px;
+        font-weight: 700; }}
+    QFrame#finishChecklistPanel QPushButton#finishHarvestLink:hover {{ background: {blend_hex(ok_bg, t.success, 0.10)}; }}
+    QFrame#finishChecklistPanel QLabel#finishStatus {{ background: {ok_bg}; color: {t.text}; border-radius: 10px;
+        padding: 6px 10px; font-size: 12px; }}
     """
 
 
@@ -135,18 +144,11 @@ SAVE_TAGS = {
 
 
 class FinishChecklistPanel(QFrame):
-    """The left 「专名与方案」 tab (2026-11-26, draft B 方案卡).
+    """The left 「专名与方案」 tab (layout in the module docstring).
 
-    User (2026-11-26) picked draft B from ``tmp/cutpanel-terms-drafts-20261126``, with two changes:
-    the 常用方案 stamps stand straight (not tilted), and the card sits *below* 「本片要处理」.
-
-      本片要处理 — what this episode still needs: each repeated wrong word is a card
-        (「重复错词 · N 处」, 错 → 对, 「改 N 处」 / 「跳过」), 「N 句待确认」 jumps to the subtitle
-        list, and new changes can be 「收进方案卡」.
-      方案卡 — the series' card: its name, three upright stamps (词库 / 人名 / 样式 with their
-        counts; a click switches that part on or off), 「新片自动」 at the top right, and
-        「现在套用到本片」 while automatic is off. 「自动开关」 lives in the card now (the ⚙ opens
-        the full dialog).
+    ``set_plan`` hands it everything to show; ``_render`` rebuilds the cards. The folder card and the
+    「建一份方案」 card are built by ``series_folder_card`` and emit this panel's signals, which
+    ``studio_finish_flow`` / ``series_folder_flow`` connect.
     """
 
     item_action_requested = Signal(str, object)   # ("apply" | "skip", MissionItem)
@@ -156,6 +158,24 @@ class FinishChecklistPanel(QFrame):
     open_pipeline_config_requested = Signal()     # open 自动开关 dialog
     pipeline_config_changed = Signal(object)      # AutoPipelineConfig from the card's switches
     apply_now_requested = Signal()                # 「现在套用到本片」
+    # 2026-12-09: enabled glossaries, choosing a scheme, and the apply receipt
+    check_with_glossary_requested = Signal()      # 「用这些词库检查本片」
+    glossary_toggle_requested = Signal(str, bool)  # (glossary id, use it in this episode)
+    manage_glossaries_requested = Signal()        # open the term library
+    open_harvest_requested = Signal()             # open 「本片术语」
+    bind_scheme_requested = Signal(str)           # series id
+    apply_hit_requested = Signal(str, str)        # (wrong, right) from the receipt
+    # 2026-12-10 (series folder): the folder card's pages and the 「建一份方案」 card
+    harvest_accept_requested = Signal(object)     # harvest cards to accept into their default library
+    harvest_dismiss_requested = Signal(object)    # one harvest card this episode stops offering
+    harvest_open_requested = Signal(object)       # open the harvest window (a card to select, or None)
+    term_add_requested = Signal(str, str)         # 「加一个词」 (wrong, right)
+    term_remove_requested = Signal(object)        # a row of the scheme's library
+    term_undo_requested = Signal()                # put the last removed row back
+    library_create_requested = Signal()           # give the scheme its own (empty) library
+    scheme_create_requested = Signal(object)      # the 「建一份方案」 form
+    scheme_use_requested = Signal(str)            # an existing scheme's chip
+    episode_prompt_toggled = Signal(bool)         # 「打开同系列的新工程时提醒我套用」
 
     def __init__(self, parent: QWidget | None = None, *, deferred=False):
         super().__init__(parent)
@@ -164,10 +184,29 @@ class FinishChecklistPanel(QFrame):
         self._save_items: list[dict] = []
         self._save_checks: list[tuple[QCheckBox, dict]] = []
         self._pipeline_config: AutoPipelineConfig = AutoPipelineConfig()
-        self._scheme_counts: dict[str, int] = {}
-        self._inline_switches: dict[str, QPushButton] = {}
-        self._syncing_switches = False
         self._scheme_borrowed = False
+        self._glossaries: list[tuple[str, str]] = []
+        self._glossary_source = "none"
+        self._term_target = ""
+        self._harvest_count = 0
+        self._schemes: list[tuple[str, str]] = []
+        self._receipt: dict | None = None
+        self._receipt_card: QFrame | None = None
+        self._reveal_pending = False
+        self._status_text = ""
+        # Set by the flow: () -> [(glossary id, name)] for 「换词库」 (read when the menu opens).
+        self.glossary_catalog_provider = None
+        # 2026-12-10 series folder: the bound scheme's view, the 「建一份方案」 prefill, this episode's
+        # harvest cards, the open page, and (set by the flow) glossary id -> the library's rows.
+        self._folder_view: dict | None = None
+        self._create_view: dict | None = None
+        self._harvest_cards: list = []
+        self._folder_new_terms: set[str] = set()
+        self._folder_tab = "new"
+        self._term_query = ""
+        self._term_undo_text = ""
+        self.folder_rows_provider = None
+        self._auto_switch: QCheckBox | None = None
 
         self._controls_ready = False
         if not deferred:
@@ -186,6 +225,11 @@ class FinishChecklistPanel(QFrame):
         self.head_label.setObjectName("finishPanelTitle")
         head_row.addWidget(self.head_label, 1)
         root.addLayout(head_row)
+        self.status_label = QLabel(self._status_text)
+        self.status_label.setObjectName("finishStatus")
+        self.status_label.setWordWrap(True)
+        self.status_label.setVisible(bool(self._status_text))
+        root.addWidget(self.status_label)
         # The full 自动开关 dialog: the ⚙ on the scheme card (kept as an attribute for callers).
         self.pipeline_btn = QPushButton()
         self.pipeline_btn.setObjectName("finishGear")
@@ -212,8 +256,9 @@ class FinishChecklistPanel(QFrame):
 
     # ------------------------------------------------------------ building
     def _clear_cards(self) -> None:
+        self._receipt_card = None
         self._save_checks.clear()
-        self._inline_switches.clear()
+        self._auto_switch = None
         if self.pipeline_btn.parent() is not self:
             self.pipeline_btn.setParent(self)
             self.pipeline_btn.hide()
@@ -232,17 +277,75 @@ class FinishChecklistPanel(QFrame):
         *,
         save_items: Sequence[dict] = (),
         pipeline_config: AutoPipelineConfig | None = None,
-        scheme_counts: dict | None = None,
         scheme_borrowed: bool = False,
+        glossaries: Sequence[tuple[str, str]] = (),
+        glossary_source: str = "none",
+        term_target: str = "",
+        harvest_count: int = 0,
+        schemes: Sequence[tuple[str, str]] = (),
+        receipt: dict | None = None,
+        scheme_view: dict | None = None,
+        create_view: dict | None = None,
+        harvest_cards: Sequence | None = None,
+        new_terms: Sequence[str] = (),
     ) -> None:
         self._plan = plan
         self._scheme_borrowed = bool(scheme_borrowed)
+        self._glossaries = [(str(gid), str(name)) for gid, name in glossaries]
+        self._glossary_source = str(glossary_source or "none")
+        self._term_target = str(term_target or "")
+        self._harvest_count = max(0, int(harvest_count or 0))
+        if harvest_cards is not None:
+            self._harvest_cards = list(harvest_cards)
+            self._harvest_count = len(self._harvest_cards)
+        self._schemes = [(str(sid), str(name)) for sid, name in schemes]
+        self._folder_view = dict(scheme_view) if isinstance(scheme_view, dict) else None
+        self._create_view = dict(create_view) if isinstance(create_view, dict) else None
+        self._folder_new_terms = {str(term) for term in new_terms}
+        self._receipt = dict(receipt) if isinstance(receipt, dict) else None
         self._save_items = [dict(x) for x in save_items]
         if pipeline_config is not None:
             self._pipeline_config = pipeline_config
-        if scheme_counts is not None:
-            self._scheme_counts = {str(k): int(v or 0) for k, v in dict(scheme_counts).items()}
         self._render()
+
+    def update_harvest(self, result) -> None:
+        """Follow the harvest's latest reading: the count, the 本片新词 page and 「本片新收」 tags."""
+        cards = list(getattr(result, "cards", ()) or ())
+        def key(items):
+            return [(tuple(getattr(card, "ids", ()) or ()), getattr(card, "term", card)) for card in items]
+        terms = {str(term) for term in (getattr(result, "accepted_terms", ()) or ())}
+        if key(cards) == key(self._harvest_cards) and terms <= self._folder_new_terms:
+            self._harvest_cards = cards
+            return
+        self._harvest_cards = cards
+        self._harvest_count = len(cards)
+        self._folder_new_terms |= terms
+        self._render()
+
+    # ------------------------------------------------------------ the series folder's helpers
+    def _rows_of(self, glossary_id: str) -> list:
+        provider = self.folder_rows_provider
+        if not glossary_id or not callable(provider):
+            return []
+        return list(provider(glossary_id))
+
+    def _folder_rows(self) -> list:
+        own = (self._folder_view or {}).get("own")
+        return self._rows_of(own[0]) if own and not (self._folder_view or {}).get("own_missing") else []
+
+    def _harvest_target_text(self) -> str:
+        view = self._folder_view or {}
+        own = view.get("own")
+        if own and not view.get("own_missing"):
+            return str(tr("收进本方案的术语库「{name}」", name=own[1]))
+        return str(tr("收下时新建本方案的术语库「{name}」", name=view.get("new_library") or ""))
+
+    def show_status(self, text: str) -> None:
+        """One line saying what the last click did (stays until the next one)."""
+        self._status_text = str(text or "")
+        if self._controls_ready:
+            self.status_label.setText(self._status_text)
+            self.status_label.setVisible(bool(self._status_text))
 
     def showEvent(self, event):
         if not self._controls_ready:
@@ -256,7 +359,7 @@ class FinishChecklistPanel(QFrame):
         self._clear_cards()
         plan = self._plan
         if plan is None:
-            empty = QLabel(tr("打开工程后将自动列出重复错词与常用方案设置。"))
+            empty = QLabel(tr("打开工程后将自动列出重复错词与系列方案设置。"))
             empty.setObjectName("finishSub")
             empty.setWordWrap(True)
             self._insert(empty)
@@ -265,6 +368,22 @@ class FinishChecklistPanel(QFrame):
         terms_st = plan.station("terms")
         term_items = list(terms_st.items) if terms_st is not None else []
         pending = terms_st.remaining if terms_st is not None else 0
+        # 2026-12-10: a bound scheme is the folder on top (draft 2); the borrowed last-used one is
+        # offered as a chip on 「建一份方案」 instead of being shown as if it were this project's.
+        bound = bool(plan.series_name) and not self._scheme_borrowed
+
+        if bound:
+            view = self._folder_view or {"id": plan.series_id, "name": plan.series_name, "episode": 1,
+                                         "auto": self._pipeline_config.enabled}
+            self.pipeline_btn.setIcon(_icon_qicon("fa5s.cog", _theme().text_secondary))
+            self._insert(SchemeFolderCard(self, view, harvest_cards=self._harvest_cards, theme=_theme()))
+            if self._receipt:
+                self._receipt_card = self._build_receipt_card(self._receipt)
+                self._insert(self._receipt_card)
+                if self._reveal_pending:
+                    self._schedule_reveal()
+        else:
+            self._insert(self._build_glossary_card())
 
         # 本片要处理
         head = QHBoxLayout()
@@ -286,6 +405,13 @@ class FinishChecklistPanel(QFrame):
             self._insert(self._empty_row())
         for item in term_items:
             self._insert(self._build_term_card(item))
+        if self._harvest_count > 0 and not bound:
+            link = QPushButton(tr("✨ 本片新学到 {n} 个专名　去「本片术语」收下 ›", n=self._harvest_count))
+            link.setObjectName("finishHarvestLink")
+            link.setCursor(Qt.CursorShape.PointingHandCursor)
+            link.setToolTip(tr("和右上角「本片术语」是同一份：在那里改对、勾选后收进词库"))
+            link.clicked.connect(self.open_harvest_requested.emit)
+            self._insert(link)
         if plan.review_issue_count > 0:
             jump = QPushButton(tr("{n} 句待确认　去字幕列表 ›", n=plan.review_issue_count))
             jump.setObjectName("finishLinkBtn")
@@ -296,9 +422,155 @@ class FinishChecklistPanel(QFrame):
         if self._save_items:
             self._insert(self._build_save_card())
 
-        # The scheme card, below what this episode needs.
-        self._insert(_divider())
-        self._insert(self._build_scheme_card(plan.series_name))
+        if not bound:
+            # No scheme yet: 「给这个系列建一份方案」, below what this episode needs.
+            self._insert(_divider())
+            view = self._create_view or {"name": "", "schemes": self._schemes,
+                                         "borrowed": plan.series_id if self._scheme_borrowed else ""}
+            self._insert(NewSchemeCard(self, view))
+
+    def reveal_receipt(self) -> None:
+        """Scroll the apply receipt into view (it sits under the scheme card), after layout."""
+        self._reveal_pending = True
+        if self._receipt_card is not None and self._controls_ready:
+            self._schedule_reveal()
+
+    def _schedule_reveal(self, attempt: int = 0) -> None:
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(60, lambda: self._do_reveal(attempt))
+
+    def _do_reveal(self, attempt: int = 0) -> None:
+        card = self._receipt_card
+        if card is None or not self._reveal_pending:
+            return
+        # The new card is laid out (and the scroll range grown) over the next few event-loop passes.
+        bar = self.scroll.verticalScrollBar()
+        wanted = max(0, card.mapTo(self.cards_host, card.rect().topLeft()).y() - 12)
+        bar.setValue(min(wanted, bar.maximum()))
+        if bar.value() >= wanted or attempt >= 8:
+            self._reveal_pending = False
+        else:
+            self._schedule_reveal(attempt + 1)
+
+    def _build_glossary_card(self) -> QFrame:
+        """本片词库: which glossaries this episode checks against, and where they come from."""
+        card = QFrame()
+        card.setObjectName("finishFeedCard")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(12, 9, 10, 10)
+        lay.setSpacing(6)
+        source = {"project": tr("本片设置"), "global": tr("全局启用")}.get(self._glossary_source, tr("未启用"))
+        kicker = QLabel(tr("本片词库 · {origin}", origin=source))
+        kicker.setObjectName("finishKicker")
+        kicker.setToolTip(tr("本片设置：这个工程自己选的词库；全局启用：首页术语库里启用的词库"))
+        lay.addWidget(kicker)
+        if self._glossaries:
+            chips = QHBoxLayout()
+            chips.setContentsMargins(0, 0, 0, 0)
+            chips.setSpacing(5)
+            for gid, name in self._glossaries[:4]:
+                chip = QLabel(name)
+                chip.setObjectName("finishGlossaryChip")
+                chip.setToolTip(gid)
+                chips.addWidget(chip)
+            if len(self._glossaries) > 4:
+                more = QLabel(tr("等 {n} 本", n=len(self._glossaries)))
+                more.setObjectName("finishSub")
+                chips.addWidget(more)
+            chips.addStretch(1)
+            lay.addLayout(chips)
+        else:
+            none = QLabel(tr("还没有启用词库：改错词只改本片，不会记进词库。"))
+            none.setObjectName("finishSub")
+            none.setWordWrap(True)
+            lay.addWidget(none)
+        actions = QHBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(5)
+        for name, text, tip, slot in (
+            ("finishCheckWithGlossary", tr("用这些词库检查本片"), tr("打开 AI 词库校对，按上面的词库逐句找错词"),
+             self.check_with_glossary_requested.emit),
+            ("finishSwitchGlossary", tr("换词库"), tr("勾选本片要用的词库（只改这个工程）"), self._open_switch_menu),
+            ("finishManageGlossary", tr("管理词条"), tr("打开术语库，增删改词条"), self.manage_glossaries_requested.emit),
+        ):
+            btn = QPushButton(text)
+            btn.setObjectName(name)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setToolTip(tip)
+            btn.clicked.connect(lambda _c=False, fn=slot: fn())
+            if name == "finishCheckWithGlossary":
+                btn.setEnabled(bool(self._glossaries))
+            actions.addWidget(btn)
+        actions.addStretch(1)
+        lay.addLayout(actions)
+        return card
+
+    def _open_switch_menu(self) -> None:
+        provider = self.glossary_catalog_provider
+        catalog = list(provider()) if callable(provider) else list(self._glossaries)
+        menu = QMenu(self)
+        used = {gid for gid, _name in self._glossaries}
+        if not catalog:
+            empty = menu.addAction(tr("还没有词库，先在术语库里建一个"))
+            empty.setEnabled(False)
+        for gid, name in catalog:
+            action = menu.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(gid in used)
+            action.toggled.connect(lambda on, g=gid: self.glossary_toggle_requested.emit(g, bool(on)))
+        button = self.findChild(QPushButton, "finishSwitchGlossary")
+        anchor = button.mapToGlobal(button.rect().bottomLeft()) if button is not None else self.mapToGlobal(self.rect().center())
+        menu.exec(anchor)
+
+    def _build_receipt_card(self, receipt: dict) -> QFrame:
+        """What 「现在套用到本片」 just did, with the glossary's replaceable words."""
+        t = _theme()
+        card = QFrame()
+        card.setObjectName("finishFeedCard")
+        card.setProperty("receipt", "true")
+        card.setAccessibleName("finishReceiptCard")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(12, 9, 10, 10)
+        lay.setSpacing(5)
+        kicker = QLabel(tr("刚才套用了"))
+        kicker.setObjectName("finishKicker")
+        lay.addWidget(kicker)
+        for line in receipt.get("lines", ()):
+            lbl = QLabel(str(line))
+            lbl.setObjectName("finishSub")
+            lbl.setWordWrap(True)
+            lay.addWidget(lbl)
+        hits = list(receipt.get("hits", ()))
+        if hits:
+            head = QLabel(tr("词库建议改（点了才改，可撤回）"))
+            head.setObjectName("finishKicker")
+            lay.addWidget(head)
+        for row in hits:
+            line = QHBoxLayout()
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(6)
+            word = QLabel()
+            word.setObjectName("finishWord")
+            word.setTextFormat(Qt.TextFormat.RichText)
+            source, target = str(row.get("from") or ""), str(row.get("to") or "")
+            word.setText(f'<span style="color:{t.danger}; font-weight:500; text-decoration:line-through;">'
+                         f'{escape(source)}</span>&nbsp;→&nbsp;<span style="color:{t.success};">{escape(target)}</span>'
+                         f'<span style="color:{t.text_muted}; font-size:12px; font-weight:500;">'
+                         f'&nbsp;&nbsp;{int(row.get("count", 0) or 0)} 处</span>')
+            word.setAccessibleName(f"{source} → {target}")
+            line.addWidget(word, 1)
+            fix = QPushButton(tr("改"))
+            fix.setObjectName("finishHitApply")
+            fix.setCursor(Qt.CursorShape.PointingHandCursor)
+            fix.setToolTip(tr("把本片所有「{a}」改成「{b}」，可 Ctrl+Z 撤回", a=source, b=target))
+            fix.clicked.connect(lambda _c=False, a=source, b=target: self.apply_hit_requested.emit(a, b))
+            line.addWidget(fix)
+            lay.addLayout(line)
+        if not hits and receipt.get("lines"):
+            ok = QLabel(tr("词库里的词本片都没有写错。"))
+            ok.setObjectName("finishSub")
+            lay.addWidget(ok)
+        return card
 
     def _empty_row(self) -> QFrame:
         row = QFrame()
@@ -354,13 +626,15 @@ class FinishChecklistPanel(QFrame):
         if item.done:
             done = QLabel(tr("已改"))
             done.setObjectName("finishDonePill")
-            done.setToolTip(tr("已全片替换并加入词库，可 Ctrl+Z 撤回"))
+            done.setToolTip(tr("已全片替换，可 Ctrl+Z 撤回"))
             lay.addWidget(done, 0, Qt.AlignmentFlag.AlignVCenter)
         else:
             act = QPushButton(tr("改 {n} 处", n=item.count))
             act.setObjectName("finishCardPrimary")
             act.setCursor(Qt.CursorShape.PointingHandCursor)
-            act.setToolTip(tr("一键全片替换 {n} 处并加入词库，可 Ctrl+Z 撤回", n=item.count))
+            act.setToolTip(tr("一键全片替换 {n} 处并加入「{name}」，可 Ctrl+Z 撤回", n=item.count, name=self._term_target)
+                           if self._term_target else
+                           tr("一键全片替换 {n} 处（本片没有启用词库，只改本片），可 Ctrl+Z 撤回", n=item.count))
             act.clicked.connect(lambda _c=False, it=item: self.item_action_requested.emit("apply", it))
             lay.addWidget(act, 0, Qt.AlignmentFlag.AlignVCenter)
             skip = QPushButton(tr("跳过"))
@@ -404,156 +678,16 @@ class FinishChecklistPanel(QFrame):
         commit = QPushButton(tr("收进方案卡"))
         commit.setObjectName("finishCardTint")
         commit.setCursor(Qt.CursorShape.PointingHandCursor)
-        commit.setToolTip(tr("将勾选的新词、说话人或样式保存到常用方案，下次同系列直接套用"))
+        commit.setToolTip(tr("将勾选的新词、说话人或样式保存到系列方案，下次同系列直接套用"))
         commit.clicked.connect(self._emit_save)
         lay.addWidget(commit)
         return card
 
-    def _build_no_scheme_card(self) -> QFrame:
-        """2026-11-30: no scheme yet — say what a scheme is instead of showing an empty one."""
-        card = QFrame()
-        card.setObjectName("finishSchemeCard")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 12, 12, 12)
-        lay.setSpacing(6)
-        kicker = QLabel(tr("常用方案"))
-        kicker.setObjectName("finishSchemeKicker")
-        lay.addWidget(kicker)
-        name = QLabel(tr("这个工程还没有方案"))
-        name.setObjectName("finishSchemeName")
-        name.setWordWrap(True)
-        lay.addWidget(name)
-        hint = QLabel(tr("在上面把本片改好的词、人名和样式「收进方案卡」，就会存成一份方案；同系列下一集可以一键或自动套用。"))
-        hint.setObjectName("finishSub")
-        hint.setWordWrap(True)
-        lay.addWidget(hint)
-        self._inline_switches = {}
-        self.pipeline_btn.hide()
-        return card
-
-    def _build_scheme_card(self, series_name: str) -> QFrame:
-        if not series_name:
-            return self._build_no_scheme_card()
-        cfg = self._pipeline_config
-        card = QFrame()
-        card.setObjectName("finishSchemeCard")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 12, 12, 12)
-        lay.setSpacing(10)
-        top = QHBoxLayout()
-        top.setContentsMargins(0, 0, 0, 0)
-        top.setSpacing(6)
-        names = QVBoxLayout()
-        names.setContentsMargins(0, 0, 0, 0)
-        names.setSpacing(0)
-        kicker = QLabel(tr("上次用的方案") if self._scheme_borrowed else tr("常用方案"))
-        kicker.setObjectName("finishSchemeKicker")
-        if self._scheme_borrowed:
-            kicker.setToolTip(tr("这个工程还没选方案，先显示你上次用的；点「现在套用到本片」或打开自动后就会记住"))
-        names.addWidget(kicker)
-        name = QLabel(series_name or tr("还没有方案"))
-        name.setObjectName("finishSchemeName")
-        name.setWordWrap(True)
-        names.addWidget(name)
-        top.addLayout(names, 1)
-        auto = QVBoxLayout()
-        auto.setContentsMargins(0, 0, 0, 0)
-        auto.setSpacing(2)
-        badge = QLabel(tr("新片自动") if cfg.enabled else tr("手动套用"))
-        badge.setObjectName("finishAutoBadge")
-        badge.setProperty("active", "true" if cfg.enabled else "false")
-        badge.setAlignment(Qt.AlignmentFlag.AlignRight)
-        auto.addWidget(badge)
-        switch = QCheckBox("")
-        switch.setObjectName("finishAutoSwitch")
-        switch.setCursor(Qt.CursorShape.PointingHandCursor)
-        switch.setChecked(bool(cfg.enabled))
-        switch.setToolTip(tr("开着：新片识别完就自动套用下面亮着的几项；关着：只在你点「现在套用到本片」时套"))
-        switch.toggled.connect(self._on_auto_toggled)
-        auto.addWidget(switch, 0, Qt.AlignmentFlag.AlignRight)
-        top.addLayout(auto)
-        self.pipeline_btn.setParent(card)
-        self.pipeline_btn.setIcon(_icon_qicon("fa5s.cog", _theme().text_secondary))
-        self.pipeline_btn.show()
-        top.addWidget(self.pipeline_btn, 0, Qt.AlignmentFlag.AlignTop)
-        lay.addLayout(top)
-
-        stamps = QHBoxLayout()
-        stamps.setContentsMargins(0, 0, 0, 0)
-        stamps.setSpacing(7)
-        counts = self._scheme_counts
-        specs = (
-            ("run_glossary", "词库", tr("{n} 本", n=counts.get("glossary", 0)), cfg.run_glossary,
-             tr("挂上本方案词库预检，并仅自动改「连续 3 期干净采纳且同意」的词")),
-            ("run_speakers", "人名", tr("{n} 人", n=counts.get("cast", 0)), cfg.run_speakers,
-             tr("按记住的说话人套用名字和颜色，绝不覆盖已手动起好的名字")),
-            ("run_style_preset", "样式", tr("{n} 套", n=counts.get("style", 0)), cfg.run_style_preset,
-             tr("自动套用本方案记住的字幕样式预设")),
-        )
-        self._syncing_switches = True
-        try:
-            for key, label, count, checked, tip in specs:
-                stamp = QPushButton()
-                stamp.setObjectName("finishStamp")
-                stamp.setCheckable(True)
-                stamp.setChecked(bool(checked))
-                stamp.setCursor(Qt.CursorShape.PointingHandCursor)
-                stamp.setToolTip(tip)
-                stamp.setAccessibleName(f"{tr('套')}{tr(label)}")
-                stamp.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-                face = QVBoxLayout(stamp)
-                face.setContentsMargins(4, 6, 4, 6)
-                face.setSpacing(0)
-                for object_name, text in (("finishStampCount", count), ("finishStampLabel", "")):
-                    part = QLabel(text)
-                    part.setObjectName(object_name)
-                    part.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                    part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-                    face.addWidget(part)
-                stamp.setProperty("stampLabel", tr(label))
-                _paint_stamp(stamp)
-                stamp.toggled.connect(self._on_inline_switch_toggled)
-                stamps.addWidget(stamp, 1)
-                self._inline_switches[key] = stamp
-        finally:
-            self._syncing_switches = False
-        lay.addLayout(stamps)
-
-        if not cfg.enabled:
-            now = QPushButton(tr("现在套用到本片"))
-            now.setObjectName("finishCardTint")
-            now.setCursor(Qt.CursorShape.PointingHandCursor)
-            now.setToolTip(tr("按亮着的几项，现在就对本片套用一次"))
-            now.clicked.connect(self.apply_now_requested.emit)
-            lay.addWidget(now, 0, Qt.AlignmentFlag.AlignLeft)
-        return card
-
     # ------------------------------------------------------------ changes
-    def _current_config(self, *, enabled: bool | None = None) -> AutoPipelineConfig:
-        run_glossary = self._inline_switches["run_glossary"].isChecked()
-        run_speakers = self._inline_switches["run_speakers"].isChecked()
-        run_style = self._inline_switches["run_style_preset"].isChecked()
-        return AutoPipelineConfig(
-            enabled=self._pipeline_config.enabled if enabled is None else bool(enabled),
-            run_glossary=run_glossary,
-            auto_apply_graduated=run_glossary,
-            run_speakers=run_speakers,
-            run_style_preset=run_style,
-        )
-
-    def _on_inline_switch_toggled(self) -> None:
-        if self._syncing_switches or not self._inline_switches:
-            return
-        for stamp in self._inline_switches.values():
-            _paint_stamp(stamp)
-        updated = self._current_config()
-        self._pipeline_config = updated
-        self.pipeline_config_changed.emit(updated)
-
     def _on_auto_toggled(self, checked: bool) -> None:
-        if self._syncing_switches or not self._inline_switches:
-            return
-        updated = self._current_config(enabled=checked)
+        """「新片自动套用」 on the folder card; which parts a run applies stays in the ⚙ dialog."""
+        from dataclasses import replace
+        updated = replace(self._pipeline_config, enabled=bool(checked))
         self._pipeline_config = updated
         self.pipeline_config_changed.emit(updated)
 
@@ -566,18 +700,14 @@ class FinishChecklistPanel(QFrame):
         self.save_to_plan_requested.emit(chosen)
 
     def refresh_theme(self) -> None:
-        self.setStyleSheet(_panel_qss(_theme()))
+        t = _theme()
+        self.setStyleSheet(_panel_qss(t) + folder_qss(t))
+        if self._controls_ready and self.cards_layout.count() > 1:
+            self._render()  # the folder card paints a few colours inline (word pairs, cast dots)
 
-
-def _paint_stamp(stamp: QPushButton) -> None:
-    """A stamp's two lines: the count, big, over 「✓ 套词库」; both take the lit colour when on."""
-    on = stamp.isChecked()
-    for part in stamp.findChildren(QLabel):
-        if part.objectName() == "finishStampLabel":
-            part.setText(f"{'✓ ' if on else ''}{tr('套')}{stamp.property('stampLabel')}")
-        part.setProperty("on", "true" if on else "false")
-        part.style().unpolish(part)
-        part.style().polish(part)
+    # The theme manager calls this on every widget when the theme changes (2026-12-10: before, the
+    # panel kept the old theme's sheet until the program restarted).
+    refresh_theme_palette = refresh_theme
 
 
 def _icon(name: str, color: str, size: int = 14):

@@ -12,6 +12,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QColor, QCursor, QPixmap
 from PySide6.QtWidgets import (QInputDialog)
 from ..diagnostics.playback_probe import measured
+from ..media.animated_gif import is_one_picture
 from ..playback.audio_playback_graph import solo_track_ids
 from ..timeline.studio_edit_commands import (delete_video_segments_command, razor_video_command, set_video_lock_command)
 from ..timeline.studio_clip_edit import video_track_locked
@@ -27,6 +28,11 @@ from .studio_analysis_request import begin_request, current_request, retain_work
 from ..i18n import bind_text
 
 from ..i18n import tr
+
+def cached_composition_binding(cached, generation, scene, rate, decision, overlay_epoch):
+    return (cached["clip_id"], generation, scene.size(), scene.geometry(), scene.devicePixelRatioF(),
+            rate, decision, scene._preview_scale, overlay_epoch, scene._render_model_epoch) if cached else None
+
 
 class StudioVideoFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
@@ -713,14 +719,22 @@ class StudioVideoFlowMixin:
         ids &= {c.id for c in source.clips}
         anchor = next(c for c in source.clips if c.id == clip_id)
         earliest = min(c.timeline_in_ms for c in source.clips if c.id in ids)
+        # "new:<index>": the drag asked for a track of its own at that place (2026-12-09).
+        made = int(target_track_id[4:]) if target_track_id.startswith('new:') else None
         try:
-            command = reassign_clips_command(project, source_track_id, target_track_id, ids,
-                start=int(timeline_in_ms) - (anchor.timeline_in_ms - earliest), page=self)
+            command = reassign_clips_command(project, source_track_id, '' if made is not None else target_track_id, ids,
+                start=int(timeline_in_ms) - (anchor.timeline_in_ms - earliest), page=self, new_track_index=made)
             self.undo_stack.push(command)
         except (ValueError, KeyError) as exc:
             bind_text(self.save_state, '换轨未完成：{exc}', exc=exc)
             self.save_state.setToolTip(str(exc))
             return
+        if made is not None:
+            self._ensure_timeline_lane_space()
+            landed = next((t.id for t in project.video_tracks if any(c.id == clip_id for c in t.clips)), '')
+            if landed and hasattr(self, "timeline"):
+                self.timeline.selected_video_track_id = landed
+                self.timeline.selected_video_clip_id = clip_id
         if hasattr(self, "timeline"):
             self.timeline.refresh_media_graph()
             self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
@@ -1021,6 +1035,10 @@ class StudioVideoFlowMixin:
             self._canvas_background_project = self.project
             backdrop.dragging = None
             backdrop.refresh()
+        chapters = getattr(self, 'chapter_bar', None)
+        if chapters is not None and getattr(self, '_chapter_bar_project', None) is not self.project:
+            self._chapter_bar_project = self.project
+            chapters.project_changed()
         if getattr(self,"_transition_defaults_project",None) is not self.project:
             self._transition_defaults_project=self.project
             for media,fallback in (("video",500),("audio",300)):
@@ -1045,8 +1063,6 @@ class StudioVideoFlowMixin:
         self.video_transform_reset.setEnabled(enabled)
         if getattr(self, "video_blend_chip", None) is not None:
             self.video_blend_chip.setEnabled(enabled)
-        if getattr(self, "video_anchor_grid", None) is not None:
-            self.video_anchor_grid.setEnabled(enabled)
         self.video_unlock_button.setVisible(locked)
         self.video_lock_notice.setVisible(locked)
         self.video_audio_solo.setEnabled(track is not None)
@@ -1059,7 +1075,9 @@ class StudioVideoFlowMixin:
 
                 try:
                     asset = asset_by_id(self.project, clip.asset_id)
-                    asset_name = Path(str(asset.canonical_source)).stem
+                    from ..playback.adjustment_transform import layer_title
+                    asset_name = (layer_title(clip.effects, asset.display_name) if (asset.video_metadata or {}).get("generator")
+                                  else Path(str(asset.canonical_source)).stem)
                 except (KeyError, OSError, ValueError):
                     asset_name = ""
             bind_text(self.video_transform_selection_label, f"{track.id} · {asset_name or '素材'} · {clip.timeline_in_ms / 1000:.1f}s–{clip.timeline_out_ms / 1000:.1f}s")
@@ -1136,6 +1154,15 @@ class StudioVideoFlowMixin:
         host = getattr(self, "video_clip_controls", None)
         if panel is None or host is None:
             return
+        parent_card = getattr(self, "parent_card", None)
+        if parent_card is not None:
+            parent_card.refresh()
+        for name in ("camera_card", "space_rows", "matte_card"):
+            card = getattr(self, name, None)
+            if card is not None:
+                card.refresh()
+        from .object_mask_ui import sync_mask_card
+        sync_mask_card(self)                # 对象蒙版 only for a clip with masks or while the tool is used
         _track, clip = self._selected_video_clip()
         caption = clip is None and bool(self.project and self.selected_cue_id)
         if panel.isHidden() == caption:
@@ -1193,6 +1220,7 @@ class StudioVideoFlowMixin:
         self._video_scale_previous = (self.video_scale_x.value(), self.video_scale_y.value())
         self._video_transform_preview_overrides[clip.id] = self._video_transform_values_from_controls()
         self._sync_video_compositor(int(self.timeline.playhead_ms))
+        self._carried_captions_moved()
 
     def _show_video_transform_placeholders(self, empty: bool) -> None:
         """No selected clip: blank fields instead of misleading 1% / 0% values.
@@ -1246,6 +1274,7 @@ class StudioVideoFlowMixin:
             # preview override, but never push an empty undo step.
             if self._video_transform_preview_overrides.pop(str(clip.id), None) is not None:
                 self._sync_video_compositor(int(self.timeline.playhead_ms))
+                self._carried_captions_moved()
             return
         self._video_transform_committed(track.id, clip.id, values)
 
@@ -1270,6 +1299,30 @@ class StudioVideoFlowMixin:
         self._video_transform_preview_overrides[str(clip_id)] = dict(values)
         if str(clip_id) == str(self.timeline.selected_video_clip_id):
             self._set_video_transform_controls(values)
+        mpv_shows = getattr(self.video_compositor, 'mpv_shows', None)
+        if callable(mpv_shows) and mpv_shows(str(clip_id)):
+            # 2026-12-10 (user: "after a keyframe the clip cannot be moved"): mpv draws V1 itself
+            # (at rest, or with position / scale keys mpv plays, mpv_motion.steady), so the drag
+            # only moved its box. A new composition sends mpv the dragged values, or paints V1
+            # here once they leave the default, as the number boxes already did.
+            self._sync_video_compositor(int(self.timeline.playhead_ms))
+            self._carried_captions_moved()
+            return
+        self._redraw_children(str(clip_id))
+
+    def _redraw_children(self, clip_id: str) -> None:
+        """Draw the captions and layers carried by a clip that is being dragged on the canvas."""
+        self._carried_captions_moved()
+        from ..timeline import camera3d
+        family = self._layer_family()
+        moved = family.clips.get(clip_id)
+        seen_through = moved is not None and camera3d.enabled(moved.effects)       # a camera moves every 3D layer
+        if not seen_through and not family.children_of(clip_id):
+            return
+        stamp = int(self.timeline.playhead_ms)
+        layers = self._multitrack_preview_layers(stamp)
+        if not self.video_compositor.retransform(layers):
+            self._sync_video_compositor(stamp, layers=layers)
 
     def _video_transform_committed(
         self, track_id: str, clip_id: str, values: Mapping[str, object]
@@ -1577,6 +1630,8 @@ class StudioVideoFlowMixin:
         if clip_id:
             clip = next((item for item in track.clips if item.id == clip_id), None)
             if clip is not None:
+                from .nested_sequence_ui import add_nest_actions, selection_for
+                chosen = selection_for(self, clip_id)       # before the menu selects the clicked clip alone
                 append_action = menu.addAction('移到 V1 并接在末尾')
                 append_action.setEnabled(not track.locked)
                 append_action.triggered.connect(lambda: self._append_video_clips_to_primary(track_id, clip_id))
@@ -1631,6 +1686,20 @@ class StudioVideoFlowMixin:
                     remove.triggered.connect(
                         lambda: delete_clips(self, track_id, [clip_id])
                     )
+                if (track_id, clip_id) != (self.timeline.selected_video_track_id, self.timeline.selected_video_clip_id):
+                    self._video_clip_selected(track_id, clip_id)
+                self.parent_card.add_menu(menu)
+                self.matte_card.add_menu(menu, clip_id)                        # 用上面的图层当遮罩 (2026-12-11)
+                from . import space_ui
+                space_ui.add_menu(self, menu, track, clip)                     # the 3D switch
+                add_nest_actions(self, menu, track_id, clip_id, chosen)        # 嵌套 / 预合成 (2026-12-09)
+                from .lottie_actions import add_export_action
+                add_export_action(self, menu, clip_id, chosen)                 # only on what Lottie can hold (2026-12-11)
+                if asset is not None and is_one_picture(asset.canonical_source, asset.duration_ms,
+                                                        (asset.video_metadata or {}).get("fps")):
+                    from . import puppet_entry     # 2026-12-10: only while the puppet core pack can be downloaded
+                    if puppet_entry.entry_visible():
+                        menu.addAction(tr("做成木偶"), lambda: puppet_entry.open_entry(self))
                 # 2026-10-25: picture and sound become two clips that move on their own.
                 from ..timeline.studio_media_pool import can_detach_clip_audio, detach_clip_audio, linked_audio_clip
                 if linked_audio_clip(project, track_id, clip_id) is not None:
@@ -2048,10 +2117,25 @@ class StudioVideoFlowMixin:
         project = self.project
         if project is None:
             return []
+        from ..playback import adjustment_transform, layer_shutter
         from ..playback.playback_plan import playback_plan
         from ..timeline.studio_media_pool import asset_has_video
+        from ..timeline import camera3d, clip_matte, layer3d, parenting
         from ..timeline.studio_transitions import transition_effect, transition_fx_active
         plan = playback_plan(project)
+        cache=getattr(self,'_playhead_layer_cache',None)
+        if self._video_transform_preview_overrides or self._video_effects_preview_overrides:
+            cache=None
+        if cache is not None:
+            runtime=vars(project).get('_studio_state_runtime')
+            key=id(plan),plan.revision,getattr(runtime,'revision',None),timeline_ms
+            def copy_layers(rows):
+                return [dict(layer,transform=dict(layer.get('transform') or {}),effects=dict(layer.get('effects') or {}),
+                             transition_fx=dict(layer['transition_fx']) if layer.get('transition_fx') else None) for layer in rows]
+            if key in cache:
+                return copy_layers(cache[key])
+        family = None
+        cameras = []            # camera layers of this moment, topmost first
         windows = plan.windows
         primary_id = plan.primary_track_id
         primary_path = self._preview_media_path(project.media.path)
@@ -2125,7 +2209,36 @@ class StudioVideoFlowMixin:
             transform["opacity"] = float(transform.get("opacity", 1.)) * transition_fx["opacity"]
             effects = dict(getattr(clip, "effects", {}) or {})
             effects.update(self._video_effects_preview_overrides.get(clip.id, {}))
+            if clip_matte.any_in(effects):      # 轨道遮罩: what the painters have to know, no more
+                effects = clip_matte.marked(plan.mattes, clip.id, effects)
+            if adjustment_transform.is_control(effects):
+                # A control layer (null) draws nothing; _selected_control_layer gives the canvas its box.
+                if camera3d.enabled(effects):
+                    pose = transform
+                    if effects.get(parenting.KEY):
+                        family = family or self._layer_family()
+                        pose = parenting.carried(transform, family.rig(effects[parenting.KEY]), timeline_ms)
+                    raw=effects[camera3d.KEY]
+                    bank=getattr(plan,'_camera_inputs',None)
+                    if bank is None:bank=plan._camera_inputs={}
+                    revision=getattr(vars(project).get('_studio_state_runtime'),'revision',None)
+                    held=bank.get(clip.id)
+                    if held is None or held[0] is not raw or held[1]!=revision or self._video_effects_preview_overrides:
+                        held=bank[clip.id]=raw,revision,camera3d.cleaned(raw)
+                    cameras.insert(0,camera3d.link(pose,effects,clip.timeline_in_ms,clip.timeline_out_ms,
+                                                  clip.source_in_ms,getattr(clip,'playback_rate',1.),normalized=held[2]))
+                continue
+            if effects.get(parenting.KEY):
+                family = family or self._layer_family()
+                transform = parenting.carried(transform, family.rig(effects[parenting.KEY]), timeline_ms)
+            shutter = (adjustment_transform.settings(effects)["shutter_angle"] if adjustment_transform.is_adjustment(effects)
+                       else layer_shutter.angle_of(effects)) > 0
             layers.append({
+                **(dict(frame_ms=plan.frame_ms, canvas_aspect=self._canvas_aspect()) if shutter else {}),
+                # A picture, like a matte, has one frame for its whole clip: its time comes from the
+                # playhead, not from a decoded frame (2026-12-09: pictures stood still while playing).
+                **(dict(one_frame=True) if (asset.video_metadata or {}).get("generator") or is_one_picture(
+                    asset.canonical_source, asset.duration_ms, (asset.video_metadata or {}).get("fps")) else {}),
                 "key": "primary" if primary_route else f"{track.id}:{clip.id}",
                 "track_id": track.id,
                 "track_name": track.name,
@@ -2153,11 +2266,73 @@ class StudioVideoFlowMixin:
                 "audio_enabled": bool(clip.audio_enabled),
                 "track_muted": bool(track.muted),
             })
+        if cameras:
+            for layer in layers:
+                if layer3d.enabled(layer["effects"]):
+                    layer["transform"] = camera3d.seen_through(layer["transform"], cameras, timeline_ms)
         if not layers:
             salvage = self._degenerate_primary_layer(project, int(timeline_ms))
             if salvage is not None:
                 layers.append(salvage)
+        if cache is not None:
+            cache[key]=copy_layers(layers)
         return layers
+
+    def _carried_captions_moved(self, *_args) -> None:
+        """A layer may have moved: draw the captions again if one under the playhead has a parent."""
+        if self.project is None:
+            return
+        from ..caption_style.caption_parents import ref_of
+        from ..rendering.caption_scene import active_cues
+        if any(ref_of(self.project, cue.id) for cue in active_cues(self, self._caption_sample_ms())):
+            self._caption_transform_preview_serial = getattr(self, "_caption_transform_preview_serial", 0) + 1
+            self._present_caption_scene()
+
+    def _layer_family(self):
+        """Parents and children as shown now, with values that are still being dragged."""
+        from ..timeline.parenting import Family
+        from ..playback.playback_plan import playback_plan
+        plan = playback_plan(self.project)
+        family = getattr(plan, '_studio_family', None)
+        if (family is None or getattr(family,'revision',None) != plan.revision or family.live is not self._video_transform_preview_overrides or
+                family.live_effects is not self._video_effects_preview_overrides):
+            family = Family.of(self.project)
+            family.live = self._video_transform_preview_overrides
+            family.live_effects = self._video_effects_preview_overrides
+            family.indexed = True
+            family.revision = plan.revision
+            plan._studio_family = family
+        revision=getattr(vars(self.project).get('_studio_state_runtime'),'revision',None)
+        if not hasattr(family,'rigs') or family.rig_revision!=revision:
+            family.rig_revision, family.rigs = revision,{}
+        return family
+
+    def _canvas_aspect(self) -> float:
+        media = self.project.media
+        return float(media.width or 1920) / float(media.height or 1080)
+
+    def _selected_control_layer(self, timeline_ms: int) -> dict[str, object] | None:
+        """The selected control layer under the playhead: no picture, only its box on the canvas."""
+        from ..playback import adjustment_transform
+        from ..timeline.clip_time_mapper import map_project_time
+        from ..timeline import parenting
+        from ..timeline.video_keyframes import sampled_transform
+        track, clip = self._selected_video_clip()
+        if clip is None or not track.enabled or not clip.enabled:
+            return None
+        effects = dict(clip.effects or {})
+        effects.update(self._video_effects_preview_overrides.get(clip.id, {}))
+        if not adjustment_transform.is_control(effects):
+            return None
+        mapped = map_project_time(clip, int(timeline_ms))
+        if not mapped.active:
+            return None
+        live = self._video_transform_preview_overrides.get(clip.id, {})
+        transform = dict(sampled_transform(dict(vars(clip.transform)), effects, mapped.source_ms), **live)
+        if effects.get(parenting.KEY):
+            transform = parenting.carried(transform, self._layer_family().rig(effects[parenting.KEY]), timeline_ms)
+        return dict(track_id=track.id, clip_id=clip.id, track_locked=video_track_locked(self.project, track),
+                    transform=transform, effects=effects)
 
     def _past_verified_source_end(self, asset, source_ms):
         source = str(asset.canonical_source or '')
@@ -2233,6 +2408,26 @@ class StudioVideoFlowMixin:
                     'timeline_in_ms': clip.timeline_in_ms,
                     'source_path': self._overlay_playback_path(self._preview_media_path(asset.canonical_source), asset=asset),
                     'seek_token':self.video.playback_position_snapshot().playback_generation})
+            area=getattr(self,'_render_work_area',None)
+            edge=area.upcoming_handoff(timeline_ms) if area is not None and not self.video._paused else None
+            if edge is not None:
+                from ..timeline.clip_time_mapper import project_to_source
+                from ..timeline.studio_media_pool import asset_has_video
+                from ..playback.adjustment_transform import is_control
+                stamp,prepared=edge
+                token=self.video.playback_position_snapshot().playback_generation
+                if prepared:
+                    warm.insert(0,dict(prepared,seek_token=token))
+                else:
+                    upcoming=[]
+                    for track,clip in plan.video_at(stamp):
+                        asset=plan.assets.get(clip.asset_id)
+                        source_ms=project_to_source(clip,stamp)
+                        if asset and asset_has_video(asset) and source_ms is not None and not is_control(clip.effects):
+                            upcoming.append(dict(track_id=track.id,clip_id=clip.id,source_ms=source_ms,
+                                timeline_in_ms=clip.timeline_in_ms,seek_token=token,
+                                source_path=self._overlay_playback_path(self._preview_media_path(asset.canonical_source),asset=asset)))
+                    warm=upcoming+warm
             scene.prewarm(warm)
         if audio_layers is None:
             audio_layers = self._multitrack_audio_layers(timeline_ms)
@@ -2242,7 +2437,8 @@ class StudioVideoFlowMixin:
         prepared = cut.current() if cut is not None else None
         if prepared is not None:
             audio_layers = cut.audio_layers(timeline_ms)
-            layers = [dict(layer, source_path=prepared[2], source_ms=timeline_ms) for layer in layers]
+            # cut_preview: mpv's clock is the prepared file's, not the clip's source time (mpv_motion).
+            layers = [dict(layer, source_path=prepared[2], source_ms=timeline_ms, cut_preview=True) for layer in layers]
         stream_audio = bool(prepared is not None and hasattr(cut, 'request_play') and audio_layers)
         redaction = getattr(self, "_redaction", None)
         if redaction is not None:
@@ -2302,24 +2498,70 @@ class StudioVideoFlowMixin:
                        str(self._active_video_preview_clip_id or ''),
                        prepared[2] if prepared else str(self._active_video_preview_source_path or ''))
         backdrop = getattr(self, 'canvas_background', None)
+        scene.set_control_layer(self._selected_control_layer(timeline_ms))
         scene.set_canvas_background(backdrop.current() if backdrop is not None
                                     else self.project.studio_state.get('canvas_background'))
-        scene.set_composition(
-            layers,
-            paused=paused,
-            rate=rate,
-            audio_master_track_id=master_track_id,
-            base_track_id=base_track_id,
-            volume=float(self.volume_slider.value()) / 100.0,
-            solo_track_ids=solos,
-            audio_decision=decision,
-            audio_layers=audio_layers,
-            seeking=bool(snapshot.seeking or snapshot.exact_seek_pending),
-            seek_generation=snapshot.playback_generation,
-            project_ms=int(timeline_ms),
-            mpv_path=str(getattr(self.video, "_media_path", "") or ""),
-            mpv_binding=binding,
-        )
+        chapters = getattr(self, 'chapter_bar', None)
+        scene.set_chapter_bar(chapters.current() if chapters is not None
+                              else self.project.studio_state.get('chapter_bar'))
+        area = getattr(self, '_render_work_area', None)
+        cached = None
+        if area is not None and not paused:
+            if area.running:
+                area.cancel.set()
+            if prepared is None and not snapshot.seeking and not snapshot.exact_seek_pending:
+                cached = area.layer(timeline_ms)
+        if area is not None:
+            candidate=area.layer(timeline_ms) if paused and prepared is None else cached
+            cached=area.handoff.stage(scene,candidate,snapshot.playback_generation,paused,rate,
+                                      float(getattr(area,'fps',60)))
+        if cached is not None:
+            # This silent follower draws the whole picture under the existing caption surfaces.
+            # The existing controller and mix decision keep the original sources and clock.
+            scene.set_canvas_background(None)
+            scene.set_chapter_bar(None)
+        scene._verify_block = area.verification_block(timeline_ms) if area is not None and not paused else None
+        scene._render_model_epoch = area.retire if area is not None else None
+        scene._still_clock = None
+        scene._replay_epoch = None
+        from ..playback.render_cache_settings import options as cache_options
+        if (not paused and not cached and prepared is None and cache_options()[0] and self._playback_mode=='source'
+                and not snapshot.seeking and not snapshot.exact_seek_pending and layers
+                and layers[0].get('primary_media') and layers[0].get('playback_rate',1)==1
+                and layers[0].get('timeline_in_ms')==layers[0].get('source_in_ms')):
+            clock = getattr(self.video,'_playback_clock',None)
+            if clock is not None and layers[0].get('fps',0)>0:
+                scene._still_clock = clock,clock.generation,float(layers[0]['fps']),plan.next_video_boundary(timeline_ms)
+                if (area is not None and not getattr(self,'_video_transform_preview_overrides',None)
+                        and not getattr(self,'_video_effects_preview_overrides',None)):
+                    scene._replay_epoch = area.retire
+        cache_binding = cached_composition_binding(cached, snapshot.playback_generation, scene, rate,
+                                                   decision, getattr(self.video, '_video_overlay_epoch', None))
+        prior = getattr(scene, '_render_run_binding', None)
+        scene._render_run_binding = cache_binding
+        worker = getattr(scene,'_async_compositor',None) if cached else None
+        streaming = bool(worker and (worker.state or {}).get('layers') and worker.latest_frame(cached['clip_id']))
+        if not streaming or cache_binding != prior or not scene.has_video_overlays:
+            scene.set_composition(
+                [cached] if cached is not None else layers,
+                paused=paused,
+                rate=rate,
+                audio_master_track_id=master_track_id,
+                base_track_id=base_track_id,
+                volume=float(self.volume_slider.value()) / 100.0,
+                solo_track_ids=solos,
+                audio_decision=decision,
+                audio_layers=audio_layers,
+                seeking=bool(snapshot.seeking or snapshot.exact_seek_pending),
+                seek_generation=snapshot.playback_generation,
+                project_ms=int(timeline_ms),
+                mpv_path=str(getattr(self.video, "_media_path", "") or ""),
+                mpv_binding=binding,
+            )
+            if cached and (renderer:=getattr(scene,'_async_compositor',None)) is not None:
+                runtime=scene._players.get(cached['clip_id'])
+                if runtime is not None and runtime.last_frame is not None:
+                    renderer.receive(cached['clip_id'],runtime.last_frame)
         self._multitrack_composition_active = scene.has_video_overlays
         master_layer = next(
             (

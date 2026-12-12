@@ -361,8 +361,8 @@ def test_local_cancel_preserves_remote_task_and_does_not_claim_cancellation(tmp_
     assert len(posts)==(2 if remote_status=='PENDING' else 1)
 
 
-def test_filetrans_native_bad_word_timing_is_rejected_before_clamping():
+def test_filetrans_reversed_word_is_discarded_without_losing_sentence():
     from twobyteasr.providers.cloud_asr_jobs import validate_filetrans_result
     payload={'transcripts':[{'sentences':[sentence(words=[{'begin_time':500,'end_time':400}])]}]}
-    with pytest.raises(ASRProtocolError,match='词时间非法'):
-        validate_filetrans_result(payload,1)
+    assert validate_filetrans_result(payload,1)['discarded'] == 1
+    assert payload['transcripts'][0]['sentences'][0]['text'] == '你好。'

@@ -169,7 +169,7 @@ def test_transcribe_sends_windows_under_thirty_seconds_and_refuses_other_languag
     from twobyteasr.recognition import cohere_backend
     seen = {}
 
-    def fake_worker(task, key, audio, jobs):
+    def fake_worker(task, key, audio, jobs, on_event=None):
         seen.update(task=task, key=key, jobs=jobs)
         return {"device": "cuda", "results": [
             dict(job, status="transcribed", text="はい。", chunks=[["はい", 0.4, 0.8]]) for job in jobs[:-1]
@@ -185,10 +185,13 @@ def test_transcribe_sends_windows_under_thirty_seconds_and_refuses_other_languag
     assert seen["task"] == "transcribe" and seen["key"] == "cohere_transcribe_nano"
     assert all(job["language"] == "Japanese" and 0 < job["window_end_ms"] - job["window_start_ms"] <= 30_000
                for job in seen["jobs"])
-    assert len(rows) == len(seen["jobs"]) - 1 and rows[0]["text"] == "はい。"
+    assert len(rows) == len(seen["jobs"]) and rows[0]["text"] == "はい。"
+    assert not rows[-1]['text'] and rows[-1]['cloud_gap']['reason'] == 'failed'
+    assert (rows[-1]['start'], rows[-1]['end']) == (seen['jobs'][-1]['window_start_ms']/1000,
+                                                    seen['jobs'][-1]['window_end_ms']/1000)
     assert rows[0]["start"] == seen["jobs"][0]["window_start_ms"] / 1000 + 0.4
     name, event = events[-1]
-    assert name == "cohere_transcription" and event["windows_failed"] == 1 and event["token_timed"] == len(rows)
+    assert name == "cohere_transcription" and event["windows_failed"] == 1 and event["token_timed"] == len(rows) - 1
     for language in ("zh", "auto", "en"):
         with pytest.raises(ValueError, match="日语"):
             cohere_backend.transcribe("cohere_transcribe", audio, regions, SimpleNamespace(requested_language=language))

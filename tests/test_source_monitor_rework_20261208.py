@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QMouseEvent
-from PySide6.QtWidgets import QApplication, QLayout
+from PySide6.QtWidgets import QApplication, QLayout, QWidget
 
 from tests.test_studio_source_monitor_ui import _lane_point, page as workbench  # noqa: F401 - fixture
 from twobyteasr.studio import studio_source_monitor
@@ -126,9 +126,12 @@ def test_point_buttons_live_in_the_transport_row(app, workbench, monkeypatch):
     row = _layout_widgets(monitor.transport_layout)
     for widget in (monitor.time_edit, *monitor.transport_buttons, *monitor.point_buttons.values()):
         assert widget in row
-    assert monitor.in_edit.parentWidget() is monitor.point_buttons["in_ms"]
-    assert monitor.out_edit.parentWidget() is monitor.point_buttons["out_ms"]
-    assert [monitor.point_buttons[k].badge.text() for k in ("in_ms", "out_ms")] == ["I", "O"]
+    # 2026-12-10 (user): one round button each with its letter, the timecode beside it (it was a
+    # badge inside a pill -- a frame inside a frame).
+    assert [monitor.point_buttons[k].text() for k in ("in_ms", "out_ms")] == ["I", "O"]
+    assert not monitor.point_buttons["in_ms"].findChildren(QWidget)
+    assert row.index(monitor.in_edit) < row.index(monitor.point_buttons["in_ms"])
+    assert row.index(monitor.out_edit) > row.index(monitor.point_buttons["out_ms"])
     # Order: the I pill left of the transport, the O pill right of it.
     xs = {name: row.index(widget) for name, widget in (("in", monitor.point_buttons["in_ms"]),
                                                        ("play", monitor.play_button), ("out", monitor.point_buttons["out_ms"]))}
@@ -157,17 +160,17 @@ def test_transport_row_fits_at_each_width(app, workbench, monkeypatch, width):
     monkeypatch.setattr(monitor, "width", lambda: width)
     monitor._tier_widths = None; monitor._arrange()
     widths = monitor._tier_widths
-    assert widths["full"] > widths["roomy"] > widths["medium"] > widths["tight"]
+    assert widths["full"] > widths["medium"] > widths["tight"]
     room = width - 16
     expected = next((tier for tier in monitor.TIERS if widths[tier] <= room), "tight")
     assert monitor.tier == expected
     assert monitor.narrow == (room < widths["tight"]) and monitor.volume.isHidden() == monitor.narrow
-    pill = monitor.point_buttons["in_ms"]
-    assert not pill.isHidden() and not monitor.point_buttons["out_ms"].isHidden()
-    assert pill.caption.isHidden() == (expected != "full") and pill.editor.isHidden() == (expected == "tight")
-    assert monitor.nudge_buttons["in_ms", 1].isHidden() == (expected not in ("full", "roomy"))
-    used = widths[expected] - (0 if not monitor.narrow else monitor.volume.sizeHint().width() + 4)
-    assert used <= room or width < 320
+    button = monitor.point_buttons["in_ms"]
+    assert not button.isHidden() and not monitor.point_buttons["out_ms"].isHidden()
+    assert button.editor.isHidden() == (expected == "tight")
+    assert monitor.nudge_buttons["in_ms", 1].isHidden() == (expected != "full")
+    # A tier's width keeps I / play / O in the middle (the middle plus twice the wider side).
+    assert monitor.transport_width() <= room or width < 320
 
 
 def test_picture_drag_carries_what_av_carries_and_inserts_the_range(app, workbench, monkeypatch):
@@ -244,13 +247,21 @@ def test_frames_are_whole_inside_the_picture_row(app, workbench, monkeypatch, wi
         assert frame.width() >= row.width() - 1 or frame.height() >= row.height() - 1
 
 
-def test_picture_takes_the_height_the_cards_gave_back(app, workbench, monkeypatch):
+def test_the_desk_follows_the_picture_and_the_spare_room_stays_below(app, workbench, monkeypatch):
+    """2026-12-10 (user): the preview took a little too much of the panel. By default the picture is
+    at most ``SHARE`` of the monitor's height with no plate above or below it, and the desk follows
+    it right under the size grip (it used to take every pixel the desk left, 2026-12-04)."""
+    from twobyteasr.studio import source_view_size
     monitor, _asset = _open(workbench, monkeypatch)
+    monitor.view_sizes.clear()
     workbench.resize(1500, 980); QApplication.processEvents()
+    monitor._fit_picture(); QApplication.processEvents()
     assert monitor.content.height() <= 180, monitor.content.height()      # the old desk took 263 px
-    # Everything the header and the desk leave goes to the picture.
-    header = monitor.picture_row.mapTo(monitor, QPoint()).y()
-    assert monitor.picture_row.height() >= monitor.height() - header - monitor.content.height() - 24
+    assert monitor.picture_row.height() == monitor.visual.height()
+    assert monitor.visual.height() <= round(source_view_size.SHARE * monitor.height()) + 1
+    grip = monitor.size_grip.geometry()
+    assert grip.top() == monitor.picture_row.geometry().bottom() + 1
+    assert 0 <= monitor.content.geometry().top() - grip.bottom() <= 8
 
 
 def test_mascot_keeps_out_of_the_source_monitor_and_is_never_masked(app, workbench, monkeypatch):

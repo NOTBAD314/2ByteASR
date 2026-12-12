@@ -200,8 +200,21 @@ class SourceInsertCommand(QUndoCommand):
                 selection.source_in_ms, selection.source_out_ms, start, end,
                 audio_enabled=selection.mode == 'av')
             asset = next(a for a in working.media_pool if a.asset_id == selection.asset_id)
-            if (asset.video_metadata.get('generator') or {}).get('kind') == 'adjustment':
+            generator = asset.video_metadata.get('generator') or {}
+            if generator.get('kind') == 'adjustment':
                 video_clip.effects['fxLayer'] = 'adjustment'
+            elif generator.get('kind') == 'shape':        # the drawing lives on the clip (content_shapes)
+                from .content_shapes import KEY, new_layer
+                video_clip.effects[KEY] = new_layer(asset.video_metadata.get('width') or 1920,
+                                                    asset.video_metadata.get('height') or 1080, generator.get('shape') or 'rect')
+            elif generator.get('kind') == 'text':         # so do the words (content_text)
+                from .content_text import KEY, new_layer
+                video_clip.effects[KEY] = new_layer(asset.video_metadata.get('width') or 1920,
+                                                    asset.video_metadata.get('height') or 1080)
+            elif generator.get('kind') == 'paint':        # and the drawings (content_paint, paint_store)
+                from .content_paint import KEY, new_layer
+                video_clip.effects[KEY] = new_layer(asset.video_metadata.get('width') or 1920,
+                                                    asset.video_metadata.get('height') or 1080)
             video.clips.append(video_clip)
             sync_linked_av_contract(working)
         if selection.mode == 'av':

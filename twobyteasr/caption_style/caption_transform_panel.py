@@ -652,6 +652,11 @@ class CaptionTransformPanel(FoldCard):
                 with QSignalBlocker(control):
                     control.setValue(val*factor)
 
+    def carrier(self, cue):
+        """The parents of a caption as the canvas shows them now, or None."""
+        from .caption_parents import Carriers
+        return Carriers(self.page.project, self.page._layer_family).of(cue.id)
+
     def current_values(self, cue, lang, **kwargs):
         from .caption_keyframes import shown
         return shown(cue, lang, resolved_values(self.page.project, cue, lang, **kwargs), self.page.timeline.playhead_ms)
@@ -722,6 +727,7 @@ class CaptionTransformPanel(FoldCard):
         width=int(self.page.project.render_settings.get('play_res_x',1920));height=int(self.page.project.render_settings.get('play_res_y',1080))
         style=resolve_caption_style(self.page.project.styles,self.page.project.speakers,shown,self.page.project.style_recipes,width).style
         values=self.current_values(cue,self.language.currentData(),displayed=shown,resolved_style=style)
+        if carrier:=self.carrier(cue):values=carrier.pose(values,self.page.timeline.playhead_ms)
         overlay.set_text(shown.text)
         overlay.set_video_position(round(values['position_x']),round(values['position_y']),width,height)
         overlay.set_font_spec(style.font_family,style.font_size,style.spacing,style.alignment,

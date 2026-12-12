@@ -99,8 +99,8 @@ def audit(window, output, checks):
         old_enabled, original_effect = voice.enabled, voice.play_effect
         received = []
 
-        def observe_effect(name, variant, pitch, volume):
-            queued = original_effect(name, variant, pitch, volume)
+        def observe_effect(name, variant, pitch, volume, *rest):
+            queued = original_effect(name, variant, pitch, volume, *rest)
             received.append((name, variant, pitch, queued))
             return queued
 

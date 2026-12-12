@@ -7,7 +7,8 @@ from time import monotonic
 import json
 import re
 
-from .silent_term_harvester import project_tokens, selection_stamp, sound_similarity
+from .glossary_learning import MULTIPLIER, dirty_term_pair
+from .silent_term_harvester import project_tokens, selection_stamp, term_sound_score
 
 
 CATEGORIES = ('角色名', '技能名', '装备名', '地名', '梗词', '固定误识', '其他')
@@ -36,6 +37,15 @@ class Card:
     contexts: tuple
     visuals: tuple
     high: bool
+    # 2026-12-10 (series folder window): the captions behind ``contexts`` as (cue id, text), how the
+    # edits were made as (label, count), and the AI's own words when it kept the card.
+    cue_refs: tuple = ()
+    origin_counts: tuple = ()
+    ai_note: str = ''
+
+
+#: How an edit reached the evidence ledger, as the harvest window counts it.
+ORIGIN_KINDS = {'user_manual': '手改', 'user_edit': '手改', 'search_replace': '批量替换', 'visual_adopted': '画面'}
 
 
 @dataclass(frozen=True)
@@ -71,8 +81,25 @@ def _noise(old, new, known):
     return False
 
 
+#: Characters on each side of the term in which a category cue counts. A cue
+#: elsewhere in the sentence (那维莱特今天上场之后……别的技能) says nothing
+#: about the term itself (2026-12-09).
+CUE_WINDOW = 4
+
+
+def _near(text, term, word):
+    start = text.find(term) if term else -1
+    while start >= 0:
+        end = start + len(term)
+        if word in text[max(0, start - CUE_WINDOW):start] or word in text[end:end + CUE_WINDOW]:
+            return True
+        start = text.find(term, start + 1)
+    return False
+
+
 def _category(term, contexts):
-    scores = [(sum(word in text for text in contexts for word in words.split()), name) for name, words in _CUES]
+    scores = [(sum(_near(text, term, word) for text in contexts for word in words.split()), name)
+              for name, words in _CUES]
     score, name = max(scores)
     if score:
         return name
@@ -81,6 +108,17 @@ def _category(term, contexts):
     if term.endswith(('要塞', '城堡', '神殿', '峡谷')):
         return '地名'
     return '固定误识'
+
+
+def _identifier(term):
+    """Latin capitals, digits or katakana mark a name, but not a count (奖金x3, 伤害×2)."""
+    return bool(re.search('[A-Z0-9ァ-ヺ]', term)) and not MULTIPLIER.search(term)
+
+
+def _texts(events):
+    texts = [item.get('text', '') for event in events for item in event.get('contexts', ()) if item.get('text')]
+    texts += [event['after_text'] for event in events if event.get('after_text')]
+    return list(dict.fromkeys(texts))
 
 
 def local_harvest(rows, project_id):
@@ -100,28 +138,37 @@ def local_harvest(rows, project_id):
         elif row['status'] == 'ignored' or project_id in row.get('dismissed_projects', ()):
             dismissed.add(key)
         elif row['status'] == 'pending':
-            known = any(event.get('known_canonical') for event in events)
-            if not _noise(row['original_term'], row['corrected_term'], known):
+            # A pair the user typed in the harvest card is trusted as written.
+            known = bool(row.get('edited_at')) or any(event.get('known_canonical') for event in events)
+            if row.get('edited_at') or not (
+                    _noise(row['original_term'], row['corrected_term'], known)
+                    or dirty_term_pair(row['original_term'], row['corrected_term'], _texts(events))):
                 groups[key].append((row, tokens, events, hits, known))
 
     cards = []
     for (term, binding, options, language), members in groups.items():
-        contexts, visuals, strong = [], [], []
+        contexts, visuals, strong, refs, origins = [], [], [], [], defaultdict(int)
         total = sum(member[3] for member in members)
         for row, tokens, events, hits, known in members:
             examples = [item['text'] for event in events for item in event.get('contexts', ()) if item.get('text')]
             seen = [event['visual'] for event in events if event.get('visual') and term in event['visual'].get('text', '')]
-            sound = sound_similarity(row['original_term'], term)
-            typed_role = _category(term, examples) != '固定误识'
-            identifier = bool(re.search('[A-Z0-9ァ-ヺ]', term))
-            if not (known or seen or (sound >= .75 and (total >= 2 or typed_role or identifier))):
+            sound = term_sound_score(row['original_term'], term)
+            # One unproven edit (no glossary or picture support) waits for a
+            # second one unless it is an identifier; a cue word in the sentence
+            # such as 技能 no longer lets it through (2026-12-09).
+            if not (known or seen or (sound >= .75 and (total >= 2 or _identifier(term)))):
                 continue
             contexts.extend(examples)
+            refs.extend((str(item.get('cue') or ''), item['text']) for event in events
+                        for item in event.get('contexts', ()) if item.get('text'))
+            for event in events:
+                origins[ORIGIN_KINDS.get(str(event.get('origin') or ''), '手改')] += int(event.get('hits', 1) or 1)
             visuals.extend(f"{item['source']} · {item['time_ms']/1000:g}s · {item['text']}" for item in seen)
             strong.append((row, tokens, hits, sound, bool(known or seen)))
         if not strong:
             continue
         contexts = tuple(dict.fromkeys(contexts))[:4]
+        refs = tuple(dict((text, (cue, text)) for cue, text in refs if text in contexts).values())
         category = _category(term, contexts)
         aliases = tuple(item[0]['original_term'] for item in strong)
         ids = tuple(item[0]['id'] for item in strong)
@@ -131,7 +178,8 @@ def local_harvest(rows, project_id):
         definition = f'本片{category}；“{aliases[0]}”在字幕中修正为“{term}”。'
         cards.append(Card(term, aliases, ids, tuple((item[0]['id'], selection_stamp(item[0], project_id)) for item in strong),
                           binding, options, language, category, definition, hits, sound, contexts,
-                          tuple(dict.fromkeys(visuals))[:3], high))
+                          tuple(dict.fromkeys(visuals))[:3], high, cue_refs=refs,
+                          origin_counts=tuple(sorted(origins.items(), key=lambda pair: -pair[1]))))
     return Harvest(tuple(sorted(cards, key=lambda card: (not card.high, -card.hits, card.term, card.ids))),
                    examined, len(accepted), len(dismissed), accepted_terms=tuple(sorted({key[0] for key in accepted})))
 
@@ -184,6 +232,7 @@ def distill(rows, project_id, *, endpoint=None, sender=ask_model, cache=None):
             refined.append(card)
         elif answer['keep']:
             gloss = answer.get('definition')
-            refined.append(replace(card, category=answer['category'],
-                                   definition=(gloss.strip()[:90] if isinstance(gloss, str) and gloss.strip() else card.definition)))
+            note = gloss.strip()[:90] if isinstance(gloss, str) and gloss.strip() else ''
+            refined.append(replace(card, category=answer['category'], definition=note or card.definition,
+                                   ai_note=note or '保留'))
     return replace(result, cards=tuple(refined), mode='AI＋本地提纯')

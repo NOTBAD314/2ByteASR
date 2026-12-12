@@ -52,6 +52,44 @@ def _compile_process(connection: Connection) -> None:
         connection.close()
 
 
+_spare_lock=threading.Lock()
+_spare=None
+_requested=False
+
+
+def _new_compiler():
+    context=multiprocessing.get_context('spawn')
+    parent,child=context.Pipe(duplex=True)
+    process=context.Process(target=_compile_process,args=(child,),daemon=True,name='studio-ass-compiler')
+    try:
+        process.start()
+    except BaseException:
+        parent.close()
+        raise
+    finally:
+        child.close()
+    return process,parent
+
+
+def warm_compiler():
+    global _spare
+    import atexit
+    with _spare_lock:
+        if _requested or _spare is not None:
+            return
+        _spare=_new_compiler()
+    def release():
+        global _spare
+        with _spare_lock:
+            pair,_spare=_spare,None
+        if pair:
+            process,connection=pair
+            connection.close()
+            if process.is_alive():process.terminate()
+            process.join(1)
+    atexit.register(release)
+
+
 class AssCompileActor:
     """Latest-wins request queue backed by one reusable Python process."""
 
@@ -120,18 +158,16 @@ class AssCompileActor:
             return
         replacing_dead_process = self._process is not None
         self._stop_process(force=False)
-        context = multiprocessing.get_context("spawn")
-        parent, child = context.Pipe(duplex=True)
-        process = context.Process(
-            target=_compile_process,
-            args=(child,),
-            daemon=True,
-            name="studio-ass-compiler",
-        )
-        process.start()
-        child.close()
-        self._process = process
-        self._connection = parent
+        global _spare, _requested
+        with _spare_lock:
+            _requested=True
+            pair,_spare=_spare,None
+        if pair and not pair[0].is_alive():
+            pair[1].close()
+            pair[0].join(0)
+            pair[0].close()
+            pair=None
+        self._process,self._connection=pair or _new_compiler()
         if replacing_dead_process:
             self._restart_count += 1
 

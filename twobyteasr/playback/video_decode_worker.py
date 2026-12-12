@@ -47,7 +47,11 @@ def open_decoder(path, backend='auto'):
     from av.codec.hwaccel import HWAccel
     errors=[]
     modes=['cuda','cpu'] if backend=='auto' and sys.platform=='win32' else [backend if backend!='auto' else 'cpu']
-    if modes[-1]!='cpu':modes.append('cpu')
+    preview=str(path).lower().endswith(('.preview.mkv','.preview.ffconcat'))
+    if preview:
+        # Never silently soft-decode a green preview. Probe on this device first.
+        modes={'win32':['cuda','d3d11va'],'darwin':['videotoolbox']}.get(sys.platform,['cuda','vaapi'])
+    elif modes[-1]!='cpu':modes.append('cpu')
     for mode in modes:
         container=None
         try:
@@ -61,8 +65,11 @@ def open_decoder(path, backend='auto'):
             first=next(decode_skipping_damaged(container,stream,[]) if mode=='cpu' else container.decode(stream))
             # Epoch initialization seeks again; this only checks the actual
             # codec/device and its transfer path, including unsupported formats.
-            display_bgra(first,float(stream.sample_aspect_ratio or 1),(128,72))
-            return container,stream,dict(backend='nvdec-process' if mode=='cuda' else 'libavcodec-process',
+            if preview and first.format.name not in ('cuda','d3d11','vaapi','videotoolbox_vld'):
+                raise ValueError('未取得硬件视频帧')
+            display_bgra(first,float(stream.sample_aspect_ratio or 1),(128,72),
+                         src_colorspace='ITU709' if preview else None,src_color_range='MPEG' if preview else None)
+            return container,stream,dict(backend={'cpu':'libavcodec-process','cuda':'nvdec-process'}.get(mode,mode+'-process'),
                 hardware_frame_format=first.format.name,hardware_fallback='; '.join(errors))
         except Exception as exc:
             if container is not None:container.close()
@@ -89,12 +96,22 @@ def source_frame_identity(frame):
     return int(frame.pts), frame.time_base
 
 
+def without_alpha(frame):
+    """The pixel format cannot hold transparency (no need to look at the pixels)."""
+    return not frame.format.has_palette and not any(part.is_alpha for part in frame.format.components)
+
+
 def source_pts_ms(frame, container_start_us=0):
     if frame.pts is None or frame.time_base is None:
         raise ValueError('decoded frame has no timestamp')
     # Only the container timeline origin is removed. stream.start_time is
     # diagnostic information, not an extra offset to add to ClipTimeMapper.
     return round(float(frame.pts * frame.time_base) * 1000 - container_start_us / 1000)
+
+
+def sdr_matrix(tag, source_height):
+    """AVColorSpace value for source YUV. Preserve declared matrices; infer only unspecified."""
+    return (1 if source_height >= 720 else 5) if tag == 2 else tag
 
 
 def display_bgra(frame, sar, max_size, *, costs=None, copy=True,
@@ -129,6 +146,8 @@ def _display_bgra(frame, sar, max_size, *, costs=None, copy=True,
     if not hasattr(_conversion,'reformatter'):
         from av.video.reformatter import VideoReformatter
         _conversion.reformatter=VideoReformatter()
+    if src_colorspace is None and frame.colorspace == 2 and not frame.format.is_rgb:
+        src_colorspace = 'ITU709' if sdr_matrix(2, frame.height) == 1 else 'ITU601'
     reformat_started = time.perf_counter()
     converted = _conversion.reformatter.reformat(frame, width=width, height=height, format='bgra',
         src_colorspace=src_colorspace, src_color_range=src_color_range, threads=2)
@@ -206,6 +225,8 @@ def main():
         stride = int(sys.argv[pos+2])
         if stride <= 0 or stride*2 > ring.size:
             raise ValueError('invalid shared pixel capacity')
+        slot_count=min(3,ring.size//stride)
+        free_slots=deque(range(slot_count))
     latest = [None]
     outgoing = [None]
     closed = threading.Event()
@@ -220,7 +241,7 @@ def main():
                 if 'release_slot' in value:
                     with output_condition:
                         slot = value['release_slot']
-                        if slot in (0, 1) and slot not in free_slots:
+                        if ring is not None and 0<=slot<slot_count and slot not in free_slots:
                             free_slots.append(slot)
                             output_condition.notify_all()
                     continue
@@ -431,7 +452,9 @@ def main():
                     sar = float(stream.sample_aspect_ratio or 1)
                     started = time.perf_counter()
                     costs = {}
-                    width, height, pixels = display_bgra(frame, sar, request.get('max_size') or (1920,1080), costs=costs)
+                    preview=str(request['path']).lower().endswith(('.preview.mkv','.preview.ffconcat'))
+                    width, height, pixels = display_bgra(frame, sar, request.get('max_size') or (1920,1080), costs=costs,
+                        src_colorspace='ITU709' if preview else None,src_color_range='MPEG' if preview else None)
                     converted_at = time.perf_counter()
                     stats.update(converted=stats['converted']+1, convert_ms=(converted_at-started)*1000,
                                  pixel_costs=costs,
@@ -441,7 +464,7 @@ def main():
                                  next_publication_deadline(due_before,now))
                     publish(dict(epoch=epoch, generation=request['generation'], path=path,
                         requested_ms=target_ms, pts_ms=pts, raw_pts=frame.pts, raw_dts=frame.dts,
-                        time_base=str(frame.time_base), width=width, height=height,
+                        time_base=str(frame.time_base), width=width, height=height, opaque=without_alpha(frame),
                         decoded_at=now, codec_decoded_at=codec_decoded_at,
                         published_at=time.perf_counter(),
                         costs={**costs, 'convert_started_at': started, 'converted_at': converted_at,

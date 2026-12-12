@@ -1,4 +1,11 @@
-"""Persistent, crash-recoverable background render queue for Subtitle Studio."""
+"""Persistent, crash-recoverable background render queue for Subtitle Studio.
+
+2026-12-09 (user: 后台导出、加入队列, so the next project can be edited while a video
+exports): jobs can be cancelled, retried and cleared, the queue reports an overall
+percent and tells listeners about changes (``add_listener``), and an export already
+running in the foreground can be handed over (``adopt``) and finish in the background.
+Only one job renders at a time; queued jobs wait while an adopted one runs.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +26,9 @@ from .studio_render import RenderJob, RenderSettings, run_render_job
 
 
 QUEUE_SCHEMA_VERSION = 1
-QUEUE_STATUSES = {"Queued", "Rendering", "Completed", "Failed"}
+QUEUE_STATUSES = {"Queued", "Rendering", "Completed", "Failed", "Cancelled"}
+FINISHED_STATUSES = frozenset({"Completed", "Failed", "Cancelled"})
+PROGRESS_SAVE_INTERVAL_S = 1.0   # progress is kept in memory; the file gets it at most this often
 
 
 def _now() -> str:
@@ -127,7 +136,8 @@ class RenderQueueStore:
                     stream.write("\n")
                     stream.flush()
                     os.fsync(stream.fileno())
-                os.replace(temporary, self.path)
+                from ..storage.atomic_files import replace_atomic
+                replace_atomic(temporary, self.path)
             finally:
                 try:
                     temporary.unlink()
@@ -152,6 +162,174 @@ class StudioRenderQueue:
         self._thread: threading.Thread | None = None
         self._jobs = self.store.load(recover=True)
         self._on_success: dict[str, Callable] = {}
+        self._current_id = ""
+        self._adopted: dict[str, threading.Event] = {}     # id -> the foreground run's cancel event
+        self._progress_meters: dict[str, object] = {}
+        self._started: dict[str, float] = {}
+        self._last_progress_save = 0.0
+        self._worker_save_pending = False
+        self._listeners: list[Callable[[], None]] = []
+
+    # ------------------------------------------------------------ listeners and summaries
+
+    def add_listener(self, callback: Callable[[], None]) -> None:
+        """``callback()`` after any change, on whichever thread made it (UI: relay to the GUI thread)."""
+        with self._condition:
+            if callback not in self._listeners:
+                self._listeners.append(callback)
+
+    def remove_listener(self, callback: Callable[[], None]) -> None:
+        with self._condition:
+            if callback in self._listeners:
+                self._listeners.remove(callback)
+
+    def _notify(self) -> None:
+        with self._condition:
+            listeners = list(self._listeners)
+        for callback in listeners:
+            try:
+                callback()
+            except Exception:
+                logging.getLogger(__name__).exception("Render queue listener failed")
+
+    @property
+    def running(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
+    def summaries(self) -> list[dict]:
+        """What a queue panel shows, without copying each job's frozen project."""
+        from .picture_notices import frame_count
+        now = time.monotonic()
+        with self._condition:
+            rows = []
+            for item in self._jobs:
+                progress = dict(item.progress)
+                started = self._started.get(item.id)
+                rows.append({
+                    "id": item.id, "status": item.status, "error": item.error,
+                    "output_path": item.job.output_path,
+                    "output_kind": getattr(item.job.settings, "output_kind", "video") or "video",
+                    "percent": float(progress.get("overall_percent") or 0.0),
+                    "stage": progress.get("stage", ""),
+                    "elapsed_seconds": (now - started) if started is not None and item.status == "Rendering" else None,
+                    "picture_fallback_frames": frame_count(progress.get("picture_fallback_frames")),
+                    "hdr_8bit": progress.get("hdr_8bit") == "1",
+                    "adopted": item.id in self._adopted,
+                    "created_at": item.created_at, "updated_at": item.updated_at,
+                })
+            return rows
+
+    def unfinished_count(self) -> int:
+        with self._condition:
+            return sum(item.status in {"Queued", "Rendering"} for item in self._jobs)
+
+    # ------------------------------------------------------------ editing the queue
+
+    def cancel(self, job_id: str) -> bool:
+        """A waiting job is dropped; the running one stops safely (no file is published)."""
+        with self._condition:
+            item = next((job for job in self._jobs if job.id == job_id), None)
+            if item is None or item.status in FINISHED_STATUSES:
+                return False
+            if item.status == "Queued":
+                item.status, item.error, item.updated_at = "Cancelled", "", _now()
+                self._on_success.pop(item.id, None)
+                self.store.save(self._jobs)
+            elif item.id in self._adopted:
+                self._adopted[item.id].set()
+            elif item.id == self._current_id:
+                self._cancel_current.set()
+            self._condition.notify_all()
+        self._notify()
+        return True
+
+    def retry(self, job_id: str) -> bool:
+        with self._condition:
+            item = next((job for job in self._jobs if job.id == job_id), None)
+            if item is None or item.status not in {"Failed", "Cancelled"}:
+                return False
+            item.status, item.error, item.progress, item.updated_at = "Queued", "", {}, _now()
+            self.store.save(self._jobs)
+            self._ensure_worker_locked()
+            self._condition.notify_all()
+        self._notify()
+        return True
+
+    def remove(self, job_id: str) -> bool:
+        """Forget a finished job (its output file stays where it is)."""
+        with self._condition:
+            before = len(self._jobs)
+            self._jobs = [job for job in self._jobs if not (job.id == job_id and job.status in FINISHED_STATUSES)]
+            changed = len(self._jobs) != before
+            if changed:
+                self.store.save(self._jobs)
+        if changed:
+            self._notify()
+        return changed
+
+    def clear_finished(self) -> int:
+        with self._condition:
+            before = len(self._jobs)
+            self._jobs = [job for job in self._jobs if job.status not in FINISHED_STATUSES]
+            removed = before - len(self._jobs)
+            if removed:
+                self.store.save(self._jobs)
+        if removed:
+            self._notify()
+        return removed
+
+    # ------------------------------------------------------------ a foreground export handed over
+
+    def adopt(self, job: RenderJob, cancel: threading.Event, *, duration_seconds: float | None = None,
+              raster: bool = False, advanced: bool = False, progress: dict | None = None,
+              on_success: Callable | None = None) -> "AdoptedRender":
+        """List an export that is already running elsewhere; it reports through the handle.
+
+        The job keeps its own worker thread; while it runs no queued job starts.
+        """
+        from copy import deepcopy
+        from dataclasses import replace
+        frozen = replace(job, preview_callback=None, preview_url='', completion_metadata={},
+                         completion_preview_path='')
+        queued = QueuedRenderJob(job=deepcopy(frozen), status="Rendering")
+        with self._condition:
+            self._jobs.append(queued)
+            self._adopted[queued.id] = cancel
+            self._started[queued.id] = time.monotonic()
+            self._progress_meters[queued.id] = _meter(duration_seconds if duration_seconds is not None
+                                                      else job.duration_seconds, raster=raster, advanced=advanced)
+            if on_success is not None:
+                self._on_success[queued.id] = on_success
+            self.store.save(self._jobs)
+        handle = AdoptedRender(self, queued.id, job.completion_metadata)
+        if progress:
+            handle.progress(progress)
+        self._notify()
+        return handle
+
+    def _adopted_finished(self, job_id: str, status: str, error: str = "", receipt=None) -> None:
+        with self._condition:
+            item = next((job for job in self._jobs if job.id == job_id), None)
+            self._adopted.pop(job_id, None)
+            self._progress_meters.pop(job_id, None)
+            self._started.pop(job_id, None)
+            callback = self._on_success.pop(job_id, None)
+            if item is None:
+                return
+            item.status, item.error, item.updated_at = status, error, _now()
+            if status == "Completed":
+                from .picture_notices import progress_fields
+                item.progress = dict(item.progress, overall_percent="100", **progress_fields(receipt or {}))
+            self._save_worker_status()
+            if self._worker_save_pending:
+                self._ensure_worker_locked()
+            self._condition.notify_all()
+        self._notify()
+        if callback is not None and status == "Completed":
+            try:
+                callback()
+            except Exception:
+                logging.getLogger(__name__).exception("Render completion listener failed")
 
     def jobs(self) -> list[QueuedRenderJob]:
         with self._condition:
@@ -170,7 +348,14 @@ class StudioRenderQueue:
                 self._on_success[queued.id] = on_success
             self._ensure_worker_locked()
             self._condition.notify_all()
+        self._notify()
         return QueuedRenderJob.from_dict(queued.to_dict())
+
+    def position(self, job_id: str) -> int:
+        """1 for the job rendering or next, 2 behind it ... 0 when finished or unknown."""
+        with self._condition:
+            waiting = [job.id for job in self._jobs if job.status in {"Queued", "Rendering"}]
+        return waiting.index(job_id) + 1 if job_id in waiting else 0
 
     def start(self) -> None:
         with self._condition:
@@ -195,24 +380,56 @@ class StudioRenderQueue:
         )
         self._thread.start()
 
+    def _save_worker_status(self):
+        """Keep rendering if the queue file is busy. The next tick retries the latest state."""
+        try:
+            self.store.save(self._jobs)
+            self._worker_save_pending = False
+        except OSError as exc:
+            if not self._worker_save_pending:
+                logging.getLogger(__name__).warning("导出队列状态暂未存盘，下次重试：%s", exc)
+            self._worker_save_pending = True
+
     def _persist_progress(self, queued: QueuedRenderJob, payload: dict[str, str]) -> None:
         with self._condition:
-            queued.progress = {str(key): str(value) for key, value in payload.items()}
+            progress = {str(key): str(value) for key, value in dict(payload or {}).items()}
+            if progress.get("notice"):
+                return
+            meter = self._progress_meters.get(queued.id)
+            if meter is not None:
+                try:
+                    progress["overall_percent"] = f"{meter.update(progress)[0]:.1f}"
+                except (TypeError, ValueError):
+                    pass
+            queued.progress = progress
             queued.updated_at = _now()
-            self.store.save(self._jobs)
+            now = time.monotonic()
+            if now - self._last_progress_save >= PROGRESS_SAVE_INTERVAL_S:
+                # Rendering reports many times a second; the file only has to survive a crash.
+                self._last_progress_save = now
+                self._save_worker_status()
+        self._notify()
 
     def _work(self) -> None:
         while not self._stop.is_set():
             with self._condition:
-                queued = next((item for item in self._jobs if item.status == "Queued"), None)
+                queued = None if self._adopted else next(
+                    (item for item in self._jobs if item.status == "Queued"), None)
                 if queued is None:
+                    if self._worker_save_pending:
+                        self._save_worker_status()
                     self._condition.wait(timeout=1.0)
                     continue
                 queued.status = "Rendering"
                 queued.error = ""
                 queued.updated_at = _now()
                 self._cancel_current.clear()
-                self.store.save(self._jobs)
+                self._current_id = queued.id
+                queued.job.export_context["queue_job_id"] = queued.id
+                self._started[queued.id] = time.monotonic()
+                self._progress_meters[queued.id] = _meter_for(queued.job)
+                self._save_worker_status()
+            self._notify()
             try:
                 queued.job.completion_metadata['requested_started_monotonic'] = time.monotonic()
                 runner = self.runner
@@ -230,16 +447,25 @@ class StudioRenderQueue:
                     progress=lambda payload: self._persist_progress(queued, payload),
                     cancelled=lambda: self._stop.is_set() or self._cancel_current.is_set(),
                 )
+            except InterruptedError:
+                queued.status = "Cancelled"
+                queued.error = ""
             except Exception as exc:
-                queued.status = "Failed"
-                queued.error = str(exc)
+                queued.status = "Cancelled" if self._cancel_current.is_set() else "Failed"
+                queued.error = "" if queued.status == "Cancelled" else str(exc)
             else:
                 queued.status = "Completed"
                 queued.error = ""
+                from .picture_notices import progress_fields
+                queued.progress = dict(queued.progress, overall_percent="100", **progress_fields(queued.job.completion_metadata))
             queued.updated_at = _now()
             with self._condition:
-                self.store.save(self._jobs)
+                self._current_id = ""
+                self._progress_meters.pop(queued.id, None)
+                self._started.pop(queued.id, None)
+                self._save_worker_status()
                 callback = self._on_success.pop(queued.id, None)
+            self._notify()
             if callback is not None and queued.status == "Completed":
                 try:
                     callback()
@@ -247,17 +473,83 @@ class StudioRenderQueue:
                     logging.getLogger(__name__).exception("Render completion listener failed")
 
 
+class AdoptedRender:
+    """The handle a handed-over foreground export reports through (any thread)."""
+
+    def __init__(self, queue: StudioRenderQueue, job_id: str, receipt=None) -> None:
+        self.queue, self.id, self.receipt = queue, job_id, receipt
+
+    def progress(self, payload: dict) -> None:
+        with self.queue._condition:
+            item = next((job for job in self.queue._jobs if job.id == self.id), None)
+        if item is not None and item.status == "Rendering":
+            self.queue._persist_progress(item, payload)
+
+    def succeeded(self) -> None:
+        self.queue._adopted_finished(self.id, "Completed", receipt=self.receipt)
+
+    def failed(self, error: str) -> None:
+        self.queue._adopted_finished(self.id, "Failed", str(error))
+
+    def cancelled(self) -> None:
+        self.queue._adopted_finished(self.id, "Cancelled")
+
+    def deliver(self, kind: str, payload=None) -> None:
+        """The export page's worker events (progress / success / cancelled / failure)."""
+        if kind == "progress":
+            self.progress(dict(payload or {}))
+        elif kind == "success":
+            self.succeeded()
+        elif kind == "cancelled":
+            self.cancelled()
+        elif kind == "failure":
+            self.failed(str(payload or "").split("\n\n", 1)[0])  # the stack is already in the trace
+
+
+def _meter(duration_seconds, *, raster=False, advanced=False):
+    from .export_progress import ExportProgress
+    return ExportProgress(float(duration_seconds or 0.0) or 1.0, raster=raster, advanced=advanced)
+
+
+def _meter_for(job: RenderJob):
+    """An overall-percent meter shaped like the job's stages (approximate for queued jobs)."""
+    raster = bool(job.video_graph) and not getattr(job.settings, "output_kind", "video") == "audio"
+    return _meter(job.duration_seconds, raster=raster, advanced=bool(job.export_project_data and raster))
+
+
 _QUEUE: StudioRenderQueue | None = None
 _QUEUE_LOCK = threading.Lock()
+_CREATED_CALLBACKS: list[Callable[[StudioRenderQueue], None]] = []
 
 
-def get_render_queue(ffmpeg_path: str | os.PathLike[str]) -> StudioRenderQueue:
+def on_queue_created(callback: Callable[[StudioRenderQueue], None]) -> None:
+    """``callback(queue)`` each time the app's queue is made, on the thread that made it."""
+    if callback not in _CREATED_CALLBACKS:
+        _CREATED_CALLBACKS.append(callback)
+
+
+def get_render_queue(ffmpeg_path: str | os.PathLike[str], *, start: bool = True) -> StudioRenderQueue:
+    """The app's one queue. ``start=False`` lists last session's jobs without resuming them."""
     global _QUEUE
     resolved = str(Path(ffmpeg_path).resolve())
+    created = None
     with _QUEUE_LOCK:
         if _QUEUE is None or _QUEUE.ffmpeg_path != resolved:
             if _QUEUE is not None:
                 _QUEUE.stop(timeout=1.0)
-            _QUEUE = StudioRenderQueue(resolved)
-            _QUEUE.start()
-        return _QUEUE
+            _QUEUE = created = StudioRenderQueue(resolved)
+        queue = _QUEUE
+    if created is not None:
+        # Before it starts, so a watcher sees which jobs were already listed.
+        for callback in list(_CREATED_CALLBACKS):
+            try:
+                callback(created)
+            except Exception:
+                logging.getLogger(__name__).exception("Render queue watcher failed")
+    if start:
+        queue.start()
+    return queue
+
+
+def existing_render_queue() -> StudioRenderQueue | None:
+    return _QUEUE

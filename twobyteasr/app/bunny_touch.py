@@ -732,6 +732,11 @@ class BunnyTouch:
                     self.long_pat = True       # 2026-12-08: petted a while, she may roll over for a belly rub
                     if errands is not None:
                         errands.petted_long()
+                if now - self.pat_since > .6:
+                    # 2026-12-11 (user: petting should sound like a kitten's purr): after her 「mi～」, a
+                    # purr for as long as the pointer strokes her head (it fades once the hand stops)
+                    from .bunny_sfx import purr
+                    purr(self.chat, .45 + .55 * min(1.0, speed / 450.0), sleepy=False)
                 life.patted_until = now + PAT_HOLD_S
                 head = mascot.rig_to_widget(*HEAD)
                 life.lean_target = max(-1.0, min(1.0, (point.x() - head.x()) / 40)) * .1

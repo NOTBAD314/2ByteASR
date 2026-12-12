@@ -846,6 +846,12 @@ class RunningPage(QWidget):
         w.running_details_button.setCheckable(True)
         w.running_details_button.setMinimumHeight(34)
         header.addWidget(w.running_details_button)
+        # 2026-12-09 (user): keep exporting in the background and go back to editing.
+        self.background_button = QPushButton("转到后台")
+        self.background_button.setMinimumSize(116, 34)
+        bind_text(self.background_button, "导出继续进行，回到编辑，可以接着打开下一个工程", property="toolTip")
+        self.background_button.clicked.connect(w._send_to_background)
+        header.addWidget(self.background_button)
         self.cancel_button = QPushButton("安全取消")
         self.cancel_button.setMinimumSize(116, 34)
         self.cancel_button.clicked.connect(w._cancel_export)
@@ -973,6 +979,7 @@ class RunningPage(QWidget):
         from .audio_export_ui import is_audio
         w = self._workspace
         audio = is_audio(w)
+        self.background_button.setVisible(not audio)  # audio exports run on their own short path
         start, _duration, effective = w._range_seconds()
         self._range_start_ms, self._range_ms = round((start or 0) * 1000), max(1, round(effective * 1000))
         w._pipeline_stage_states = None

@@ -133,7 +133,7 @@ def _empty_result(facts: RunFacts):
     from .transcript_delivery import report_counts
     if report_counts(facts.report).get('pending_range_count'):
         return None
-    error = facts.error_matches(r"没有生成有效文字|returned no parsed text|no valid output|没有识别出|empty_result|识别结果为空|"
+    error = facts.error_matches(r"没有生成有效文字|returned no parsed (?:text|tokens)|没有认出任何说话内容|no valid output|没有识别出|empty_result|识别结果为空|"
                                 r"没有检测到语音|没有发现有效语音|没有形成可用语音区间|没有生成可用片段|returned no usable segments|"
                                 r"返回成功，但没有识别文本|没有可用的字幕行|断句后没有可用字幕")
     # The incremental pass may fail on "no parsed text" and the full stage

@@ -695,7 +695,8 @@ class LetterDialog(QDialog):
     def _fit_soon(self):
         if not self._fit_pending:
             self._fit_pending = True
-            QTimer.singleShot(0, self._fit_later)
+            # With the window as context: a letter deleted with its owner drops the pending fit.
+            QTimer.singleShot(0, self, self._fit_later)
 
     def _fit_later(self):
         self._fit_pending = False

@@ -266,20 +266,31 @@ def _artifact_url(manifest: SourceManifest, relative: str) -> str:
     return url
 
 
+class MainRuntimeMissing(RuntimeError):
+    """No main Python to run the downloader with; the message is the one to show."""
+
+
+def downloader_command(root: Path) -> list[str]:
+    """The program that downloads one file (also the optional components'): the frozen app itself,
+    else the main Python running scripts/download_file_fast.py. MainRuntimeMissing without one."""
+    if getattr(sys, 'frozen', False) and sys.platform == 'win32':
+        return [sys.executable, '--download-repository-artifact']
+    interpreter = os.environ.get('TWOBYTEASR_DOWNLOAD_PYTHON') or main_python_executable(root)
+    if not interpreter:
+        raise MainRuntimeMissing("主运行环境尚未配置；请先运行“配置或修复 2ByteASR”")
+    return [interpreter, str(root / 'scripts' / 'download_file_fast.py')]
+
+
 def _download_direct(manifest: SourceManifest, staging: Path, relative: str) -> Path:
     """Download through the resumable HTTP client with at most one retry."""
     target = staging / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     from .runtime_paths import detect_install_root
     root = detect_install_root()
-    if getattr(sys, 'frozen', False) and sys.platform == 'win32':
-        args = [sys.executable, '--download-repository-artifact']
-    else:
-        downloader = root / 'scripts' / 'download_file_fast.py'
-        interpreter = os.environ.get('TWOBYTEASR_DOWNLOAD_PYTHON') or main_python_executable(root)
-        if not interpreter:
-            raise SourceAttemptError("主运行环境尚未配置；请先运行“配置或修复 2ByteASR”")
-        args = [interpreter, str(downloader)]
+    try:
+        args = downloader_command(root)
+    except MainRuntimeMissing as exc:
+        raise SourceAttemptError(str(exc)) from None
     command = [
         *args,
         "--url",

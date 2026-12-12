@@ -20,8 +20,8 @@ even ``MIN_ROWS`` rows fit below does it open above.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath
 from PySide6.QtWidgets import QAbstractItemView, QComboBox, QStyledItemDelegate, QWidget
 
 ROW = 34          # row height in logical px at 100% interface zoom
@@ -31,34 +31,38 @@ GAP = 4           # between the box and its list
 PAD = 5           # inside the list's rounded border
 RADIUS = 12
 EDGE = 4          # kept free at the screen's edge
+SHADOW = 10       # transparent margin left, right and below the list for its soft shadow (2026-12-10)
+SHADOW_DROP = 3   # the shadow sits this much lower than the list: light from above
 CONTAINER = "QComboBoxPrivateContainer"
 READY = "_comboPopupReady"   # set by combos that own their popup (FramelessPopupCombo)
+SHADOWED = "comboShadow"     # a see-through list window with room for its shadow (2026-12-10)
 _DEFAULT_DELEGATES = frozenset({"QComboBoxDelegate", "QComboMenuDelegate"})
 
 
 def popup_qss(theme) -> str:
     """The list sheet, set on the popup window itself so no page or dialog
-    sheet above it can change its rows (the closest sheet wins in Qt)."""
-    from .soft_qss import soft_tokens
-    from .ui_theme import blend_hex
-    k = soft_tokens(theme)
-    hover = blend_hex(theme.surface_elevated, theme.text, 0.07 if theme.is_light else 0.09)
-    chip = blend_hex(theme.surface_elevated, theme.accent, 0.15 if theme.is_light else 0.24)
+    sheet above it can change its rows (the closest sheet wins in Qt).
+
+    2026-12-10 (user: the open list had the colour of the panel behind it): the sheet, edge, hover
+    and chosen row come from ``soft_qss.popup_tokens``, lifted off the panel with a visible edge."""
+    from .soft_qss import popup_tokens
+    p = popup_tokens(theme)
     return f"""
 QComboBoxPrivateContainer, QFrame#comboPopupWindow {{ background: transparent; border: 0; margin: 0; padding: 0; }}
+QComboBoxPrivateContainer[comboShadow="true"] QAbstractItemView {{ margin: 0px {SHADOW}px {SHADOW}px {SHADOW}px; }}
 QAbstractItemView {{
-    background: {k.card}; color: {theme.text}; border: 1px solid {theme.hairline}; border-radius: {RADIUS}px;
-    padding: {PAD}px; outline: 0; selection-background-color: {chip}; selection-color: {theme.accent_text};
+    background: {p.sheet}; color: {theme.text}; border: 1px solid {p.edge}; border-radius: {RADIUS}px;
+    padding: {PAD}px; outline: 0; selection-background-color: {p.current}; selection-color: {p.current_text};
 }}
 QAbstractItemView::item {{
     min-height: {ROW}px; padding: 0 10px; margin: 0; border: 0; border-radius: 8px;
     background: transparent; color: {theme.text};
 }}
-QAbstractItemView::item:hover {{ background: {hover}; color: {theme.text}; }}
-QAbstractItemView::item:selected {{ background: {chip}; color: {theme.accent_text}; }}
+QAbstractItemView::item:hover {{ background: {p.hover}; color: {theme.text}; }}
+QAbstractItemView::item:selected {{ background: {p.current}; color: {p.current_text}; font-weight: 700; }}
 QAbstractItemView::item:disabled {{ background: transparent; color: {theme.disabled}; }}
 QScrollBar:vertical {{ background: transparent; border: 0; width: 10px; margin: 6px 2px 6px 0; }}
-QScrollBar::handle:vertical {{ background: {theme.border_strong}; border-radius: 3px; min-height: 28px; margin: 0 2px; }}
+QScrollBar::handle:vertical {{ background: {p.edge}; border-radius: 3px; min-height: 28px; margin: 0 2px; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; border: 0; background: transparent; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 """
@@ -100,7 +104,60 @@ def prepare_combo(combo: QComboBox) -> None:
     delegate = combo.itemDelegate()
     if delegate is None or delegate.metaObject().className() in _DEFAULT_DELEGATES:
         combo.setItemDelegate(QStyledItemDelegate(view))
+    if container is not combo.window() and container.metaObject().className() == CONTAINER             and container.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground):
+        # Only a see-through window can have a margin round its list: an opaque one would paint it black.
+        container.setProperty(SHADOWED, True)
+        container.installEventFilter(_shadow_painter())
     style_popup(container)
+
+
+class _ShadowPainter(QObject):
+    """Paints a soft shadow in the transparent margin round a combo's list (2026-12-10, user: an
+    open list did not stand off the panel). Qt's own shadow was square and is switched off (module
+    note); this one follows the rounded list. One for the application, kept by this module, and it
+    keeps nothing of the windows it paints (see ``popup_corners._RegionKeeper`` for why)."""
+
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt override
+        if event.type() == QEvent.Type.Paint and isinstance(watched, QWidget):
+            paint_shadow(watched)
+        return False
+
+
+_SHADOW_PAINTER = []
+
+
+def _shadow_painter() -> _ShadowPainter:
+    if not _SHADOW_PAINTER:
+        _SHADOW_PAINTER.append(_ShadowPainter())
+    return _SHADOW_PAINTER[0]
+
+
+def paint_shadow(container: QWidget) -> None:
+    """Rounded rings, fainter outwards, between the list's edge and the window's (the list's
+    margin, ``SHADOW``, left, right and below: none above, so the window never covers the box it
+    opens from), a little lower than the list."""
+    from ..app.ui_zoom import px
+    from .soft_qss import popup_tokens
+    from .theme_manager import theme_definition, theme_key
+    view = container.findChild(QAbstractItemView)
+    margin = px(SHADOW)
+    if view is None or margin <= 0:
+        return
+    list_rect = QRectF(view.geometry()).adjusted(margin, 0, -margin, -margin)
+    red, green, blue, alpha = popup_tokens(theme_definition(theme_key())).shadow
+    painter = QPainter(container)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setPen(Qt.PenStyle.NoPen)
+    radius = px(RADIUS)
+    drop = px(SHADOW_DROP)
+    rings = max(1, margin)
+    for ring in range(rings, 0, -1):            # outermost first; the inner ones add up
+        weight = (rings - ring + 1) / rings
+        painter.setBrush(QColor(red, green, blue, max(1, round(alpha * weight * weight / rings * 2.2))))
+        path = QPainterPath()
+        path.addRoundedRect(list_rect.adjusted(-ring, -ring + drop, ring, ring + drop), radius + ring, radius + ring)
+        painter.drawPath(path)
+    painter.end()
 
 
 class DeferredPopupComboBox(QComboBox):
@@ -160,9 +217,14 @@ def place_native_popup(container: QWidget) -> None:
     view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     hidden = getattr(view, "isRowHidden", None)
     rows = [row for row in range(combo.count()) if not (callable(hidden) and hidden(row))][:combo.maxVisibleItems()]
+    from ..app.ui_zoom import px
+    # The window is the list plus the shadow's margin left, right and below (2026-12-10): placed and
+    # kept on the screen whole, then moved left by the margin so the list lines up with its box.
+    shadow = px(SHADOW) if container.property(SHADOWED) else 0
     chrome = max(0, container.height() - view.viewport().height())
     heights = [max(1, view.sizeHintForRow(row)) for row in rows]
     natural = chrome + sum(heights)
     least = chrome + sum(heights[:MIN_ROWS])
-    width = max(container.width(), min(content_width(combo, view.fontMetrics()), combo.width() * 3))
-    container.setGeometry(below_rect(combo, width, natural, least))
+    width = max(container.width() - 2 * shadow, combo.width(),
+                min(content_width(combo, view.fontMetrics()), combo.width() * 3))
+    container.setGeometry(below_rect(combo, width + 2 * shadow, natural, least).translated(-shadow, 0))

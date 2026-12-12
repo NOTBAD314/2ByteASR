@@ -153,4 +153,10 @@ def extra_command_callbacks(page) -> dict:
         'toggle_tool_panel': page._toggle_context_panel,
         'fullscreen': page._toggle_fullscreen,
         'speaker_manager': _when_project(page, page._open_speaker_manager),
+        'chapter_wizard': _when_project(page, lambda: _open_chapter_wizard(page)),
     }
+
+
+def _open_chapter_wizard(page):
+    from .chapter_wizard import open_chapter_wizard
+    open_chapter_wizard(page)

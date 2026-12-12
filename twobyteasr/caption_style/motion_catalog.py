@@ -74,11 +74,14 @@ ENTRY = [
     _m('entry', 'zoom_in', '放大', 'basic', '由小放大到位', duration=380),
     _m('entry', 'zoom_down', '缩小', 'basic', '从大处压回原尺寸', duration=380),
     _m('entry', 'wipe_in', '擦开', 'basic', '从左到右柔边擦出', duration=520, poster=(.3, .55, .8)),
+    # 2026-12-09 (user): seven more entrances (hover_in … glitch_tear_in), baked like the rest.
+    _m('entry', 'hover_in', '微晃悬浮', 'basic', '从下方浮上来，左右轻晃几下才停稳', duration=900, samples=30),
     _m('entry', 'soft_pop', '轻弹', 'bounce', '轻微放大后回落', duration=220, legacy=True),
     _m('entry', 'punch', '冲击', 'bounce', '快速冲出再收住', duration=180, legacy=True),
     _m('entry', 'bounce_lite', '回弹', 'bounce', '弹出后小幅回弹', duration=280, legacy=True),
     _m('entry', 'spring_in', '弹簧', 'bounce', '从无到有，弹簧般晃稳', duration=650, samples=30),
     _m('entry', 'jelly_in', 'Q 弹', 'bounce', '横竖交替挤压，果冻般落定', duration=620, samples=30),
+    _m('entry', 'jelly_stretch_in', '果冻伸缩', 'bounce', '拉长着落下，落地压扁再弹回', duration=700, samples=32),
     _m('entry', 'typewriter', '打字机', 'char', '逐字打出，光标跟随', duration=900, per_char=True,
        overlap=.02, samples=2, poster=(.35, .6, .85)),
     _m('entry', 'char_rise', '逐字浮现', 'char', '每个字带一点模糊浮上来', duration=800, per_char=True, overlap=.45),
@@ -89,16 +92,25 @@ ENTRY = [
        overlap=.7, order='random'),
     _m('entry', 'char_scatter', '随机飞入', 'char', '字从四周飞回原位', duration=900, per_char=True, overlap=.6),
     _m('entry', 'char_stretch', '横拉聚焦', 'char', '横向拉长的虚影收成字', duration=800, per_char=True, overlap=.55),
+    _m('entry', 'char_bounce', '弹跳波浪', 'char', '字依次从上方落下，弹几下排成一行', duration=950, per_char=True,
+       overlap=.55, samples=32),
+    _m('entry', 'char_converge', '聚散聚焦', 'char', '散开的虚字向中间聚拢，同时变清晰', duration=820, per_char=True,
+       overlap=.85, order='random'),
     _m('entry', 'zoom_blur_in', '推近模糊', 'cinema', '从镜头前冲入，带缩放拖影', duration=420),
     _m('entry', 'push_in', '冲刺推入', 'cinema', '高速推入，留下动态模糊', duration=420, directional='left'),
     _m('entry', 'whip_in', '甩入', 'cinema', '倾斜甩进画面后站直', duration=460, directional='right'),
     _m('entry', 'flash_in', '闪白', 'cinema', '一下曝光闪白，再回到原色', duration=520),
     _m('entry', 'doors_in', '对开合拢', 'cinema', '左右两半合拢，白光褪去', duration=560),
     _m('entry', 'flip_in', '立体翻转', 'cinema', '沿竖轴翻转着落到位', duration=520),
+    _m('entry', 'flip_pop_in', '翻转弹出', 'cinema', '沿横轴翻开，同时弹大再收回', duration=620, samples=30),
     _m('entry', 'shine_in', '光扫', 'cinema', '显现时一道斜光扫过', duration=760, poster=(.35, .6, .8)),
+    _m('entry', 'edge_shine_in', '光扫描边', 'cinema', '字边亮起一圈光，一道光扫过后收住', duration=900,
+       poster=(.3, .6, .85)),
     _m('entry', 'echo_in', '重影汇聚', 'cinema', '外扩的轮廓重影收拢成字', duration=560),
     _m('entry', 'glitch_in', '故障', 'glitch', '色散与切片抖动后稳定', duration=520, samples=28,
        poster=(.25, .45, .7)),
+    _m('entry', 'glitch_tear_in', '故障撕裂', 'glitch', '整句被横向撕开、错位抖动后拼好', duration=620,
+       poster=(.2, .45, .75)),
     _m('entry', 'flicker_in', '信号闪现', 'glitch', '像信号不稳一样闪几下才亮起', duration=560, samples=28,
        poster=(.35, .6, .9)),
     _m('entry', 'slice_in', '切片拼合', 'glitch', '竖向切片错位后拼成整字', duration=520),
@@ -314,6 +326,36 @@ def entry_pose(key, u, c):
         return {'opacity': level if u < 1 else 1., 'rgb': .03*k*(1-_c(u)), 'halo': .35*(1-_c(u))*level}
     if key == 'slice_in':
         return {'strips': .7*k*(1-e3), 'blur': .1*(1-e3), 'opacity': _fade(u, 2)}
+    # ---- 2026-12-09
+    if key == 'hover_in':
+        settle = exp(-3.5*_c(u))
+        return {'y': .45*k*(1-e3), 'rotation': 7*k*settle*sin(9*u), 'x': .1*k*settle*sin(6*u+1),
+                'opacity': _fade(u, 2.2)}
+    if key == 'jelly_stretch_in':
+        if u < .35:
+            v = u/.35
+            return {'y': -.9*k*(1-v*v), 'sx': 1-.25*k*v, 'sy': 1+.35*k*v, 'opacity': _fade(u, 6)}
+        w = exp(-4.5*(u-.35)/.65)*cos(14*(u-.35)/.65)
+        return {'sx': 1+.35*k*w, 'sy': 1-.35*k*w}
+    if key == 'char_bounce':
+        return {'y': -1.1*k*abs(cos(2.5*pi*_c(u)))*(1-_c(u))**2, 'opacity': _fade(u, 4),
+                'sy': 1-.18*k*exp(-((u % .4)-.2)**2*400)*(1-_c(u))}
+    if key == 'char_converge':
+        e = out_cubic(u)
+        return {'x': c.cx*1.4*k*(1-e), 'y': (hash01(c.seed, 6)*2-1)*.5*k*(1-e), 'scale': 1+.35*k*(1-e),
+                'blur': .26*(1-e), 'opacity': _fade(u, 1.6)}
+    if key == 'flip_pop_in':
+        return {'sy': max(.02, cos(radians(90*(1-e3)))), 'scale': max(0., out_back(u, 2.6)),
+                'halo': .7*sin(pi*_c(u))*(1-_c(u)), 'opacity': _fade(u, 3)}
+    if key == 'edge_shine_in':
+        return {'opacity': out_cubic(_c(u*2.5)), 'halo': .95*sin(pi*_c(u)), 'scale': 1+.04*(1-e3),
+                'line_shine': -.35+1.7*_c((u-.15)/.85)}
+    if key == 'glitch_tear_in':
+        amount = (1-_c(u))**1.2
+        t = c.t
+        return {'opacity': _fade(u, 6), 'strips': .9*k*amount*abs(_jitter(t, c.seed, 4)),
+                'slice': .5*k*amount*_jitter(t, c.seed, 5), 'rgb': .12*k*amount,
+                'x': .25*k*amount*_jitter(t, c.seed, 6), 'skew': 18*k*amount*_jitter(t, c.seed, 7)}
     return {}
 
 
@@ -442,15 +484,18 @@ def glyph_em(ch):
     return .34
 
 
-def char_spans(text):
-    """Use the same grapheme boundaries as text selection and saved marks."""
-    from .text_marks import boundaries
-    edges = boundaries(text)
+def char_spans(text, sheet=None):
+    """One unit per glyph cluster: a ligature, a joined word or an emoji sequence stays in one piece."""
+    from .glyph_sheet import cut_points
+    edges = sheet.edges if sheet is not None else cut_points(text)
     return [{'char_start':a,'char_end':b} for a,b in zip(edges,edges[1:])]
 
 
-def geometry(text, units):
-    """Estimated em positions; exact for one-unit rows, close for the rest."""
+def geometry(text, units, sheet=None):
+    """Estimated em positions; exact for one-unit rows, close for the rest.
+
+    In a row with right-to-left words the order of the characters is not the order on screen: there the
+    shaped places of the sheet count."""
     rows, start = [], 0
     for row in text.split('\n'):
         rows.append((start, start+len(row)))
@@ -464,6 +509,13 @@ def geometry(text, units):
             # One unit across several rows is drawn row by row about each
             # row's own centre: it needs no position compensation.
             result.append((0., 0., 1., max(.5, sum(widths[a:b]))))
+            continue
+        shaped = sheet.row_of(a) if sheet is not None else None
+        box = sheet.box(a, min(b, row[1])) if shaped is not None and shaped.rtl else None
+        if box is not None:
+            low, high = min(x for _, x, _ in shaped.boxes), max(x for _, _, x in shaped.boxes)
+            total, left, width = max(.001, high-low), box[0]-low, box[1]-box[0]
+            result.append((left+width/2-total/2, left/total, (left+width)/total, max(.001, width)))
             continue
         total = max(.001, sum(widths[row[0]:row[1]]))
         left = sum(widths[row[0]:a])
@@ -500,7 +552,7 @@ def _windows(part, motion, count, rank, slots, duration, budget, at_end):
     return {i: (base+rank[i]*step, window) for i in rank}, total
 
 
-def compose(plan, units, base_sample):
+def compose(plan, units, base_sample, sheet=None):
     """Bake rich entry/exit into units; attach per-unit context for loops.
 
     ``base_sample(unit, local_ms)`` reads a unit's existing (word-mode)
@@ -511,7 +563,7 @@ def compose(plan, units, base_sample):
     offset = plan.get('clock_offset_ms', 0)
     duration = max(1., float(plan.get('original_duration_ms', plan['duration_ms'])))
     count = len(units)
-    geo = geometry(text, units)
+    geo = geometry(text, units, sheet)
     visible = [_visible(text, u) for u in units]
     entry_spec = spec('entry', entry.get('type')) if entry else None
     exit_spec = spec('exit', leave.get('type')) if leave else None

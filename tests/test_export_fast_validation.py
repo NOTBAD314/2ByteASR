@@ -86,7 +86,8 @@ def test_sampling_work_is_bounded_for_many_cuts_and_includes_both_sides():
     assert any(a < 3 < b for a, b in simple)
 
 
-def test_direct_route_fails_on_corrupt_source_before_tail_padding_can_hide_it(media, tmp_path):
+@pytest.mark.parametrize('force_raster', [False, 'blend', 'crop'])
+def test_direct_route_fails_on_corrupt_source_before_tail_padding_can_hide_it(media, tmp_path, force_raster):
     from PySide6.QtWidgets import QApplication
     from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia
     from twobyteasr.exports.export_timeline import write_export_ass
@@ -100,12 +101,21 @@ def test_direct_route_fails_on_corrupt_source_before_tail_padding_can_hide_it(me
     job = RenderJob(str(source), str(ass), str(tmp_path/'not-published.mp4'),
         RenderSettings(encoder='libx264', preset='ultrafast', fps=30, width=160, height=90),
         duration_seconds=8, video_graph=capture_video_graph(project))
+    if force_raster:
+        effects = job.video_graph['video_tracks'][0]['clips'][0].setdefault('effects', {})
+        if force_raster == 'crop':
+            effects['crop'] = dict(left=0, right=.01, top=0, bottom=0)
+        else:
+            effects['blendMode'] = 'lighten'
     original = source.read_bytes()
     source.write_bytes(original[:len(original)//2])
     with pytest.raises(RuntimeError):run_render_job(ffmpeg, job)
     assert not Path(job.output_path).exists()
-    assert job.export_context['failure']['stage'] == 'encode'
-    assert job.export_context['failure']['returncode'] != 0
+    if force_raster:
+        assert '截断' in job.export_context['failure']['message']
+    else:
+        assert job.export_context['failure']['stage'] == 'encode'
+        assert job.export_context['failure']['returncode'] != 0
 
 
 def test_last_packet_truncation_is_rejected_even_when_quick_window_has_a_frame(media):

@@ -22,11 +22,12 @@ def test_restart_evidence_is_cleared_for_every_seek():
     import threading
     from twobyteasr.playback.studio_mpv import _MpvCommandActor
     actor=object.__new__(_MpvCommandActor)
-    controller=SimpleNamespace(source_epoch=0, _subtitle_binding_epoch=0,
+    controller=SimpleNamespace(source_epoch=0, _subtitle_binding_epoch=0, _subtitle_media_path="",
                                applied_seek_state=lambda: {})
     controller._advance_source_epoch=lambda value:setattr(controller,'source_epoch',value)
     actor.controller=controller
     actor._properties_lock=threading.Lock()
+    actor._properties={}
     actor.begin_seek(7,300)
     actor._handle_event({'event':'playback-restart'})
     assert actor._seek_completed_generation==-1

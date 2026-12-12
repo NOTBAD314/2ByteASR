@@ -80,8 +80,18 @@ def _build_existing_review(project, entries):
             offset += len(raw)
 
     diagnostic={'kind':'recognition_review_import','asr_run':False,'ai_requested':False,
-        'unassigned':[], 'completed_no_change':[], 'source_segments':len(sources), 'pending_rows':[]}
+        'delivered':{}, 'glossary_names':[], 'unassigned':[], 'completed_no_change':[], 'source_segments':len(sources), 'pending_rows':[]}
     hits=[]; seen=set()
+    def owners_of(source_id, span, surface):
+        found=[]
+        for cue,part,joined,offset in index[source_id]:
+            low,high=part.get('char_start'),part.get('char_end')
+            if type(low) is not int or type(high) is not int or not low <= span[0] < span[1] <= high:
+                continue
+            mapped=equal_span(joined,cue.text,offset+span[0]-low,offset+span[1]-low)
+            if mapped and cue.text[mapped[0]:mapped[1]]==surface:
+                found.append((cue,mapped))
+        return found
     def attach(source_id, proposal, *, replacement=''):
         source,detail=sources[source_id]
         baseline=detail['input_text']
@@ -92,16 +102,7 @@ def _build_existing_review(project, entries):
             return
         final=str(detail.get('final_text') or detail.get('validated_text') or baseline)
         span=equal_span(baseline,final,a,b)
-        owners=[]
-        if span:
-            for cue,part,joined,offset in index[source_id]:
-                low,high=part.get('char_start'),part.get('char_end')
-                if type(low) is not int or type(high) is not int or not low <= span[0] < span[1] <= high:
-                    continue
-                local=(offset+span[0]-low,offset+span[1]-low)
-                mapped=equal_span(joined,cue.text,*local)
-                if mapped and cue.text[mapped[0]:mapped[1]]==surface:
-                    owners.append((cue,mapped))
+        owners=owners_of(source_id,span,surface) if span else []
         if len(owners)!=1:
             diagnostic['unassigned'].append({'source_segment_id':source_id,'reason':'ambiguous_or_changed_lineage',
                 'source_span':[a,b],'candidate_cue_ids':[c.id for c,_ in owners], 'proposal':proposal})
@@ -114,7 +115,8 @@ def _build_existing_review(project, entries):
         if replacement and replacement!=surface:
             language = entry.target.language.split('-')[0]
             rejection = weak_proposal_reason(cue.text, (start, end), replacement,
-                evidence=bool(proposal.get('independent_text_support'))) if language in {'zh', ''} else ''
+                evidence=bool(proposal.get('independent_text_support')),
+                confirmed_alias=bool(proposal.get('confirmed_alias'))) if language in {'zh', ''} else ''
             if rejection:
                 diagnostic['unassigned'].append({'source_segment_id': source_id,
                     'reason': rejection, 'proposal': proposal})
@@ -123,12 +125,20 @@ def _build_existing_review(project, entries):
                 default_selected=False,source='recognition_review',evidence=f'source_segment:{source_id}',
                 missing_evidence='未核验原音', proposal_id=proposal.get('proposal_id') or identity)
             hits.append(bind_occurrence(hit,entry))
+            if proposal.get('confirmed_alias'):
+                diagnostic['glossary_names'].append(hit.proposal_id)
         else:
             diagnostic['pending_rows'].append({'cue_id':entry.key,'state':'speech_review','span':[start,end],
                 'surface':surface,'reason':reason,'suspect_id':proposal.get('suspect_id') or identity,
                 'source_segment_id':source_id,'text_revision':hashlib.sha256(entry.text.encode()).hexdigest()})
 
     for source_id,(row,detail) in sources.items():
+        for written in detail.get('delivered_aliases',()):
+            owners=owners_of(source_id,(written['start'],written['end']),written['to'])
+            if len(owners)==1:
+                cue,span=owners[0]
+                diagnostic['delivered'].setdefault(entries[cue.id].key,[]).append(
+                    dict(span=tuple(span),source=written['from'],target=written['to']))
         for proposal in detail.get('proposed_edits', ()):
             attach(source_id, proposal, replacement=proposal.get('to') or '')
         for proposal in detail.get('new_suspects',()):

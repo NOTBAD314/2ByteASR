@@ -66,6 +66,56 @@ def soft_tokens(t) -> SoftTokens:
     )
 
 
+@dataclass(frozen=True)
+class PopupTokens:
+    """An opened dropdown list or menu (2026-12-10, user: 「这下拉窗口颜色没跟背景区分」).
+
+    Before, lists and menus were ``surface_elevated``: the colour of the cards they open from, so an
+    open list did not read as a layer of its own. Now dark themes lift the sheet towards the text
+    colour and light themes keep it white; both get a clearly visible edge, a shadow (painted by
+    ``combo_popup`` for lists, the system's for menus), a stronger hover and the chosen row in the
+    accent with a check mark."""
+    sheet: str          # the list / menu background
+    edge: str           # its 1 px border
+    hover: str          # the row under the pointer
+    current: str        # the chosen row
+    current_text: str
+    check: str          # the check mark beside the chosen row
+    separator: str
+    heading: str        # a group title inside a menu
+    shadow: tuple       # r, g, b, a of the shadow under a list
+
+
+def popup_tokens(t) -> PopupTokens:
+    light = t.is_light
+    base = t.surface_elevated
+    sheet = blend_hex(base, "#ffffff", 0.7) if light else blend_hex(base, t.text, 0.11)
+    edge = blend_hex(t.border, t.border_strong, 0.75) if light else blend_hex(sheet, t.text, 0.26)
+    # The chosen row: an accent wash as strong as the text on it allows (4.5 : 1). The accent's own
+    # text colour reads on it in some themes only (2.4 : 1 in Midnight); the others use the text colour.
+    for share in ((0.16, 0.12, 0.08) if light else (0.26, 0.22, 0.18, 0.14, 0.1)):
+        current = blend_hex(sheet, t.accent, share)
+        if contrast_ratio(t.text, current) >= 4.5:
+            break
+    current_text = t.accent_text if contrast_ratio(t.accent_text, current) >= 4.5 else t.text
+    return PopupTokens(
+        sheet=sheet,
+        edge=edge,
+        hover=blend_hex(sheet, t.text, 0.08 if light else 0.11),
+        current=current,
+        current_text=current_text,
+        check=t.accent_text,
+        separator=blend_hex(sheet, t.text, 0.14 if light else 0.18),
+        heading=t.text_muted,
+        shadow=(40, 30, 20, 70) if light else (0, 0, 0, 150),
+    )
+
+
+def popup_check_icon(t) -> str:
+    """The check mark drawn beside a menu's chosen item."""
+    return qss_svg("check", _check(popup_tokens(t).check))
+
+
 def preview_stage(t) -> tuple[str, str]:
     """Top and bottom of a small video stage (motion previews, the 视频 canvas
     pad), from the theme instead of one navy for every theme (2026-10-24).
@@ -245,6 +295,11 @@ def build_soft_studio_qss(t) -> str:
 {panel} QPushButton[softRole="tint"]:hover {{ background: {k.chip_hover}; color: {t.accent_text}; }}
 {panel} QPushButton[softRole="ghost"] {{ background: transparent; color: {t.text_secondary}; }}
 {panel} QPushButton[softRole="ghost"]:hover {{ background: {k.fill}; color: {t.text}; }}
+/* 2026-12-10 章节向导: the 章节进度条 card's entry is an accent button inside a card, where
+   "{card} QPushButton" outranks [softRole="primary"] (it drew dark text on the card's grey). */
+{card} QPushButton#chapter_bar_open_wizard {{ background: {t.accent}; color: {t.text_on_accent}; }}
+{card} QPushButton#chapter_bar_open_wizard:hover {{ background: {t.accent_hover}; color: {t.text_on_accent}; }}
+{card} QPushButton#chapter_bar_open_wizard:pressed {{ background: {t.accent_pressed}; color: {t.text_on_accent}; }}
 {panel} QPushButton[buttonRole="danger"] {{ background: {k.fill}; color: {t.danger}; }}
 
 /* ---- segments and filter chips: the chosen one in the accent (A) ---- */
@@ -484,27 +539,33 @@ QTabWidget#studioSourceTabs[finishPending="true"] QTabBar::tab:last:selected {{
 
 @emphasized
 def build_soft_popup_qss(t) -> str:
-    """Dropdown lists and menus opened from Studio (A): a raised sheet,
-    rounded rows, the chosen row in the accent wash."""
-    k = soft_tokens(t)
-    hover = blend_hex(t.surface_elevated, t.text, 0.07 if t.is_light else 0.09)
-    chip = blend_hex(t.surface_elevated, t.accent, 0.15 if t.is_light else 0.24)
+    """Dropdown lists and menus opened from Studio (A): a raised sheet with a visible edge, rounded
+    rows, the chosen row in the accent wash, a check mark beside a menu's chosen item
+    (2026-12-10: ``popup_tokens``, lifted off the panel it opens from)."""
+    p = popup_tokens(t)
+    check = popup_check_icon(t)
     return f"""
 QComboBox QAbstractItemView, QComboBox QListView {{
-    background: {k.card}; color: {t.text}; border: 1px solid {t.hairline}; border-radius: 12px;
-    padding: 5px; outline: 0; selection-background-color: {chip}; selection-color: {t.accent_text};
+    background: {p.sheet}; color: {t.text}; border: 1px solid {p.edge}; border-radius: 12px;
+    padding: 5px; outline: 0; selection-background-color: {p.current}; selection-color: {p.current_text};
 }}
 QComboBox QAbstractItemView::item, QComboBox QListView::item {{
     min-height: 30px; padding: 0 10px; border-radius: 8px; background: transparent; color: {t.text};
 }}
-QComboBox QAbstractItemView::item:hover, QComboBox QListView::item:hover {{ background: {hover}; color: {t.text}; }}
+QComboBox QAbstractItemView::item:hover, QComboBox QListView::item:hover {{ background: {p.hover}; color: {t.text}; }}
 QComboBox QAbstractItemView::item:selected, QComboBox QListView::item:selected {{
-    background: {chip}; color: {t.accent_text}; font-weight: 700;
+    background: {p.current}; color: {p.current_text}; font-weight: 700;
 }}
 QComboBox QAbstractItemView::item:disabled, QComboBox QListView::item:disabled {{ background: transparent; color: {t.disabled}; }}
-QMenu {{ background: {k.card}; color: {t.text}; border: 1px solid {t.hairline}; padding: 6px; }}
+QMenu {{ background: {p.sheet}; color: {t.text}; border: 1px solid {p.edge}; padding: 6px; }}
 QMenu::item {{ min-height: 30px; padding: 2px 30px 2px 10px; border-radius: 8px; }}
-QMenu::item:selected {{ background: {hover}; color: {t.text}; }}
+QMenu::item:selected {{ background: {p.hover}; color: {t.text}; }}
 QMenu::item:disabled {{ background: transparent; color: {t.disabled}; }}
-QMenu::separator {{ height: 1px; background: {t.hairline}; margin: 5px 8px; }}
+QMenu::separator {{ height: 1px; background: {p.separator}; margin: 5px 8px; }}
+QMenu::indicator {{ width: 16px; height: 16px; }}
+QMenu::indicator:checked {{ image: url({check}); }}
+QMenu#blendModeMenu {{ padding: 5px; }}
+QMenu#blendModeMenu::item {{ min-height: 22px; padding: 1px 28px 1px 30px; border-radius: 6px; }}
+QMenu#blendModeMenu::indicator {{ left: 8px; }}
+QMenu#blendModeMenu::separator {{ margin: 4px 8px; }}
 """

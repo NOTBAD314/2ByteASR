@@ -14,6 +14,7 @@ from pathlib import Path
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import av
+from twobyteasr.exports.export_scratch import diagnostic_path
 import pytest
 
 from twobyteasr.exports import export_media, video_export
@@ -110,10 +111,9 @@ def test_damaged_start_holds_the_first_decodable_picture(tmp_path, clean):
         assert receipt['frame_pts'] == index.pts[0] and receipt['boundary_clamped']
     finally:
         decoder.close()
-    # Without recorded damage the existing start contract is unchanged.
+    # A later video-stream origin also holds the first picture over leading audio.
     late = MediaIndex(str(path), Fraction(0), Fraction(1, 60), tuple(range(60, 120)), Fraction(60), '{}', 0)
-    with pytest.raises(ValueError, match='outside decodable interval'):
-        late.target(0)
+    assert late.target(0) == 1
     assert MediaIndex(*[getattr(late, k) for k in ('path', 'origin', 'time_base', 'pts', 'fps', 'probe_json', 'elapsed')],
                       rejected_packets=(5,), damaged_head=True).target(0) == 1
 
@@ -169,7 +169,7 @@ def test_studio_export_route_finishes_over_the_damage(tmp_path, clean, kind, sta
         '-show_streams', '-of', 'json', str(output)], purpose='damaged export check', capture_output=True,
         check=True, timeout=30).stdout)
     assert probe['streams'][0]['nb_read_frames'] == '90'
-    rows = json.loads((tmp_path / 'result.preflight.json').read_text('utf8'))
+    rows = json.loads(diagnostic_path(job, '.preflight.json').read_text('utf8'))
     assert [r['rejected_packets'] for r in rows if r.get('status') == 'damaged_source'] == [1]
 
 
@@ -186,8 +186,9 @@ def test_preflight_receipt_and_run_log_record_the_damage(tmp_path, clean, monkey
     job = SimpleNamespace(settings=SimpleNamespace(fps=30), start_seconds=0, duration_seconds=2,
                           video_graph=graph, media_path=str(path), output_path=str(tmp_path / 'out.mp4'))
     video_export.preflight_video_job(FFMPEG, job)
-    rows = json.loads((tmp_path / 'out.preflight.json').read_text('utf8'))
+    rows = json.loads(diagnostic_path(job, '.preflight.json').read_text('utf8'))
     damage = [r for r in rows if r.get('status') == 'damaged_source']
     assert len(damage) == 1 and damage[0]['rejected_packets'] == 1 and damage[0]['decoded_frames'] == 599
     assert 10 <= damage[0]['approx_seconds'][0] < 11
-    assert noted == [('source_damaged_packets', damage[0])]
+    assert [event for event in noted if event[0] == 'source_damaged_packets'] == [('source_damaged_packets', damage[0])]
+    assert any(kind == 'timestamp_index' for kind, _ in noted)

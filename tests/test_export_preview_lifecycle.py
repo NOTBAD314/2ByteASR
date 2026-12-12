@@ -114,6 +114,13 @@ def test_initialization_failure_returns_borrowed_canvas(tmp_path, monkeypatch):
 def test_closing_export_surface_releases_owned_run_and_borrowed_canvas(ui):
     workspace,parent,preview=ui
     workspace._running=True
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QMessageBox
+    def cancel_export():
+        box = QApplication.activeModalWidget()
+        if isinstance(box, QMessageBox):
+            next(button for button in box.buttons() if button.text() == '取消压制').click()
+    QTimer.singleShot(0, cancel_export)
     workspace.close()
     assert workspace._released and workspace._cancelled.is_set()
     assert preview.parentWidget() is parent and isValid(preview)

@@ -52,6 +52,7 @@ class StudioLoadingView(QFrame):
     geometry_changed = Signal()
     native_cover_changed = Signal()
     pick_changed = Signal()
+    direct_cover_ready = Signal(object, object)
 
     def __init__(self, host, coverage=None, *, page_stack=False, native_cover=False, owner=None):
         from ..design.native_loading_cover import native_cover_supported
@@ -60,6 +61,10 @@ class StudioLoadingView(QFrame):
         if use_cover:
             host, coverage, page_stack = cover_owner, cover_owner, False
         super().__init__(host)
+        self._direct_cover_wanted = None
+        self._direct_cover_active = set()
+        self._direct_cover_cached = None
+        self.direct_cover_ready.connect(self._receive_direct_cover, Qt.ConnectionType.QueuedConnection)
         self.native_cover_requested = bool(native_cover)
         self.native_cover_owner = cover_owner
         self.uses_native_cover = use_cover
@@ -302,6 +307,7 @@ class StudioLoadingView(QFrame):
     def set_mode(self, *, library: bool, path: str = '', entries=()):
         """Choose the face for a new request and fill it from the library records."""
         self.library_mode = bool(library)
+        self._direct_cover_wanted = None
         self.faces.setCurrentWidget(self.library_face if library else self.project_face)
         self._seat_shared(library=library)
         self._show_perch()
@@ -332,18 +338,23 @@ class StudioLoadingView(QFrame):
 
     def _fill_poster(self, path, entries):
         from ..i18n import tr
-        key = str(Path(path).resolve()).casefold() if path else ''
+        import os
+        key = os.path.normcase(os.path.normpath(path)) if path else ''
         entry = next((item for item in entries if item.get('path')
-                      and str(Path(str(item['path'])).resolve()).casefold() == key), {})
-        cover = str(entry.get('cover') or '')
-        if not cover and path:
-            canonical = Path(path).parent / 'preview' / 'project-cover.jpg'
-            cover = str(canonical) if canonical.is_file() else ''
-        from PySide6.QtGui import QPixmap
-        pixmap = QPixmap(cover) if cover and Path(cover).is_file() else QPixmap()
-        self.cover.set_cover(pixmap)
-        self.cover_pixmap = pixmap
-        self._ambient = None
+                      and os.path.normcase(os.path.normpath(item['path'])) == key), {})
+        image = entry.get('cover_image')
+        self._direct_cover_wanted = None
+        if key and image is None and 'cover_checked' not in entry:
+            # Direct file opens may precede the recent-project list. Only the
+            # dedicated reader touches this path, which may be an offline share.
+            wanted = (str(path), str(entry.get('cover') or ''))
+            self._direct_cover_wanted = wanted
+            cached = self._direct_cover_cached
+            if cached and cached[0] == wanted and cached[1] > time.monotonic():
+                image = cached[2]
+            else:
+                self._start_direct_cover()
+        self._show_poster_image(image)
         if entry.get('name'):
             self.project_name.setText(str(entry['name']))
         duration = int(entry.get('duration_ms') or 0)
@@ -364,6 +375,44 @@ class StudioLoadingView(QFrame):
         for chip, text in zip(self.meta_chips, chips + [''] * 3):
             chip.setText(text)
             chip.setVisible(bool(text))
+
+    def _show_poster_image(self, image):
+        from PySide6.QtGui import QPixmap
+        pixmap = QPixmap.fromImage(image) if image is not None else QPixmap()
+        self.cover.set_cover(pixmap)
+        self.cover_pixmap = pixmap
+        self._ambient = None
+        self.update()
+
+    def _start_direct_cover(self):
+        import threading
+        wanted = self._direct_cover_wanted
+        if not wanted or wanted in self._direct_cover_active or len(self._direct_cover_active) >= 2:
+            return
+        self._direct_cover_active.add(wanted)
+        ref = weakref.ref(self)
+        def read():
+            from ..app.recent_project_checks import read_project_cover
+            try:
+                _, image = read_project_cover(*wanted)
+            except (OSError, ValueError):
+                image = None
+            view = ref()
+            if view is not None:
+                try:
+                    view.direct_cover_ready.emit(wanted, image)
+                except RuntimeError:
+                    pass
+        threading.Thread(target=read, name='studio-direct-cover', daemon=True).start()
+
+    def _receive_direct_cover(self, finished, image):
+        self._direct_cover_active.discard(finished)
+        wanted = self._direct_cover_wanted
+        if finished == wanted and not self.library_mode:
+            self._direct_cover_cached = finished, time.monotonic() + 60, image
+            self._show_poster_image(image)
+        elif wanted and (not self._direct_cover_cached or self._direct_cover_cached[0] != wanted):
+            self._start_direct_cover()
 
     # ------------------------------------------------------------- updates
     def show_progress(self, completed, current, detail='', failed='', error=''):
@@ -492,9 +541,16 @@ class StudioLoadingView(QFrame):
         from ..design.native_loading_cover import native_cover_state
         complete = bool(self.uses_native_cover and self._cover_submitted_stamp is not None
                         and self._cover_submitted_stamp == self._cover_stamp())
-        return native_cover_state(self, self.native_cover_owner,
-            requested=self.native_cover_requested, supported=self.uses_native_cover,
-            complete_paint=complete, opaque_background=self._surface_background.alpha() == 255)
+        stamp=(self._cover_stamp() if self.uses_native_cover else None,complete,self.native_cover_requested,self.uses_native_cover,
+               self.isVisible(),self._surface_background.alpha())
+        cached=getattr(self,'_native_observation',None)
+        if cached is None or cached[0]!=stamp:
+            value=native_cover_state(self,self.native_cover_owner,
+                requested=self.native_cover_requested,supported=self.uses_native_cover,
+                complete_paint=complete,opaque_background=self._surface_background.alpha()==255)
+            self._native_observation=stamp,value
+            QTimer.singleShot(0,self,lambda:setattr(self,'_native_observation',None))
+        return dict(self._native_observation[1])
 
     def _ambient_pixmap(self):
         """Reuse the decoded poster and cache its soft-focus raster independently of layout."""
@@ -789,6 +845,7 @@ class StudioLoadingSession(QObject):
         # above this already-painted cover. Restore our child order before
         # checking that the editor is protected, as on the post-show handoff.
         self.view.raise_()
+        self.view._native_observation=None
         if not self.view.native_cover_state()['verified']:
             return False
         input_ready = self._input_lease.acquire(self.view.native_cover_owner, self.view)
@@ -798,6 +855,7 @@ class StudioLoadingSession(QObject):
         if not self._native_input_ready:
             self._recover_native_cover('输入区域不属于当前窗口，无法保护准备中的工作台')
             return False
+        self.view._native_observation=None
         if not self.view.native_cover_state()['verified']:
             return False  # Disabling input may have changed the owner's layout.
         self._native_present_pending = None

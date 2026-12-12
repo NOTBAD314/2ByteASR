@@ -235,7 +235,7 @@ class CanvasSeekMixin:
             source_generation=int(observation['source_generation']), actor_sequence=int(observation['actor_sequence']),
             observed_monotonic_ts=float(observation['observed_monotonic_ts']),
             playback_rate=float(observation.get('playback_rate', self._playback_rate)),
-            paused=True, seeking=False, source='frame_step', discontinuity=True,
+            paused=True, seeking=False, seek_completed=True, source='frame_step', discontinuity=True,
             presentation_media_ms=self.visual_position()*1000,
             observed_perf_counter_ts=observation.get('observed_perf_counter_ts'))
         if accepted:

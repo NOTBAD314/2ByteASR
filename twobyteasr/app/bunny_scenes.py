@@ -50,7 +50,9 @@ from PySide6.QtCore import QPointF
 PROGRESS_PAGE, RESULT_PAGE = '识别进度', '识别完成的结果页'
 SCENES = ('progress', 'result', 'proofread', 'export')
 LOADING = 'loading'              # the studio's loading card: she stands still where she is
-LOADING_SETTLE_S = 2.0           # still this long after the card goes (the editor settles in)
+# 2026-12-08 (user: entering the library or a project she just pauses): 2.0 s until today, on top of
+# the loading itself; a short breath is enough for the page to come in under her.
+LOADING_SETTLE_S = 0.7           # still this long after the card goes (the editor settles in)
 REPORT_GAP_S = 32.0              # between two "how far" reports while something runs
 EVENT_GAP_S = 7.0                # between two lines about events (a phase changed, a milestone)
 MILESTONES = (25, 50, 75, 90)
@@ -141,6 +143,15 @@ SCENE_POOLS = {
          '校对好了！仔细看一眼建议再采用会更稳妥哦～', '校对好了，辛苦等待啦，现在可以轻松改词咯～',
          '校对好了！选好的条目采用之后就会写进字幕啦～', '校对好了呢，这下人名和术语就能整齐多啦～',
          '校对好了！有兔白看着是不是省心好多呀～', '校对好了，选好要改的地方直接采用就行咯～'),
+    ),
+    # 2026-12-08 (user: more props, more to do in every scene): a little flag waved for the job that runs
+    'cheer_on': (
+        ('加油加油，进度条再跑快一点！', '小旗子摇起来——识别不停，应援不停！', '冲呀！这一段马上就过去了。',
+         '我在这儿给它鼓劲，你去喝口水吧。', '看到没，进度在动，稳得很。', '摇旗呐喊中，电脑听见了会更努力的。',
+         '别盯着看啦，有我举旗守着呢。', '跑起来跑起来，离做完又近了一步！', '应援团团长兔白，到岗！',
+         '这活儿交给它跑，我负责喊加油。', '旗子都举酸了，它可得争气点。'),
+        ('加油加油～', '小旗子摇一摇～', '进度条冲呀～', '兔白给它打气哦～', '快好啦，再等一下下～', '一点一点往前走呢～',
+         '摇摇小旗，陪你一起等～', '它很努力，我们等等它～', '马上就做完啦～', '加油呀，兔白看着呢～'),
     ),
     'ride_bar': (
         ('坐到进度条上看～这高处视野确实不错。', '进度条跑快点～我蹭个顺风车！', '悄悄趴到进度条上歇会儿，顺便帮你看着。',
@@ -278,6 +289,8 @@ class SceneErrands:
         bar = self._scene_bar(context)
         if bar is not None and self._seat_spot(bar) is not None:
             found += [('ride_bar', (bar, context))] * 2       # the favourite while something runs
+        if self._scene_running(context):
+            found.append(('cheer_on', context))               # 2026-12-08: she waves a little flag for it
         if context == 'progress':
             card = getattr(self.window, 'current_stage_card', None)
             if _shown(card) and self._seat_spot(card, point=self._feet()) is not None:
@@ -566,8 +579,33 @@ class SceneErrands:
             self._cleanup(bar, moves=('sit',), prop=False)
         yield .3
 
+    def _cheer_on(self, context):
+        """2026-12-08 (user: more props, more to do in every scene): where she stands she waves a little
+        flag for the job that is running, facing its progress bar."""
+        mascot = self.mascot
+        try:
+            mascot.stop_move()
+            bar = self._scene_bar(context)
+            if bar is not None:
+                try:
+                    self._face(self._rect(bar).center().x() < self._drawn(self.puck.pos).center().x())
+                except RuntimeError:
+                    pass
+            mascot.play('wave_flag')
+            mascot.hold('flag')
+            yield 1.2
+            if self._may_talk():
+                self._line(self._scene_pick('cheer_on'))
+            yield random.uniform(2.2, 3.4)
+            mascot.stop_move('wave_flag')
+            mascot.put_away('flag')
+            yield .5
+        finally:
+            self._cleanup(moves=('wave_flag',))
+
     def _watch_log(self, card):
-        """Sit on the "current step" card with a book and read out the newest recognised line."""
+        """Sit on the "current step" card with a book — or (2026-12-08) her notepad — and read out the
+        newest recognised line."""
         from .bunny_errands import FEET, Leap
         mascot = self.mascot
         spot = self._seat_spot(card, point=FEET)
@@ -579,22 +617,23 @@ class SceneErrands:
             self.fx.kick(card, pivot=(.5, 1.0), squash=1.4, y=30, angle=4 * side)
         try:
             yield Leap(self, spot, height=50, on_land=sat)
-            mascot.hold('book')
-            mascot.play('read')
+            prop, move = random.choice((('book', 'read'), ('notes', 'write')))
+            mascot.play(move)
+            mascot.hold(prop)
             self._focus((0.0, .75))
             yield 2.2
             heard = self._latest_heard()
             stage = _text(getattr(self.window, 'progress_stage', None))
             self._line(f'刚刚听到：「{heard}」' if heard else (f'现在在{stage}，认真听着呢' if stage else '让兔白看看做到哪了…'))
             yield 2.6
-            mascot.stop_move('read')
-            mascot.put_away('book')
+            mascot.stop_move(move)
+            mascot.put_away(prop)
             self._focus(None)
             mascot.act(random.choice(('yes', 'idea', 'hmm')))
             yield 1.0
             yield Leap(self, self.home, height=50)
         finally:
-            self._cleanup(card, moves=('read',))
+            self._cleanup(card, moves=('read', 'write'))
         yield .3
 
     def _suggest(self, target):

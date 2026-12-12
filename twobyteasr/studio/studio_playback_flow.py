@@ -8,6 +8,7 @@ from ..diagnostics.playback_probe import measured
 
 from collections.abc import Mapping
 from threading import Lock
+from time import monotonic
 from weakref import ref
 from PySide6.QtCore import QTimer, Qt, QObject, Signal, Slot
 from ..timeline.studio_edit_sequence import (sequence_of, timeline_duration_ms)
@@ -590,6 +591,8 @@ class StudioPlaybackFlowMixin:
         previous=getattr(self,'_caption_tick_geometry',None)
         previous_time=getattr(self,'_caption_tick_time_ms',None)
         previous_scene=getattr(self,'_caption_playhead_sample',None)
+        previous_layers=getattr(self,'_playhead_layer_cache',None)
+        self._playhead_layer_cache={}
         self._caption_playhead_sample={}
         sampler=getattr(self,'_caption_sample_ms',None)
         self._caption_tick_time_ms=sampler(milliseconds) if callable(sampler) else milliseconds
@@ -601,9 +604,11 @@ class StudioPlaybackFlowMixin:
             self._caption_tick_geometry=previous
             self._caption_tick_time_ms=previous_time
             self._caption_playhead_sample=previous_scene
+            self._playhead_layer_cache=previous_layers
 
     def _apply_project_playhead_frame(self, milliseconds: int, *, defer_follow: bool = False) -> None:
         milliseconds = max(0, int(milliseconds))
+        self._shown_playhead_ms = milliseconds          # what _seek compares with (2026-12-10)
         if getattr(self, '_highlight_preview', None):
             from .highlight_workflow import tick
             tick(self, milliseconds)
@@ -649,13 +654,18 @@ class StudioPlaybackFlowMixin:
             self.advanced_cue_overlay.sync_time(
                 milliseconds, paused=bool(getattr(self.video, "_paused", True)),
             )
-        display_time = format_timeline_timecode(milliseconds)
-        if self.position_label.text() != display_time:
-            self.position_label.setText(display_time)
-        timecode_input = getattr(self, "timecode_input", None)
-        if timecode_input is not None and not timecode_input.hasFocus():
-            if timecode_input.text() != display_time:
-                timecode_input.setText(display_time)
+        now = monotonic()
+        update_labels = (paused or defer_follow or milliseconds == duration or
+                         now >= getattr(self, '_playback_labels_due', 0.))
+        if update_labels:
+            self._playback_labels_due = now + .1
+            display_time = format_timeline_timecode(milliseconds)
+            if self.position_label.text() != display_time:
+                self.position_label.setText(display_time)
+            timecode_input = getattr(self, "timecode_input", None)
+            if timecode_input is not None and not timecode_input.hasFocus():
+                if timecode_input.text() != display_time:
+                    timecode_input.setText(display_time)
         self._update_active_cues(milliseconds)
         deferred_follow = bool(
             defer_follow
@@ -692,7 +702,7 @@ class StudioPlaybackFlowMixin:
         elif not self.follow_playhead_toggle.isChecked():
             self.timeline.page_playhead(milliseconds)
         self._sync_timeline_duration_label(duration)
-        if duration and not self.position_slider.isSliderDown():
+        if update_labels and duration and not self.position_slider.isSliderDown():
             value = round(milliseconds * 1000 / duration)
             if self.position_slider.value() != value:
                 self.position_slider.setValue(value)
@@ -717,11 +727,17 @@ class StudioPlaybackFlowMixin:
                     bridge.retire()
                 self._caption_frame_bridge=_CaptionFrameBridge(self,controller)
         sample=self._caption_sample_ms(milliseconds)
-        next_index=runtime.started_by(int(sample))
-        times=[cue.end_ms for cue in runtime.cues_at(sample) if cue.end_ms>sample]
-        if next_index<len(runtime._cue_starts):times.append(runtime._cue_starts[next_index])
-        if not times:return
-        boundary=min(times)
+        generation=(id(self.project),id(runtime),getattr(runtime,'revision',None),clock.generation)
+        prior=getattr(self,'_caption_interval',None)
+        if prior and prior[0]==generation and prior[1]<=sample<prior[2]:
+            boundary=prior[2]
+        else:
+            next_index=runtime.started_by(int(sample))
+            times=[cue.end_ms for cue in runtime.cues_at(sample) if cue.end_ms>sample]
+            if next_index<len(runtime._cue_starts):times.append(runtime._cue_starts[next_index])
+            if not times:return
+            boundary=min(times)
+            self._caption_interval=(generation,sample,boundary)
         from ..timeline.caption_frame_time import first_frame_ms,project_frame_rate
         frame_rate=project_frame_rate(self.project)
         boundary=first_frame_ms(boundary,frame_rate)
@@ -905,6 +921,16 @@ class StudioPlaybackFlowMixin:
             cut_preview.abandon()
         transport_of(self).cancel_cut()
         seconds = self.timeline._bounded_time_ms(round(seconds * 1000)) / 1000.0
+        # 2026-12-10: an edit or its undo seeks again, paused, to the time already shown, to show the new
+        # frame. That is not navigation: the view stays where the user left it (with 播放头居中 it was
+        # centred on the playhead by force, "the view starts at -14 s"). A ruler click paints the playhead
+        # before it seeks, so the reference is the time last shown, not the timeline's playhead.
+        shown = getattr(self, '_shown_playhead_ms', None)
+        moved = (shown is None or abs(round(seconds * 1000) - shown) > 50
+                 or not getattr(self.video, '_paused', True))
+        if not moved:
+            self.timeline.hold_manual_view()
+        self._shown_playhead_ms = round(seconds * 1000)
         if getattr(self, '_review_playback', None) is not None and not getattr(self, '_review_seeking', False):
             self._release_review_playback()
         if not preserve_subtitle_target:
@@ -926,7 +952,7 @@ class StudioPlaybackFlowMixin:
             from .caption_seek_preparation import coordinate_caption_seek
             if not coordinate_caption_seek(self, seconds, accurate):
                 StudioPlaybackFlowMixin._seek_immediate(self, seconds, accurate=accurate)
-        if self._playhead_centered():
+        if moved and self._playhead_centered():
             self.timeline.center_playhead(round(seconds * 1000), force=True)
 
     def _seek_immediate(self, seconds: float, *, accurate: bool = True, cut_jump: bool = False) -> None:
@@ -1190,10 +1216,10 @@ class StudioPlaybackFlowMixin:
             and payload
             and route_recipe(payload).engine == "remotion"
         )
+        from ..playback.playback_plan import playback_plan
         compositor_promotion = bool(
-            cue is not None
+            cue is not None and not canonical_advanced and len(playback_plan(project).video_at(target_ms)) >= 2
             and len(self._multitrack_preview_layers(target_ms)) >= 2
-            and not canonical_advanced
         )
         from ..timeline.studio_caption_timeline import independent_captions
         independent = independent_captions(project)
@@ -1359,11 +1385,26 @@ class StudioPlaybackFlowMixin:
         from ..design.themed_icons import install_themed_icon
         install_themed_icon(self.play_button, "fa5s.play" if paused else "fa5s.pause", "on_accent")
 
-    def _playback_buffers_ready(self, *, include_seek=True, include_audio=True) -> bool:
+    def _settled_original_picture(self):
+        # A source with an already presented, seek-settled picture owns the playback clock.
+        # Followers may catch up after play. Audio and exact-seek readiness remain mandatory.
+        video=self.video
+        scene=getattr(self,'video_compositor',None)
+        base=getattr(scene,'_base_layer',None) or {}
+        return bool(getattr(self,'_playback_mode',None)=='source' and base.get('primary_media')
+                    and getattr(video,'_media_attached',False) and not video._clock_only
+                    and not video.playback_position_snapshot().exact_seek_pending)
+
+    def _original_can_start(self):
+        return (self._settled_original_picture() and not self.video._seek_hold_active
+                and self._playback_buffers_ready(include_overlays=False))
+
+    def _playback_buffers_ready(self, *, include_seek=True, include_audio=True, include_overlays=True) -> bool:
         seek=getattr(self,'_caption_seek_preparation',None)
         if include_seek and seek is not None and seek.pending is not None:return False
         if include_audio and not getattr(self, '_silent_preview_selected', False) and not self.audio_engine.ready_for_playback():
             return False
+        if not include_overlays:return True
         scene = getattr(self, "video_compositor", None)
         if scene is not None:
             layers = list(scene._layers)
@@ -1372,7 +1413,8 @@ class StudioPlaybackFlowMixin:
             for layer in layers:
                 source = scene._players.get(str(layer.get("clip_id")))
                 target = int(layer['source_ms'])
-                within_frame = source is not None and source.pts_ms <= target < int(getattr(source, 'frame_end_ms', 0))
+                within_frame = source is not None and (layer.get('one_frame') or
+                                                       source.pts_ms <= target < int(getattr(source, 'frame_end_ms', 0)))
                 if source is not None and (source.image.isNull() or (not within_frame and abs(source.pts_ms-target) > 100)):
                     if source.performance_snapshot().get("state") not in {"FAILED", "EOF"}:
                         return False
@@ -1385,7 +1427,7 @@ class StudioPlaybackFlowMixin:
         if failed and not getattr(self, '_silent_preview_selected', False):
             if not self.video._paused:
                 self.video.set_paused(True)
-                self._audio_playback_failed(str(state.get('decoder_error') or readiness.reason))
+                self._audio_playback_failed("素材音频解码失败" if readiness.reason == "DECODER_FAILED" else "音频输出设备不可用")
             self._show_audio_status('音频输出不可用 · 工程可编辑，播放已暂停')
         elif self.audio_engine.ready_for_playback() and not getattr(self, '_silent_preview_selected', False):
             self.audio_status_banner.hide()
@@ -1470,6 +1512,13 @@ class StudioPlaybackFlowMixin:
             if self.project and hasattr(self, "timeline"):
                 self._sync_video_compositor(int(self.timeline.playhead_ms))
             return
+        if paused and self.project is not None and hasattr(self,'position_label'):
+            text = format_timeline_timecode(self.timeline.playhead_ms)
+            if self.position_label.text() != text:
+                self.position_label.setText(text)
+            field = getattr(self,'timecode_input',None)
+            if field is not None and not field.hasFocus() and field.text()!=text:
+                field.setText(text)
         if (paused and self.project is not None and not getattr(self, '_review_mode', False)
                 and not getattr(self, '_manual_selection_hold', False)):
             # Paused in a gap: show the caption Q/W would edit (nearest boundary).
@@ -1491,6 +1540,8 @@ class StudioPlaybackFlowMixin:
             selection_state()
         self._sync_play_button(paused)
         self._resource_governor.set_playback(not paused)
+        from .playback_selection_boxes import playback_state_changed as boxes_follow_playback
+        boxes_follow_playback(self, paused)   # boxes show while paused only (2026-12-09)
         if paused and self.selected_cue_id and getattr(self, '_selection_needs_hydration', False):
             # Explicit fast review selections may defer their own inspector.
             getattr(self, '_select_cue_observation', self.select_cue)(self.selected_cue_id)

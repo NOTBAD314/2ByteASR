@@ -50,6 +50,7 @@ class SecondaryVideoSource(QObject):
         self.state = SourceState.IDLE
         self.generation = 0
         self.image = QImage()
+        self.last_frame = None
         self._image_generation = -1
         self.pts_ms = -1
         self.frame_end_ms = 0
@@ -83,7 +84,7 @@ class SecondaryVideoSource(QObject):
             pipe = VideoDecodePipe(max_size=self._preview_size)
             self._pipe = pipe
             # Parent deletion must reclaim children even if a caller omits close.
-            self.destroyed.connect(lambda *_: pipe.close())
+            self.destroyed.connect(lambda *_: pipe.close(0.))
             self._started = True
             self.thread_stopped = False
             self.shutdown_acknowledged = False
@@ -179,7 +180,7 @@ class SecondaryVideoSource(QObject):
         self.state = SourceState.READY
         now = perf_counter()
         self.image = image
-        self._image_pixels = frame.pixels
+        self.last_frame = frame             # keeps the pixels of ``image`` alive
         self._image_generation = frame.generation
         self.pts_ms = frame.pts_ms
         self.frame_end_ms = int(getattr(frame, 'frame_end_ms', 0))
@@ -218,7 +219,8 @@ class SecondaryVideoSource(QObject):
         self.playback_state = "StoppedState"
         self._poll_timer.stop()
 
-    def release(self) -> None:
+    def release(self, wait: bool = True) -> None:
+        """End the decoder process. ``wait=False`` while the app runs on: its thread cleans up after itself."""
         self._poll_timer.stop()
         self.generation += 1
         self.image = QImage()
@@ -226,7 +228,7 @@ class SecondaryVideoSource(QObject):
         self.audio_output_attached = self.video_output_attached = False
         self.playback_state = "StoppedState"
         pipe, self._pipe = self._pipe, None
-        self.thread_stopped = pipe.close() if pipe else self.thread_stopped
+        self.thread_stopped = pipe.close(1. if wait else 0.) if pipe else self.thread_stopped
         self.shutdown_acknowledged = self.thread_stopped
         self._started = False
 

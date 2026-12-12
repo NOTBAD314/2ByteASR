@@ -34,6 +34,7 @@ _RETIRED_DELIVERY_FILES = frozenset({
     'twobyteasr/caption_style/style_library.py',
     # 15db45cc folded Studio alignment into Qwen Ultra and retired the CTC chain.
     'twobyteasr/studio/studio_ctc_refine.py',
+    'twobyteasr/playback/rolling_preview_worker.py',
 })
 _RETIRED_DELIVERY_ROOTS = ('third_party/DiariZen/', 'third_party/VibeVoice/')
 
@@ -251,6 +252,18 @@ def source_snapshot_sha256(root: Path, files: Iterable[Path] | None = None) -> t
     return (digest.hexdigest() if count else "unknown"), count
 
 
+def _model_audit_record(path):
+    """Build/source fingerprint without importing ASR, its providers or their dependencies."""
+    import ast
+    try:
+        data = Path(path).read_bytes()
+        names = {n.name for n in ast.parse(data).body if isinstance(n,ast.FunctionDef)}
+    except (OSError,SyntaxError,ValueError):
+        return {}
+    return dict(sha256=hashlib.sha256(data).hexdigest(),
+                declared={'_run_audited_model_stage','_model_stage_summary'} <= names)
+
+
 def create_build_metadata(root: Path, *, channel: str = "") -> dict[str, object]:
     root = root.resolve()
     version = _version_payload(root)
@@ -258,6 +271,7 @@ def create_build_metadata(root: Path, *, channel: str = "") -> dict[str, object]
     commit, dirty = _git_revision(root)
     return {
         "schema_version": 1,
+        "model_pipeline_audit": _model_audit_record(root / "moss_firered_pipeline.py"),
         "app_version": str(version.get("version") or "unknown"),
         "git_sha": commit,
         "git_dirty": dirty,
@@ -487,7 +501,24 @@ def runtime_fingerprint_payload(identity: BuildIdentity | None = None) -> dict[s
     )
     module_hashes: dict[str, str] = {}
     module_paths: dict[str, str] = {}
+    model_declared = False
     for module_name in module_names:
+        if module_name == 'moss_firered_pipeline' and module_name not in sys.modules:
+            from importlib.util import find_spec
+            spec = find_spec(module_name)
+            origin = str(getattr(spec,'origin','') or '')
+            record = {}
+            if build.packaged:
+                for candidate in _metadata_candidates(Path(__file__).resolve().parents[2],Path(build.executable_path)):
+                    metadata = _read_metadata(candidate)
+                    if metadata.get('source_sha256') == build.source_sha256:
+                        record = metadata.get('model_pipeline_audit') or {}
+                        break
+            record = record or _model_audit_record(origin)
+            model_declared = bool(spec and record.get('declared'))
+            module_paths[module_name] = origin
+            module_hashes[module_name] = record.get('sha256','unavailable')
+            continue
         try:
             module = importlib.import_module(module_name)
         except Exception:
@@ -509,7 +540,7 @@ def runtime_fingerprint_payload(identity: BuildIdentity | None = None) -> dict[s
         settings = importlib.import_module("twobyteasr.storage.settings")
         media_time = importlib.import_module("twobyteasr.timeline.media_time")
         waveform = importlib.import_module("twobyteasr.playback.waveform_cache")
-        model_pipeline = importlib.import_module("moss_firered_pipeline")
+        model_pipeline = sys.modules.get("moss_firered_pipeline")
         features = {
             "P9A_R3_MOTION_NORMALIZER_PRESENT": callable(
                 getattr(visual, "normalize_motion_graph_to_cue", None)
@@ -542,7 +573,7 @@ def runtime_fingerprint_payload(identity: BuildIdentity | None = None) -> dict[s
             ),
             "P9A_R6_MODEL_AUDIT_PRESENT": callable(
                 getattr(model_pipeline, "_run_audited_model_stage", None)
-            ) and callable(getattr(model_pipeline, "_model_stage_summary", None)),
+            ) and callable(getattr(model_pipeline, "_model_stage_summary", None)) or model_declared,
             # Frozen modules may be loaded from the PyInstaller archive, so
             # their ``__file__`` is not a reliable install-root anchor.  The
             # worker scripts are data files and must be visible beside the

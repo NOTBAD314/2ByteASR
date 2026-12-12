@@ -231,7 +231,8 @@ def to_hans(text: str) -> str:
                 pairs = json.load(stream)
             _HANS = {}
             for hans, hant in pairs.items():
-                if len(hant) == 1 and hant != hans:
+                # 么 is 幺's 繁體 but a 简体 character of its own: folding it broke every 「什么」「怎么」 (2026-12-11)
+                if len(hant) == 1 and hant != hans and hant not in pairs:
                     _HANS.setdefault(hant, hans)
         except (OSError, ValueError, ImportError):
             _HANS = {}

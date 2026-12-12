@@ -123,7 +123,7 @@ def test_studio_bar_moves_tracks_media_and_transitions_into_more_and_adds_plus(a
         plus = page.timeline_add_track_button
         assert plus.parentWidget() is page.timeline
         plus.menu().aboutToShow.emit()
-        assert [action.text() for action in plus.menu().actions()] == ["新建字幕轨", "新建视频轨"]
+        assert [action.text() for action in plus.menu().actions()] == ["新建字幕轨", "新建视频轨", "新建摄像机"]
         for toggle, name in ((page.waveform_toggle, "波形"), (page.filmstrip_toggle, "缩略图"),
                              (page.follow_playhead_toggle, "跟随播放头"), (page.snap_toggle, "自动吸附")):
             assert toggle.text() == "" and toggle.accessibleName() == name and toggle.toolTip()

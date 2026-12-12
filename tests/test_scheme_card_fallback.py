@@ -53,15 +53,26 @@ def test_card_without_scheme_explains_instead_of_zero_stamps():
     panel = FinishChecklistPanel()
     plan = build_mission_plan(term_candidates=[], review_issues=[], series_id='', series_name='',
                               series_delta_count=0, previous_state=None)
-    panel.set_plan(plan, scheme_counts={'glossary': 0, 'cast': 0, 'style': 0})
+    # 2026-12-10 (series folder): no scheme → 「给这个系列建一份方案」; the borrowed last-used scheme is a
+    # chip on it, not a card that looks like this project's own.
+    panel.set_plan(plan)
     texts = _labels(panel)
-    assert '这个工程还没有方案' in texts
+    assert '给这个系列建一份方案' in texts and '首页「识别方案」管识别模型，不在这里' in texts
     assert not any('现在套用到本片' in b.text() for b in panel.findChildren(type(panel.pipeline_btn)))
 
     plan = build_mission_plan(term_candidates=[], review_issues=[], series_id='s1', series_name='实况方案',
                               series_delta_count=0, previous_state=None)
-    panel.set_plan(plan, scheme_counts={'glossary': 1, 'cast': 0, 'style': 0}, scheme_borrowed=True)
-    assert '上次用的方案' in _labels(panel)
-    panel.set_plan(plan, scheme_counts={'glossary': 1, 'cast': 0, 'style': 0}, scheme_borrowed=False)
-    assert '常用方案' in _labels(panel)
+    panel.set_plan(plan, scheme_borrowed=True, schemes=[('s1', '实况方案')])
+    _flush()
+    assert '给这个系列建一份方案' in _labels(panel)
+    assert [b.text() for b in panel.findChildren(type(panel.pipeline_btn), 'finishSchemeChip')] == ['实况方案 · 上次用']
+    panel.set_plan(plan, scheme_borrowed=False)
+    _flush()
+    labels = _labels(panel)
+    assert '实况方案' in labels and '系列方案 · 第 1 集' in labels and '给这个系列建一份方案' not in labels
     panel.close()
+
+
+def _flush():
+    from PySide6.QtCore import QCoreApplication, QEvent
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

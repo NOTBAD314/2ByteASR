@@ -327,7 +327,10 @@ def run(output, *, window):
             QTest.qWait(16)
             canvas_later, mpv_later = _native_rects(page.video)
             subtitle_later = subtitle_pixels()
-            during.append(dict(step=step, sizes=splitter.sizes(), canvas=canvas_now, mpv=mpv_now,
+            from twobyteasr.studio import splitter_drag
+            guide = splitter_drag.drag_state()._guides.get(id(window))
+            guide_at = guide.geometry().getRect() if guide is not None and guide.isVisible() else None
+            during.append(dict(step=step, sizes=splitter.sizes(), guide=guide_at, canvas=canvas_now, mpv=mpv_now,
                                mpv_after_16ms=mpv_later, matched_now=canvas_now == mpv_now,
                                matched_after_16ms=canvas_later == mpv_later,
                                picture_ms=picture_ms, picture=picture, step_ms=step_ms,
@@ -349,6 +352,7 @@ def run(output, *, window):
         return dict(splitter=splitter.objectName(), index=index, requested=delta, achieved=achieved,
                     before=before, released=released, after=after, during=during,
                     live_steps=sum(1 for row in during if row['sizes'] != before),
+                    guide_steps=len({row['guide'] for row in during if row['guide'] is not None}),
                     mismatched_now=sum(1 for row in during if not row['matched_now']),
                     mismatched_after_16ms=sum(1 for row in during if not row['matched_after_16ms']),
                     release_lag_ms=lag_ms, release_tail=tail,
@@ -497,7 +501,10 @@ def run(output, *, window):
                 name = f"{label}: {row['splitter']}[{row['index']}] {row['requested']:+d}"
                 check(f'{name} moves at least 80% of the drag', abs(row['achieved']) >= abs(row['requested']) * 0.8,
                       dict(achieved=row['achieved']))
-                check(f'{name} follows the pointer while dragging', row['live_steps'] >= 8, row['live_steps'])
+                # 2026-12-10: a guide line follows the pointer; the panels change once, on release.
+                check(f'{name} guide line follows the pointer, panels wait for the release',
+                      row['guide_steps'] >= 8 and row['live_steps'] == 0,
+                      dict(guide_steps=row['guide_steps'], live_steps=row['live_steps']))
                 check(f'{name} video matches the surface within 100 ms of release',
                       row['release_lag_ms'] is not None and row['release_lag_ms'] <= 100, row['release_lag_ms'])
     result['passed'] = all(c['passed'] for c in result['checks']) if expect_fix else True

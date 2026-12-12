@@ -55,6 +55,7 @@ def test_the_clip_stack_adds_with_one_click_switches_off_reorders_and_copies(stu
     # Dragging a row's grip ends in ``moved``; the first row is computed first.
     browser.stack.moved.emit(stack[2]['instance'], 0)
     assert [entry['id'] for entry in entries(page.project, target)] == ['film_grain', 'jpeg_glitch', 'vhs']
+    QApplication.processEvents()                     # the history stack rebinds the panels on the next GUI turn
 
     # The row's own slider is the effect's main value: one undo step when the handle is let go.
     row = browser.stack.rows[1]

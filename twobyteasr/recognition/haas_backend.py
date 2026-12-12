@@ -121,7 +121,7 @@ def parse_transcription(payload, first_sample, last_sample):
     return rows
 
 
-def _decode_batch(audio, batch, config, executable, model, cancel):
+def _decode_batch(audio, batch, config, executable, model, cancel, progress=None):
     from .asr import write_pcm16_wav
 
     # The pinned CLI opens narrow argv paths with fopen on Windows. Use an
@@ -148,8 +148,13 @@ def _decode_batch(audio, batch, config, executable, model, cancel):
                                        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             try:
                 deadline = time.monotonic() + 120 + sum(last - first for first, last in batch) / SAMPLE_RATE * 2
+                finished = 0
                 while True:
                     cancel()
+                    # CrispASR writes each window's JSON as soon as that window is done, in order.
+                    while progress is not None and finished < len(batch) and (root / f'{finished:02}.json').is_file():
+                        finished += 1
+                        progress(finished)
                     if time.monotonic() >= deadline:
                         raise TimeoutError('CrispASR 分片處理逾時，未採用未完成輸出。')
                     try:
@@ -175,13 +180,13 @@ def _decode_batch(audio, batch, config, executable, model, cancel):
     return rows
 
 
-def _decode_or_resume(audio, batch, config, executable, model, cancel, cache_dir, context):
+def _decode_or_resume(audio, batch, config, executable, model, cancel, cache_dir, context, progress=None):
     from .alignment_audio import pcm_digest
     from .cache import atomic_write_json, record_run_event, stable_digest
     from .language_guard import settings_policy
 
     if not cache_dir:
-        return _decode_batch(audio, batch, config, executable, model, cancel)
+        return _decode_batch(audio, batch, config, executable, model, cancel, progress)
     policy = settings_policy(context.asr_settings_snapshot, context.requested_language)
     identity = dict(version=1, runtime=RUNTIME_REVISION, device=config.device, variant=config.model_key,
                     language=policy['language'], strict=policy['strict'], speakers=context.speaker_source,
@@ -196,7 +201,7 @@ def _decode_or_resume(audio, batch, config, executable, model, cancel, cache_dir
             return saved['rows']
     except (OSError, ValueError, TypeError, KeyError):
         pass
-    rows = _decode_batch(audio, batch, config, executable, model, cancel)
+    rows = _decode_batch(audio, batch, config, executable, model, cancel, progress)
     target.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_json(target, dict(key=key, rows=rows))
     from ..storage.storage_service import register_cache
@@ -218,11 +223,17 @@ def transcribe(audio, regions, context, *, cache_dir=None):
     chunks = build_qwen_asr_chunks(audio, regions, chunk_seconds=29.0, max_merge_gap_seconds=1.)
     ranges = ((max(0, round(c['start'] * SAMPLE_RATE)),
                min(len(audio), round(c['end'] * SAMPLE_RATE))) for c in chunks)
-    rows = []
-    for batch in iter(lambda: list(islice(ranges, BATCH_WINDOWS)), []):
-        _raise_if_queue_cancelled()
-        rows.extend(_decode_or_resume(audio, batch, config, executable, model, _raise_if_queue_cancelled,
-                                     cache_dir, context))
+    from .pipeline_activity import announce_device, model_windows
+    label = 'Haas-ja-v1.0'
+    rows, done = [], 0
+    with model_windows(BACKEND, label, len(chunks)) as step:
+        announce_device(label, config.device, len(chunks))
+        for batch in iter(lambda: list(islice(ranges, BATCH_WINDOWS)), []):
+            _raise_if_queue_cancelled()
+            rows.extend(_decode_or_resume(audio, batch, config, executable, model, _raise_if_queue_cancelled,
+                                         cache_dir, context, lambda count, before=done: step(before + count)))
+            done += len(batch)
+            step(done)
     record_run_event('haas_transcription', model=BACKEND, engine_version=RUNTIME_VERSION, engine_revision=RUNTIME_REVISION,
                      quantization=config.quantization, device=config.device, requested_language=code,
                      native_language_detection=False, windows=len(chunks), segments=len(rows))

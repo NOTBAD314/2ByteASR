@@ -13,6 +13,8 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+
+from .sqlite_paths import read_only_uri
 import stat
 import threading
 import time
@@ -25,8 +27,9 @@ DEFAULT_POLICY = dict(enabled=True, budget_bytes=10 * GiB, retention_days=7,
 LABELS = dict(overlay='一次性播放覆盖层', media='可重建中间媒体', waveform='波形',
               thumbnail='缩略图', audio='可重建音频', preview='字幕预览', log='诊断日志',
               download='已完成下载', evidence='识别文字证据', unknown='归属不明')
+LABELS['render']='工作台预渲染'
 LABELS['uv']='运行库下载缓存（uv）'
-LOCAL_CATEGORIES = {'overlay', 'media', 'waveform', 'thumbnail', 'audio', 'preview', 'log', 'download'}
+LOCAL_CATEGORIES = {'render','overlay', 'media', 'waveform', 'thumbnail', 'audio', 'preview', 'log', 'download'}
 _TOUCHES = {}
 _TOUCH_LOCK = threading.Lock()
 _UNTRACKED_ACTIVE = {}
@@ -306,7 +309,7 @@ class StorageService:
         if read_only:
             if not safe_path(self.db_path,(self.state_root,)):
                 raise OSError('缓存索引目录包含链接，未读取')
-            with closing(sqlite3.connect(self.db_path.absolute().as_uri()+'?mode=ro',uri=True)) as db:
+            with closing(sqlite3.connect(read_only_uri(self.db_path),uri=True)) as db:
                 entries={row[0]:row[1:] for row in db.execute('SELECT * FROM entries')}
                 live={path:owner for path,owner,_ in db.execute('SELECT * FROM leases') if _alive(owner)}
             return entries,live
@@ -554,7 +557,7 @@ class StorageService:
         policy = self.policy()
         eligible = [i for i in scan.items if i.cleanable and not i.warning and (i.last_used is not None or i.category=='overlay')]
         selected = {i.path: i for i in eligible if i.category=='overlay' or now-i.last_used > (policy['log_days'] if i.category=='log' else policy['retention_days'])*86400}
-        for group, budget in (([i for i in eligible if i.category!='log'], policy['budget_bytes']),
+        for group, budget in (([i for i in eligible if i.category not in ('log','render') and i.producer not in ('studio_render_cache','studio_render_run')], policy['budget_bytes']),
                               ([i for i in eligible if i.category=='log'], policy['log_budget_bytes'])):
             total = sum(i.size for i in group if i.path not in selected)
             for item in sorted(group, key=lambda i:i.last_used or 0):

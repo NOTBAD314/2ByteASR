@@ -79,6 +79,10 @@ def _install_isolation():
     if not os.environ.get("TWOBYTEASR_TEST_ROOT"):
         os.environ["TWOBYTEASR_TEST_ROOT"] = str(_new_isolation_root())
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    # Pictures come from the CPU engine, the export's: tests/test_effect_gpu.py covers the GPU process.
+    os.environ.setdefault("TWOBYTEASR_EFFECT_GPU", "0")
+    # Moving captions are drawn in this process: tests/test_caption_motion_process.py covers the other one.
+    os.environ.setdefault("TWOBYTEASR_CAPTION_PROCESS", "0")
     from twobyteasr.test_isolation import install, isolation_root, install_pytest_network_guard
     install()
     install_pytest_network_guard()

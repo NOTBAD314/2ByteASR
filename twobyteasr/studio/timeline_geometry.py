@@ -145,35 +145,83 @@ class TimelineGeometryMixin:
         self._sync_scrollbars()
         self.update()
 
-    # ---------------------------------------------------- 右侧统一控制区（2026-09-19 P1）
-    # 右缘只保留一条窄控制区=纵向滚动条所在的列。滚动滑块承担滚动；
-    # 泳道分界处的矮把手（画在滚动条列内、与实际边界对齐）承担轨高
-    # 调整——无第二列、无叠放控件、无常驻文字；V1/A1/S00 等轨头标识
-    # 在左侧轨头列不受影响。字幕边界位于滚动条覆盖段内时，该处仍由
-    # 画布内分界线拖动入口承担（同一套轨高状态）。
-    def _track_height_strip_width(self) -> int:
-        return self.vertical_scrollbar.sizeHint().width()
+    # ---------------------------------------------------- 轨高：拖轨道下边缘
+    # 2026-12-10 (user: the grips in the right-hand column "make no sense, even
+    # once you know them"): the grips are gone. A lane's lower edge is the
+    # handle, in the track header and on the lanes alike (the Premiere /
+    # Resolve gesture): the resize cursor, the edge drawn in the accent, the
+    # other edges of the same kind faintly (heights stay per kind: every video
+    # lane shares one, every audio lane, every subtitle row), the height while
+    # dragging; a double click restores the default. The 轨道高度 button above
+    # the track names (timeline_track_height.py) sets the same heights.
+    RESIZE_EDGE_LANE = 6      # px either side of an edge on the lanes
+    RESIZE_EDGE_HEADER = 4    # px either side in the track header
 
-    def _track_height_boundaries(self) -> list[tuple[str, float]]:
-        """泳道分界（kind, y）：调"分界线上方那条轨"（Premiere 语义）。"""
-        boundaries: list[tuple[str, float]] = []
-        for rect in self._video_track_rects().values():
-            boundaries.append(("video", rect.bottom()))
-        for rect in self._audio_track_rects().values():
-            boundaries.append(("audio", rect.bottom()))
+    @_paint_geometry
+    def _track_resize_targets(self) -> list[tuple[str, str, float, int, bool]]:
+        """Lower edges that resize a kind: (kind, key, y, divisor, header_only).
+
+        The edge resizes the lane above it. Dragging it by d px changes the
+        kind's height by d / divisor, so the edge stays under the pointer:
+        divisor counts the rows of that height at or above it (1 for a video
+        or audio lane). A subtitle row's own edge is reached in the header
+        only; on the lanes that gap belongs to the captions."""
+        targets: list[tuple[str, str, float, int, bool]] = []
+        for key, rect in self._video_track_rects().items():
+            targets.append(("video", "video:" + key, rect.bottom(), 1, False))
+        for key, rect in self._audio_track_rects().items():
+            targets.append(("audio", "audio:" + key, rect.bottom(), 1, False))
         viewport = self._track_viewport()
         if viewport.height() > 0:
-            boundaries.append(("subtitle", viewport.bottom()))
-        return boundaries
+            rows = 0
+            for kind, key, rect in self._row_layout()[3]:
+                if kind != "speaker":
+                    continue
+                rows += 1
+                if viewport.top() + 2 < rect.bottom() < viewport.bottom() - 2:
+                    targets.append(("subtitle", "subtitle:" + key, rect.bottom(), rows, True))
+            targets.append(("subtitle", "subtitle:", viewport.bottom(), max(1, rows), False))
+        return targets
+
+    def _track_resize_target_at(self, point: QPoint) -> tuple[str, str, float, int, bool] | None:
+        """The edge a press at ``point`` would drag, nearest first; header buttons win."""
+        x, y = point.x(), point.y()
+        if y < self.RULER_HEIGHT or x < 0:
+            return None
+        in_header = x < self.TRACK_HEADER_WIDTH
+        reach = self.RESIZE_EDGE_HEADER if in_header else self.RESIZE_EDGE_LANE
+        # A press inside the translation row selects there (mousePressEvent
+        # asks it first), so its part of the band is not offered either.
+        translation = self._track_layout()[1] if self.bilingual else None
+        on_translation = translation is not None and translation.contains(x, y)
+        near = [target for target in self._track_resize_targets()
+                if abs(y - target[2]) <= reach and (in_header or not target[4])
+                and not (on_translation and target[0] == "subtitle")]
+        if not near or (in_header and self._header_control_at(point)):
+            return None
+        return min(near, key=lambda target: abs(y - target[2]))
+
+    def _header_control_at(self, point: QPoint) -> bool:
+        """A track-header button (or an A lane's stream fold) under ``point``."""
+        from .studio_track_header import action_at
+        x, y = point.x(), point.y()
+        for kind, rects in (("video", self._video_track_rects()), ("audio", self._audio_track_rects())):
+            for key, rect in rects.items():
+                if rect.top() <= y < rect.bottom() and (
+                        action_at(kind, x, y, rect)
+                        or kind == "audio" and self._stream_toggle_rect(key, rect).contains(x, y)):
+                    return True
+        return any(rect.top() <= y < rect.bottom() and action_at("subtitle", x, y, rect)
+                   for _kind, _key, rect in self._row_layout()[3])
 
     def _track_resize_boundary_at(self, point: QPoint) -> tuple[str, float] | None:
-        """泳道分界线命中（含右侧控制区列与画布任意位置）。"""
-        if point.x() < self.TRACK_HEADER_WIDTH:
-            return None
-        for kind, y in self._track_height_boundaries():
-            if abs(point.y() - y) <= 6:
-                return kind, y
-        return None
+        """(kind, y) of the edge under ``point`` (see ``_track_resize_target_at``)."""
+        target = self._track_resize_target_at(point)
+        return (target[0], target[2]) if target else None
+
+    def _track_resize_height(self, kind: str) -> int:
+        return {"video": self._video_track_height, "audio": self._audio_track_height,
+                "subtitle": self._speaker_track_height}[kind]()
 
     def _duration_ms(self) -> int:
         drag = getattr(self, '_clip_drag', None)

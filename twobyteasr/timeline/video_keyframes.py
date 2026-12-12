@@ -2,7 +2,7 @@
 from bisect import bisect_right
 
 from ..playback.video_effects_catalog import CATALOG, Parameter
-from . import keyframe_modifiers
+from . import keyframe_modifiers, layer3d
 from .object_masks import eased
 
 
@@ -54,12 +54,15 @@ def sampled_effects(effects, source_ms):
 
 
 def sampled_transform(transform, effects, source_ms, *, modifiers=True):
-    """Transform at ``source_ms``. ``modifiers=False`` gives the keyed values without physics
-    (number boxes and auto-keying use that, so a bounce is never baked into a key)."""
+    """Transform at ``source_ms``. ``modifiers=False`` gives the keyed values without physics, wiggle
+    or loop (number boxes and auto-keying use that, so none of them is ever baked into a key)."""
     curves = effects.get(MOTION, {})
-    if not curves:
-        return transform
+    space = layer3d.sampled(effects, source_ms, sample)      # None for a flat layer
+    if not curves and not (modifiers and keyframe_modifiers.moves_without_keys(effects)):
+        return transform if space is None else dict(transform, **{layer3d.SPACE: space})
     result = dict(transform)
+    if space is not None:
+        result[layer3d.SPACE] = space
     for field in FIELDS:
         if curves.get(field.key):
             result[field.key] = sample(curves[field.key], source_ms, result.get(field.key, field.default))

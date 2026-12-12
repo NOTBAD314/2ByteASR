@@ -24,16 +24,12 @@ def quietest_cut(audio, lo, hi, target):
     return int(quiet[np.argmin(np.abs(quiet - target))])
 
 
-def plan_ranges(audio, *, single_seconds, max_seconds, search_seconds, hard_max_seconds=None):
+def plan_ranges(audio, *, single_seconds, max_seconds, search_seconds):
     samples = len(audio)
     if samples <= single_seconds * SAMPLE_RATE:
         return [(0, samples)]
     longest = int(max_seconds * SAMPLE_RATE)
-    hard_max = int(hard_max_seconds * SAMPLE_RATE) if hard_max_seconds else None
-    # A fraction past the nominal target does not create an extra request
-    # when all parts still fit the channel's actual ceiling.
-    count = (max(math.ceil(samples / hard_max), round(samples / longest)) if hard_max
-             else math.ceil(samples / longest))
+    count = math.ceil(samples / longest)
     part = samples / count
     search = int(min(search_seconds * SAMPLE_RATE, part / 4))
     edges = [0]
@@ -41,10 +37,6 @@ def plan_ranges(audio, *, single_seconds, max_seconds, search_seconds, hard_max_
         target = round(k * part)
         lo = max(edges[-1] + SAMPLE_RATE, target - search)
         hi = min(samples - SAMPLE_RATE, target + search, int(edges[-1] + part + search))
-        if hard_max:
-            lo = max(lo, samples - (count - k) * hard_max)
-            hi = min(hi, edges[-1] + hard_max)
-            target = max(lo, min(hi, target))
         # Include the full seam window when a feasible cut is near an edge.
         cut = quietest_cut(audio, lo, hi, target)
         edges.append(cut)

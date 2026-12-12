@@ -66,6 +66,19 @@ def prepared_pixels(image, png, started, raw_folder=None, *, compact_image=False
     return PreparedPixels(image, png, started, time.perf_counter(), raw_path, geometry, lease,timings)
 
 
+def device_rect(rect, ratio):
+    """``rect`` (QRect, widget units) as (x, y, width, height) in device pixels."""
+    ratio = max(1., float(ratio))
+    return tuple(round(value*ratio) for value in rect.getRect())
+
+
+def placed_rect(pixels, target):
+    """Where cropped caption pixels belong on ``target``, the device rectangle of the whole picture."""
+    (x, y, width, height), (left, top, across, down) = pixels['bounds'], target
+    return (round(left + x*across/pixels['source_width']), round(top + y*down/pixels['source_height']),
+            max(1, round(width*across/pixels['source_width'])), max(1, round(height*down/pixels['source_height'])))
+
+
 class CaptionPixelCache(QObject):
     ready = Signal(object)
     failed = Signal(object, str)

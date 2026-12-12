@@ -93,15 +93,12 @@ def test_quick_arrow_parse_and_filtered_bulk_scope(dialog):
     dialog.apply_filter()
     dialog.listing.selectAll()
     assert len(dialog._selected_rows_by_status()['confirmed']) == 1
-    from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QMessageBox
-    def confirm_owned_fixture_deletion():
-        popup = APP.activeModalWidget()
-        assert isinstance(popup, QMessageBox)
-        popup.button(QMessageBox.StandardButton.Yes).click()
-    QTimer.singleShot(0, confirm_owned_fixture_deletion)
+    # 2026-12-10: a one-language term is deleted at once; 撤销 on the toast brings it back.
     dialog.remove_selected_terms()
+    assert APP.activeModalWidget() is None
     assert [r['to'] for r in legacy.learned_mappings_for_game('测试')] == ['S0PP']
+    dialog.term_undo_button.click()
+    assert {r['to'] for r in legacy.learned_mappings_for_game('测试')} == {'BerLIN', 'S0PP'}
 
 
 def test_case_only_form_edit_uses_atomic_edit(dialog):

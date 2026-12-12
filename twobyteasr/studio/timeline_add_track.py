@@ -1,4 +1,5 @@
-"""The "+" above the track names: add a subtitle or video track (2026-10-21).
+"""The "+" above the track names: add a subtitle or video track (2026-10-21), or a camera; 木偶图层
+while the puppet core pack is offered (studio/puppet_entry.py).
 
 The user asked for it after 新建字幕轨 / 新建视频轨 left the timeline bar for
 「…」. It sits in the empty corner left of the ruler and reuses the same
@@ -31,8 +32,13 @@ def install_add_track_button(page) -> QToolButton:
         menu.clear()
         subtitle = menu.addAction(_icon('fa5s.closed-captioning'), tr('新建字幕轨'), page.add_subtitle_track_button.click)
         video = menu.addAction(_icon('fa5s.layer-group'), tr('新建视频轨'), page.add_video_track_button.click)
-        for action in (subtitle, video):
+        from . import space_ui
+        camera = menu.addAction(_icon('fa5s.video'), tr('新建摄像机'), lambda: space_ui.new_camera(page))
+        for action in (subtitle, video, camera):
             action.setEnabled(page.project is not None)
+        from . import puppet_entry          # 2026-12-10: only while the puppet core pack can be downloaded
+        if puppet_entry.entry_visible():
+            menu.addAction(_icon('fa5s.child'), tr('木偶图层'), lambda: puppet_entry.open_entry(page))
 
     set_click_menu(button, menu, fill)
     button.move(10, (timeline.RULER_HEIGHT - button.height()) // 2)

@@ -37,6 +37,7 @@ class PipeFrame:
     write_started_at: float = 0.
     costs: dict | None = None
     frame_end_ms: int = 0
+    opaque: bool = False        # the film's pixel format has no transparency
 
 
 def _read_exact(stream, length):
@@ -151,7 +152,7 @@ class VideoDecodePipe:
                     self._condition.wait(.05)
                     continue
             process = None
-            ring = None
+            ring = slots = None
             acknowledgements = deque()
             stopped = threading.Event()
             try:
@@ -159,9 +160,17 @@ class VideoDecodePipe:
                            else [sys.executable, '-m', 'twobyteasr.playback.video_decode_worker'])
                 if sys.platform == 'win32':
                     from multiprocessing.shared_memory import SharedMemory
-                    stride = min(64*1024*1024, max(1,self.max_size[0]*self.max_size[1]*4))
+                    # Room for the largest preview: the process outlives the size it started with.
+                    stride = min(64*1024*1024, max(1920*1080, self.max_size[0]*self.max_size[1])*4)
                     try:
-                        ring = SharedMemory(create=True, size=stride*2)
+                        from .decoded_slots import DecodedSlots
+                        ring = SharedMemory(create=True, size=stride*3)
+                        def release_slot(slot,queue=acknowledgements,stop=stopped):
+                            with self._condition:
+                                if not stop.is_set():
+                                    queue.append(slot)
+                                    self._condition.notify_all()
+                        slots = DecodedSlots(ring.name,stride,3,release_slot)
                         command += ['--pixel-ring', ring.name, str(stride)]
                     except OSError:
                         pass
@@ -212,14 +221,9 @@ class VideoDecodePipe:
                     if slot is None:
                         pixels = memoryview(_read_exact(process.stdout,size)).toreadonly() if size else memoryview(b'')
                     else:
-                        if ring is None or slot not in (0, 1) or not 0 < size <= stride:
-                            raise ValueError('invalid shared pixel slot')
-                        # PipeFrame may outlive seek, close or restart. Copy once into
-                        # independent read-only storage before acknowledging reuse.
-                        pixels = memoryview(bytes(ring.buf[slot*stride:slot*stride+size]))
-                        with self._condition:
-                            acknowledgements.append(slot)
-                            self._condition.notify_all()
+                        if slots is None:
+                            raise ValueError('no shared pixel mapping')
+                        pixels=slots.read(slot,size)
                     received = time.perf_counter()
                     with self._condition:
                         self._progress_at = time.monotonic()
@@ -236,7 +240,7 @@ class VideoDecodePipe:
                             header['requested_ms'], header['pts_ms'], header['width'], header['height'], pixels,
                             header['raw_pts'], header['raw_dts'], header['time_base'], header['decoded_at'], received,
                             header.get('codec_decoded_at',0.), header.get('published_at',0.),
-                            header.get('write_started_at',0.), header.get('costs'), header.get('frame_end_ms',0))
+                            header.get('write_started_at',0.), header.get('costs'), header.get('frame_end_ms',0), header.get('opaque',False))
                         frame=self._frame
                     callback=self.on_frame
                     if callback is not None:

@@ -163,6 +163,42 @@ _group('effect', '生成与画布', 'fill', (MIX, COLOR), 'solid_color|纯色色
 _group('effect', '生成与画布', 'fill', (MIX, COLOR, END_COLOR, ANGLE), 'gradient_color|渐变色块|gradient|渐变')
 _group('effect', '生成与画布', 'canvas', (MIX, POWER), 'portrait_blur|竖屏虚化转横屏|竖转横|竖屏转横屏|高斯虚化背景|portrait to landscape|shuzhuanheng')
 
+# 2026-12-09 (user): more 画面效果, each drawn by the CPU engine (export) and an HLSL twin (playback).
+TURB_SIZE = Parameter('size', '纹理大小', .5, minimum=.1, maximum=1.)
+WAVES = Parameter('waves', '波数', 6., minimum=1., maximum=30., step=.5)
+WAVE_ANGLE = Parameter('angle', '方向', 0., minimum=-180, maximum=180, step=1.)
+DISTORT = Parameter('distortion', '畸变', .45, minimum=-1., maximum=1.)
+DECAY = Parameter('decay', '衰减', .55, maximum=.95)
+COPIES = Parameter('copies', '重影数', 4, 'integer', 1, 8, 1)
+THRESHOLD = Parameter('threshold', '阈值', .62, maximum=.98)
+RADIUS = Parameter('radius', '半径', .45)
+GLOW_COLOR = Parameter('color', '颜色', '#ffd27a', 'color')
+EDGE_COLOR = Parameter('color', '颜色', '#58e1ff', 'color')
+_group('effect', '影像动效', 'pro', (MIX, POWER, SPEED, TURB_SIZE),
+       'turbulent_displace|Turbulent Displace 湍流置换|湍流置换|湍流|置换|turbulence|tuanliu')
+_group('effect', '影像动效', 'pro', (MIX, POWER, SPEED, WAVES, WAVE_ANGLE),
+       'wave_warp_pro|Wave Warp Pro 波形变形|波形变形|波浪变形|wave warp pro|boxing')
+_group('effect', '影像动效', 'pro', (MIX, POWER, SPEED, DECAY, COPIES, WAVE_ANGLE),
+       'echo_trail|Echo 回声拖影|回声|拖影|重影|残影|echo')
+_group('effect', '镜头与纹理', 'pro', (MIX, DISTORT),
+       'lens_distortion|Optics Compensation 镜头畸变|镜头畸变|光学补偿|桶形畸变|枕形畸变|lens distortion')
+_group('effect', '镜头与纹理', 'pro', (MIX, POWER), '''
+radial_blur_fx|Radial Blur 径向模糊|径向模糊|旋转模糊|spin blur
+zoom_blur_fx|Zoom Blur 变焦模糊|变焦模糊|缩放模糊|zoom blur
+''')
+_group('effect', '镜头与纹理', 'pro', (MIX, POWER, WAVE_ANGLE),
+       'directional_blur_fx|Directional Blur 方向模糊|方向模糊|动态模糊|motion blur')
+_group('effect', '镜头与纹理', 'pro', (MIX, POWER, THRESHOLD, RADIUS, GLOW_COLOR),
+       'glow_pro|Glow Pro 高光辉光|高光辉光|发光|光晕|glow')
+_group('effect', '镜头与纹理', 'pro', (MIX, POWER, RADIUS, EDGE_COLOR),
+       'edge_glow|Edge Glow 边缘发光|边缘发光|描边发光|霓虹边|edge glow')
+_group('effect', '镜头与纹理', 'pro', (MIX, POWER, SPEED),
+       'zoom_mosaic|Zoom Mosaic 缩放马赛克|缩放马赛克|呼吸马赛克|zoom mosaic')
+_group('effect', '故障与信号', 'pro', (MIX, POWER, SPEED, SEED), '''
+rgb_jitter|RGB Jitter 抖动错位|抖动错位|RGB 抖动|色彩抖动|rgb jitter
+old_film|Old Film 老电影|老电影|划痕|胶片闪烁|旧胶片|old film
+''')
+
 _group('transition', '运镜转场', 'move', (POWER, ANGLE), '''
 impact_push|Impact Push 推镜|推移|推镜
 impact_whip|Impact Whip 甩镜|甩镜|鞭甩
@@ -242,6 +278,18 @@ mirror_wipe|Mirror 镜面|镜面转场
 shape_dissolve|Shape Dissolve 点阵|形状溶解
 shape_flow|Shape Flow 流动图形|形状流动
 stripe|Stripe 光带|条纹转场
+''')
+
+# 2026-12-09 (user): more 过渡.
+_group('transition', '遮罩与擦除', 'wipe', (POWER, SOFT), 'turbulent_dissolve|Turbulent Dissolve 湍流溶解|湍流溶解|噪波溶解')
+_group('transition', '光学与溶解', 'optical', (POWER, SOFT), '''
+film_burn|Film Burn 胶片灼烧|胶片灼烧|烧胶片|film burn
+iris_punch|Iris Punch 光圈冲镜|光圈冲镜|光圈转场|iris
+''')
+_group('transition', '运镜转场', 'move', (POWER, ANGLE), '''
+rgb_whip|RGB Whip 错位甩镜|错位甩镜|色散甩镜
+blinds_switch|Blinds 动感百叶|动感百叶|百叶翻转|格栅切换
+elastic_zoom_cut|Elastic Zoom 弹性缩放切|弹性缩放切|弹性缩放
 ''')
 
 

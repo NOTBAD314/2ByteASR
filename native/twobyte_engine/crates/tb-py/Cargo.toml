@@ -1,0 +1,25 @@
+[package]
+name = "tb-py"
+description = "Python bindings for the 2ByteASR compositing engine (module twobyte_gpu)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "twobyte_gpu"
+crate-type = ["cdylib"]
+# The module is exercised from Python (tests/test_gpu_engine*.py).
+test = false
+doctest = false
+
+[dependencies]
+tb-geom.workspace = true
+tb-scene.workspace = true
+tb-gpu.workspace = true
+tb-vector.workspace = true
+tb-text.workspace = true
+tb-paint.workspace = true
+pyo3.workspace = true
+log.workspace = true

@@ -547,6 +547,13 @@ def mask_command(project, track_id, clip_id, mask_id, after, label):
                     effects.pop(EFFECT_KEY, None)
                 target.effects = effects
 
+        def video_tracks_after(self):
+            if following is not None:
+                return project.video_tracks
+            kept = [item for item in resolve().effects.get(EFFECT_KEY, ()) if item['id'] != mask_id]
+            return [replace(track, clips=[replace(item, effects={**item.effects, EFFECT_KEY: kept}) if item.id == clip_id else item
+                                          for item in track.clips]) for track in project.video_tracks]
+
         def redo(self):
             self.write(following, True)
 

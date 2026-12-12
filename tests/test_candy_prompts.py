@@ -175,3 +175,234 @@ def test_the_box_puts_the_default_back(app, tmp_path):
     dialog.recover_button.click()
     assert settings.effective_recovery_policy(settings.read_studio_preferences()) == 'auto'
     dialog.deleteLater()
+
+
+# ---------------------------------------------------------------- the interface zoom (2026-12-10)
+SCREEN = 1920        # the free width of the screen the windows open on (the offscreen one is 800 wide)
+SHADOW = 16          # rounded_window.SHADOW: the frame's shadow either side, in logical px
+
+
+@pytest.fixture
+def zoom(app, monkeypatch):
+    """``zoom(percent, screen)`` sets the interface zoom. Windows then open the way they do in the app:
+    the theme manager's own Show hook runs the zoom pass (``ui_zoom.window_shown``) on each of them."""
+    from twobyteasr.app import candy_prompt, ui_zoom
+    from twobyteasr.design.theme_manager import _ThemeRootFilter
+    hook = None
+    if getattr(app, '_theme_root_filter', None) is None:       # else the application's own is already there
+        hook = _ThemeRootFilter(app)
+        app.installEventFilter(hook)
+
+    def set_zoom(percent: int, screen: int = SCREEN) -> float:
+        monkeypatch.setitem(ui_zoom._state, 'percent', percent)
+        monkeypatch.setitem(ui_zoom._state, 'touched', percent != 100)
+        monkeypatch.setattr(candy_prompt, '_screen_width', lambda _dialog: screen, raising=False)
+        return percent / 100
+    yield set_zoom
+    if hook is not None:
+        app.removeEventFilter(hook)
+        hook.deleteLater()
+
+
+def _candy(kind: str, tmp_path):
+    if kind == 'save':
+        from twobyteasr.projects.save_changes_dialog import SaveChangesDialog
+        return SaveChangesDialog(None, '退出应用', '第3集')
+    if kind == 'recovery':
+        from twobyteasr.projects.project_recovery_dialog import RecoveryDialog
+        return RecoveryDialog(None, _request(tmp_path))
+    if kind == 'message':
+        from twobyteasr.app.candy_message import CandyChoice, CandyMessage
+        return CandyMessage(None, title='提示', heading='要继续吗？', detail='这一步可以稍后再做。', default='cancel',
+                            choices=[CandyChoice('go', '继续', '接着做', 'save'), CandyChoice('cancel', '取消', '先不做')])
+    from twobyteasr.app.quota_alert import QuotaAlertDialog, QuotaProblem
+    return QuotaAlertDialog(None, QuotaProblem('moss', 'MOSS', 'insufficient balance', 'https://example.invalid/'),
+                            can_stop=True)
+
+
+def _closed(dialog, app):
+    dialog.close()
+    dialog.deleteLater()
+    app.processEvents()
+
+
+def _frame_problems(dialog) -> list:
+    """The frame against its window: cut off by it, or not the size its content asks for."""
+    root, needed = dialog.chrome.root, dialog.layout().totalMinimumSize()
+    shadow = (dialog.width() - root.width()) // 2
+    found = []
+    if root.x() != shadow or root.x() + root.width() + shadow != dialog.width():
+        found.append(('frame not inside its window', root.geometry().getRect(), dialog.size().toTuple()))
+    if dialog.width() < needed.width() or dialog.height() < needed.height():
+        found.append(('window smaller than its content', dialog.size().toTuple(), needed.toTuple()))
+    if dialog.height() != dialog.sizeHint().height():
+        found.append(('height is not the content\'s', dialog.height(), dialog.sizeHint().height()))
+    return found
+
+
+@pytest.mark.parametrize('percent', [125, 150, 200])
+@pytest.mark.parametrize('kind', ['save', 'recovery', 'message', 'quota'])
+def test_a_candy_window_is_scaled_once_when_it_opens(app, zoom, tmp_path, kind, percent):
+    """Review 2026-12-10: ``finish_layout`` set the frame to ``px(WIDTH)`` and the zoom pass at Show took
+    that for a 100 % size and scaled it again: at 150 % the save question was 1125 px wide, not 750."""
+    from twobyteasr.app.ui_zoom import px
+    from twobyteasr.design.bunny_mascot import BunnyMascot
+    zoom(100)
+    plain = _candy(kind, tmp_path)
+    _shown(plain, app)
+    bunny = plain.findChild(BunnyMascot)
+    bunny_height = bunny.height() if bunny is not None else 0
+    _closed(plain, app)
+    factor = zoom(percent)
+    dialog = _candy(kind, tmp_path)
+    _shown(dialog, app)
+    try:
+        root = dialog.chrome.root
+        assert root.width() == px(dialog.WIDTH) == round(dialog.WIDTH * factor)
+        assert dialog.width() == root.width() + 2 * px(SHADOW)
+        assert _frame_problems(dialog) == []
+        bunny = dialog.findChild(BunnyMascot)
+        if bunny is not None:                                   # her pictures are there
+            assert abs(bunny.height() - bunny_height * factor) <= 2, (bunny.height(), bunny_height)
+    finally:
+        _closed(dialog, app)
+
+
+def test_the_candies_keep_their_words_and_icons_at_150_percent(app, zoom):
+    from twobyteasr.app.ui_zoom import px
+    from twobyteasr.projects.save_changes_dialog import SaveChangesDialog
+    zoom(150)
+    dialog = SaveChangesDialog(None, '退出应用', '第3集')
+    _shown(dialog, app)
+    try:
+        for tile in dialog.buttons():
+            assert tile.title.width() >= tile.title.sizeHint().width(), tile.title.text()
+            assert tile.title.height() >= tile.title.sizeHint().height(), tile.title.text()
+            icon = next(label for label in tile.findChildren(type(tile.title)) if label.objectName() == 'candyIcon')
+            picture = icon.pixmap().deviceIndependentSize()
+            # The picture is drawn at the zoom, not a 100 % one in a box grown around it.
+            assert (round(picture.width()), icon.width()) == (px(18), px(18)), tile.title.text()
+    finally:
+        _closed(dialog, app)
+
+
+def test_a_candy_window_wider_than_the_screen_is_narrowed_not_cut(app, zoom, tmp_path):
+    """The recovery question at 150 % on an 800 px screen: the window stopped at the screen's width with
+    a wider frame inside, so the right card was cut off."""
+    from twobyteasr.app.ui_zoom import px
+    zoom(150, screen=800)
+    dialog = _candy('recovery', tmp_path)
+    _shown(dialog, app)
+    try:
+        assert dialog.width() == 800 and dialog.chrome.root.width() == 800 - 2 * px(SHADOW)
+        assert _frame_problems(dialog) == []
+    finally:
+        _closed(dialog, app)
+
+
+def test_a_zoom_step_while_a_candy_window_is_open_fits_it_again(app, zoom):
+    from twobyteasr.app import ui_zoom
+    from twobyteasr.projects.save_changes_dialog import SaveChangesDialog
+    zoom(100)
+    dialog = SaveChangesDialog(None, '退出应用', '第3集')
+    _shown(dialog, app)
+    try:
+        assert dialog.chrome.root.width() == 500
+        for percent in (150, 80):
+            zoom(percent)
+            ui_zoom.apply_to(dialog)                 # ZoomController.apply_all does this for every open window
+            QTest.qWait(30)
+            assert dialog.chrome.root.width() == ui_zoom.px(500)
+            assert dialog.width() == ui_zoom.px(500) + 2 * ui_zoom.px(SHADOW)
+            assert _frame_problems(dialog) == []
+    finally:
+        _closed(dialog, app)
+
+
+def _save_question(app):
+    """The save question, shown, and the sizes its bunny disc and 「推荐」 sticker had when it was built."""
+    from twobyteasr.projects.save_changes_dialog import SaveChangesDialog
+    dialog = SaveChangesDialog(None, '退出应用', '第3集')
+    disc, sticker = dialog.bunny_disc, dialog.save_button.badge
+    built = {'disc': disc.size().toTuple() if disc is not None else None, 'sticker': sticker.size().toTuple()}
+    _shown(dialog, app)
+    return dialog, built
+
+
+def _disc_gap(dialog) -> float:
+    """px from the right edge of the disc's circle to the question beside it."""
+    disc = dialog.bunny_disc
+    heading = next(label for label in dialog.findChildren(type(dialog.save_button.title))
+                   if label.objectName() == 'candyHeading')
+    circle_right = disc.mapTo(dialog, disc.rect().topLeft()).x() + disc.centre.x() + disc.diameter / 2
+    return heading.mapTo(dialog, heading.rect().topLeft()).x() - circle_right
+
+
+@pytest.mark.parametrize('percent', [100, 125, 150, 200])
+def test_the_bunny_disc_is_scaled_once(app, zoom, percent):
+    """Review 2026-12-10: the disc behind 兔白 sized itself from ``px(76)`` and the zoom pass scaled its box a
+    second time (171×162 at 150 %, not about 114×110), which left a wide gap between her and the question."""
+    zoom(100)
+    plain, _ = _save_question(app)
+    if plain.bunny_disc is None:
+        _closed(plain, app)
+        pytest.skip('her pictures are not there')
+    base, base_gap = plain.bunny_disc.size().toTuple(), _disc_gap(plain)
+    _closed(plain, app)
+    assert base == (76, 73)                                     # the 100 % disc as it has always been
+    factor = zoom(percent)
+    dialog, built = _save_question(app)
+    try:
+        assert dialog.bunny_disc.size().toTuple() == built['disc']      # the Show pass left it alone
+        assert all(abs(got - want * factor) <= 2 for got, want in zip(built['disc'], base)), (built['disc'], base)
+        assert abs(_disc_gap(dialog) - base_gap * factor) <= 3, (_disc_gap(dialog), base_gap)
+    finally:
+        _closed(dialog, app)
+
+
+@pytest.mark.parametrize('percent', [100, 125, 150, 200])
+def test_the_recommended_sticker_is_scaled_once(app, zoom, percent):
+    """Review 2026-12-10: the 「推荐」 sticker drew a 12 px word on a 100 % face, in a box the zoom pass had
+    grown around it."""
+    from PySide6.QtGui import QFontMetricsF
+    from twobyteasr.app.ui_zoom import px
+    zoom(100)
+    plain, _ = _save_question(app)
+    sticker = plain.save_button.badge
+    face_base, box_base = sticker._face.size().toTuple(), sticker.size().toTuple()
+    metrics = QFontMetricsF(sticker._font)
+    # The 100 % sticker as it has always been: a 12 px word with 20×9 px of face around it, in a box with
+    # 12×14 px of room for the tilt and the shadow, hanging 10×13 px over the tile's corner.
+    assert sticker._font.pixelSize() == 12
+    assert face_base == (metrics.horizontalAdvance('推荐') + 20, metrics.height() + 9)
+    assert box_base == (int(face_base[0] + 12), int(face_base[1] + 14))
+    _closed(plain, app)
+    factor = zoom(percent)
+    dialog, built = _save_question(app)
+    try:
+        sticker = dialog.save_button.badge
+        face, box = sticker._face.size().toTuple(), sticker.size().toTuple()
+        assert sticker._font.pixelSize() == px(12) == round(12 * factor)
+        assert box == built['sticker']                                  # the Show pass left it alone
+        for got, base in ((face, face_base), (box, box_base)):
+            assert all(abs(g - b * factor) <= 2 for g, b in zip(got, base)), (got, base, factor)
+        metrics = QFontMetricsF(sticker._font)
+        assert metrics.horizontalAdvance(sticker.text()) < face[0] and metrics.height() < face[1]
+        assert face[0] < box[0] and face[1] < box[1]
+        corner = dialog.save_button.mapTo(dialog, dialog.save_button.rect().topLeft())
+        assert (sticker.x() - corner.x(), sticker.y() - corner.y()) == (-px(10), -px(13))
+    finally:
+        _closed(dialog, app)
+
+
+@pytest.mark.parametrize('percent', [100, 125, 150, 200])
+def test_the_space_above_the_candies_is_scaled_once(app, zoom, percent):
+    """The 8 px between the question and the candies was a spacer item, which the zoom pass does not scale."""
+    factor = zoom(percent)
+    dialog, _ = _save_question(app)
+    try:
+        head = dialog.body.itemAt(0).geometry()
+        gap = dialog.save_button.geometry().top() - (head.y() + head.height())
+        assert abs(gap - 16 * factor) <= 1, (gap, 16 * factor)          # the layout's 8 px spacing and 8 px more
+    finally:
+        _closed(dialog, app)

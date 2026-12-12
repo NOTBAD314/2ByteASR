@@ -175,6 +175,14 @@ def build_cue_list_menu(page, menu, cue_id: str) -> None:
         menu.addAction(tr("与下一条合并"), page._merge_next)
     if callable(getattr(page, "_delete_current", None)):
         menu.addAction(tr("删除"), page._delete_current)
+    if cue is not None and cue.text.strip():
+        from ..subtitle_rules.karaoke_timing import status as karaoke_status
+        from .karaoke_editor_ui import open_karaoke_editor
+        menu.addSeparator()
+        state = karaoke_status(cue)
+        karaoke = menu.addAction(tr("K 轴编辑（需重新对齐）…") if state in ("text_changed", "duration_changed")
+                                 else tr("K 轴编辑…"), lambda cid=cue_id: open_karaoke_editor(page, cid))
+        karaoke.setToolTip(tr("给这句字幕打卡拉 OK 逐字时间，导出 ASS 时写成 \\k / \\kf / \\ko 标签"))
     append_rough_cut = getattr(page, "_append_rough_cut_context_actions", None)
     if callable(append_rough_cut):
         append_rough_cut(menu, cue_id)

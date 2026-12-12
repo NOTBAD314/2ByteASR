@@ -31,7 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
-from .series_store import DEFAULT_PIPELINE, SeriesRecord, SeriesStore, VoiceprintObservation
+from .series_store import DEFAULT_PIPELINE, SeriesRecord, SeriesStore, VoiceprintObservation, has_saved_style
 
 AUTO_PIPELINE_RECEIPT_KEY = "auto_pipeline_receipt"
 _IGNORED_SPEAKERS = frozenset({"GAME_BACKGROUND", "SUBTITLES"})
@@ -534,8 +534,11 @@ def run_auto_pipeline(
                 if grad_hits:
                     parts.append(f"自动改 {grad_hits} 处常用词")
                 if proposal_count:
-                    parts.append(f"标出 {proposal_count} 处待确认")
-                summary = "，".join(parts) or "词库预检完成"
+                    parts.append(f"找到 {proposal_count} 处可替换的词")
+                if not series.glossary_ids:
+                    summary = "方案里没有词库，没有检查"
+                else:
+                    summary = "，".join(parts) or "词库里的词本片都没有写错"
                 status = "needs_review" if proposal_count else "done"
                 _emit(PipelineStageResult(
                     "glossary", "套常用词库", status, summary,
@@ -544,6 +547,9 @@ def run_auto_pipeline(
                         "glossary_ids": list(series.glossary_ids),
                         "graduated_applied": grad_labels,
                         "matched_cues": int(match_info.get("matched_cues", 0) or 0),
+                        # Replaceable words the panel lists one by one (2026-12-09:
+                        # they were counted and thrown away).
+                        "hits": [dict(hit) for hit in (match_info.get("hits") or ())[:30] if isinstance(hit, dict)],
                     },
                 ))
 
@@ -609,7 +615,8 @@ def run_auto_pipeline(
 
     # ---- Stage 3: 套常用样式 ----
     if not _cancelled():
-        if not cfg.run_style_preset or not series.visual:
+        # 2026-12-10: a scheme whose only style is the built-in 「default」 has none to apply.
+        if not cfg.run_style_preset or not has_saved_style(series.visual):
             _emit(PipelineStageResult("style", "套常用样式", "skipped", ""))
         else:
             preset_name = str(

@@ -109,3 +109,8 @@ def unlisten(owner: QObject) -> None:
     shared = getattr(app, '_app_event_hub', None) if app is not None else None
     if shared is not None:
         shared.unlisten(owner)
+
+
+def listen_types(owner, *kinds):
+    """Install a temporary GUI event filter in Qt's usual newest-first order."""
+    return listen(owner, (getattr(QEvent.Type, kind) for kind in kinds))

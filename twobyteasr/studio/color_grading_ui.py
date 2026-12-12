@@ -11,14 +11,14 @@ from pathlib import Path
 from uuid import uuid4
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QConicalGradient, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QConicalGradient, QImage, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QToolButton,
     QVBoxLayout, QWidget)
 
 from ..playback import color_grading_engine as color
-from ..playback import color_looks
+from ..playback import matte_paint
 
 BASIC_NAMES = ('色温','色调','曝光 EV','对比度','高光','阴影','白场','黑场','自然饱和度','饱和度')
 HUE_NAMES = ('红','黄','绿','青','蓝','品红')
@@ -212,34 +212,26 @@ class CurveEditor(QWidget):
 
 
 class Scopes(QWidget):
-    def __init__(self, vector=False):
-        super().__init__(); self.vector=vector; self.image=None; self.setMinimumSize(125,87)
+    """Luma waveform of the sampled frame."""
+    def __init__(self):
+        super().__init__(); self.image=None; self.setMinimumSize(125,87)
         self.background=QColor('#0c1210'); self.grid=QColor(153,179,190,90)
     def set_colors(self,background,grid):
         self.background=QColor(background); self.grid=QColor(grid); self.grid.setAlpha(150); self.update()
     def set_data(self,counts):
         density=np.log1p(counts); value=np.uint8(np.clip(density/max(.01,density.max())*255,0,255))
-        if self.vector:
-            height,width=value.shape; padded=np.pad(value,1)
-            value=np.maximum.reduce([padded[row:row+height,col:col+width] for row in range(3) for col in range(3)])
-        channels=(value*.37,value*.98,value*.74) if not self.vector else (value*.65,value*.88,value)
+        channels=(value*.37,value*.98,value*.74)
         self.image=color.rgba_image(np.stack([*channels,np.full_like(value,255)],axis=2).astype('u1'));self.update()
     def paintEvent(self,event):
         painter=QPainter(self);painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen);painter.setBrush(self.background);painter.drawRoundedRect(QRectF(self.rect()),6,6)
         box=QRectF(self.rect()).adjusted(4,4,-4,-4)
-        if self.vector:
-            dim=min(box.height(),box.width());box=QRectF((self.width()-dim)/2,(self.height()-dim)/2,dim,dim)
         if isinstance(self.image,QImage):
             painter.setCompositionMode(QPainter.CompositionMode_Plus);painter.drawImage(box,self.image)
             painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
-        painter.setPen(QPen(self.grid,1));painter.setBrush(Qt.NoBrush);center=box.center()
-        if self.vector:
-            for ratio in (.5,.95):painter.drawEllipse(center,box.width()/2*ratio,box.height()/2*ratio)
-            painter.drawLine(QPointF(center.x(),box.top()),QPointF(center.x(),box.bottom()));painter.drawLine(QPointF(box.left(),center.y()),QPointF(box.right(),center.y()))
-        else:
-            for step in range(1,4):
-                yy=box.top()+box.height()*step/4;painter.drawLine(QPointF(box.left(),yy),QPointF(box.right(),yy))
+        painter.setPen(QPen(self.grid,1));painter.setBrush(Qt.NoBrush)
+        for step in range(1,4):
+            yy=box.top()+box.height()*step/4;painter.drawLine(QPointF(box.left(),yy),QPointF(box.right(),yy))
         painter.end()
 
 
@@ -266,47 +258,110 @@ class Histogram(Scopes):
         painter.end()
 
 
-def preview_snapshot(layers, selected, draft, stamp, aspect, look_base=None):
+def _paint_layers(layers, selected, draft, look, stamp, size, *, until_selected=False):
+    """(the canvas, the selected layer's graded picture before its look).
+
+    ``until_selected``: only that picture is wanted, so nothing is painted that it does not need.
+    """
     from ..exports.frame_export import decode_frame
     from ..exports.video_export import paint_layer
-    from ..playback.video_compositor import apply_chroma_key, redacted_frame
-    width,height=(max(2,round(300*aspect)),300) if aspect<1 else (480,max(2,round(480/aspect)))
+    from ..playback import layer_crop
+    from ..playback import puppet_layer
+    from ..playback import content_layer
+    from ..playback.adjustment_transform import is_adjustment
+    from ..playback.layer_shutter import frame_of, with_motion
+    from ..playback.video_compositor import apply_chroma_key, layer_geometry, redacted_frame
+    from .looks_widgets import LookPicture
+    width,height=size
     canvas=QImage(width,height,QImage.Format_ARGB32_Premultiplied);canvas.fill(Qt.black);painter=QPainter(canvas)
-    raw=None
+    picture=None
+    # A stack with a 3D layer is drawn by the shared composer, as in the monitor and the export.
+    from ..playback import space_composer
+    space=_SPACE.frame(width,height,opaque=True) if space_composer.wants(layers) else None
+    mattes=_MATTES.frame(layers,size,size,stamp)        # 轨道遮罩; None without any
+    def settle():
+        """Draw the layers handed over so far; what follows reads the picture."""
+        if space is not None:
+            painter.end();space.finish(canvas);painter.begin(canvas);painter.setRenderHint(QPainter.SmoothPixmapTransform)
+    def before_look(image,effects,local_ms,layer):
+        graded=color.color_image(image,{color.GRADE:effects.get(color.GRADE)},local_ms)
+        return LookPicture(color.rgba_array(graded),local_ms,effects.get('object_masks'),layer['source_ms'])
+    below=any(layer['clip_id']==selected and is_adjustment(layer['effects']) for layer in layers)
     painter.setRenderHint(QPainter.SmoothPixmapTransform)
     try:
-        for layer in layers:
+        for layer,as_matte in (mattes.passes(layers,idle=True) if mattes is not None else ((layer,False) for layer in layers)):
+            chosen=layer['clip_id']==selected
+            if until_selected and not chosen and not below:continue
             effects=dict(layer['effects']); local_ms=max(0,stamp-layer['timeline_in_ms']); fx=layer.get('transition_fx')
-            if layer['clip_id']==selected: effects[color.GRADE]=draft
-            if fx and fx.get('color_pass'):fx=fx['prior']
+            if chosen:effects.update({color.GRADE:draft,color.LOOKS:look})
+            motion=(fx or {}).get('motion')
+            if fx and fx.get('color_pass'):
+                prior=fx['prior']
+                fx=with_motion(prior,motion,effects) if motion and (prior or not is_adjustment(effects)) else prior
+            if chosen and is_adjustment(effects):
+                settle()
+                picture=before_look(canvas.copy(),effects,local_ms,layer)
+                if until_selected:break
+                if fx and (fx.get('catalog') or {}).get('adjustment'):
+                    fx=dict(fx,catalog=dict({key:value for key,value in fx['catalog'].items() if key!='color_effects'},
+                                            color_local_ms=local_ms,**({'color_effects':effects} if color.changes_color(effects) else {})))
             if effects.get(color.ADJUSTMENT) and effects.get('fxLayer') != 'adjustment':
-                color.adjustment(painter,effects,local_ms,(layer.get('transform') or {}).get('opacity',1.), source_ms=layer['source_ms']);continue
+                settle()
+                def adjust():
+                    color.adjustment(painter,effects,local_ms,(layer.get('transform') or {}).get('opacity',1.), source_ms=layer['source_ms'],
+                                     geometry=layer_geometry(width,height,dict(layer,effects=effects),width,height),motion=motion)
+                if mattes is not None:mattes.limit(painter,layer,adjust)
+                else:adjust()
+                continue
             image,_=decode_frame(layer['source_path'],Fraction(layer['source_ms'],1000))
+            image=content_layer.layer_picture(image,effects,layer['source_ms'],purpose='preview',frame_ms=frame_of(layer))
+            image=puppet_layer.layer_picture(image,effects,layer['source_ms'],purpose='preview')
             image=redacted_frame(image,effects,layer['source_ms'],layer.get('source_w',0),layer.get('source_h',0))
             chroma=effects.get('chromaKey') or {}
             if chroma.get('enabled'):image=apply_chroma_key(image,chroma)
             image=image.scaled(width,height,Qt.KeepAspectRatio,Qt.SmoothTransformation)
-            if layer['clip_id']==selected:raw=(image,local_ms)
-            image=color.color_image(image,effects,local_ms)
-            paint_layer(painter,width,height,image,dict(layer,effects=dict(effects,chromaKey={})),fx)
+            image=layer_crop.picture(image,dict(layer,effects=effects))
+            if chosen and picture is None:
+                picture=before_look(image,effects,local_ms,layer)
+                if until_selected:break
+            image=color.color_image(image,effects,local_ms,layer['source_ms'])
+            paint_layer(painter,width,height,image,dict(layer,effects=dict(effects,chromaKey={}),crop_applied=True),fx,
+                        space=space,source_ms=layer['source_ms'],mattes=mattes,as_matte=as_matte)
+        settle()
     finally:painter.end()
+    return canvas,picture
+
+
+def _space_composer():
+    from ..playback import space_composer
+    return space_composer.Composer('snapshot', wait=False)
+
+
+class _Lazy:
+    """The snapshot painter's composer, made when a 3D layer first needs it."""
+    def __init__(self): self._made=None
+    def frame(self,*arguments,**named):
+        if self._made is None:self._made=_space_composer()
+        return self._made.frame(*arguments,**named)
+
+
+_SPACE=_Lazy()
+_MATTES=matte_paint.Mattes('snapshot',wait=False)
+
+
+def preview_snapshot(layers, selected, draft, stamp, aspect, look=None):
+    size=(max(2,round(300*aspect)),300) if aspect<1 else (480,max(2,round(480/aspect)))
+    canvas,picture=_paint_layers(layers,selected,draft,look,stamp,size)
     pixels=color.rgba_array(canvas)
-    wave,vector=color.scope_data(pixels,192,192)
+    wave=color.waveform(pixels,192,192)
     histogram=np.stack([np.bincount(pixels[...,channel].ravel(),minlength=256) for channel in range(3)])
-    return canvas,(wave,vector,histogram,look_thumbnails(raw,look_base))
+    return canvas,(wave,histogram,picture)
 
 
-LOOK_THUMB=QSize(92,52)
-
-
-def look_thumbnails(raw, base):
-    """{look id: QImage} — the selected clip's frame with each look laid over ``base`` at full strength."""
-    if raw is None or base is None:return {}
-    image,local_ms=raw;small=image.scaled(LOOK_THUMB,Qt.KeepAspectRatio,Qt.SmoothTransformation)
-    thumbs={'none':color.color_image(small,{color.GRADE:color.grade_spec(base)},local_ms)}
-    for look_id,_,spec in color_looks.LOOKS:
-        thumbs[look_id]=color.color_image(small,{color.GRADE:color.grade_spec(color_looks.blend(base,spec,1.))},local_ms)
-    return thumbs
+def look_picture(layers, selected, draft, stamp, aspect, longest=1280):
+    """The selected layer's graded picture for the Looks studio, at most ``longest`` pixels long."""
+    size=(max(2,round(longest*aspect)),longest) if aspect<1 else (longest,max(2,round(longest/aspect)))
+    return _paint_layers(layers,selected,draft,None,stamp,size,until_selected=True)[1]
 
 
 # 2026-12-03 (W3E 合并版 ③): the grading workbench is a narrow page of the
@@ -315,7 +370,9 @@ def look_thumbnails(raw, base):
 # short summary while collapsed. Before this it was a 1130×710 QDialog.
 BASIC_SHORT = ('色温','色调','曝光','对比度','高光','阴影','白场','黑场','自然饱和度','饱和度')
 WHEEL_SHORT = ('Lift','Gamma','Gain','Offset')
-SCOPE_MODES = (('wave','波形'),('vector','矢量'),('histogram','直方图'))
+# 2026-12-10 (user): the vectorscope was unreadable to them and is gone; a mode asked for that no
+# longer exists (e.g. 'vector') shows the waveform.
+SCOPE_MODES = (('wave','波形'),('histogram','直方图'))
 CHANNEL_NAMES = ('红','绿','蓝')
 IDENTITY_CURVE = [[0.,0.],[1.,1.]]
 
@@ -385,7 +442,7 @@ class GradingPanel(QWidget):
             try:page._color_panel=self
             except AttributeError:pass
         self.identity=None;self.prior=None;self.draft={};self.spec_revision=0;self.last=None;self.pending=None;self.generation=0
-        self.snapshot=None;self.look=None  # (base draft, look id) while a look is laid over the grade
+        self.snapshot=None
         pool=self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='color-scopes')
         self.destroyed.connect(lambda *_:pool.shutdown(wait=False,cancel_futures=True))
         self.outer=outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
@@ -431,8 +488,8 @@ class GradingPanel(QWidget):
         self.pin.toggled.connect(self.set_pinned);row.addWidget(self.pin)
         self.scope_stack=QStackedWidget();self.scope_stack.setFixedHeight(108)
         self.scope_stack.setToolTip('示波器按当前画面取样，非广播电平认证')
-        self.wave=Scopes();self.vector=Scopes(True);self.histogram=Histogram()
-        for widget in (self.wave,self.vector,self.histogram):self.scope_stack.addWidget(widget)
+        self.wave=Scopes();self.histogram=Histogram()
+        for widget in (self.wave,self.histogram):self.scope_stack.addWidget(widget)
         layout.addWidget(self.scope_stack)
         self.scope_group.idToggled.connect(lambda index,on:on and self.scope_stack.setCurrentIndex(index))
         self.scope_buttons['wave'].setChecked(True)
@@ -460,26 +517,10 @@ class GradingPanel(QWidget):
         grid.setColumnStretch(1,1);return body
 
     def _build_looks(self):
-        body=QWidget();layout=QVBoxLayout(body);layout.setContentsMargins(12,2,12,12);layout.setSpacing(8)
-        grid=QGridLayout();grid.setHorizontalSpacing(6);grid.setVerticalSpacing(6);layout.addLayout(grid)
-        self.look_group=QButtonGroup(self);self.look_buttons={}
-        for index,(look_id,name) in enumerate((('none','原片'),*((i,n) for i,n,_ in color_looks.LOOKS))):
-            button=QToolButton();button.setObjectName('colorLook');button.setCheckable(True);button.setText(name)
-            button.setToolButtonStyle(Qt.ToolButtonTextUnderIcon);button.setIconSize(LOOK_THUMB);button.setCursor(Qt.PointingHandCursor)
-            button.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed);button.setFixedHeight(LOOK_THUMB.height()+26)
-            button.setAccessibleName('Look '+name);button.setToolTip('不套用 Look' if look_id=='none' else f'套用「{name}」，下方强度调整浓淡')
-            self.look_group.addButton(button,index);self.look_buttons[look_id]=button;grid.addWidget(button,index//4,index%4)
-            button.clicked.connect(lambda _=False,look_id=look_id:self.choose_look(look_id))
-        self.look_buttons['none'].setChecked(True)
-        row=QHBoxLayout();row.setSpacing(8);layout.addLayout(row);caption=QLabel('强度');caption.setObjectName('colorCaption');row.addWidget(caption)
-        self.look_strength=QSlider(Qt.Horizontal);self.look_strength.setRange(0,100);self.look_strength.setValue(100)
-        self.look_strength.setAccessibleName('Look 强度');self.look_strength.setEnabled(False);row.addWidget(self.look_strength,1)
-        self.look_strength_value=QLabel('100%');self.look_strength_value.setObjectName('colorCaption');self.look_strength_value.setFixedWidth(40)
-        self.look_strength_value.setAlignment(Qt.AlignRight|Qt.AlignVCenter);row.addWidget(self.look_strength_value)
-        imp=QPushButton('导入 .cube…');imp.setToolTip('把外部 .cube 调色文件当作 LUT 叠加（见下方 3D LUT）');imp.clicked.connect(self.choose_lut);row.addWidget(imp)
-        self.look_strength.valueChanged.connect(self.look_strength_changed)
-        note=QLabel('Look 是内置的调色预设，套用后仍可在上方继续微调；不支持第三方插件。');note.setObjectName('colorMuted');note.setWordWrap(True)
-        layout.addWidget(note);return body
+        from .looks_panel import LooksSection
+        self.looks=LooksSection();self.looks.changed.connect(self.touched)
+        self.looks.import_wanted.connect(self.choose_lut);self.looks.studio_wanted.connect(self.open_studio)
+        return self.looks
 
     def _build_hsl(self):
         body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(12,2,12,12);grid.setHorizontalSpacing(6);grid.setVerticalSpacing(5);self.hues={}
@@ -567,9 +608,6 @@ QWidget#colorWorkbench QPushButton#colorSectionHeader {{background:transparent;b
 QWidget#colorWorkbench QPushButton#colorSectionHeader:hover {{background:{theme.surface_elevated}}}
 QWidget#colorWorkbench QDoubleSpinBox {{background:{theme.input_surface};border:1px solid {theme.border};border-radius:6px;color:{theme.text};padding:0 6px;min-height:22px;font-size:12px}}
 QWidget#colorWorkbench QDoubleSpinBox:focus {{border-color:{theme.accent}}}
-QToolButton#colorLook {{border:1px solid transparent;border-radius:8px;background:{theme.input_surface};color:{theme.text_secondary};font-size:11px;padding:3px 2px 2px 2px}}
-QToolButton#colorLook:hover {{border-color:{theme.border_strong}}}
-QToolButton#colorLook:checked {{border-color:{theme.accent};color:{theme.text};font-weight:600}}
 QWidget#colorWorkbench QSlider::groove:horizontal {{height:4px;background:{theme.border};border-radius:2px}}
 QWidget#colorWorkbench QSlider::sub-page:horizontal {{background:{theme.accent};border-radius:2px}}
 QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margin:-5px 0;border-radius:7px;background:{theme.text};border:2px solid {theme.accent}}}
@@ -580,8 +618,9 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         self.reset_button.setIcon(_icon('fa5s.sync-alt',theme.text_secondary));self.adjust_button.setIcon(_icon('fa5s.layer-group',theme.text))
         for wheel,_ in self.wheels.values():wheel.set_colors(theme.text,theme.app_background)
         self.curve.set_colors(theme.media,theme.border)
-        for scope in (self.wave,self.vector,self.histogram):scope.set_colors(theme.media,theme.border_strong)
+        for scope in (self.wave,self.histogram):scope.set_colors(theme.media,theme.border_strong)
         for section in self.sections.values():section.set_icon_color(theme.text_muted)
+        self.looks.apply_theme(theme,_icon)
 
     # ----- draft editing ----------------------------------------------------
     @staticmethod
@@ -590,15 +629,15 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         spin.setButtonSymbols(QDoubleSpinBox.NoButtons);return spin
     def touched(self,live=True):
         self.spec_revision+=1;self.refresh_summaries()
-        if live:
-            if not getattr(self,'_look_applying',False):self.drop_look()
-            self.preview_live();self.commit_timer.start()
+        if live:self.preview_live();self.commit_timer.start()
     def refresh_summaries(self):
         if not getattr(self,'sections',None):return
         for key,text in summaries(self.draft).items():self.sections[key].set_summary(text)
-        if self.look:self.sections['looks'].set_summary(f'{self.look_name()} · {self.look_strength.value()}%')
-    def look_name(self):
-        return color_looks.BY_ID[self.look[1]][0] if self.look else ''
+        self.sections['looks'].set_summary(self.looks.summary())
+    def stored(self):
+        """What the clip keeps of this page: the grade and the look, None for each that changes nothing."""
+        from .looks_panel import stored_look
+        return {color.GRADE:stored_grade(self.draft) or None,color.LOOKS:stored_look(self.looks.spec)}
 
     # ----- live write ---------------------------------------------------------
     def _overrides(self):
@@ -608,14 +647,14 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         """Show the draft on the main canvas before it is written (same route as keyframe drags)."""
         overrides=self._overrides()
         if overrides is None or not self.identity:return
-        clip_id=self.identity[2];overrides[clip_id]={**overrides.get(clip_id,{}),color.GRADE:stored_grade(self.draft) or None}
+        clip_id=self.identity[2];overrides[clip_id]={**overrides.get(clip_id,{}),**self.stored()}
         self._sync_canvas()
     def clear_preview(self,identity=None):
         overrides=self._overrides();identity=identity or self.identity
         if overrides is None or not identity:return
         entry=overrides.get(identity[2])
         if entry and color.GRADE in entry:
-            entry=dict(entry);entry.pop(color.GRADE)
+            entry={key:value for key,value in entry.items() if key not in (color.GRADE,color.LOOKS)}
             if entry:overrides[identity[2]]=entry
             else:overrides.pop(identity[2],None)
     def _sync_canvas(self):
@@ -629,7 +668,7 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         self.commit_timer.stop();identity=self.identity
         if not identity:return
         try:
-            apply_effects(self.page,{color.GRADE:stored_grade(self.draft) or None},'clip',identity,label='调色')
+            apply_effects(self.page,self.stored(),'clip',identity,label='调色')
             self.status.setText('改动即时生效并写入片段，可撤销')
         except (ValueError,OSError) as exc:
             if str(exc)!='效果没有变化':self.status.setText(str(exc))
@@ -640,33 +679,9 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         if self.commit_timer.isActive():self.commit_timer.stop();self.commit_live()
 
     # ----- looks ----------------------------------------------------------------
-    def drop_look(self):
-        """A hand edit after a look keeps the result as the new grade; the look is no longer adjustable."""
-        if self.look is None:return
-        self.look=None;self.look_strength.setEnabled(False)
-        self.look_group.setExclusive(False)
-        for button in self.look_buttons.values():button.setChecked(False)
-        self.look_group.setExclusive(True)
-    def choose_look(self,look_id):
-        if not self.identity:self.status.setText('请在时间线上选择一个视频片段');self.look_buttons[look_id].setChecked(False);return
-        base=self.look[0] if self.look else deepcopy(self.draft)
-        if look_id=='none':
-            self.look=None;self.look_strength.setEnabled(False);self._lay_look(base)
-            self.look_buttons['none'].setChecked(True);return
-        self.look=(base,look_id);self.look_strength.setEnabled(True)
-        self.look_buttons[look_id].setChecked(True);self._lay_look(color_looks.blend(base,color_looks.BY_ID[look_id][1],self.look_strength.value()/100))
-    def look_strength_changed(self,value):
-        self.look_strength_value.setText(f'{value}%')
-        if self.look and not self.busy:
-            base,look_id=self.look;self._lay_look(color_looks.blend(base,color_looks.BY_ID[look_id][1],value/100))
-    def _lay_look(self,draft):
-        look=self.look;self._look_applying=True
-        try:self.populate(draft);self.look=look;self.touched()
-        finally:self._look_applying=False
-    def set_look_thumbnails(self,thumbs):
-        for look_id,button in self.look_buttons.items():
-            image=thumbs.get(look_id) if thumbs else None
-            button.setIcon(QIcon(QPixmap.fromImage(image)) if isinstance(image,QImage) and not image.isNull() else QIcon())
+    def open_studio(self):
+        from . import looks_studio_dialog
+        self.flush();looks_studio_dialog.open_looks_studio(self.page)
     def set_parameter(self,key,value):
         if not self.busy:self.draft[key]=value;self.touched()
     def wheel_changed(self,key):
@@ -694,7 +709,7 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         self.strength_value.setText(f'{value}%')
         if not self.busy and 'lut' in self.draft:self.draft['lut']['strength']=value/100;self.touched()
     def reset_draft(self):
-        self.drop_look();self.populate({});self.commit_timer.stop();self.commit_live()
+        self.looks.set_spec(None);self.populate({});self.commit_timer.stop();self.commit_live()
     def populate(self,spec):
         self.busy=True;self.draft=deepcopy(spec)
         try:
@@ -722,10 +737,11 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
             self.target.setText(str(exc));self.target.setToolTip('');self.identity=None;return ''
         identity=(id(self.page.project),track.id,clip.id)
         if identity!=self.identity and self.commit_timer.isActive():self.flush()
-        current=clip.effects.get(color.GRADE) or {}
-        if identity!=self.identity or (current!=self.prior and current!=stored_grade(self.draft)):
+        current={key:clip.effects.get(key) or None for key in (color.GRADE,color.LOOKS)}
+        if identity!=self.identity or (current!=self.prior and current!=self.stored()):
             if identity!=self.identity:self.clear_preview()
-            self.identity=identity;self.prior=deepcopy(current);self.drop_look();self.populate(current)
+            self.identity=identity;self.prior=deepcopy(current)
+            self.looks.set_spec(current[color.LOOKS]);self.populate(current[color.GRADE] or {})
         elif current!=self.prior:
             self.prior=deepcopy(current)
         text=self.clip_label(track,clip);self.target.setToolTip(text)
@@ -736,10 +752,10 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
             self.commit_timer.stop();self.commit_live();return
         try:
             if not self.identity:raise ValueError('请选中一个视频片段')
-            self.commit_timer.stop();value=stored_grade(self.draft) or None
-            if not value:raise ValueError('草稿没有调色变化')
+            self.commit_timer.stop();values={key:value for key,value in self.stored().items() if value}
+            if not values:raise ValueError('草稿没有调色变化')
             # The grade was already written to the clip as it was made: move it onto the new layer.
-            apply_effects(self.page,{color.GRADE:value},target,self.identity,label='挂到调整图层',clear_source=True)
+            apply_effects(self.page,values,target,self.identity,label='挂到调整图层',clear_source=True)
             self.clear_preview();self.status.setText('已挂到调整图层，可撤销');self.last=None;self.refresh_target()
         except (ValueError,OSError) as exc:self.status.setText(str(exc))
 
@@ -753,15 +769,15 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         self.scope_box.show()
         if self._pin_colors:self.pin.setIcon(_icon('fa5s.thumbtack',self._pin_colors[0] if pinned else self._pin_colors[1]))
     def scope_mode(self):return SCOPE_MODES[max(0,self.scope_group.checkedId())][0]
-    def set_scope_mode(self,key):self.scope_buttons[key].setChecked(True)
+    def set_scope_mode(self,key):(self.scope_buttons.get(key) or self.scope_buttons['wave']).setChecked(True)
     def present(self,result):
-        image,scopes=result;self.snapshot=image
-        self.wave.set_data(scopes[0]);self.vector.set_data(scopes[1]);self.histogram.set_data(scopes[2] if len(scopes)>2 else None)
-        self.curve.histogram=scopes[2] if len(scopes)>2 else None;self.curve.update()
-        if len(scopes)>3:self.set_look_thumbnails(scopes[3])
+        image,(wave,histogram,picture)=result;self.snapshot=image
+        self.wave.set_data(wave);self.histogram.set_data(histogram)
+        self.curve.histogram=histogram;self.curve.update()
+        self.looks.set_picture(picture)
     def blank(self):
-        self.snapshot=None;self.wave.image=self.vector.image=None;self.histogram.set_data(None);self.wave.update();self.vector.update()
-        self.curve.histogram=None;self.curve.update();self.set_look_thumbnails({})
+        self.snapshot=None;self.wave.image=None;self.histogram.set_data(None);self.wave.update()
+        self.curve.histogram=None;self.curve.update();self.looks.set_picture(None)
     def tick(self):
         selected=self.refresh_target();stamp=int(getattr(self.page.timeline,'playhead_ms',0));project=self.page.project
         tag=(id(project),selected,self.spec_revision,stamp,self.page.undo_stack.index(),self.generation)
@@ -778,10 +794,18 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         try:
             layers=self.page._multitrack_preview_layers(stamp)
             if not layers:self.blank();return
+            from ..playback import puppet_layer
+            self._puppet_shown=any(puppet_layer.has_puppet(layer.get('effects')) for layer in layers)
+            if self._puppet_shown:puppet_layer.watch(self._puppet_recovered)
             aspect=min(4.,max(.25,(project.media.width or 16)/(project.media.height or 9)))
-            base=deepcopy(self.look[0] if self.look else self.draft)
-            self.pending=(self.pool.submit(preview_snapshot,deepcopy(layers),selected,color.grade_spec(self.draft),stamp,aspect,base),tag)
+            self.pending=(self.pool.submit(preview_snapshot,deepcopy(layers),selected,color.grade_spec(self.draft),stamp,aspect,
+                                           deepcopy(self.looks.spec)),tag)
         except (ValueError,OSError,RuntimeError) as exc:self.blank();self.status.setText(str(exc))
+    _puppet_shown=False     # the last snapshot asked for has a layer bound to a puppet
+    def _puppet_recovered(self):
+        """The preview painter is ready again (``puppet_layer.watch``): the timer takes the snapshot once more,
+        puppet drawn; a snapshot still being taken is dropped, as it may show the source."""
+        if self._puppet_shown and self.isVisible():self.generation+=1;self.last=None
     def showEvent(self,event):
         super().showEvent(event)
         if self._theme_key!=_theme().key:self.apply_theme()

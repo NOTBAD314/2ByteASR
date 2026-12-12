@@ -37,7 +37,10 @@ from ..i18n import tr
 from ..design.typography import emphasis_qss
 
 
-class SmartGlossaryWorker(QThread):
+from ..app.dialog_workers import DialogWorker
+
+
+class SmartGlossaryWorker(DialogWorker):
     """智能建词提取：Builtin / 粘贴文本 / Wiki（可选联网）+ AI 增强（可选）。"""
 
     completed = Signal(str, object, object)   # game, candidates, ai_error
@@ -88,12 +91,16 @@ class SmartGlossaryWorker(QThread):
                 html_text = self.text
                 if html_text.strip().lower().startswith("http"):
                     html_text = fetch_web_text(html_text.strip())
+                if self.isInterruptionRequested():
+                    return
                 collected = StructuredWikiSource().collect(self.game_name, html_text)
             candidates = build_candidates(collected)
             ai_error = None
             if self.mode == "ai_tsv":
                 ai_error = None
             elif self.ai_endpoint:
+                if self.isInterruptionRequested():
+                    return
                 candidates, ai_error = ai_enhance(self.ai_endpoint, candidates)
             elif not self.ai_endpoint:
                 ai_error = AiEnhancementError("missing_key", "未配置 API 密钥")
@@ -570,8 +577,8 @@ class SmartGlossaryDialog(QWidget):
         self._worker = SmartGlossaryWorker(
             self.legacy, self.game_name, mode, text, ai_endpoint, self
         )
-        self._worker.completed.connect(self._extraction_completed)
-        self._worker.failed.connect(self._extraction_failed)
+        self._worker.connect_ui(self._worker.completed, self._extraction_completed)
+        self._worker.connect_ui(self._worker.failed, self._extraction_failed)
         self._worker.start()
 
     def _extraction_completed(self, _game, candidates, ai_error):

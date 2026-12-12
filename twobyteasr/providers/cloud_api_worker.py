@@ -65,7 +65,8 @@ def run(request: dict) -> list:
     def event(kind, payload):
         if kind not in {'cue_delta', 'asr_progress', 'asr_reference_delta', 'api_usage', 'asr_request_retry',
                         'asr_retry_sweep', 'asr_request_split', 'asr_batch_stopped', 'cloud_asr_timing_repaired', 'asr_phase_timing', 'asr_language_request',
-                        'asr_shard_ready', 'mosi_scheduler', 'remote_submission_intent', 'remote_task_accepted'}:
+                        'asr_shard_ready', 'mosi_scheduler', 'remote_submission_intent', 'remote_task_accepted',
+                        'filetrans_word_timing_repair'}:
             return
         if kind == 'api_usage' and payload.get('stage') == 'asr':
             payload = dict(payload, stage=usage_stage)
@@ -233,6 +234,10 @@ def _bind_missing_stdio() -> None:
 
 def main() -> int:
     _ensure_stdio()
+    import os
+    from . import cloud_http_post
+    if os.environ.pop(cloud_http_post.ROLE, None) == '1':
+        return cloud_http_post.serve(sys.stdin.buffer, sys.stdout.buffer)
     try:
         request = json.loads(sys.stdin.read())
         write_results(request, run(request))

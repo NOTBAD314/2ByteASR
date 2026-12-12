@@ -39,8 +39,9 @@ class TimelineViewportMixin:
         track_maximum = max(0, track_height - viewport_height)
         self.vertical_scrollbar.setRange(0, track_maximum)
         self.vertical_scrollbar.setPageStep(max(1, viewport_height))
-        # 2026-09-19 P1：右缘统一控制区常驻——无纵向溢出（单轨）时滚动
-        # 条也保持可见，轨高把手不因滚动范围消失而失去入口。
+        # 2026-09-19 P1：无纵向溢出（单轨）时滚动条也保持可见。2026-12-10:
+        # the track-height grips no longer live in this column (lane edges and
+        # the 轨道高度 button do it); the column keeps its place.
         self.vertical_scrollbar.setVisible(True)
         scrollbar_height = self.horizontal_scrollbar.sizeHint().height()
         scrollbar_width = self.vertical_scrollbar.sizeHint().width()

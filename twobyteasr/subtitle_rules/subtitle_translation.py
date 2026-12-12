@@ -1506,7 +1506,7 @@ def _batch_glossary(batch: TranslationBatch, pairs: Sequence[tuple[str, str]], s
 def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, game_context: str = "",
                    glossary_pairs: Any = (), speaker_names: Mapping[str, str] | None = None,
                    source_language: str = "", math: bool = False, terminology=None,
-                   style_prompt: str = "") -> list[dict[str, str]]:
+                   style_prompt: str = "", official_terms: Any = (), knowledge: str = "") -> list[dict[str, str]]:
     """System + user messages for one batch (JSON user payload).
 
     ``style_prompt`` (2026-12-08, translation styles) replaces the tone rule
@@ -1572,6 +1572,10 @@ def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, gam
                                       for line in batch.lines if line.translate}
     if terms:
         payload['translation_terminology'] = terms
+    official_terms = list(official_terms or ())
+    if official_terms:
+        # 2026-12-09: Top-K names from installed official dictionaries (read-only).
+        payload['official_dictionary'] = official_terms
     payload["lines"] = lines
     payload["output_ids"] = list(batch.target_ids)
     from .segmentation_profiles import profile_for,language_tag,VERSION
@@ -1597,6 +1601,11 @@ def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, gam
         system = apply_style(system, style_prompt, chinese=chinese_target)
     if terms:
         system += '\n' + TERM_PROMPT
+    if official_terms:
+        from ..glossary.official_dictionary import TRANSLATION_RULE
+        system += '\n' + TRANSLATION_RULE
+    if knowledge:
+        system += knowledge          # 2026-12-09: bound knowledge-base profiles
     if math and any(has_placeholders(row["text"]) for row in lines):
         system += "\n" + FORMULA_RULE
     system += ('\nKeep exactly the supplied output IDs and one translation record per ID. '
@@ -2033,6 +2042,8 @@ class TranslationResult:
     target_at_start: str | None = None
     discarded: dict[str, str] = field(default_factory=dict)
     diagnostic: Any = field(default=None, repr=False)
+    mode: str = "single"          # 2026-12-09: "refined" = 直译 → 反思 → 润色
+    refine: Any = None             # refined_translation.RefineReport when mode is refined
 
     @property
     def succeeded(self) -> tuple[str, ...]:
@@ -2092,6 +2103,15 @@ def _call_provider(provider, messages, *, max_tokens: int, timeout: float, cance
                              **kwargs)
 
 
+def _knowledge_context(game_context: str, media: str) -> list[str]:
+    from pathlib import Path
+    from ..glossary.knowledge_base import context_strings
+    extra = [game_context]
+    if media:
+        extra += [Path(media).stem, Path(media).parent.name]
+    return context_strings(extra=extra)
+
+
 def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, game_context: str = "",
               glossary_pairs: Any = (), cancel_check: Callable[[], bool] | None = None,
               progress: Callable[[int, int, str], None] | None = None,
@@ -2100,7 +2120,8 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
               max_items: int = 40, max_chars: int = 2400, context_cues: int = 3, timeout: float = 180.0,
               retry_wait: Callable[[float], bool] | None = None,
               event: Callable[[dict], None] | None = None, workers: int = 1, entrypoint: str = "translate",
-              style_prompt: str = "") -> TranslationResult:
+              style_prompt: str = "", official_terms: bool = True, knowledge: bool = True,
+              mode: str = "single") -> TranslationResult:
     """Translate cues in timeline-ordered batches; never mutates the project.
 
     ``workers`` > 1 sends that many first-round batches at once (2026-10-22:
@@ -2129,6 +2150,19 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
     from .translation_styles import clean_prompt, style_digest
     style_prompt = clean_prompt(style_prompt)
     style_key = style_digest(style_prompt)   # "" for the standard style: cache keys stay as they were
+    # 2026-12-09: installed official dictionaries bound to this game (None when
+    # there are none: requests and cache keys stay exactly as before).
+    official = None
+    if official_terms:
+        from ..glossary.official_dictionary import translation_recall
+        official = translation_recall(source_language, target, game_context)
+    official_key = official.identity if official is not None else ""
+    knowledge_block = ""
+    if knowledge:
+        from ..glossary.knowledge_base import background_block, block_identity
+        media = str(getattr(getattr(project, 'media', None), 'path', '') or '')
+        knowledge_block = background_block(_knowledge_context(game_context, media))
+    knowledge_key = block_identity(knowledge_block) if knowledge_block else ""
     check = cancel_check or (lambda: False)
     pairs = normalize_glossary(glossary_pairs or source.inline_pairs)
     from ..glossary.translation_terms import relevant, rule_version, validation_issues, review_warnings, freeze
@@ -2231,7 +2265,9 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         result.term_versions[cue_id] = rule_version(terminology, pairs, source_language, target, term_context)
         key_inputs=dict(target=target,model=model,provider=provider_id,glossary_digest=result.term_versions[cue_id],
                         prompt_version=prompt_version,extra=_digest([_cache_extra(source,cue_id,game_context,context_cues),request_policy]
-                                                                    + ([{'style': style_key}] if style_key else [])))
+                                                                    + ([{'style': style_key}] if style_key else [])
+                                                                    + ([{'official': official_key}] if official_key else [])
+                                                                    + ([{'knowledge': knowledge_key}] if knowledge_key else [])))
         keys[cue_id] = cache_key(result.sources[cue_id],window,**key_inputs)
         previous=source.records.get(cue_id,{})
         rejected=previous.get('rejected_response') or {}
@@ -2274,9 +2310,12 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
             result.cancelled = True
             return
         ids = list(batch.target_ids)
+        official_rows = (official.terms([line.text for line in batch.lines if line.translate])
+                         if official is not None else ())
         messages = build_messages(batch, target=target, game_context=game_context, glossary_pairs=pairs,
                                   speaker_names=speaker_names, source_language=source_language, math=math,
-                                  terminology=terminology, style_prompt=style_prompt)
+                                  terminology=terminology, style_prompt=style_prompt, official_terms=official_rows,
+                                  knowledge=knowledge_block)
         with lock:
             repair_hints=[{'id':cue_id, **validation_repairs[cue_id]}
                           for cue_id in ids if cue_id in validation_repairs]
@@ -2447,6 +2486,17 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                     exhausted = True
             if check():
                 result.cancelled = True
+    # 2026-12-09 精翻: reflect on and polish the finished lines (literal lines stay on any failure).
+    if (mode == "refined" and not math and not result.fatal_error and not result.cancelled
+            and (result.translations or result.suggestions)):
+        from .refined_translation import refine_result
+        result.mode = "refined"
+        result.refine = refine_result(
+            result, client, target=target, source_language=source_language, keys=keys, cache=cache,
+            cancel_check=check, progress=progress, emit=emit,
+            terms=lambda cue_id: relevant(terminology, source_language, target, result.sources[cue_id]),
+            style_prompt=style_prompt, knowledge=knowledge_block, workers=workers, timeout=timeout)
+        result.cancelled = result.cancelled or result.refine.cancelled
     # Completion order must never change the public timeline order.
     result.translations = {i:result.translations[i] for i in requested if i in result.translations}
     result.suggestions = {i:result.suggestions[i] for i in requested if i in result.suggestions}

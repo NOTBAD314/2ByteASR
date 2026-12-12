@@ -73,7 +73,13 @@ def test_delete_undo_restores_full_tracks_order_cues_gain_and_last_track_reopen(
     project.studio_state['audio_track_gain_db']={'V2':-8,'A2':-8,'AX':-3}
     set_video_track_state(project,'V2',soloed=True,muted=True)
     before=copy.deepcopy((project.video_tracks,project.audio_tracks,project.av_track_groups,project.cues,project.speakers,project.studio_state))
+    # 2026-12-09 (user): the audio row goes alone; its video track and clips stay, without sound.
     stack=QUndoStack();stack.push(DeleteTrackCommand(project,'audio','A2'))
+    assert {t.id for t in project.video_tracks}=={'V1','V2'} and 'A2' not in {t.id for t in project.audio_tracks}
+    assert not any(c.audio_enabled for t in project.video_tracks if t.id=='V2' for c in t.clips)
+    stack.undo()
+    assert (project.video_tracks,project.audio_tracks,project.av_track_groups,project.cues,project.speakers,project.studio_state)==before
+    stack.push(DeleteTrackCommand(project,'video','V2'))
     assert {t.id for t in project.video_tracks}=={'V1'} and 'A2' not in {t.id for t in project.audio_tracks}
     stack.undo()
     assert (project.video_tracks,project.audio_tracks,project.av_track_groups,project.cues,project.speakers,project.studio_state)==before

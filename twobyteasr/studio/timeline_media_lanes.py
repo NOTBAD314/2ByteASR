@@ -24,6 +24,7 @@ class TimelineMediaLanesMixin:
             self.update()
 
     def _paint_media_drop_preview(self, painter, palette) -> None:
+        self._paint_lane_feedback(painter, palette)
         plan = getattr(self, '_media_drop_preview', None)
         if not plan or not self.project:
             return
@@ -125,7 +126,7 @@ class TimelineMediaLanesMixin:
             origin_out=clip.timeline_out_ms, origin_source_in=clip.source_in_ms,
             origin_source_out=clip.source_out_ms, preview_in=clip.timeline_in_ms,
             preview_out=clip.timeline_out_ms, min_in=low, max_out=high,
-            target_track_id=track_id, swap_target_id='', moved=False,
+            target_track_id=track_id, swap_target_id='', moved=False, new_track_index=None,
             origin_pointer_ms=self._x_to_time(x), pointer=QPointF(event.position()), modifiers=Qt.NoModifier)
         self._clip_drag['group_intervals'] = {c.id:(c.timeline_in_ms,c.timeline_out_ms)
             for t in self.project.video_tracks if t.id == track_id for c in t.clips
@@ -149,11 +150,14 @@ class TimelineMediaLanesMixin:
             earliest = min((a for a, b in drag['group_intervals'].values()), default=origin_in)
             start = origin_in + max(-earliest, delta)
             end = start + origin_out - origin_in
-            target = self._video_track_at(point.toPoint())
-            if not target:
-                audio_id = self._audio_track_at(point.toPoint())
-                target = next((g.video_track_id for g in self.project.av_track_groups
-                               if g.audio_track_id == audio_id), '')
+            # 2026-12-10: a lane, its A rows, a seam between lanes, above the top or below the bottom one.
+            from .timeline_lane_target import LaneTarget, resolve
+            drag['lane'] = lane = resolve(self, point)
+            target = lane.track_id if lane.kind == 'track' else ''
+            if lane.kind == 'new' and self._drag_new_track_index(drag, point, '') is None:
+                # Its whole lane taken right beside that lane changes nothing: it moves along its own lane.
+                target = drag['track_id']
+                drag['lane'] = lane = LaneTarget('track', track_id=target)
         elif mode == 'trim_left':
             start, end = min(origin_out - 1, max(drag['min_in'], origin_in + delta)), origin_out
         else:
@@ -185,17 +189,30 @@ class TimelineMediaLanesMixin:
             if self._snap_target and after_edge != before_edge:
                 self._snap_target = dict(self._snap_target, time=after_edge, label=self._snap_target['label'] + ' · ' + tr('帧对齐'))
         drag['preview_in'], drag['preview_out'] = start, end
-        key = (target, start, end, tuple(sorted(self.locked_speakers)))
+        beside = self._drag_new_track_index(drag, point, target) if mode == 'move' else None
+        key = (target, start, end, tuple(sorted(self.locked_speakers)), beside)
         if key != drag.get('preview_key'):
             drag['preview_key'] = key
+            from ..timeline.studio_clip_edit import ClipCollision, preview_clip_edit
             try:
-                if not target:
-                    raise ValueError('请放到视频轨道或其关联音频行；移出泳道将取消')
-                from ..timeline.studio_clip_edit import preview_clip_edit
-                drag['snapshot'] = preview_clip_edit(self.project, drag, self.locked_speakers)
+                # Above the top lane there is no track yet: one is made on the drop.
+                drag['new_track_index'] = beside if not target else None
+                if not target and beside is None:
+                    from .timeline_lane_target import OUTSIDE
+                    lane = drag.get('lane')
+                    raise ValueError(tr(lane.reason if lane is not None and lane.reason else OUTSIDE))
+                try:
+                    drag['snapshot'] = preview_clip_edit(self.project, drag, self.locked_speakers)
+                except ClipCollision:
+                    # 2026-12-09 (user): a taken spot on another track makes a track beside it, as in Premiere.
+                    if beside is None or target == drag['track_id']:
+                        raise
+                    drag['new_track_index'] = beside
+                    drag['snapshot'] = preview_clip_edit(self.project, drag, self.locked_speakers)
                 drag['invalid'] = ''
             except (ValueError, KeyError) as exc:
                 drag['snapshot'] = None
+                drag['new_track_index'] = None
                 drag['invalid'] = str(exc)
         self.setCursor(Qt.CursorShape.ForbiddenCursor if drag.get('invalid') else
                        Qt.SizeHorCursor if mode != 'move' else Qt.ClosedHandCursor)
@@ -207,6 +224,70 @@ class TimelineMediaLanesMixin:
             self._clip_scroll_timer.stop()
         drag.setdefault('update_ms', []).append((perf_counter() - started) * 1000)
         self.update()
+
+    def _drag_new_track_index(self, drag, point, target):
+        """Where in ``video_tracks`` this drag would make a track, or None (``timeline_lane_target``).
+
+        Near the seam between two lanes, above the top lane or under the bottom one: a track
+        there. Over another lane: above it for the upper half of the lane, below it for the lower
+        half, used when the spot there is taken; the main picture stays the bottom lane. Taking a
+        lane's every clip to the place right beside that lane would change nothing: None."""
+        project = self.project
+        if project is None or not project.video_tracks:
+            return None
+        from .timeline_lane_target import resolve
+        lane = drag.get('lane') or resolve(self, point)
+        tracks = [track.id for track in project.video_tracks]
+        source = drag['track_id']
+        if source not in tracks:
+            return None
+        if lane.kind == 'new' or (lane.kind == 'track' and lane.track_id != source and lane.index is not None):
+            index = lane.index
+        else:
+            return None
+        moving = set(drag.get('group_intervals', {})) | {drag['clip_id']}
+        held = {clip.id for track in project.video_tracks if track.id == source for clip in track.clips}
+        if held <= moving and index in (tracks.index(source), tracks.index(source) + 1):
+            return None
+        return index
+
+    def _paint_lane_feedback(self, painter, palette) -> None:
+        """Where a dragged clip or file goes, over everything else (2026-12-10, ``timeline_lane_target``)."""
+        from . import timeline_lane_target as lanes
+        drag = self._clip_drag
+        if drag and drag.get('moved') and drag.get('mode') == 'move' and self.project is not None:
+            lane, invalid = drag.get('lane'), str(drag.get('invalid') or '')
+            index = drag.get('new_track_index')
+            # The moved clips where they will land, on the lane they go to.
+            delta = int(drag['preview_in']) - int(drag['origin_in'])
+            spans = {**drag.get('group_intervals', {}), drag['clip_id']: (drag['origin_in'], drag['origin_out'])}
+            names = {clip.id: clip for track in self.project.video_tracks if track.id == drag['track_id']
+                     for clip in track.clips}
+            assets = {asset.asset_id: asset.display_name for asset in self.project.media_pool}
+            ghosts = [(a + delta, b + delta, assets.get(getattr(names.get(key), 'asset_id', ''), ''))
+                      for key, (a, b) in spans.items()]
+            if invalid:
+                lanes.paint(self, painter, palette, lane, invalid=invalid, fallback_track=drag['track_id'])
+            elif index is not None:
+                shown = lane if lane is not None and lane.kind == 'new' and lane.index == index else lanes.new_at(self, index)
+                lanes.paint(self, painter, palette, shown, ghosts=ghosts)
+            else:
+                target = str(drag.get('target_track_id') or drag['track_id'])
+                shown = lanes.LaneTarget('track', track_id=target)
+                other = target != drag['track_id']
+                lanes.paint(self, painter, palette, shown, ghosts=ghosts if other else (),
+                            label=lanes.label_for(self.project, shown) if other else '')
+        preview = getattr(self, '_file_drop_preview', None)
+        if preview and self.project is not None:
+            lanes.paint(self, painter, palette, preview.get('lane'), ghosts=preview.get('ghosts', ()),
+                        label=preview.get('label', ''), invalid=preview.get('message', ''),
+                        fallback_track=preview.get('fallback_track', ''))
+
+    def set_file_drop_preview(self, preview) -> None:
+        """What a file drag will do here (``file_drop``): lane, ghosts, label or message; None clears it."""
+        if preview != getattr(self, '_file_drop_preview', None):
+            self._file_drop_preview = preview
+            self.update()
 
     def _scroll_clip_drag(self):
         range_drag = self._range_drag
@@ -249,11 +330,13 @@ class TimelineMediaLanesMixin:
         threshold = 8.0 * self.visible_duration_ms / max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
         moving_ids = set(drag.get('group_intervals', {})) | {drag['clip_id']}
         candidates = [(0, '时间轴零点'), (self.playhead_ms, '播放头')]
+        from ..timeline.media_lane_index import index_for
         for track in [*self.project.video_tracks, *self.project.audio_tracks]:
-            for clip in track.clips:
-                if clip.id in moving_ids or getattr(clip, 'linked_video_clip_id', '') in moving_ids:
-                    continue
-                candidates.extend(((clip.timeline_in_ms, f'{track.id} 片段开头'), (clip.timeline_out_ms, f'{track.id} 片段结尾')))
+            index = index_for(self.project,track)
+            for ms in (start,end):
+                for target,clip,ending in index.near(ms,threshold*1.5):
+                    if clip.id not in moving_ids and getattr(clip,'linked_video_clip_id','') not in moving_ids:
+                        candidates.append((target,f"{track.id} 片段{'结尾' if ending else '开头'}"))
         candidates.extend((m.time_ms, f'标记 {m.label}') for m in sequence_of(self.project).markers)
         from ..timeline.studio_media_pool import primary_video_track_id
         primary_drag = drag['track_id'] == primary_video_track_id(self.project)
@@ -367,8 +450,10 @@ class TimelineMediaLanesMixin:
             media={asset.asset_id:asset for asset in self.project.media_pool} if self.project else {}
             for item in tracks:
                 if item is primary:continue
-                clip_by_out={c.timeline_out_ms:c for c in item.clips};clip_by_in={c.timeline_in_ms:c for c in item.clips}
-                for clip in item.clips:
+                from ..timeline.media_lane_index import index_for
+                visible = index_for(self.project,item).window(fetch_start,fetch_end)
+                clip_by_out={c.timeline_out_ms:c for c in visible};clip_by_in={c.timeline_in_ms:c for c in visible}
+                for clip in visible:
                     if clip.timeline_out_ms<fetch_start or clip.timeline_in_ms>fetch_end:
                         continue
                     asset=media.get(clip.asset_id)
@@ -380,6 +465,9 @@ class TimelineMediaLanesMixin:
         # 2026-11-09 (user screenshot): a project without video tracks has no
         # lane rect; painting the primary header into QRectF() put a clipped
         # "V1" over the ruler corner.
+        from functools import cache
+        from ..timeline.clip_matte import Links
+        mattes = cache(lambda: Links(tracks))       # 2026-12-11: worked out only when a clip shown has a matte mark
         if primary is not None and primary_id in video_rects: paint_video_track(
             painter,
             sequence,
@@ -408,9 +496,12 @@ class TimelineMediaLanesMixin:
             paint_stats=getattr(self, '_paint_item_counts', None),
             offline_sources=offline_sources,
             damage=getattr(self, '_partition_time_window', None),
+            effects={clip.id: clip.effects for clip in primary.clips},
+            mattes=mattes,
         )
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         for track in (item for item in tracks if item is not primary):
+            from ..timeline.media_lane_index import index_for
             paint_project_video_track(
                 painter,
                 track,
@@ -420,6 +511,8 @@ class TimelineMediaLanesMixin:
                 self.TRACK_HEADER_WIDTH,
                 self._content_right(),
                 self._time_to_x,
+                visible_clips=index_for(self.project,track).window(self.visible_start_ms-1,
+                    self.visible_start_ms+self.visible_duration_ms+1),
                 selected_clip_id=self.selected_video_clip_id,
                 thumbnails=thumbnails,
                 request_missing_thumbnails=self.thumbnail_requests_enabled,
@@ -431,25 +524,9 @@ class TimelineMediaLanesMixin:
                 ),
                 role_label=self._video_header_role(track.id),
                 paint_stats=getattr(self, '_paint_item_counts', None),
+                mattes=mattes,
             )
-        if self._clip_drag and self._clip_drag.get('moved'):
-            drag = self._clip_drag
-            rect = video_rects.get(drag.get('target_track_id') or drag['track_id'])
-            if rect is not None:
-                invalid = str(drag.get('invalid') or '')
-                color = QColor('#E66B79' if invalid else palette.playhead)
-                painter.save()
-                painter.setPen(QPen(color, 2))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawRect(QRectF(self.TRACK_HEADER_WIDTH, rect.top(),
-                                       self._content_right() - self.TRACK_HEADER_WIDTH, rect.height()))
-                if invalid:
-                    painter.fillRect(QRectF(self.TRACK_HEADER_WIDTH, rect.top(),
-                                           self._content_right() - self.TRACK_HEADER_WIDTH, 24), QColor(35, 25, 30, 235))
-                    painter.drawText(QRectF(self.TRACK_HEADER_WIDTH + 8, rect.top(),
-                                           self._content_right() - self.TRACK_HEADER_WIDTH - 16, 24),
-                                     Qt.AlignmentFlag.AlignVCenter, '不能放置：' + invalid)
-                painter.restore()
+        # Where a moved clip goes is drawn over everything by _paint_lane_feedback (2026-12-10).
         if self._track_reorder_drag and self._track_reorder_drag.get("target_track_id"):
             highlight = self._video_track_rect(str(self._track_reorder_drag["target_track_id"]))
             painter.fillRect(

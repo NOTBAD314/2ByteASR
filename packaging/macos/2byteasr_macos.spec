@@ -35,6 +35,8 @@ binaries=[(native['native_tools']['node']['path'],'tools/node'),
           (native['native_tools']['mpv']['path'],'tools/mpv'),
           (native['native_tools']['ffmpeg']['path'],'tools/ffmpeg/bin'),
           (native['native_tools']['ffprobe']['path'],'tools/ffmpeg/bin')]
+# Compositing kernel (scripts/macos_build.py builds it into the snapshot); gpu_engine looks in <bundle>/native.
+binaries.extend((str(path),'native') for path in (ROOT/'native/twobyte_engine/artifacts').glob('twobyte_gpu*.so'))
 # mpv's standard FFmpeg dependency shares these basenames. Explicit selected
 # full-build libraries precede discovered dependencies in Analysis's TOC.
 binaries.extend((str(path),'.') for path in selected_media_libraries(Path(native['native_tools']['ffmpeg']['path'])))

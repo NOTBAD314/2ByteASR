@@ -75,7 +75,11 @@ def legacy_curves(effects):
 
 
 def _default_geometry(clip):
-    if (clip.get("effects") or {}).get("video_keyframes"):
+    effects = clip.get("effects") or {}
+    from ..timeline.keyframe_modifiers import moves_without_keys
+    if effects.get("video_keyframes") or effects.get("crop") or effects.get("parentRef") or moves_without_keys(effects):
+        return False
+    if effects.get("layer3d"):      # a layer in space is never "the canvas itself"
         return False
     transform = clip.get('transform') or {}
     return all(transform.get(k, v) == v for k, v in _DEFAULTS.items())
@@ -114,6 +118,8 @@ def direct_video_layout(graph):
     if shows(normalized(graph.get('canvas_background'))):
         # 画布背景 (blur / colours / image) is painted by the raster compositor only.
         return None
+    if graph.get('chapter_bar'):
+        return None                     # so is 章节进度条 (2026-12-09)
     assets = {a['asset_id']: a for a in graph.get('media_pool', [])}
     from ..media.animated_gif import is_frame_image
     tracks = sorted(((i, t) for i, t in enumerate(graph.get('video_tracks', [])) if t.get('enabled', True)),
@@ -136,7 +142,7 @@ def direct_video_layout(graph):
             metadata = asset.get('video_metadata') or {}
             if masks and (not metadata.get('width') or not metadata.get('height') or not all(map(native_mask, masks))):
                 return None
-            if effects.keys() - {'blendMode', 'chromaKey', 'redactions', 'object_masks', 'video_keyframes'}:
+            if effects.keys() - {'blendMode', 'chromaKey', 'redactions', 'object_masks', 'video_keyframes', 'nestedSequence'}:
                 return None
             if not legacy_curves(effects):
                 return None

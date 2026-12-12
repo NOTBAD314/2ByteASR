@@ -171,7 +171,8 @@ def heard_tokens(media_path: str, progress=None, language: str = 'zh'
         return tokens, rows, speech
     if progress:
         progress(tr('{model} 正在生成字级时间（只听字和时间，不改你的文稿）…', model=TIMESTAMP_MODEL))
-    normalized = _transcribe_firered_worker(audio, seconds, str(resolve_model_dir('FireRedASR2-AED')))
+    normalized = _transcribe_firered_worker(audio, seconds, str(resolve_model_dir('FireRedASR2-AED')),
+                                             recheck_silence=True)
     tokens: list[Token] = []
     rows: dict[str, dict] = {}
     for index, segment in enumerate(normalized.get('segments', ()), 1):

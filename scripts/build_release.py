@@ -120,7 +120,8 @@ def main():
     # docs/api-setup: the in-app 「申请与设置 API」 tutorials are read at runtime (2026-10-14).
     for folder in ('assets', 'licenses', 'lexicons', 'renderer', 'scripts', 'twobyteasr', 'packaging', '.github/workflows',
                    'installer', 'launcher', 'third_party', 'tools/ffmpeg', 'tools/mpv', 'tools/vulkan-loader',
-                   'tools/node', 'tools/yt-dlp', 'tools/diagnostics', 'tools/crispasr', 'docs/api-setup'):
+                   'tools/node', 'tools/yt-dlp', 'tools/diagnostics', 'tools/crispasr', 'docs/api-setup',
+                   'native/twobyte_engine/artifacts'):
         for current, dirs, names in os.walk(ROOT / folder):
             dirs[:] = [n for n in dirs if n.lower() not in EXCLUDED and not n.endswith('.egg-info')]
             for name in names:
@@ -186,6 +187,10 @@ def main():
             dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED | {'node_modules', 'product-review', 'dist'}]
             attachment_paths.extend(Path(current) / n for n in names
                                     if Path(n).suffix.lower() not in {'.pyc', '.pyo', '.log'})
+    # The 3D engine is compiled from this Rust source (GPL corresponding source, 1.3.0 ships it first).
+    for current, dirs, names in os.walk(ROOT / 'native/twobyte_engine'):
+        dirs[:] = [d for d in dirs if d not in {'artifacts', 'target', '__pycache__'}]
+        attachment_paths.extend(Path(current) / n for n in names)
     # Freeze the current state, relevant architecture and rights records with
     # the candidate; never substitute a live document after a lengthy build.
     for folder in ('docs/architecture', 'docs/adr', 'docs/legal'):

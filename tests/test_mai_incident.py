@@ -130,25 +130,94 @@ def test_mai_primary_uses_bounded_quiet_ranges(monkeypatch):
                  provider=AZURE_SPEECH, api_key='test',
                  url='https://eastus.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15')
     gateway = endpoint("")
-    audio = np.ones(3600 * 16000 + 1600, dtype=np.int8)
-    for seam in (910,1812,2715,1214,2417):
-        audio[seam*16000:(seam+1)*16000] = 0
+    hour = np.ones(3600 * 16000 + 1600, dtype=np.int8)
+    hour[1812*16000:1813*16000] = 0
+    long = np.ones(7200 * 16000, dtype=np.int8)
+    for seam in (1790,3612,5385):
+        long[seam*16000:(seam+1)*16000] = 0
     calls = []
     monkeypatch.setattr(asr, '_transcribe_api_owned',
-                        lambda path,chunks,**kw:calls.append((chunks,kw)) or [])
-    for selected in (azure,gateway):
+                        lambda path,chunks,**kw:calls.append(chunks) or [])
+    def ranges(selected, audio):
         with activate_runtime_context(RuntimeContext(asr_endpoint_snapshot=selected)):
             asr.transcribe_qwen_reference('fixture', [], audio, backend_override='api')
-    azure_chunks, gateway_chunks = (row[0] for row in calls)
-    assert [row['end'] for row in azure_chunks] == pytest.approx([1214.5,2417.5,3600.1],abs=.101)
-    assert [row['end'] for row in gateway_chunks] == pytest.approx([910.5,1812.5,2715.5,3600.1],abs=.101)
-    for chunks, limit in ((azure_chunks,1350),(gateway_chunks,960)):
+        chunks = calls[-1]
         assert [row['start'] for row in chunks] == [0] + [row['end'] for row in chunks[:-1]]
-        assert all(len(row['audio'][0]) == round((row['end']-row['start'])*16000) <= limit*16000 for row in chunks)
+        assert all(len(row['audio'][0]) == round((row['end']-row['start'])*16000) for row in chunks)
         assert sum(len(row['audio'][0]) for row in chunks) == len(audio)
-    with activate_runtime_context(RuntimeContext(asr_endpoint_snapshot=azure)):
-        asr.transcribe_qwen_reference('fixture', [], audio[:1500*16000], backend_override='api')
-    assert len(calls[-1][0]) == 1
+        return [row['end'] for row in chunks]
+    # 2026-12-12: whole recordings where the channel can take them.
+    assert ranges(azure, hour) == pytest.approx([3600.1])
+    assert ranges(azure, long) == pytest.approx([3612.5,7200],abs=.101)
+    assert ranges(gateway, hour[:35*60*16000]) == [35*60]
+    assert ranges(gateway, hour) == pytest.approx([1812.5,3600.1],abs=.101)
+    assert ranges(gateway, long) == pytest.approx([1790.5,3612.5,5385.5,7200],abs=.101)
+
+
+def test_largest_requests_stay_inside_each_channels_limits():
+    from twobyteasr.providers import mai_transcribe as mai
+    search = mai.SEAM_SEARCH_SECONDS
+    # OpenRouter: base64 JSON past 25 MB is rejected; 64 kbps MP3 is 8,000 bytes/s.
+    assert (mai.GATEWAY_SINGLE_SECONDS + search) * 8000 * 4 / 3 < 24_000_000
+    # Azure REST 2025-10-15: under 2 hours and 250 MB, also when it has to be WAV.
+    assert mai.AZURE_SINGLE_SECONDS + search < 2 * 3600
+    assert (mai.AZURE_SINGLE_SECONDS + search) * 32000 < 250_000_000
+
+
+def azure_endpoint(tmp_path):
+    return dict(protocol='azure_speech_transcribe', model='MAI-Transcribe-2.5', provider='azure_speech_mai',
+                api_key='fixture', audit_root=str(tmp_path), azure_phrases=['鸣潮'],
+                url='https://eastus.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15')
+
+
+AZURE_SPOKEN = {'combinedPhrases':[{'text':'你好'}], 'phrases':[
+    {'offsetMilliseconds':1000,'durationMilliseconds':1000,'text':'你好','speaker':1,
+     'words':[{'text':'你好','offsetMilliseconds':1000,'durationMilliseconds':1000}]}]}
+
+
+@pytest.mark.parametrize('encoded, refused, sent', [
+    (True, None, ['audio/mpeg']), (False, None, ['audio/wav']), (True, 415, ['audio/mpeg','audio/wav'])])
+def test_azure_uploads_mp3_and_falls_back_to_wav(tmp_path, monkeypatch, encoded, refused, sent):
+    monkeypatch.setattr(asr,'_pcm16_wav_bytes',lambda pcm: b'RIFF')
+    monkeypatch.setattr(asr,'_mp3_upload_bytes',lambda wav: b'mp3' if encoded else None)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE,'acquire',lambda: None)
+    files = []
+    def post(url, **kwargs):
+        files.append(kwargs['files']['audio'])
+        if refused and files[-1][2] == 'audio/mpeg':
+            return SimpleNamespace(status_code=refused,reason='fixture',json=lambda: {})
+        return SimpleNamespace(status_code=200,json=lambda: AZURE_SPOKEN)
+    monkeypatch.setattr(requests,'post',post)
+    rows = asr._transcribe_qwen_api('fixture',[chunk(0,600)],_context='',_endpoint=azure_endpoint(tmp_path))
+    assert [f[2] for f in files] == sent
+    assert all(f[:2] == (('chunk.mp3',b'mp3') if f[2] == 'audio/mpeg' else ('chunk.wav',b'RIFF')) for f in files)
+    assert [(r['start'],r['end']) for r in rows] == [(1,2)]
+
+
+def test_azure_refusing_a_long_request_splits_it_and_keeps_speakers(tmp_path, monkeypatch):
+    """Microsoft: recordings with speakers have a shorter (unpublished) limit. A refusal must
+    cut the recording, not resend it without the glossary and the speaker labels."""
+    import json as jsonlib
+    audio = np.ones(80*60*16000,dtype=np.int8)
+    audio[2405*16000:2406*16000] = 0
+    monkeypatch.setattr(asr,'_pcm16_wav_bytes',lambda pcm: str(len(pcm)).encode())
+    monkeypatch.setattr(asr,'_mp3_upload_bytes',lambda wav: wav)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE,'acquire',lambda: None)
+    seen = []
+    def post(url, files, **kwargs):
+        definition = jsonlib.loads(files['definition'][1])
+        assert definition['diarization']['enabled'] and definition['phraseList']['phrases'] == ['鸣潮']
+        seen.append(int(files['audio'][1]))
+        if seen[-1] > 60*60*16000:
+            return SimpleNamespace(status_code=400,reason='fixture',
+                                   json=lambda: {'error':{'code':'InvalidArgument','message':'audio too long'}})
+        return SimpleNamespace(status_code=200,json=lambda: AZURE_SPOKEN)
+    monkeypatch.setattr(requests,'post',post)
+    rows = asr._transcribe_qwen_api('fixture',[dict(start=0,end=4800,audio=(audio,16000))],
+                                    _context='',_endpoint=azure_endpoint(tmp_path))
+    assert len(seen) == 3 and seen[0] == len(audio) == seen[1]+seen[2]
+    assert [r['start'] for r in rows] == pytest.approx([1,2406.5],abs=.101)
+    assert len({r['speaker'] for r in rows}) == 2
 
 
 @pytest.mark.parametrize("protocol", ['openrouter_verbose_json','vercel_gateway_transcription'])

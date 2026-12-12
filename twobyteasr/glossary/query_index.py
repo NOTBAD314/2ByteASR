@@ -10,6 +10,8 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+
+from ..storage.sqlite_paths import read_only_uri
 from threading import Lock
 
 from .multilingual_terms import LANGUAGES, card_rows, is_confirmed, legacy_is_confirmed, translation_state
@@ -146,7 +148,7 @@ def read_batch_summary(cache):
     if not path.is_file():
         return None
     try:
-        with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=.02)) as db:
+        with closing(sqlite3.connect(read_only_uri(path), uri=True, timeout=.02)) as db:
             row = db.execute("SELECT result FROM summary WHERE stamp=?", (key,)).fetchone()
             if row:
                 result = json.loads(row[0])
@@ -477,10 +479,7 @@ class CardIndex:
     def open(cls, path, library, revision):
         if not path.is_file():
             return None
-        uri = path.as_uri()
-        if not uri.startswith("file:///"):
-            uri = "file:////"+uri[7:]                    # a network share: SQLite takes no host name
-        db = sqlite3.connect(uri+"?mode=ro", uri=True, timeout=.1)
+        db = sqlite3.connect(read_only_uri(path), uri=True, timeout=.1)
         try:
             db.execute("BEGIN")
             row = db.execute("SELECT info FROM library WHERE library_id=? AND revision=?", (library,revision)).fetchone()

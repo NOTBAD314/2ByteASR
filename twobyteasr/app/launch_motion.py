@@ -110,6 +110,7 @@ class LaunchMotion:
         self.last_t = 0.0                                  # the time of the frame on the screen
         self._landing = None                               # the end's flight, once ``begin_landing`` ran
         self._landed = threading.Event()                   # its last frame (Home alone) is up
+        self._stopped_t = None                             # ``elapsed()`` when ``stop`` was asked
         # TWOBYTEASR_LAUNCH_MOTION_LOG=<folder>: each drawer writes its frame times there (measuring).
         self.frame_log = [] if os.environ.get('TWOBYTEASR_LAUNCH_MOTION_LOG') else None
 
@@ -154,6 +155,7 @@ class LaunchMotion:
                     json.dump(dict(at=list(at), targets=targets, t=t), handle)
                 helper.stdin.write(b'land\n')
                 helper.stdin.flush()
+                self.begin_landing(picture, at, targets, t)    # for a repaint here (``refresh``)
                 return True
             except (OSError, ValueError):
                 return False
@@ -173,6 +175,21 @@ class LaunchMotion:
     def landed(self) -> bool:
         return self._landed.is_set()
 
+    def refresh(self) -> None:
+        """Bring ``frame`` up to now for a repaint the system asks of the window (call with ``lock``).
+
+        2026-12-08 (user: Home flickers as the software loads; recorded: about 0.2 s before Home came
+        in, the bar fell from full back to about a tenth for two pictures): once the helper process
+        draws, this process's ``frame`` stays at the moment of the hand-over, an early one. When the
+        main window appeared under the launch window, Windows asked the launch window to repaint and
+        Qt painted that old frame until the helper's next one. Never raises."""
+        if not self._handed_over.is_set():
+            return                                         # this process's own thread keeps it current
+        try:
+            self._draw(self.elapsed() if self._stopped_t is None else self._stopped_t, mark=False)
+        except Exception:  # noqa: BLE001 - the frame it had
+            pass
+
     # ------------------------------------------------------------ running
     def start(self, *, helper: bool = True) -> bool:
         try:
@@ -190,6 +207,8 @@ class LaunchMotion:
 
     def stop(self, timeout: float = 0.25) -> None:
         """No frame is drawn after this returns (the window may fade or go)."""
+        if self._stopped_t is None:
+            self._stopped_t = self.elapsed()
         self._stop.set()
         with self.lock:
             pass                                           # a frame being drawn has finished
@@ -331,8 +350,9 @@ class LaunchMotion:
                     pass
 
     # ------------------------------------------------------------ one frame
-    def _draw(self, t: float) -> list:
-        """Paint the frame for time ``t`` (s); the logical rects whose pixels changed."""
+    def _draw(self, t: float, mark: bool = True) -> list:
+        """Paint the frame for time ``t`` (s); the logical rects whose pixels changed. ``mark``: this
+        is the drawer's own frame (the end counts as shown), not a repaint in the main process."""
         from PySide6.QtGui import QPainter
         if self.screen is None or self._area is None:
             return []
@@ -345,7 +365,7 @@ class LaunchMotion:
                 self.screen.draw_landing(painter, ms, landing['picture'], landing['at'], landing['targets'], landing['t'])
             finally:
                 painter.end()
-            if ms >= self.screen.landing_ms():
+            if mark and ms >= self.screen.landing_ms():
                 self._landed.set()
             return [QRectF(0, 0, self.width, self.height)]
         painter = QPainter(self.frame)

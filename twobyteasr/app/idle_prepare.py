@@ -121,6 +121,16 @@ def _dialog_or_motion() -> bool:
 def window_steps(window):
     """Studio's sheet, then whatever the home-page idle preparation has not done yet."""
     yield from _studio_sheet_steps()
+    import threading
+    def prepare_workers():
+        from ..system.resident_worker import shared_worker
+        from ..rendering.ass_compile_actor import warm_compiler
+        worker=shared_worker()
+        if worker is not None:
+            worker.call('twobyteasr.subtitle_rules.qc_process:warm',None,wait=False)
+        warm_compiler()
+    threading.Thread(target=prepare_workers,daemon=True,name='studio-idle-preparation').start()
+    yield
     # The earlier Home runner owns these pages (including their real first
     # layout/paint). Reuse it even if settings finished building first.
     start_pages(window)

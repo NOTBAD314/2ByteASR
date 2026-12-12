@@ -5,7 +5,8 @@ app's own process: the app does not carry RapidOCR or ONNX Runtime.
 
 Protocol, one JSON object per line. On start: ``{"ready": true, "version": ...}`` or
 ``{"error": ...}``. Then for every ``{"path": "<picture>"}`` on stdin: ``{"lines": [[text,
-confidence], ...]}`` or ``{"error": ...}``. ``--self-test`` loads the models, reads one
+confidence, corner points], ...], "size": [width, height]}`` or ``{"error": ...}`` (the corner
+points and size since 2026-12-09; the app also reads the older two-item rows). ``--self-test`` loads the models, reads one
 generated picture, prints the ready line and exits.
 
 usage: python -I -X utf8 -B scripts/visual_ocr_worker.py [--self-test]
@@ -46,7 +47,24 @@ def load():
 def read(engine, picture):
     result = engine(picture)
     texts, scores = getattr(result, 'txts', None) or (), getattr(result, 'scores', None) or ()
-    return [[str(text).strip(), round(float(score), 4)] for text, score in zip(texts, scores) if str(text).strip()]
+    boxes = getattr(result, 'boxes', None)
+    boxes = [] if boxes is None else list(boxes)
+    rows = []
+    for number, (text, score) in enumerate(zip(texts, scores)):
+        if not str(text).strip():
+            continue
+        corners = boxes[number] if number < len(boxes) else None
+        corners = [[round(float(x), 1), round(float(y), 1)] for x, y in corners] if corners is not None else []
+        rows.append([str(text).strip(), round(float(score), 4), corners])
+    return rows
+
+
+def size(picture):
+    if isinstance(picture, str):
+        from PIL import Image
+        with Image.open(picture) as image:
+            return list(image.size)
+    return [int(picture.shape[1]), int(picture.shape[0])]
 
 
 def main():
@@ -75,7 +93,8 @@ def main():
     for raw in sys.stdin.buffer:
         try:
             request = json.loads(raw.decode('utf-8'))
-            emit(dict(lines=read(engine, str(request['path']))))
+            path = str(request['path'])
+            emit(dict(lines=read(engine, path), size=size(path)))
         except Exception as error:  # noqa: BLE001 - one unreadable picture must not end the scan's worker
             emit(dict(error=f'{type(error).__name__}: {error}'))
     return 0

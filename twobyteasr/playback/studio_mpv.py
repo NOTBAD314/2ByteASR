@@ -8,6 +8,7 @@ import os
 import select
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -105,8 +106,13 @@ def mpv_startup_arguments(
     ipc_path: str,
     *,
     log_path: str = "",
+    scripts: Iterable[str | os.PathLike[str]] = (),
+    graphics: tuple[str, int] | None = None,
 ) -> list[str]:
     video_arguments = native_video_arguments(window_id)
+    if graphics is not None:
+        from .mpv_graphics import arguments as graphics_arguments
+        graphics_args = graphics_arguments(*graphics)
     from ..runtime_paths import detect_install_root
     caption_fonts = detect_install_root() / 'assets' / 'fonts'
     arguments = [
@@ -130,7 +136,7 @@ def mpv_startup_arguments(
         # Qt font registration is process-local. Native libass must load the
         # same shipped faces as the authoring, measurement and export paths.
         f"--sub-fonts-dir={caption_fonts}",
-        "--hwdec=auto-safe",
+        *(graphics_args if graphics is not None else ["--hwdec=auto-safe"]),
         "--vo=gpu-next",
         video_arguments[0],
         # Audio belongs to Studio's separate PCM sink. Display-sync may retime
@@ -144,6 +150,8 @@ def mpv_startup_arguments(
         "--aid=no",
         *video_arguments[1:],
         f"--input-ipc-server={ipc_path}",
+        # 2026-12-09: Studio's own scripts only (--no-config loads none of the user's).
+        *(f"--script={script}" for script in scripts),
     ]
     # Explicit, process-local diagnostic comparisons; never persisted settings.
     hwdec = os.environ.get("TWOBYTEASR_DIAGNOSTIC_HWDEC", "")
@@ -1402,6 +1410,12 @@ class MpvController:
         self._process_factory = process_factory
         self._process: subprocess.Popen | None = None
         self.instance_id = uuid.uuid4().hex
+        self.graphics_level = None
+        self.graphics_adapter = ("", "")
+        self.graphics_proven = False
+        self.graphics_proven_at = None
+        self.graphics_failure = None  # adapter, crashed mode, and whether it crashed twice
+        self.graphics_probe = False  # explicitly trying a higher mode on a recovery
         self._pipe_path = ""
         self._request_id = 0
         self._actor: _MpvCommandActor | None = None
@@ -1472,11 +1486,23 @@ class MpvController:
             path = Path(log_path)
             log_path = str(path.with_name(path.stem+'-'+self.instance_id[:10]+path.suffix))
         self._log_path = str(log_path)
+        graphics = None
+        if sys.platform == "win32":
+            from .mpv_graphics import adapter, remembered
+            self.graphics_adapter = adapter()
+            if self.graphics_level is None:
+                self.graphics_level = remembered(self.graphics_adapter)
+            graphics = self.graphics_adapter[0], self.graphics_level
+        from .mpv_motion import script_path as motion_script_path
+        motion_script = motion_script_path()
+        self.motion_script_loaded = motion_script is not None
+        self.motion_table_active = False
         try:
             with _without_system_error_boxes():
                 self._process = popen_hidden_subprocess(
                     mpv_startup_arguments(
-                        self.executable, window_id, self._pipe_path, log_path=log_path
+                        self.executable, window_id, self._pipe_path, log_path=log_path,
+                        scripts=() if motion_script is None else (motion_script,), graphics=graphics,
                     ),
                     purpose="mpv studio preview",
                     process_factory=self._process_factory,
@@ -2180,6 +2206,25 @@ class MpvController:
         if accepted:
             self._requested_geometry = geometry
             self._geometry_binding = binding
+        return accepted
+
+    def post_motion_table(self, payload: str | None) -> bool:
+        """Hand mpv's motion script a table of per-frame geometry (``None``: stop; mpv_motion).
+
+        While a table is active mpv sets the four geometry properties itself on each
+        frame; the next ``post_video_geometry`` after stopping always sends its values.
+        """
+        from .mpv_motion import SCRIPT_NAME
+        if not getattr(self, 'motion_script_loaded', False):
+            return False
+        if payload is None and not getattr(self, 'motion_table_active', False):
+            return True
+        command = ['script-message-to', SCRIPT_NAME, 'off'] if payload is None else \
+            ['script-message-to', SCRIPT_NAME, 'table', str(payload)]
+        accepted = self._post(lambda: self._send(command), coalesce_key='video-motion-table')
+        if accepted:
+            self.motion_table_active = payload is not None
+            self._requested_geometry = None   # mpv's values are the script's now
         return accepted
 
     def post_set_preview_scale(self, scale: float) -> bool:

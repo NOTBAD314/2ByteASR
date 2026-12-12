@@ -1,0 +1,4024 @@
+{
+  "format": "2ByteASR native engine crate licenses",
+  "generated_by": "scripts/collect_native_engine_licenses.py",
+  "date": "2026-12-11",
+  "module": {
+    "name": "twobyte_gpu",
+    "crate": "tb-py",
+    "build": "maturin build --release --locked",
+    "features": [
+      "pyo3/extension-module"
+    ],
+    "platforms": {
+      "windows": {
+        "target": "x86_64-pc-windows-msvc",
+        "package_path": "native/twobyte_gpu.cp310-win_amd64.pyd"
+      },
+      "macos": {
+        "target": "aarch64-apple-darwin",
+        "package_path": "native/twobyte_gpu.cpython-310-darwin.so"
+      }
+    }
+  },
+  "cargo_lock": {
+    "path": "native/twobyte_engine/Cargo.lock",
+    "registry_packages": 203
+  },
+  "rust_std": {
+    "version": "1.100.0",
+    "commit": "0ef1bc386059596dada8fb65b50425aab2ea637a",
+    "module_rustc_commits": [
+      "0ef1bc386059596dada8fb65b50425aab2ea637a"
+    ],
+    "notice": "licenses/materials/rust/rust-std-1.100.0/COPYRIGHT-library.html",
+    "notice_sha256": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799"
+  },
+  "linked": [
+    {
+      "name": "adler2",
+      "version": "2.0.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "0BSD OR MIT OR Apache-2.0",
+      "checksum": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
+      "repository": "https://github.com/oyvindln/adler2",
+      "revision": "89a031a0f42eeff31c70dc598b398cbf31f1680f",
+      "copyright": [
+        "Copyright (C) Jonas Schievink <jonasschievink@gmail.com>"
+      ],
+      "authors": [
+        "Jonas Schievink",
+        "oyvindln"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/adler2-2.0.1/LICENSE-0BSD",
+          "sha256": "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17"
+        },
+        {
+          "path": "licenses/materials/rust/adler2-2.0.1/LICENSE-APACHE",
+          "sha256": "8ada45cd9f843acf64e4722ae262c622a2b3b3007c7310ef36ac1061a30f6adb"
+        },
+        {
+          "path": "licenses/materials/rust/adler2-2.0.1/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "alloc-no-stdlib",
+      "version": "3.0.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "BSD-3-Clause",
+      "checksum": "c2fb6cfd47bf496ff64095c20eaba0c201404ee38714d4142fcfa1dc334fcc7a",
+      "repository": "https://github.com/dropbox/rust-alloc-no-stdlib",
+      "revision": "c87781251c135aa8d099da54b60287f4ff0ccf1c",
+      "copyright": [
+        "Copyright (c) 2016 Dropbox, Inc."
+      ],
+      "authors": [
+        "Daniel Reiter Horn"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/alloc-no-stdlib-3.0.0/LICENSE",
+          "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "allocator-api2",
+      "version": "0.2.22",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014",
+      "repository": "https://github.com/zakarumych/allocator-api2",
+      "revision": "e5f95eb0f8ec7569c816d01bd9a4bb1415fb995e",
+      "copyright": [],
+      "authors": [
+        "Zakarum"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/allocator-api2-0.2.22/LICENSE-APACHE",
+          "sha256": "20fe7b00e904ed690e3b9fd6073784d3fc428141dbd10b81c01fd143d0797f58"
+        },
+        {
+          "path": "licenses/materials/rust/allocator-api2-0.2.22/LICENSE-MIT",
+          "sha256": "36516aefdc84c5d5a1e7485425913a22dbda69eb1930c5e84d6ae4972b5194b9"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "arrayref",
+      "version": "0.3.9",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "BSD-2-Clause",
+      "checksum": "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb",
+      "repository": "https://github.com/droundy/arrayref",
+      "revision": "f8d0299d863922db6c409d08098941e833b70d69",
+      "copyright": [
+        "Copyright (c) 2015 David Roundy <roundyd@physics.oregonstate.edu>"
+      ],
+      "authors": [
+        "David Roundy"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/arrayref-0.3.9/LICENSE",
+          "sha256": "1bc7e6f475b3ec99b7e2643411950ae2368c250dd4c5c325f80f9811362a94a1"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "arrayvec",
+      "version": "0.7.9",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d",
+      "repository": "https://github.com/bluss/arrayvec",
+      "revision": "f1a57539648565150cace9873f86240a7186aa0e",
+      "copyright": [
+        "Copyright (c) Ulrik Sverdrup \"bluss\" 2015-2023"
+      ],
+      "authors": [
+        "bluss"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/arrayvec-0.7.9/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/arrayvec-0.7.9/LICENSE-MIT",
+          "sha256": "4da95ec4ecb65b738d470b7d762894ad9c97da93e6cbfb18b570fc2c96f4b871"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "ash",
+      "version": "0.38.0+1.3.281",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "0bb44936d800fea8f016d7f2311c6a4f97aebd5dc86f09906139ec848cf3a46f",
+      "repository": "https://github.com/ash-rs/ash",
+      "revision": "b724b78dac8d83879ed7a1aad2b91bb9f2beb5cf",
+      "copyright": [
+        "Copyright 2016 Maik Klein",
+        "Copyright (c) 2016 ASH"
+      ],
+      "authors": [
+        "Maik Klein",
+        "Benjamin Saunders",
+        "Marijn Suijten"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/ash-0.38.0+1.3.281/LICENSE-APACHE",
+          "sha256": "0e8a410375e1ee5c75c6198b08b534fec6e5edef766cf971bab4a404542636ab"
+        },
+        {
+          "path": "licenses/materials/rust/ash-0.38.0+1.3.281/LICENSE-MIT",
+          "sha256": "c733ccf8ab25df175a63d9d844677b98e3a5ab8f8de1c1616087e6868a7f948e"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "bit-set",
+      "version": "0.11.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c",
+      "repository": "https://github.com/contain-rs/bit-vec",
+      "revision": "cd5b4392be151fb507f3bdbf71ce1e73885dbc28",
+      "copyright": [
+        "Copyright (c) 2023 The Rust Project Developers"
+      ],
+      "authors": [
+        "Alexis Beingessner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/bit-set-0.11.1/LICENSE-APACHE",
+          "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+        },
+        {
+          "path": "licenses/materials/rust/bit-set-0.11.1/LICENSE-MIT",
+          "sha256": "f51ac2c59a222f7476ce507ca879960e2b64ea64bb2786eefdbeb7b0b538d1b7"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "bit-vec",
+      "version": "0.10.2",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0",
+      "repository": "https://github.com/contain-rs/bit-vec",
+      "revision": "3de27646deb47a4bd01a6ebfc29e973f5fa32506",
+      "copyright": [
+        "Copyright (c) 2023 The Rust Project Developers"
+      ],
+      "authors": [
+        "Alexis Beingessner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/bit-vec-0.10.2/LICENSE-APACHE",
+          "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+        },
+        {
+          "path": "licenses/materials/rust/bit-vec-0.10.2/LICENSE-MIT",
+          "sha256": "f51ac2c59a222f7476ce507ca879960e2b64ea64bb2786eefdbeb7b0b538d1b7"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "bitflags",
+      "version": "2.13.2",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06",
+      "repository": "https://github.com/bitflags/bitflags",
+      "revision": "80ce9b545acb0bd42150695fc351889cac1d8eb4",
+      "copyright": [
+        "Copyright (c) 2014 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/bitflags-2.13.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/bitflags-2.13.2/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "block2",
+      "version": "0.6.2",
+      "platforms": [
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5",
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "b4167b582b2f75f9a1be75495c41b765344fd03c",
+      "copyright": [],
+      "authors": [
+        "Mads Marquart"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/block2-0.6.2/LICENSE-MIT.txt",
+          "sha256": "7c4a863a2c1944510db4d425886f8c30250afbafb2757965659c3ceafc37a563"
+        },
+        {
+          "path": "licenses/materials/rust/block2-0.6.2/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "brotli-decompressor",
+      "version": "6.4.2",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "BSD-3-Clause/MIT",
+      "checksum": "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2",
+      "repository": "https://github.com/dropbox/rust-brotli-decompressor",
+      "revision": "e41b4179f5c500f1d7d4df8c38ac8d6d616fab4e",
+      "copyright": [
+        "Copyright (c) 2016 Dropbox, Inc."
+      ],
+      "authors": [
+        "Daniel Reiter Horn",
+        "The Brotli Authors"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/brotli-decompressor-6.4.2/LICENSE",
+          "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "bytemuck",
+      "version": "1.25.2",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "checksum": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797",
+      "repository": "https://github.com/Lokathor/bytemuck",
+      "revision": "f363643e951a7ac9e4b9921de982f2b0918902e3",
+      "copyright": [
+        "Copyright (c) 2019 Daniel \"Lokathor\" Gee."
+      ],
+      "authors": [
+        "Lokathor"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/bytemuck-1.25.2/LICENSE-APACHE",
+          "sha256": "e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb"
+        },
+        {
+          "path": "licenses/materials/rust/bytemuck-1.25.2/LICENSE-MIT",
+          "sha256": "9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2"
+        },
+        {
+          "path": "licenses/materials/rust/bytemuck-1.25.2/LICENSE-ZLIB",
+          "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.5",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+      "repository": "https://github.com/rust-lang/cfg-if",
+      "revision": "8b0a2b0fc1fa3b3741b9e72895f390cf499fe36f",
+      "copyright": [
+        "Copyright (c) 2014 Alex Crichton"
+      ],
+      "authors": [
+        "Alex Crichton"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/cfg-if-1.0.5/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/cfg-if-1.0.5/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "codespan-reporting",
+      "version": "0.13.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0",
+      "checksum": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681",
+      "repository": "https://github.com/brendanzab/codespan",
+      "revision": "ef354877a16c83e678051830b260a8f9a53778bd",
+      "copyright": [],
+      "authors": [
+        "Brendan Zabarauskas"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/codespan-reporting-0.13.1/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "concurrent-queue",
+      "version": "2.5.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973",
+      "repository": "https://github.com/smol-rs/concurrent-queue",
+      "revision": "e874f701f8413de01948c4903f894e5c845d8950",
+      "copyright": [],
+      "authors": [
+        "Stjepan Glavina",
+        "Taiki Endo",
+        "John Nunley"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/concurrent-queue-2.5.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/concurrent-queue-2.5.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "crossbeam-utils",
+      "version": "0.8.23",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6",
+      "repository": "https://github.com/crossbeam-rs/crossbeam",
+      "revision": "2920c984290229ab4e0ca0452ef09e48a82063f3",
+      "copyright": [
+        "Copyright (c) 2019 The Crossbeam Project Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/crossbeam-utils-0.8.23/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/crossbeam-utils-0.8.23/LICENSE-MIT",
+          "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "equivalent",
+      "version": "1.0.3",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826",
+      "repository": "https://github.com/indexmap-rs/equivalent",
+      "revision": "4ee88130bd4ab3229e785533da2af641be22deac",
+      "copyright": [
+        "Copyright (c) 2016--2023"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/equivalent-1.0.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/equivalent-1.0.3/LICENSE-MIT",
+          "sha256": "7365cc8878a1d7ce155a58c4ca09c3d7a6be413efa5334a80ea842912b669349"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "foldhash",
+      "version": "0.2.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Zlib",
+      "checksum": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
+      "repository": "https://github.com/orlp/foldhash",
+      "revision": "8f878c636fda9c9e93384824ea45e06d03f009f5",
+      "copyright": [
+        "Copyright (c) 2024 Orson Peters"
+      ],
+      "authors": [
+        "Orson Peters"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/foldhash-0.2.0/LICENSE",
+          "sha256": "b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "font-types",
+      "version": "0.12.7",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d",
+      "repository": "https://github.com/googlefonts/fontations",
+      "revision": "ef666662f5985965bbbb726c4f77d15481831a1b",
+      "copyright": [
+        "Copyright 2019 Fontations Developers",
+        "Copyright (c) 2019 Fontations Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/font-types-0.12.7/LICENSE-APACHE",
+          "sha256": "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0"
+        },
+        {
+          "path": "licenses/materials/rust/font-types-0.12.7/LICENSE-MIT",
+          "sha256": "7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "glam",
+      "version": "0.34.3",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff",
+      "repository": "https://github.com/bitshifter/glam-rs",
+      "revision": "26f184cbb7e6e71c35c624aad1eeb5e33d6ac88d",
+      "copyright": [
+        "Copyright 2020 Cameron Hart"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/glam-0.34.3/LICENSE-APACHE",
+          "sha256": "be33ddb87a30fd321ab100e2d922cba512e50ec7a63d8e62e5bfc0798dd4b585"
+        },
+        {
+          "path": "licenses/materials/rust/glam-0.34.3/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "glow",
+      "version": "0.18.0",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "checksum": "263218b0ba2b0715c3370fb04674f5f8aa331594b521c94ff0a8e4a8472d1386",
+      "repository": "https://github.com/grovesNL/glow",
+      "revision": "62250dc64e7e531c280beea251f39aa49ba0b2f1",
+      "copyright": [],
+      "authors": [
+        "Joshua Groves",
+        "Dzmitry Malyshau"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/glow-0.18.0/LICENSE-APACHE",
+          "sha256": "769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb"
+        },
+        {
+          "path": "licenses/materials/rust/glow-0.18.0/LICENSE-MIT",
+          "sha256": "30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652"
+        },
+        {
+          "path": "licenses/materials/rust/glow-0.18.0/LICENSE-ZLIB",
+          "sha256": "b3ec01ad0869c5c50937bc68780cd0bb44e235ad858dfa54a7a381dced9b115a"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "glutin_wgl_sys",
+      "version": "0.6.1",
+      "platforms": [
+        "windows"
+      ],
+      "license": "Apache-2.0",
+      "checksum": "2c4ee00b289aba7a9e5306d57c2d05499b2e5dc427f84ac708bd2c090212cf3e",
+      "repository": "https://github.com/rust-windowing/glutin",
+      "revision": "d9b4fd7036386c5f23b0a1015a31a986805d4db3",
+      "copyright": [
+        "Copyright 2022 Kirill Chibisov"
+      ],
+      "authors": [
+        "Kirill Chibisov"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/glutin_wgl_sys-0.6.1/LICENSE",
+          "sha256": "a4445427440043e8ce6fadf7a43fb906cb0d7f6c573a560a9f142cf9f9bf8ff4"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "gpu-allocator",
+      "version": "0.28.0",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "51255ea7cfaadb6c5f1528d43e92a82acb2b96c43365989a28b2d44ee38f8795",
+      "repository": "https://github.com/Traverse-Research/gpu-allocator",
+      "revision": "3d4466e3331c43d1f85b937b775427b07d7a32fe",
+      "copyright": [
+        "Copyright 2021 Traverse Research B.V.",
+        "Copyright (c) 2021 Traverse Research B.V."
+      ],
+      "authors": [
+        "Traverse Research"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/gpu-allocator-0.28.0/LICENSE-APACHE",
+          "sha256": "0178e21322b0e88aa3aeb3146f6a9611bc1f8df6d98bdfb34be28b9dd56a8107"
+        },
+        {
+          "path": "licenses/materials/rust/gpu-allocator-0.28.0/LICENSE-MIT",
+          "sha256": "ad41be6cc6538b29b9346648f41432b5e460bad6be073b5eeaa41320ea2921dc"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "half",
+      "version": "2.7.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b",
+      "repository": "https://github.com/VoidStarKat/half-rs",
+      "revision": "8cc891f3e4aad956eca7fa79b1f42f87ecd141ae",
+      "copyright": [],
+      "authors": [
+        "Kathryn Long"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/half-2.7.1/LICENSE-APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/half-2.7.1/LICENSE-MIT",
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "harfrust",
+      "version": "0.16.2",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "d29463af2039b1bd7ccf60cb9f11fafbfe14b18ab6fb1790dab57aba456e155f",
+      "repository": "https://github.com/harfbuzz/harfrust",
+      "revision": "bc38b4e8f1e42a67b063e23151346edcabdb0a91",
+      "copyright": [
+        "Copyright (c) HarfBuzz developers",
+        "Copyright (c) 2020 Yevhenii Reizner",
+        "Copyright © 1991-2026 Unicode, Inc."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/harfrust-0.16.2/LICENSE",
+          "sha256": "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2"
+        },
+        {
+          "path": "licenses/materials/rust/harfrust-0.16.2/LICENSE-UNICODE",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "hashbrown",
+      "version": "0.16.1",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100",
+      "repository": "https://github.com/rust-lang/hashbrown",
+      "revision": "1876e4f02708b93903d55ef598f68e82a826518f",
+      "copyright": [
+        "Copyright (c) 2016 Amanieu d'Antras"
+      ],
+      "authors": [
+        "Amanieu d'Antras"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/hashbrown-0.16.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/hashbrown-0.16.1/LICENSE-MIT",
+          "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "hashbrown",
+      "version": "0.17.2",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc",
+      "repository": "https://github.com/rust-lang/hashbrown",
+      "revision": "838464314d0fac9e797c9dc1da99e5a4c07c54ae",
+      "copyright": [
+        "Copyright (c) 2016 Amanieu d'Antras"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/hashbrown-0.17.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/hashbrown-0.17.2/LICENSE-MIT",
+          "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "i_float",
+      "version": "5.0.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "9ecaff1ce29bcacd72cdf581ba6fce636ef4c4e0b2da7e7846dd0137d98141e2",
+      "repository": "https://github.com/iShape-Rust/iFloat",
+      "revision": "1f3c41ef54bcdd2a7aa8b85b60e2c52c4ffdd543",
+      "copyright": [
+        "Copyright (c) 2023 iShape-Rust"
+      ],
+      "authors": [
+        "Nail Sharipov"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/i_float-5.0.0/LICENSE",
+          "sha256": "260cc580f53a756821a0f35475e2cd6da790f8fed0efc058252fe1bed8f2689e"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "i_key_sort",
+      "version": "0.12.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "14269ee362009550495e20650ff3c2bca14a8147fe251e216760381ffed90b6f",
+      "repository": "https://github.com/iShape-Rust/iKeySort",
+      "revision": "688424e09b7758d04e62e350160d164c7384f54b",
+      "copyright": [
+        "Copyright (c) 2024 iShape-Rust"
+      ],
+      "authors": [
+        "Nail Sharipov"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/i_key_sort-0.12.0/LICENSE",
+          "sha256": "47e00f18b265d350a2860d3899f17dd1c7689b966545e929df8ffa7033f5acdc"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "i_overlay",
+      "version": "9.3.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a30d80d539888b17422f35c3a7d9ab85d535975860c91cca17d01d24616bc363",
+      "repository": "https://github.com/iShape-Rust/iOverlay",
+      "revision": "5fc87dfa69706b65dadb3779c2a78cedd1ce762b",
+      "copyright": [],
+      "authors": [
+        "Nail Sharipov"
+      ],
+      "files": [],
+      "common_text": "licenses/materials/common/apache-2.0.txt",
+      "source_paths_in_module": true
+    },
+    {
+      "name": "i_shape",
+      "version": "5.0.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "fa1878f91ef7921feaf1b2346253ebc5e661878b22d5715195c1d5dcf0f20ae5",
+      "repository": "https://github.com/iShape-Rust/i_shape",
+      "revision": "761e9400bce203b27e916e4a5cee56d8b5714d54",
+      "copyright": [
+        "Copyright (c) 2023 iShape-Rust"
+      ],
+      "authors": [
+        "Nail Sharipov"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/i_shape-5.0.0/LICENSE",
+          "sha256": "260cc580f53a756821a0f35475e2cd6da790f8fed0efc058252fe1bed8f2689e"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "i_tree",
+      "version": "0.20.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "048af31de955890c62a8506fec511335a5089e91e1c516537add16f96c507d84",
+      "repository": "https://github.com/iShape-Rust/iTree",
+      "revision": "9563ed41d7f81c2b3503554895160af4c3985054",
+      "copyright": [
+        "Copyright (c) 2024 iShape-Rust"
+      ],
+      "authors": [
+        "Nail Sharipov"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/i_tree-0.20.0/LICENSE",
+          "sha256": "47e00f18b265d350a2860d3899f17dd1c7689b966545e929df8ffa7033f5acdc"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "icu_collections",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "fe090a42a0d3140fed8c63263ed1fecc02422cb2f4bfe55cd8de2de1b8e105dd",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_collections-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "icu_locale_core",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "25d29b57c17c6528d0dc4c2141cfa2d08200465acb537a3909c8b9b8a4a984c0",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_locale_core-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "icu_locale_fallback",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "406e9ae5b95d8aa37db6293405931b766a6172d1848daee22d70eb44aa78a43c",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_locale_fallback-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "icu_locale_fallback_data",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "3632ebbd0c5c3637ba1a40bdf8288f2cb9d2268e73441a69d5fc73d7cfbaa87c",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_locale_fallback_data-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "icu_normalizer",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "404a3b8c486f205c87fe7f23ab6894d84a4ad76d6e4671ae1981ba7def87c599",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_normalizer-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "icu_normalizer_data",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "20f0088bfb7441f7a37fa0c9e20cb1e9cba1cac6b9ce8cd2a6dc44294f8e8cbc",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_normalizer_data-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "icu_properties",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "2ea83d991c56158f7cf898bf86436c1dfe7c07ee82fe88951f2695c9f37a379f",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_properties-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "icu_properties_data",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "b98f29af82d02b163fe50161388350e743bb3107cc8e8c2f7314cb505faddfcf",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_properties_data-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "icu_provider",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_provider-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "icu_segmenter",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "61b195dc605f81aa181bec9b3bd14e26cc71b903e4644f6af578ca9772c7a710",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_segmenter-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "icu_segmenter_data",
+      "version": "2.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/icu_segmenter_data-2.4.0/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "indexmap",
+      "version": "2.14.2",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855",
+      "repository": "https://github.com/indexmap-rs/indexmap",
+      "revision": "41a870887c4c77adf665886e63df08f406bfe37a",
+      "copyright": [
+        "Copyright (c) 2016--2017"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/indexmap-2.14.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/indexmap-2.14.2/LICENSE-MIT",
+          "sha256": "ecc269ef87fd38a1d98e30bfac9ba964a9dbd9315c3770fed98d4d7cb5882055"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "itoa",
+      "version": "1.0.19",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4",
+      "repository": "https://github.com/dtolnay/itoa",
+      "revision": "9339ca99a43c550b5ee36e2afe524d1c90413461",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/itoa-1.0.19/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/itoa-1.0.19/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "khronos-egl",
+      "version": "6.0.0",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT/Apache-2.0",
+      "checksum": "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76",
+      "repository": "https://github.com/timothee-haudebourg/khronos-egl",
+      "revision": "5605af04fb91ca3e5cc314ac374d21c452bb6855",
+      "copyright": [],
+      "authors": [
+        "Timothée Haudebourg",
+        "Sean Kerr"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/khronos-egl-6.0.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/khronos-egl-6.0.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "kurbo",
+      "version": "0.13.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2",
+      "repository": "https://github.com/linebender/kurbo",
+      "revision": "838b69ef35f3381cefc007d86aa8364f5a6dc673",
+      "copyright": [
+        "Copyright (c) 2018 Raph Levien"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/kurbo-0.13.1/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "licenses/materials/rust/kurbo-0.13.1/LICENSE-MIT",
+          "sha256": "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "libc",
+      "version": "0.2.191",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a",
+      "repository": "https://github.com/rust-lang/libc",
+      "revision": "ccc2ff4aaab962f7fde7b8edda7379c045b1ca12",
+      "copyright": [
+        "Copyright (c) The Rust Project Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/libc-0.2.191/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/libc-0.2.191/LICENSE-MIT",
+          "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "libloading",
+      "version": "0.8.9",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "ISC",
+      "checksum": "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55",
+      "repository": "https://github.com/nagisa/rust_libloading/",
+      "revision": "f4ec9e702de2d0778bccff8525dc44e4cacac2d1",
+      "copyright": [
+        "Copyright © 2015, Simonas Kazlauskas"
+      ],
+      "authors": [
+        "Simonas Kazlauskas"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/libloading-0.8.9/LICENSE",
+          "sha256": "b29f8b01452350c20dd1af16ef83b598fea3053578ccc1c7a0ef40e57be2620f"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "libm",
+      "version": "0.2.16",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981",
+      "repository": "https://github.com/rust-lang/compiler-builtins",
+      "revision": "dfd2203a4d6110820ad7bb65cafe1bf331a03a3d",
+      "copyright": [
+        "Copyright (c) 2018 Jorge Aparicio",
+        "Copyright © 2005-2020 Rich Felker, et al.",
+        "Copyright © 1993,2004 Sun Microsystems or",
+        "Copyright © 2003-2011 David Schultz or",
+        "Copyright © 2003-2009 Steven G. Kargl or",
+        "Copyright © 2003-2009 Bruce D. Evans or",
+        "Copyright © 2008 Stephen L. Moshier or",
+        "Copyright © 2017-2018 Arm Limited"
+      ],
+      "authors": [
+        "Alex Crichton",
+        "Amanieu d'Antras",
+        "Jorge Aparicio",
+        "Trevor Gross"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/libm-0.2.16/LICENSE.txt",
+          "sha256": "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "linebender_resource_handle",
+      "version": "0.1.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4",
+      "repository": "https://github.com/linebender/raw_resource_handle",
+      "revision": "bd8694ffca7550e8d569346c50de5fdcb5c51a7f",
+      "copyright": [],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/linebender_resource_handle-0.1.1/LICENSE-APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/linebender_resource_handle-0.1.1/LICENSE-MIT",
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "litemap",
+      "version": "0.8.3",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "a14f2dad852be26bad277ae704abf27a15cbfed1",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/litemap-0.8.3/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "lock_api",
+      "version": "0.4.14",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965",
+      "repository": "https://github.com/Amanieu/parking_lot",
+      "revision": "d7828fff7b5d6327ae608e82db45f888b344449a",
+      "copyright": [
+        "Copyright (c) 2016 The Rust Project Developers"
+      ],
+      "authors": [
+        "Amanieu d'Antras"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/lock_api-0.4.14/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/lock_api-0.4.14/LICENSE-MIT",
+          "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "log",
+      "version": "0.4.35",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c",
+      "repository": "https://github.com/rust-lang/log",
+      "revision": "a46450ba763280c29d35b53aa8ad0ff1fc1d78d0",
+      "copyright": [
+        "Copyright (c) 2014 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/log-0.4.35/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/log-0.4.35/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "macro_rules_attribute",
+      "version": "0.2.3",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT OR Zlib",
+      "checksum": "b3ae8f6d608c795738406608304d30a2dfbdc8e58e44f7ba43236da5208ded3c",
+      "repository": "https://github.com/danielhenrymantilla/macro_rules_attribute-rs",
+      "revision": "ecc27fb03c53d885036a4fa053db65a889991e0d",
+      "copyright": [
+        "Copyright 2019 Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>",
+        "Copyright (c) 2019 Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>",
+        "(C) 2019 Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>"
+      ],
+      "authors": [
+        "Daniel Henry-Mantilla"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/macro_rules_attribute-0.2.3/LICENSE-APACHE",
+          "sha256": "388e98b08de12ba8a9d4575883c8b0386c747cea188ed459380fc58d60da15c9"
+        },
+        {
+          "path": "licenses/materials/rust/macro_rules_attribute-0.2.3/LICENSE-MIT",
+          "sha256": "603fb27ef3266ea516872eefd9ae587746b8c34614a35c0fb24e4e9e0c17e137"
+        },
+        {
+          "path": "licenses/materials/rust/macro_rules_attribute-0.2.3/LICENSE-ZLIB",
+          "sha256": "1c41c0e19caa2c20b0adfeb8219b606b21b7c63914aa3ae74ae3e091d7ce09ca"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "memchr",
+      "version": "2.8.4",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unlicense OR MIT",
+      "checksum": "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36",
+      "repository": "https://github.com/BurntSushi/memchr",
+      "revision": "9a179612d1a534ccd33546b9b21b44cc4ab3dfa6",
+      "copyright": [
+        "Copyright (c) 2015 Andrew Gallant"
+      ],
+      "authors": [
+        "Andrew Gallant",
+        "bluss"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/memchr-2.8.4/COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "path": "licenses/materials/rust/memchr-2.8.4/LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "path": "licenses/materials/rust/memchr-2.8.4/UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.9.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Zlib OR Apache-2.0",
+      "checksum": "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c",
+      "repository": "https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide",
+      "revision": "4e582392df3a739d2b0dfd2c537dc33e8942be38",
+      "copyright": [
+        "Copyright 2013-2014 RAD Game Tools and Valve Software",
+        "Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC",
+        "Copyright (c) 2017 Frommi",
+        "Copyright (c) 2017-2024 oyvindln",
+        "Copyright (c) 2020 Frommi"
+      ],
+      "authors": [
+        "Frommi",
+        "oyvindln",
+        "Rich Geldreich richgel99@gmail.com"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/miniz_oxide-0.9.1/LICENSE",
+          "sha256": "4108245a1f2df9d4e94df8abed5b4ba0759bb2f9b40a6b939f1be141077ae50b"
+        },
+        {
+          "path": "licenses/materials/rust/miniz_oxide-0.9.1/LICENSE-APACHE.md",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "path": "licenses/materials/rust/miniz_oxide-0.9.1/LICENSE-MIT.md",
+          "sha256": "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d"
+        },
+        {
+          "path": "licenses/materials/rust/miniz_oxide-0.9.1/LICENSE-ZLIB.md",
+          "sha256": "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "naga",
+      "version": "31.0.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "17ba9a16a6cd50901d4f029de1ad351bd014bcc23d883c66f1911b0f27b7f508",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/naga-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/naga-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "naga-types",
+      "version": "31.0.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "2428c828d90a9e4a88a0ad1a1e963136a5ae7e852c3bd9c120d6e0cdafa80cc3",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/naga-types-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/naga-types-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "num-traits",
+      "version": "0.2.19",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841",
+      "repository": "https://github.com/rust-num/num-traits",
+      "revision": "7ec3d41d39b28190ec1d42db38021107b3951f3a",
+      "copyright": [
+        "Copyright (c) 2014 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/num-traits-0.2.19/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/num-traits-0.2.19/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "objc2",
+      "version": "0.6.5",
+      "platforms": [
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8",
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "d7d2fa23ceaa5e6096c923b081040e5d81b3b9df",
+      "copyright": [],
+      "authors": [
+        "Mads Marquart"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/objc2-0.6.5/LICENSE-MIT.txt",
+          "sha256": "7c4a863a2c1944510db4d425886f8c30250afbafb2757965659c3ceafc37a563"
+        },
+        {
+          "path": "licenses/materials/rust/objc2-0.6.5/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "objc2-core-foundation",
+      "version": "0.3.2",
+      "platforms": [
+        "macos"
+      ],
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "checksum": "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536",
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "copyright": [],
+      "authors": [],
+      "files": [],
+      "common_text": "licenses/materials/common/apache-2.0.txt",
+      "source_paths_in_module": false
+    },
+    {
+      "name": "objc2-core-graphics",
+      "version": "0.3.2",
+      "platforms": [
+        "macos"
+      ],
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "checksum": "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807",
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "copyright": [],
+      "authors": [],
+      "files": [],
+      "common_text": "licenses/materials/common/apache-2.0.txt",
+      "source_paths_in_module": false
+    },
+    {
+      "name": "objc2-encode",
+      "version": "4.1.0",
+      "platforms": [
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33",
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "8d214f5477365ffcbcbb7de058c86ed9a518efb7",
+      "copyright": [],
+      "authors": [
+        "Mads Marquart"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/objc2-encode-4.1.0/LICENSE-MIT.txt",
+          "sha256": "7c4a863a2c1944510db4d425886f8c30250afbafb2757965659c3ceafc37a563"
+        },
+        {
+          "path": "licenses/materials/rust/objc2-encode-4.1.0/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "objc2-foundation",
+      "version": "0.3.2",
+      "platforms": [
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272",
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "copyright": [],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/objc2-foundation-0.3.2/LICENSE-MIT.txt",
+          "sha256": "7c4a863a2c1944510db4d425886f8c30250afbafb2757965659c3ceafc37a563"
+        },
+        {
+          "path": "licenses/materials/rust/objc2-foundation-0.3.2/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "objc2-metal",
+      "version": "0.3.2",
+      "platforms": [
+        "macos"
+      ],
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "checksum": "a0125f776a10d00af4152d74616409f0d4a2053a6f57fa5b7d6aa2854ac04794",
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "copyright": [],
+      "authors": [],
+      "files": [],
+      "common_text": "licenses/materials/common/apache-2.0.txt",
+      "source_paths_in_module": false
+    },
+    {
+      "name": "objc2-quartz-core",
+      "version": "0.3.2",
+      "platforms": [
+        "macos"
+      ],
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "checksum": "96c1358452b371bf9f104e21ec536d37a650eb10f7ee379fff67d2e08d537f1f",
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "copyright": [],
+      "authors": [],
+      "files": [],
+      "common_text": "licenses/materials/common/apache-2.0.txt",
+      "source_paths_in_module": false
+    },
+    {
+      "name": "once_cell",
+      "version": "1.21.4",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
+      "repository": "https://github.com/matklad/once_cell",
+      "revision": "80fe900b21f6d76c1a2ed74d3343e8a3a88c46d0",
+      "copyright": [],
+      "authors": [
+        "Aleksey Kladov"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/once_cell-1.21.4/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/once_cell-1.21.4/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "ordered-float",
+      "version": "5.4.0",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT",
+      "checksum": "c860fd3227ca4ac3cc032e2cd20cba3f02ccdf4b610538f8ee6584d56bb62e96",
+      "repository": "https://github.com/reem/rust-ordered-float",
+      "revision": "2409c9f6bb3c6d8ebaa7678d07629cd56bf7f0b7",
+      "copyright": [
+        "Copyright (c) 2015 Jonathan Reem"
+      ],
+      "authors": [
+        "Jonathan Reem",
+        "Matt Brubeck"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/ordered-float-5.4.0/LICENSE-MIT",
+          "sha256": "f7715d38a3fa1b4ac97c5729740752505a39cb92ee83ab5b102aeb5eaa7cdea4"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "parking_lot",
+      "version": "0.12.5",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a",
+      "repository": "https://github.com/Amanieu/parking_lot",
+      "revision": "d7828fff7b5d6327ae608e82db45f888b344449a",
+      "copyright": [
+        "Copyright (c) 2016 The Rust Project Developers"
+      ],
+      "authors": [
+        "Amanieu d'Antras"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/parking_lot-0.12.5/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/parking_lot-0.12.5/LICENSE-MIT",
+          "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "parking_lot_core",
+      "version": "0.9.12",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1",
+      "repository": "https://github.com/Amanieu/parking_lot",
+      "revision": "d7828fff7b5d6327ae608e82db45f888b344449a",
+      "copyright": [
+        "Copyright (c) 2016 The Rust Project Developers"
+      ],
+      "authors": [
+        "Amanieu d'Antras"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/parking_lot_core-0.9.12/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/parking_lot_core-0.9.12/LICENSE-MIT",
+          "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "parlance",
+      "version": "0.1.2",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "d4dcf6494b3c3efb17296ea83ed6b0040d857785b2806e66d61ef3f73f5e03ef",
+      "repository": "https://github.com/linebender/parley",
+      "revision": "030e8f77d21a23591412c9b77d22d2c48cf65e40",
+      "copyright": [
+        "Copyright 2020 the Parley Authors"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/parlance-0.1.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/parlance-0.1.2/LICENSE-MIT",
+          "sha256": "285111f788d3856f28c164b3760aa151cad55310fa16e19103f36f3052b033f0"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "parley_data",
+      "version": "0.14.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "adaec4150e143a9e107cb1d27b79874a05b7ffb451e0dbe26d90a1b5784de6fb",
+      "repository": "https://github.com/linebender/parley",
+      "revision": "030e8f77d21a23591412c9b77d22d2c48cf65e40",
+      "copyright": [
+        "Copyright 2020 the Parley Authors"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/parley_data-0.14.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/parley_data-0.14.0/LICENSE-MIT",
+          "sha256": "285111f788d3856f28c164b3760aa151cad55310fa16e19103f36f3052b033f0"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "parley_emoji",
+      "version": "0.14.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "5bbf00ee69c3c72a0ed82cd1a0f178db7953bbc9fb0e111a9f77e8cc9471f7a1",
+      "repository": "https://github.com/linebender/parley",
+      "revision": "030e8f77d21a23591412c9b77d22d2c48cf65e40",
+      "copyright": [
+        "Copyright 2020 the Parley Authors",
+        "Copyright (c) 2026 Christian Hansen <chansen@cpan.org>"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/parley_emoji-0.14.0/LICENSE-MIT",
+          "sha256": "6caf53e64c3351cb8130877247fdd39aa5a9062cf960f8c22f60cad835b1387d"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "parley_engine",
+      "version": "0.14.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "69dd62a75f25b47df7b5eebb57206a701b92b253b99500169b7aa9c7480d06b9",
+      "repository": "https://github.com/linebender/parley",
+      "revision": "030e8f77d21a23591412c9b77d22d2c48cf65e40",
+      "copyright": [
+        "Copyright 2025 the Parley Authors"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/parley_engine-0.14.0/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/parley_engine-0.14.0/LICENSE-MIT",
+          "sha256": "90add54c7f70850e6b573b0e74bf6f03bc0f19b3e8d6e1ddc4b5483d26d6133a"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "pollster",
+      "version": "1.0.3",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab",
+      "repository": "https://github.com/zesterer/pollster",
+      "revision": "3870c2593a34f012868e874ec5e4552487ad0b6a",
+      "copyright": [
+        "Copyright (c) 2020-2021 Joshua Barretto"
+      ],
+      "authors": [
+        "Joshua Barretto"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/pollster-1.0.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/pollster-1.0.3/LICENSE-MIT",
+          "sha256": "cc02a53316678ca2575cc69d12daa7b1833935d4b7742c31fbab7bd74a481077"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "polycool",
+      "version": "0.4.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6",
+      "repository": "https://github.com/linebender/kurbo",
+      "revision": "0ffc830eca99e68ba6bab54224cfac2c66bde2f9",
+      "copyright": [
+        "Copyright (c) 2018 Raph Levien"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/polycool-0.4.0/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "licenses/materials/rust/polycool-0.4.0/LICENSE-MIT",
+          "sha256": "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "potential_utf",
+      "version": "0.1.6",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "a14f2dad852be26bad277ae704abf27a15cbfed1",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/potential_utf-0.1.6/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "presser",
+      "version": "0.3.1",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa",
+      "repository": "https://github.com/EmbarkStudios/presser",
+      "revision": "eea263995892b761aae6307b0c2952cc7170a6bb",
+      "copyright": [
+        "Copyright (c) 2019 Embark Studios"
+      ],
+      "authors": [
+        "Embark",
+        "Gray Olson <gray@grayolson.com"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/presser-0.3.1/LICENSE-APACHE",
+          "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+        },
+        {
+          "path": "licenses/materials/rust/presser-0.3.1/LICENSE-MIT",
+          "sha256": "090a294a492ab2f41388252312a65cf2f0e423330b721a68c6665ac64766753b"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "profiling",
+      "version": "1.0.18",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5",
+      "repository": "https://github.com/aclysma/profiling",
+      "revision": "8271551172eb6fa4cba47369aedd93790c623df9",
+      "copyright": [],
+      "authors": [
+        "Philip Degarmo"
+      ],
+      "files": [],
+      "common_text": "licenses/materials/common/apache-2.0.txt",
+      "source_paths_in_module": false
+    },
+    {
+      "name": "pyo3",
+      "version": "0.30.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "229ca13b8a15bb0d1487b81ab975bfcd97513416499a8312011b6036e42e0de4",
+      "repository": "https://github.com/pyo3/pyo3",
+      "revision": "f168538672f2c32e32f7c1b702a502ee92de1edf",
+      "copyright": [
+        "Copyright (c) 2017-present PyO3 Project and Contributors.  https://github.com/PyO3",
+        "Copyright (c) 2023-present PyO3 Project and Contributors.  https://github.com/PyO3"
+      ],
+      "authors": [
+        "PyO3 Project and Contributors"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/pyo3-0.30.1/LICENSE-APACHE",
+          "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9"
+        },
+        {
+          "path": "licenses/materials/rust/pyo3-0.30.1/LICENSE-MIT",
+          "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "pyo3-ffi",
+      "version": "0.30.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "5e7ff73c555c286d212d4ce7e5fbda845a973c4f61bd5f160f5f2c3c2a04d1c4",
+      "repository": "https://github.com/pyo3/pyo3",
+      "revision": "f168538672f2c32e32f7c1b702a502ee92de1edf",
+      "copyright": [
+        "Copyright (c) 2017-present PyO3 Project and Contributors.  https://github.com/PyO3",
+        "Copyright (c) 2023-present PyO3 Project and Contributors.  https://github.com/PyO3"
+      ],
+      "authors": [
+        "PyO3 Project and Contributors"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/pyo3-ffi-0.30.1/LICENSE-APACHE",
+          "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9"
+        },
+        {
+          "path": "licenses/materials/rust/pyo3-ffi-0.30.1/LICENSE-MIT",
+          "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "range-alloc",
+      "version": "0.1.5",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "ca45419789ae5a7899559e9512e58ca889e41f04f1f2445e9f4b290ceccd1d08",
+      "repository": "https://github.com/gfx-rs/range-alloc",
+      "revision": "34a5b93f04850e25315f87841d2555f2c0e0ed80",
+      "copyright": [
+        "Copyright (c) 2023 The gfx-rs developers"
+      ],
+      "authors": [
+        "the gfx-rs Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/range-alloc-0.1.5/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/range-alloc-0.1.5/LICENSE.MIT",
+          "sha256": "ba00052102ed87948bb8822d6e1c496260c83042887b22bb5caad922ec025a60"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "raw-window-handle",
+      "version": "0.6.2",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "checksum": "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539",
+      "repository": "https://github.com/rust-windowing/raw-window-handle",
+      "revision": "5fda8e8420b069368e9450e70c2869e32dcdffc1",
+      "copyright": [
+        "Copyright (c) 2019 Osspial",
+        "Copyright (c) 2020 Osspial"
+      ],
+      "authors": [
+        "Osspial"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/raw-window-handle-0.6.2/LICENSE-APACHE.md",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "path": "licenses/materials/rust/raw-window-handle-0.6.2/LICENSE-MIT.md",
+          "sha256": "9c5a80639a57c1c945570e7ebbca0706305849ce3c098021325cca9db2f7acc4"
+        },
+        {
+          "path": "licenses/materials/rust/raw-window-handle-0.6.2/LICENSE-ZLIB.md",
+          "sha256": "ae895c8576e682f310fb70d93d9f99b1dd82872094c54a8f6cdfe2ca5c2d6ecb"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "raw-window-metal",
+      "version": "1.1.0",
+      "platforms": [
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "40d213455a5f1dc59214213c7330e074ddf8114c9a42411eb890c767357ce135",
+      "repository": "https://github.com/rust-windowing/raw-window-metal",
+      "revision": "1b92ba84006b2d924e066d42ed77aaa58c0b4c62",
+      "copyright": [],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/raw-window-metal-1.1.0/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "licenses/materials/rust/raw-window-metal-1.1.0/LICENSE-MIT",
+          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "read-fonts",
+      "version": "0.47.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897",
+      "repository": "https://github.com/googlefonts/fontations",
+      "revision": "73fab6938e44c6bd9f3afe2f4eda1cd66a603eec",
+      "copyright": [
+        "Copyright 2019 Fontations Developers",
+        "Copyright (c) 2019 Fontations Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/read-fonts-0.47.0/LICENSE-APACHE",
+          "sha256": "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0"
+        },
+        {
+          "path": "licenses/materials/rust/read-fonts-0.47.0/LICENSE-MIT",
+          "sha256": "7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "renderdoc-sys",
+      "version": "1.1.0",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832",
+      "repository": "https://github.com/ebkalderon/renderdoc-rs",
+      "revision": "0276afc3686dd3ee9475798ed8ab89026d74143d",
+      "copyright": [
+        "Copyright (c) 2022 Eyal Kalderon"
+      ],
+      "authors": [
+        "Eyal Kalderon"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/renderdoc-sys-1.1.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/renderdoc-sys-1.1.0/LICENSE-MIT",
+          "sha256": "24b2f2eff5a7622e87162823e260f00c6dfbce0e26d585d3d28c785f1edc80ed"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "rustc-hash",
+      "version": "1.1.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0/MIT",
+      "checksum": "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2",
+      "repository": "https://github.com/rust-lang-nursery/rustc-hash",
+      "revision": "6fc9a706a9312ee801c7e77ca06c0782fa9eadef",
+      "copyright": [],
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/rustc-hash-1.1.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/rustc-hash-1.1.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "scopeguard",
+      "version": "1.2.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49",
+      "repository": "https://github.com/bluss/scopeguard",
+      "revision": "bb988222848d39b0b9037b29da3a3a1eb05ebf4b",
+      "copyright": [
+        "Copyright (c) 2016-2019 Ulrik Sverdrup \"bluss\" and scopeguard developers"
+      ],
+      "authors": [
+        "bluss"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/scopeguard-1.2.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/scopeguard-1.2.0/LICENSE-MIT",
+          "sha256": "fb77f0a9c53e473abe5103c8632ef9f0f2874d4fb3f17cb2d8c661aab9cee9d7"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "serde",
+      "version": "1.0.230",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
+      "repository": "https://github.com/serde-rs/serde",
+      "revision": "0233d417233589e5429d6235cacdb93d738d543a",
+      "copyright": [],
+      "authors": [
+        "Erick Tryzelaar",
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/serde-1.0.230/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/serde-1.0.230/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "serde_core",
+      "version": "1.0.230",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
+      "repository": "https://github.com/serde-rs/serde",
+      "revision": "0233d417233589e5429d6235cacdb93d738d543a",
+      "copyright": [],
+      "authors": [
+        "Erick Tryzelaar",
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/serde_core-1.0.230/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/serde_core-1.0.230/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "serde_json",
+      "version": "1.0.157",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+      "repository": "https://github.com/serde-rs/json",
+      "revision": "fb0e0849a5f39efdf2847519d762fd130ec9f290",
+      "copyright": [],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/serde_json-1.0.157/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/serde_json-1.0.157/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "skrifa",
+      "version": "0.50.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe",
+      "repository": "https://github.com/googlefonts/fontations",
+      "revision": "73fab6938e44c6bd9f3afe2f4eda1cd66a603eec",
+      "copyright": [
+        "Copyright 2019 Fontations Developers",
+        "Copyright (c) 2019 Fontations Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/skrifa-0.50.0/LICENSE-APACHE",
+          "sha256": "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0"
+        },
+        {
+          "path": "licenses/materials/rust/skrifa-0.50.0/LICENSE-MIT",
+          "sha256": "7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "smallvec",
+      "version": "1.16.6",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59",
+      "repository": "https://github.com/smallvec/smallvec",
+      "revision": "347b5c346168f9648bf4298d6ed49deda7e18aeb",
+      "copyright": [
+        "Copyright (c) 2018 The Servo Project Developers"
+      ],
+      "authors": [
+        "The Servo Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/smallvec-1.16.6/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/smallvec-1.16.6/LICENSE-MIT",
+          "sha256": "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "spirv",
+      "version": "0.4.0+sdk-1.4.341.0",
+      "platforms": [
+        "windows"
+      ],
+      "license": "Apache-2.0",
+      "checksum": "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f",
+      "repository": "https://github.com/gfx-rs/rspirv",
+      "revision": "8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4",
+      "copyright": [],
+      "authors": [
+        "Lei Zhang"
+      ],
+      "files": [],
+      "common_text": "licenses/materials/common/apache-2.0.txt",
+      "source_paths_in_module": false
+    },
+    {
+      "name": "stable_deref_trait",
+      "version": "1.2.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596",
+      "repository": "https://github.com/storyyeller/stable_deref_trait",
+      "revision": "30002b4228f7cdee309217b6bf6eee099dda0b00",
+      "copyright": [
+        "Copyright (c) 2017 Robert Grosse"
+      ],
+      "authors": [
+        "Robert Grosse"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/stable_deref_trait-1.2.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/stable_deref_trait-1.2.1/LICENSE-MIT",
+          "sha256": "5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "static_assertions",
+      "version": "1.1.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f",
+      "repository": "https://github.com/nvzqz/static-assertions-rs",
+      "revision": "18bc65a094d890fe1faa5d3ccb70f12b89eabf56",
+      "copyright": [
+        "Copyright (c) 2017 Nikolai Vazquez"
+      ],
+      "authors": [
+        "Nikolai Vazquez"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/static_assertions-1.1.0/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "licenses/materials/rust/static_assertions-1.1.0/LICENSE-MIT",
+          "sha256": "ea084a2373ebc1f0902c09266e7bf25a05ab3814c1805bb017ffa7308f90c061"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "strict-num",
+      "version": "0.1.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731",
+      "repository": "https://github.com/RazrFalcon/strict-num",
+      "revision": "edf5020c215063c3a9eb8fcac463c82eaceba6df",
+      "copyright": [
+        "Copyright (c) 2022 Yevhenii Reizner"
+      ],
+      "authors": [
+        "Yevhenii Reizner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/strict-num-0.1.1/LICENSE",
+          "sha256": "3085885678bb161f6c472bbd331f66a2550b555eb76128f7f8247779128199c0"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "thiserror",
+      "version": "2.0.21",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e",
+      "repository": "https://github.com/dtolnay/thiserror",
+      "revision": "b1827ee06f81a7d7f954e676771e19a97f9f8e3b",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/thiserror-2.0.21/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/thiserror-2.0.21/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "tiny-skia",
+      "version": "0.11.4",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "BSD-3-Clause",
+      "checksum": "83d13394d44dae3207b52a326c0c85a8bf87f1541f23b0d143811088497b09ab",
+      "repository": "https://github.com/RazrFalcon/tiny-skia",
+      "revision": "ce3fe9bab0659fb928d6c22c03b74e009a8a2b77",
+      "copyright": [
+        "Copyright (c) 2011 Google Inc. All rights reserved.",
+        "Copyright (c) 2020 Yevhenii Reizner All rights reserved."
+      ],
+      "authors": [
+        "Yevhenii Reizner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/tiny-skia-0.11.4/LICENSE",
+          "sha256": "6d41e05f1d54fe726997cb0334ec539f1dff50600b1d5d90462ec2b392770ced"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "tiny-skia-path",
+      "version": "0.11.4",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "BSD-3-Clause",
+      "checksum": "9c9e7fc0c2e86a30b117d0462aa261b72b7a99b7ebd7deb3a14ceda95c5bdc93",
+      "repository": "https://github.com/RazrFalcon/tiny-skia/tree/master/path",
+      "revision": "ce3fe9bab0659fb928d6c22c03b74e009a8a2b77",
+      "copyright": [
+        "Copyright (c) 2011 Google Inc. All rights reserved.",
+        "Copyright (c) 2020 Yevhenii Reizner All rights reserved."
+      ],
+      "authors": [
+        "Yevhenii Reizner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/tiny-skia-path-0.11.4/LICENSE",
+          "sha256": "6d41e05f1d54fe726997cb0334ec539f1dff50600b1d5d90462ec2b392770ced"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "tinystr",
+      "version": "0.8.5",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/tinystr-0.8.5/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "unicode-ident",
+      "version": "1.0.27",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "checksum": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563",
+      "repository": "https://github.com/dtolnay/unicode-ident",
+      "revision": "c1ac3afb721f3cea6527bc2255340a04d0de3ca0",
+      "copyright": [
+        "Copyright © 1991-2023 Unicode, Inc."
+      ],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/unicode-ident-1.0.27/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/unicode-ident-1.0.27/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "path": "licenses/materials/rust/unicode-ident-1.0.27/LICENSE-UNICODE",
+          "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "unicode-width",
+      "version": "0.2.3",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557",
+      "repository": "https://github.com/unicode-rs/unicode-width",
+      "revision": "f8c8b20d0ef0102dc4c136bcd5a1b39d2aef8a69",
+      "copyright": [
+        "Copyright (c) 2015 The Rust Project Developers"
+      ],
+      "authors": [
+        "kwantam",
+        "Manish Goregaokar"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/unicode-width-0.2.3/COPYRIGHT",
+          "sha256": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d"
+        },
+        {
+          "path": "licenses/materials/rust/unicode-width-0.2.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/unicode-width-0.2.3/LICENSE-MIT",
+          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "utf8_iter",
+      "version": "1.1.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "af3bd9d3e571c26fcce9d033b87ea5ab061b8d2ffe9b7a5675d810d68f03edf0",
+      "repository": "https://github.com/hsivonen/utf8_iter",
+      "revision": "17ac91ec5c6e18cf31a38dc1c0a704aebd35bb1f",
+      "copyright": [],
+      "authors": [
+        "Henri Sivonen"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/utf8_iter-1.1.0/COPYRIGHT",
+          "sha256": "c30152c94a6d75e021adbc52b3a52470366a46edb917e17deae3259251af244c"
+        },
+        {
+          "path": "licenses/materials/rust/utf8_iter-1.1.0/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "licenses/materials/rust/utf8_iter-1.1.0/LICENSE-MIT",
+          "sha256": "3fa4ca83dcc9237839b1bdeb2e6d16bdfb5ec0c5ce42b24694d8bbf0dcbef72c"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "utf_types",
+      "version": "1.0.0",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6",
+      "repository": "https://github.com/hsivonen/utf_types",
+      "revision": "3e8dc643be477f9f0be8cfa21e519b742649fa80",
+      "copyright": [],
+      "authors": [
+        "Henri Sivonen"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/utf_types-1.0.0/COPYRIGHT",
+          "sha256": "3210be7332b5bdf48eb24a945258b9f38616a2cceb0dfc06e3c3c7e9740475a0"
+        },
+        {
+          "path": "licenses/materials/rust/utf_types-1.0.0/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "licenses/materials/rust/utf_types-1.0.0/LICENSE-MIT",
+          "sha256": "3fa4ca83dcc9237839b1bdeb2e6d16bdfb5ec0c5ce42b24694d8bbf0dcbef72c"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "wgpu",
+      "version": "31.0.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "317ad7329421c30fe5a69a906f730dc07af8a20df6341d9289fcff9af7a9b4cf",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "wgpu-core",
+      "version": "31.0.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "6db6d9be1e22e62742c9471baaa551f6a24accc60ae49deb1c57e43555072827",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-core-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-core-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "wgpu-core-deps-apple",
+      "version": "31.0.1",
+      "platforms": [
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a7e39e024e1959e515a4f8d25a9b5210e0dc241d9fba1db8d1dd627dfa3f5b58",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-core-deps-apple-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-core-deps-apple-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "wgpu-core-deps-windows",
+      "version": "31.0.1",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "e74fbf1552b6da5fde02f849a941b88f3758e739f1a4d28eef9a5bce03b7a0c9",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-core-deps-windows-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-core-deps-windows-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "wgpu-hal",
+      "version": "31.0.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "97ba5a341557bbb85a670e1f710ea500d069013d4add5b23eea7548a3755e2db",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-hal-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-hal-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "wgpu-naga-bridge",
+      "version": "31.0.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "c4f06350741a4f03d1e075819766f5424b5fd5dafa7b3d150db2d1bda3901229",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-naga-bridge-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-naga-bridge-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "wgpu-sync",
+      "version": "31.0.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3d69b34b28350a5c6690d7023ebf72be32c9d1abed381045a0b6bdc067f20ba8",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-sync-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-sync-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "wgpu-types",
+      "version": "31.0.1",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "0862eb6089dfbf04cf0a669346e700bd80299dba6c523c648b0d3fa57b155878",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-types-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-types-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "windows",
+      "version": "0.62.2",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "527fadee13e0c05939a6a05d5bd6eec6cd2e3dbd648b9f8e447c6518133d8580",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-0.62.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-0.62.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "windows-collections",
+      "version": "0.3.2",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "23b2d95af1a8a14a3c7367e1ed4fc9c20e0a26e79551b1454d72583c97cc6610",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-collections-0.3.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-collections-0.3.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "windows-core",
+      "version": "0.62.2",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-core-0.62.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-core-0.62.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "windows-future",
+      "version": "0.3.2",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "e1d6f90251fe18a279739e78025bd6ddc52a7e22f921070ccdc67dde84c605cb",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-future-0.3.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-future-0.3.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "windows-link",
+      "version": "0.2.1",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "d468916ac27a36fb8a12bafc1bf5c0ec2fe92238",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-link-0.2.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-link-0.2.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "windows-numerics",
+      "version": "0.3.1",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-numerics-0.3.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-numerics-0.3.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "windows-result",
+      "version": "0.4.1",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-result-0.4.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-result-0.4.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "windows-strings",
+      "version": "0.5.1",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-strings-0.5.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-strings-0.5.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "windows-threading",
+      "version": "0.2.1",
+      "platforms": [
+        "windows"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "d468916ac27a36fb8a12bafc1bf5c0ec2fe92238",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-threading-0.2.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-threading-0.2.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "writeable",
+      "version": "0.6.4",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "a14f2dad852be26bad277ae704abf27a15cbfed1",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/writeable-0.6.4/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "yoke",
+      "version": "0.8.4",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "417ef3fcf6c300b7dbd25c85531a746931c02ad536f3cf4786ed1e88223340b3",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "Manish Goregaokar"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/yoke-0.8.4/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "zerocopy",
+      "version": "0.8.66",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "checksum": "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a",
+      "repository": "https://github.com/google/zerocopy",
+      "revision": "6ad9091bae1e9e2d7007c3c77ee85a3386e688e2",
+      "copyright": [
+        "Copyright 2023 The Fuchsia Authors",
+        "Copyright 2019 The Fuchsia Authors."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/zerocopy-0.8.66/LICENSE-APACHE",
+          "sha256": "9d185ac6703c4b0453974c0d85e9eee43e6941009296bb1f5eb0b54e2329e9f3"
+        },
+        {
+          "path": "licenses/materials/rust/zerocopy-0.8.66/LICENSE-BSD",
+          "sha256": "83c1763356e822adde0a2cae748d938a73fdc263849ccff6b27776dff213bd32"
+        },
+        {
+          "path": "licenses/materials/rust/zerocopy-0.8.66/LICENSE-MIT",
+          "sha256": "1a2f5c12ddc934d58956aa5dbdd3255fe55fd957633ab7d0d39e4f0daa73f7df"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "zerofrom",
+      "version": "0.1.8",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "e9575f7e4b5aeddfeeb87ada5d3e715950e8233e",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/zerofrom-0.1.8/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "zerotrie",
+      "version": "0.2.5",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "4ea269c3bd32f0a32c321907a2ae912ba6f4649bb0fc764a15627e99a7095a3f",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "a14f2dad852be26bad277ae704abf27a15cbfed1",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/zerotrie-0.2.5/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": true
+    },
+    {
+      "name": "zerovec",
+      "version": "0.11.9",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/zerovec-0.11.9/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    },
+    {
+      "name": "zmij",
+      "version": "1.0.23",
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "license": "MIT",
+      "checksum": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+      "repository": "https://github.com/dtolnay/zmij",
+      "revision": "7b7cc48b58028e8af7be87e94c0c1c8936f1a57c",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/zmij-1.0.23/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "common_text": null,
+      "source_paths_in_module": false
+    }
+  ],
+  "compile_time": [
+    {
+      "name": "autocfg",
+      "version": "1.5.1",
+      "license": "Apache-2.0 OR MIT"
+    },
+    {
+      "name": "bytemuck_derive",
+      "version": "1.12.1",
+      "license": "Zlib OR Apache-2.0 OR MIT"
+    },
+    {
+      "name": "cfg_aliases",
+      "version": "0.2.2",
+      "license": "MIT"
+    },
+    {
+      "name": "displaydoc",
+      "version": "0.2.7",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "document-features",
+      "version": "0.2.12",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "gl_generator",
+      "version": "0.14.0",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "heck",
+      "version": "0.5.0",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "khronos_api",
+      "version": "3.1.0",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "litrs",
+      "version": "1.1.0",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "macro_rules_attribute-proc_macro",
+      "version": "0.2.3",
+      "license": "Apache-2.0 OR MIT OR Zlib"
+    },
+    {
+      "name": "pastey",
+      "version": "0.2.3",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "proc-macro2",
+      "version": "1.0.107",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "pyo3-build-config",
+      "version": "0.30.1",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "pyo3-macros",
+      "version": "0.30.1",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "pyo3-macros-backend",
+      "version": "0.30.1",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "quote",
+      "version": "1.0.47",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "serde_derive",
+      "version": "1.0.230",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "syn",
+      "version": "2.0.119",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "syn",
+      "version": "3.0.10",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "synstructure",
+      "version": "0.14.0",
+      "license": "MIT"
+    },
+    {
+      "name": "target-lexicon",
+      "version": "0.13.6",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "name": "thiserror-impl",
+      "version": "2.0.21",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "windows-implement",
+      "version": "0.60.2",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "windows-interface",
+      "version": "0.59.3",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "xml-rs",
+      "version": "0.8.29",
+      "license": "MIT"
+    },
+    {
+      "name": "yoke-derive",
+      "version": "0.8.4",
+      "license": "Unicode-3.0"
+    },
+    {
+      "name": "zerocopy-derive",
+      "version": "0.8.66",
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT"
+    },
+    {
+      "name": "zerofrom-derive",
+      "version": "0.1.8",
+      "license": "Unicode-3.0"
+    },
+    {
+      "name": "zerovec-derive",
+      "version": "0.11.7",
+      "license": "Unicode-3.0"
+    }
+  ],
+  "dev_only": [
+    {
+      "name": "crc32fast",
+      "version": "1.5.6",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "fdeflate",
+      "version": "0.3.7",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "flate2",
+      "version": "1.1.11",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.8.9",
+      "license": "MIT OR Zlib OR Apache-2.0"
+    },
+    {
+      "name": "png",
+      "version": "0.18.1",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "simd-adler32",
+      "version": "0.3.10",
+      "license": "MIT"
+    }
+  ],
+  "not_built": [
+    {
+      "name": "android_system_properties",
+      "version": "0.1.7",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "bumpalo",
+      "version": "3.20.4",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "crunchy",
+      "version": "0.2.4",
+      "license": "MIT"
+    },
+    {
+      "name": "dispatch2",
+      "version": "0.3.1",
+      "license": ""
+    },
+    {
+      "name": "dlib",
+      "version": "0.5.3",
+      "license": "MIT"
+    },
+    {
+      "name": "euclid",
+      "version": "0.22.14",
+      "license": ""
+    },
+    {
+      "name": "futures-core",
+      "version": "0.3.34",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "futures-task",
+      "version": "0.3.34",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "futures-util",
+      "version": "0.3.34",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "jni-sys",
+      "version": "0.3.1",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "jni-sys",
+      "version": "0.4.1",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "jni-sys-macros",
+      "version": "0.4.1",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "js-sys",
+      "version": "0.3.107",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "ndk-sys",
+      "version": "0.6.0+11769913",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "objc2-io-surface",
+      "version": "0.3.2",
+      "license": ""
+    },
+    {
+      "name": "pin-project-lite",
+      "version": "0.2.19",
+      "license": "Apache-2.0 OR MIT"
+    },
+    {
+      "name": "pkg-config",
+      "version": "0.3.34",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "portable-atomic",
+      "version": "1.15.0",
+      "license": "Apache-2.0 OR MIT"
+    },
+    {
+      "name": "portable-atomic-util",
+      "version": "0.2.8",
+      "license": "Apache-2.0 OR MIT"
+    },
+    {
+      "name": "redox_syscall",
+      "version": "0.5.18",
+      "license": "MIT"
+    },
+    {
+      "name": "rustversion",
+      "version": "1.0.23",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "slab",
+      "version": "0.4.12",
+      "license": "MIT"
+    },
+    {
+      "name": "slotmap",
+      "version": "1.1.1",
+      "license": "Zlib"
+    },
+    {
+      "name": "termcolor",
+      "version": "1.4.1",
+      "license": ""
+    },
+    {
+      "name": "tokio",
+      "version": "1.54.1",
+      "license": "MIT"
+    },
+    {
+      "name": "version_check",
+      "version": "0.9.5",
+      "license": "MIT/Apache-2.0"
+    },
+    {
+      "name": "wasm-bindgen",
+      "version": "0.2.130",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "wasm-bindgen-futures",
+      "version": "0.4.80",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "wasm-bindgen-macro",
+      "version": "0.2.130",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "wasm-bindgen-macro-support",
+      "version": "0.2.130",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "wasm-bindgen-shared",
+      "version": "0.2.130",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "wayland-sys",
+      "version": "0.31.11",
+      "license": "MIT"
+    },
+    {
+      "name": "web-sys",
+      "version": "0.3.107",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "wgpu-core-deps-emscripten",
+      "version": "31.0.1",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "wgpu-core-deps-linux-android-bsd",
+      "version": "31.0.1",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "winapi-util",
+      "version": "0.1.11",
+      "license": ""
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.61.2",
+      "license": ""
+    },
+    {
+      "name": "zlib-rs",
+      "version": "0.6.9",
+      "license": ""
+    }
+  ],
+  "notes": [
+    "linked：cargo tree -p tb-py -e normal,no-proc-macro --target <module.platforms 里的目标> --features pyo3/extension-module；platforms 是链接了它的平台。",
+    "compile_time：过程宏、构建脚本和它们的依赖，只在编译时由 rustc 运行，不链接进模块。",
+    "dev_only：只给测试。not_built：Cargo.lock 里有，但 Windows 和 Mac 的构建都用不到（只给别的平台，或只在没开的特性里）。",
+    "source_paths_in_module：本机已构建的模块（Windows）里还留着这个 crate 的源码路径（panic 位置）；false 不代表没链接，内联或没有 panic 的代码不留路径。"
+  ]
+}

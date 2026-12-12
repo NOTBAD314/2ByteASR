@@ -5,6 +5,7 @@ from dataclasses import replace
 from fractions import Fraction
 import math
 from pathlib import Path
+from functools import lru_cache
 from time import monotonic
 from threading import Event
 from uuid import uuid4
@@ -19,9 +20,11 @@ def has_video_effects(graph):
         from ..playback.video_effects_engine import known_seams
         if known_seams(graph['clip_transitions']):
             return True
-    keys = ('object_masks','video_keyframes','fxStack','fxLayer','colorGradeV1',
-            'colorAdjustmentV1','colorShadersV1','colorOfxFiltersV1')
-    return any(any(effects.get(key) for key in keys)
+    from ..playback.color_grading_engine import has_color
+    from ..timeline.keyframe_modifiers import moves_without_keys
+    keys = ('object_masks','video_keyframes','fxStack','fxLayer','crop','parentRef','layer3d','puppet','contentLayer',
+            'trackMatte','matteSource')
+    return any(any(effects.get(key) for key in keys) or has_color(effects) or moves_without_keys(effects)
                for track in graph.get('video_tracks', ()) for clip in track['clips']
                if (effects := clip.get('effects')))
 
@@ -29,8 +32,10 @@ def has_video_effects(graph):
 def split_effects(graph, start, fps, count, captions):
     """Return the clean graph plus disjoint [first, last) raster windows."""
     from ..playback import color_grading_engine as color
+    from ..playback.adjustment_transform import may_move
     from .export_filtergraph import direct_video_layout
     from .adjustment_masks import fold_adjustment
+    from ..timeline import clip_matte
     folded = fold_adjustment(graph)
     if folded is not graph and all(native_mask(row) for row in folded['video_tracks'][0]['clips'][0]['effects']['object_masks']):
         graph = folded
@@ -47,6 +52,8 @@ def split_effects(graph, start, fps, count, captions):
         keep = []
         for clip in track['clips']:
             effects = clip.get('effects') or {}
+            if clip_matte.hidden(effects):
+                continue        # only there to cut another layer, whose whole length is painted below
             meta = assets[clip['asset_id']].get('video_metadata') or {}
             t0, t1 = map(Fraction, (clip['timeline_in_ms'], clip['timeline_out_ms']))
             rate = Fraction(str(clip.get('playback_rate',1)))
@@ -55,6 +62,8 @@ def split_effects(graph, start, fps, count, captions):
                 high = Fraction(str(row.get('end_ms',clip['source_out_ms'])))
                 add(max(t0,t0+(low-clip['source_in_ms'])/rate),
                     min(t1,t0+(high-clip['source_in_ms'])/rate))
+            if effects.get('trackMatte'):
+                add(t0,t1)
             cutout = False
             native = []
             for row in effects.pop('object_masks', ()):
@@ -71,7 +80,9 @@ def split_effects(graph, start, fps, count, captions):
             if color.has_color(effects):
                 add(t0,t1)
             adjustment = effects.get('fxLayer') == 'adjustment' or effects.get(color.ADJUSTMENT)
-            for key in (color.GRADE,color.ADJUSTMENT,color.NATIVE,color.SHADER):
+            if adjustment and may_move(clip):
+                add(t0,t1)
+            for key in (color.GRADE,color.ADJUSTMENT,color.NATIVE,color.SHADER,color.LOOKS):
                 effects.pop(key,None)
             if not cutout and not adjustment:
                 keep.append(clip)
@@ -114,6 +125,15 @@ def split_effects(graph, start, fps, count, captions):
     return clean, merged, bool(shield)
 
 
+def _with_chapter_bar(graph, count, split):
+    """``split(graph)`` without the 章节进度条 (2026-12-09); with one, every frame carries it and is painted."""
+    clean, merged, shield = split({key: value for key, value in graph.items() if key != 'chapter_bar'})
+    if graph.get('chapter_bar'):
+        clean['video_tracks'] = []
+        merged = [(0, count)] if count else []
+    return clean, merged, shield
+
+
 class WindowDecoder:
     """Seek to the preceding keyframe, then keep one current and one future PTS."""
     def __init__(self, path, cancelled, backend="cpu"):
@@ -121,13 +141,19 @@ class WindowDecoder:
         self.container, self.stream, self.backend = open_decoder(path,backend)
         self.origin = Fraction(self.container.start_time or 0,1_000_000)
         self.cancelled = cancelled
-        self.frames = self.current = self.future = None
+        self.frames = self.current = self.future = self.cursor = None
+        self.path=path
 
     def close(self):
         self.container.close()
 
     def read(self, seconds, *, context):
         from ..playback.video_decode_worker import display_bgra, decode_skipping_damaged
+        shared=getattr(self.cancelled,'shared_source_picture',None)
+        stamp=(self.path,seconds,context.get('timeline_frame_index'))
+        if shared and shared[0]==stamp:
+            _,self.current,pixels,opaque=shared
+            return pixels,dict(context,source_opaque=opaque,exclusive_bgra=False)
         target = seconds + self.origin
         if self.frames is None:
             # Some recording indexes overshoot the requested keyframe. Verify
@@ -148,15 +174,17 @@ class WindowDecoder:
                 self.future = next(self.frames,None)
             if self.future is None or self.future.pts*self.future.time_base > target:
                 break
-            self.current, self.future = self.future, None
-        picture = self.current or self.future
+            self.cursor, self.future = self.future, None
+        picture = self.cursor or self.future
         if picture is None:
             raise ValueError(f"无法读取视频帧 {float(seconds):.6f}s")
         self.current = picture
         opaque = not picture.format.has_palette and not any(c.is_alpha for c in picture.format.components)
-        return display_bgra(picture,float(self.stream.sample_aspect_ratio or 1),
-                            (16*picture.width,16*picture.height),copy=False), dict(context, source_opaque=opaque,
-                                exclusive_bgra=picture.format.name != 'bgra')
+        pixels=display_bgra(picture,float(self.stream.sample_aspect_ratio or 1),
+                            (16*picture.width,16*picture.height),copy=False)
+        if shared is not None:
+            shared[:]=[stamp,picture,pixels,opaque]
+        return pixels,dict(context,source_opaque=opaque,exclusive_bgra=shared is None and picture.format.name!='bgra')
 
 
 def ordered_frames(plan, graph, shield, cancelled, spans):
@@ -212,6 +240,35 @@ def ordered_frames(plan, graph, shield, cancelled, spans):
         producer.join()
 
 
+def _source_color(plan):
+    """Keep a common source matrix; sources with different matrices share a BT.709 output."""
+    paths = {plan['assets'][clip['asset_id']]['canonical_source'] for clip in plan['clips']}
+    reference = None
+    for path in paths:
+        try:
+            stat = Path(path).stat()
+            current = _input_color(str(path), stat.st_size, stat.st_mtime_ns)
+        except (OSError, ValueError, StopIteration, IndexError):
+            current = (1, 1, 1, 1)
+        if reference is not None and reference != current:
+            return (1, 1, 1, 1)
+        reference = current
+    return reference or (1, 1, 1, 1)
+
+
+@lru_cache(maxsize=128)
+def _input_color(path, size, mtime):
+    import av
+    from ..playback.video_decode_worker import sdr_matrix
+    with av.open(path, timeout=4) as container:
+        codec = container.streams.video[0].codec_context
+        if codec.format is not None and not codec.format.is_rgb:
+            matrix = sdr_matrix(codec.colorspace, codec.height)
+            if matrix in (1, 5, 6) and codec.color_range in (0, 1, 2):
+                return (1, int(matrix), int(codec.color_primaries), int(codec.color_trc))
+    return (1, 1, 1, 1)
+
+
 @contextmanager
 def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ranged=None, resolve_clean=False):
     from .timeline_media import export_range_graph, resolve_video_graph
@@ -228,7 +285,11 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
         yield replace(job,export_context=dict(job.export_context,effects_prepared=False))
         return
     fps, start, _, count = _video_frame_clock(Path(ffmpeg),job)
-    clean, spans, shield = split_effects(graph,Fraction(str(start)),Fraction(str(fps)),count,bool(job.ass_path or advanced))
+    clean, spans, shield = _with_chapter_bar(graph, count, lambda bare: split_effects(
+        bare,Fraction(str(start)),Fraction(str(fps)),count,bool(job.ass_path or advanced)))
+    if job.export_context.get('damage_recovery'):
+        spans = [(0, count)]
+        clean['video_tracks'] = []
     from .native_mask_mattes import prepared_mattes
     if not spans:
         with prepared_mattes(clean,Fraction(str(start)),Fraction(str(fps)),count,cancelled) as mattes:
@@ -243,7 +304,13 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
         for key in ('media_pool','audio_mix','media_time_contract','media_timebases'):
             if key in resolved:
                 clean[key] = resolved[key]
-    plan = _composition_plan(Path(ffmpeg),replace(job,video_graph=resolved),indexes={})
+    indexed_job = replace(job, video_graph=resolved)
+    if job.export_context.get('damage_recovery'):
+        from .video_export import preflight_video_job
+        indexes = preflight_video_job(ffmpeg, indexed_job, cancelled=cancelled, progress=progress)
+    else:
+        indexes = {}
+    plan = _composition_plan(Path(ffmpeg), indexed_job, indexes=indexes)
     backend = job.export_context.get('decode_backend')
     # A short painter window pays the hardware download and decoder setup
     # without amortising either. Preserve an explicit decode preference.
@@ -270,12 +337,19 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
             plan['indexes'][path] = probe_media(ffmpeg,path,cancelled=cancelled)
     token = uuid4().hex
     info = dict(token=token, spans=spans, width=plan['width'],height=plan['height'],fps=fps,shield=shield)
+    color = _source_color(plan)
     total = sum(b-a for a,b in spans)
-    def feed(stdin):
+    def feed(stdin, *, section=None, stop=None, metadata=None, sharing=1):
         from contextlib import closing
         import numpy as np
         next_update = 0.
-        with closing(ordered_frames(plan,graph,shield,cancelled,spans)) as frames:
+        selected=spans if section is None else clip_spans(spans,*section)
+        stopped=lambda: bool((cancelled and cancelled()) or (stop and stop()))
+        fallback_count = 0
+        def missed():
+            nonlocal fallback_count
+            fallback_count += 1
+        with closing(ordered_frames(dict(plan, picture_fallback=missed, crew=sharing),graph,shield,stopped,selected)) as frames:
             for done,(picture,guard) in enumerate(frames,1):
                 if cancelled and cancelled():
                     raise InterruptedError('已取消画面合成')
@@ -286,16 +360,53 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
                                    if guard is not None else 0)
                 stdin.write(picture.constBits())
                 now = monotonic()
-                if progress and (now >= next_update or done == total):
+                if section is None and progress and (now >= next_update or done == total):
                     progress(export_progress(STAGE_COMPOSE_VIDEO, percent=100*done/total,
                         frame=str(done),message=f'合成蒙版、关键帧与画面效果 {done}/{total} 帧'))
                     next_update = now+.15
+        (job.completion_metadata if metadata is None else metadata)["picture_fallback_frames"] = fallback_count
     _STREAMS[token] = feed
     try:
         note_export('effect_windows',dict(frames=total,windows=spans,output_frames=count,shield=shield))
         with prepared_mattes(clean,Fraction(str(start)),Fraction(str(fps)),count,cancelled) as mattes:
+            info['sliceable'] = independent_sections(plan,mattes)
             yield replace(job, video_graph=clean,settings=replace(job.settings,fps=fps),
-                          export_context=dict(job.export_context,effect_stream=info,_native_mask_mattes=mattes))
+                          export_context=dict(job.export_context,effect_stream=info,_native_mask_mattes=mattes,
+                                              **({'_roughcut_color': color} if color else {})))
+    finally:
+        _STREAMS.pop(token,None)
+
+
+def independent_sections(plan,mattes):
+    from ..timeline.layer3d import enabled
+    # Concurrent 3D composers would share texture names in the same engine pool.
+    return not mattes and not any(enabled(c.get('effects')) for c in plan['clips'])
+
+
+def clip_spans(spans,first,last):
+    return [(max(first,a),min(last,b)) for a,b in spans if max(first,a)<min(last,b)]
+
+
+@contextmanager
+def section_stream(part,first,last,cancelled):
+    """An independent encoder input, on the original painter clock with local FFmpeg gates."""
+    from .video_export import _STREAMS
+    info = part.export_context['effect_stream']
+    if not info.get('sliceable'):
+        raise ValueError('当前效果流不支持分段')
+    ctx=dict(part.export_context)
+    spans=clip_spans(info['spans'],first,last)
+    if not spans:
+        ctx.pop('effect_stream')
+        yield replace(part,export_context=ctx)
+        return
+    original=_STREAMS[info['token']]
+    token=uuid4().hex
+    ctx['effect_stream']=dict(info,token=token,spans=[(a-first,b-first) for a,b in spans])
+    _STREAMS[token]=lambda stdin:original(stdin,section=(first,last),stop=cancelled,metadata=part.completion_metadata,
+                                           sharing=max(1,int(ctx.get('_workers') or 1)))
+    try:
+        yield replace(part,export_context=ctx)
     finally:
         _STREAMS.pop(token,None)
 

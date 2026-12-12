@@ -76,6 +76,31 @@ def sound_similarity(source, target):
     return round(SequenceMatcher(None, left, right, autojunk=False).ratio(), 3) if left and right else 0.0
 
 
+def _change_core(source, target):
+    """The two forms without their shared head and tail (个武器技 / 个武系技 -> 器 / 系)."""
+    head, limit = 0, min(len(source), len(target))
+    while head < limit and source[head] == target[head]:
+        head += 1
+    tail = 0
+    while tail < limit - head and source[-1 - tail] == target[-1 - tail]:
+        tail += 1
+    return source[head:len(source) - tail], target[head:len(target) - tail]
+
+
+@lru_cache(maxsize=4096)
+def term_sound_score(source, target):
+    """Sound similarity that shared context cannot inflate (2026-12-09).
+
+    The whole-string ratio of 个武器技 / 个武系技 is 0.875 although 器 and 系
+    only half match, and 奖金×3 / 奖金x3 scored 0.947 for a symbol swap. The
+    score averages the whole ratio with the changed core's own ratio."""
+    whole = sound_similarity(source, target)
+    core_source, core_target = _change_core(source, target)
+    if not core_source or not core_target or (core_source, core_target) == (source, target):
+        return whole
+    return round(min(whole, (whole + sound_similarity(core_source, core_target)) / 2), 3)
+
+
 def _hits(before, after, source, target):
     if not source or source == target or before == after:
         return 0

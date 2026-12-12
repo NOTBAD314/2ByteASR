@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from twobyteasr.exports.export_scratch import diagnostic_path
 import pytest
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 from twobyteasr.exports.export_media import MediaIndex, ExportMediaError, probe_media, SequentialExportDecoder
@@ -35,13 +36,13 @@ def install_index(monkeypatch,job,index):
     return calls
 
 
-def receipt(job):return json.loads(Path(job.output_path).with_suffix('.preflight.json').read_text('utf8'))
+def receipt(job):return json.loads(diagnostic_path(job, '.preflight.json').read_text('utf8'))
 
 
 def test_short_range_does_not_request_unsampled_whole_clip_out(tmp_path,monkeypatch):
     job=make_job(tmp_path);before=copy.deepcopy(job.video_graph);media=index_for(job.media_path)
     # Reproduce the old exclusive-end failure exactly; frame indexing is real.
-    with pytest.raises(ValueError):media.target(Fraction(223296,1000))
+    assert media.target(Fraction(223296,1000)) == media.last
     calls=install_index(monkeypatch,job,media)
     video_export.preflight_video_job(Path('ffmpeg.exe'),job)
     rows=receipt(job)
@@ -63,12 +64,12 @@ def test_complete_av_tail_uses_last_actual_frame_and_explicit_existing_hold(tmp_
     assert last['source_frame_interval']=='1/60'
 
 
-def test_complete_tail_beyond_existing_single_frame_bound_still_fails(tmp_path,monkeypatch):
+def test_complete_tail_holds_the_last_picture_beyond_one_frame(tmp_path,monkeypatch):
     job=make_job(tmp_path,duration=223.334,full_ms=223334)
     install_index(monkeypatch,job,index_for(job.media_path))
-    with pytest.raises(ExportMediaError,match='CLIP_MAPPING') as error:
-        video_export.preflight_video_job(Path('ffmpeg.exe'),job)
-    assert error.value.receipt['timeline_frame_index']>=13398
+    video_export.preflight_video_job(Path('ffmpeg.exe'),job)
+    assert receipt(job)[-1]['timeline_frame_index'] >= 13398
+    assert receipt(job)[-1]['boundary_clamped']
     assert job.video_graph['video_tracks'][0]['clips'][0]['source_out_ms']==223334
 
 

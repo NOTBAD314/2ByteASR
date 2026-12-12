@@ -31,16 +31,18 @@ PACKAGES = {
     "app", "recognition", "providers", "glossary", "subtitle_rules", "projects", "timeline",
     "studio", "playback", "media", "exports", "caption_style", "caption_design", "rendering", "plugins",
     "cover", "design", "local_models", "system", "storage", "diagnostics", "local_mcp", "acceptance", "container",
+    "puppet",
 }
 # Packages whose modules must not load Qt at import time, with the named
 # screen modules that are allowed to.
 QT_FREE = {
-    "subtitle_rules": set(), "system": set(), "media": set(),
+    "subtitle_rules": set(), "system": set(), "media": set(), "puppet": set(),
     "recognition": {"recognition_history", "history_diagnosis_panel", "history_json_page"},
     "providers": {"api_setup_dialog", "endpoint_editor_ui"},
     "storage": {"storage_ui", "storage_relocation_ui"},
     "local_models": {"model_storage", "model_workshop", "model_language_badges", "download_widgets",
-                     "model_picker_cards", "bundle_summary", "model_loading_surface"},
+                     "model_picker_cards", "bundle_summary", "model_loading_surface", "optional_components_ui",
+                     "storage_cleanup_dialog", "removal_prompts"},
 }
 QT_ROOTS = ("PySide6", "qtawesome", "shiboken6")
 

@@ -23,6 +23,7 @@ class PreparedCaption:
     font_signature: tuple = ()
     layout_offset: float | None = None
     layout_warnings: tuple = ()
+    follow: object = None   # caption_parents.Carrier of a caption with a parent
 
 
 @dataclass(frozen=True)

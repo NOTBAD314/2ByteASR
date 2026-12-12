@@ -362,7 +362,8 @@ class StudioReadiness(QObject):
         # must lose authority before that loop can process another callback.
         if self.active:
             StudioReadiness._retire_preparation(self)
-        if page.project is not None and not skip_dirty_guard:
+        from ..projects.project_dirty_guard import nested_navigation_pending
+        if page.project is not None and (not skip_dirty_guard or nested_navigation_pending(page)):
             ready_callback = self.on_ready
             def resume_after_save():
                 self.on_ready = ready_callback
@@ -462,10 +463,11 @@ class StudioReadiness(QObject):
         def read():
             try:
                 from ..projects.studio_project import load_project
-                from ..projects.project_read_cache import take
+                from ..projects.project_read_cache import take,release_open_bytes
                 value = take(path)
                 reused = value is not None
                 if value is None:value = load_project(path)
+                release_open_bytes(path)
                 if expected_result_ref:
                     from ..recognition.recognition_result import verify_result_reference
                     verify_result_reference(expected_result_ref, project=value, project_path=path)
@@ -532,6 +534,7 @@ class StudioReadiness(QObject):
             self.fail('准备播放器',error)
             return
         self.page.video.controller=controller
+        self.page.video._preview_edit_only=False
         self.page.video._native_subtitle_visibility_controller=None
         self.page.video._playback_source_dead=False
         self.player_ready=True
@@ -687,6 +690,13 @@ class StudioReadiness(QObject):
                 prepared_geometry = prepare_geometry(page)
                 if prepared_geometry is False or not self._owns_request(tick_epoch):
                     return
+            if getattr(page.video, '_preview_edit_only', False):
+                self.profile['video_unavailable'] = getattr(page.video, '_last_load_error', '') or '显卡预览不可用'
+                skipped_audio = {'准备播放器', '准备字幕', '准备音频'}
+                for stage in sorted(skipped_audio - self.loading.completed):
+                    self.loading.skip(stage, '显卡预览不可用，可继续编辑字幕')
+                StudioReadiness._finish_hydrated(self, skipped_audio)
+                return
             prepare_frame = getattr(page.video, 'prepare_loading_frame', None)
             if os.environ.get("TWOBYTEASR_DIAGNOSTIC_NO_PLAYER") != "1" and callable(prepare_frame):
                 prepare_frame()
@@ -773,32 +783,7 @@ class StudioReadiness(QObject):
                     self.mark('准备字幕')
             skipped_audio = {'准备音频'} if (self.profile.get('audio_unavailable')
                 or self.profile.get('audio_preparing_in_background')) else set()
-            resources_ready = all(stage in self.completed or stage in skipped_audio for stage in self.TASKS if stage != '首屏绘制')
-            if resources_ready and not self.painted and not StudioReadiness._prepare_timeline_surface(self):
-                return
-            if self.painted:
-                self.mark('首屏绘制')
-            pending = [x for x in self.TASKS if x not in self.completed and x not in skipped_audio]
-            if pending:
-                self._set_stage_label(pending[0])
-                return
-            self.active, self.ready = False, True
-            self._ready_project = weakref.ref(page.project)
-            self.loaded_file_identity = self.requested_file_identity
-            self._ever_ready = True
-            self.timer.stop()
-            self.profile['total_ms'] = round((time.perf_counter()-self.started)*1000, 3)
-            self.profile['open_phases'] = dict(getattr(page, 'last_open_profile', {}))
-            heap = getattr(page, '_project_heap', None)
-            if heap is not None:
-                heap.load_finished()
-            self._finish()
-            # Bind delayed work to this opening. Dictionary construction can
-            # contend for the GIL even on its worker; English source captions
-            # do not need Chinese proofreading dictionaries (translations do
-            # not change the language of the source being proofread).
-            epoch = self.generation
-            QTimer.singleShot(1500, lambda: self._warm_text_analysis(epoch))
+            StudioReadiness._finish_hydrated(self, skipped_audio)
         except Exception as exc:
             # 2026-12-08：这里以前只留下 str(exc)（例如 “Internal C++ object
             # (PySide6.QtWidgets.QFrame) already deleted.”），出错的那一行无从查起。
@@ -812,6 +797,35 @@ class StudioReadiness(QObject):
                 pass
             if owned:
                 self.fail(self._failed_stage(), str(exc), detail=detail)
+
+    def _finish_hydrated(self, skipped):
+        page = self.page
+        resources_ready = all(stage in self.completed or stage in skipped for stage in self.TASKS if stage != '首屏绘制')
+        if resources_ready and not self.painted and not StudioReadiness._prepare_timeline_surface(self):
+            return
+        if self.painted:
+            self.mark('首屏绘制')
+        pending = [x for x in self.TASKS if x not in self.completed and x not in skipped]
+        if pending:
+            self._set_stage_label(pending[0])
+            return
+        self.active, self.ready = False, True
+        self._ready_project = weakref.ref(page.project)
+        self.loaded_file_identity = self.requested_file_identity
+        self._ever_ready = True
+        self.timer.stop()
+        self.profile['total_ms'] = round((time.perf_counter()-self.started)*1000, 3)
+        self.profile['open_phases'] = dict(getattr(page, 'last_open_profile', {}))
+        heap = getattr(page, '_project_heap', None)
+        if heap is not None:
+            heap.load_finished()
+        self._finish()
+        # Bind delayed work to this opening. Dictionary construction can
+        # contend for the GIL even on its worker; English source captions
+        # do not need Chinese proofreading dictionaries (translations do
+        # not change the language of the source being proofread).
+        epoch = self.generation
+        QTimer.singleShot(1500, lambda: self._warm_text_analysis(epoch))
 
     def _validate_tail_restore(self, tail, surface_ready):
         """For the open operation, require a picture in the resolved clip."""
@@ -926,6 +940,8 @@ class StudioReadiness(QObject):
             return ''  # The old exited child cannot fail its pending replacement.
         video = self.page.video
         detail = getattr(video, '_last_load_error', '')
+        if getattr(video, '_preview_edit_only', False):
+            return ''
         if detail:
             return detail
         controller = getattr(video, 'controller', None)

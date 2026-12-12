@@ -13,8 +13,11 @@ Qt-free. Persists under ``<user_data_root>/series/``:
 Backward compatibility:
   - ``.2byteproj`` schema_version 1 stays untouched; projects record only an
     additive ``studio_state['series_binding']`` dict.
-  - Existing ``profiles.json`` and ``bunny/memory.json`` (``kind == 'recipe'``)
-    are imported non-destructively once and left intact on disk.
+  - Existing ``bunny/memory.json`` recipes (``kind == 'recipe'``) are imported
+    non-destructively once and left intact on disk. Home-page recognition
+    profiles (``profiles.json``) are not schemes and are not imported
+    (2026-12-10); the copies 12-09 builds made stay on disk, unoffered while
+    untouched (``is_unused_profile_copy``).
 """
 from __future__ import annotations
 
@@ -27,7 +30,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 SCHEMA_VERSION = 1
 VOICEPRINT_EMBEDDING_VERSION = "ecapa-window-v4"
@@ -253,13 +256,31 @@ class VoiceprintMatch:
     reason: str = ""
 
 
+def has_saved_style(visual: Any) -> bool:
+    """A scheme's ``visual`` names a subtitle style; the built-in 「default」 preset alone is none (2026-12-10)."""
+    if not isinstance(visual, dict):
+        return False
+    refs = (str(visual.get(key) or "").strip() for key in ("subtitle_style_preset", "preset_id", "preset"))
+    return bool(visual.get("style_overrides")) or any(ref and ref != "default" for ref in refs)
+
+
 def series_has_assets(rec: "SeriesRecord | None") -> bool:
     """A scheme worth borrowing holds a glossary, a cast member or a subtitle style (2026-11-30)."""
     if rec is None:
         return False
-    visual = rec.visual if isinstance(rec.visual, dict) else {}
-    has_style = bool(visual.get("subtitle_style_preset") or visual.get("style_overrides") or visual.get("preset"))
-    return bool(rec.glossary_ids or rec.cast or has_style)
+    return bool(rec.glossary_ids or rec.cast or has_saved_style(rec.visual))
+
+
+def is_unused_profile_copy(rec: "SeriesRecord | None") -> bool:
+    """A scheme 12-09 builds copied from a home-page recognition profile that nobody has used since.
+
+    Its only provenance is that copy: nothing settled into it, no 兔白 recipe merged, no speaker,
+    break rule, trust record or pipeline switch of its own. The panel does not offer it (2026-12-10)."""
+    if rec is None:
+        return False
+    kinds = {str(row.get("kind") or "") for row in rec.provenance}
+    return (kinds == {"migrated_profile"} and not rec.cast and not rec.break_rules and not rec.trust_ledger
+            and rec.pipeline == DEFAULT_PIPELINE)
 
 
 def last_useful_series(store: "SeriesStore") -> "SeriesRecord | None":
@@ -382,55 +403,18 @@ class SeriesStore:
     def migrate_legacy_sources(
         self,
         *,
-        profiles_path: str | os.PathLike[str] | None = None,
         bunny_memory_path: str | os.PathLike[str] | None = None,
     ) -> dict[str, int]:
-        """One-time lossless import of profiles.json & bunny/memory.json recipes.
+        """One-time lossless import of bunny/memory.json recipes.
 
-        Leaves both source files untouched on disk; idempotent on repeated calls.
+        Leaves the source file untouched on disk; idempotent on repeated calls. Home-page
+        recognition profiles are not imported any more (2026-12-10): they hold models and
+        ASR / AI settings, not glossaries, speakers or styles. A ``profiles_done`` mark an
+        older build wrote stays in the index as it was.
         """
         idx = self._load_index()
         migrated = dict(idx.get("migrated_from") or {})
-        imported_profiles = 0
         imported_recipes = 0
-
-        if not migrated.get("profiles_done"):
-            p_path = Path(profiles_path) if profiles_path is not None else self.root.parent / "profiles.json"
-            raw = _read_json(p_path)
-            for item in raw.get("profiles") or ():
-                if not isinstance(item, dict) or not item.get("name"):
-                    continue
-                existing = self.find_by_name(str(item["name"]))
-                if existing is not None:
-                    continue
-                rec = SeriesRecord(
-                    id=f"ser_{uuid.uuid4().hex[:10]}",
-                    name=str(item["name"]),
-                    language=str(item.get("language") or "zh"),
-                    recognition={
-                        "recognition_plan": item.get("recognition_plan", "custom"),
-                        "primary_asr": item.get("primary_asr", ""),
-                        "timestamp_model": item.get("timestamp_model", ""),
-                        "evidence_model": item.get("evidence_model", ""),
-                        "asr_config": copy.deepcopy(item.get("asr_config") or {}),
-                        "llm_config": copy.deepcopy(item.get("llm_config") or {}),
-                        "subtitle_mode": item.get("subtitle_mode", "monolingual"),
-                    },
-                    glossary_ids=_unique_strings(item.get("glossary_ids") or ()),
-                    visual={"subtitle_style_preset": str(item.get("subtitle_style_preset") or "default")},
-                    export={
-                        "render_preset": str(item.get("render_preset") or "default"),
-                        "export_format": str(item.get("export_format") or "srt"),
-                    },
-                    source_profile_id=str(item.get("id") or ""),
-                    episode_count=max(0, int(item.get("use_count", 0) or 0)),
-                    last_used_at=str(item.get("last_used_at") or ""),
-                    provenance=[{"at": _utc_now(), "kind": "migrated_profile", "source_id": str(item.get("id") or "")}],
-                )
-                self.save(rec)
-                imported_profiles += 1
-            migrated["profiles_done"] = True
-            migrated["profiles_count"] = imported_profiles
 
         if not migrated.get("bunny_recipes_done"):
             b_path = Path(bunny_memory_path) if bunny_memory_path is not None else self.root.parent / "bunny" / "memory.json"
@@ -465,7 +449,7 @@ class SeriesStore:
         idx = self._load_index()
         idx["migrated_from"] = migrated
         self._save_index(idx)
-        return {"profiles": imported_profiles, "recipes": imported_recipes}
+        return {"recipes": imported_recipes}
 
     # ------------------------------------------------------------------ local ECAPA voiceprint bank
     def load_voiceprints(self, series_id: str) -> dict[str, dict[str, Any]]:
@@ -689,8 +673,12 @@ class SeriesStore:
         export: dict[str, Any] | None = None,
         pending_terms: Sequence[dict[str, str]] = (),
     ) -> list[dict[str, Any]]:
-        """Compute checkable end-of-episode asset deltas to settle into ``series_id``."""
-        rec = self.get(series_id)
+        """Compute checkable end-of-episode asset deltas to settle into ``series_id``.
+
+        An empty ``series_id`` diffs against an empty scheme (2026-12-09): an
+        unbound project lists what saving it would keep, so 「收进方案卡」 is
+        reachable before any scheme exists."""
+        rec = self.get(series_id) if series_id else SeriesRecord(id="", name="")
         if rec is None:
             return []
         items: list[dict[str, Any]] = []
@@ -749,11 +737,14 @@ class SeriesStore:
                     "checked": True,
                 })
 
-        # 5. Visual style delta
-        if visual and visual != rec.visual:
+        # 5. Visual style delta. Only the keys the project reports count: a
+        # scheme's migrated style_overrides are not a difference (2026-12-09).
+        current = rec.visual if isinstance(rec.visual, dict) else {}
+        if visual and any(current.get(key) != value for key, value in visual.items() if key != "preset_name"):
+            shown = str(visual.get("preset_name") or visual.get("subtitle_style_preset") or "")
             items.append({
                 "id": "visual:update", "kind": "visual",
-                "label": "记住当前字幕样式（字体、颜色与大小）",
+                "label": f"记住当前字幕样式「{shown}」" if shown else "记住当前字幕样式（字体、颜色与大小）",
                 "payload": copy.deepcopy(visual),
                 "checked": True,
             })
@@ -783,12 +774,19 @@ class SeriesStore:
         selected_items: Sequence[dict[str, Any]],
         *,
         episode_label: str = "",
+        add_term: Callable[[str, str, str, str], bool] | None = None,
     ) -> SeriesRecord:
-        """Apply user-approved settlement items into the Series atomically."""
+        """Apply user-approved settlement items into the Series atomically.
+
+        ``term_entry`` rows are written by ``add_term(glossary_id, source,
+        target, category)`` into the row's glossary or the scheme's first one;
+        rows that cannot be written are listed in ``last_settle_report``
+        instead of vanishing (2026-12-09)."""
         rec = self.get(series_id)
         if rec is None:
             raise ValueError("系列不存在")
         applied_summary: list[str] = []
+        skipped: list[tuple[str, str, str]] = []
         for item in selected_items:
             if not item.get("checked", True):
                 continue
@@ -822,8 +820,30 @@ class SeriesStore:
                 if rule:
                     rec.break_rules[lang] = rule
                     applied_summary.append(f"break_rule:{lang}")
+            elif kind == "term_entry":
+                source = str(payload.get("from") or "").strip()
+                target = str(payload.get("to") or "").strip()
+                glossary = str(payload.get("glossary_id") or (rec.glossary_ids[0] if rec.glossary_ids else ""))
+                if not target:
+                    continue
+                if not glossary:
+                    skipped.append((source, target, "方案还没有词库"))
+                elif add_term is None:
+                    skipped.append((source, target, "没有可写入的词库"))
+                else:
+                    try:
+                        written = add_term(glossary, source or target, target, str(payload.get("category") or "其他"))
+                    except (OSError, ValueError, TypeError) as exc:
+                        written, reason = False, str(exc)[:80]
+                    else:
+                        reason = "词库没有写入"
+                    if written:
+                        applied_summary.append(f"term:{source or target}->{target}")
+                    else:
+                        skipped.append((source, target, reason))
             elif kind == "visual":
-                rec.visual = copy.deepcopy(payload)
+                current = rec.visual if isinstance(rec.visual, dict) else {}
+                rec.visual = {**copy.deepcopy(current), **copy.deepcopy(payload)}
                 applied_summary.append("visual")
             elif kind == "export":
                 rec.export = copy.deepcopy(payload)
@@ -836,6 +856,7 @@ class SeriesStore:
                     rec.trust_ledger[rk].updated_at = _utc_now()
                     applied_summary.append(f"graduated:{rk}")
 
+        self.last_settle_report = {"applied": list(applied_summary), "skipped": skipped}
         rec.episode_count += 1
         rec.last_used_at = _utc_now()
         if applied_summary:

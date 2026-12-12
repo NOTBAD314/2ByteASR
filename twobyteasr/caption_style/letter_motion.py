@@ -70,14 +70,15 @@ def shards(index):
             for row in range(3) for col in range(4)]
 
 
-def choreograph(plan):
+def choreograph(plan, sheet=None):
+    """``sheet`` (``glyph_sheet``) says where the shaped text may be cut and where its pieces stand."""
     # Plans are re-choreographed after remapping/excerpting: never compose on
     # top of units baked for a previous clock.
     plan = {k: v for k, v in plan.items() if k not in ('units', 'channels', 'layered')}
     result = _choreograph(plan)
     loop_type = (plan.get('loop_effect') or {}).get('type', 'none') if plan.get('composed_loop') else 'none'
     if plan.get('rich_entry') or plan.get('rich_exit') or loop_type in PER_CHAR_LOOPS:
-        result = _compose_rich(result, plan, loop_type)
+        result = _compose_rich(result, plan, loop_type, sheet)
     if plan.get('composed_loop'):
         loop = {**plan['loop_effect'], 'offset': plan.get('clock_offset_ms', 0),
                 'start': plan.get('entry_ms', 0),
@@ -88,7 +89,7 @@ def choreograph(plan):
             from .motion_catalog import strength_name
             loop.update(k=strength, strength=strength_name(strength))
         units = result.get('units', [])
-        geo = geometry(plan['text'], units)
+        geo = geometry(plan['text'], units, sheet)
         result['units'] = [{**unit, 'loop': {**loop, 'i': i, 'a': round(geo[i][1], 5), 'b': round(geo[i][2], 5)}}
                            for i, unit in enumerate(units)]
         if loop_type in RICH_LOOP:
@@ -106,7 +107,7 @@ def _identity(plan):
     return [[-offset, *row], [duration-offset, *row]]
 
 
-def _compose_rich(result, plan, loop_type):
+def _compose_rich(result, plan, loop_type, sheet=None):
     """Entry/exit presets ride on the word units, or on per-glyph units.
 
     A per-character preset without speech timing staggers glyphs evenly over
@@ -123,8 +124,8 @@ def _compose_rich(result, plan, loop_type):
     per_char = any(p and p.per_char for p in parts) or loop_type in PER_CHAR_LOOPS
     if per_char and len(units) == 1 and mode not in PRESETS:
         frames = units[0]['frames']
-        units = [{**unit, 'frames': frames} for unit in char_spans(plan['text'])]
-    units = compose(plan, units, _sample_frames)
+        units = [{**unit, 'frames': frames} for unit in char_spans(plan['text'], sheet)]
+    units = compose(plan, units, _sample_frames, sheet)
     return {**result, 'units': units, 'channels': list(CHANNELS), 'layered': True}
 
 

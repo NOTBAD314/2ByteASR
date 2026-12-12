@@ -1449,6 +1449,20 @@ def _run_full_library_update(
                 emit('资料抓取', f'官方名称来源失败：{detail}；保留其他来源与检查点')
                 publish()
                 return
+            # 2026-12-09: refuse a degraded upstream snapshot (format migration,
+            # sudden drop or empty values) before it replaces anything.
+            from .term_source_guard import GuardPolicy, SourceStats, check_and_record
+            verdict = check_and_record('minecraft-java:zh_cn', SourceStats(
+                entries=len(data['terms']), empty=int(data.get('empty_values') or 0),
+                recognized=int(data.get('pattern_keys') or 0), total_keys=int(data.get('payload_keys') or 0),
+                version=str(data.get('version') or '')),
+                GuardPolicy(min_entries=1, min_hit_rate=0.02, max_empty_ratio=0.20))
+            if not verdict.accepted:
+                source_results.append(dict(url=url, read=False, error=verdict.message, category='minecraft_assets',
+                                           guard='refused'))
+                emit('资料抓取', f'官方名称来源未通过防劣化检查：{verdict.message}；保留原有候选与检查点')
+                publish()
+                return
             current_version = data['version']
             version_note = data['scope']
             added = 0

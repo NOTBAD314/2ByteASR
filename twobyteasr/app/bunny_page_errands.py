@@ -127,6 +127,57 @@ PAGE_POOLS = {
          '这样改好多了呢～', '辛苦啦，改得真好～', '一点一点变完美～',
          '好棒好棒～', '兔白看到啦，改得好～', '继续加油哦～'),
     ),
+    # 2026-12-08 (user: more props than the book and the wrench; more to do on every page)
+    'ed_listen': (
+        ('戴上耳机，帮你听听这句有没有听错。', '嗯嗯，这段声音挺清楚的，字幕对得上。', '跟着节拍点头中，别管我，你继续改。',
+         '耳机一戴，世界安静……有错我照样喊你。', '这句语速好快，字幕得跟紧一点。', '我在听呢，听到对不上的地方就举手。',
+         '声音和字幕踩在一个点上，舒服。', '这段背景音乐不错，循环一下也行。', '听出来了，刚才那句停顿的位置很准。',
+         '耳朵竖起来听——嗯，没毛病。', '边听边点头，说明这段节奏对了。'),
+        ('戴上耳机听一听～', '声音好清楚呀～', '跟着节拍点点头～', '这段音乐真好听～', '兔白帮你听着呢～',
+         '字幕和声音对上啦～', '嗯嗯，听得很舒服～', '这句说得好快呀～', '耳机里暖暖的～', '一边听一边陪着你～'),
+    ),
+    'ed_listen_quiet': (
+        ('咦，没声音？你按一下播放我再听。', '耳机戴好了，就等你点播放。', '安静得能听见自己眨眼……放一段呗？',
+         '没在播呀，那我先戴着占个位。', '播放键在那儿，按下去我帮你听。', '戴了半天才发现没开始，白摆造型了。',
+         '想听哪一句？点一下字幕就能跳过去。', '静悄悄的，是在专心改字吧，那我不吵你。', '空格键一按就能播，我随时待命。',
+         '耳机里只有风声……哦，那是我自己的呼吸。'),
+        ('咦，还没有声音呀～', '等你按播放哦～', '安安静静的也很好～', '耳机先戴着等一等～', '想听的时候叫兔白呀～',
+         '没在播放呢，我乖乖等着～', '静悄悄的，你在认真改字吧～', '按一下空格就能听啦～', '兔白准备好听啦～',
+         '不着急，慢慢来～'),
+    ),
+    'ed_tea': (
+        ('改累了就喝口茶，我先替你喝一口。', '呼——热茶配字幕，今天也是文化兔。', '茶是热的，时间轴是齐的，完美。',
+         '你忙你的，我负责把茶喝完。', '喝口茶润润嗓子，虽然说话的不是我。', '这杯是给自己的奖励，你也去倒一杯吧。',
+         '嘶，有点烫……慢慢喝，字幕也慢慢改。', '茶歇时间到，眼睛也该歇十秒了。', '一口茶一行字，效率刚刚好。',
+         '喝完这杯，再帮你盯后半段。', '坐久了记得喝水，别光看我喝。'),
+        ('喝口热茶歇一歇～', '呼，暖暖的～', '茶好香呀～', '你也喝点水吧～', '慢慢喝，慢慢改～', '小口小口地喝～',
+         '有点烫，吹一吹～', '喝完茶更有精神啦～', '陪你一起休息一下～', '暖乎乎的真舒服～'),
+    ),
+    'ed_notes': (
+        ('这句改得好，记到小本本上。', '记一笔：这里的断句值得学。', '唰唰唰——今天的修改要点都在这儿了。',
+         '我在记你常改的字，下次好提醒你。', '好记性不如烂笔头，兔白也要做笔记。', '写下来写下来，这个词以后别再认错。',
+         '本子快写满了，说明你今天很努力。', '记好了！回头整理成词库就省事了。', '嗯……这个专有名词我先画个圈。',
+         '笔记第三条：改完记得保存。', '别偷看，这是我的工作日志。'),
+        ('记到小本本上～', '写呀写呀～', '这句要记下来～', '兔白也在认真做笔记哦～', '一笔一划慢慢写～', '今天学到好多呀～',
+         '记好啦，不会忘的～', '小本本快写满啦～', '把你改的都记下来～', '写完这一行就好～'),
+    ),
+    'ed_snack': (
+        ('咔嚓咔嚓——别看我，改字幕不耽误吃。', '加餐时间，胡萝卜管够。', '吃一口补充体力，接着帮你盯错字。',
+         '这根很脆，听声音就知道新鲜。', '你改一行我啃一口，看谁先完。', '嚼嚼嚼……嗯？刚才那句好像有个错字。',
+         '兔子吃胡萝卜，天经地义，不算摸鱼。', '啃完这根就认真干活，真的。', '要不要来一口？哦，你够不着。',
+         '咔嚓！对了，你吃饭了吗？', '零食在手，字幕不愁。'),
+        ('咔嚓咔嚓～', '胡萝卜甜甜的～', '吃一口就有力气啦～', '小口小口地啃～', '你也记得吃东西哦～', '好脆好脆～',
+         '兔白的加餐时间～', '啃完再陪你改～', '好好吃呀～', '嚼嚼嚼～'),
+    ),
+    'record_note': (
+        ('这条没跑完，我先记下来，回头看看原因。', '记一笔：这次失败了，日志里应该有线索。', '小本本上添一条，免得忘了重跑。',
+         '先记着，等你有空点开看看是哪一步出的错。', '失败的也要留档，下次少走弯路。', '写下来了：这个文件要再试一次。',
+         '记好了，重试之前可以先看看设置。', '唔，这条得查查，我做个记号。', '登记在案，别担心，多半重跑就好。',
+         '笔记：这条没成功，不是你的错。'),
+        ('这条没成功，记下来～', '兔白帮你记着哦～', '写在小本本上，不会忘～', '没关系，回头再试一次～',
+         '先做个记号呀～', '记好啦，等下再看看～', '失败了也不要紧的～', '兔白陪你再试一次～', '慢慢来，记一笔～',
+         '小本本上添一条～'),
+    ),
     'ed_doze': (
         ('我、我没睡！刚才在闭眼帮你听字幕。', '醒着呢！刚才只是眼睛休息了一秒。', '哈？我一直在看！真的！',
          '刚才那是在思考，不是在打瞌睡。', '谁说我睡着了，我在默背字幕。', '吓醒了……不对，我本来就醒着！',
@@ -282,8 +333,14 @@ class PageErrands:
         safe = self._safe_here()
         spot = QPointF(here) if safe and (placed or random.random() < .75) else near
         now = time.monotonic()
-        options = [('nap', spot, 1.4), ('ed_read', spot, 3.0), ('ed_glasses', spot, 1.6), ('ed_stretch', spot, 1.2),
+        # nap 1.4 -> 1.9 (2026-12-08): four more things to do below; her nap keeps the share it had (about 9%).
+        options = [('nap', spot, 1.9), ('ed_read', spot, 3.0), ('ed_glasses', spot, 1.6), ('ed_stretch', spot, 1.2),
                    ('ed_count', spot, 1.3), ('ed_doze', spot, 1.2), ('ed_peek', spot, 1.0)]
+        # 2026-12-08 (user: more props, more to do on every page): tea, a carrot, notes, headphones.
+        playing = bool(getattr(self, '_playing_since', 0.0))
+        edited = now - getattr(self, '_edited_at', -1e9) < 15.0
+        options += [('ed_tea', spot, 1.5), ('ed_snack', spot, 1.2), ('ed_notes', spot, 2.6 if edited else 1.3),
+                    ('ed_listen', spot, 3.0 if playing else 1.0)]
         if self._video_rect() is not None:
             options.append(('ed_watch', spot, 2.4))
         if getattr(self, '_playing_since', 0.0) and now - self._playing_since > DANCE_AFTER_S:
@@ -384,20 +441,19 @@ class PageErrands:
         mascot = self.mascot
         try:
             yield from self._go(spot)
-            mascot.play('think')
-            mascot.stick('magnifier')
-            self._focus((0.0, .5))
-            yield 2.4
-            mascot.unstick('magnifier')
-            mascot.stop_move('think')
+            mascot.play('peer')                        # 2026-12-08: a real magnifier in her paw
+            mascot.hold('magnifier')
+            self._focus((.6, .5))
+            yield 2.6
+            mascot.stop_move('peer')
+            mascot.put_away('magnifier')
             count = len(getattr(self._project(), 'cues', None) or ())
             if count:
                 mascot.act('idea')
                 self._editor_say('ed_count', count=count)
             yield 1.6
         finally:
-            mascot.unstick('magnifier')
-            self._cleanup(moves=('think',), prop=False)
+            self._cleanup(moves=('peer',))
 
     def _ed_drum(self, spot):
         mascot = self.mascot
@@ -431,12 +487,103 @@ class PageErrands:
         self._cheered_at = time.monotonic()
         try:
             yield from self._go(spot)
+            if random.random() < .6:                   # 2026-12-08: a little flag waved for you
+                mascot.play('wave_flag')
+                mascot.hold('flag')
+                yield 1.7
+                mascot.stop_move('wave_flag')
+                mascot.put_away('flag')
             mascot.act(random.choice(('love', 'bloom', 'excited')))
             self._overlay().burst('sparkle', self.puck.window_point((458.0, 300.0)), self.clock(), .7)
             self._editor_say('ed_cheer', chance=.8)
             yield 2.0
         finally:
-            self._cleanup(prop=False)
+            self._cleanup(moves=('wave_flag',))
+
+    # 2026-12-08 (user: 「可以給她新增更多道具讓她不止讀書和扳手修理」, more to do in every scene): four
+    # more quiet things in the editor, each with something in her paws (``design/bunny_props``).
+    def _ed_listen(self, spot):
+        """Headphones on: with the video playing she nods along to it; with nothing playing she waits."""
+        mascot = self.mascot
+        try:
+            yield from self._go(spot)
+            video = self._video_rect()
+            if video is not None:
+                self._face(video.center().x() < self._drawn(self.puck.pos).center().x())
+            mascot.hold('headphones')
+            yield .6
+            if self.editor_playing():
+                mascot.play('bob')
+                mascot.stick('notes')
+                self._editor_say('ed_listen', chance=.6)
+                for _ in range(random.randint(4, 7)):
+                    yield 1.0
+                    if not self.editor_playing():
+                        break                              # it stopped: so does she
+                mascot.stop_move('bob')
+            else:
+                mascot.play('tilt')
+                yield 1.6
+                self._editor_say('ed_listen_quiet', chance=.5)
+                yield 1.4
+            mascot.unstick('notes')
+            mascot.put_away('headphones')
+            yield .4
+        finally:
+            mascot.unstick('notes')
+            self._cleanup(moves=('bob',))
+
+    def _ed_tea(self, spot):
+        from ..design.bunny_moves import SIP_S
+        mascot = self.mascot
+        try:
+            yield from self._go(spot)
+            mascot.play('sip')
+            mascot.hold('teacup')
+            yield SIP_S * random.choice((1, 2)) - .1       # whole sips
+            self._editor_say('ed_tea', chance=.6)
+            yield SIP_S
+            mascot.stop_move('sip')
+            mascot.put_away('teacup')
+            mascot.act(random.choice(('yes', 'bloom')))
+            yield .8
+        finally:
+            self._cleanup(moves=('sip',))
+
+    def _ed_notes(self, spot):
+        from ..design.bunny_moves import WRITE_S
+        mascot = self.mascot
+        try:
+            yield from self._go(spot)
+            mascot.play('write')
+            mascot.hold('notes')
+            self._focus((-.4, .8))
+            yield WRITE_S * random.choice((1, 2)) - .1     # whole lines
+            self._editor_say('ed_notes', chance=.6)
+            yield WRITE_S
+            mascot.stop_move('write')
+            mascot.put_away('notes')
+            mascot.act(random.choice(('yes', 'idea')))
+            yield .8
+        finally:
+            self._cleanup(moves=('write',))
+
+    def _ed_snack(self, spot):
+        from ..design.bunny_props import CARROT_BITE_S, CARROT_BITES
+        mascot = self.mascot
+        try:
+            yield from self._go(spot)
+            mascot.play('nibble')
+            mascot.hold('carrot')
+            yield CARROT_BITE_S * 2
+            self._editor_say('ed_snack', chance=.6)
+            yield CARROT_BITE_S * (CARROT_BITES - 2) + .7  # down to the last piece
+            mascot.stop_move('nibble')
+            mascot.put_away('carrot')
+            mascot.act(random.choice(('yes', 'bloom')))
+            yield .8
+        finally:
+            self._cleanup(moves=('nibble',))
 
     def _ed_doze(self, spot):
         mascot = self.mascot
@@ -583,20 +730,28 @@ class PageErrands:
         try:
             yield Hop(self, place[0])
             side = self._face(place[1])
-            mascot.play('search')
-            mascot.stick('magnifier')
+            mascot.play('peer')                        # 2026-12-08: a real magnifier in her paw
+            mascot.hold('magnifier')
             self._focus((.85 * side, .1))
             now = self.clock()
             self._overlay().burst('sparkle', QPointF(rect.center()), now, 1.0)
-            yield 2.0
-            mascot.unstick('magnifier')
-            mascot.stop_move('search')
+            yield 2.2
+            mascot.stop_move('peer')
+            mascot.put_away('magnifier')
             mascot.act(random.choice(('idea', 'yes', 'serious')))
             self._say_pool('term_study', term=term)
             yield 1.8
+            if random.random() < .4:                   # ... and now and then she writes the term down
+                from ..design.bunny_moves import WRITE_S
+                mascot.play('write')
+                mascot.hold('notes')
+                self._focus((-.4, .8))
+                yield WRITE_S - .1
+                mascot.stop_move('write')
+                mascot.put_away('notes')
+                yield .4
         finally:
-            mascot.unstick('magnifier')
-            self._cleanup(moves=('search',), prop=False)
+            self._cleanup(moves=('peer', 'write'))
         yield Hop(self, self.home)
 
     def _library_hop(self, rows):
@@ -660,14 +815,16 @@ class PageErrands:
                 title = _short(getattr(getattr(group, 'title', None), 'text', lambda: '')(), 12)
                 if title and (index == 0 or random.random() < .5):
                     self._say_pool('record_browse', name=title)
-                mascot.stick('magnifier')
+                mascot.play('peer')                    # 2026-12-08: a real magnifier in her paw
+                mascot.hold('magnifier')
                 self._focus((0.0, .7))
-                yield random.uniform(1.2, 1.8)
-                mascot.unstick('magnifier')
+                yield random.uniform(1.4, 2.0)
+                mascot.stop_move('peer')
+                mascot.put_away('magnifier')
+                yield .2
             yield Leap(self, self.home, height=46)
         finally:
-            mascot.unstick('magnifier')
-            self._cleanup(*standing, prop=False)
+            self._cleanup(*standing, moves=('peer',))
 
     def _record_stamp(self, card):
         from .bunny_errands import Hop
@@ -688,9 +845,20 @@ class PageErrands:
                 mascot.act('wonder')
                 self.fx.shake(card, .6, self.clock(), px=1.0, degrees=1.0)
                 yield 1.2
-                self._say_pool('record_failed')
-                mascot.act('serious')
-                yield 2.0
+                if random.random() < .5:               # 2026-12-08: she writes it down
+                    from ..design.bunny_moves import WRITE_S
+                    mascot.play('write')
+                    mascot.hold('notes')
+                    self._focus((-.4, .8))
+                    self._say_pool('record_note')
+                    yield WRITE_S - .1
+                    mascot.stop_move('write')
+                    mascot.put_away('notes')
+                    yield .5
+                else:
+                    self._say_pool('record_failed')
+                    mascot.act('serious')
+                    yield 2.0
             else:
                 yield from self._knocks(card, 1, side)
                 self._overlay().burst('sparkle', QPointF(self._rect(card).center()), self.clock(), .8)
@@ -698,7 +866,7 @@ class PageErrands:
                 mascot.act(random.choice(('yes', 'cheer', 'bloom')))
                 yield 1.6
         finally:
-            self._cleanup(card, moves=('knock',), prop=False)
+            self._cleanup(card, moves=('knock', 'write'))
         yield Hop(self, self.home)
 
 

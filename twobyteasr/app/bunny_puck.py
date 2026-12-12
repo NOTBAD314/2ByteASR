@@ -26,6 +26,7 @@ are frameless tool windows above it (like the chat card and the tutorial); elsew
 from __future__ import annotations
 
 import math
+import random
 import time
 
 from PySide6.QtCore import QEvent, QEasingCurve, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation
@@ -39,6 +40,8 @@ REST_BEFORE_HOME_MS = 1200   # settled after a throw: a moment, then back to the
 # 2026-11-26 (user: a click picked her up, she always fell to the bottom and righted herself
 # before the chat could go on, and any small move folded the card away):
 GRAB_SLOP = 8                # a press that wobbles this little is a click, not a pick-up
+HUG_AFTER_MS = 550           # 2026-12-11: pressed this long on her without moving: she hugs the pointer
+HUG_PURR_MS = 150            # ... and purrs while it holds on
 FOLD_AFTER_PX = 180          # carried further than this from where she was picked up: the card folds away
 PLACE_SPEED = 420.0          # let go slower than this (px/s) she is put down, not thrown: she stays there
 SETTLE_MS = 2000             # put down (or landed) with the card folded: this long, then it comes back beside her
@@ -646,6 +649,8 @@ class BunnyPuck:
         from PySide6.QtCore import QEvent
         from ..design.bunny_physics import region_at
         kind = event.type()
+        if kind == QEvent.Type.MouseButtonDblClick and event.button() == Qt.MouseButton.LeftButton:
+            return self._double_click(event)
         if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
             # 2026-11-19: the pointer in window coordinates, read in physical pixels (floating_anchor):
             # with screens at different scales the event's own position jumped as she crossed an edge.
@@ -681,6 +686,8 @@ class BunnyPuck:
             self.press = dict(start=point, grab=local, region=region, moved=caught, pointer=pointer, tug=False)
             if caught:
                 self._hold(point)
+            else:
+                self._hug_timer().start(HUG_AFTER_MS)
             return True
         if kind == QEvent.Type.MouseMove and self.press is not None:
             point = self.press['pointer'].at(event)
@@ -696,11 +703,18 @@ class BunnyPuck:
                 if abs(delta.x()) + abs(delta.y()) < GRAB_SLOP:
                     return True
                 self.press['moved'] = True
+                if self.press.pop('hug', False):
+                    self._hug_end()                # the hug turned into a pick-up: its release is a throw
                 self._hold(point)
             self.target = point
             return True
         if kind == QEvent.Type.MouseButtonRelease and self.press is not None:
             press, self.press = self.press, None
+            self._hug_timer().stop()
+            if press.get('hug'):
+                self._hug_end()                    # let go of the hug: no click
+                self.mascot.stick('heart')
+                return True
             if press['tug']:
                 self._touch().end_tug()
                 return True
@@ -726,6 +740,69 @@ class BunnyPuck:
             self._throw()
             return True
         return False
+
+    # 2026-12-11 (user: more ways to play with the pointer)
+    def _double_click(self, event) -> bool:
+        """A double click on her: she hops and turns round in the air, with a jingle (the first click
+        already did what a click does). Nuzzling or on her back it is one more pat."""
+        from ..design.bunny_physics import region_at
+        errands = self._errands()
+        if errands is not None and errands.touchable():
+            from . import floating_anchor
+            pointer = floating_anchor.Pointer(self.window, self.mascot, event)
+            local = self.mascot.rig_point(QPointF(event.position()))
+            self.press = dict(start=pointer.at(event), grab=local, region=region_at(*local) or 'body', moved=False,
+                              pointer=pointer, tug=False, touch=True)
+            return True
+        # (folded, the first click opened her card: she may be gliding over to it, or docked beside it)
+        if self.mode not in ('rest', 'glide', 'docked') or self.mascot.held or (errands is not None and errands.busy()):
+            return True
+        self.press = None
+        self.mascot.play('twirl')                  # with its whoosh and bells (bunny_sfx.MOVE_SOUNDS)
+        return True
+
+    def _hug_timer(self):
+        timer = self.__dict__.get('_hug_wait')
+        if timer is None:
+            from PySide6.QtCore import QTimer
+            timer = self._hug_wait = QTimer(self.mascot)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._hug_begin)
+        return timer
+
+    def _hug_begin(self):
+        """Pressed and held on her without moving: she hugs the pointer, eyes shut, purring."""
+        press = self.press
+        if press is None or press['moved'] or press['tug'] or press.get('touch') or self.mode != 'rest':
+            return
+        press['hug'] = True
+        self.mascot.play('hug')                    # with its 「嗯～」
+        errands = self._errands()
+        if errands is not None and random.random() < .7:
+            errands._line(errands._from_pool('hug'))
+        keep = self.__dict__.get('_hug_keep')
+        if keep is None:
+            from PySide6.QtCore import QTimer
+            keep = self._hug_keep = QTimer(self.mascot)
+            keep.setInterval(HUG_PURR_MS)
+            keep.timeout.connect(self._hug_purr)
+        keep.start()
+
+    def _hug_purr(self):
+        press = self.press
+        if press is None or not press.get('hug') or press['moved']:
+            self._hug_end()
+            return
+        from .bunny_sfx import purr
+        purr(self.chat, .6, sleepy=False)
+
+    def _hug_end(self):
+        from .bunny_sfx import stop_purr
+        keep = self.__dict__.get('_hug_keep')
+        if keep is not None:
+            keep.stop()
+        self.mascot.stop_move('hug')
+        stop_purr(self.chat)
 
     def _hold(self, point: QPointF):
         # 2026-11-26 (user): picked up, her card comes along while she is moved a little; carried

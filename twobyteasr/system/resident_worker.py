@@ -114,14 +114,15 @@ class ResidentWorker:
         self._process, self._connection = process, parent
         return True
 
-    def call(self, job: str, payload, *, wait: bool = True, cancel_check=None):
+    def call(self, job: str, payload, *, wait: bool = True, cancel_check=None, discard_if=None):
         """``job(payload)`` in the worker, or None. ``wait=False`` gives up when busy."""
         from ..diagnostics.save_trace import current as current_save_trace, phase
         trace = current_save_trace()
         lock_started = time.perf_counter_ns()
-        if wait and cancel_check is not None:
+        obsolete=lambda:bool((cancel_check and cancel_check()) or (discard_if and discard_if()))
+        if wait and (cancel_check is not None or discard_if is not None):
             while True:
-                if cancel_check():
+                if obsolete():
                     return None
                 if self._lock.acquire(timeout=0.05):
                     break
@@ -130,7 +131,7 @@ class ResidentWorker:
         try:
             if trace:
                 trace.add('resident.queue_wait', lock_started, time.perf_counter_ns())
-            if cancel_check is not None and cancel_check():
+            if obsolete():
                 return None
             process_started = time.perf_counter_ns() if not self.running else None
             if not self._ensure_process():

@@ -17,7 +17,8 @@ from ..diagnostics.subtitle_export_work import SubtitleExportWork, stage
 
 class SubtitleExportTask:
     def __init__(self, snapshot, directory, stem, formats, layers, mode, translation_first,
-                 export_artifacts, export_layers, snapshot_seconds=0, *, label_combined_txt=False, punctuation_mode=None):
+                 export_artifacts, export_layers, snapshot_seconds=0, *, label_combined_txt=False, punctuation_mode=None,
+                 jianying_mode="speaker", karaoke_tag=""):
         self.snapshot = snapshot
         self.project_id = snapshot.project_id
         self.revision = snapshot.revision
@@ -34,6 +35,8 @@ class SubtitleExportTask:
         self.formats = tuple(sorted(formats))
         self.label_combined_txt = label_combined_txt
         self.punctuation_mode = punctuation_mode
+        self.jianying_mode = jianying_mode
+        self.karaoke_tag = karaoke_tag
         self.snapshot_bytes = len(snapshot.data)
         self.validation_cache = {}
         self._arguments = (directory, stem, set(formats), tuple(layers), mode, translation_first,
@@ -58,7 +61,8 @@ class SubtitleExportTask:
                 cancel_path = Path(control) / 'cancel'
                 request = dict(snapshot=self.snapshot, parameters=parameters,
                     task_id=self.work.task_id, cancel_path=str(cancel_path),
-                    label_combined_txt=self.label_combined_txt, punctuation_mode=self.punctuation_mode)
+                    label_combined_txt=self.label_combined_txt, punctuation_mode=self.punctuation_mode,
+                    jianying_mode=self.jianying_mode, karaoke_tag=self.karaoke_tag)
                 self.snapshot_sha256 = hashlib.sha256(self.snapshot.data).hexdigest()
                 data = pickle.dumps(request, protocol=5)
                 command = ([sys.executable, '--subtitle-export-worker'] if getattr(sys, 'frozen', False)
@@ -158,8 +162,11 @@ class SubtitleExportTask:
                 self.artifacts = tuple(self.layered.artifacts) if self.layered is not None else ()
                 if formats:
                     self.work.checkpoint(self.artifacts)
+                    # The chosen language layers apply to ASS, TXT, WebVTT, BCC, FCPXML and 剪映 too.
                     self.artifacts += export_artifacts(project, directory, stem,
-                        SubtitleExportOptions(frozenset(formats), mode, label_combined_txt=self.label_combined_txt))
+                        SubtitleExportOptions(frozenset(formats), mode, label_combined_txt=self.label_combined_txt,
+                                              jianying_mode=self.jianying_mode, karaoke_tag=self.karaoke_tag,
+                                              language_layers=tuple(layers), translation_first=translation_first))
         except Exception as exc:
             self.details = exc.details() if callable(getattr(exc, 'details', None)) else traceback.format_exc()
             self.exception_type = type(exc).__name__

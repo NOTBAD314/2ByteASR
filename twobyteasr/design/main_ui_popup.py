@@ -174,7 +174,8 @@ class _ComboPopup(QFrame):
             _active_combo_popup = None
         app = QApplication.instance()
         if app is not None and self._outside_filter_installed:
-            app.removeEventFilter(self)
+            from ..design.app_events import unlisten
+            unlisten(self)
             self._outside_filter_installed = False
         super().hide()
 
@@ -206,7 +207,8 @@ class _ComboPopup(QFrame):
         style_popup(self)
         app = QApplication.instance()
         if app is not None and not self._outside_filter_installed:
-            app.installEventFilter(self)
+            from ..design.app_events import listen_types
+            listen_types(self, 'MouseButtonPress')
             self._outside_filter_installed = True
         final_rect = self._target_geometry()
         duration = motion_duration(MOTION_STANDARD_MS)

@@ -249,10 +249,13 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
         return stopped.is_set() or bool(cancelled and cancelled())
     note_export('export_route', dict(route='parallel_native', segments=workers,
         reason=(job.export_context.get('parallel_decision') or {}).get('reason') or 'explicit selection; exact frame ranges; continuous audio overlaps video',
-        frame_partitions=parts, live_preview='first segment' if job.preview_callback and job.export_context.get('native_windows') else 'completion poster only'))
-    live_preview = job.preview_callback and job.export_context.get('native_windows')
+        frame_partitions=parts, live_preview='first segment' if job.preview_callback else 'completion poster only'))
+    # The page shows the first segment's sampled frames on every parallel route. (Until 2026-12-08 only
+    # the GPU window route did: a resized output, or a source that is not an MP4 on a local disk, left the
+    # picture empty for the whole encode.) A queued job has no page and no callback.
+    live_preview = bool(job.preview_callback)
     if progress:
-        progress({'notice':'并行编码已启用。' if live_preview else '并行编码已启用，完成后显示成片预览。'})
+        progress({'notice':'并行编码已启用：视频分成几段同时压制，画面显示的是第一段。' if live_preview else '并行编码已启用，完成后显示成片预览。'})
     # Warm the selected encoder's probe once before workers compete for it.
     encoder = job.settings.encoder if job.export_context.get('native_windows') else select_encoder(ffmpeg, job.settings)
     from contextlib import ExitStack, closing
@@ -261,8 +264,10 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
         preview = None
         if live_preview:
             from .export_preview import ExportPreview
+            # The picture is segment 1 only while the page's bar and subtitle list count every segment: say so.
             preview = resources.enter_context(closing(ExportPreview(job.preview_callback, job.start_seconds or 0,
-                job=job, warning=(lambda message: progress({'notice':message})) if progress else None)))
+                job=job, warning=(lambda message: progress({'notice':message})) if progress else None,
+                phase=f'第 1 段画面（共 {len(parts)} 段同时压制）' if len(parts) > 1 else '已烧录字幕')))
         folder = Path(folder)
         files = [folder/f'segment-{i:03}.mp4' for i in range(len(parts))]
         counts, lock = [0]*len(parts), threading.Lock()
@@ -352,9 +357,15 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
                 if command[at+1] == '+faststart':del command[at:at+2]
             return command
 
+        fallback_counts = [0] * len(parts)
+
         def encode(i,recovery=False):
             first,last=parts[i]
             part=make_part(i,recovery)
+            if (part.export_context.get('effect_stream') or {}).get('sliceable'):
+                from .effect_stream import section_stream
+                with section_stream(part,first,last,stop_requested) as local:
+                    return encode_part(local,i,first,last,recovery)
             if windows:
                 from .roughcut_windows import prepared_part
                 with tempfile.TemporaryDirectory(dir=folder) as private:
@@ -388,7 +399,9 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
             if (part.export_context.get('native_windows') or {}).get('shader_gpu'):
                 from .gpu_window_command import check_shader_result
                 check_shader_result(logs)
-            return check_segment(i,recovery)
+            checked = check_segment(i,recovery)
+            fallback_counts[i] = int(part.completion_metadata.get("picture_fallback_frames", 0))
+            return checked
 
         def check_segment(i,recovery=False):
             first,last=parts[i]
@@ -652,6 +665,7 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
         options['cut_points'] += [first/float(rate) for first, _ in parts[1:]]
         metadata = validate_output(ffmpeg, partial, duration=job.duration_seconds, fps=float(rate),
             cancelled=cancelled, preview_path=job.completion_preview_path, **options)
+        metadata['picture_fallback_frames'] = sum(fallback_counts)
         metadata['parallel_temporary_media_bytes'] = segment_bytes+audio_bytes+partial.stat().st_size
         metadata['parallel_temporary_media_scope'] = 'mux-stage upper bound; actual sampled peak is in resource timeline'
         metadata['parallel_audio_source_bytes'] = source_bytes

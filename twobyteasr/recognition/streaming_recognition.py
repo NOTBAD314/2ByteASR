@@ -621,7 +621,7 @@ class LongMediaPipeline:
                     self._check()
                     fresh=any((local.force_refresh_api_cache,local.force_refresh_polish_cache,local.force_refresh_group_cache))
                     execution=self.vad_execution_by_index.get(index,self.vad_execution)
-                    if getattr(self,'recording_mode',False):
+                    if raw and getattr(self,'recording_mode',False):
                         bounds = (max(0.,min(r['start'] for r in raw)-.3),
                                   min(self.seconds,max(r['end'] for r in raw)+.3))
                         local.recording_tokens = [] if self.inputs[index].get('gap_free') else self.timeline_for(bounds)
@@ -648,7 +648,11 @@ class LongMediaPipeline:
                         if self.inputs[index]['version'] != version:raise ValueError('分片版本已被替换。')
                         self.results[index]=result
                     coarse_ready.set()
-                    result=self._process(index,version,primary,local)
+                    if raw:
+                        result=self._process(index,version,primary,local)
+                    else:
+                        self.legacy.record_run_event('ready_shard_silent', shard_id=local.shard_id,
+                                                     input_version=version, source_rows=0)
                 result.reviews=list(reviews)
                 result.polishing_summary=copy.deepcopy(local.polishing_summary)
                 retry_categories={'校对回退','断句回退','翻译未全部完成','翻译未完成','字级对齐失败','缺少对齐模型'}

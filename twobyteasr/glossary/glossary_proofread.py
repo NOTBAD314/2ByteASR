@@ -40,7 +40,7 @@ from uuid import uuid4
 from PySide6.QtCore import (QBuffer, QByteArray, QEvent, QIODevice, QObject, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer,
                             Signal)
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QIcon, QPainter, QPen, QPolygonF, QUndoStack
-from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QBoxLayout, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton,
                                QScrollArea, QScrollBar, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
@@ -84,6 +84,16 @@ class _TextReviewBinding(PreviewBinding):
 
 
 CATEGORIES = ("选手 ID", "人物", "角色", "Boss", "物品", "方块", "阵营", "地点", "模型", "技能", "事件", "其他")
+# 2026-12-10: what a term deletion / 停用 did, with the proposals it took away at once.
+DELETED_MESSAGE = "已从词库删除 {count} 个词条（{names}），相关建议去掉了 {removed} 条；可点「撤销修改」恢复。"
+DISABLED_MESSAGE = "已停用 {count} 个词条（{names}）：留在词库里，不再用来纠错；相关建议去掉了 {removed} 条，可点「撤销修改」恢复。"
+ENABLED_MESSAGE = "已重新启用 {count} 个词条（{names}），正在重新匹配全片。"
+UNDONE_MESSAGE = "已撤销上一次词库修改，正在重新匹配全片。"
+
+
+def _short_names(names, limit=4):
+    names = list(names)
+    return "、".join(names[:limit]) + ("…" if len(names) > limit else "")
 _SPLIT_ITEMS = re.compile(r"[\n、，,；;]+")
 _SPLIT_ALIAS = re.compile(r"\s*(?:→|->|=>|=)\s*")
 _REPEAT_HINT = re.compile(r"([一-鿿]{1,4})[ ，,、]?\1")
@@ -1026,13 +1036,31 @@ class _TermDelegate(QStyledItemDelegate):
         item = self.page.term_list.item_at(index)
         record, name, fresh = (None, "", False) if item is None else (item.record, item.record.canonical, item.fresh)
         inner = rect.adjusted(_zoomed(10), _zoomed(5), -_zoomed(8), -_zoomed(5))
+        half = inner.height() / 2
+        # 2026-12-10: 已停用 / 可疑 at the right of the name (term_batch).
+        enabled = getattr(record, "enabled", True)
+        tag = tr("已停用") if not enabled else tr("可疑") if item is not None and item.marked else ""
+        tag_w = 0.0
+        if tag:
+            small = _ui_font(self.page, 11, QFont.Weight.Bold)
+            tone = theme.text_muted if not enabled else theme.warning
+            tag_w = QFontMetricsF(small).horizontalAdvance(tag) + _zoomed(12)
+            pill = QRectF(inner.right() - tag_w, inner.top() + (half - _zoomed(18)) / 2, tag_w, _zoomed(18))
+            painter.setPen(Qt.PenStyle.NoPen)
+            tag_fill = blend_hex(fill, tone, 0.20)
+            painter.setBrush(QColor(tag_fill))
+            painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2)
+            painter.setFont(small)
+            painter.setPen(QColor(legible(tone, tag_fill, theme, 4.5)))
+            painter.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), tag)
+            tag_w += _zoomed(6)
         title = _ui_font(self.page, 13, QFont.Weight.Bold)
         painter.setFont(title)
-        painter.setPen(QColor(theme.accent_text if fresh else theme.text))
-        half = inner.height() / 2
+        painter.setPen(QColor(theme.accent_text if fresh else theme.text if enabled
+                              else legible(theme.text_muted, fill, theme, 4.5)))
         metrics = QFontMetricsF(title)
-        painter.drawText(QRectF(inner.left(), inner.top(), inner.width(), half), int(Qt.AlignmentFlag.AlignVCenter),
-                         metrics.elidedText(name, Qt.TextElideMode.ElideRight, inner.width()))
+        painter.drawText(QRectF(inner.left(), inner.top(), inner.width() - tag_w, half), int(Qt.AlignmentFlag.AlignVCenter),
+                         metrics.elidedText(name, Qt.TextElideMode.ElideRight, inner.width() - tag_w))
         aliases = list(getattr(record, "aliases", ()) or ())
         sub = tr("别名 {names}", names="、".join(aliases)) if aliases else tr("没有别名")
         hits = getattr(self.page, "_term_hits", {}).get(name, 0)
@@ -2113,31 +2141,48 @@ class GlossaryProofreadPage(QWidget):
         self.term_filter.setPlaceholderText(tr("筛选规范词或别名"))
         self.term_filter.setClearButtonEnabled(True)
         self.term_filter.textChanged.connect(self._fill_terms)
-        layout.addWidget(self.term_filter)
+        # 2026-12-10 (user: polluting terms): 可疑 N shows only the terms worth a second look.
+        filter_row = QHBoxLayout()
+        filter_row.setSpacing(4)
+        filter_row.addWidget(self.term_filter, 1)
+        self.term_suspicious = QPushButton()
+        self.term_suspicious.setObjectName("proofreadFilter")
+        self.term_suspicious.setCheckable(True)
+        self.term_suspicious.setFixedHeight(30)
+        self.term_suspicious.setToolTip(tr("只看可疑词条：只有一个字、是常用词、这次建议特别多，或你已多次拒绝它的建议"))
+        self.term_suspicious.toggled.connect(self._show_suspicious_only)
+        self.term_suspicious.hide()
+        filter_row.addWidget(self.term_suspicious)
+        layout.addLayout(filter_row)
         self.term_list = TermList()
         self.term_list.setObjectName("proofreadTerms")
         self.term_list.setMinimumHeight(150)
         self.term_list.setSpacing(2)
         self.term_list.setItemDelegate(_TermDelegate(self))
         self.term_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.term_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.term_list.itemClicked.connect(self._term_clicked)
         layout.addWidget(self.term_list, 1)
         self.term_list.itemDoubleClicked.connect(lambda *_: self._edit_current_term())
+        self.term_list.selectionModel().selectionChanged.connect(lambda *_: self._sync_term_actions())
         term_actions = QHBoxLayout()
         term_actions.setSpacing(4)
         self.term_edit = QPushButton(tr("编辑"))
         self.term_delete = QPushButton(tr("删除"))
+        self.term_toggle = QPushButton(tr("停用"))
         self.term_undo = QPushButton(tr("撤销修改"))
         self.term_edit.setToolTip(tr("编辑词条"))
         self.term_undo.setToolTip(tr("撤销词库修改"))
         for button, handler, name in ((self.term_edit, self._edit_current_term, "proofreadSoft"),
                                       (self.term_delete, self._delete_current_term, "proofreadSoft"),
+                                      (self.term_toggle, self._toggle_current_terms, "proofreadSoft"),
                                       (self.term_undo, self._undo_term_edit, "proofreadMini")):
             button.setObjectName(name)
             button.setFixedHeight(30)
             button.clicked.connect(handler)
             term_actions.addWidget(button, 1)
-        self.term_delete.setToolTip(tr("删除整个词条及其别名；只删错误别名请点编辑词条。可撤销。"))
+        self.term_delete.setToolTip(tr("从词库删除所选词条及其别名（按住 Ctrl 或 Shift 可多选）；只删错误别名请点编辑。可撤销。"))
+        self.term_toggle.setToolTip(tr("停用：词条留在词库里，但不再用来纠错，相关建议立即去掉；可撤销"))
         self.term_undo.setEnabled(False)
         layout.addLayout(term_actions)
         left_layout.insertWidget(1, card, 1)
@@ -2353,6 +2398,7 @@ class GlossaryProofreadPage(QWidget):
         self.list.group_dismissed.connect(self._dismiss_group)
         self.list.group_ignored.connect(self._ignore_group)
         self.list.group_manual.connect(self._manual_group)
+        self.list.term_flag_requested.connect(self._term_flag_menu)
         self.list.hit_toggled.connect(self._toggle_hit)
         self.list.reveal_requested.connect(self._reveal_speakers)
         self.list.row_toggled.connect(self._batch_toggle_row)
@@ -3184,10 +3230,12 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         name = Path(getattr(getattr(project,'media',None),'path','') or self._project_path).name
         self.file_label.setText(name + tr(' · {count} 条字幕',count=len(self._group_indices)))
         self._by_id = {row["cue_id"]: row for row in rows}
+        delivered = {}
         if project is not None:
             from .recognition_review_import import existing_review
             imported = existing_review(project, entries)
             self._recognition_review_receipt = imported.receipt
+            delivered = imported.receipt.get('delivered', {})
             for hit in imported.hits:
                 row = self._by_id.get(hit.target_key)
                 if row is not None and not any(i['span']==hit.span and i['replacement']==hit.replacement for i in row['issues']):
@@ -3196,6 +3244,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                     issue['recognition_import'] = True
                     if hit.proposal_id:
                         issue['proposal_id'] = hit.proposal_id
+                    # A name from the glossary may add a single ー; a free AI edit may not.
+                    issue['lexical'] = hit.proposal_id in imported.receipt.get('glossary_names', ())
                     row['issues'].append(issue)
             for pending in imported.receipt['pending_rows']:
                 row = self._by_id.get(pending['cue_id'])
@@ -3212,6 +3262,14 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             previous = restore_row(project, row)
             if previous is not False and previous != row['base']:
                 rebase_issues(row['issues'], previous, row['base'])
+            if previous is False and row['origin'] == row['base'] and delivered.get(row['cue_id']):
+                # Names recognition wrote from confirmed aliases: the row starts as
+                # changed, so 还原 brings back what was heard (2026-12-11).
+                heard = row['base']
+                for name in sorted(delivered[row['cue_id']], key=lambda item: item['span'], reverse=True):
+                    heard = heard[:name['span'][0]] + name['source'] + heard[name['span'][1]:]
+                row['origin'] = heard
+                row['remembered'] = single_replacement(heard, row['base'])  # already in the glossary
             row['applied'] = row['base'] != row['origin']
         self._row_states = {}
         self._cue_versions = dict(getattr(self, '_cue_versions', {}))
@@ -3632,6 +3690,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 hits[value] = hits.get(value, 0) + 1
         self._term_hits = hits
         self.term_list.viewport().update()
+        self._schedule_suspicious()
         self._apply_search_view(changed_ids=cue_ids if incremental else None)
         self._selection_changed()
 
@@ -4698,6 +4757,9 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 edit_rec.triggered.connect(lambda _=False, rec=matched_record: self._edit_term_record(rec))
                 del_rec = menu.addAction(tr("删除整个词条「{name}」（可撤销）", name=matched_record.canonical))
                 del_rec.triggered.connect(lambda _=False, rec=matched_record: self._delete_term_record(rec))
+                if not matched_record.builtin:
+                    off = menu.addAction(tr("停用词条「{name}」（留在词库，不再纠错，可撤销）", name=matched_record.canonical))
+                    off.triggered.connect(lambda _=False, rec=matched_record: self._set_terms_enabled([rec], False))
             copy_action = menu.addAction(tr("复制『{new}』", new=new))
             copy_action.triggered.connect(lambda _=False, n=new: QApplication.clipboard().setText(n))
             menu.addSeparator()
@@ -5556,11 +5618,21 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         self._store_term_settings(source_ids=self._selected_ids())
 
     def _snapshot_names(self):
+        """Names the libraries may write: a 停用 term no longer does (2026-12-10)."""
         snapshot = self._snapshot
         if snapshot is None:
             return set()
         return {name for library in snapshot.libraries
-                for name in (*(t.canonical for t in library.terms), *library.reference_terms) if name}
+                for name in (*(t.canonical for t in library.terms if t.correction_enabled), *library.reference_terms)
+                if name}
+
+    def _snapshot_pairs(self):
+        """(alias, canonical) pairs of the libraries' enabled terms, case-folded."""
+        snapshot = self._snapshot
+        if snapshot is None:
+            return set()
+        return {(alias.casefold(), term.canonical) for library in snapshot.libraries for term in library.terms
+                if term.correction_enabled for alias in term.aliases if alias}
 
     def _refresh_after_term_edit(self):
         """One term was added, edited or deleted: keep the page's proposals.
@@ -5571,8 +5643,11 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         library go away; the rest stay while the match reruns in the
         background, and a running AI review keeps going (its result is
         checked against the edited library when it arrives).
+
+        2026-12-10: a 停用 term counts as gone, and so does a removed alias for the proposals
+        that changed it. Returns how many proposals went.
         """
-        before = self._snapshot_names()
+        before, pairs_before = self._snapshot_names(), self._snapshot_pairs()
         self.term_conflicts_button.hide()
         self._term_conflicts = []
         ai_running = self._worker is not None and self._worker.isRunning() and self._worker_ai
@@ -5580,8 +5655,10 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._cancel_worker()
             self._generation += 1
         self._read_snapshot()
-        now = self._snapshot_names()
+        now, pairs_now = self._snapshot_names(), self._snapshot_pairs()
         self._term_edit_gone = (set(getattr(self, '_term_edit_gone', set())) | (before - now)) - now
+        self._term_edit_gone_pairs = (set(getattr(self, '_term_edit_gone_pairs', set()))
+                                      | (pairs_before - pairs_now)) - pairs_now
         if self._search_selected_term:
             from ..subtitle_rules.chinese_script import convert_text
             script = self._glossary_script()
@@ -5590,17 +5667,25 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 self.search.clear()
         if ai_running:
             self._term_edited_runs = set(getattr(self, '_term_edited_runs', set())) | {self._generation}
+        removed = 0
         for row in self._rows:
-            row["issues"] = [i for i in row["issues"] if i["checked"] or i.get("application_parts")
-                             or not self._writes_gone_name(i)]
+            kept = [i for i in row["issues"] if i["checked"] or i.get("application_parts")
+                    or not self._writes_gone_name(i)]
+            removed += len(row["issues"]) - len(kept)
+            row["issues"] = kept
         self._apply_filter()
         self._schedule_local_checks()
         self._run(False)
+        return removed
 
     def _writes_gone_name(self, issue):
         gone = getattr(self, '_term_edit_gone', ())
         replacement = str(issue.get('replacement') or '')
-        return bool(replacement) and any(name in replacement for name in gone)
+        if not replacement:
+            return False
+        if (str(issue.get('original') or '').casefold(), replacement) in getattr(self, '_term_edit_gone_pairs', ()):
+            return True
+        return any(name in replacement for name in gone)
 
     def _reset_library_proposals(self, *, layers=None):
         # Replacing library scope invalidates its in-flight answers and every
@@ -5704,6 +5789,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         held = getattr(self, '_term_records', (None, ()))
         records = () if snapshot is None else held[1] if held[0] is snapshot else library_terms(snapshot)
         self.term_list.set_terms(records, self._session_added_labels)
+        self._schedule_suspicious()
+        self._sync_term_actions()
 
     def _current_term(self):
         item = self.term_list.currentItem()
@@ -5711,6 +5798,34 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._set_status(tr("请先在左侧选择一个词条"))
             return None
         return item.data(Qt.ItemDataRole.UserRole + 1)
+
+    def _selected_term_records(self, *, quiet=False):
+        """The selected terms (several with Ctrl / Shift), else the current one."""
+        records = [item.record for item in self.term_list.selected_items()]
+        if records:
+            return records
+        item = self.term_list.currentItem()
+        if item is None or item.isHidden():
+            if not quiet:
+                self._set_status(tr("请先在左侧选择一个词条"))
+            return []
+        return [item.record]
+
+    def _sync_term_actions(self):
+        """删除 / 停用 name how many terms they act on; 停用 becomes 启用 for disabled terms."""
+        if not hasattr(self, 'term_toggle'):
+            return
+        records = self._selected_term_records(quiet=True)
+        count = len(records)
+        enable = bool(records) and all(not getattr(r, 'enabled', True) for r in records if not r.builtin)
+        if count > 1:
+            bind_text(self.term_delete, '删除 {count}', count=count)
+            bind_text(self.term_toggle, '启用 {count}' if enable else '停用 {count}', count=count)
+        else:
+            bind_text(self.term_delete, '删除')
+            bind_text(self.term_toggle, '启用' if enable else '停用')
+        self.term_toggle.setEnabled(any(not r.builtin for r in records) if records else True)
+        self.term_edit.setEnabled(count <= 1)
 
     def _edit_current_term(self):
         record = self._current_term()
@@ -5724,17 +5839,162 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         self._term_editor.open()
 
     def _delete_current_term(self):
-        record = self._current_term()
-        if record is not None:
-            self._delete_term_record(record)
+        records = self._selected_term_records()
+        if len(records) == 1:
+            self._delete_term_record(records[0])
+        elif records:
+            self._delete_term_records(records)
 
     def _delete_term_record(self, record):
         import subtitle_core as legacy
         from .term_editing import edit_term
         try:
-            self._term_saved(edit_term(legacy, record, delete=True))
+            self._term_saved(edit_term(legacy, record, delete=True), DELETED_MESSAGE, count=1, names=record.canonical)
         except (ValueError, OSError) as exc:
             self._set_status(str(exc))
+
+    def _delete_term_records(self, records):
+        """Several terms (2026-12-10): one write, one 撤销修改."""
+        import subtitle_core as legacy
+        from .term_batch import delete_terms
+        try:
+            edit = delete_terms(legacy, records)
+        except (ValueError, OSError) as exc:
+            self._set_status(str(exc))
+            return
+        if not edit:
+            self._set_status(tr("所选词条已不在词库里，请刷新后再看"))
+            return
+        self._term_saved(edit, DELETED_MESSAGE, count=edit.count, names=_short_names(edit.names))
+
+    def _toggle_current_terms(self):
+        records = [r for r in self._selected_term_records() if not r.builtin]
+        if records:   # 启用 only when every one of them is disabled
+            self._set_terms_enabled(records, all(not getattr(r, 'enabled', True) for r in records))
+
+    def _set_terms_enabled(self, records, enabled):
+        """停用 / 启用 terms (``correction_enabled``): kept in the library; one 撤销修改."""
+        import subtitle_core as legacy
+        from .term_batch import set_terms_enabled
+        try:
+            edit = set_terms_enabled(legacy, records, enabled)
+        except (ValueError, OSError) as exc:
+            self._set_status(str(exc))
+            return
+        if not edit:
+            self._set_status(tr("所选词条已经是这个状态"))
+            return
+        self._term_saved(edit, ENABLED_MESSAGE if enabled else DISABLED_MESSAGE, count=edit.count,
+                         names=_short_names(edit.names))
+
+    # suspicious terms (2026-12-10) ------------------------------------------
+    def _show_suspicious_only(self, only):
+        shown = self.term_list.show_marked_only(only)
+        self._fill_terms()
+        if only:
+            self._set_status(tr("只显示 {count} 个可疑词条；可多选后点「删除」或「停用」", count=shown))
+
+    def _schedule_suspicious(self):
+        timer = getattr(self, '_suspicious_timer', None)
+        if timer is None:
+            timer = self._suspicious_timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(150)
+            timer.timeout.connect(self._refresh_suspicious)
+        timer.start()
+
+    def _refresh_suspicious(self):
+        """Mark the terms worth a second look: in the term list (可疑) and on their proposals."""
+        from .term_batch import lexicon_ready, reason_texts, rejection_counts, suspicious_terms, term_word_reasons
+        from .proofread_rules import DECISIONS_KEY
+        snapshot = self._snapshot
+        records = [self.term_list.item(i).record for i in range(self.term_list.count())]
+        ready = lexicon_ready()
+        held = getattr(self, '_suspicious_words', None)
+        if held is None or held[0] is not snapshot or held[1] != ready:
+            words = {(r.library_id, r.canonical): term_word_reasons(r.canonical, r.aliases)
+                     for r in records if not r.builtin and getattr(r, 'enabled', True)}
+            held = self._suspicious_words = (snapshot, ready, {k: v for k, v in words.items() if v})
+        live, _studio = self._live_project()
+        decisions = (getattr(live, 'studio_state', None) or {}).get(DECISIONS_KEY) if live is not None else None
+        found = suspicious_terms([r for r in records if getattr(r, 'enabled', True)],
+                                 hits=getattr(self, '_term_hits', {}), rejections=rejection_counts(decisions),
+                                 captions=len(self._rows), words=held[2])
+        texts = {key: reason_texts(reasons) for key, reasons in found.items()}
+        count = self.term_list.set_marked(texts)
+        self.term_suspicious.setText(tr("可疑 {count}", count=count))
+        self.term_suspicious.setVisible(bool(count) or self.term_suspicious.isChecked())
+        flags = {name: "；".join(reasons) for (_library, name), reasons in texts.items()}
+        if flags != getattr(self.list, 'suspicious_terms', {}):
+            self.list.suspicious_terms = flags
+            self.list.update()
+        if self.term_list.marked_only():
+            self._fill_terms()
+
+    def _term_flag_menu(self, cue_id, index, global_pos):
+        """可疑词条 on a proposal, or 词条「X」… under its 详情: what to do with the term."""
+        from .proofread_speed_review import find_term_record_for_issue
+        row = self._by_id.get(cue_id)
+        if row is None or not 0 <= index < len(row["issues"]):
+            return
+        issue = row["issues"][index]
+        group = group_of(row, index, self._terms, self.stutter_toggle.isChecked()) or {}
+        record = None
+        for name in (group.get("name"), group.get("formed"), issue.get("replacement")):
+            if name:
+                record = find_term_record_for_issue(self._snapshot, name, issue.get("original", ""))
+                if record is not None and record.canonical == name:
+                    break
+        if record is None:
+            self._set_status(tr("这条建议不是来自所选词库里的词条"))
+            return
+        self._show_term_menu(record, issue.get("original", ""), global_pos)
+
+    def _show_term_menu(self, record, alias, global_pos):
+        from PySide6.QtWidgets import QMenu
+        menu = QMenu(self)
+        menu.setObjectName("proofreadMenu")
+        reasons = self.term_list.reasons.get((record.library_id, record.canonical), ())
+        head = tr("词条「{name}」", name=record.canonical) + (
+            "：" + "、".join(record.aliases) if record.aliases else "")
+        title = menu.addAction(head)
+        title.setEnabled(False)
+        for reason in reasons:
+            note = menu.addAction("⚠ " + reason)
+            note.setEnabled(False)
+        menu.addSeparator()
+        delete = menu.addAction(tr("从词库删除「{name}」（可撤销）", name=record.canonical))
+        delete.triggered.connect(lambda _=False, rec=record: self._delete_term_record(rec))
+        if not record.builtin:
+            off = menu.addAction(tr("停用「{name}」：留在词库，不再纠错（可撤销）", name=record.canonical))
+            off.triggered.connect(lambda _=False, rec=record: self._set_terms_enabled([rec], False))
+        if alias and any(a.casefold() == alias.casefold() for a in record.aliases):
+            drop = menu.addAction(tr("只删别名「{alias}」，保留「{name}」", alias=alias, name=record.canonical))
+            drop.triggered.connect(lambda _=False, rec=record, a=alias: self._remove_term_alias(rec, a))
+        edit = menu.addAction(tr("编辑词条…"))
+        edit.triggered.connect(lambda _=False, rec=record: self._edit_term_record(rec))
+        find = menu.addAction(tr("在左侧词条列表里找到它"))
+        find.triggered.connect(lambda _=False, rec=record: self._reveal_term(rec))
+        from ..app.ui_zoom import apply_to
+        apply_to(menu)
+        self._show_menu(menu, global_pos)
+
+    def _reveal_term(self, record):
+        if self.term_list.marked_only() and (record.library_id, record.canonical) not in self.term_list.reasons:
+            self.term_suspicious.setChecked(False)
+        self.term_filter.setText(record.canonical)
+        item = next((self.term_list.item(i) for i in range(self.term_list.count())
+                     if self.term_list.item(i).key() == (record.library_id, record.canonical)), None)
+        if item is not None:
+            self.term_list.setCurrentItem(item)
+            self.term_list.scrollTo(self.term_list.currentIndex())
+        self._focus_term_list()
+
+    def _focus_term_list(self):
+        if self.left_panel.isHidden():
+            self._open_sidebar()
+        self.term_list.setFocus()
+        self.page_scroll.ensureWidgetVisible(self.term_list)
 
     def _remove_term_alias(self, record, alias):
         """1-click removal of a single mis-triggering alias right from a caption suggestion."""
@@ -5829,10 +6089,10 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         self._dismiss_group(cue_id, 0)
         self._jump_next_pending(False)
 
-    def _term_saved(self, change):
+    def _term_saved(self, change, message=None, **params):
         self._library_edits.append(change)
         self.term_undo.setEnabled(True)
-        self._after_term_change()
+        self._after_term_change(message, **params)
 
     def _undo_term_edit(self):
         if not self._library_edits:
@@ -5845,14 +6105,18 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             return
         self._library_edits.pop()
         self.term_undo.setEnabled(bool(self._library_edits))
-        self._after_term_change()
+        self._after_term_change(UNDONE_MESSAGE)
 
-    def _after_term_change(self):
-        self._refresh_after_term_edit()
+    def _after_term_change(self, message=None, **params):
+        removed = self._refresh_after_term_edit()
         self._notify_library_changed()
-        self._set_status(tr("词库已保存，待处理建议已刷新；字幕正文保持原值。可撤销词库修改。"))
+        self._set_status(tr(message, removed=removed, **params) if message else
+                         tr("词库已保存，待处理建议已刷新；字幕正文保持原值。可撤销词库修改。"))
 
     def _term_clicked(self, item):
+        if item is None or QApplication.keyboardModifiers() & (Qt.KeyboardModifier.ControlModifier
+                                                               | Qt.KeyboardModifier.ShiftModifier):
+            return      # picking several terms to delete or 停用: the caption search stays
         value = str(item.data(Qt.ItemDataRole.UserRole) or "")
         script = self._glossary_script()
         if script:

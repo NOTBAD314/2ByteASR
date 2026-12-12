@@ -24,6 +24,7 @@
 | `caption_design/` | AI 字幕設計：網頁主題（HTML/CSS 字幕皮膚）的生成、候選、修訂與素材語彙 | `web_theme.py`、`studio_ai.py`、`authored_generation.py` |
 | `rendering/` | 字幕畫面渲染：LIVE 預覽、Remotion 渲染服務、ASS 編譯、像素快取、mpv 疊加層 | `advanced_renderer.py`、`ass_compiler.py`、`visual_runtime.py` |
 | `cover/` | 封面編輯 | `cover_editor.py` |
+| `puppet/` | 2D 木偶（網格變形角色）：`.2bpuppet.json` 文件的建立與校驗、按內容雜湊存放的木偶文件庫與工程內副本、片段這一刻顯示哪張木偶圖與兩條畫圖線、把一幀交給引擎畫的畫圖者、擺動鏈的取用與烘焙（不載入 Qt） | `document.py`、`store.py`、`clip_binding.py`、`project_io.py`、`picture.py`、`engine_renderer.py`、`engine_process.py`、`physics.py` |
 | `design/` | 軟體本身的外觀與共用控制項：主題與配色、QSS、圖示、字型層級、介面動效 | `ui_theme.py`（主題定義）、`theme_manager.py`（套用） |
 | `local_models/` | 本機模型：模型清單與健康狀態、下載與儲存、模型工坊頁面、各模型支援哪些語言 | `model_registry.py`、`model_workshop.py`、`model_languages.py` |
 | `system/` | 這台電腦的執行環境：Python 執行環境登記與檢查、子程序、硬體、作業系統差異 | `processes.py`、`runtime_registry.py`、`environment.py` |
@@ -52,7 +53,7 @@
 畫面與入口      app/  →  studio/
 功能            recognition/ providers/ glossary/ subtitle_rules/ projects/ timeline/
                 playback/ media/ exports/ caption_style/ caption_design/ rendering/
-                cover/ local_models/ local_mcp/
+                cover/ local_models/ local_mcp/ puppet/
 共用基礎        design/（外觀）  system/  storage/  diagnostics/  根目錄模組
 驗收            acceptance/（只由驗收旗標與明確的驗收掛鉤延遲載入）
 ```
@@ -63,7 +64,7 @@
 
 - 新子套件的 `__init__.py` 只有說明文字，不 import 任何東西（避免一 import 子套件就把整串模組、Qt 或模型一起載入）。
 - 產品程式碼不在模組層級 import `acceptance/`。
-- `subtitle_rules/`、`system/`、`media/` 不在模組層級 import PySide6；`recognition/`、`providers/`、`storage/`、`local_models/` 只有列名的畫面模組可以。
+- `subtitle_rules/`、`system/`、`media/`、`puppet/` 不在模組層級 import PySide6；`recognition/`、`providers/`、`storage/`、`local_models/` 只有列名的畫面模組可以。
 - `system/` 與 `diagnostics/` 在模組層級只依賴根目錄模組。
 - 下層不新增對上層的模組層級 import（共用基礎不 import 功能與畫面，功能不 import `app/`、`studio/`）。2026-12-08 已存在的 33 處列在 `tests/package_layering_baseline.json`，只能減少。
 - `app/ui.py` 不再新增類別（目前 2 個）。

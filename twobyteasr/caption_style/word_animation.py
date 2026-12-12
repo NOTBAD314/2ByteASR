@@ -6,6 +6,7 @@ from collections.abc import Mapping
 
 from ..recognition.cue_word_alignment import align_text_to_tokens, cue_words
 
+from .glyph_sheet import cut_points, in_visual_order
 from .letter_motion import BEAT_MODES, PRESETS, choreograph
 from .motion_catalog import RICH_ENTRY, RICH_EXIT
 
@@ -27,15 +28,22 @@ def needs_word_plan(effect):
                 or effect.get('entry', {}).get('type') in RICH_ENTRY or effect.get('exit', {}).get('type') in RICH_EXIT)
 
 
-def remap_word_animation(plan, text):
-    """Map punctuation/line wrapping changes without moving acoustic intervals."""
+def remap_word_animation(plan, text, sheet=None):
+    """Map punctuation/line wrapping changes without moving acoustic intervals.
+
+    ``sheet`` is the shaped text (``glyph_sheet.caption_sheet``). The renderers hand it in and so cut the
+    caption in the same places; without it the rules of the scripts alone decide."""
+    return in_visual_order(_remapped(plan, text, sheet), sheet)
+
+
+def _remapped(plan, text, sheet):
     prefix = plan.get('static_prefix', '') if plan else ''
     if prefix:
         match = re.match(r'\s*'.join(re.escape(c) for c in prefix if not c.isspace()), text)
         if match:
             offset = match.end()
             body_plan = {k:v for k,v in plan.items() if k not in ('static_prefix', 'units')}
-            mapped = remap_word_animation(body_plan, text[offset:])
+            mapped = _remapped(body_plan, text[offset:], sheet.after(offset) if sheet is not None else None)
             for key in ('spans', 'units'):
                 mapped[key] = [{**row, 'char_start':row['char_start']+offset,
                                'char_end':row['char_end']+offset} for row in mapped.get(key, ())]
@@ -48,19 +56,21 @@ def remap_word_animation(plan, text):
                     'static_display': True, 'frames':[frame]})
             return {**mapped, 'text':text, 'static_prefix':prefix, 'static_prefix_length':offset}
     if not plan or not plan.get('spans'):
-        return choreograph({**plan, 'text': text}) if plan else {}
+        return choreograph({**plan, 'text': text}, sheet) if plan else {}
     records = [(r['start_ms'], r['end_ms'], r['spoken'], '') for r in plan['spans']]
     offset = plan.get('clock_offset_ms', 0)
     bounds = (-offset, plan.get('original_duration_ms',plan['duration_ms'])-offset)
     words, reason = align_text_to_tokens(text, records, bounds)
     if not words:
-        return choreograph({**plan, 'text': text, 'spans': [], 'status': reason})
+        return choreograph({**plan, 'text': text, 'spans': [], 'status': reason}, sheet)
     # Latin letters measured one at a time still form whole reading words.
     latin = list(re.finditer(r"[A-Za-z0-9]+(?:['’_-][A-Za-z0-9]+)*", text))
+    edges = set(sheet.edges if sheet is not None else cut_points(text))
     groups = []
     for w in words:
         token = next((m.span() for m in latin if m.start() <= w.char_start and w.char_end <= m.end()), None)
-        if groups and token is not None and groups[-1][0] == token:
+        # Two measured words that share a glyph cluster cannot move apart: one unit, both times.
+        if groups and (token is not None and groups[-1][0] == token or w.char_start not in edges):
             groups[-1][1].append(w)
         else:
             groups.append((token, [w]))
@@ -72,10 +82,10 @@ def remap_word_animation(plan, text):
                       'start_ms': max(bounds[0], min(bounds[1], group[0].start_ms)),
                       'end_ms': max(bounds[0], min(bounds[1], max(w.end_ms for w in group))),
                       'spoken': ''.join(w.text for w in group)})
-    return choreograph({**plan, 'text': text, 'spans': spans, 'status': 'measured'})
+    return choreograph({**plan, 'text': text, 'spans': spans, 'status': 'measured'}, sheet)
 
 
-def build_word_animation(project, cue, text=None, *, effect=None):
+def build_word_animation(project, cue, text=None, *, effect=None, sheet=None):
     effect = effect if effect is not None else project.effects.get(cue.effect_id, {})
     part = word_part(effect)
     loop = effect.get('loop', {}).get('type', 'none') != 'none'
@@ -115,7 +125,7 @@ def build_word_animation(project, cue, text=None, *, effect=None):
                 for w in words]}
     if prefix:
         plan['static_prefix'] = prefix
-    return remap_word_animation(plan, cue.text if text is None else text)
+    return remap_word_animation(plan, cue.text if text is None else text, sheet)
 
 
 def word_state(plan, milliseconds):
@@ -145,13 +155,13 @@ def uniform_line_unit(plan):
     return unit
 
 
-def compile_word_ass(plan, text, base_color, *, offset_ms=0, marks=None, style=None):
+def compile_word_ass(plan, text, base_color, *, offset_ms=0, marks=None, style=None, sheet=None):
     from ..rendering.ass_compiler import escape_ass_text
     from .effect_dsl import _ass_color
     from .text_marks import runs
     from ..rendering.marked_glyphs import marked_ass_text
     from copy import copy
-    plan = remap_word_animation(plan, text)
+    plan = remap_word_animation(plan, text, sheet)
     if not plan.get('spans'):
         return marked_ass_text(text, marks, style) if marks and style else escape_ass_text(text)
     prefix = text[:plan.get('static_prefix_length', 0)]

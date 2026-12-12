@@ -39,7 +39,8 @@ from ..timeline.studio_media_pool import (
     remove_unused_media,
 )
 from ..design.themed_icons import themed_icon
-from .media_pool_view import BinFilter, MediaPoolModel, MediaPoolView
+from . import lottie_actions
+from .media_pool_view import CARD_IDEAL, CARD_MIN, BinFilter, MediaPoolModel, MediaPoolView
 from .studio_helpers import probe_media_identity
 
 from ..i18n import bind_text
@@ -75,8 +76,10 @@ class StudioMediaPoolPanel(QWidget):
         self.setAcceptDrops(True)
         self.view_settings = QSettings('2ByteASR', '2ByteASR')
         self.setObjectName("studioMediaPoolPanel")
-        from .asset_vault_ui import install_tabs
-        layout = install_tabs(self, page)
+        # 2026-12-10 (user): no 本工程素材 / 本机素材库 tabs here any more. This page is the project's
+        # media; 本机素材库 is the tool panel's own 素材库 page (tool_panel_pages.LibraryPageHost).
+        self._vault_fallback = None
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 8)
         layout.setSpacing(8)
 
@@ -119,14 +122,20 @@ class StudioMediaPoolPanel(QWidget):
         tools.addWidget(self.plus_button)
         layout.addLayout(tools)
         self.thumbnail_size = QSlider(Qt.Orientation.Horizontal, self._hidden_controls)
-        self.thumbnail_size.setRange(132, 240); self.thumbnail_size.setValue(172)
+        self.thumbnail_size.setRange(CARD_MIN, 240); self.thumbnail_size.setValue(CARD_IDEAL)
         self.thumbnail_size.valueChanged.connect(lambda *_: self._presentation(self.assets.thumbnail_mode))
         self._organization_tools(hidden)
 
         self.assets = MediaPoolView(page, page.source_monitor.wave_cache)
         self.assets.setModel(self.proxy)
         self.assets.selectionModel().currentChanged.connect(lambda *_: self._sync_actions())
-        self.assets.doubleClicked.connect(self._open_selected)
+        # 2026-12-10 (user): a click previews the source in the source monitor on the left (play, scrub,
+        # mark I / O); a double click adds it at the playhead, one undo step, like "+" and Enter.
+        self.assets.clicked.connect(lambda *_: self._open_selected(focus=False))
+        self.assets.doubleClicked.connect(lambda *_: self.add_to_timeline())
+        self._keyboard_preview = QTimer(self); self._keyboard_preview.setSingleShot(True); self._keyboard_preview.setInterval(250)
+        self._keyboard_preview.timeout.connect(lambda: self._open_selected(focus=False))
+        self.assets.keyboard_moved.connect(self._keyboard_preview.start)
         self.assets.visible_assets.connect(self._queue_visible)
         self.assets.viewport().installEventFilter(self)
         layout.addWidget(self.assets, 1)
@@ -192,7 +201,7 @@ class StudioMediaPoolPanel(QWidget):
     # -- organisation: filter state, bins, tags, generated media ----------
 
     _KINDS = (('', '全部类型'), ('video', '视频'), ('audio', '音频'), ('image', '图片'),
-              ('adjustment', '调整图层'), ('matte', '色块'))
+              ('adjustment', '调整图层'), ('matte', '色块'), ('shape', '形状图层'), ('text', '文字图层'), ('paint', '画笔图层'))
 
     def _organization_tools(self, hidden_layout):
         self.bins = QComboBox(); self.bins.setToolTip('按分箱显示素材')
@@ -239,10 +248,21 @@ class StudioMediaPoolPanel(QWidget):
                                   ('fa5s.adjust', '渐变…', lambda: self._generate('matte', gradient=True)),
                                   ('fa5s.folder', '分箱…', self._new_bin)):
             new.addAction(themed_icon(icon, 'primary'), tr(label), slot).setEnabled(enabled)
+        new.addAction(themed_icon('fa5s.font', 'primary'), tr('文字图层'), lambda: self._generate('text')).setEnabled(enabled)
+        from ..playback import paint_store
+        if paint_store.available():             # 2026-12-11 (M3): drawn by the kernel; without it there is nothing to draw with
+            new.addAction(themed_icon('fa5s.paint-brush', 'primary'), tr('画笔图层'), lambda: self._generate('paint')).setEnabled(enabled)
+        shapes = self._submenu(new, themed_icon('fa5s.shapes', 'primary'), tr('形状图层'))
+        shapes.setEnabled(enabled)
+        for icon, label, shape in (('fa5s.square', '矩形', 'rect'), ('fa5s.circle', '椭圆', 'ellipse'),
+                                   ('fa5s.star', '多角星', 'star'), ('fa5s.pen-nib', '钢笔路径（空白）', 'path')):
+            shapes.addAction(themed_icon(icon, 'primary'), tr(label),
+                             lambda shape=shape: self._generate('shape', shape=shape)).setEnabled(enabled)
 
     def _add_pool_actions(self, menu):
         menu.addAction(themed_icon('fa5s.file-import', 'primary'), tr('导入素材…'), self._add_asset).setEnabled(
             bool(self.page.project) and self.add_asset_button.isEnabled())
+        lottie_actions.add_import_action(menu, self.page)
         remove = menu.addAction(themed_icon('fa5s.trash-alt', 'primary'), tr('移除未使用的素材'), self._remove_unused)
         remove.setEnabled(self.remove_unused_button.isEnabled())
 
@@ -280,6 +300,7 @@ class StudioMediaPoolPanel(QWidget):
         menu = self._menu()
         menu.addAction(themed_icon('fa5s.file-import', 'primary'), tr('导入素材…'), self._add_asset).setEnabled(
             bool(self.page.project) and self.add_asset_button.isEnabled())
+        lottie_actions.add_import_action(menu, self.page)
         menu.addSeparator()
         self._add_new_actions(menu)
         self._popup(menu, self.plus_button)
@@ -347,7 +368,7 @@ class StudioMediaPoolPanel(QWidget):
         self.colors[index] = value.name()
         return True
 
-    def _generate(self, kind, gradient=False):
+    def _generate(self, kind, gradient=False, shape=''):
         from ..timeline.media_generators import CreateGeneratorCommand, GeneratorSpec
         project = self.page.project
         if not project: return
@@ -356,11 +377,15 @@ class StudioMediaPoolPanel(QWidget):
             if gradient and not self._pick_color(1, '渐变结束色'): return
         try:
             spec = GeneratorSpec(kind, self.colors[0], self.colors[1] if gradient else '',
-                                 width=project.media.width or 1920, height=project.media.height or 1080)
+                                 width=project.media.width or 1920, height=project.media.height or 1080, shape=shape)
             command = CreateGeneratorCommand(project, spec, self.page.timeline.playhead_ms, self.selected_track_id())
             self.page.undo_stack.push(command)
             if hasattr(self.page, '_ensure_timeline_lane_space'): self.page._ensure_timeline_lane_space()
             self.refresh(project)
+            if kind == 'text' and getattr(self.page, 'text_card', None) is not None:
+                self.page.text_card.created(command.asset.asset_id)     # its words are ready to be typed over
+            if kind == 'paint' and getattr(self.page, 'paint_card', None) is not None:
+                self.page.paint_card.created(command.asset.asset_id)    # the brush is in the hand
         except (ValueError, OSError) as error:
             self.page.source_monitor.set_status(str(error))
 
@@ -474,9 +499,9 @@ class StudioMediaPoolPanel(QWidget):
             prefs = project.studio_state.get('media_pool_view', {}) if project else {}
             self.thumbnail_size.blockSignals(True)
             try:
-                size = int(prefs.get('size', self.view_settings.value('studio/media_pool_thumb_size', 172)))
+                size = int(prefs.get('size', self.view_settings.value('studio/media_pool_thumb_size', CARD_IDEAL)))
             except (ValueError, TypeError):
-                size = 172
+                size = CARD_IDEAL
             self.thumbnail_size.setValue(size)
             self.thumbnail_size.blockSignals(False)
             mode = prefs.get('mode', self.view_settings.value('studio/media_pool_view', 'thumbnails'))
@@ -589,13 +614,13 @@ class StudioMediaPoolPanel(QWidget):
         if paths:
             self.import_paths(paths)
 
-    def import_paths(self, paths, *, insert_at=None, pip=False):
+    def import_paths(self, paths, *, insert_at=None, pip=False, insert_track='', dropped=False, selection=None):
         if self.page.project is None:
             return
         self.add_asset_button.setEnabled(False)
         self._notice(tr('正在后台读取素材信息…'))
         with self._condition:
-            intent = '' if insert_at is None else ('vault', insert_at, pip)
+            intent = '' if insert_at is None else ('vault', insert_at, pip, insert_track, dropped, selection)
             key = ('import', self._epoch, tuple(str(p) for p in paths), object() if intent else None)
             self._jobs[key] = (self._epoch, self.page.project, intent, tuple(str(p) for p in paths))
             self._jobs.move_to_end(key, last=False)
@@ -673,10 +698,13 @@ class StudioMediaPoolPanel(QWidget):
         self.page.source_monitor.set_status('' if added else message)
         return added
 
-    def _open_selected(self, *_):
+    def _open_selected(self, *_, focus=True):
         asset_id = self.selected_asset_id()
         if self.page.project is None or not asset_id:
             return
+        monitor = self.page.source_monitor
+        if not focus and self.page.source_tabs.currentWidget() is monitor and monitor.is_showing(asset_id=asset_id):
+            return          # a second click on the card that is already open keeps its playhead and play state
         self.page._set_major_panel_visible('cue_list', True)
         tabs = self.page.source_tabs
         tabs.setCurrentWidget(self.page.source_monitor)
@@ -685,7 +713,8 @@ class StudioMediaPoolPanel(QWidget):
         index = tabs.indexOf(self.page.source_monitor)
         tabs.setTabText(index, '源：'+(name[:10]+'…' if len(name)>10 else name))
         tabs.setTabToolTip(index, name)
-        self.page.source_monitor.setFocus()
+        if focus:
+            self.page.source_monitor.setFocus()
 
     def _presentation(self, thumbnails):
         self.assets.set_presentation(thumbnails, self.thumbnail_size.value())
@@ -755,8 +784,9 @@ class StudioMediaPoolPanel(QWidget):
                 try:
                     if error:
                         raise ValueError(error)
-                    self.page.undo_stack.push(VaultInsert(project, path, identity, asset_id[1], asset_id[2]))
-                    self._notice(tr('已加入播放头；Ctrl+Z 撤销'))
+                    self.page.undo_stack.push(VaultInsert(project, path, identity, asset_id[1], asset_id[2], asset_id[3],
+                                                          selection=asset_id[5] if len(asset_id) > 5 else None))
+                    self._notice(tr('已加入时间线；Ctrl+Z 撤销') if asset_id[4] else tr('已加入播放头；Ctrl+Z 撤销'))
                 except (ValueError, KeyError, OSError) as exc:
                     self._notice(str(exc))
             return
@@ -776,7 +806,7 @@ class StudioMediaPoolPanel(QWidget):
                 command=media_pool_import_command(project, add)
                 if command is not None:self.page.undo_stack.push(command)
             errors = [str(Path(path).name)+': '+error for path, _, error in results if error]
-            self._notice('；'.join(errors) if errors else tr('已添加 {value0} 个素材；拖到时间线或右键加入，双击预览', value0=len(results)))
+            self._notice('；'.join(errors) if errors else tr('已添加 {value0} 个素材；单击预览，双击或拖到时间线加入', value0=len(results)))
         elif results:
             path, identity, error = results[0]
             asset = next((a for a in project.media_pool if a.asset_id == asset_id and a.canonical_source == path), None)
@@ -797,11 +827,26 @@ class StudioMediaPoolPanel(QWidget):
         self.refresh(project)
         self.assets.timer.start()
 
+    def ensure_vault(self):
+        """The 本机素材库 panel (made on first use): the 素材库 page's, or a hidden one without that page."""
+        host = getattr(self.page, 'library_page', None)
+        if host is not None:
+            return host.ensure_panel()
+        if self._vault_fallback is None:
+            from .asset_vault_ui import VaultPanel
+            self._vault_fallback = VaultPanel(self.page, parent=self)
+            self._vault_fallback.hide()
+        return self._vault_fallback
+
+    @property
+    def vault_panel(self):
+        host = getattr(self.page, 'library_page', None)
+        return host.panel if host is not None else self._vault_fallback
+
     def shutdown(self):
         if self.audio_panel is not None: self.audio_panel.shutdown()
         if self.vault_panel is not None:
-            self.vault_panel.preview.stop()
-            self.vault_panel.monitor.close()
+            self.vault_panel.shutdown()
         self._closed = True; self._epoch += 1
         with self._condition:
             self._jobs.clear(); self._condition.notify_all()

@@ -1,8 +1,10 @@
 """Stable tool page identities and migration of the former six-tab layout."""
 # 2026-12-03 (design ③): 蒙版 / 调色 / 关键帧 are appended after the original
 # six so every existing index keeps its page; display order lives in the
-# tab selector (tool_panel_pages.DEFAULT_ORDER).
-CONTEXT_TAB_IDS = ('ai', 'style', 'motion', 'video', 'highlight', 'media', 'mask', 'color', 'keyframes')
+# tab selector (tool_panel_pages.DEFAULT_ORDER). 2026-12-10: 素材库 ('library') is drawer page 8;
+# 'keyframes' (retired 2026-12-04, never a drawer page since) moves to 9. Settings and projects store
+# the ids, never these numbers.
+CONTEXT_TAB_IDS = ('ai', 'style', 'motion', 'video', 'highlight', 'media', 'mask', 'color', 'library', 'keyframes')
 LEGACY_TAB_IDS = ('ai', 'checks', 'style', 'video', 'highlight', 'media')
 
 

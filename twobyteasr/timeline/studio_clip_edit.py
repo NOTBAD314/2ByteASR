@@ -73,6 +73,17 @@ def video_track_locked(project, track):
     return flag(track.locked)
 
 
+_PICTURE_FIELDS = frozenset({'transform', 'effects'})
+
+
+def _picture_only(before, after):
+    """True when ``after`` is ``before`` with only its picture changed (effects, transform): its linked sound stays."""
+    if after is None or type(after) is not type(before):
+        return False
+    old, new = vars(before), vars(after)
+    return old.keys() == new.keys() and all(old[key] == new[key] for key in old if key not in _PICTURE_FIELDS)
+
+
 def _split_preserves_captions(project):
     return (project.render_settings.get("_cue_domain") == "timeline"
             and not project.studio_state.get("link_imports"))
@@ -164,7 +175,12 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
         after = track_by_id(working, original.id)
         if original != after:
             after_clips = {c.id:c for c in after.clips}
-            affected = {c.id for c in original.clips if c != after_clips.get(c.id)}
+            # 2026-12-10 (user: Looks 确定 did nothing): a change to a clip's picture only (effects, transform)
+            # leaves its linked sound where it is, so a locked sound track no longer refuses it (as on the 视频
+            # page). A clip moved, trimmed, retimed or removed still asks; a change to a locked sound track is
+            # refused below either way.
+            affected = {c.id for c in original.clips if c != after_clips.get(c.id)
+                        and not _picture_only(c, after_clips.get(c.id))}
             _editable(project, original.id, clip_ids=affected)
             _check_collisions(original, after)
     sounds = {t.id: t for t in working.audio_tracks}
@@ -371,9 +387,12 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
 
 
 def reassign_clips_command(project, source_track_id, target_track_id, clip_ids, *,
-                           start=None, append=False, page=None, locked_speakers=()):
+                           start=None, append=False, page=None, locked_speakers=(), new_track_index=None):
+    """Move clips to another track. ``new_track_index`` (2026-12-09, user: dragging up or down onto a
+    taken spot should make a track as Premiere does) puts them on a new track made at that place in
+    ``video_tracks`` (0 is the bottom); ``target_track_id`` is then not read."""
     source = _editable(project, source_track_id)
-    target = _editable(project, target_track_id)
+    target = _editable(project, target_track_id) if new_track_index is None else None
     ids = set(clip_ids)
     selected = [c for c in source.clips if c.id in ids]
     if not selected or {c.id for c in selected} != ids:
@@ -383,6 +402,18 @@ def reassign_clips_command(project, source_track_id, target_track_id, clip_ids, 
     if start < 0:
         raise ValueError('片段不能移动到负时间')
     working = _working_copy(project)
+    if new_track_index is not None:
+        from .studio_media_pool import create_video_track
+        made = create_video_track(working, synchronize=False)
+        working.video_tracks.remove(made)
+        # The main picture stays the bottom lane.
+        low = 1 if working.video_tracks and working.video_tracks[0].id == primary_video_track_id(project) else 0
+        working.video_tracks.insert(max(low, min(int(new_track_index), len(working.video_tracks))), made)
+        for index, track in enumerate(working.video_tracks):
+            track.z_index = index
+        target_track_id = made.id
+        # Still empty, it gets an audio row for clips that bring sound; a silent track loses it in _finalize_edit.
+        sync_linked_av_contract(working)
     source, target = track_by_id(working, source_track_id), track_by_id(working, target_track_id)
     if working.render_settings.get('_cue_domain') != 'timeline' and source_track_id == primary_video_track_id(project) and target_track_id != source_track_id:
         # Record proven instance ownership before it leaves the legacy V1 view.
@@ -407,7 +438,8 @@ def reassign_clips_command(project, source_track_id, target_track_id, clip_ids, 
             for clip in audio_clips:
                 clip.link_group_id = target_group.id
             target_audio.clips.extend(audio_clips)
-    return _finalize_edit(project, working, '移到 V1 并接在末尾' if append else '视频片段换轨',
+    return _finalize_edit(project, working, '移到 V1 并接在末尾' if append else
+                          '移到新建的视频轨' if new_track_index is not None else '视频片段换轨',
                           page=page, locked_speakers=locked_speakers)
 
 
@@ -420,6 +452,13 @@ def preview_clip_edit(project, drag, locked_speakers=()):
     source = drag['track_id']
     target = drag.get('target_track_id') or source
     ids = set(drag.get('group_intervals', {})) | {drag['clip_id']}
+    if drag['mode'] == 'move' and drag.get('new_track_index') is not None:
+        # Checked like the commit, but the lanes are not redrawn until the drop: a lane that
+        # appeared under the pointer would change what the pointer is over.
+        earliest = min((a for a, b in drag.get('group_intervals', {}).values()), default=drag['origin_in'])
+        reassign_clips_command(project, source, '', ids, start=drag['preview_in'] - (drag['origin_in'] - earliest),
+                               locked_speakers=locked_speakers, new_track_index=drag['new_track_index'])
+        return None
     if drag['mode'] == 'move' and target != source:
         earliest = min((a for a, b in drag.get('group_intervals', {}).values()), default=drag['origin_in'])
         command = reassign_clips_command(project, source, target, ids,
@@ -555,6 +594,10 @@ def split_audio_command(project, track_id, clip_id, time_ms, *, page=None):
     return _finalize_edit(project, working, '拆分音频片段', page=page)
 
 
+class ClipCollision(ValueError):
+    """The spot is taken on that track (a drag may then offer a new track instead)."""
+
+
 def _check_collisions(before, after):
     old = {c.id: c for c in before.clips}
     clips = sorted(after.clips, key=lambda c: (c.timeline_in_ms, c.id))
@@ -569,7 +612,7 @@ def _check_collisions(before, after):
             previous = max(0, min(a.timeline_out_ms, b.timeline_out_ms) - max(a.timeline_in_ms, b.timeline_in_ms)) if a and b else 0
             overlap = min(clip.timeline_out_ms, other.timeline_out_ms) - max(clip.timeline_in_ms, other.timeline_in_ms)
             if overlap > previous:
-                raise ValueError('同轨已有片段，不能重叠；请先移开或裁切')
+                raise ClipCollision('同轨已有片段，不能重叠；请先移开或裁切')
 
 
 def _copy_clip(clip):
@@ -724,6 +767,9 @@ class ClipEditCommand(QUndoCommand):
         self.playhead_before = int(page.timeline.playhead_ms) if page else None
         self.playhead_after = playhead_after
 
+    def video_tracks_after(self):
+        return self._after[0].resolve(self.project.video_tracks)
+
     def journal_before(self, project):
         # For a ripple that really edits captions, capture its caption inputs
         # only. A pure media edit takes this branch without reading any cue.
@@ -764,6 +810,10 @@ class ClipEditCommand(QUndoCommand):
         for i, name in enumerate(('video_tracks', 'audio_tracks')):
             left, right = self._before[i], self._after[i]
             live = getattr(project, name)
+            if [shell.id for shell, _ in left.tracks] != [shell.id for shell, _ in right.tracks]:
+                # A track was made (or its audio row retired): the lanes no longer pair up one to one.
+                changes(borrowed_record(left.resolve(live)), borrowed_record(right.resolve(live)), [name], result)
+                continue
             for ti, ((old_track, old_ids), (new_track, new_ids)) in enumerate(zip(left.tracks, right.tracks)):
                 path = [name, ti]
                 changes(borrowed_record(old_track), borrowed_record(new_track), path, result)
@@ -918,13 +968,15 @@ class ClipEditCommand(QUndoCommand):
             if getattr(page, '_media_graph_refreshed', None) != (id(project), state.revision):
                 page.timeline.refresh_media_graph()
             target = min(max(0, int(page.timeline.playhead_ms if playhead is None else playhead)), timeline_duration_ms(project))
+            moved = target != int(page.timeline.playhead_ms)
             page.timeline.set_playhead(target)
             # A razor leaves the media frame intact. For any timing edit the
             # graph/clock must be resubmitted even when the project time stays.
             resume_rolling = getattr(page, '_resume_after_rolling_edit', False)
             page._resume_after_rolling_edit = False
             if switch and getattr(page,'_after_caption_paint',None) is not None:
-                if page._playhead_centered():
+                if moved and page._playhead_centered():
+                    # 2026-12-10: the playhead staying put leaves the view where it is ("-14 s"); see _seek.
                     page.timeline.center_playhead(target,force=True)
                 page._published_seek = (id(project),state.revision,target,resume_rolling)
                 # Show the edit before the player, the table and the panels take their turn.

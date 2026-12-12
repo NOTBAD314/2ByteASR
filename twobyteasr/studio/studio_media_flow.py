@@ -38,6 +38,19 @@ def _waveform_complete(cache):
             and not getattr(getattr(cache, "metadata", None), "incomplete", False))
 
 
+def _transport_ingest_controls(page, project, generation, path):
+    if Path(path).suffix.lower() not in {'.ts', '.mts', '.m2ts'}:
+        return {}
+    def cancelled():
+        return (generation != page._media_ingest_generation or project is not page.project
+                or getattr(page, '_close_requested', False))
+    def progress(phase, percent):
+        if not cancelled():
+            page.media_ingest_ready_signal.emit(dict(kind='transport_progress', generation=generation,
+                project_id=project.project_id, phase=phase, percent=percent, name=Path(path).name))
+    return dict(cancelled=cancelled, progress=progress)
+
+
 class StudioMediaFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
@@ -134,17 +147,16 @@ class StudioMediaFlowMixin:
             inflight.discard(path_text)
         if cover:
             settings_path = studio_settings_path()
-            try:
-                payload = json.loads(settings_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError, TypeError):
-                payload = {}
-            records = payload.get("recent_projects", []) if isinstance(payload, dict) else []
-            for record in records:
-                if isinstance(record, dict) and str(record.get("path", "")) == path_text:
-                    record["cover_path"] = cover
-            payload["recent_projects"] = records
-            settings_path.parent.mkdir(parents=True, exist_ok=True)
-            settings_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            from ..storage.studio_settings import update_settings
+
+            def mutate(payload):
+                records = payload.get("recent_projects", []) if isinstance(payload, dict) else []
+                for record in records:
+                    if isinstance(record, dict) and str(record.get("path", "")) == path_text:
+                        record["cover_path"] = cover
+                payload["recent_projects"] = records
+
+            update_settings(settings_path, mutate, required=False)
             # Publish versioned summary metadata and decode through the
             # existing bounded image worker, including a retained hero.
             cover_path=Path(cover)
@@ -388,7 +400,12 @@ class StudioMediaFlowMixin:
         bind_text(self.save_state, '正在读取媒体信息…')
 
         def work():
-            results = [ingest_media(path, generation=generation, project_token=project_id) for path in paths]
+            results = []
+            for path in paths:
+                if generation != self._media_ingest_generation or project is not self.project:
+                    return
+                results.append(ingest_media(path, generation=generation, project_token=project_id,
+                    **_transport_ingest_controls(self, project, generation, path)))
             try:
                 self.media_ingest_ready_signal.emit({"kind":"media_drop", "generation":generation,
                     "project_id":project_id, "results":results, "position_ms":position_ms, "track_id":track_id,
@@ -511,6 +528,7 @@ class StudioMediaFlowMixin:
                     source,
                     generation=generation,
                     project_token=project_token,
+                    **_transport_ingest_controls(self, project, generation, source),
                 )
                 try:
                     self.media_ingest_ready_signal.emit(result)
@@ -529,6 +547,13 @@ class StudioMediaFlowMixin:
         QTimer.singleShot(0, start_worker)
 
     def _media_ingest_ready(self, result: MediaIngestResult) -> None:
+        if isinstance(result, dict) and result.get('kind') == 'transport_progress':
+            if (self.project is not None and self.project.project_id == result['project_id']
+                    and self._media_ingest_generation == result['generation']):
+                label = ('{percent}% · 正在重封装 TS · {name}' if result['phase'] == 'remux'
+                         else '{percent}% · 正在检查 TS 时间轴 · {name}')
+                bind_text(self.save_state, label, name=result['name'], percent=result['percent'])
+            return
         if isinstance(result, dict) and result.get("kind") == "media_drop":
             return self._finish_media_drop(result)
         project = self.project

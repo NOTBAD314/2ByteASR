@@ -355,6 +355,12 @@ QToolButton#timelineAddTrackButton {{ background: transparent; border: 1px solid
 QToolButton#timelineAddTrackButton:hover {{ background: {theme.selected}; border-color: {theme.border_strong}; }}
 QToolButton#timelineAddTrackButton:pressed {{ background: {theme.surface_elevated}; }}
 QToolButton#timelineAddTrackButton::menu-indicator {{ image: none; width: 0; }}
+/* 2026-12-10: 轨道高度 beside the "+" (track heights; the right-edge grips are gone). */
+QToolButton#timelineTrackHeightButton {{ background: transparent; color: {theme.text_secondary};
+    border: 1px solid {theme.border}; border-radius: 6px; padding: 0 8px 0 6px; font-size: {t.label_size}px; }}
+QToolButton#timelineTrackHeightButton:hover {{ background: {theme.selected}; border-color: {theme.border_strong}; color: {theme.text}; }}
+QToolButton#timelineTrackHeightButton:pressed {{ background: {theme.surface_elevated}; }}
+QToolButton#timelineTrackHeightButton::menu-indicator {{ image: none; width: 0; }}
 /* 2026-10-09 (M16): save frame / cover / options as icon buttons in the bar. */
 QWidget#studioTimelineCommandBar QToolButton#rangeAction {{ background: transparent; color: {theme.text_secondary};
     border: 1px solid {theme.border}; border-radius: 8px; min-height: 34px; max-height: 34px; min-width: 34px;
@@ -638,32 +644,30 @@ QWidget#studioSourceMonitor QPushButton#sourceModeButton:checked {{ background: 
 QWidget#studioSourceMonitor QPushButton#sourceModeButton:disabled {{ background: transparent; color: {theme.disabled}; border-color: {theme.border}; }}
 QWidget#studioSourceMonitor QComboBox#sourceTarget {{ min-width: 0; }}
 QWidget#studioSourceMonitor QLineEdit#sourceTimecode {{ min-width: 0; }}
-/* 2026-12-08: 入点 / 出点 pills in the transport row, in the colour of the I–O band on the scrub bar;
-   the three ways of adding as one compact segment beside the target tracks. */
+/* 2026-12-10 (user: the I and O were a circle inside a rounded frame): I and O are single round
+   buttons beside the play button, in the colour of the I–O band on the scrub bar; their timecodes sit
+   outside them as plain text; 音视频 / 仅视频 / 仅音频 are three separate pills, no frame around them. */
 QWidget#studioSourceMonitor QPushButton#sourcePoint {{
-    background: {theme.accent_soft}; border: 1px solid {theme.accent}; border-radius: 15px;
-    min-height: 30px; max-height: 30px; padding: 0; }}
-QWidget#studioSourceMonitor QPushButton#sourcePoint:hover {{ border: 2px solid {theme.accent_pressed}; }}
-QWidget#studioSourceMonitor QPushButton#sourcePoint:pressed {{ background: {theme.selected}; }}
+    background: {theme.accent_soft}; color: {theme.accent_text}; border: 1px solid {theme.accent}; border-radius: 17px;
+    min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px; padding: 0;
+    font-family: {MONO_FONT_STACK}; font-size: 14px; font-weight: 800; }}
+QWidget#studioSourceMonitor QPushButton#sourcePoint:hover {{ background: {theme.accent}; color: {theme.text_on_accent}; }}
+QWidget#studioSourceMonitor QPushButton#sourcePoint:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
 QWidget#studioSourceMonitor QPushButton#sourcePoint:focus {{ border: 2px solid {theme.focus}; }}
-QWidget#studioSourceMonitor QLabel#sourcePointBadge {{
-    background: {theme.accent_pressed}; color: {theme.text_on_accent}; border-radius: 11px;
-    min-width: 22px; max-width: 22px; min-height: 22px; max-height: 22px;
-    font-family: {MONO_FONT_STACK}; font-size: 13px; font-weight: 800; }}
-QWidget#studioSourceMonitor QPushButton#sourcePoint QLabel#sourcePointLabel {{
-    color: {theme.accent_text}; font-size: {t.label_size}px; font-weight: 700; padding-left: 0; }}
-QWidget#studioSourceMonitor QPushButton#sourcePoint QLineEdit#sourceTimecode {{
-    color: {theme.accent_text}; padding: 0 1px; min-height: 20px; font-size: 12px; }}
+QWidget#studioSourceMonitor QPushButton#sourcePoint[compact="true"] {{
+    border-radius: 15px; min-width: 30px; max-width: 30px; min-height: 30px; max-height: 30px; }}
+QWidget#studioSourceMonitor QLineEdit#sourceTimecode[role="point"] {{
+    color: {theme.accent_text}; padding: 0 1px; min-height: 22px; font-size: 12px; }}
 QWidget#studioSourceMonitor QToolButton#sourceNudge {{
     background: transparent; color: {theme.text_secondary}; border: 1px solid transparent; border-radius: 8px;
     min-width: 20px; min-height: 24px; max-height: 24px; padding: 0 2px; font-family: {MONO_FONT_STACK}; }}
 QWidget#studioSourceMonitor QToolButton#sourceNudge:hover {{ border-color: {theme.accent}; color: {theme.accent_text}; background: {theme.accent_soft}; }}
-QWidget#studioSourceMonitor QFrame#sourceSegment {{ background: {theme.input_surface}; border: 1px solid {theme.border}; border-radius: 15px; }}
+QWidget#studioSourceMonitor QFrame#sourceSegment {{ background: transparent; border: 0; }}
 QWidget#studioSourceMonitor QPushButton#sourceModeButton {{
-    background: transparent; border: 1px solid transparent; border-radius: 13px; color: {theme.text};
-    min-height: 26px; max-height: 26px; padding: 0 10px; font-size: {t.label_size}px; font-weight: 700; }}
+    background: transparent; border: 1px solid {theme.border}; border-radius: 15px; color: {theme.text};
+    min-height: 30px; max-height: 30px; padding: 0 12px; font-size: {t.label_size}px; font-weight: 700; }}
 QWidget#studioSourceMonitor QPushButton#sourceModeButton:hover {{ border-color: {theme.accent}; background: {theme.selected}; }}
 QWidget#studioSourceMonitor QPushButton#sourceModeButton:checked {{ background: {theme.accent_soft}; color: {theme.accent_text}; border: 1px solid {theme.accent}; }}
-QWidget#studioSourceMonitor QPushButton#sourceModeButton:disabled {{ background: transparent; color: {theme.disabled}; border-color: transparent; }}
+QWidget#studioSourceMonitor QPushButton#sourceModeButton:disabled {{ background: transparent; color: {theme.disabled}; border-color: {theme.border}; }}
 QWidget#studioSourceMonitor QComboBox#sourceTarget {{ min-height: 30px; max-height: 30px; }}
 """

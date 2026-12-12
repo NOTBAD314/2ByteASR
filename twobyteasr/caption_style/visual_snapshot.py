@@ -454,9 +454,13 @@ def build_visual_cue_snapshot(
     from .style_recipe import MOTION_SOURCE_NONE, motion_source
     from .effect_dsl import validate_effect
     from .motion_application import native_motion_graph
-    from .word_animation import WORD_MODES, build_word_animation
+    from .word_animation import WORD_MODES, build_word_animation, needs_word_plan
+    from .glyph_sheet import caption_sheet
+    from .text_marks import remap_caption_marks, layer_marks
     effect = validate_effect(project.effects.get(cue.effect_id, {}))
-    word_animation = build_word_animation(project, cue, caption.text, effect=effect)
+    text_marks = remap_caption_marks(cue.text, caption, layer_marks(cue)) if not recipe.web_theme else []
+    word_animation = build_word_animation(project, cue, caption.text, effect=effect,
+        sheet=caption_sheet(caption, text_marks) if needs_word_plan(effect) else None)
     # Cue effects are the inspector's explicit motion choice. The raster
     # preview previously consumed only recipes, silently dropping this choice.
     override_motion = effect.get('motion_override') or (
@@ -521,7 +525,6 @@ def build_visual_cue_snapshot(
         from .web_placement import cue_placement
         recipe.layout['webPlacement'] = cue_placement(project, cue)
     typography = recipe.typography if isinstance(recipe.typography, Mapping) else {}
-    from .text_marks import remap_caption_marks, layer_marks
     from .speaker_labels import template_speaker
     from ..caption_design.theme_visual_bounds import measured_bounds
     theme_bounds = measured_bounds(project, cue, caption, playres_x, playres_y) if recipe.web_theme else None
@@ -548,7 +551,7 @@ def build_visual_cue_snapshot(
         translation=_display_translation(project, cue),
         resolved_caption=caption,
         word_animation=word_animation,
-        text_marks=(remap_caption_marks(cue.text, caption, layer_marks(cue)) if not recipe.web_theme else []),
+        text_marks=text_marks,
         theme_marks=_theme_marks(cue, caption) if recipe.web_theme else None,
         collision_bounds=tuple(theme_bounds) if theme_bounds is not None else None,
         position_locked=bool(cue.transform.get('position_locked', False)),

@@ -8,6 +8,7 @@ from .ass_compiler import _ass_number, _ass_time
 from ..caption_style.caption_keyframes import sampled
 
 _POSITION = re.compile(r'\\(pos|move)\(([^)]+)\)')
+_EDGE = re.compile(r'\\([xy]?bord|[xy]?shad|blur|be)(-?[.\d]+)')
 _ALPHA = re.compile(r'\\([1-4]?a(?:lpha)?)&H([0-9a-f]{1,2})&', re.I)
 
 
@@ -31,14 +32,26 @@ def _shift_event_clock(content, elapsed, duration):
     return re.sub(r'\\t\(([-+.\d, ]*)(?=\\)', transition, content)
 
 
-def _pose_spans(first, last, rate, cue_start, base, curves, moving):
+def _thickness(content, factor):
+    """Grow edges with the glyphs. libass scales only the glyphs, not outline, shadow and blur."""
+    return _EDGE.sub(lambda match: '\\'+match[1]+_ass_number(float(match[2])*factor), content)
+
+
+def _pose_spans(first, last, rate, cue_start, base, curves, moving, carrier=None):
     if first >= last:
         return
+    def at(frame):
+        clock = float(Fraction(frame*1000,1)/rate)
+        own = sampled(base,curves,clock-cue_start)
+        if carrier is None:
+            return own
+        pose = carrier.pose(own, clock)
+        return dict(pose, grown=(pose['scale_x']*pose['scale_y']/max(1e-9, own['scale_x']*own['scale_y']))**.5)
     begin = first
-    pose = sampled(base,curves,float(Fraction(first*1000,1)/rate)-cue_start)
-    if moving or any(len(points)>1 for points in curves.values()):
+    pose = at(first)
+    if moving or any(len(points)>1 for points in curves.values()) or carrier is not None and carrier.moving:
         for frame in range(first+1, last):
-            next_pose = sampled(base,curves,float(Fraction(frame*1000,1)/rate)-cue_start)
+            next_pose = at(frame)
             if moving or next_pose != pose:
                 yield begin, frame, pose
                 begin, pose = frame, next_pose
@@ -63,7 +76,7 @@ def apply_caption_keys(lines, keyed, rate):
         if not target or not line.startswith('Dialogue:'):
             yield line
             continue
-        cue, transform = target
+        cue, transform, carrier = target
         parts = line.split(',', 9)
         start, end = _ms(parts[1]), _ms(parts[2])
         curves = transform.get('caption_keys', {})
@@ -79,7 +92,7 @@ def apply_caption_keys(lines, keyed, rate):
         first = ceil(Fraction(max(cue.start_ms,start))*rate/1000)
         last = ceil(Fraction(min(cue.end_ms,end))*rate/1000)
         for frame, stop, pose in _pose_spans(first, last, rate, cue.start_ms, base, curves,
-                                              position is not None and position[1] == 'move'):
+                                              position is not None and position[1] == 'move', carrier):
             clock = Fraction(frame*1000,1)/rate
             x, y = origin[:2]
             if position and position[1] == 'move':
@@ -95,9 +108,12 @@ def apply_caption_keys(lines, keyed, rate):
             content = _POSITION.sub('',text)
             tags = rf'\pos({_ass_number(x)},{_ass_number(y)})'
             for key, tag, sign in (('scale_x','fscx',1),('scale_y','fscy',1),('rotation','frz',-1)):
-                if key in curves:
+                if key in curves or carrier is not None:
                     content = re.sub(r'\\'+tag+r'[-+.\d]+', '', content)
                     tags += '\\'+tag+_ass_number(sign*pose[key])
+            if abs(pose.get('grown', 1.)-1.) > 1e-6:
+                content = _thickness(content, pose['grown'])
+                tags += _thickness(rf'\bord{style[16]}\shad{style[17]}', pose['grown'])
             if pose['opacity'] < 1.:
                 def alpha(value):
                     return f'{round(255-(255-value)*pose["opacity"]):02X}'

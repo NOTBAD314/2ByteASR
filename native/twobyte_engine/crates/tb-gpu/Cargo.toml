@@ -1,0 +1,18 @@
+[package]
+name = "tb-gpu"
+description = "2ByteASR engine compositor on wgpu: texture pool, blending, offscreen and window rendering"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tb-geom.workspace = true
+tb-scene.workspace = true
+wgpu.workspace = true
+pollster.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+log.workspace = true

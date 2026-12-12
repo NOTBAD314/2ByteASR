@@ -205,6 +205,36 @@ class AssetVault:
             row = db.execute('SELECT thumbnail FROM assets WHERE id=?', (asset_id,)).fetchone()
             return row[0] if row else None
 
+    @staticmethod
+    def _filters(kind, favorite):
+        conditions, params = [], []
+        if kind:
+            conditions.append('kind=?')
+            params.append(kind)
+        if favorite:
+            conditions.append('favorite=1')
+        return (' WHERE ' + ' AND '.join(conditions) if conditions else ''), params
+
+    def browse(self, *, kind=None, favorite=False, offset=0, limit=200):
+        """Every indexed file in name order, one page at a time (2026-12-10: the 素材库 grid scrolls
+        through the whole library; ``search`` answers a typed query with its best matches only)."""
+        where, params = self._filters(kind, favorite)
+        limit, offset = max(1, min(int(limit), 500)), max(0, int(offset))
+        with closing(self.connect()) as db:
+            rows = db.execute('SELECT id,path,name,roman,initials,kind,favorite,tags,modified,duration_ms FROM assets'
+                              + where + ' ORDER BY name, id LIMIT ? OFFSET ?', (*params, limit, offset)).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item['tags'] = json.loads(item['tags'])
+            result.append(item)
+        return result
+
+    def count(self, *, kind=None, favorite=False):
+        where, params = self._filters(kind, favorite)
+        with closing(self.connect()) as db:
+            return int(db.execute('SELECT count(*) FROM assets' + where, params).fetchone()[0])
+
     def search(self, text='', *, kind=None, favorite=False, limit=50):
         query = normalized(text)[:160]
         limit = max(1, min(int(limit), 200))

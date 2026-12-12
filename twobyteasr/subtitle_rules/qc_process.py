@@ -67,6 +67,22 @@ def evaluate(snapshot, config, terminology):
     prepared['evidence_index']=context.evidence_index.compact() if context.evidence_index is not None else None
     return {'result':result,'issue_cache':prepared,'compute_ms':(time.perf_counter()-began)*1000}
 
+def warm(_):
+    from . import studio_qc
+    return True
+
+
+def resident_packet(packet):
+    """Apply the same input and output size limits as the dedicated pipe."""
+    from io import BytesIO
+    import os
+    result=evaluate(*read_packet(BytesIO(packet)))
+    result['pid']=os.getpid()
+    out=BytesIO()
+    write_packet(out,result)
+    return out.getvalue()
+
+
 def main():
     source=sys.stdin.buffer;target=sys.stdout.buffer
     while True:

@@ -51,6 +51,7 @@ def plan(job, graph, ffmpeg):
         effects = dict(clip.get('effects') or {})
         graded = bool(effects.pop('colorGradeV1', None) or effects.get('colorAdjustmentV1'))
         effects.pop('colorAdjustmentV1', None)
+        graded |= bool(effects.pop('looksV1', None))
         asset = assets.get(clip['asset_id'])
         if asset is None:
             return None
@@ -422,14 +423,20 @@ def prepared_part(part, window, original, folder, ffmpeg, cancelled):
         shield = bool(part.ass_path and any(m.get('use') == 'foreground' or m.get('above_text')
                       for t in original['video_tracks'] for c in t['clips']
                       for m in (c.get('effects') or {}).get('object_masks', ())))
+        sharing = max(1, int(context.get('_workers') or 1))
         def feed(stdin):
             import numpy as np
-            for picture,guard in keyed_frames(composition,resolved,shield,cancelled,range(count)):
+            fallback_count = 0
+            def missed():
+                nonlocal fallback_count
+                fallback_count += 1
+            for picture,guard in keyed_frames(dict(composition, picture_fallback=missed, crew=sharing),resolved,shield,cancelled,range(count)):
                 if guard is not None:
                     shape = composition['height'], composition['width'], 4
                     np.frombuffer(picture.bits(),np.uint8).reshape(shape)[:,:,3] = np.frombuffer(
                         guard.constBits(),np.uint8).reshape(shape)[:,:,3]
                 stdin.write(picture.constBits())
+            part.completion_metadata["picture_fallback_frames"] = fallback_count
         token = uuid4().hex
         _STREAMS[token] = feed
         try:

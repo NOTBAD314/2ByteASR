@@ -42,7 +42,7 @@ class StudioProjectFlowMixin:
     def _request_back(self) -> None:
         export = getattr(self, "export_workspace", None)
         if export is not None and export.isVisible():
-            self._close_export_workspace()
+            export._back()
             return
         if self.project is not None and getattr(self, "_project_view_state", "") == "open":
             self._request_return_library()
@@ -64,6 +64,9 @@ class StudioProjectFlowMixin:
         # Home is a page switch, not a project close. Keep the one live session
         # (including undo, selection, scroll and edit position); library / open
         # another project / application exit still own their dirty-save guards.
+        from ..exports.foreground_export_leave import prepare_to_leave
+        if not prepare_to_leave(getattr(self, 'export_workspace', None)):
+            return
         readiness = getattr(self, '_readiness', None)
         if readiness is not None and readiness.active:
             readiness.cancel(navigate=False)
@@ -76,6 +79,9 @@ class StudioProjectFlowMixin:
 
     @observed('project.close')
     def _close_project_session(self, reason: str = "") -> int:
+        paint = getattr(self, 'paint_card', None)
+        if paint is not None:
+            paint.finish_stroke()           # 2026-12-11 (M3): nothing of this project stays under the pen
         self._closing_project = True
         try:
             return StudioProjectFlowMixin._close_project_session_owned(self, reason)
@@ -89,6 +95,9 @@ class StudioProjectFlowMixin:
         from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 
         close_t0 = perf_counter()
+        cache = getattr(self, '_render_work_area', None)
+        if cache is not None:
+            cache.invalidate()
         from .project_loudness_panel import retire_gain_controls
         retire_gain_controls(self)
         seek=getattr(self,'_caption_seek_preparation',None)
@@ -116,6 +125,10 @@ class StudioProjectFlowMixin:
             dialog = getattr(self, name, None)
             if dialog is not None and self._widget_alive(dialog):
                 dialog.close()
+        if getattr(self, '_review_mode', False):
+            # Review belongs to this project: its scope and narrowed filter
+            # would otherwise hide the captions of the next one.
+            self._set_review_mode(False)
         self._review_edit_lock = None
         self._caption_canvas_edit_target=None
         release_review = getattr(self, '_release_review_playback', None)

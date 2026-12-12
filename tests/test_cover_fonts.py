@@ -49,6 +49,39 @@ def test_font_directories_collections_and_user_relative_registration(tmp_path, m
     assert paths.count(font) == 1
 
 
+def test_a_mac_reads_its_system_its_shared_and_the_users_fonts(tmp_path, monkeypatch):
+    """Before 2026-12-11 only the fonts shipped with the app were read there."""
+    import os
+    import sys
+    system, home = tmp_path/'System/Library', tmp_path/'home'
+    wanted = [system/'Fonts/PingFang.ttc', system/'Fonts/Supplemental/Songti.ttc', tmp_path/'Library/Fonts/Shared.otf', home/'Library/Fonts/Mine.ttf',
+              system/'AssetsV2/com_apple_MobileAsset_Font7/ab.asset/AssetData/Kaiti.ttc']
+    for path in [*wanted, system/'Fonts/Old.dfont', system/'Fonts/notes.txt']:
+        path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(b'x')
+
+    class MacPath(type(tmp_path)):
+        """'/System/Library' and '/Library' of a Mac, under the test's folder."""
+        def __new__(cls, *parts):
+            if parts and str(parts[0]) in ('/System/Library', '/Library/Fonts'):
+                parts = (tmp_path/str(parts[0]).lstrip('/'), *parts[1:])
+            return super().__new__(cls, *parts)
+
+        @classmethod
+        def home(cls):
+            return cls(home)
+    monkeypatch.setattr(metadata, 'Path', MacPath)
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    monkeypatch.setattr(os, 'name', 'posix')
+    paths = [str(path) for path in metadata.local_font_paths()]
+    assert [path for path in paths if str(tmp_path) in path] == [str(path) for path in wanted]
+
+
+def test_the_fonts_of_the_macs_own_interface_are_not_offered(monkeypatch):
+    monkeypatch.setattr(metadata, 'local_font_paths', lambda: ['SFNS.ttf', 'PingFang.ttc'])
+    monkeypatch.setattr(metadata, 'read_faces', lambda path: (SimpleNamespace(family='.SF NS' if 'SFNS' in path else 'PingFang SC'),))
+    assert [face.family for face in metadata.local_faces.__wrapped__()] == ['PingFang SC']
+
+
 def test_bad_font_does_not_hide_other_files_or_collection_faces(tmp_path, monkeypatch):
     files = [tmp_path/'bad.ttf', tmp_path/'collection.ttc']
     monkeypatch.setattr(metadata, 'local_font_paths', lambda: files)

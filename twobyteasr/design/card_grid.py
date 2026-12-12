@@ -21,6 +21,8 @@ NAME_GAP = 5                # picture to name pill
 NAME_HEIGHT = 22            # the name pill
 NAME_PX = 13                # the name's size (bold)
 NAME_ROOM = PICTURE_TOP + NAME_GAP + NAME_HEIGHT + 6     # a cell is its picture plus this
+STAR = 20                   # 2026-12-09: the favourite star's round button, in the picture's corner
+STAR_GOLD = '#ffd166'
 
 
 def columns_for(width: int) -> int:
@@ -85,11 +87,45 @@ def name_font(base=None):
     return font
 
 
+def star_rect(picture):
+    """The favourite star's button in ``picture``'s top-right corner (a QRectF)."""
+    from PySide6.QtCore import QRectF
+    picture = QRectF(picture)
+    return QRectF(picture.right() - STAR - 4, picture.top() + 4, STAR, STAR)
+
+
+def paint_star(painter, picture, on, *, hot=False):
+    """2026-12-09 (user): a lit star on a favourite card; on another card it shows while the
+    pointer is on it (``hot``: the pointer is on the star itself)."""
+    import math
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+    box = star_rect(picture)
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(0, 0, 0, 150 if hot else 110))
+    painter.drawEllipse(box)
+    centre, outer, inner = box.center(), box.width() * .36, box.width() * .15
+    points = [QPointF(centre.x() + (outer if index % 2 == 0 else inner) * math.sin(index * math.pi / 5),
+                      centre.y() - (outer if index % 2 == 0 else inner) * math.cos(index * math.pi / 5) + .5)
+              for index in range(10)]
+    if on:
+        painter.setBrush(QColor(STAR_GOLD))
+        painter.setPen(QPen(QColor(STAR_GOLD).darker(130), 1))
+    else:
+        painter.setBrush(QColor(255, 255, 255, 60 if hot else 0))
+        painter.setPen(QPen(QColor(255, 255, 255, 235), 1.3))
+    painter.drawPolygon(QPolygonF(points))
+    painter.restore()
+
+
 def paint_card(painter, picture, name, *, hovered=False, selected=False, theme=None, font=None,
-               icon=None, room=None):
+               icon=None, room=None, favourite=None, star_hot=False):
     """One card as both grids draw it: the picture's hairline (``icon`` drawn into ``picture``
     when given, else a child widget shows it), the ring, and the name pill under the picture.
-    ``picture`` is a QRectF; ``room`` the widest the pill may be (default: the picture's width)."""
+    ``picture`` is a QRectF; ``room`` the widest the pill may be (default: the picture's width).
+    ``favourite``: None draws no star, True a lit one, False one only while ``hovered``."""
     from PySide6.QtCore import QRectF, Qt
     from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen
     if theme is None:
@@ -133,4 +169,6 @@ def paint_card(painter, picture, name, *, hovered=False, selected=False, theme=N
     painter.setPen(QColor(theme.text_on_accent if selected else theme.text))
     painter.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), text)
     painter.restore()
+    if favourite or (favourite is not None and hovered):
+        paint_star(painter, picture, bool(favourite), hot=star_hot)
     return pill

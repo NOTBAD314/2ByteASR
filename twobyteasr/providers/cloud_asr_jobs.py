@@ -74,12 +74,14 @@ def job_root(audio, endpoint, cache_root):
 
 
 def validate_filetrans_result(payload, duration):
-    """Reject malformed native timing before the compatibility parser can clamp it."""
+    """Validate structure and sentence times; normalize word evidence in this in-memory copy."""
+    import math
+    repairs = dict(clipped=0, discarded=0)
     from .qwen31_asr import seconds
     if not isinstance(payload,dict) or not isinstance(payload.get('transcripts'),list):
         raise ASRProtocolError('Filetrans结果缺少transcripts', 'parse_failed')
     for transcript in payload['transcripts']:
-        if not isinstance(transcript,dict) or not isinstance(transcript.get('sentences',[]),list):
+        if not isinstance(transcript,dict) or not isinstance(transcript.get('sentences'),list):
             raise ASRProtocolError('Filetrans句列表格式非法', 'parse_failed')
         for sentence in transcript.get('sentences',[]):
             if not isinstance(sentence,dict): raise ASRProtocolError('Filetrans句格式非法','parse_failed')
@@ -91,11 +93,23 @@ def validate_filetrans_result(payload, duration):
                 raise ASRProtocolError('Filetrans原生句时间非法或越出提交音频', 'invalid_timing')
             if not isinstance(sentence.get('words',[]),list):
                 raise ASRProtocolError('Filetrans词列表格式非法','parse_failed')
+            kept = []
             for word in sentence.get('words',[]):
                 if not isinstance(word,dict): raise ASRProtocolError('Filetrans词格式非法','parse_failed')
-                ws,we=seconds(word.get('begin_time')),seconds(word.get('end_time'))
-                if not start - .01 <= ws <= we <= end + .01:
-                    raise ASRProtocolError('Filetrans原生词时间非法或越出所属句', 'invalid_timing')
+                ws, we = word.get('begin_time'), word.get('end_time')
+                if any(type(t) not in (int, float) or not math.isfinite(t) for t in (ws, we)):
+                    raise ASRProtocolError('Filetrans词时间数据缺失或格式非法', 'parse_failed')
+                lo, hi = max(sentence['begin_time'], ws), min(sentence['end_time'], we)
+                if hi < lo:
+                    repairs['discarded'] += 1
+                    continue
+                if (lo, hi) != (ws, we):
+                    repairs['clipped'] += 1
+                    word = dict(word, begin_time=lo, end_time=hi)
+                kept.append(word)
+            if 'words' in sentence:
+                sentence['words'] = kept
+    return repairs
 
 
 def verify_compiled_vocabulary(endpoint, vocabulary, client, headers, root):
@@ -416,14 +430,31 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
                 raise ASRProtocolError('Filetrans提交响应缺少task_id；禁止自动重提','submission_uncertain')
             state.update(task_id=str(output['task_id']),status=str(output.get('task_status') or 'PENDING'))
             save(state_path,state)
+        from . import poll_backoff
+        import requests
+        retries = 0
         deadline=time.monotonic()+max_wait
         try:
             while True:
                 check()
                 if time.monotonic()>=deadline:
                     raise ASRProtocolError('本地轮询达到时限；task_id已保存，继续将查询原任务','poll_timeout')
-                response=client.get(_filetrans_task_url(endpoint,state['task_id']),headers=headers,
-                                    timeout=(10,60),allow_redirects=False)
+                try:
+                    response=client.get(_filetrans_task_url(endpoint,state['task_id']),headers=headers,
+                                        timeout=poll_backoff.timeout(deadline),allow_redirects=False)
+                except (requests.exceptions.ConnectionError, requests.exceptions.Timeout, ConnectionError, TimeoutError):
+                    retries += 1
+                    if retries > 6:
+                        raise
+                    progress('network_retry', retries, 6)
+                    poll_backoff.wait(retries, deadline, check, sleep)
+                    continue
+                if poll_backoff.transient(response.status_code) and retries < 6:
+                    retries += 1
+                    progress('network_retry', retries, 6)
+                    poll_backoff.wait(retries, deadline, check, sleep, response)
+                    continue
+                retries = 0
                 if response.status_code!=200:
                     raise _service_error(response,endpoint,'poll_failed','（task_id 已保存，未重新提交）')
                 answer=response.json()
@@ -464,7 +495,6 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
                     if result.status_code!=200:
                         raise ASRProtocolError(f'结果获取HTTP {result.status_code}；保留原task_id','result_fetch_failed')
                     payload=result.json()
-                    validate_filetrans_result(payload,duration)
                     save(raw_path,payload)
                     # The finished task reports its billed usage (audio duration).
                     from .api_usage import record_api_call
@@ -496,7 +526,12 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
                 progress('remote_cancel_confirmed' if state.get('remote_cancel_confirmed') else
                          'local_cancel_remote_unconfirmed',0,1)
             raise
-    validate_filetrans_result(payload,duration)
+    repairs = validate_filetrans_result(payload,duration)
+    if any(repairs.values()):
+        state['word_timing_repair'] = repairs
+        save(state_path, state)
+        from ..recognition.cache import record_run_event
+        record_run_event('filetrans_word_timing_repair', **repairs)
     converted=_filetrans_task_rows(payload,duration)
     converted['timestamp_source'] = spec.timestamp_source
     rows=_api_transcription_rows(converted,dict(start=0,end=duration))

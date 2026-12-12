@@ -19,7 +19,8 @@ class WindowLifecycle(QObject):
         self.count = 0
         self.hooks = []
         self.app = app
-        app.installEventFilter(self)
+        from ..design.app_events import listen_types
+        listen_types(self, 'Show', 'Hide', 'ParentAboutToChange', 'ParentChange', 'WinIdChange', 'DeferredDelete')
         if os.name == 'nt':
             self._native_hooks()
 
@@ -85,7 +86,8 @@ class WindowLifecycle(QObject):
             if handle:self.hooks.append(handle)
 
     def close(self):
-        self.app.removeEventFilter(self)
+        from ..design.app_events import unlisten
+        unlisten(self)
         for handle in self.hooks:self.user.UnhookWinEvent(handle)
         self.hooks.clear()
         self.stream.close()

@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+
+from ..storage.sqlite_paths import read_only_uri
 from urllib.parse import urlsplit
 
 from ..media.link_authorization import MAX_COOKIES, _authorize, _record, _site
@@ -65,7 +67,7 @@ def load_firefox_site(url, database):
     site = _site(host)
     hosts = tuple(sorted({site, "." + site, host, "." + host}))
     fields = ",".join("?" for _ in hosts)
-    db = sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro", uri=True, timeout=.4)
+    db = sqlite3.connect(read_only_uri(database), uri=True, timeout=.4)
     try:
         records = []
         query = (

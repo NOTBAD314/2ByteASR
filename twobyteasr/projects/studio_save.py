@@ -265,6 +265,12 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                              or getattr(getattr(page, 'timeline', None), '_inline_editor', None) is not None
                              or getattr(getattr(page, 'translation_text', None), 'dirty', False))
                 if newer:
+                    stack = controller.session.undo_stack
+                    if stack.cleanIndex() != undo_index:
+                        # The file now holds the captured version. A clean point anywhere else
+                        # stands for what the file used to hold: undoing back to it after Ctrl+S
+                        # would close without asking and reopen the undone edit (2026-12-09).
+                        stack.resetClean()
                     if page._autosave_deadline.dirty_since is None:
                         page._schedule_autosave()
                     bind_text(page.save_state, '已保存请求版本，仍有新的未保存修改')
@@ -354,7 +360,8 @@ def persist_with_progress(page, revision, path, *, save_project_fn=save_project)
     progress.setAutoReset(False)
     progress.setMinimumDuration(0)
     close_guard = _CloseGuard(page, page.window())
-    app.installEventFilter(close_guard)
+    from ..design.app_events import listen_types
+    listen_types(close_guard, 'Close')
     pending_autosave = getattr(page, "_autosave_thread", None)
     write_lock = getattr(page, "_autosave_write_lock", None)
 
@@ -408,7 +415,8 @@ def persist_with_progress(page, revision, path, *, save_project_fn=save_project)
             loop.exec()
     finally:
         timer.stop()
-        app.removeEventFilter(close_guard)
+        from ..design.app_events import unlisten
+        unlisten(close_guard)
         progress.hide()
         progress.deleteLater()
     error = result.get("error")

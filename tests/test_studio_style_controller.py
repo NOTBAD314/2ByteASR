@@ -229,7 +229,7 @@ def test_panel_build_and_selected_cue_control_resync(tmp_path, monkeypatch):
     app, page = _page(tmp_path, monkeypatch)
     assert page.style_controller.page is page
     assert page.style_controller.session is page.session
-    assert page.context_drawer.count() == 9  # + 蒙版 / 调色 / 关键帧 (2026-12-03)
+    assert page.context_drawer.count() == 9  # + 蒙版 / 调色 (2026-12-03), 素材库 (2026-12-10)
     # Narrow drawers use icons; the complete navigation label remains in the
     # tooltip. Creating the final parent tree earlier also lays this out earlier.
     assert page.context_drawer.tabText(5) in ("", "素材")

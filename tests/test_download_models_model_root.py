@@ -236,7 +236,7 @@ def test_storage_manager_saves_a_new_location_the_same_validated_way(tmp_path, m
         monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args, **kwargs: new.as_posix())
         dialog._change_model_root()
         assert new.is_dir() and rp.get_runtime_paths().model_root == new and warnings == []
-        assert dialog.model_root_edit.text() == str(new)
+        assert dialog.model_root_label.text() == str(new)       # draft A (2026-12-10): a label, not a field
 
         blocker = tmp_path / "file.txt"
         blocker.write_text("x", "utf-8")

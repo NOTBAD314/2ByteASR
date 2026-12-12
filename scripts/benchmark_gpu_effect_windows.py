@@ -32,6 +32,7 @@ class PacketClock:
         self.thread = None
         self.gpu = False
         self.cpu_pipe = False
+        self.cuda = False
 
     def trace(self, event, value):
         if event == 'command_created':
@@ -41,7 +42,8 @@ class PacketClock:
         else:
             return
         self.gpu |= any('libplacebo=' in str(word) for word in command)
-        self.cpu_pipe |= 'pipe:0' in command
+        self.cuda |= 'nut' in command and 'copy' in command and 'pipe:0' in command
+        self.cpu_pipe |= 'pipe:0' in command and not self.cuda
         with self.lock:
             while '-stats_mux_pre:v:0' in command:
                 i=command.index('-stats_mux_pre:v:0')
@@ -79,6 +81,8 @@ class PacketClock:
             channel.close()
 
     def steady_fps(self, count):
+        if not self.receivers:
+            return None             # the CUDA route encodes in-process; FFmpeg only copies the packets
         times=[]
         for rows in self.receivers.values():
             if sorted(n for n,_ in rows)!=list(range(len(rows))):
@@ -131,6 +135,9 @@ def main():
     parser.add_argument('--compare',type=Path,help='compare output pixels against a matching reference MP4')
     parser.add_argument('--workers',type=int,choices=(0,1,2,3,4),default=0)
     parser.add_argument('--reference',action='store_true')
+    parser.add_argument('--cpu',action='store_true',help='keep the CUDA effect route off (the CPU route on a machine without Vulkan)')
+    parser.add_argument('--repeat',action='store_true',help='export once untimed first, as the app does after its first export')
+    parser.add_argument('--prewarm',action='store_true',help='the export page warm-up first (cuda_effect_route.prewarm), finished before the timed export')
     args=parser.parse_args()
     out=args.output.resolve()
     out.mkdir(parents=True,exist_ok=False)
@@ -209,7 +216,22 @@ Dialogue: 0,0:00:00.25,0:00:19.50,Default,,0,0,0,,{\pos(1130,540)}GPU foreground
     settings=RenderSettings(encoder='h264_nvenc',preset='fast',quality=20,fps=60,audio_codec='aac')
     job=RenderJob(str(src),str(ass),str(output),settings,video_graph=graph,start_seconds=0,
                   duration_seconds=args.seconds,export_context=dict(parallel_segments=args.workers,
-                  native_windows_disabled=args.reference,decode_backend='software' if args.reference else 'auto'))
+                  native_windows_disabled=args.reference,decode_backend='software' if args.reference else 'auto',
+                  **({'cuda_effects':False} if args.cpu else {})))
+    if args.repeat:
+        warm=out/'warm.mp4'
+        run_render_job(ff,replace(job,output_path=str(warm),completion_metadata={},export_context=dict(job.export_context)),
+                       cancelled=lambda:False)
+        warm.unlink()
+    prewarm_seconds=None
+    if args.prewarm:
+        from types import SimpleNamespace
+        from twobyteasr.exports.cuda_effect_route import prewarm
+        moved=SimpleNamespace(enabled=True,effects=dict(video_keyframes=keys),transform=None)
+        began=time.perf_counter()
+        thread=prewarm(ff,SimpleNamespace(video_tracks=[SimpleNamespace(clips=[moved])]))
+        if thread:thread.join()
+        prewarm_seconds=time.perf_counter()-began
     clock=PacketClock()
     begin=time.perf_counter()
     try:
@@ -225,7 +247,7 @@ Dialogue: 0,0:00:00.25,0:00:19.50,Default,,0,0,0,,{\pos(1130,540)}GPU foreground
             raise ValueError('Output sample grid does not match the requested range')
     report=dict(case=args.case,seconds=args.seconds,frames=count,elapsed_seconds=elapsed,
                 effective_fps=count/elapsed,speed=args.seconds/elapsed,steady_packet_fps=clock.steady_fps(count),
-                shader_used=clock.gpu,raw_pipe=clock.cpu_pipe,workers=job.completion_metadata.get('parallel_segments'))
+                shader_used=clock.gpu,raw_pipe=clock.cpu_pipe,cuda_route=clock.cuda,repeat=args.repeat,prewarm_seconds=prewarm_seconds,workers=job.completion_metadata.get('parallel_segments'))
     if args.compare:
         points={0,count//4,count//2,3*count//4,count-1}
         if args.case=='sparse':

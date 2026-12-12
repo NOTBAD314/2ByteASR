@@ -18,10 +18,11 @@ from PySide6.QtWidgets import (
 
 from .studio_context_tabs import CONTEXT_TAB_IDS
 
-# Display order of drawer indices: AI 样式 动效 蒙版 调色 视频 剪辑 素材.
+# Display order of drawer indices: AI 样式 动效 蒙版 调色 视频 剪辑 素材 素材库.
 # 2026-12-04 (user): 关键帧 is no longer a page of its own; it is a section of 视频
 # (like Premiere's effect controls). Its id stays valid and opens that section.
-DEFAULT_ORDER = (0, 1, 2, 6, 7, 3, 4, 5)
+# 2026-12-10 (user): 素材库 (本机素材库) is a page of its own, right after 素材.
+DEFAULT_ORDER = (0, 1, 2, 6, 7, 3, 4, 5, 8)
 RETIRED_PAGES = {'keyframes'}
 # 2026-12-06 (user): no 蒙版 page. Masks are drawn with the timeline's object mask tool and their
 # settings sit in 视频; the drawer keeps an empty page at index 6 so stored indices stay valid.
@@ -31,7 +32,7 @@ WITHDRAWN_PAGES = {'mask'}
 def _withdrawn():
     return {CONTEXT_TAB_IDS.index(item) for item in WITHDRAWN_PAGES}
 PAGE_TITLES = {'ai': 'AI设计', 'style': '样式', 'motion': '动效', 'video': '视频', 'highlight': '剪辑助手',
-               'media': '素材', 'mask': '蒙版', 'color': '调色', 'keyframes': '关键帧'}
+               'media': '素材', 'mask': '蒙版', 'color': '调色', 'library': '素材库', 'keyframes': '关键帧'}
 PAGE_ICONS = {'mask': 'fa5s.mask', 'color': 'fa5s.adjust', 'keyframes': 'fa5s.key'}
 _ORDER_KEY = 'studio/tool_tabs/order'
 _HIDDEN_KEY = 'studio/tool_tabs/hidden'
@@ -52,8 +53,17 @@ def load_tab_layout(settings=None):
     settings = settings or _settings()
     order = [CONTEXT_TAB_IDS.index(item) for item in _ids(settings.value(_ORDER_KEY, ''))]
     hidden = {CONTEXT_TAB_IDS.index(item) for item in _ids(settings.value(_HIDDEN_KEY, ''))}
-    missing = [index for index in DEFAULT_ORDER if index not in order]
-    return (order + missing if order else list(DEFAULT_ORDER)), hidden | _withdrawn()
+    if not order:
+        return list(DEFAULT_ORDER), hidden | _withdrawn()
+    media, library = page_index('media'), page_index('library')
+    for index in DEFAULT_ORDER:
+        if index in order:
+            continue
+        if index == library and media in order:
+            order.insert(order.index(media) + 1, index)     # a saved order meets 素材库 beside 素材
+        else:
+            order.append(index)
+    return order, hidden | _withdrawn()
 
 
 def save_tab_layout(order, hidden, settings=None):
@@ -84,6 +94,8 @@ def show_tool_panel(page, page_id):
     if page_id == 'color' and getattr(page, 'color_page', None) is not None:
         # Callers want the grading panel even before the page is painted.
         return page.color_page.ensure_panel()
+    if page_id == 'library' and getattr(page, 'library_page', None) is not None:
+        return page.library_page.ensure_panel()
     return page.context_drawer.widget(index)
 
 
@@ -505,6 +517,33 @@ def sync_mask_mode(page, index, previous):
             button.setChecked(False)
 
 
+# ---------------------------------------------------------------- 素材库
+class LibraryPageHost(QWidget):
+    """素材库 page: 本机素材库 as a tool page of its own (2026-12-10, user: between 素材 and 动效).
+
+    The panel — the index, its folder watcher and the card-picture workers — is made the first
+    time the page shows or someone asks for it (``media_pool_panel.ensure_vault()``)."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.page = page
+        self.panel = None
+        self.setObjectName('libraryPageHost')
+        self.layout_ = QVBoxLayout(self)
+        self.layout_.setContentsMargins(0, 0, 0, 0)
+
+    def ensure_panel(self):
+        if self.panel is None:
+            from .asset_vault_ui import VaultPanel
+            self.panel = VaultPanel(self.page, parent=self)
+            self.layout_.addWidget(self.panel)
+        return self.panel
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.ensure_panel()
+
+
 # ---------------------------------------------------------------- 调色
 class ColorPageHost(QWidget):
     """Creates the grading workspace lazily the first time the page is shown."""
@@ -563,6 +602,13 @@ def show_keyframe_section(page):
     return panel
 
 
+def _after_transform(page, layout):
+    """Place below 变换 and 裁剪, the two cards every picture starts with."""
+    cards = getattr(page, 'layer_cards', None)
+    last = cards.crop_card if cards is not None else getattr(page, 'video_motion_card', None)
+    return layout.indexOf(last) + 1 if last is not None else 0
+
+
 def embed_keyframe_section(page):
     from ..design.soft_widgets import FoldCard
     from .keyframe_panel_page import KeyframePanel
@@ -577,13 +623,12 @@ def embed_keyframe_section(page):
     card.body_layout.addWidget(page.keyframe_page)
     page.video_keyframe_card = card
     layout = page.video_clip_controls.layout()
-    motion = getattr(page, 'video_motion_card', None)
-    layout.insertWidget(layout.indexOf(motion) + 1 if motion is not None else 0, card)
+    layout.insertWidget(_after_transform(page, layout), card)
 
 
 # ---------------------------------------------------------------- build
 def append_pages(page, wrap):
-    """Append 蒙版 / 调色 / 关键帧 after the original six pages.
+    """Append 蒙版 / 调色 / 素材库 after the original six pages.
 
     ``wrap`` turns a page widget into a scrolling tab body (the workspace's
     ``_scroll_context_panel``).
@@ -601,8 +646,7 @@ def append_pages(page, wrap):
     mask_card.layout().setContentsMargins(2, 6, 2, 6)
     mask_card.body_layout.addWidget(page.mask_page)
     clip_layout = page.video_clip_controls.layout()
-    motion = getattr(page, 'video_motion_card', None)
-    at = clip_layout.indexOf(motion) + 1 if motion is not None else 0
+    at = _after_transform(page, clip_layout)
     clip_layout.insertWidget(at, mask_card)
     chroma = getattr(page, 'video_chroma_card', None)
     if chroma is not None:
@@ -615,9 +659,11 @@ def append_pages(page, wrap):
         motion.set_transition_footer(defaults)
     page.color_page = ColorPageHost(page)
     page.color_tab_index = page.context_drawer.addTab(page.color_page, PAGE_TITLES['color'])
+    page.library_page = LibraryPageHost(page)
+    page.library_tab_index = page.context_drawer.addTab(page.library_page, PAGE_TITLES['library'])
     embed_keyframe_section(page)
     page.keyframe_tab_index = page.video_transform_tab_index
-    assert (page.mask_tab_index, page.color_tab_index) == (6, 7)
+    assert (page.mask_tab_index, page.color_tab_index, page.library_tab_index) == (6, 7, 8)
     page.show_tool_panel = lambda page_id: show_tool_panel(page, page_id)
     previous = {'index': page.context_drawer.currentIndex()}
 

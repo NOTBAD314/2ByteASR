@@ -20,6 +20,18 @@ of position / scale move together along the arrival direction.
   starts at ``e^i·|v|`` and falls back under ``gravity·|v|``, so it can touch the target but
   never passes it.
 
+Two more kinds do not wait for an arrival:
+
+- 摆动 (wiggle): smooth random motion around the value, like After Effects' ``wiggle(freq, amp,
+  octaves)``. It needs no keys at all. ``frequency`` new random targets a second (hashed lattice
+  values joined by a Catmull-Rom spline), so it never passes ``amplitude`` and repeats exactly for
+  the same ``seed``. Position X and Y
+  shake on their own; scale breathes as one factor so the picture keeps its proportions; opacity
+  only flickers darker (at most ``amplitude`` of its value), so it still follows a fade.
+- 循环 (loop): after the last key the keys play again — ``cycle`` from the start, ``pingpong``
+  back and forth, or ``continue`` on at the last speed (``loopOut``). ``keys`` limits the loop to
+  the last few keys (0 = all).
+
 Only the public formulas are used; no third-party code.
 """
 from __future__ import annotations
@@ -35,12 +47,20 @@ GROUPS = {
     'opacity': ('opacity',),
 }
 GROUP_OF = {field: group for group, fields in GROUPS.items() for field in fields}
-KINDS = ('elastic', 'bounce')
+KINDS = ('elastic', 'bounce', 'wiggle', 'loop')
 # name: (default, minimum, maximum)
 PARAMETERS = {
     'elastic': {'amplitude': (1.0, 0.0, 3.0), 'frequency': (2.5, 0.5, 8.0), 'decay': (6.0, 0.5, 20.0)},
     'bounce': {'gravity': (9.0, 2.0, 30.0), 'elasticity': (0.55, 0.05, 0.95), 'jumps': (3, 1, 10)},
+    'wiggle': {'amplitude': (0.02, 0.0, 0.5), 'frequency': (2.0, 0.1, 20.0), 'octaves': (1, 1, 6), 'seed': (0, 0, 9999)},
+    'loop': {'keys': (0, 0, 32)},
 }
+# The wiggle's amplitude is in the group's own unit: part of the picture, scale factor, degrees, opacity.
+WIGGLE_AMPLITUDE = {'position': (0.02, 0.0, 0.5), 'scale': (0.05, 0.0, 1.0), 'rotation': (3.0, 0.0, 180.0),
+                    'opacity': (0.2, 0.0, 1.0)}
+# name: allowed words, the first is the default
+CHOICES = {'loop': {'mode': ('cycle', 'pingpong', 'continue')}}
+NEEDS_KEYS = ('elastic', 'bounce', 'loop')
 WINDOW_MS = 33.0          # about one frame at 30 fps
 # Arrival speed below 15 % of the segment's average speed counts as "almost stopped": a flat
 # arrival (ease-out tail) measured over one frame of a segment longer than about 0.22 s.
@@ -48,13 +68,23 @@ WEAK_RATIO = 0.15
 _EPSILON = 1e-9
 
 
-def clean(record):
+def parameters(kind, group=None):
+    """{name: (default, minimum, maximum)} of ``kind`` on ``group``."""
+    table = PARAMETERS[kind]
+    if kind == 'wiggle':
+        table = dict(table, amplitude=WIGGLE_AMPLITUDE.get(group, table['amplitude']))
+    return table
+
+
+def clean(record, group=None):
     """A stored modifier made safe, or None when it is unusable / switched off."""
     if not isinstance(record, dict) or record.get('kind') not in KINDS or record.get('enabled') is False:
         return None
     kind = record['kind']
     result = {'kind': kind}
-    for name, (default, low, high) in PARAMETERS[kind].items():
+    for name, words in CHOICES.get(kind, {}).items():
+        result[name] = record.get(name) if record.get(name) in words else words[0]
+    for name, (default, low, high) in parameters(kind, group).items():
         try:
             value = float(record.get(name, default))
         except (TypeError, ValueError):
@@ -66,8 +96,9 @@ def clean(record):
     return result
 
 
-def default(kind):
-    return {'kind': kind, **{name: spec[0] for name, spec in PARAMETERS[kind].items()}}
+def default(kind, group=None):
+    return {'kind': kind, **{name: words[0] for name, words in CHOICES.get(kind, {}).items()},
+            **{name: spec[0] for name, spec in parameters(kind, group).items()}}
 
 
 def modifiers_of(effects):
@@ -75,7 +106,12 @@ def modifiers_of(effects):
     stored = (effects or {}).get(KEY)
     if not isinstance(stored, dict):
         return {}
-    return {group: record for group in GROUPS if (record := clean(stored.get(group))) is not None}
+    return {group: record for group in GROUPS if (record := clean(stored.get(group), group)) is not None}
+
+
+def moves_without_keys(effects):
+    """True when a modifier moves the layer even where it has no keys (a wiggle)."""
+    return any(record['kind'] == 'wiggle' for record in modifiers_of(effects).values())
 
 
 def _rest_end(points, index):
@@ -152,16 +188,94 @@ def _active_arrival(points, ms, record):
     return index, dt
 
 
+def _lattice(seed, channel, octave, index):
+    """A fixed random number in [-1, 1] for one lattice point (integer hash, the same everywhere)."""
+    x = (index * 0x9E3779B1 + seed * 0x85EBCA77 + channel * 0xC2B2AE3D + octave * 0x27D4EB2F + 0x165667B1) & 0xFFFFFFFF
+    x ^= x >> 15
+    x = (x * 0x2C1B3C6D) & 0xFFFFFFFF
+    x ^= x >> 12
+    x = (x * 0x297A2D39) & 0xFFFFFFFF
+    x ^= x >> 15
+    return x / 2147483647.5 - 1.0
+
+
+def _spline(t, seed, channel, octave):
+    """Catmull-Rom spline through the lattice values: it passes through each random target.
+
+    Its weights add up to at most 1.25 in absolute value, so targets in [-0.8, 0.8] keep the curve
+    inside [-1, 1] without clamping."""
+    index = math.floor(t)
+    f = t - index
+    f2, f3 = f * f, f * f * f
+    weights = ((-f3 + 2 * f2 - f) / 2, (3 * f3 - 5 * f2 + 2) / 2, (-3 * f3 + 4 * f2 + f) / 2, (f3 - f2) / 2)
+    return 0.8 * sum(weight * _lattice(seed, channel, octave, index + step - 1) for step, weight in enumerate(weights))
+
+
+def wiggle_noise(seconds, record, channel=0):
+    """The wiggle in [-1, 1] at ``seconds``: octaves at double speed and half weight, then normalized."""
+    t = seconds * record['frequency']
+    total = weight = 0.0
+    for octave in range(int(record['octaves'])):
+        share = 0.5 ** octave
+        total += share * _spline(t * 2 ** octave, int(record['seed']), channel, octave)
+        weight += share
+    return total / weight
+
+
+def wiggled(group, key, value, source_ms, record):
+    """``value`` of field ``key`` with the wiggle of its group at ``source_ms``."""
+    amplitude = record['amplitude']
+    channel = list(GROUPS).index(group) * 2 + (GROUPS[group].index(key) if group == 'position' else 0)
+    noise = wiggle_noise(source_ms / 1000.0, record, channel)
+    if group == 'scale':
+        return value * (1 + amplitude * noise)
+    if group == 'opacity':
+        return value * (1 - amplitude * (0.5 + 0.5 * noise))
+    return value + amplitude * noise
+
+
+def looped(points, ms, record, sample):
+    """The value after the last key when the keys loop, or None inside the keys."""
+    count = int(record['keys'])
+    first = 0 if count < 2 or count >= len(points) else len(points) - count
+    start, end = float(points[first][0]), float(points[-1][0])
+    if ms <= end or end <= start:
+        return None
+    if record['mode'] == 'continue':
+        window = min(WINDOW_MS, end - float(points[-2][0]))
+        if points[-2][2] == 'hold' or window <= 0:
+            return float(points[-1][1])
+        before = float(sample(points, end - window, points[-1][1]))
+        return float(points[-1][1]) + (float(points[-1][1]) - before) / window * (ms - end)
+    period = end - start
+    turn, offset = divmod(ms - start, period)
+    if record['mode'] == 'pingpong' and int(turn) % 2:
+        offset = period - offset
+    return float(sample(points, start + offset, points[-1][1]))
+
+
 def apply(values, curves, modifiers, source_ms, sample, fields):
-    """Add the physics to sampled ``values`` (in place) and return them.
+    """Add the modifiers to sampled ``values`` (in place) and return them.
 
     ``fields`` maps a field key to its ``Parameter`` (for clamping); ``sample`` is the keyframe
-    sampler of ``video_keyframe_editor``.
+    sampler of ``video_keyframe_editor``. A wiggle also moves fields without keys, from the value
+    ``values`` already holds (the field's default when it holds none).
     """
     for group, record in modifiers.items():
+        kind = record['kind']
         for key in GROUPS[group]:
             points = curves.get(key)
+            field = fields.get(key)
+            if kind == 'wiggle':
+                value = wiggled(group, key, float(values.get(key, field.default if field else 0.)), source_ms, record)
+                values[key] = field.clean(value) if field is not None else value
+                continue
             if not points or len(points) < 2:
+                continue
+            if kind == 'loop':
+                value = looped(points, source_ms, record, sample)
+                if value is not None:
+                    values[key] = field.clean(value) if field is not None else value
                 continue
             hit = _active_arrival(points, source_ms, record)
             if hit is None:
@@ -171,7 +285,6 @@ def apply(values, curves, modifiers, source_ms, sample, fields):
             if abs(velocity) < _EPSILON:
                 continue
             value = float(points[index][1]) + velocity * profile(dt, record)
-            field = fields.get(key)
             values[key] = field.clean(value) if field is not None else value
     return values
 

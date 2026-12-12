@@ -122,21 +122,25 @@ class TimelinePointerPressMixin:
                 event.accept()
                 return
         # 2026-09-18 VIII：泳道分界线拖动调轨高（优先于其它命中）。
-        if (
-            event.button() == Qt.MouseButton.LeftButton
-            and self._track_resize_boundary_at(point) is not None
-            and not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-        ):
-            kind, _y = self._track_resize_boundary_at(point)
-            heights = {"video": self._video_track_height(), "audio": self._audio_track_height(),
-                       "subtitle": self._speaker_track_height()}
+        # 2026-12-10: also from the track header; the edge follows the pointer.
+        target = (self._track_resize_target_at(point)
+                  if event.button() == Qt.MouseButton.LeftButton
+                  and not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier) else None)
+        if target is not None:
+            kind, key, _y, divisor, _header_only = target
             self._track_resize_drag = {
                 "kind": kind,
+                "key": key,
+                "divisor": divisor,
+                "x": event.position().x(),
                 "start_y": event.globalPosition().y(),
-                "start_height": heights[kind],
+                "start_height": self._track_resize_height(kind),
             }
+            self._track_resize_hover, self._track_resize_hover_kind = True, kind
+            self._track_resize_hover_target, self._track_resize_hover_x = key, event.position().x()
             self.interaction_changed.emit(True)
             self.setCursor(Qt.CursorShape.SizeVerCursor)
+            self.update()
             event.accept()
             return
         if self.project and event.button()==Qt.LeftButton and point.x()>=self.TRACK_HEADER_WIDTH and point.y()>=self.RULER_HEIGHT:
@@ -622,6 +626,11 @@ class TimelinePointerPressMixin:
         track_id = self._video_track_at(point)
         if track_id and point.x() < 126:
             self.video_track_action_requested.emit(track_id, "rename")
+            event.accept()
+            return
+        nest = self._video_clip_at(track_id, self._x_to_time(point.x())) if track_id else None
+        if nest is not None and (nest.effects or {}).get("nestedSequence"):
+            self.nested_sequence_requested.emit(track_id, nest.id)     # 2026-12-09: opens the nest
             event.accept()
             return
         cue, mode = self._cue_at(event.position().toPoint())

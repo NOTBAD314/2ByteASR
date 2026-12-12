@@ -62,6 +62,19 @@ def main() -> None:
     parser.add_argument("--expected-funasr-version")
     parser.add_argument("--diagnostics-dir")
     args = parser.parse_args()
+    if args.model_key == "whisper_turbo":
+        import subtitle_core  # initialize the shared recognition facade before importing its stages
+        from twobyteasr.recognition.asr import NoRecognizedTextError, transcribe_whisper_reference
+        from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
+        job = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+        with activate_runtime_context(RuntimeContext(requested_language=job["language"])):
+            try:
+                rows = transcribe_whisper_reference(job["path"], job["regions"], model_dir=args.model_dir)
+            except NoRecognizedTextError:
+                _atomic_write(Path(args.output), {"results": [], "silent": True})
+            else:
+                _atomic_write(Path(args.output), {"results": rows})
+        return
     from twobyteasr.python_runtime_identity import interpreter_identity, save_identity
     import traceback
     identity = interpreter_identity()
@@ -130,6 +143,8 @@ def main() -> None:
                     "start": float(job.get("start") or 0.0),
                     "end": float(job.get("end") or 0.0),
                     "text": text,
+                    **({key: row[key] for key in ("timestamp", "timestamps", "tokens", "token") if key in row}
+                       if args.model_key == "paraformer" and isinstance(row, dict) else {}),
                 }
             )
         # No text at all is reported back, not raised: the host treats it as a

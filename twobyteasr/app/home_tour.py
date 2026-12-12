@@ -515,7 +515,8 @@ class GuidedTour(QWidget):
         self._build_chip()
         self._sync_geometry()
         # The main window's moves and sizes, and the keys (the overlay never takes the focus).
-        QApplication.instance().installEventFilter(self)
+        from ..design.app_events import listen_types
+        listen_types(self, 'Hide', 'KeyPress', 'MouseButtonPress', 'MouseButtonRelease', 'MouseMove', 'Move', 'Resize', 'ScreenChangeInternal', 'ShortcutOverride', 'Show', 'WindowActivate', 'WindowStateChange')
         pages = getattr(window, 'pages', None)
         if pages is not None and hasattr(pages, 'currentChanged'):
             pages.currentChanged.connect(self._page_changed)   # a click that opens another page: react at once
@@ -2103,7 +2104,8 @@ class GuidedTour(QWidget):
         self.clearMask()
         app = QApplication.instance()
         if app is not None:
-            app.removeEventFilter(self)
+            from ..design.app_events import unlisten
+            unlisten(self)
         self.mode = 'closed'
         self.hide()
         self.finished.emit(bool(completed))

@@ -111,11 +111,9 @@ def main():
                     f"FireRedASR2-LLM returned {len(values)} rows for {len(batch)} inputs."
                 )
             for segment_id, value in zip(ids, values):
-                text = str(value.get("text") or "").strip()
-                if not text:
-                    raise RuntimeError(
-                        f"FireRedASR2-LLM returned empty text for segment {segment_id}."
-                    )
+                if not isinstance(value, dict) or not isinstance(value.get("text"), str):
+                    raise RuntimeError(f"Invalid FireRedASR2-LLM response for segment {segment_id}")
+                text = value["text"].strip()
                 results.append({"segment_id": segment_id, "text": text})
             _emit("batch", completed=min(offset + len(batch), len(jobs)), total=len(jobs))
         atomic_write(args.output, {"results": results})

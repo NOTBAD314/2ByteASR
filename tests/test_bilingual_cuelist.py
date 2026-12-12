@@ -501,7 +501,8 @@ def test_real_studio_page_opens_bilingual_default_and_supports_dual_line_editing
         assert page.cue_model.needs_retranslate(page.project.cues[0]) is True
         assert page.cue_model.needs_retranslate(page.project.cues[1]) is False
 
-        # Double-clicking primary line opens translation editor; double-clicking secondary line opens original editor
+        # Double-clicking a bilingual card edits it in the row (2026-12-09): the
+        # primary line focuses the translation, the secondary line the original.
         QTest.qWait(250)
         idx = page.cue_model.index(0, 3)
         page.cue_table.scrollTo(idx)
@@ -517,18 +518,25 @@ def test_real_studio_page_opens_bilingual_default_and_supports_dual_line_editing
         QTest.mouseClick(page.cue_table.viewport(), Qt.MouseButton.LeftButton, pos=primary_pt)
         QTest.mouseDClick(page.cue_table.viewport(), Qt.MouseButton.LeftButton, pos=primary_pt)
         QTest.qWait(80)
-        assert getattr(page, "_caption_draft", None) is not None
-        assert page._caption_draft.target.layer == "translation"
-        QTest.mouseClick(page.caption_cancel_button, Qt.MouseButton.LeftButton)
+        editor = page._list_inline_editor
+        assert getattr(page, "_caption_draft", None) is None
+        assert editor.is_open and editor.focus_layer == "translation"
+        assert editor.fields["original"].isVisible()
+        QTest.keyClick(editor.fields["translation"], Qt.Key.Key_Escape)
         QTest.qWait(80)
 
-        secondary_pt = QPointF(rect.left() + 40, layout["secondary_top"] + 4).toPoint()
+        # The list may have scrolled since: measure the row again.
+        page.cue_table.scrollTo(idx)
+        app.processEvents()
+        option.rect = page.cue_table.visualRect(idx)
+        layout = page.cue_reading_delegate._bilingual_layout(option, page.cue_model, page.project.cues[0])
+        secondary_pt = QPointF(option.rect.left() + 40, layout["secondary_top"] + 4).toPoint()
         QTest.mouseClick(page.cue_table.viewport(), Qt.MouseButton.LeftButton, pos=secondary_pt)
         QTest.mouseDClick(page.cue_table.viewport(), Qt.MouseButton.LeftButton, pos=secondary_pt)
         QTest.qWait(80)
-        assert getattr(page, "_caption_draft", None) is not None
-        assert page._caption_draft.target.layer == "original"
-        QTest.mouseClick(page.caption_cancel_button, Qt.MouseButton.LeftButton)
+        assert getattr(page, "_caption_draft", None) is None
+        assert editor.is_open and editor.focus_layer == "original"
+        QTest.keyClick(editor.fields["original"], Qt.Key.Key_Escape)
         QTest.qWait(80)
 
         # Pressing Enter on a bilingual card directly edits translation

@@ -61,8 +61,9 @@ class ProcessedFrameView(QLabel):
         return self._frame
 
     def clear(self):
+        # Only the picture goes. QLabel.clear() would also wipe the waiting text, and the box would be
+        # plain black until the first frame.
         self._frame = QPixmap()
-        super().clear()
         self.update()
 
     def frame_rect(self):
@@ -471,16 +472,18 @@ class SubtitleExportDialog(QDialog):
         language = QVBoxLayout(self.language_row)
         language.setContentsMargins(0, 2, 0, 0)
         language.setSpacing(6)
-        language.addWidget(section_label("语言（SRT）"))
+        language.addWidget(section_label("语言"))
         chips = QHBoxLayout()
         chips.setSpacing(6)
+        from .studio_subtitle_export import saved_language_choice
+        saved_layers, saved_first = saved_language_choice(self._settings)   # last choice (2026-12-10)
         for layer, label in LANGUAGE_CHOICES:
-            button = chip(label, checked=True)
+            button = chip(label, checked=layer in saved_layers)
             button.toggled.connect(lambda _checked: self._refresh_preview())
             self.language_checks[layer] = button
             chips.addWidget(button)
         self.translation_first = StyledCheckBox("双语译文在上")
-        self.translation_first.setChecked(True)
+        self.translation_first.setChecked(saved_first)
         chips.addSpacing(6)
         chips.addWidget(self.translation_first)
         chips.addStretch(1)
@@ -686,7 +689,7 @@ class SubtitleExportDialog(QDialog):
         except (ValueError, PermissionError):
             directory = None
         planned = planned_subtitle_files(self.project, directory, self.base_name,
-                                         SubtitleExportOptions(formats, mode), layers) if formats else ()
+                                         self.selected_options(), layers) if formats else ()
         self.file_list.set_files(planned)
         missing_layer = bool(self.language_row.isVisibleTo(self) and "srt" in formats and not layers)
         if missing_layer:
@@ -733,6 +736,9 @@ class SubtitleExportDialog(QDialog):
         self._settings.setValue("subtitle/export_speaker_mode", self.selected_speaker_mode())
         self.text_options.remember()
         self._settings.setValue("subtitle/export_destination", self._selected_destination())
+        if not self.language_row.isHidden():
+            from .studio_subtitle_export import remember_language_choice
+            remember_language_choice(self._settings, self._selected_layers(), self.translation_first.isChecked())
         if not self.export_on_accept:
             self.accept()
             return
@@ -763,7 +769,9 @@ class SubtitleExportDialog(QDialog):
             formats, layers, mode, self.translation_first.isChecked(),
             export_subtitle_artifacts, export_language_layers, time.perf_counter() - started,
             label_combined_txt=self.selected_options().label_combined_txt,
-            punctuation_mode=self.selected_options().punctuation_mode)
+            punctuation_mode=self.selected_options().punctuation_mode,
+            jianying_mode=self.selected_options().jianying_mode,
+            karaoke_tag=self.selected_options().karaoke_tag)
         self._subtitle_result_reason = reason
         self._subtitle_result_directory = directory
         self._subtitle_poll = QTimer(self)
@@ -800,14 +808,18 @@ class SubtitleExportDialog(QDialog):
         self.result_reason = reason
         bind_text(self.done_title, "已导出并检查 {count} 个文件", count=len(self.artifacts))
         notes = [tr(reason)]
-        if layered is not None and layered.missing_translation_count:
-            notes.append(tr("{count} 条没有译文：译文文件跳过，双语保留原文", count=layered.missing_translation_count))
+        from .studio_subtitle_export import missing_translation_count
+        missing = missing_translation_count(task)      # every format exported by language, not only SRT
+        if missing:
+            notes.append(tr("{count} 条没有译文：译文文件跳过，双语保留原文", count=missing))
         if layered is not None and layered.needs_update_count:
             notes.append(tr("{count} 条译文需要更新", count=layered.needs_update_count))
         self.done_note.setText(" · ".join(notes))
-        self.done_files.set_files([artifact.path.name for artifact in self.artifacts],
+        from .subtitle_formats_extra import display_name
+        self.done_files.set_files([display_name(artifact) for artifact in self.artifacts],
                                   header=tr("已写入并回读检查："))
-        folder = self.artifacts[0].path.parent if self.artifacts else Path(directory)
+        folder = (self.artifacts[0].path.parent.parent if self.artifacts[0].format == 'jianying'
+                  else self.artifacts[0].path.parent) if self.artifacts else Path(directory)
         self.done_path.set_path(str(folder))
         # The result is shorter than the choices: drop the choices page so the
         # dialog can shrink to the result (the format cards' height-for-width
@@ -982,6 +994,7 @@ class StudioExportWorkspace(QWidget):
     trace_line = Signal(str)
     renderer_install_finished = Signal(bool, str)
     run_event = Signal(int, str, object)
+    encoder_scan_ready = Signal(object)
 
     def __init__(self, project: SubtitleProject, ass_path: str, project_path: str | Path | None = None,
                  parent=None, preview_widget: QWidget | None = None):
@@ -991,6 +1004,10 @@ class StudioExportWorkspace(QWidget):
         self.ffmpeg = ffmpeg_tool()
         self._capabilities = load_encoder_capabilities(self.ffmpeg)
         self._product_presets = visible_product_presets(self.ffmpeg, self._capabilities)
+        if (choices := encoder_choices_from_snapshot(self._capabilities, 'h264')) is None or 'h264_nvenc' in choices:
+            # The CUDA effect route starts on a thread while the settings are chosen (first export).
+            from .cuda_effect_route import prewarm
+            prewarm(self.ffmpeg, project)
         self._user_presets = load_user_presets()
         self._updating_export_controls = False
         self._settings = QSettings("2ByteASR", "2ByteASR")
@@ -1043,6 +1060,10 @@ class StudioExportWorkspace(QWidget):
         self.trace_line.connect(self._append_running_log)
         self.renderer_install_finished.connect(self._renderer_install_done)
         self.run_event.connect(self._receive_run_event)
+        self.encoder_scan_ready.connect(self._refresh_encoders, Qt.ConnectionType.QueuedConnection)
+        if self._capabilities is None:
+            from .studio_render import start_encoder_capability_scan
+            start_encoder_capability_scan(self.ffmpeg, on_ready=self.encoder_scan_ready.emit)
         self._update_range()
         self._progress_target = 0
         self._progress_display = 0.0
@@ -1108,7 +1129,8 @@ class StudioExportWorkspace(QWidget):
 
     def _size_actions(self, queue: int, export: int) -> None:
         """At least these widths; a longer language (Russian) widens them."""
-        for button, width in ((self.queue_button, queue), (self.export_button, export)):
+        for button, width in ((self.queue_button, queue), (self.background_button, queue),
+                              (self.export_button, export)):
             button.setFixedHeight(46)
             button.setMinimumWidth(width)
             button.setMaximumWidth(16777215)
@@ -1443,6 +1465,10 @@ class StudioExportWorkspace(QWidget):
             ("ASS", "ass", False),
             ("TXT", "txt", False),
             ("JSON", "json", False),
+            ("WebVTT", "vtt", False),
+            ("B 站 BCC", "bcc", False),
+            ("FCPXML", "fcpxml", False),
+            ("剪映草稿", "jianying", False),
         ):
             check = QCheckBox()
             check.setChecked(checked)
@@ -1450,7 +1476,10 @@ class StudioExportWorkspace(QWidget):
             # The native indicator is the single source of checkbox state;
             # drawing an extra Unicode box in the label creates a double
             # indicator on Windows themes.
-            check.setText(label)
+            if label.isascii():
+                check.setText(label)
+            else:
+                bind_text(check, label)
             check.toggled.connect(self._refresh_subtitle_summary)
             self.subtitle_format_checks[format_name] = check
             format_flow.addWidget(check)
@@ -1468,17 +1497,18 @@ class StudioExportWorkspace(QWidget):
         language_flow = WrapLayout(language_host, spacing=12, fill=False)
         language_column.addWidget(language_host)
         self.subtitle_language_checks = {}
-        for label, layer, checked in (("原文", "original", True), ("译文", "translation", True),
-                                      ("双语（同一条两行）", "bilingual", True)):
+        from .studio_subtitle_export import saved_language_choice
+        saved_layers, saved_first = saved_language_choice(self._settings)   # shared with the 导出字幕 window
+        for label, layer in (("原文", "original"), ("译文", "translation"), ("双语（同一条两行）", "bilingual")):
             check = QCheckBox()
-            check.setChecked(checked)
+            check.setChecked(layer in saved_layers)
             bind_text(check, label)
             self.subtitle_language_checks[layer] = check
             language_flow.addWidget(check)
         self.subtitle_translation_first = QCheckBox()
         bind_text(self.subtitle_translation_first, "双语译文在上")
         self.subtitle_translation_first.setProperty("softSwitch", True)
-        self.subtitle_translation_first.setChecked(True)
+        self.subtitle_translation_first.setChecked(saved_first)
         language_flow.addWidget(self.subtitle_translation_first)
         self.subtitle_language_row.setVisible(has_translations(self.project))
         column.addWidget(self.subtitle_language_row)
@@ -1597,10 +1627,12 @@ class StudioExportWorkspace(QWidget):
                    if control.isChecked()]
         speaker = next((control for control in self.subtitle_speaker_modes.values() if control.isChecked()), None)
         mode = next((name for name, control in self.subtitle_speaker_modes.items() if control is speaker), "combined")
-        self.subtitle_text_options.refresh(self.project, {name.lower() for name in formats}, mode)
+        self.subtitle_text_options.refresh(self.project, {name for name, control in self.subtitle_format_checks.items()
+                                                          if control.isChecked()}, mode)
         destination = next((control for control in self.subtitle_destination_modes.values()
                             if control.isChecked()), None)
-        parts = [" / ".join(formats) if formats else tr("至少选择一种字幕格式")]
+        parts = [" / ".join(tr(name) if not name.isascii() else name for name in formats)
+                 if formats else tr("至少选择一种字幕格式")]
         parts += [tr(str(control.property("modeLabel") or control.text())) for control in (speaker,) if control]
         parts += [tr(self._destination_source(control)) for control in (destination,) if control]
         self.subtitle_card.set_summary(join_text(parts))
@@ -1699,10 +1731,14 @@ class StudioExportWorkspace(QWidget):
             return
         options = self.subtitle_text_options.options(self.project, formats, mode)
         self.subtitle_text_options.remember()
+        if not self.subtitle_language_row.isHidden():
+            from .studio_subtitle_export import remember_language_choice
+            remember_language_choice(self._settings, layers, self.subtitle_translation_first.isChecked())
         self._subtitle_task = SubtitleExportTask(snapshot, directory, base_name, formats, layers,
             mode, self.subtitle_translation_first.isChecked(), export_subtitle_artifacts,
             export_language_layers, time.perf_counter() - began,
-            label_combined_txt=options.label_combined_txt, punctuation_mode=options.punctuation_mode)
+            label_combined_txt=options.label_combined_txt, punctuation_mode=options.punctuation_mode,
+            jianying_mode=options.jianying_mode, karaoke_tag=options.karaoke_tag)
         self._subtitle_task_project = self.project
         self._subtitle_destination_reason = destination_reason
         self._subtitle_poll = QTimer(self)
@@ -1742,7 +1778,8 @@ class StudioExportWorkspace(QWidget):
         layered = task.layered
         destination_reason = self._subtitle_destination_reason
         self._last_subtitle_artifacts = artifacts
-        missing = int(getattr(layered, "missing_translation_count", 0))
+        from .studio_subtitle_export import missing_translation_count
+        missing = missing_translation_count(task)      # every format exported by language, not only SRT
         stale = int(getattr(layered, "needs_update_count", 0))
         record_stage(project_id, "export", "partial" if missing or stale else "completed",
                      subtitle_files=len(artifacts), missing_translations=missing, stale_translations=stale)
@@ -1750,11 +1787,11 @@ class StudioExportWorkspace(QWidget):
             "subtitle/export_destination", self._selected_subtitle_destination_mode()
         )
         bind_text(self.subtitle_export_status, '已导出并验证 {value0} 个文件 · {destination_reason}', value0=len(artifacts), destination_reason=tr(destination_reason))
-        if layered is not None and (layered.missing_translation_count or layered.needs_update_count):
+        if missing or stale:
             bind_text(self.subtitle_export_status,
                       '已导出并验证 {value0} 个文件 · {destination_reason} · {missing} 条没有译文：译文文件跳过，双语保留原文 · {stale} 条译文需要更新',
                       value0=len(artifacts), destination_reason=tr(destination_reason),
-                      missing=layered.missing_translation_count, stale=layered.needs_update_count)
+                      missing=missing, stale=stale)
         self.subtitle_open_folder.show()
         self.subtitle_copy_path.show()
 
@@ -1872,7 +1909,7 @@ class StudioExportWorkspace(QWidget):
         self.parallel_hint = QLabel()
         self.parallel_hint.setObjectName('cardMeta')
         self.parallel_hint.setWordWrap(True)
-        bind_text(self.parallel_hint, '自动根据任务和可用资源选择。并行加速时，完成后显示成片预览。')
+        bind_text(self.parallel_hint, '自动根据任务和可用资源选择。并行加速时，压制画面显示的是第一段。')
         acceleration.addWidget(self.parallel_hint, 2)
         form.addLayout(acceleration)
         layout.addWidget(group)
@@ -2109,6 +2146,17 @@ class StudioExportWorkspace(QWidget):
         self.queue_button.resize(170, 46)
         self.queue_button.clicked.connect(self._enqueue)
         cta.addWidget(self.queue_button)
+        # 2026-12-09 (user): export in the background and go straight back to editing.
+        from .background_exports_ui import follow_enabled
+        self.background_button = QPushButton("后台导出")
+        self.background_button.setObjectName("exportQueueButton")
+        self.background_button.setFixedHeight(46)
+        self.background_button.setMinimumWidth(170)
+        self.background_button.resize(170, 46)
+        bind_text(self.background_button, "加入导出队列并回到编辑，可以接着打开下一个工程", property="toolTip")
+        self.background_button.clicked.connect(self._export_in_background)
+        follow_enabled(self.queue_button, self.background_button)
+        cta.addWidget(self.background_button)
         self.export_button = QPushButton("开始导出")
         self.export_button.setObjectName("exportStartButton")
         self.export_button.setFixedHeight(46)
@@ -2282,6 +2330,18 @@ class StudioExportWorkspace(QWidget):
         if not hasattr(self,'project_range_bar'):return
         if self.export_range.currentData() == 'all':self._clear_range()
         else:self._update_range()
+
+    def _refresh_encoders(self, available):
+        self._capabilities = available
+        self._product_presets = visible_product_presets(self.ffmpeg, available)
+        selected = self.encoder.currentData()
+        from PySide6.QtCore import QSignalBlocker
+        with QSignalBlocker(self.encoder):
+            self._populate_encoders()
+            self.encoder.setCurrentIndex(max(0, self.encoder.findData(selected)))
+        self._reload_preset_combo()
+        self._apply_codec_capabilities()
+        self._encoder_changed()
 
     def _populate_encoders(self) -> None:
         if not hasattr(self, "encoder"): return
@@ -2746,6 +2806,10 @@ class StudioExportWorkspace(QWidget):
         self.filename_suffix.confirm()
 
     def closeEvent(self, event):
+        from .foreground_export_leave import prepare_to_leave
+        if not prepare_to_leave(self):
+            event.ignore()
+            return
         task = getattr(self, '_subtitle_task', None)
         if task is not None:
             task.cancel.set()
@@ -2955,7 +3019,16 @@ class StudioExportWorkspace(QWidget):
         submitted_project=self._export_project
         submitted_job=job
         submitted_advanced=self._advanced_route
+        # 转到后台 (2026-12-09): once the queue holds this run, its events go there instead.
+        route = self._run_route = {'handle': None, 'finished': False, 'lock': threading.Lock()}
         def deliver(kind, payload=None):
+            with route['lock']:
+                handle = route['handle']
+                if kind != 'progress':
+                    route['finished'] = True
+            if handle is not None:
+                handle.deliver(kind, payload)
+                return
             # Only the UI thread consumes run state. This worker owns its event
             # even if another export has started or its QWidget was destroyed.
             if self._released or generation != self._run_generation:
@@ -3198,17 +3271,68 @@ class StudioExportWorkspace(QWidget):
             widget.note_state(state)
         bind_text(self.current_stage_title, '当前步骤  ·  {active} · 运行中', active=active)
 
-    def _enqueue(self) -> None:
+    def _enqueue(self) -> bool:
         target = self.export_target()
         try:
-            job = self._job(target.full_path)
+            output = target.full_path
+            if output.exists(): raise FileExistsError(f"输出文件已存在：{output}\n请修改文件名，或移走现有文件后重试。")
+            job = self._job(output)
             job.preview_callback = None
             validate_export_config(job)
+            queue = get_render_queue(self.ffmpeg)
+            same = os.path.normcase(str(output))
+            if any(os.path.normcase(row['output_path']) == same and row['status'] in {'Queued', 'Rendering'}
+                   for row in queue.summaries()):
+                raise FileExistsError(tr('队列里已有同名的输出：{path}\n请修改文件名后再加入。', path=output))
             completion = self.on_queued_video_success if job.settings.output_kind == 'video' else None
-            get_render_queue(self.ffmpeg).enqueue(job, on_success=completion)
+            queued = queue.enqueue(job, on_success=completion)
             self._confirm_export_preferences()
-            bind_text(self.status, '已加入队列：{value0}', value0=target.full_path)
-        except Exception as exc: self.status.setText(str(exc))
+            bind_text(self.status, '已加入队列（第 {position} 个）：{value0}',
+                      position=max(1, queue.position(queued.id)), value0=output)
+            from .background_exports_ui import QueueWatch
+            QueueWatch.instance().refresh()
+            return True
+        except Exception as exc:
+            self.status.setText(str(exc))
+            return False
+
+    def _export_in_background(self) -> None:
+        """后台导出: add to the queue and go back to editing; the queue button shows how it goes."""
+        if self._running or not self._enqueue():
+            return
+        from .background_exports_ui import QueueWatch
+        QueueWatch.instance().announce('已在后台导出，可以继续编辑或打开下一个工程')
+        self._back()
+
+    def _send_to_background(self) -> None:
+        if self._adopt_foreground():
+            self._back()
+
+    def _adopt_foreground(self) -> bool:
+        """Transfer the running worker and its cancellation flag without navigating."""
+        route, job = getattr(self, '_run_route', None), self._last_job
+        if not self._running or route is None or job is None:
+            return False
+        from .background_exports_ui import QueueWatch
+        _start, _duration, effective = self._range_seconds()
+        queue = get_render_queue(self.ffmpeg, start=False)
+        completion = self.on_queued_video_success if job.settings.output_kind == 'video' else None
+        with route['lock']:
+            if route['finished']:
+                return False  # it ended while the click travelled; this page shows the result
+            handle = queue.adopt(job, self._cancelled, duration_seconds=effective,
+                                 raster=bool(self._has_composition_stage), advanced=bool(self._advanced_route),
+                                 progress=self._progress_payload, on_success=completion)
+            route['handle'] = handle
+        job.preview_callback = None
+        self._export_trace('moved_to_background', job_id=handle.id)
+        # The queue owns the old cancel flag now: leaving this page must not stop the run.
+        self._cancelled = threading.Event()
+        self._run_generation += 1
+        self._finish_run()
+        QueueWatch.instance().refresh()
+        QueueWatch.instance().announce('已转到后台导出，可以继续编辑或打开下一个工程')
+        return True
 
     def _show_success(self, path: str) -> None:
         if self._released:
@@ -3274,6 +3398,18 @@ class StudioExportWorkspace(QWidget):
             mode = str(receipt.get('actual_rate_control') or getattr(getattr(job, 'settings', None), 'quality_mode', ''))
             bind_text(self.success_meta, '压制耗时 {elapsed}\n请求视频码率 {requested} kbps · 实测平均视频码率 {actual} · 实际模式 {mode}',
                 elapsed=elapsed_display, requested=f'{request / 1000:g}', actual=actual, mode=mode)
+        from .cuda_effect_route import route_text as effects_text
+        from .gpu_caption_layers import route_text
+        routes = [] if audio_output else [line for line in (effects_text(receipt.get('effects_route')),
+                                                            route_text(receipt.get('caption_route'))) if line]
+        if not audio_output:
+            from .picture_notices import frame_count, warning_lines
+            routes.extend(warning_lines(frame_count(receipt.get('picture_fallback_frames')), receipt.get('hdr_sources')))
+        if routes:
+            # Where the picture and the captions were made: on the card (CUDA), or why not.
+            from ..i18n import TranslatedText, join_text
+            source, arguments = self.success_meta._i18n_bindings['text']
+            bind_text(self.success_meta, join_text([TranslatedText(source, arguments), *routes], separator='\n'))
         if request and receipt.get('bitrate_target_met') is False:
             bind_text(panel.error, '导出完成，但码率目标未达到。成片与诊断信息已保留。'); panel.error.show()
         elif request and receipt.get('bitrate_target_met') is None:
@@ -3542,9 +3678,10 @@ class StudioExportWorkspace(QWidget):
         preview.show()
 
     def _back(self) -> None:
+        from .foreground_export_leave import prepare_to_leave
+        if not prepare_to_leave(self):
+            return
         self._confirm_affixes()
-        if self._running:
-            self._cancel_export()
         try:
             self.release_preview()
         except Exception:

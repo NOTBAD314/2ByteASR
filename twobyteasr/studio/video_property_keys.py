@@ -137,6 +137,7 @@ class PropertyKeys(QWidget):
         self.prev = self._button('‹', lambda: self.jump(-1))
         self.diamond = self._button('◇', self.toggle)
         self.next = self._button('›', lambda: self.jump(1))
+        self.drop = None                        # the 变换 card's rows add one (``add_drop``)
         self.diamond.setObjectName('propertyKeyDiamond')
         self.diamond.setFixedSize(30, 30)
         self.diamond.setCheckable(True)
@@ -148,6 +149,19 @@ class PropertyKeys(QWidget):
                 lambda *_: self.isVisible() and self.refresh())
         self.restyle()
         self.refresh(force=True)
+
+    def add_drop(self):
+        """2026-12-10 (user): × after ‹ ◇ ›: this value's keys go, its value at the playhead stays.
+        Shown only while it has keys; its place is kept so every row's ‹ ◇ › stays in one column."""
+        if self.drop is None:
+            self.drop = self._button('×', self.drop_keys)
+            self.drop.setObjectName('propertyKeyDrop')
+            held = self.drop.sizePolicy()
+            held.setRetainSizeWhenHidden(True)
+            self.drop.setSizePolicy(held)
+            self.restyle()
+            self.refresh(force=True)
+        return self.drop
 
     def _button(self, text, callback):
         button = _KeyDiamond(self) if text == "◇" else QToolButton(self)
@@ -168,6 +182,9 @@ class PropertyKeys(QWidget):
                 color: {theme.text}; font-size: 17px; font-weight: 700; padding: 0 0 2px 0; }}
             QToolButton#propertyKeyStep:hover {{ background: {theme.surface_elevated}; }}
             QToolButton#propertyKeyStep:disabled {{ color: {theme.disabled}; }}
+            QToolButton#propertyKeyDrop {{ background: transparent; border: 0; border-radius: 6px;
+                color: {theme.text_secondary}; font-size: 13px; font-weight: 700; padding: 0 0 1px 0; }}
+            QToolButton#propertyKeyDrop:hover {{ background: {theme.surface_elevated}; color: {theme.warning}; }}
         ''')
 
     refresh_theme_palette = restyle
@@ -231,11 +248,21 @@ class PropertyKeys(QWidget):
         self.next.setEnabled(bool(times) and (stamp is None or times[-1] > stamp))
         self.prev.setToolTip(f'跳到「{self.title}」的上一个关键帧')
         self.next.setToolTip(f'跳到「{self.title}」的下一个关键帧')
+        if self.drop is not None:
+            self.drop.setVisible(bool(times) and clip is not None and not locked)
+            from ..i18n import tr
+            self.drop.setToolTip(tr('清除「{title}」的全部关键帧，保留播放头处的值', title=tr(self.title)))
+            self.drop.setAccessibleName(tr('清除{title}关键帧', title=tr(self.title)))
 
     # ---- actions
     def toggle(self):
         done = toggle_keys(self.page, self.keys, self.title)
         self.refresh()
+        return done
+
+    def drop_keys(self):
+        done = clear_keys(self.page, self.keys, (), self.title)
+        self.refresh(force=True)
         return done
 
     def jump(self, direction):
@@ -341,6 +368,135 @@ def key_active(page):
 
 def key_all(page):
     return toggle_keys(page, ALL_KEYS, '全部变换', fill=True)
+
+
+# 2026-12-10 (user): every value can drop its own keys and keep what the playhead shows, the
+# whole card can drop them all, and 恢复默认值 puts the picture back as it came in. Each is one
+# undo step. 3D values (位置 Z, 方向, X / Y 旋转) keep their keys in effects['layer3d'].
+SPACE_NAMES = ('position_z', 'orientation', 'rotation_x', 'rotation_y')
+DEFAULTS = dict(position_x=.5, position_y=.5, scale_x=1., scale_y=1., rotation=0., opacity=1., anchor_x=.5, anchor_y=.5)
+
+
+def _moment(page, clip):
+    """Source ms of the playhead in ``clip``; outside it, the nearest end of the clip."""
+    stamp = playhead_source_ms(page, clip)
+    if stamp is None:
+        now = min(max(int(page.timeline.playhead_ms), clip.timeline_in_ms), max(clip.timeline_in_ms, clip.timeline_out_ms - 1))
+        stamp = project_to_source(clip, now)
+    return clip.source_in_ms if stamp is None else stamp
+
+
+def _space(clip):
+    from ..timeline import layer3d
+    return layer3d.cleaned((clip.effects or {}).get(layer3d.KEY)) if clip is not None else None
+
+
+def space_keyed(clip, name):
+    stored = _space(clip)
+    return bool(((stored or {}).get('keys') or {}).get(name))
+
+
+def keyed_anything(clip):
+    """Any transform or 3D value of ``clip`` has keys (the card's 清除全部关键帧 shows then)."""
+    if clip is None:
+        return False
+    effects = clip.effects or {}
+    curves = effects.get(MOTION) or {}
+    if any(curves.get(key) for key in ALL_KEYS):
+        return True
+    from ..timeline import layer3d
+    space = effects.get(layer3d.KEY) or {}
+    keys = (space.get('keys') or {}) if isinstance(space,dict) and space.get('enabled') else {}
+    return isinstance(keys,dict) and any(keys.get(name) for name in SPACE_NAMES)
+
+
+def _rewrite(page, track, clip, label, transform, effects):
+    """One undo step that sets some transform values and some ``clip.effects`` keys (None removes)."""
+    from ..timeline.studio_media_commands import media_graph_command
+    from ..timeline.studio_media_pool import set_clip_effect_keys, update_video_clip_transform
+
+    def mutate(working):
+        if transform:
+            update_video_clip_transform(working, track.id, clip.id, transform)
+        if effects:
+            set_clip_effect_keys(working, track.id, clip.id, effects)
+    for name in ('_video_transform_preview_overrides', '_video_effects_preview_overrides'):
+        getattr(page, name, {}).pop(clip.id, None)
+    page.undo_stack.push(media_graph_command(page.project, label, mutate))
+    for name in ('_refresh_video_transform_panel', '_refresh_video_summaries'):
+        refresh = getattr(page, name, None)
+        if callable(refresh):
+            refresh()
+    sync = getattr(page, '_sync_video_compositor', None)
+    if callable(sync):
+        sync(int(page.timeline.playhead_ms))
+    return True
+
+
+def clear_keys(page, keys=(), space=(), title=''):
+    """Remove the keys of transform ``keys`` and 3D values ``space``; each keeps the value the
+    playhead shows (the picture does not jump). One undo step; False when nothing is keyed."""
+    from ..timeline import layer3d
+    from .space_rows import stance
+    track, clip, _stamp = _target(page)
+    if clip is None or video_track_locked(page.project, track):
+        return False
+    moment = _moment(page, clip)
+    motion = dict((clip.effects or {}).get(MOTION) or {})
+    held = {}
+    shown = sampled_transform(dict(vars(clip.transform)), clip.effects, moment, modifiers=False) if motion else {}
+    for key in keys:
+        if motion.pop(key, None):
+            held[key] = FIELD_BY_KEY[key].clean(shown.get(key, getattr(clip.transform, key)))
+    effects = {}
+    if held:
+        effects[MOTION] = motion or None
+    stored = _space(clip)
+    if stored is not None:
+        found = stance(clip, moment)
+        resting = {'position_z': found['z'], 'rotation_x': found['rx'], 'rotation_y': found['ry'],
+                   layer3d.ORIENTATION: list(found['q'])}
+        rows = dict(stored.get('keys') or {})
+        dropped = [name for name in space if rows.pop(name, None)]
+        if dropped:
+            effects[layer3d.KEY] = layer3d.cleaned({**stored, **{name: resting[name] for name in dropped}, 'keys': rows})
+    if not effects:
+        return False
+    from ..i18n import tr
+    label = (tr('清除全部关键帧') if title == '全部' else tr('清除{title}关键帧', title=tr(title)) if title
+             else tr('清除关键帧'))
+    return _rewrite(page, track, clip, label, held, effects)
+
+
+def clear_all_keys(page):
+    return clear_keys(page, ALL_KEYS, SPACE_NAMES, '全部')
+
+
+def restore_defaults(page):
+    """恢复默认值: centred, 100 %, upright (方向 0°), anchor in the middle, opaque, 正常 blend, and
+    no keys or keyframe physics on any of these. One undo step; the parent link and crop stay."""
+    from ..timeline import layer3d, space_math
+    from ..timeline.keyframe_modifiers import KEY as MODIFIERS
+    track, clip, _stamp = _target(page)
+    if clip is None or video_track_locked(page.project, track):
+        return False
+    effects = {MOTION: None, MODIFIERS: None, 'blendMode': None}
+    stored = _space(clip)
+    if stored is not None:
+        rows = {name: points for name, points in (stored.get('keys') or {}).items() if name not in SPACE_NAMES}
+        effects[layer3d.KEY] = layer3d.cleaned({**stored, 'position_z': 0., 'rotation_x': 0., 'rotation_y': 0.,
+                                                layer3d.ORIENTATION: list(space_math.NO_TURN), 'keys': rows})
+    current = clip.effects or {}
+
+    def differs(key, value):
+        have = current.get(key)
+        if value is None:                       # removed; a stored 正常 blend is the default too
+            return bool(have) and not (key == 'blendMode' and have == 'normal')
+        return have != value
+    if not any(differs(key, value) for key, value in effects.items()) \
+            and all(abs(float(getattr(clip.transform, key)) - value) < 1e-9 for key, value in DEFAULTS.items()):
+        return False
+    return _rewrite(page, track, clip, '恢复默认值', dict(DEFAULTS), effects)
 
 
 class PixelPosition:

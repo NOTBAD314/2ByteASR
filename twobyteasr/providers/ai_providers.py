@@ -68,6 +68,10 @@ class AITransport(str, Enum):
     ANTIGRAVITY_CLI = "antigravity_cli"
     GROK_CLI = "grok_cli"
     CODEX_CLI = "codex_cli"
+    # 2026-12-09: official agent CLIs as text providers (agent_cli_providers.py).
+    CLAUDE_CODE_CLI = "claude_code_cli"
+    GEMINI_CLI = "gemini_cli"
+    CODEBUDDY_CLI = "codebuddy_cli"
 
 
 class StructuredOutputMode(str, Enum):
@@ -2397,6 +2401,10 @@ def adapter_for_stage(
     if transport is AITransport.CODEX_CLI:
         from .codex_cli_provider import CodexCLIProvider
         return CodexCLIProvider(model=model)
+    from .agent_cli_providers import provider_class
+    agent = provider_class(transport)
+    if agent is not None:
+        return agent(model=model)
     endpoint = endpoint_from_settings(dict(settings), stage)
     return OpenAICompatibleProvider(endpoint, sender=sender)
 

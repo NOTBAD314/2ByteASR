@@ -774,7 +774,8 @@ def qwen_site_for(url: str = '', language: str | None = None) -> str:
 
 def guide_for(key: str, kind: str = 'asr', *, url: str = '') -> ProviderGuide | None:
     """The guide of one entry; ``url`` (a saved address) picks the Qwen site."""
-    if kind == 'text' and key in {'grok_account', 'codex_cli', 'antigravity'}:
+    if kind == 'text' and key in {'grok_account', 'codex_cli', 'antigravity',
+                                  'claude_code_cli', 'gemini_cli', 'codebuddy_cli'}:
         key = 'cli_accounts'
     if kind == 'asr' and key == 'qwen_cloud_filetrans' and url:
         return QWEN_SITE_GUIDES[qwen_site_for(url, language='')]

@@ -143,6 +143,48 @@ def test_the_motion_draws_only_its_area(app, screen):
     shell.deleteLater()
 
 
+def test_a_repaint_after_the_helper_took_over_shows_now_not_the_frame_of_the_hand_over(app, screen):
+    """2026-12-08 (user: Home flickers as the software loads). Recorded at 30 pictures a second: about
+    0.2 s before Home came in, the launch screen's bar fell from full back to about a tenth for two
+    pictures. Once the helper process draws, this process's own frame stays at the hand-over (an early
+    moment); when the main window appeared under the launch window Windows asked it to repaint, and
+    Qt painted that old frame."""
+    from PySide6.QtWidgets import QWidget
+    from twobyteasr.app.launch_motion import LaunchMotion
+    shell = QWidget()
+    base = QImage(1000, 660, QImage.Format.Format_RGB32)
+    base.fill(QColor(screen.colors['background']))
+    motion = LaunchMotion(shell, base, kind='first', scale=1.0, screen=screen,
+                          colors={k: v.name() for k, v in screen.colors.items()})
+    motion._draw(0.35)                              # this process's last frame before the hand-over
+    early = motion.frame.copy()
+    motion._handed_over.set()                       # the helper process draws from here on
+    motion._began -= 2.6                            # ... and 2.6 s later the window is asked to repaint
+    with motion.lock:
+        motion.refresh()
+    assert motion.frame != early, 'the frame for now, not the one of the hand-over'
+    assert motion.frame == _frame(screen, motion.last_t), 'exactly what the helper is showing at that time'
+    assert motion.last_t > 2.5
+    # Stopped (it holds still while it fades): the frame it stopped on, however late the repaint comes.
+    motion._stop.set()
+    motion._stopped_t = motion.last_t
+    held = motion.frame.copy()
+    motion._began -= 5.0
+    with motion.lock:
+        motion.refresh()
+    assert motion.frame == held
+    # While this process's own thread draws, a repaint changes nothing: its frame is the current one.
+    own = LaunchMotion(shell, base, kind='first', scale=1.0, screen=screen,
+                       colors={k: v.name() for k, v in screen.colors.items()})
+    own._draw(0.35)
+    before = own.frame.copy()
+    own._began -= 2.6
+    with own.lock:
+        own.refresh()
+    assert own.frame == before
+    shell.deleteLater()
+
+
 def test_the_end_flies_each_half_onto_its_label_and_ends_on_home(app, monkeypatch, tmp_path):
     from PySide6.QtWidgets import QLabel, QWidget
     from twobyteasr.app import launch_picture as lp

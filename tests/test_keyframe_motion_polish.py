@@ -206,9 +206,9 @@ def test_the_keyframe_card_fits_a_narrow_column(keyed_panel, width):
     assert panel.strip.width() <= card.width() and panel.curve.width() <= card.width()
 
 
-def test_collapse_icon_influence_divider_greyed_tools_and_anchor_grid(keyed_panel):
+def test_collapse_icon_influence_divider_and_greyed_tools(keyed_panel):
     from PySide6.QtGui import QIcon
-    from twobyteasr.studio.keyframe_tools import ALT_TIP, AnchorGrid, tool_icon
+    from twobyteasr.studio.keyframe_tools import ALT_TIP, tool_icon
     page, panel, clip = keyed_panel
     # (a) The collapse picture is a bar with two arrows, not two chevrons crossing like a close mark:
     # the middle row is inked from edge to edge, and the corners (where an × has ink) are empty.
@@ -244,12 +244,3 @@ def test_collapse_icon_influence_divider_greyed_tools_and_anchor_grid(keyed_pane
     panel.seek(300)
     await_gui(lambda: panel.ms == 300)
     assert not panel.copy_button.isEnabled() and '播放头不在关键帧上' in panel.copy_button.toolTip()
-    # The 3×3 grid lights the dot the anchor is on and none anywhere else.
-    grid = AnchorGrid()
-    grid.set_anchor(1., 0.)
-    assert grid.lit_index() == 2 and '右上角' in grid.tip_for(2) and '现在就在这里' in grid.tip_for(2)
-    assert grid.tip_for(4) == '锚点放到中心：画面位置保持不动'
-    grid.set_anchor(.37, .5)
-    assert grid.lit_index() is None and '自订位置（X 37% · Y 50%）' in grid.tip_for(None)
-    assert [grid.tip_for(index).split('：')[0][4:] for index in range(9)] == [
-        '左上角', '上边中点', '右上角', '左边中点', '中心', '右边中点', '左下角', '下边中点', '右下角']

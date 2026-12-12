@@ -169,7 +169,7 @@ def drag(page, name, point, *, drop=True):
     QApplication.sendEvent(timeline, QDragMoveEvent(point, *args))
     overlay = page.source_timeline_drop.overlay
     seen = dict(message=overlay.message, placement=dict(overlay.placement or {}),
-                ghosts=overlay.ghost_rows() if not overlay.message else [])
+                lane=(timeline._file_drop_preview or {}).get('lane'))
     if drop:
         QApplication.sendEvent(timeline, QDropEvent(QPointF(point), *args))
         settle()
@@ -199,7 +199,7 @@ def test_every_drop_lands_and_lanes_stay_apart(page):
     before = page.undo_stack.count()
     seen = drag(page, 'anim.gif', lane_point(page, 'video', 'V1', 2_000))
     assert not seen['message'] and seen['placement']['video_track_id'] == 'new'
-    assert seen['ghosts'] and seen['ghosts'][0][1] is True            # drawn as a new track
+    assert seen['lane'] is not None and seen['lane'].kind == 'new'    # drawn as a new track
     assert [c[0] for c in clips(project, 'anim.gif')] == ['V2']
     lanes_are_sound(page)                                             # the GIF track has no empty A row
     assert len(project.audio_tracks) == 1

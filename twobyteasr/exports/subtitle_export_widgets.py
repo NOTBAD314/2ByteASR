@@ -27,6 +27,10 @@ FORMAT_CARDS = (
     ("ass", "ASS", "保留字体、颜色和特效，给 Aegisub 或压制用"),
     ("txt", "TXT", "纯文字稿，方便校对或贴到视频简介"),
     ("json", "JSON", "含逐字时间和说话人，给程序处理"),
+    ("vtt", "WebVTT", "网页播放器、YouTube 用"),
+    ("bcc", "B 站 BCC", "上传到哔哩哔哩的 CC 字幕"),
+    ("fcpxml", "FCPXML", "导入 Final Cut Pro、达芬奇为字幕标题"),
+    ("jianying", "剪映草稿", "生成剪映草稿文件夹，字幕按轨道分好"),
 )
 SPEAKER_CHOICES = (("combined", "合并成一份"), ("per_speaker", "每人一份"), ("both", "两种都要"))
 DESTINATION_CHOICES = (("source", "视频旁边"), ("project", "工程 exports"), ("custom", "其他文件夹…"))
@@ -110,6 +114,9 @@ class FormatCard(QPushButton):
         self.box.setFixedSize(18, 18)
         self.box.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.title = QLabel(title)
+        if not title.isascii():          # 剪映草稿 / B 站 BCC follow the interface language
+            bind_text(self.title, title)
+            bind_text(self, title, property="accessibleName")
         self.title.setObjectName("formatCardTitle")
         self.note = QLabel()
         self.note.setObjectName("formatCardNote")

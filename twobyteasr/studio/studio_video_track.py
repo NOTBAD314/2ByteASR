@@ -11,6 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 
+from ..playback.adjustment_transform import layer_title
 from ..timeline.studio_edit_sequence import (
     EditSequence, HighlightCandidate, TimelineMarker, VideoSegment, sequence_of,
 )
@@ -350,6 +351,8 @@ def paint_video_track(
     paint_stats: dict | None = None,
     offline_sources: set[str] | None = None,
     damage: tuple[int,int] | None = None,
+    effects: dict[str, dict] | None = None,
+    mattes=None,
 ) -> None:
     video_fill = QColor(getattr(palette, "video_clip", "") or mix(palette.track_background, palette.clip_selected_border, 0.35))
     # The timeline already painted the empty canvas and time grid. Only the
@@ -442,6 +445,7 @@ def paint_video_track(
         name_text = Path(source).name or "源视频"
         if offline:
             name_text = f"媒体脱机 · {name_text}"
+        name_text = matte_mark(segment.id, (effects or {}).get(segment.id), mattes) + name_text
         previous, following = by_out.get(segment.timeline_in_ms), by_in.get(segment.timeline_out_ms)
         previous = None if previous is segment else previous
         following = None if following is segment else following
@@ -462,6 +466,25 @@ def paint_video_track(
     painter.restore()
 
 
+def matte_mark(clip_id, effects, mattes):
+    """What a clip's card says about mattes before its name: 遮罩 for one that cuts another layer, 用遮罩 for one
+    that is cut. ``mattes()``: the project's ``clip_matte.Links``, asked for only when a clip has a mark."""
+    from ..timeline import clip_matte
+    if mattes is None or not clip_matte.any_in(effects):
+        return ""
+    from ..i18n import tr
+    found = mattes()
+    return (f"{tr('遮罩')} · " if found.serves(clip_id) else "") + (f"{tr('用遮罩')} · " if clip_id in found.uses else "")
+
+
+def clip_label(clip, assets):
+    asset = next((item for item in assets if item.asset_id == clip.asset_id), None)
+    title = layer_title(clip.effects, asset.display_name if asset else clip.asset_id)
+    from ..timeline import camera3d, layer3d
+    # A layer in space says so on its card (a camera is always in space; its title already tells).
+    return f'3D · {title}' if layer3d.enabled(clip.effects) and not camera3d.enabled(clip.effects) else title
+
+
 def paint_project_video_track(
     painter: QPainter,
     video_track: VideoTrack,
@@ -477,8 +500,10 @@ def paint_project_video_track(
     request_missing_thumbnails: bool = True,
     hovered_action: str = "",
     role_label: str = "",
+    visible_clips=None,
     clip_preview: dict[str, tuple[int, int]] | None = None,
     paint_stats: dict | None = None,
+    mattes=None,
 ) -> None:
     paint_video_track_header(
         painter,
@@ -502,14 +527,15 @@ def paint_project_video_track(
         )
     )
     painter.setOpacity(1.0 if video_track.enabled else 0.5)
+    clips = video_track.clips if visible_clips is None or clip_preview else visible_clips
     spans = {}
-    for clip in video_track.clips:
+    for clip in clips:
         preview = (clip_preview or {}).get(clip.id)
         spans[clip.id] = (preview[0], preview[1]) if preview else (clip.timeline_in_ms, clip.timeline_out_ms)
-    by_out = {spans[clip.id][1]: clip for clip in video_track.clips}
-    by_in = {spans[clip.id][0]: clip for clip in video_track.clips}
+    by_out = {spans[clip.id][1]: clip for clip in clips}
+    by_in = {spans[clip.id][0]: clip for clip in clips}
     cuts = []
-    for clip in video_track.clips:
+    for clip in clips:
         previous = by_out.get(spans[clip.id][0])
         if previous in (None, clip):
             continue
@@ -521,7 +547,7 @@ def paint_project_video_track(
                      before_asset is None or before_asset.offline, after_asset is None or after_asset.offline))
     paint_cut_bridges(painter, palette, cuts, time_to_x, header_width, content_right,
                       track.top() + 4, track.height() - 8)
-    for index, clip in enumerate(video_track.clips):
+    for index, clip in enumerate(clips):
         in_ms, out_ms = spans[clip.id]
         left = time_to_x(in_ms)
         right = time_to_x(out_ms)
@@ -532,7 +558,7 @@ def paint_project_video_track(
         asset = assets.get(clip.asset_id)
         offline = asset is None or asset.offline
         source = asset.canonical_source if asset else ""
-        label = asset.display_name if asset else clip.asset_id
+        label = matte_mark(clip.id, clip.effects, mattes) + clip_label(clip, (asset,) if asset else ())
         if offline:
             label = f"离线 · {label}"
         previous, following = by_out.get(in_ms), by_in.get(out_ms)

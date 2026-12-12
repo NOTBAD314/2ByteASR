@@ -78,8 +78,7 @@ def test_mai_primary_uses_whole_waveform_in_bounded_requests(monkeypatch, protoc
     monkeypatch.setattr(asr, '_transcribe_api_owned', lambda path, chunks, **kw: chunks)
     audio = np.broadcast_to(np.float32(0), (1205 * 16000,))
     chunks = asr.transcribe_qwen_reference('offline', [], audio, backend_override='api')
-    limit = 300 if protocol == 'openrouter_verbose_json' else 360
-    assert [(c['start'], c['end']) for c in chunks] == [(i, min(i+limit, 1205)) for i in range(0,1205,limit)]
+    assert [(c['start'], c['end']) for c in chunks] == [(0, 1205)]
     assert sum(len(c['audio'][0]) for c in chunks) == len(audio)
 
 
@@ -129,7 +128,7 @@ def test_openrouter_mp3_rejection_retries_wav_with_same_timing_options(monkeypat
     assert result['text'] == '你好'
     assert [req['json']['input_audio']['format'] for req in calls] == ['mp3', 'wav']
     assert base64.b64decode(calls[1]['json']['input_audio']['data']).startswith(b'RIFF')
-    assert all(req['timeout'] == (10, 100) for req in calls)
+    assert all(req['timeout'] == (15, 100) for req in calls)
     first, retry = [dict(req['json']) for req in calls]
     first.pop('input_audio')
     retry.pop('input_audio')

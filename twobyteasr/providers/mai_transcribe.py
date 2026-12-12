@@ -41,12 +41,30 @@ AZURE_2 = 'MAI-Transcribe-2'
 DEFAULT_MODEL = {OPENROUTER: GATEWAY_25, AZURE_SPEECH: AZURE_25, VERCEL: GATEWAY_25}
 MODELS = frozenset({GATEWAY_25, GATEWAY_2, AZURE_25, AZURE_2})
 FAST_MODELS = frozenset({GATEWAY_25, AZURE_25.lower()})
-AZURE_SINGLE_SECONDS = 25 * 60
-AZURE_CHUNK_SECONDS = 22.5 * 60
-GATEWAY_CHUNK_SECONDS = 15 * 60
-GATEWAY_MAX_SECONDS = 16 * 60
+# 2026-12-12 (user): MAI has no 15-minute limit; send the recording whole where
+# the channel can take it. Longer audio is cut into equal parts no longer than
+# this plus the seam search.
+# Azure REST 2025-10-15: under 2 hours and 250 MB (WAV, the fallback, included).
+AZURE_SINGLE_SECONDS = 110 * 60
+# OpenRouter rejects base64 JSON past 25 MB: about 39 minutes of 64 kbps MP3.
+# Vercel publishes no limit and uses the same line.
+GATEWAY_SINGLE_SECONDS = 35 * 60
 SEAM_SEARCH_SECONDS = 60
-REQUEST_VERSION = 'quiet-seams-mp3-v2'
+# With speakers Azure takes shorter recordings, by an unpublished amount. A 400
+# on a request longer than this cuts it instead of dropping its options.
+SPLIT_ON_REFUSAL_SECONDS = 30 * 60
+REQUEST_VERSION = 'whole-recording-mp3-v3'
+
+
+def display_name(model_id):
+    """The short name the home card shows for a MAI-Transcribe id ("MAI 2.5"), else "".
+
+    2026-12-09 (user): the 主力转写 card's title is the model, the service
+    (OpenRouter, Azure Speech, Vercel) goes under it.
+    """
+    import re
+    match = re.search(r'mai-transcribe-(\d+(?:\.\d+)?)', str(model_id or ''), re.IGNORECASE)
+    return f'MAI {match.group(1)}' if match else ''
 
 
 def request_ranges(audio, endpoint):
@@ -55,12 +73,8 @@ def request_ranges(audio, endpoint):
         return [(start, min(start + limit, len(audio))) for start in range(0, len(audio), limit)]
     from .audio_request_ranges import plan_ranges
 
-    azure = endpoint.get('protocol') == AZURE_PROTOCOL
-    return plan_ranges(audio,
-        single_seconds=AZURE_SINGLE_SECONDS if azure else GATEWAY_MAX_SECONDS,
-        max_seconds=21 * 60 if azure else GATEWAY_CHUNK_SECONDS,
-        search_seconds=SEAM_SEARCH_SECONDS,
-        hard_max_seconds=AZURE_CHUNK_SECONDS if azure else GATEWAY_MAX_SECONDS)
+    limit = AZURE_SINGLE_SECONDS if endpoint.get('protocol') == AZURE_PROTOCOL else GATEWAY_SINGLE_SECONDS
+    return plan_ranges(audio, single_seconds=limit, max_seconds=limit, search_seconds=SEAM_SEARCH_SECONDS)
 
 
 def speaker_limit(expected):

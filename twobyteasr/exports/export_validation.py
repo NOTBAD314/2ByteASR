@@ -86,6 +86,14 @@ def record_completion(function):
                 log, token = begin_export_log(ffmpeg, job)
             if log is not None:
                 receipt['diagnostics_path'] = str(log.path)
+            if not nested and ('ffmpeg' in arguments or 'ffmpeg_path' in arguments):
+                from .hdr_notice import hdr_sources, warning_text
+                sources = hdr_sources(arguments.get('ffmpeg') or arguments.get('ffmpeg_path'), job)
+                if sources:
+                    receipt['hdr_sources'] = sources
+                    note_export('hdr_to_eight_bit', {'sources': sources})
+                    if observer:
+                        observer({'notice': warning_text()})
             note_export('render_backend', {'function': function.__name__, 'module': function.__module__})
             from contextlib import nullcontext
             from ..diagnostics.event_log import operation

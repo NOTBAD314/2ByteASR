@@ -85,6 +85,8 @@ def _run():
             error = None
             try:
                 from .model_registry import scan_model_registry
+                from ..recognition.alignment_backend import _official_weights_replaced_by_ultra
+                replaced = _official_weights_replaced_by_ultra()
                 alignment_states = {}
                 alignment_tokens = {}
                 def with_alignment(value):
@@ -104,6 +106,7 @@ def _run():
                         if alignment_tokens.get(model) != token:
                             alignment_states.update(inspect_alignment(value, keys=(model,)))
                             alignment_tokens[model] = token
+                    value.official_weights_replaced = replaced
                     value.alignment_readiness = {k:dict(v) for k,v in alignment_states.items()}
                     return value
                 def progress(value):

@@ -2880,10 +2880,11 @@ QLabel#workshopModelTitle {{ color: {t.text}; font-size: 19px; {heavy} }}
 QFrame#workshopModelCard QLabel#workshopMuted {{ font-size: 14px; }}
 QFrame#workshopTabBar {{ background: transparent; border: 0; border-bottom: 1px solid {t.border}; }}
 QPushButton#workshopTab {{ background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
-    color: {t.text_secondary}; font-size: 15px; {heavy} padding: 8px 34px 8px 2px; min-height: 22px; }}
+    color: {t.text_secondary}; font-size: 15px; {heavy} padding: 8px 40px 8px 2px; min-height: 22px; }}
 QPushButton#workshopTab:hover {{ color: {t.text}; background: transparent; }}
 QPushButton#workshopTab:checked {{ color: {t.accent}; border-bottom: 3px solid {t.accent}; background: transparent; }}
-QLabel#workshopTabCount {{ background: {count_bg}; color: {t.text}; border-radius: 9px; padding: 1px 7px;
+QLabel#workshopTabCount {{ background: {count_bg}; color: {t.text}; border-radius: 10px; padding: 1px 8px;
+    min-width: 16px; min-height: 18px; max-height: 18px; qproperty-alignment: AlignCenter;
     font-size: 12px; {heavy} }}
 QLabel#workshopRatingNumber[numeric="true"] {{ font-size: 23px; {heavy} }}
 RatingBar[metricKind="accuracy"] QLabel#workshopRatingNumber[numeric="true"],
@@ -6161,6 +6162,13 @@ class _DeferredPickerCard(_DeferredModelCard):
         return PickerCard.matches(self, filter_key)
 
 
+def _has_downloadable_components() -> bool:
+    """Whether the workshop shows 扩展组件 (2026-12-10): one read of the component registry, without
+    loading the tab's own module (optional_components_ui); an unreadable registry shows no tab."""
+    from . import optional_components
+    return bool(optional_components.downloadable())
+
+
 class ModelWorkshopPage(QWidget):
     return_requested = Signal()
     terms_requested = Signal()
@@ -6421,9 +6429,10 @@ class ModelWorkshopPage(QWidget):
         split.setOrientation(Qt.Orientation.Horizontal)
         from ..app.ui_zoom import set_size
         set_size(self._responsive_detail,min_w=0 if compact_detail else 300,max_w=16777215 if compact_detail else 400)
-        if self._responsive_detail.parentWidget() is split:
-            self._responsive_detail.setVisible(not compact_detail)
-        self.compact_details_button.setVisible(compact_detail)
+        if not getattr(self, '_model_tools_hidden', False):  # 扩展组件 shown: optional_components_ui restores them
+            if self._responsive_detail.parentWidget() is split:
+                self._responsive_detail.setVisible(not compact_detail)
+            self.compact_details_button.setVisible(compact_detail)
         self.role_subtitle.setVisible(self.height() >= 480)
 
     def apply_ui_zoom(self,factor):
@@ -6605,6 +6614,18 @@ class ModelWorkshopPage(QWidget):
             self.tab_counts[role] = count
             self.tab_group.addButton(button)
             tabs.addWidget(button)
+        # 2026-12-10: optional downloadable components get a tab after 在线 API, only while one of
+        # them can be downloaded. Its page (optional_components_ui, loaded on the first click) takes
+        # the model list's place; browser_role keeps one of the four roles above.
+        if _has_downloadable_components():
+            self.components_tab = bind_text(QPushButton(), "扩展组件")
+            self.components_tab.setObjectName("workshopTab")
+            self.components_tab.setCheckable(True)
+            self.components_tab.setSizePolicy(QSizePolicy.Policy.Fixed,
+                                              self.components_tab.sizePolicy().verticalPolicy())
+            self.components_tab.setStyleSheet('padding-right: 2px;')  # no count badge to make room for
+            self.components_tab.clicked.connect(self._show_optional_components)
+            tabs.addWidget(self.components_tab)
         layout.addWidget(tab_bar)
 
         self.ai_segmentation_button = QPushButton("AI 模型 / 智能断句")
@@ -6638,7 +6659,7 @@ class ModelWorkshopPage(QWidget):
         tools.addWidget(self.search, 1, Qt.AlignmentFlag.AlignVCenter)
         for tool in (self.ai_segmentation_button, self.task_settings_button, self.sort_filter_button):
             tools.addWidget(tool, 0, Qt.AlignmentFlag.AlignVCenter)
-        tabs.setSpacing(12)  # tighter so the tools fit beside the tabs
+        tabs.setSpacing(18)  # tighter so the tools fit beside the tabs; wider than label-to-count (8)
         for button in self.tab_group.buttons():
             button.setSizePolicy(QSizePolicy.Policy.Fixed, button.sizePolicy().verticalPolicy())
         tabs.addWidget(self.tool_strip, 1)
@@ -6768,6 +6789,10 @@ class ModelWorkshopPage(QWidget):
             self._card_viewport = _CardViewport(scroll, self._cards)
         layout.addWidget(scroll, 1)
         return content
+
+    def _show_optional_components(self):
+        from .optional_components_ui import show_in_workshop
+        show_in_workshop(self)
 
     def _build_list_header(self) -> QWidget:
         return model_list_header()
@@ -8646,9 +8671,12 @@ class ModelWorkshopPage(QWidget):
         self.refresh()
         model = self._active_haas_variant(self._cards[key].model)
         from .model_removal import plan_model_removal, execute_removal
-        from .model_storage import format_bytes
+        from . import removal_prompts
+        # 2026-12-10 (user: beginners could not read the old system box with 「逻辑大小」「硬链接」):
+        # the same plan, checks and deletion, asked and reported in the candy windows with plain
+        # words; the folder and the exact files are behind 「看清单」.
         if error:
-            QMessageBox.warning(self, tr('无法确定删除范围'), error)
+            removal_prompts.ask(self, removal_prompts.failure_notice(tr('卸载模型'), tr('无法确定删除范围'), error))
             return
         if self._model_removal_busy(model.download_key) or self._model_is_current(model):
             QMessageBox.information(self, tr('任务正在运行'), tr('请先等待任务结束或正常取消任务，再永久删除模型。'))
@@ -8656,92 +8684,40 @@ class ModelWorkshopPage(QWidget):
         if plan.model_key != model.download_key:
             QMessageBox.information(self, tr('模型选择已变化'), tr('请重新选择需要卸载的版本，再查看删除范围。'))
             return
-        preview = '\n'.join(str(p.relative_to(plan.root)) if p != plan.root else tr('模型目录链接自身') for p in plan.paths[:8])
-        if len(plan.paths) > 8:
-            preview += '\n' + tr('…另有 {count} 项', count=len(plan.paths) - 8)
-        retained = '\n' + tr('保留 {count} 项共享或未登记文件。', count=len(plan.retained)) if plan.retained else ''
-        prompt = tr('永久删除 {name}？\n\n{path}\n\n相对此目录的清单：\n{preview}\n\n'
-                    '模型文件总逻辑大小 {actual}。\n'
-                    '删除清单：{count} 项，逻辑大小 {logical}。\n'
-                    '其中独占文件 {exclusive}；硬链接的实际空间由其他引用决定。{retained}\n\n'
-                    '不会移入回收站或备份目录。',
-                    name=model.name, path=str(plan.root), preview=preview, count=len(plan.paths), actual=format_bytes(plan.installed_bytes),
-                    logical=format_bytes(plan.logical_bytes), exclusive=format_bytes(plan.exclusive_bytes), retained=retained)
-        dialog = QMessageBox(self)
-        dialog.setIcon(QMessageBox.Icon.Question)
-        dialog.setWindowTitle(tr('永久删除模型文件'))
-        dialog.setTextFormat(Qt.TextFormat.PlainText)
-        dialog.setText(str(prompt) + '\n' + tr('再次使用需要下载。字幕工程、个人词库、配置和其他模型保持；共享运行环境不删除。'))
-        dialog.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        dialog.setDefaultButton(QMessageBox.StandardButton.No)
-        dialog.button(QMessageBox.StandardButton.Yes).setText(tr('永久删除模型文件'))
-        dialog.button(QMessageBox.StandardButton.No).setText(tr('取消'))
         # 2026-10-19: the MFA card also owns its Japanese model and its conda runtime.
-        extra_models, runtime_box = [], None
-        runtime_plan = (companions or {}).get('runtime')
+        extra_models, runtime_plan = [], None
         if companions and plan.mode == 'delete':
             extra_models = list(companions.get('models') or ())
-            lines = [tr('同时删除日语模型：{path}（{count} 项，逻辑大小 {logical}）', path=str(extra.root),
-                        count=len(extra.paths), logical=format_bytes(extra.logical_bytes)) for extra in extra_models]
-            if runtime_plan is not None:
-                from PySide6.QtWidgets import QCheckBox
-                runtime_box = QCheckBox(tr('同时永久删除 MFA 运行环境（{size}，只有这张卡使用）',
-                                           size=format_bytes(runtime_plan.total_bytes)))
-                runtime_box.setToolTip(str(runtime_plan.root))
-                runtime_box.setChecked(not runtime_plan.protected_reason)
-                runtime_box.setEnabled(not runtime_plan.protected_reason and bool(runtime_plan.removals))
-                lines.append(tr('MFA 运行环境：{path}', path=str(runtime_plan.root)) +
-                             ('\n' + tr(runtime_plan.protected_reason) if runtime_plan.protected_reason else ''))
-                dialog.setCheckBox(runtime_box)
-            if lines:
-                dialog.setText(dialog.text() + '\n\n' + '\n'.join(str(line) for line in lines))
-        delete_external = None
-        if plan.mode == 'detach':
-            dialog.setWindowTitle(tr('解除外部模型关联'))
-            dialog.setText(tr('此模型来自手动关联的外部目录：\n{name}\n{path}\n模型逻辑大小 {size}。\n\n默认只解除关联，文件保留，预计释放 0 B。\n如要删除外部文件，请选择单独的永久删除操作并再次确认。',
-                              name=model.name, path=str(plan.root), size=format_bytes(plan.installed_bytes)))
-            dialog.button(QMessageBox.StandardButton.Yes).setText(tr('仅解除关联'))
-            delete_external = dialog.addButton(tr('永久删除外部模型文件…'), QMessageBox.ButtonRole.DestructiveRole)
-        elif plan.mode == 'unlink':
-            dialog.setText(tr('模型目录是链接：\n{name}\n{path}\n\n只移除链接，外部权重文件保持。预计释放 0 B；共享运行环境不删除。',
-                              name=model.name, path=str(plan.root)))
-            dialog.button(QMessageBox.StandardButton.Yes).setText(tr('仅解除关联'))
-        answer = dialog.exec()
-        if delete_external is not None and dialog.clickedButton() == delete_external:
+            runtime_plan = companions.get('runtime')
+        answer = removal_prompts.ask(self, removal_prompts.model_question(
+            model.name, plan, extra_models=extra_models, runtime_plan=runtime_plan))
+        choice = answer.choice
+        if plan.mode == 'detach' and choice == 'external':
             try: explicit = plan_model_removal(self.root, model.download_key, allow_external_delete=True)
             except Exception as exc:
-                QMessageBox.warning(self, tr('无法确定删除范围'), str(exc)); return
-            confirm = QMessageBox(self)
-            confirm.setWindowTitle(tr('永久删除外部模型文件'))
-            confirm.setTextFormat(Qt.TextFormat.PlainText)
-            confirm.setText(tr('永久删除外部模型 {name}？\n实际路径：{path}\n删除 {count} 项，逻辑大小 {logical}，预计独占大小 {exclusive}。\n保留 {retained} 项共享或未登记文件。\n删除后需要重新下载；不会删除字幕工程、词库、配置或共享运行环境。',
-                               name=model.name, path=str(explicit.root), count=len(explicit.paths),
-                               logical=format_bytes(explicit.logical_bytes), exclusive=format_bytes(explicit.exclusive_bytes), retained=len(explicit.retained)))
-            confirm.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-            confirm.setDefaultButton(QMessageBox.StandardButton.No)
-            confirm.button(QMessageBox.StandardButton.Yes).setText(tr('永久删除外部模型文件'))
-            confirm.button(QMessageBox.StandardButton.No).setText(tr('取消'))
-            answer = confirm.exec()
+                removal_prompts.ask(self, removal_prompts.failure_notice(tr('卸载模型'), tr('无法确定删除范围'), str(exc)))
+                return
+            choice = removal_prompts.ask(self, removal_prompts.external_question(model.name, explicit)).choice
             plan = explicit
-        if answer != QMessageBox.StandardButton.Yes:
+        if choice != 'confirm':
             return
         if self._model_is_current(model):
             QMessageBox.information(self, tr('正在使用这个模型'), tr('请先为当前角色选择另一个模型，再卸载。'))
             return
-        remove_runtime = bool(runtime_box is not None and runtime_box.isEnabled() and runtime_box.isChecked())
+        remove_runtime = bool(runtime_plan is not None and answer.ticked)
         self._removing.add(key)
         self._cards[key].action.setEnabled(False)
         self._cards[key].action.setText(tr('正在永久删除…'))
-        def remove():
+        def remove(progress):
             try:
                 from ..recognition.asr import end_local_asr_session
                 busy = lambda: self._model_removal_busy(model.download_key) or self._model_is_current(model)
                 release = lambda: end_local_asr_session(force=True)
-                result = execute_removal(plan, release=release, busy_check=busy)
+                result = execute_removal(plan, release=release, busy_check=busy, progress=progress)
                 for extra in extra_models:
                     if result.failures:
                         break
-                    part = execute_removal(extra, release=release, busy_check=busy)
+                    part = execute_removal(extra, release=release, busy_check=busy, progress=progress)
                     result.removed.extend(part.removed)
                     result.failures.update(part.failures)
                     result.retained.extend(part.retained)
@@ -8758,49 +8734,21 @@ class ModelWorkshopPage(QWidget):
                 payload = (key, None, str(exc))
             try: self.removal_finished.emit(payload)
             except RuntimeError: pass
-        threading.Thread(target=remove, daemon=False, name='model-permanent-removal').start()
+        from . import model_removal_jobs
+        model_removal_jobs.start(model.name, sum(len(p.paths) for p in (plan, *extra_models)), remove)
 
     def _removal_finished(self, payload):
-        from .model_storage import format_bytes
+        from . import removal_prompts
         key, result, error, *rest = payload
         runtime = rest[0] if rest else None  # MFA's conda runtime, when its card asked for it (2026-10-19)
         self._removing.discard(key)
         self.refresh()
         self.models_refreshed.emit()
+        name = self._active_haas_variant(self._cards[key].model).name if key in self._cards else key
         if error:
-            QMessageBox.warning(self, tr('永久删除失败'), error)
+            removal_prompts.ask(self, removal_prompts.failure_notice(tr('卸载模型'), tr('{name} 没有卸载成功', name=name), error))
             return
-        if result.detached:
-            QMessageBox.information(self, tr('关联已解除'), tr('已解除此模型的关联，外部文件保持，释放 0 B。\n{path}', path='\n'.join(result.detached)))
-            return
-        message = str(tr('已永久删除 {count} 项，逻辑大小 {logical}。\n'
-                         '预计独占文件大小 {exclusive}（稀疏文件、共享或压缩文件可能更少）。\n'
-                         '本磁盘可用空间变化 {delta}（包含同期其他磁盘活动）。',
-                         count=len(result.removed), logical=format_bytes(result.logical_bytes),
-                         exclusive=format_bytes(result.exclusive_bytes), delta=(f'{result.disk_free_delta:+d} B' if result.disk_free_delta is not None else tr('未测量'))))
-        if result.failures:
-            message += '\n\n' + tr('未能删除：') + '\n' + '\n'.join(f'{p}: {why}' for p, why in result.failures.items())
-        if result.retained:
-            message += '\n\n' + tr('保留共享或未登记文件：') + '\n' + '\n'.join(result.retained[:15])
-        if runtime is not None:
-            message += '\n\n' + tr('MFA 运行环境：已永久删除 {count} 项，逻辑大小 {logical}。',
-                                   count=len(runtime.removed), logical=format_bytes(runtime.logical_bytes))
-            if runtime.failures:
-                message += '\n' + tr('未能删除（可在 存储管理 重试）：') + '\n' + '\n'.join(
-                    f'{p}: {why}' for p, why in list(runtime.failures.items())[:8])
-        completed = result.completed and (runtime is None or runtime.completed)
-        dialog = QMessageBox(self)
-        dialog.setIcon(QMessageBox.Icon.Information if completed else QMessageBox.Icon.Warning)
-        dialog.setWindowTitle(tr('永久删除完成') if completed else tr('部分清理完成，仍有保留文件'))
-        dialog.setTextFormat(Qt.TextFormat.PlainText)
-        dialog.setText(message)
-        dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
-        dialog.button(QMessageBox.StandardButton.Ok).setText(tr('确定'))
-        retry = None
-        if result.failures:
-            retry = dialog.addButton(tr('重试未删除文件'), QMessageBox.ButtonRole.ActionRole)
-        dialog.exec()
-        if retry is not None and dialog.clickedButton() == retry:
+        if removal_prompts.ask(self, removal_prompts.model_result(name, result, runtime)).choice == 'retry':
             QTimer.singleShot(0, lambda: self._uninstall_model(key))
 
     def _download_completed(self, dialog: ModelDownloadDialog, ok: bool, message: str):

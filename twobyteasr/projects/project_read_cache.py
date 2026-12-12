@@ -12,6 +12,7 @@ _lock=threading.RLock();_entries=OrderedDict();_flights={}
 _read_slots=threading.BoundedSemaphore(2)
 _stats=dict(hits=0,misses=0,joined=0,evictions=0,bytes=0,reads=0)
 _parked=OrderedDict()
+PARK_SECONDS = 420
 
 def identity(path):
     path=Path(path).resolve();st=path.stat()
@@ -44,22 +45,35 @@ def park(path,project,store,consistency):
     if estimate>budget()*2:return
     with _lock:
         _parked.clear()
-        _parked[key]=(project,store,consistency,estimate)
+        _parked[key]=(project,store,consistency,estimate,time.monotonic())
+        if cached:=_entries.pop(key,None):
+            _stats['bytes']-=cached[1]
 
 def take(path):
     try:key=identity(path)
     except OSError:return None
     with _lock:
         for old in list(_parked):
-            if (old[0]==key[0] and old!=key) or _parked[old][3]>budget()*2:
+            if old!=key or time.monotonic()-_parked[old][4]>=PARK_SECONDS or _parked[old][3]>budget()*2:
                 _parked.pop(old,None)
         row=_parked.pop(key,None)
         if row is None:return None
         _stats['parked_hits']=_stats.get('parked_hits',0)+1
-    project,store,consistency,_=row
+    project,store,consistency,_,_=row
     runtime=project._studio_state_runtime
     project._prepared_open=(project.project_id,runtime.revision,consistency,0,store)
     return project
+
+def release_open_bytes(path):
+    """The open document owns these rows now. Coalesced readers retain their own reference."""
+    try:
+        key=identity(path)
+    except OSError:
+        return
+    with _lock:
+        if entry:=_entries.pop(key,None):
+            _stats['bytes']-=entry[1]
+
 
 def _freeze(payload, *, cooperative=True):
     result={};deadline=time.perf_counter()+.006
@@ -203,5 +217,5 @@ def trim():
             _,(_,released)=_entries.popitem(last=False)
             _stats['bytes']-=released;_stats['evictions']+=1
         for key in list(_parked):
-            if _parked[key][3]>limit*2:
+            if _parked[key][3]>limit*2 or time.monotonic()-_parked[key][4]>=PARK_SECONDS:
                 _parked.pop(key,None);_stats['evictions']+=1

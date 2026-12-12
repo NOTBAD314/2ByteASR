@@ -86,7 +86,10 @@ def list_ai_services(settings: Mapping[str, Any]) -> list[dict]:
     return result
 
 
-class GlossaryUpdateWorker(QThread):
+from ..app.dialog_workers import DialogWorker
+
+
+class GlossaryUpdateWorker(DialogWorker):
     """One game: search → validate → diff. Heavy IO/AI runs off the GUI thread."""
 
     stage_changed = Signal(str, str)      # stage key, human note
@@ -122,7 +125,7 @@ class GlossaryUpdateWorker(QThread):
             self.failed.emit(self.game_name, "unexpected", " ".join(str(exc).split())[:240])
 
 
-class BatchGlossaryUpdateWorker(QThread):
+class BatchGlossaryUpdateWorker(DialogWorker):
     """Sequential queue over selected games (concurrency 1: never并行付费调用)."""
 
     game_started = Signal(str)
@@ -1192,11 +1195,11 @@ class BatchUpdateDialog(QWidget):
                                   status=lambda: bind_text(self.status, 'AI 建库没有运行：还没填 API Key')):
             return
         self.worker = BatchGlossaryUpdateWorker(self.owner.legacy, games, settings, self)
-        self.worker.game_started.connect(self._on_game_started)
-        self.worker.game_stage.connect(self._on_game_stage)
-        self.worker.game_diff.connect(self._on_game_diff)
-        self.worker.game_failed.connect(self._on_game_failed)
-        self.worker.queue_finished.connect(self._on_queue_finished)
+        self.worker.connect_ui(self.worker.game_started, self._on_game_started)
+        self.worker.connect_ui(self.worker.game_stage, self._on_game_stage)
+        self.worker.connect_ui(self.worker.game_diff, self._on_game_diff)
+        self.worker.connect_ui(self.worker.game_failed, self._on_game_failed)
+        self.worker.connect_ui(self.worker.queue_finished, self._on_queue_finished)
         self.progress.setRange(0, len(games))
         self.progress.setValue(0)
         self.progress.show()

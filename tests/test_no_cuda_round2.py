@@ -42,8 +42,7 @@ def test_zero_length_provider_word_does_not_fail_the_paid_job():
                 'words': [{'begin_time': 400, 'end_time': 400, 'text': '好', 'punctuation': '。'}]}
     validate_filetrans_result({'transcripts': [{'sentences': [sentence]}]}, 1.0)
     reversed_word = dict(sentence, words=[{'begin_time': 500, 'end_time': 400, 'text': '好'}])
-    with pytest.raises(ASRProtocolError, match='词时间非法'):
-        validate_filetrans_result({'transcripts': [{'sentences': [reversed_word]}]}, 1.0)
+    assert validate_filetrans_result({'transcripts': [{'sentences': [reversed_word]}]}, 1.0)['discarded'] == 1
     outside = dict(sentence, end_time=1500)
     with pytest.raises(ASRProtocolError, match='句时间非法'):
         validate_filetrans_result({'transcripts': [{'sentences': [outside]}]}, 1.0)

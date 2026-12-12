@@ -312,7 +312,10 @@ class ModalHost(QFrame):
         if animate_card and parent is not None and not self.isVisible():
             from ..design.transitions import enabled
             if enabled() and not self._native_surface_under(parent):
-                held = parent.grab(parent.rect())   # Home as it is, before the host covers it
+                from ..design.transitions import _screen_pixels
+                held = _screen_pixels(parent)
+                if held is None or held.isNull():
+                    held = parent.grab(parent.rect())
 
         # Card is already at its final geometry and remains fully opaque.
         self.show()
@@ -431,6 +434,8 @@ class ModalHost(QFrame):
                 self.body_lay.removeWidget(self._current_content)
                 self._current_content.hide()
                 if not self._retain_current_content:
+                    from .dialog_workers import retire_dialog_workers
+                    retire_dialog_workers(self._current_content)
                     self._current_content.setParent(None)
             except Exception:
                 pass

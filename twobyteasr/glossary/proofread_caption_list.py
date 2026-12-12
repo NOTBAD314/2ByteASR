@@ -627,6 +627,7 @@ class CaptionReviewList(QWidget):
     group_dismissed = Signal(str, int)  # cue_id, a proposal index of the group
     group_ignored = Signal(str, int)  # ✕ in one bubble: only that group (2026-11-13)
     group_manual = Signal(str, int)
+    term_flag_requested = Signal(str, int, object)  # cue_id, a proposal index, global QPoint (2026-12-10)
     hit_toggled = Signal(str, int)  # cue_id, start of the search hit
     reveal_requested = Signal(object)  # speaker keys of a hidden band
     selection_changed = Signal()
@@ -655,6 +656,8 @@ class CaptionReviewList(QWidget):
         self.offsets = [0]
         self.stutter = True
         self.terms = TermIndex()
+        # 2026-12-10: library names worth a second look (name -> reasons); their proposals carry 可疑词条.
+        self.suspicious_terms = {}
         # Search: needle, replacement preview (None = not replacing) and
         # excluded hits {(cue_id, start)}.
         self.find = dict(needle="", replace=None, excluded=frozenset())
@@ -1077,6 +1080,8 @@ class CaptionReviewList(QWidget):
                                           label=label), index=None))
             else:
                 lines.append(dict(text=tr("「{name}」是所选词库里的{label}", name=group["name"], label=label), index=None))
+            # 2026-12-10: a wrong library term is dealt with right here (delete / 停用 / one alias).
+            lines.append(dict(text=tr("词条「{name}」有问题？删除或停用…", name=group["name"]), index=None, term=True))
         if group["formed"] and group["formed"] != group["name"]:
             lines.append(dict(text=tr("这几处一起改，正好是词库里的{label}「{name}」", name=group["formed"],
                                       label=tr(self.terms.label(group["formed"]))), index=None))
@@ -1467,6 +1472,12 @@ class CaptionReviewList(QWidget):
             tip = tr("采用这组建议（直接写回工程）；已采用时再点一下取消")
         elif target and target[0] == "detail":
             tip = tr("展开或收起这组建议的来源和理由")
+        elif target and target[0] == "term_flag" and row is not None and 0 <= target[2] < len(row["issues"]):
+            group = group_of(row, target[2], self.terms, self.stutter) or {}
+            issues = [row["issues"][i] for i in group.get("parts", (target[2],))]
+            name = self._flag_name(group, issues)
+            tip = (tr("可疑：{reasons}", reasons=self.suspicious_terms[name]) + "\n" if name else "") + \
+                tr("点一下：从词库删除、停用这个词条，或只删这个别名（都可撤销）")
         elif target and target[0] == "reveal":
             tip = tr("重新显示这些说话人的字幕")
         if row is not None and row.get('layer_label'):
@@ -1533,6 +1544,9 @@ class CaptionReviewList(QWidget):
                 self.group_ignored.emit(cue_id, index)
             elif action == "manual" and isinstance(index, int):
                 self.group_manual.emit(cue_id, index)
+                return
+            elif action == "term_flag" and isinstance(index, int):
+                self.term_flag_requested.emit(cue_id, index, event.globalPosition().toPoint())
                 return
             elif action == "remember":
                 self.remember_requested.emit(cue_id)
@@ -2309,6 +2323,10 @@ class CaptionReviewList(QWidget):
         opened = self._expansion_key(row, first) in self.expanded or (row["cue_id"], first) in self.expanded
         detail = tr("收起") if opened else tr("详情")
         detail_w = self.label_metrics.horizontalAdvance(detail) + z(18)
+        # 2026-12-10: 可疑词条 beside the bubble when the term it writes may pollute the library.
+        flag = tr("可疑词条") if self._flag_name(group, issues) and not adopted else ""
+        flag_w = self.label_metrics.horizontalAdvance(flag) + z(16) if flag else 0
+        flag_room = flag_w + z(6) if flag else 0
         if group["options"]:
             a, b = group["span"]
             stem = group["before"][a:b] if group["before"][a:b] else issues[0]["original"]
@@ -2326,7 +2344,7 @@ class CaptionReviewList(QWidget):
                 text = change_summary(issues[0]["original"], issues[0]["replacement"])
             main_w = metrics.horizontalAdvance(text) + z(6)
         fixed = z(4) + chip_w + z(8) + z(8) + status_w + buttons_w + z(2)
-        room = rect.width() - detail_w - z(6) - fixed
+        room = rect.width() - detail_w - z(6) - fixed - flag_room
         if status and room < main_w and not group["pending"]:
             # A narrow column keeps the change readable before the word 推荐.
             fixed -= status_w
@@ -2338,7 +2356,7 @@ class CaptionReviewList(QWidget):
             room += detail_w - (circle + z(4))
             detail_w = circle + z(4)
         main_w = max(min(main_w, room), float(z(40)))
-        bubble = QRectF(rect.left(), top, min(fixed + main_w, rect.width() - detail_w - z(6)), bubble_h)
+        bubble = QRectF(rect.left(), top, min(fixed + main_w, rect.width() - detail_w - z(6) - flag_room), bubble_h)
         if reviewed:
             pen = QPen(QColor(blend_hex(theme.surface, theme.text, 0.22)), max(1.0, 1.2 * (self._zoom or 1)))
             pen.setStyle(Qt.PenStyle.DashLine)
@@ -2404,8 +2422,20 @@ class CaptionReviewList(QWidget):
             soft = blend_hex(theme.surface, theme.text, 0.13)
             self._round_button(painter, box, "cross", soft, legible(theme.text, soft, theme, 4.5))
             self._hit_boxes.append((box.adjusted(-z(3), -z(3), z(3), z(3)), "ignore_group", row["cue_id"], first))
+        after = bubble.right() + z(6)
+        if flag:
+            pill = QRectF(after, cy - z(12), flag_w, z(24))
+            warn_fill = blend_hex(theme.surface, theme.warning, 0.24)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(warn_fill))
+            painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2)
+            painter.setFont(self.label_font)
+            painter.setPen(QColor(legible(theme.warning, warn_fill, theme, 4.5)))
+            painter.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), flag)
+            self._hit_boxes.append((pill, "term_flag", row["cue_id"], first))
+            after = pill.right() + z(6)
         if compact:
-            box = QRectF(bubble.right() + z(6), cy - circle / 2, circle, circle)
+            box = QRectF(after, cy - circle / 2, circle, circle)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(blend_hex(theme.surface, theme.accent, 0.14) if opened
                                     else blend_hex(theme.surface, theme.text, 0.06)))
@@ -2415,7 +2445,17 @@ class CaptionReviewList(QWidget):
             painter.drawText(box, int(Qt.AlignmentFlag.AlignCenter), "⋯")
             self._hit_boxes.append((box.adjusted(-z(3), -z(3), z(3), z(3)), "detail", row["cue_id"], first))
         else:
-            self._text_button(painter, bubble.right() + z(6), rect, detail, "detail", row, first, theme)
+            self._text_button(painter, after, rect, detail, "detail", row, first, theme)
+
+    def _flag_name(self, group, issues):
+        """The library term behind a group that is marked suspicious, else ''."""
+        flagged = self.suspicious_terms
+        if not flagged:
+            return ""
+        for name in (group.get("name"), group.get("formed"), *(issue.get("replacement") for issue in issues)):
+            if name and name in flagged:
+                return name
+        return ""
 
     def _draw_detail(self, painter, row, group, line, rect, theme):
         z = lambda value: max(1, round(value * (self._zoom or 1)))
@@ -2424,6 +2464,9 @@ class CaptionReviewList(QWidget):
         painter.setFont(self.small)
         if line.get("manual"):
             self._text_button(painter, x - z(7), rect, line["text"], "manual", row, group["parts"][0], theme, accent=True)
+            return
+        if line.get("term"):
+            self._text_button(painter, x - z(7), rect, line["text"], "term_flag", row, group["parts"][0], theme)
             return
         painter.setPen(QColor(legible(theme.text_muted, theme.surface, theme, 4.5)))
         painter.drawText(QRectF(x, rect.top(), width, rect.height()), int(Qt.AlignmentFlag.AlignVCenter),

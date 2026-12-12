@@ -218,7 +218,7 @@ def test_video_page_is_one_list_with_keys_and_a_motion_style_ease_editor(studio_
     # No preview picture, no 移动 / 框选放大, no 适配 buttons; the old opacity card is gone.
     assert getattr(page, 'video_transform_stage', None) is None and not hasattr(page, 'video_stage_tools')
     assert not page.video_fit_mode.isVisible() and not hasattr(page, 'video_blend_card')
-    assert list(listing.rows) == ['position', 'scale', 'rotation', 'opacity']
+    assert [name for name, row in listing.rows.items() if not row.isHidden()] == ['position', 'scale', 'rotation', 'opacity']     # a flat clip: the 3D rows stay hidden
     assert listing.rows['opacity'].isAncestorOf(page.video_blend_chip) and page.video_blend_chip.text() == '正常 ▾'
     assert listing.rows['scale'].isAncestorOf(page.video_scale_link)
     # The keyframe section keeps only 蒙版 / 效果 rows and no key buttons of its own.
@@ -235,8 +235,9 @@ def test_video_page_is_one_list_with_keys_and_a_motion_style_ease_editor(studio_
         assert keys.key_active(page)
     listing.refresh(force=True)
     assert listing.rows['rotation'].track.times() == [100, 700] and listing.rows['position'].track.times() == []
-    # 2026-12-06 (user): the curve is closed until a diamond is clicked; the anchor grid stays.
-    assert not ease.curve.isVisibleTo(ease) and ease.anchor_grid.isVisibleTo(ease)
+    # 2026-12-06 (user): the curve is closed until a diamond is clicked. (12-09, A3: the anchor is
+    # a row of the list, no longer a grid beside the curve.)
+    assert not ease.curve.isVisibleTo(ease) and listing.anchor_row.isVisibleTo(listing)
     track = listing.rows['rotation'].track
     QTest.mouseClick(track, Qt.MouseButton.LeftButton, pos=QPoint(int(track.x_of(100)), track.height() // 2))
     assert ease.curve.isVisibleTo(ease) and ease.presets_host.isVisibleTo(ease)
@@ -328,23 +329,6 @@ def test_video_page_is_one_list_with_keys_and_a_motion_style_ease_editor(studio_
 # ------------------------------------------------------------ 调色: live write, looks, curve levels
 
 
-def test_looks_blend_over_the_grade_by_strength():
-    from twobyteasr.playback import color_grading_engine as color
-    from twobyteasr.playback import color_looks
-    assert [name for _, name, _ in color_looks.LOOKS] == ['胶片暖调', '青橙电影', '褪色复古', '冷峻蓝调', '黑白高反', '日系清新', '赛博霓虹']
-    base = {'exposure': .5, 'saturation': .2}
-    mono = color_looks.BY_ID['mono-punch'][1]
-    assert color_looks.blend(base, mono, 0.) == base
-    half = color_looks.blend(base, mono, .5)
-    assert half['exposure'] == .5 and half['saturation'] == pytest.approx(-.3) and half['contrast'] == pytest.approx(.2)
-    assert color_looks.blend(base, mono, 1.)['saturation'] == pytest.approx(-.8)
-    assert color_looks.blend({'saturation': -.5}, mono, 1.)['saturation'] == -1.  # clamped to the engine's range
-    faded = color_looks.blend({}, color_looks.BY_ID['faded-vintage'][1], .5)
-    assert faded['curves']['blue'] == [[0., .03], [1., .965]] and faded['lift'] == pytest.approx([.03, .025, .015])
-    for _, _, spec in color_looks.LOOKS:  # every look is an ordinary grade the engine accepts
-        assert len(color.grade_spec(color_looks.blend({}, spec, 1.))) > 1
-
-
 def test_color_page_writes_on_release_with_one_undo_step_and_offers_looks(studio_masks):
     from PySide6.QtTest import QTest
     from twobyteasr.playback import color_grading_engine as color
@@ -376,25 +360,21 @@ def test_color_page_writes_on_release_with_one_undo_step_and_offers_looks(studio
     assert color.GRADE not in page._video_effects_preview_overrides.get(clip.id, {})
     QTest.qWait(400); assert page.undo_stack.count() == steps + 1  # the draft is kept, no second write
     assert panel.basic['exposure'][1].value() == pytest.approx(.6)
-    # Looks: a look lays over the grade; strength re-blends from the same base; a hand edit keeps the result.
-    panel.look_buttons['mono-punch'].click()
-    assert panel.look and panel.draft['saturation'] == -1. and panel.draft['exposure'] == pytest.approx(.6)
-    panel.look_strength.setValue(50)
-    assert panel.draft['saturation'] == pytest.approx(-.5) and panel.sections['looks'].summary_text() == '黑白高反 · 50%'
+    # Looks stay beside the grade (2026-12-09): neither the look nor its strength moves a control of the grade.
+    panel.looks.choose('mono-punch'); panel.looks.strength.setValue(50)
+    assert panel.draft['exposure'] == pytest.approx(.6) and panel.sections['looks'].summary_text() == '黑白高反 · 50%'
     await_gui(lambda: page.undo_stack.count() == steps + 2)
-    assert panel.look and panel.look_buttons['mono-punch'].isChecked()  # its own write keeps the look adjustable
-    panel.look_buttons['none'].click()
-    assert panel.draft.get('saturation', 0.) == 0. and panel.draft['exposure'] == pytest.approx(.6)
-    panel.look_buttons['cold-blue'].click(); panel.basic['contrast'][1].setValue(.05)
-    assert panel.look is None and not panel.look_strength.isEnabled() and not panel.look_group.checkedButton()
-    await_gui(lambda: not panel.commit_timer.isActive())
+    assert current().effects['looksV1']['strength'] == .5 and current().effects[color.GRADE]['exposure'] == pytest.approx(.6)
+    panel.basic['contrast'][1].setValue(.05)
+    await_gui(lambda: page.undo_stack.count() == steps + 3)
+    assert current().effects['looksV1']['preset'] == 'mono-punch'
     # Scopes: look thumbnails from the clip's own frame and the channel's levels behind the curve.
-    await_gui(lambda: panel.curve.histogram is not None and not panel.look_buttons['cyber-neon'].icon().isNull(), seconds=8)
+    await_gui(lambda: panel.curve.histogram is not None and 'cyber-neon' in panel.looks.grid.thumbs, seconds=12)
     assert panel.curve.histogram.shape == (3, 256)
-    # Undo goes back one write at a time (here to 黑白高反 at 50%) and the controls follow.
+    # Undo goes back one write at a time and the controls follow.
     panel.history(False)
-    await_gui(lambda: panel.draft.get('saturation') == pytest.approx(-.5))
-    assert panel.basic['saturation'][1].value() == pytest.approx(-.5)
+    await_gui(lambda: not panel.draft.get('contrast'))
+    assert panel.basic['contrast'][1].value() == 0 and panel.looks.strength.value() == 50
     # 复位 clears the clip's grade in one step; 挂到调整图层 moves the grade onto a new layer.
     panel.reset_draft()
     assert not current().effects.get(color.GRADE)
@@ -408,7 +388,7 @@ def test_color_page_writes_on_release_with_one_undo_step_and_offers_looks(studio
     shot = __import__('os').environ.get('COLOR_PANEL_SHOT')
     if shot:
         panel.history(False); await_gui(lambda: panel.draft.get('saturation') == pytest.approx(-.4))
-        panel.look_buttons['film-warm'].click(); QTest.qWait(900)
+        panel.looks.choose('film-warm'); QTest.qWait(900)
         panel.grab().save(shot)
         panel.sections['curves'].set_expanded(True); QTest.qWait(300)
         panel.scroll.widget().grab().save(shot.replace('.png', '-content.png'))

@@ -28,16 +28,18 @@ def parallel_decision(job, ffmpeg_path=None):
     automatic=requested==0
     result = dict(mode='auto' if automatic else 'single' if requested==1 else 'dual' if requested==2 else 'parallel',
         requested_segments=requested, segments=1, preview='live', reason='explicit single-session export' if requested==1 else 'standard single-session export')
-    if job.export_context.get('effect_stream'):
+    effect = job.export_context.get('effect_stream') or {}
+    sliceable = isinstance(effect,dict) and effect.get('sliceable') and job.direct_video_graph
+    if effect and not sliceable:
         result['reason'] = 'effect windows stream once into the final encode'
         return result
     if requested == 1 and not ffmpeg_path: return result
-    if not job.settings.encoder.endswith('_nvenc'):
+    if not job.settings.encoder.endswith('_nvenc') and not (sliceable and job.settings.encoder=='libx264'):
         result['reason'] = 'two sessions require an available NVENC encoder'; return result
     if (job.settings.container not in {'mp4', 'mov', 'mkv'} or job.settings.fps <= 0
             or (job.duration_seconds or 0) <= 0 or job.composition_resolved or job.edit_segments):
         result['reason'] = 'output clock, container or composed video is outside the verified native route'; return result
-    if job.direct_video_graph:
+    if job.direct_video_graph and not sliceable:
         from .export_filtergraph import simple_video_clips
         if simple_video_clips(job.direct_video_graph) is None:
             result['reason'] = 'video graph requires the full compositor'; return result
@@ -62,6 +64,15 @@ def parallel_decision(job, ffmpeg_path=None):
             try:result['history_key']=history_key(job,device,ffmpeg_path)
             except (OSError,ValueError):pass
     if requested==1:return result
+    if sliceable:
+        import os
+        per_worker=max(512*1024**2, int(effect['width'])*int(effect['height'])*160)
+        capacity=min(4,max(1,(os.cpu_count() or 2)//4),result['available_memory_bytes']//per_worker)
+        # A separate lossy encoder changes GOP decisions at the seam. Preserve the
+        # default export's decoded pixels; use segmented encoding on explicit selection.
+        desired=requested or 1
+        result.update(segments=max(1,min(capacity,desired)),reason='independent CPU effect frame ranges' if requested else 'preserve the single-stream encode')
+        return result
     native = job.export_context.get('native_windows')
     if native:
         device = result.get('device_observation') or {}
@@ -86,6 +97,11 @@ def parallel_decision(job, ffmpeg_path=None):
             suggested = min(4,len(runs)) if len(runs)>1 else (2 if frames>=3600 else 1)
         elif native.get('geometry'):
             suggested = 2 if frames>=1200 else 1
+        elif native.get('caption_layers'):
+            # Measured 2026-12-09 (1080p60): each session pays 1-2 s to open the card.
+            # 30 s: one 6.6-7.5 s, two 9.0-9.8 s; 60 s: one 11.9-12.5 s, two 8.4-9.2 s,
+            # three 8.6-9.8 s.
+            suggested = 1 if frames<2400 else 2
         elif frames>=900 and not native.get('mask') and not job.ass_path:
             suggested = 3 if frames<2400 else 4
         elif native.get('caption_guard') and frames>=2400:
@@ -142,7 +158,7 @@ def parallel_decision(job, ffmpeg_path=None):
         result.update(estimated_single_seconds=single,estimated_dual_seconds=dual,cost_source=estimate_source)
         if single-dual<max(1.,single*.03):
             result['reason']='automatic: expected complete-task saving does not cover startup/mux/check overhead';return result
-    result.update(segments=2, preview='completion poster only',
+    result.update(segments=2, preview='first segment live',
         reason='automatic two-session NVENC; supported native route, positive complete-task saving and available resources' if automatic else 'explicit two-session NVENC; supported native video graph and sufficient memory/temporary disk',
         duration_note='short export; extra probes and mux may offset gains' if job.duration_seconds < 120 else 'long export')
     return result

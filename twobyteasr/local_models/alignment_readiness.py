@@ -274,10 +274,11 @@ def effective_snapshot(registry, key, settings=None, *, base_only=False, resolve
     """One effective view for cards, selectors and selection commit."""
     snapshots = getattr(registry, 'alignment_readiness', {}) or {}
     from .model_state_events import active_task
-    from ..recognition.alignment_backend import selected_backend
     from ..recognition.qwen_family import head_requested
     official = (resolve_official and key == 'qwen_aligner' and not base_only
-                and selected_backend(settings) == 'qwen_aligner')
+                and ((settings or {}).get('models') or {}).get('firered_asr_backend', 'qwen_aligner') == 'qwen_aligner'
+                and ((settings or {}).get('models') or {}).get('qwen_alignment_profile') != 'ultra-v5'
+                and not getattr(registry, 'official_weights_replaced', False))
     view = 'qwen_official' if official else key
     value = dict(snapshots.get(view) or dict(state='checking', ready=False, reason='状态检查中'))
     physical = 'qwen_ultra_aligner' if key == 'qwen_aligner' and not official else key

@@ -208,30 +208,41 @@ def _wait(qapp, condition, seconds=20):
 
 @windows_only
 def test_storage_page_lists_the_runtime_and_deletes_it_after_confirmation(runtimes, tmp_path, monkeypatch, qapp):
-    from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton
+    from PySide6.QtWidgets import QLabel, QMessageBox
+    from twobyteasr.local_models import removal_prompts
     from twobyteasr.local_models.model_storage import ModelStorageDialog
     f = _env(runtimes, tmp_path)
     asked, shown = [], []
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.Yes)
+
+    def answer(prompt):                     # the candy question and result (2026-12-10), everything they say
+        (asked if "confirm" in prompt.tiles else shown).append(prompt.text())
+        return "confirm" if "confirm" in prompt.tiles else "ok"
+    monkeypatch.setattr(removal_prompts.RemovalPrompt, "exec", answer)
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: shown.append(a[2]))
-    monkeypatch.setattr(QMessageBox, "exec", lambda self: shown.append(self.text()) or QMessageBox.StandardButton.Ok)
     current = {"mfa_aligner"}
     dialog = ModelStorageDialog(ROOT, [_mfa_card()], lambda: set(current), lambda *a: None, lambda *a: None)
     _wait(qapp, lambda: dialog._scanner is None)
-    texts = [label.text() for label in dialog.findChildren(QLabel)]
-    assert "MFA 运行环境（实验）" in texts and "当前使用" in texts
-    assert any(str(f["env"]) in text and "6 个文件" in text for text in texts)
-    assert any("mfa · " in text for text in texts)  # the MFA model row names its runtime
-    delete = next(button for button in dialog.findChildren(QPushButton) if button.text() == "删除运行环境")
-    # In use as the timeline: refused before anything is asked.
-    delete.click()
+    # Draft A (2026-12-10): only installed things are listed. The MFA model is not installed here, its runtime is.
+    row, = dialog.listed_rows()
+    assert (row.kind, row.name_label.text(), row.tag.text()) == ("mfa", "MFA 运行环境（实验）", "正在使用")
+    assert str(f["env"]) in row.toolTip() and "6 个文件" in row.toolTip()
+    # In use as the timeline: the button is off and says why, and the deletion itself still refuses
+    # before anything is asked.
+    assert (row.action.text(), row.action.isEnabled()) == ("使用中", False)
+    assert "字幕时间轴正在用 MFA" in row.action.toolTip()
+    dialog._delete_mfa_runtime(row.item)
     assert not asked and "字幕时间轴正在用 MFA" in shown[-1] and f["env"].exists()
     current.clear()
+    dialog.refresh()
+    _wait(qapp, lambda: dialog._scanner is None)
+    delete = dialog.listed_rows()[0].action
+    assert (delete.text(), delete.isEnabled()) == ("卸载", True)
     delete.click()
     assert str(f["env"]) in asked[-1] and "回收站" in asked[-1]
-    _wait(qapp, lambda: dialog._history_worker is None and not f["env"].exists())
+    _wait(qapp, lambda: dialog._action_worker is None and not f["env"].exists())
     _wait(qapp, lambda: dialog._scanner is None and dialog._mfa_runtime is None)
-    assert not f["work"].exists() and "已永久删除" in shown[-1]
+    # 「共」, not 「腾出」 (review round 2, 2026-12-10): the env shares files with its package cache.
+    assert not f["work"].exists() and "删掉了" in shown[-1] and "共" in shown[-1] and "腾出" not in shown[-1]
     assert "MFA 运行环境（实验）" not in [label.text() for label in dialog.findChildren(QLabel) if label.isVisibleTo(dialog)]
     dialog.deleteLater()
     qapp.processEvents()
@@ -254,7 +265,7 @@ def _model_folder(models: Path, key: str) -> Path:
 
 @windows_only
 def test_uninstalling_the_mfa_card_removes_both_models_and_offers_the_runtime(runtimes, tmp_path, monkeypatch, qapp):
-    from PySide6.QtWidgets import QMessageBox
+    from twobyteasr.local_models import removal_prompts
     from twobyteasr.local_models.model_workshop import ModelWorkshopPage
     models = tmp_path / "models"
     monkeypatch.setenv(MODEL_ROOT_ENV, str(models))
@@ -263,11 +274,13 @@ def test_uninstalling_the_mfa_card_removes_both_models_and_offers_the_runtime(ru
     f = _env(runtimes, tmp_path)
     prompts = []
 
-    def answer(box):
-        prompts.append((box.windowTitle(), box.text(), box.checkBox()))
-        return QMessageBox.StandardButton.Yes if box.checkBox() is not None else QMessageBox.StandardButton.Ok
+    def answer(prompt):                     # the candy question and result (2026-12-10), everything they say
+        tick = prompt.tick                  # read now: the window is deleted once answered
+        prompts.append((prompt.words.title, prompt.text(),
+                        None if tick is None else (tick.isChecked(), tick.isEnabled(), tick.text())))
+        return "confirm" if "confirm" in prompt.tiles else "ok"
 
-    monkeypatch.setattr(QMessageBox, "exec", answer)
+    monkeypatch.setattr(removal_prompts.RemovalPrompt, "exec", answer)
     page = ModelWorkshopPage(ROOT, {"models": {"primary_asr_backend": "moss", "firered_asr_backend": "qwen_aligner",
                                                "qwen_asr_backend": "off"}})
     done = []
@@ -276,11 +289,11 @@ def test_uninstalling_the_mfa_card_removes_both_models_and_offers_the_runtime(ru
     _wait(qapp, lambda: done and not page._removing, seconds=30)
     title, text, box = prompts[0]
     assert str(japanese) in text and str(f["env"]) in text
-    assert box is not None and box.isChecked() and "只有这张卡使用" in box.text()
+    assert box is not None and box[0] and box[1] and "只有这张卡使用" in box[2]
     _key, result, error, runtime = done[0]
     assert not error and result.completed and runtime is not None and runtime.completed
     assert not mandarin.exists() and not japanese.exists() and not f["env"].exists()
-    assert "MFA 运行环境：已永久删除" in prompts[-1][1]
+    assert "MFA 运行环境也删掉了" in prompts[-1][1]
     card = page._cards["mfa_aligner"].model
     assert page._compute_model_state(card, "timeline") == "missing"
     assert page._action_text(card, "missing") == ("下载", True)
@@ -290,7 +303,7 @@ def test_uninstalling_the_mfa_card_removes_both_models_and_offers_the_runtime(ru
 
 @windows_only
 def test_unticking_the_box_keeps_the_runtime(runtimes, tmp_path, monkeypatch, qapp):
-    from PySide6.QtWidgets import QMessageBox
+    from twobyteasr.local_models import removal_prompts
     from twobyteasr.local_models.model_workshop import ModelWorkshopPage
     models = tmp_path / "models"
     monkeypatch.setenv(MODEL_ROOT_ENV, str(models))
@@ -298,13 +311,13 @@ def test_unticking_the_box_keeps_the_runtime(runtimes, tmp_path, monkeypatch, qa
     _model_folder(models, "mfa_aligner"), _model_folder(models, "mfa_aligner_ja")
     f = _env(runtimes, tmp_path)
 
-    def answer(box):
-        if box.checkBox() is not None:
-            box.checkBox().setChecked(False)
-            return QMessageBox.StandardButton.Yes
-        return QMessageBox.StandardButton.Ok
+    def answer(prompt):
+        if prompt.tick is not None:
+            prompt.tick.setChecked(False)
+            return "confirm"
+        return "ok"
 
-    monkeypatch.setattr(QMessageBox, "exec", answer)
+    monkeypatch.setattr(removal_prompts.RemovalPrompt, "exec", answer)
     page = ModelWorkshopPage(ROOT, {"models": {"firered_asr_backend": "qwen_aligner", "qwen_asr_backend": "off"}})
     done = []
     page.removal_finished.connect(done.append)

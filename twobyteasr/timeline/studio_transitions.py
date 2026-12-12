@@ -6,6 +6,7 @@ import random
 import uuid
 import zlib
 from dataclasses import asdict, is_dataclass
+from types import SimpleNamespace
 
 KEY = 'clip_transitions'
 DEFAULT_LOOK_KEY = 'default_video_transition_look'
@@ -86,9 +87,14 @@ def _constraint(graph, item):
         if left is None or right is None or left['timeline_out_ms'] != right['timeline_in_ms']:
             raise ValueError('请选择同轨相邻片段的接缝')
         assets = {a['asset_id']: a for a in graph['media_pool']}
+        from .studio_clip_edit import media_edit_limit
+        source = assets[left['asset_id']]
+        # What is left of the outgoing source after the cut, as far as its edge could be dragged out: a
+        # picture is held (a GIF repeats) for as long as its clip is.
+        limit = media_edit_limit(SimpleNamespace(canonical_source=source.get('canonical_source') or '', duration_ms=source['duration_ms']))
         lrate = (left['source_out_ms']-left['source_in_ms']) / max(1, left['timeline_out_ms']-left['timeline_in_ms'])
         rrate = (right['source_out_ms']-right['source_in_ms']) / max(1, right['timeline_out_ms']-right['timeline_in_ms'])
-        lhandle = max(0, assets[left['asset_id']]['duration_ms']-left['source_out_ms']) / max(.01, lrate)
+        lhandle = max(0, limit-left['source_out_ms']) / max(.01, lrate)
         rhandle = right['source_in_ms'] / max(.01, rrate)
         available = min(left['timeline_out_ms']-left['timeline_in_ms'], right['timeline_out_ms']-right['timeline_in_ms'], int(lhandle*2), int(rhandle*2))
         duration = min(requested, available)

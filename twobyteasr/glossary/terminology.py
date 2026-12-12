@@ -913,6 +913,29 @@ def _report_domain_blocked_libraries(resolver, scene, scanned, segments, legacy)
     return reported
 
 
+def apply_resolution(segment, result: Resolution, snapshot: GlossarySnapshot) -> dict:
+    """Write resolved names into one segment, its words and its receipt."""
+    original = segment.text
+    words = list(getattr(segment, "words", ()) or ())
+    aligned = re.sub(r"\s", "", "".join(x.text for x in words)).casefold() == re.sub(r"\s", "", original).casefold()
+    segment.words, span_mappings = remap_literal_words(original, result, words,
+        segment.start, segment.end, segment.confidence)
+    segment.text = result.text
+    segment.final_text = result.text
+    case_only = original.casefold() == result.text.casefold()
+    source_span_mapped = bool(span_mappings) and all(
+        row["precision"] == "whole_original_word_span" for row in span_mappings)
+    receipt = {"snapshot_digest": snapshot.digest, "source": original, "result": result.text,
+        "hits": [x.to_dict() for x in result.hits],
+        "timing": "existing-word-spans" if aligned and words else "segment-only-no-word-alignment",
+        "alignment_provenance": "exact_case_only" if case_only else
+            "derived_term_source_span" if source_span_mapped else "term_local_mapping",
+        "span_mappings": span_mappings, "acoustic_verified_spelling": False,
+        "requires_acoustic_alignment": not case_only and not source_span_mapped}
+    segment.caption_arbitration.setdefault("terminology_normalization", []).append(receipt)
+    return receipt
+
+
 def apply_to_segments(segments: list, snapshot: GlossarySnapshot, legacy: Any | None = None) -> list:
     resolver = prepared_resolver(snapshot)
     from ..recognition.content_scene import runtime_content_scene
@@ -935,24 +958,7 @@ def apply_to_segments(segments: list, snapshot: GlossarySnapshot, legacy: Any | 
                 word_case_syncs.append(segment.segment_id)
             segment.final_text = segment.text
             continue
-        original = segment.text
-        words = list(getattr(segment, "words", ()) or ())
-        aligned = re.sub(r"\s", "", "".join(x.text for x in words)).casefold() == re.sub(r"\s", "", original).casefold()
-        segment.words, span_mappings = remap_literal_words(original, result, words,
-            segment.start, segment.end, segment.confidence)
-        segment.text = result.text
-        segment.final_text = result.text
-        case_only = original.casefold() == result.text.casefold()
-        source_span_mapped = bool(span_mappings) and all(
-            row["precision"] == "whole_original_word_span" for row in span_mappings)
-        receipt = {"snapshot_digest": snapshot.digest, "source": original, "result": result.text,
-            "hits": [x.to_dict() for x in result.hits],
-            "timing": "existing-word-spans" if aligned and words else "segment-only-no-word-alignment",
-            "alignment_provenance": "exact_case_only" if case_only else
-                "derived_term_source_span" if source_span_mapped else "term_local_mapping",
-            "span_mappings": span_mappings, "acoustic_verified_spelling": False,
-            "requires_acoustic_alignment": not case_only and not source_span_mapped}
-        segment.caption_arbitration.setdefault("terminology_normalization", []).append(receipt)
+        receipt = apply_resolution(segment, result, snapshot)
         changes.append({"segment_id": segment.segment_id, **receipt})
     _report_domain_blocked_libraries(resolver, scene, scanned, segments, legacy)
     if legacy is not None:

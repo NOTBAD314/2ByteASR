@@ -98,6 +98,7 @@ class ReviewScopeSnapshot:
     speaker_filter: str
     review_severity: str
     visible_cue_ids: tuple[str, ...]
+    return_filter: str = 'all'  # the list filter to restore when review ends
 
 
 @dataclass

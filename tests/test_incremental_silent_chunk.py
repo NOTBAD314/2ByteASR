@@ -83,7 +83,8 @@ class _StopAfterPrimary(BaseException):
     pass
 
 
-def test_packaged_worker_silent_chunk_keeps_incremental_recognition(monkeypatch, tmp_path):
+@pytest.mark.parametrize("backend", ["sensevoice", "qwen_local", "whisper_turbo"])
+def test_packaged_worker_silent_chunk_keeps_incremental_recognition(monkeypatch, tmp_path, backend):
     import moss_firered_pipeline as pipeline
     from twobyteasr.media.media_service import GLOBAL_MEDIA_SERVICE
     from twobyteasr.recognition import incremental_asr, speaker_strategy
@@ -108,6 +109,8 @@ def test_packaged_worker_silent_chunk_keeps_incremental_recognition(monkeypatch,
     def primary(backend, path, regions, audio, seconds):
         if Path(path).name == "chunk_0034.wav":
             # The packaged app's route for one incremental chunk (25 s + 20 s pieces).
+            if backend != "sensevoice":
+                raise asr.NoRecognizedTextError("all windows have no recognized text")
             return asr._transcribe_funasr_worker(backend, _chunks(2))
         # Whole-file recognition after a fallback (a cache hit in the user's log).
         return [{"start": 0.0, "end": 25.0, "text": "然后我们看一下", "source": "sensevoice"}]
@@ -116,14 +119,14 @@ def test_packaged_worker_silent_chunk_keeps_incremental_recognition(monkeypatch,
         raise _StopAfterPrimary()
 
     legacy = SimpleNamespace(
-        RUNTIME_SETTINGS={}, PRIMARY_ASR_BACKEND="sensevoice", FIRERED_ASR_BACKEND="off",
+        RUNTIME_SETTINGS={}, PRIMARY_ASR_BACKEND=backend, FIRERED_ASR_BACKEND="off",
         PARALLEL_GPU_ASR=True, PARALLEL_CPU_VAD=False, USE_FIRERED_BOUNDARY_REFINEMENT=False,
         AUDIO_SAMPLE_RATE=16000, reset_review_items=lambda: None,
         output_paths_for_media=lambda p: ("unused.txt", "unused.srt"), detect_timeline_fps=lambda p: 24,
         media_cache_context=lambda p: {"cache_dir": str(tmp_path)}, begin_media_report=lambda *a: None,
         run_timed_stage=lambda n, total, label, resource, run: run(),
         run_cached_stage=lambda name, cache, run, **kw: run(),
-        load_shared_audio=lambda *a: np.zeros(16000, dtype=np.float32),
+        load_shared_audio=lambda *a: np.zeros(60 * 16000, dtype=np.float32),
         record_run_event=lambda name, **data: events.append((name, data)),
         capture_review_items=lambda: nullcontext([]), extend_review_items=lambda rows: None,
         transcribe_primary_reference=primary,

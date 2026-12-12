@@ -19,7 +19,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from PySide6.QtGui import QColor
 from ..storage.atomic_files import replace_atomic
 from .field_flags import flag
 from .project_snapshot import copy_json_value
@@ -246,10 +245,9 @@ class VideoClip:
 def normalize_clip_effects(value: object) -> dict[str, Any]:
     """素材效果契约（ADR-0005）：blendMode + chromaKey，全部字段钳制。"""
     effects = dict(value) if isinstance(value, Mapping) else {}
-    blend = str(effects.get("blendMode") or "normal")
-    if blend not in {"normal", "screen", "multiply", "overlay", "softLight", "addition"}:
-        blend = "normal"
-    effects["blendMode"] = blend
+    # 2026-12-10: 26 modes (playback.blend_modes.MODES), a superset of the six saved before; unknown → normal.
+    from ..playback.blend_modes import known
+    effects["blendMode"] = known(effects.get("blendMode"))
     raw_key = effects.get("chromaKey")
     key = dict(raw_key) if isinstance(raw_key, Mapping) else {}
 
@@ -260,7 +258,8 @@ def normalize_clip_effects(value: object) -> dict[str, Any]:
             return default
 
     color = str(key.get("color") or "#00FF00").strip()
-    if not QColor.isValidColor(color):
+    from .color_names import valid_color
+    if not valid_color(color):
         color = "#00FF00"
     effects["chromaKey"] = {
         "enabled": bool(key.get("enabled")),
@@ -279,6 +278,24 @@ def normalize_clip_effects(value: object) -> dict[str, Any]:
             effects["redactions"] = boxes
         else:
             effects.pop("redactions", None)
+    # 2026-12-09：3D 图层（深度、绕 X/Y 的旋转、朝向及其关键帧）。只有打开过才写入；
+    # 不认识这个键的旧版本原样保留它，把图层按平面显示。
+    if "layer3d" in effects:
+        from ..timeline.layer3d import cleaned
+
+        space = cleaned(effects.get("layer3d"))
+        if space:
+            effects["layer3d"] = space
+        else:
+            effects.pop("layer3d", None)
+    if "camera3d" in effects:
+        from ..timeline.camera3d import cleaned as cleaned_camera
+
+        camera = cleaned_camera(effects.get("camera3d"))
+        if camera:
+            effects["camera3d"] = camera
+        else:
+            effects.pop("camera3d", None)
     return effects
 
 
@@ -832,14 +849,14 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
         group = group_by_video.get(video_track.id)
         audio_track = audio_tracks.get(group.audio_track_id) if group else None
         # Never create an audio component for an insert that explicitly owns only
-        # picture. On old projects retire only the default, empty, exclusively
-        # owned auto-link. Preserve custom, populated, shared or detached lanes.
+        # picture. Retire only the default, empty, exclusively owned auto-link;
+        # preserve custom, populated, shared or detached lanes.
+        # 2026-12-09 (user: pictures and adjustment layers have no sound, yet V2 kept an A2):
+        # this used to apply to cut-out tracks only, so a track made with "+" and then
+        # filled with pictures kept its empty audio row.
         picture_only = video_track.clips and all(not c.audio_enabled for c in video_track.clips)
         if picture_only:
-            if (all(any(isinstance(m, Mapping) and m.get("use") == "cutout"
-                        for m in ((c.effects or {}).get("object_masks") or ()))
-                    for c in video_track.clips)
-                    and group is not None and group.linked and audio_track is not None
+            if (group is not None and group.linked and audio_track is not None
                     and group.id == f"av-{video_track.id.lower()}-{audio_track.id.lower()}"
                     and audio_track.linked_video_track_id == video_track.id
                     and not audio_track.clips and audio_track.stream_ordinal < 0
@@ -1658,29 +1675,28 @@ def register_recent_project(
     """Register a canonical project without moving or rewriting old projects."""
     target = Path(path).resolve()
     settings = studio_settings_path()
-    try:
-        payload = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
-    except (OSError, ValueError, TypeError):
-        payload = {}
-    records = payload.get("recent_projects", []) if isinstance(payload, dict) else []
-    records = [item for item in records if isinstance(item, dict) and str(item.get("path", "")) != str(target)]
-    record = {
-        "path": str(target),
-        "name": str(name or (Path(source_media).stem if source_media else target.stem)),
-        "cue_count": int(cue_count),
-        "source_media": str(source_media or ""),
-    }
-    if name_origin:
-        record["name_origin"] = dict(name_origin)
-    # 2026-12-08: the cover written with the project is in the index from the
-    # start, so the library and Home show it without a later backfill.
-    cover = target.parent / "preview" / "project-cover.jpg"
-    if cover.is_file():
-        record["cover_path"] = str(cover)
-    records.insert(0, record)
-    payload["recent_projects"] = records[:18]
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    from ..storage.studio_settings import update_settings
+
+    def mutate(payload):
+        records = payload.get("recent_projects", []) if isinstance(payload, dict) else []
+        records = [item for item in records if isinstance(item, dict) and str(item.get("path", "")) != str(target)]
+        record = {
+            "path": str(target),
+            "name": str(name or (Path(source_media).stem if source_media else target.stem)),
+            "cue_count": int(cue_count),
+            "source_media": str(source_media or ""),
+        }
+        if name_origin:
+            record["name_origin"] = dict(name_origin)
+        # 2026-12-08: the cover written with the project is in the index from the
+        # start, so the library and Home show it without a later backfill.
+        cover = target.parent / "preview" / "project-cover.jpg"
+        if cover.is_file():
+            record["cover_path"] = str(cover)
+        records.insert(0, record)
+        payload["recent_projects"] = records[:18]
+
+    update_settings(settings, mutate, required=False)
 
 
 def adopt_recent_project_result(original: str | os.PathLike[str], result: str | os.PathLike[str],
@@ -1693,27 +1709,24 @@ def adopt_recent_project_result(original: str | os.PathLike[str], result: str | 
     def same(left, right):
         return os.path.normcase(os.path.abspath(str(left))) == os.path.normcase(os.path.abspath(str(right)))
     settings = studio_settings_path()
-    try:
-        payload = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
-    except (OSError, ValueError, TypeError):
-        payload = {}
-    if not isinstance(payload, dict):
-        payload = {}
-    records = [item for item in payload.get("recent_projects", []) if isinstance(item, dict)]
-    kept = next((item for item in records if same(item.get("path", ""), original)), None)
-    dropped = next((item for item in records if same(item.get("path", ""), result)), None)
-    if kept is None:
-        target = Path(original).resolve()
-        kept = {"path": str(target), "name": target.stem,
-                "source_media": str((dropped or {}).get("source_media") or "")}
-    kept["cue_count"] = int(cue_count)
-    cover = Path(original).resolve().parent / "preview" / "project-cover.jpg"
-    if cover.is_file():
-        kept["cover_path"] = str(cover)
-    others = [item for item in records if item is not kept and item is not dropped]
-    payload["recent_projects"] = [kept, *others][:18]
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    from ..storage.studio_settings import update_settings
+
+    def mutate(payload):
+        records = [item for item in payload.get("recent_projects", []) if isinstance(item, dict)]
+        kept = next((item for item in records if same(item.get("path", ""), original)), None)
+        dropped = next((item for item in records if same(item.get("path", ""), result)), None)
+        if kept is None:
+            target = Path(original).resolve()
+            kept = {"path": str(target), "name": target.stem,
+                    "source_media": str((dropped or {}).get("source_media") or "")}
+        kept["cue_count"] = int(cue_count)
+        cover = Path(original).resolve().parent / "preview" / "project-cover.jpg"
+        if cover.is_file():
+            kept["cover_path"] = str(cover)
+        others = [item for item in records if item is not kept and item is not dropped]
+        payload["recent_projects"] = [kept, *others][:18]
+
+    update_settings(settings, mutate, required=False)
 
 
 def legacy_project_library_root() -> Path:
@@ -1835,6 +1848,121 @@ def project_backup_path(path: str | os.PathLike[str]) -> Path:
 from ..diagnostics.studio_events import project_io
 
 
+# 2026-12-10 puppets, 2026-12-11 paint layers: a clip names its documents by sha (puppet/clip_binding.py,
+# timeline/content_paint.py). A save copies them next to the project, an open copies a project's into the
+# library. The module that does it is imported only for a project that has such a clip.
+_CLIP_DOCUMENTS = {
+    # word an undo step about one has, library folder (of studio_data_root), folder next to the project, module
+    "puppet": ("puppet", "puppet-docs", "puppets", "twobyteasr.puppet.project_io"),
+    "paint": ("tb-paint", "paint-strokes", "paints", "twobyteasr.playback.paint_store"),
+}
+
+
+def _named_documents(payload) -> set:
+    """Which of ``_CLIP_DOCUMENTS`` the video clips name, nested sequences' included.
+
+    Imports nothing, so a project without puppets or paint layers never loads their modules to be saved or opened."""
+    found: set = set()
+    if not isinstance(payload, Mapping):
+        return found
+    state = payload.get("studio_state")
+    nests = state.get("nestedSequences") if isinstance(state, Mapping) else None   # timeline.nested_sequences.KEY
+    groups = [payload.get("video_tracks")]
+    if isinstance(nests, Mapping):
+        groups += [record.get("video_tracks") for record in nests.values() if isinstance(record, Mapping)]
+    for tracks in groups:
+        for track in tracks if isinstance(tracks, (list, tuple)) else ():
+            clips = track.get("clips") if isinstance(track, Mapping) else None
+            for clip in clips if isinstance(clips, (list, tuple)) else ():
+                effects = clip.get("effects") if isinstance(clip, Mapping) else None
+                if not isinstance(effects, Mapping):
+                    continue
+                if "puppet" in effects:
+                    found.add("puppet")
+                layer = effects.get("contentLayer")
+                if isinstance(layer, Mapping) and layer.get("kind") == "paint":
+                    found.add("paint")
+    return found
+
+
+def _frozen_nests_with_documents(state) -> dict:
+    """``{"nestedSequences": plain}`` of a frozen studio_state when a puppet or a paint layer may be inside,
+    else ``{}``.
+
+    Runs on every Studio autosave into a project's own folder, so it decodes nothing to say no: a marshal
+    blob keeps its strings as raw UTF-8 bytes, a FrozenMap tree is walked as ``_named_documents`` walks
+    plain data, and anything else (a CaptionField would rebuild the whole studio_state) counts as none."""
+    from .studio_revisions import FrozenBlob, FrozenMap, thaw_json
+
+    def pairs(node):
+        return node.items if isinstance(node, FrozenMap) else ()
+
+    def child(node, name):
+        return next((item for key, item in pairs(node) if key == name), None)
+
+    def rows(value):
+        return value if isinstance(value, tuple) else ()
+    nests = child(state, "nestedSequences")
+    if isinstance(nests, FrozenBlob):
+        maybe = any(word.encode() in nests.data for word, *_ in _CLIP_DOCUMENTS.values())
+    else:
+        maybe = any(key == "puppet" or key == "contentLayer" and child(value, "kind") == "paint"
+                    for _, record in pairs(nests) for track in rows(child(record, "video_tracks"))
+                    for clip in rows(child(track, "clips")) for key, value in pairs(child(clip, "effects")))
+    return {"nestedSequences": thaw_json(nests)} if maybe else {}
+
+
+def _journal_in(payload):
+    """The undo history in a payload's studio_state (studio_revisions.EDIT_JOURNAL_KEY), or None."""
+    from .studio_revisions import EDIT_JOURNAL_KEY
+    state = payload.get("studio_state") if isinstance(payload, Mapping) else None
+    return state.get(EDIT_JOURNAL_KEY) if isinstance(state, Mapping) else None
+
+
+def _document_folders_exist(kind, path) -> bool:
+    """Whether this computer's library of ``kind`` or the project's folder of them exists. A computer that
+    never had one has neither, so its saves and opens never read an undo history for it."""
+    _word, library, beside, _module = _CLIP_DOCUMENTS[kind]
+    if (studio_data_root() / library).is_dir():
+        return True
+    if path is None:
+        return False
+    # puppet.store.project_folder_for, without importing it: backups and recovery points share their project's
+    parent = Path(path).parent
+    folders = (parent, parent.parent) if parent.name in ("backup", "autosave") else (parent,)
+    return any((folder / beside).is_dir() for folder in folders)
+
+
+def _clip_documents(action: str, payload, path, journal=None) -> None:
+    """``<module>.<action>(payload, path, journal=journal)`` for each of ``_CLIP_DOCUMENTS`` the payload has, or
+    its undo history ``journal`` names; never fails a save or open.
+
+    ``payload`` and ``journal`` may be functions returning them, so a writer of frozen data builds the view
+    only in here, and the history is fetched and read only where a folder of such documents exists."""
+    try:
+        payload = payload() if callable(payload) else payload
+        named = _named_documents(payload)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("工程 %s 的木偶文档和笔画没有处理（%s）", path, action)
+        return
+    for kind, (word, _library, _beside, module) in _CLIP_DOCUMENTS.items():
+        try:
+            wanted = kind in named
+            if journal is not None and (wanted or _document_folders_exist(kind, path)):
+                journal = journal() if callable(journal) else journal
+                if not wanted:
+                    from . import edit_journal
+                    wanted = bool(edit_journal.texts_mentioning(journal, word))
+            if wanted:
+                import importlib
+                getattr(importlib.import_module(module), action)(payload, path, journal=journal)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("工程 %s 的%s没有处理（%s）", path,
+                                                  {"puppet": "木偶文档", "paint": "笔画"}[kind], action)
+
+
 @project_io("save")
 def save_project(project: SubtitleProject, path: str | os.PathLike[str], *, compact: bool = False,
                  owned: bool = False, cooperative: bool = True) -> Path:
@@ -1859,6 +1987,7 @@ def save_project(project: SubtitleProject, path: str | os.PathLike[str], *, comp
     target.parent.mkdir(parents=True, exist_ok=True)
     from .recognition_evidence_store import externalize
     payload = externalize(payload,target)
+    _clip_documents("export_for_save", payload, target, lambda: _journal_in(payload))
     if target.is_file():
         backup = project_backup_path(target)
         descriptor, temporary_name = tempfile.mkstemp(
@@ -2144,6 +2273,14 @@ def save_project_revision(
             frozen['studio_state'] = freeze_json(payload['studio_state'])
     elif not frozen:
         payload = externalize(payload,target)
+    # Whichever branch ran (a frozen small revision runs neither): the clips' tracks are plain here.
+    def journal():                  # the undo history: whichever holds it, frozen or plain
+        from .studio_revisions import EDIT_JOURNAL_KEY
+        held = state_heavy.get(EDIT_JOURNAL_KEY)
+        if held is None and isinstance(frozen.get('studio_state'), FrozenMap):
+            held = next((value for key, value in frozen['studio_state'].items if key == EDIT_JOURNAL_KEY), None)
+        return held if held is not None else _journal_in(payload)
+    _clip_documents("export_for_save", payload, target, journal)
     materialize_ms = (time.perf_counter() - started) * 1000.0
     if trace:
         trace.add('project.materialize_validate', stage_started, time.perf_counter_ns())
@@ -2273,6 +2410,7 @@ def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> Sub
             state_for(project)
         from .save_ownership import own_loaded_project
         own_loaded_project(project)
+        _clip_documents("adopt_for_open", payload, project_path, lambda: _journal_in(payload))
         return project
     except (ValueError, KeyError, TypeError) as exc:
         raise ProjectValidationError(str(exc)) from exc
@@ -2599,6 +2737,8 @@ def save_autosave(
     }
     from .media_graph_integrity import graph_integrity
     payload["autosave"]["media_graph_integrity"] = graph_integrity(payload)
+    if target.parent.name == "autosave":   # a recovery point in the project's own folder carries its documents
+        _clip_documents("export_for_save", payload, target)
     _atomic_json_write(target, payload)
     _write_autosave_fingerprint_sidecar(target, payload)
     return target
@@ -2639,6 +2779,8 @@ def save_autosave_revision(
                                              session_id, generation)
     if newer_on_disk:
         return target, dict(materialize_ms=materialize_ms, serialize_ms=0., persist_ms=0., fsync_ms=0.)
+    if target.parent.name == "autosave":   # a recovery point in the project's own folder carries its documents
+        _clip_documents("export_for_save", payload, target)
     serialize_started = time.perf_counter()
     # Recovery files are machine-read. Pretty printing walks every nested item
     # in Python while the editor competes for the GIL. Compact JSON preserves
@@ -2665,14 +2807,21 @@ def save_autosave_revision(
     return target, phases
 
 
-def _autosave_target(project_id: str, project_path, base, session_id: str, generation: int) -> tuple[Path, bool]:
-    """Per-session autosave path, and whether a newer generation is already there."""
+def session_autosave_path(project_id: str, project_path, session_id: str, base=None) -> Path:
+    """The recovery file one editor session writes for this project."""
     target = _autosave_path_for_identity(project_id, project_path, base)
     if not session_id:
-        return target, False
+        return target
     if not session_id.isalnum():
         raise ValueError("invalid autosave session id")
-    target = target.with_name(f"{target.stem}.{session_id}{target.suffix}")
+    return target.with_name(f"{target.stem}.{session_id}{target.suffix}")
+
+
+def _autosave_target(project_id: str, project_path, base, session_id: str, generation: int) -> tuple[Path, bool]:
+    """Per-session autosave path, and whether a newer generation is already there."""
+    target = session_autosave_path(project_id, project_path, session_id, base)
+    if not session_id:
+        return target, False
     # Writers from one page are serialized by its write lock. A shutdown
     # flush may win that lock before an already captured background write.
     if target.is_file():
@@ -2714,6 +2863,10 @@ def _save_frozen_autosave_revision(revision, project_path, base, *, session_id: 
     from .document_read import field_map
     revision = replace(revision, studio_state=field_map(revision.studio_state),
                        generation_metadata=field_map(revision.generation_metadata))
+    if target.parent.name == "autosave":   # a recovery point in the project's own folder carries its documents
+        _clip_documents("export_for_save", lambda: {
+            "video_tracks": graph["video_tracks"], "studio_state": _frozen_nests_with_documents(revision.studio_state)},
+            target)
     _prefetch_evidence(cache, revision, caption_state=True, wait=True)
     parts = persistence_parts(revision, cache)
     rows = _evidence_row_texts(revision, cache)

@@ -65,6 +65,9 @@ QFrame#settingsFooter {{ background: transparent; border: 0; }}
 QPushButton#settingsReport {{ background: transparent; border: 0; color: {t.text_muted}; padding: 0 4px;
     min-height: 32px; font-size: 12px; text-decoration: none; }}
 QPushButton#settingsReport:hover {{ color: {t.accent}; }}
+QPushButton#settingsCommunity {{ background: transparent; border: 0; color: {t.accent_text}; padding: 0 4px;
+    min-height: 32px; font-size: 12px; font-weight: 700; text-decoration: none; }}
+QPushButton#settingsCommunity:hover {{ color: {t.accent}; text-decoration: underline; }}
 """
 
 

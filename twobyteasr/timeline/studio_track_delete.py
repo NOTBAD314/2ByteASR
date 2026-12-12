@@ -93,9 +93,18 @@ class DeleteTrackCommand(QUndoCommand):
                 if hasattr(page.timeline,key):self.ui_before[key] = copy.deepcopy(getattr(page.timeline,key))
         videos = {track_id} if kind == 'video' else set()
         audios = {track_id} if kind == 'audio' else set()
+        # 2026-12-09 (user: deleting A2 took V2 with it): a video lane takes its linked audio lane
+        # along; an audio lane goes alone and its pictures stay, now without sound.
+        silenced = set()
         for group in project.av_track_groups:
-            if group.linked and (group.video_track_id in videos or group.audio_track_id in audios):
-                videos.add(group.video_track_id);audios.add(group.audio_track_id)
+            if group.linked and group.video_track_id in videos:
+                audios.add(group.audio_track_id)
+            elif group.linked and group.audio_track_id in audios:
+                silenced.add(group.video_track_id)
+        for track in self.after['video_tracks']:
+            if track.id in silenced:
+                for clip in track.clips:
+                    clip.audio_enabled = False      # or validation would give the clip its sound back
         tracks = [t for t in (*project.video_tracks,*project.audio_tracks) if t.id in videos | audios]
         if not tracks:raise KeyError(track_id)
         if any(t.locked for t in tracks):raise ValueError('关联轨道已锁定，请先解锁')
@@ -192,6 +201,9 @@ class DeleteTrackCommand(QUndoCommand):
             self.dirty &= ~(D.CUE_MODEL | D.CUE_TIMING)
         self.state_keys = {key for key in self.before_state.keys() | self.after_state.keys()
                            if self.before_state.get(key) != self.after_state.get(key)}
+
+    def video_tracks_after(self):
+        return self.after['video_tracks']
 
     def _apply(self, undo):
         project = self.project
@@ -382,7 +394,9 @@ def delete_label(project, kind, track_id):
     if kind == 'subtitle':return '删除字幕轨道'
     paired = any(g.linked and track_id == (g.video_track_id if kind == 'video' else g.audio_track_id)
                  for g in project.av_track_groups)
-    return '删除视频及关联音频轨' if paired else '删除视频轨道' if kind == 'video' else '删除音频轨道'
+    if kind == 'audio':
+        return '删除音频轨道（画面保留）' if paired else '删除音频轨道'
+    return '删除视频及关联音频轨' if paired else '删除视频轨道'
 
 
 def delete_clips(page, track_id, clip_ids):
@@ -440,6 +454,12 @@ def track_menu(page, kind, track_id, pos):
         from ..studio.subtitle_track_metadata import edit_track_metadata
         metadata = menu.addAction(tr('字幕轨道的说话人和语言…'), lambda: edit_track_metadata(page, track_id))
         metadata.setEnabled(track_id not in page.timeline.locked_speakers)
+        # 2026-12-09: retime this track / review an external subtitle against it.
+        from ..studio.subtitle_sync_ui import open_subtitle_sync
+        from ..studio.subtitle_diff_ui import open_subtitle_diff
+        retime = menu.addAction(tr('字幕时间同步…'), lambda: open_subtitle_sync(page, track_id))
+        retime.setEnabled(track_id not in page.timeline.locked_speakers)
+        menu.addAction(tr('与外部字幕比较…'), lambda: open_subtitle_diff(page, track_id))
         menu.addSeparator()
     if kind == 'audio':
         from ..i18n import tr

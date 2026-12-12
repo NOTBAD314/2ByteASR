@@ -147,14 +147,17 @@ def load_timing_presets():
 
 
 def save_timing_preset(name, values):
-    path, settings = _preset_settings()
-    presets = settings.get(_PRESET_KEY)
-    if not isinstance(presets, dict):
-        presets = {}
-    clean = {key: min(hi, max(lo, int(values.get(key, initial)))) for key, _, lo, hi, initial in _FIELDS}
-    clean["frame_snap"] = bool(values.get("frame_snap"))
-    settings[_PRESET_KEY] = {**presets, name: clean}
-    write_text_atomic(path, json.dumps(settings, ensure_ascii=False, indent=2))
+    from ..storage.studio_settings import update_settings
+
+    def mutate(settings):
+        presets = settings.get(_PRESET_KEY)
+        if not isinstance(presets, dict):
+            presets = {}
+        clean = {key: min(hi, max(lo, int(values.get(key, initial)))) for key, _, lo, hi, initial in _FIELDS}
+        clean["frame_snap"] = bool(values.get("frame_snap"))
+        settings[_PRESET_KEY] = {**presets, name: clean}
+
+    update_settings(studio_settings_path(), mutate)
 
 
 def protected_cue_ids(project, cues, locked_speakers):

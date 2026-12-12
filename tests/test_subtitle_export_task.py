@@ -82,7 +82,11 @@ def test_task_uses_one_snapshot_and_releases_it_after_success(tmp_path, monkeypa
     task.start()
     wait_task(task)
     assert task.error is None
-    assert len(task.artifacts) == 4
+    # 2026-12-10: the language choice applies to TXT too, one file per layer named like the SRT layers.
+    names = [artifact.path.name for artifact in task.artifacts]
+    srt = sorted(name.removesuffix('.srt') for name in names if name.endswith('.srt'))
+    assert len(names) == 6 and len(srt) == 3
+    assert sorted(name.removesuffix('.txt') for name in names if name.endswith('.txt')) == srt
     assert task.snapshot is None and task._arguments is None
     assert not list(tmp_path.glob('.subtitle-*'))
 

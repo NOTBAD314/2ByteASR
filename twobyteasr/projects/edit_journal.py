@@ -15,11 +15,12 @@ No Qt here: the worker process imports this module.
 """
 from __future__ import annotations
 
+import json
 import marshal
 import zlib
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
-from .studio_revisions import EDIT_JOURNAL_KEY, DeferredJSON, FrozenBlob, FrozenMap
+from .studio_revisions import EDIT_JOURNAL_KEY, DeferredJSON, FrozenBlob, FrozenMap, thaw_json
 
 KEY = EDIT_JOURNAL_KEY
 # A node with more records than this is held as bytes: one object for the garbage
@@ -282,3 +283,86 @@ def encode_nodes(request):
         records = delta.expand()
         result.append((_pack(records, 1) if delta.deferred else None, encoder({**node, 'delta': records})))
     return result
+
+
+# ---------------------------------------------------------------- words in the history (2026-12-10)
+# A save or an open looks for the puppet documents the undo history names (puppet/project_io.py).
+
+def _held_nodes(graph):
+    """``(node id, node as held)`` of a history, reading no node."""
+    if isinstance(graph, FrozenBlob):
+        try:
+            graph = thaw_json(graph)
+        except (ValueError, EOFError, TypeError):
+            return ()
+    if isinstance(graph, FrozenMap):
+        nodes = next((value for key, value in graph.items if key == 'nodes'), None)
+        return nodes.items if isinstance(nodes, FrozenMap) else ()
+    return graph['nodes'].items() if well_formed(graph) else ()
+
+
+def _node(held):
+    """A held node as ``journal_nodes`` gives it, None when it cannot be read."""
+    if isinstance(held, DeferredJSON) and isinstance(held.source, FrozenNode):
+        return held.source.node
+    if isinstance(held, (FrozenBlob, FrozenMap)):
+        try:
+            return thaw_json(held)
+        except (ValueError, EOFError, TypeError):
+            return None
+    return held
+
+
+def journal_nodes(graph) -> Iterator[tuple[str, object]]:
+    """``(node id, node)`` of a history: a plain graph, the frozen one ``JournalFreezer.freeze`` gives, a whole
+    graph held as a ``FrozenBlob``, or None. A node is a plain dict or a packed one (``delta`` a
+    ``JournalRecords``); a node that cannot be read is skipped."""
+    for key, held in _held_nodes(graph):
+        node = _node(held)
+        if node is not None:
+            yield key, node
+
+
+def searchable(node) -> str:
+    """One node as JSON text, to look for a word in. Of a ripple's caption half only the small state beside
+    the captions is read (``CaptionChange.small``: changed studio_state keys such as nestedSequences); the
+    captions themselves never hold a clip's effects, and writing them out takes seconds on a long project.
+    A state part that cannot be decoded is skipped."""
+    delta = node.get('delta') if isinstance(node, dict) else None
+    if isinstance(delta, JournalRecords):
+        states = []
+        for part in delta.parts:
+            if not isinstance(part, bytes):
+                try:
+                    states.append(marshal.loads(part.small))
+                except (AttributeError, TypeError, ValueError, EOFError):
+                    continue
+        records = JournalRecords(*(part for part in delta.parts if isinstance(part, bytes))).expand()
+        node = {**node, 'delta': records, 'ripple_state': states}
+    return json.dumps(node, ensure_ascii=False, default=str)
+
+
+# (node id, word) of nodes whose text lacks the word. Ids are uuid4 hex and a written node never changes
+# (only its star), so the answer holds; cleared when full.
+_LACKING: set[tuple[str, str]] = set()
+_LACKING_MAX = 50_000
+
+
+def texts_mentioning(graph, word: str) -> list[str]:
+    """The ``searchable`` text of each node of ``graph`` (as ``journal_nodes`` reads it) that contains
+    ``word``. A node once found without it is not read again, nor thawed."""
+    found = []
+    for key, held in _held_nodes(graph):
+        if (key, word) in _LACKING:
+            continue
+        node = _node(held)
+        if node is None:
+            continue
+        text = searchable(node)
+        if word in text:
+            found.append(text)
+        else:
+            if len(_LACKING) >= _LACKING_MAX:
+                _LACKING.clear()
+            _LACKING.add((key, word))
+    return found

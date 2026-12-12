@@ -4,7 +4,15 @@ Never split or rewrite QSS selectors. Comments, parent surfaces, pseudo
 states, local declarations and late children retain Qt's native semantics.
 The small shell is only the construction placeholder used by existing pages.
 """
+from PySide6.QtCore import QEvent, QObject
 from PySide6.QtWidgets import QApplication, QWidget
+
+
+class _ScopeStyleChanges(QObject):
+    def eventFilter(self, widget, event):
+        if event.type() == QEvent.Type.StyleChange and not widget.__dict__.get('_theme_scope_busy'):
+            widget.__dict__.pop('_theme_component_key',None)
+        return False
 
 SHELL_QSS = '''QWidget { color: palette(window-text); }
 QFrame#contextPanel, QFrame#cueListPanel, QFrame#studioToolbar,
@@ -34,6 +42,9 @@ def managed_window(root):
 
 def prepare(root):
     """The complete sheet belongs to the window/page, never its descendants."""
+    if not root.__dict__.get('_scope_style_watcher'):
+        root._scope_style_watcher = _ScopeStyleChanges(root)
+        root.installEventFilter(root._scope_style_watcher)
     root._theme_scope_owner = True
     root._theme_component_scope = True
     root.setAutoFillBackground(True)
@@ -53,7 +64,7 @@ def apply_scope(widget):
     app = QApplication.instance()
     key = (getattr(app, '_applied_theme_key', None), ui_zoom.zoom_percent())
     if (widget.__dict__.get('_theme_component_key') == key
-            and widget.styleSheet() == widget.__dict__.get('_theme_component_sheet')):
+            and (widget.__dict__.get('_scope_style_watcher') or widget.styleSheet() == widget.__dict__.get('_theme_component_sheet'))):
         return
     widget._theme_scope_busy = True
     try:
@@ -158,6 +169,10 @@ def prepare_steps(root, *, branch=None, all_branches=False, language=None, defer
 
 
 def shown(widget):
+    deferred=widget.__dict__.pop('_deferred_page_zoom',None)
+    if deferred is not None:
+        from ..app.ui_zoom import apply_to
+        apply_to(widget,deferred,defer_pages=True)
     if managed_window(widget):
         refresh(widget)
         return

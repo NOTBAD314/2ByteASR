@@ -28,7 +28,8 @@ def _stream_shape(path, size, mtime):
             return None
         from .mp4_frame_clock import regular_video_samples
         regular = bool(video.average_rate and video.duration*video.time_base*video.average_rate==video.frames and regular_video_samples(path,size,video.average_rate,video.frames))
-        return frame.width, frame.height, video.duration*video.time_base, frame.color_range, video.average_rate, regular, (frame.color_range, frame.colorspace, video.codec_context.color_primaries, video.codec_context.color_trc)
+        from ..playback.video_decode_worker import sdr_matrix
+        return frame.width, frame.height, video.duration*video.time_base, frame.color_range, video.average_rate, regular, (frame.color_range, sdr_matrix(frame.colorspace, frame.height), video.codec_context.color_primaries, video.codec_context.color_trc)
 
 
 OPENCL_DEVICE = 'opencl=geom:,platform_vendor=NVIDIA'
@@ -85,8 +86,8 @@ def candidate(job, graph, ffmpeg):
             or graph.get('audio_mix') is None):
         return None
     from ..playback.canvas_background import normalized, shows
-    if shows(normalized(graph.get('canvas_background'))):
-        return None                     # 画布背景 is painted by the raster compositor only (2026-12-04 merge)
+    if shows(normalized(graph.get('canvas_background'))) or graph.get('chapter_bar'):
+        return None                     # 画布背景 and 章节进度条 are painted by the raster compositor only
     from .adjustment_masks import fold_adjustment
     graph = fold_adjustment(graph)
     clips = [c for t in graph.get('video_tracks',()) for c in t['clips']]
@@ -124,7 +125,8 @@ def candidate(job, graph, ffmpeg):
             or effects.get('redactions') or curves.keys()-set(_DEFAULTS)):
         return None
     transform = _transform(clip)
-    geometry = bool(curves or transform != _DEFAULTS)
+    from ..timeline.keyframe_modifiers import moves_without_keys
+    geometry = bool(curves or transform != _DEFAULTS or moves_without_keys(effects))
     if transform['fit_mode'] not in {'contain','cover','stretch'}:
         return None
     masks = [dict(row,start_ms=row.get('start_ms',0),end_ms=row.get('end_ms',2**31-1))
@@ -226,6 +228,9 @@ def verified_source(spec, path):
 def prepare(job, graph, spec, folder, cancelled):
     if 'windows' in spec:
         from .roughcut_windows import prepare_timeline
+        if job.ass_path:
+            from .gpu_caption_layers import note_cpu_route
+            note_cpu_route(job, 'cut')
         return prepare_timeline(job, graph, spec, folder)
     spec = dict(spec, folder=folder, cancel_check=cancelled)
     if (spec.get('shader_gpu') and not spec['geometry'] and len(spec['masks'])==1
@@ -270,12 +275,22 @@ def prepare(job, graph, spec, folder, cancelled):
         spec['caption_hwdecode'] = True
     if (job.ass_path and spec['regular'] and not spec['mask'] and not spec['geometry']
             and not spec.get('caption_guard') and not spec.get('caption_hwdecode')):
-        # Plain captions: keep the picture on the card and move only the caption rectangle.
-        from .gpu_caption_strip import planned
+        # Plain captions: each distinct caption picture is drawn once and laid on the picture on the card.
+        from .gpu_caption_layers import planned as layer_plan
         from .studio_render import native_ass_filter
-        strip = planned(job, spec, native_ass_filter(job))
-        if strip:
-            spec['caption_strip'] = strip
+        layers = layer_plan(job, spec, native_ass_filter(job), folder, cancelled)
+        if layers:
+            spec['caption_layers'] = dict(layers, start=str(Fraction(str(job.start_seconds or 0))))
+        else:
+            from .gpu_caption_strip import planned
+            strip = planned(job, spec, native_ass_filter(job))
+            if strip:
+                spec['caption_strip'] = strip
+    if job.ass_path and not spec.get('caption_layers'):
+        # The export page says why the captions were not laid on the card.
+        from .gpu_caption_layers import note_cpu_route
+        note_cpu_route(job, 'mask' if spec['mask'] or spec.get('caption_guard') else 'geometry' if spec['geometry']
+                       else 'cut' if spec.get('sample_floor') else 'source' if not spec['regular'] else 'other')
     if spec['mask']:
         from ..timeline.object_masks import ObjectMask
         mask = ObjectMask.from_dict(spec['mask'])
@@ -312,7 +327,11 @@ def painter_yuv(job):
     color = job.export_context.get('_roughcut_color')
     if color and color[1] in (1,5,6):
         matrix = 'bt709' if color[1] == 1 else 'bt601'
-        return f'scale=out_color_matrix={matrix}:out_range=tv,'
+        # FFmpeg tags the encode from the frames, so the painted frames carry the source's
+        # primaries and transfer too (the -color_primaries / -color_trc options alone are dropped).
+        tags = ':'.join(f'{name}={int(value)}' for name, value in zip(('color_primaries','color_trc'), color[2:4])
+                        if value not in (0, 2))
+        return f'scale=out_color_matrix={matrix}:out_range=tv,' + (f'setparams={tags},' if tags else '')
     return ''
 
 
@@ -353,6 +372,9 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
     bounds = sorted({0,a,b,count}) if a<b else [0,count]
     cuda = not spec['geometry'] and ass_filter == 'null' and a==b and not (mask and mask['use']=='cutout')
     strip = spec.get('caption_strip') if ass_filter != 'null' and not mask and not spec['geometry'] else None
+    layers = spec.get('caption_layers') if ass_filter != 'null' and not mask and not spec['geometry'] else None
+    if layers:
+        strip = None
     inputs = []
     filters = []
     pieces = []
@@ -369,6 +391,9 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
                            '-threads','1','-hwaccel','cuda','-hwaccel_output_format','cuda'])
             if spec['regular']:
                 inputs.extend(['-analyzeduration','1','-probesize','32768','-fpsprobesize','0'])
+        elif layers:
+            from .gpu_caption_layers import INPUT
+            inputs.extend(INPUT)
         elif strip:
             from .gpu_caption_strip import INPUT
             inputs.extend(INPUT)
@@ -382,6 +407,12 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
                 raise NativeRouteUnavailable('source sample is outside the exact cut grid')
             inputs.extend(['-ss',f'{float(seek):.9f}'])
         inputs.extend(['-t',f'{float((frames+2)/fps):.9f}','-i',video_path])
+        if layers:
+            from .gpu_caption_layers import segment_stream
+            first_frame = (project - Fraction(layers['start'])) * fps
+            if first_frame.denominator != 1:
+                raise NativeRouteUnavailable('caption layer window is off the frame grid')
+            inputs.extend(['-i', segment_stream(layers, int(first_frame), frames, spec['folder'])])
         if cuda and spec['regular'] and not job.preview_url and job.settings.audio_codec=='none':
             # Input seek was proved to be a real presentation sample. No
             # software filter, time-base conversion or FPS resampler is needed.
@@ -469,7 +500,11 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
         if shield:
             filters.append(chain+f',format=yuv420p,split[{tag}clean][{tag}letters]')
             chain = f'[{tag}letters]null'
-        if strip:
+        if layers:
+            from .gpu_caption_layers import chain as layer_chain
+            extra, chain = layer_chain(index, layers, frames, spec['color_signature'], _caption_clock(Fraction(0), fps))
+            filters.extend(extra)
+        elif strip:
             from .gpu_caption_strip import chain as strip_chain
             extra, chain = strip_chain(index, strip, width, height, frames, fps, _caption_clock(project,fps), ass_filter)
             filters.extend(extra)
@@ -482,9 +517,9 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
         label = f'win{index}'
         if spec['geometry'] and ass_filter=='null':
             chain += ',format=nv12'
-        elif not cuda and not strip:
+        elif not cuda and not strip and not layers:
             chain += ',format=yuv420p'
-        if not cuda and not strip:
+        if not cuda and not strip and not layers:
             chain += f",setparams=range={spec['source_range']}"
         filters.append(chain+f',setpts=PTS-STARTPTS[{label}]')
         pieces.append(f'[{label}]')
@@ -495,6 +530,8 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
     if job.preview_url:
         filters.append(video+'split[encoded][previewin]')
         download = ',hwdownload,format=nv12' if cuda or strip else ''
+        if layers:      # the card's frames carry the padded size; the preview shows the real picture
+            download = f',hwdownload,format=yuv420p,crop={width}:{height}:0:0'
         filters.append(f'[previewin]fps=2:round=up:start_time=0:eof_action=pass{download},'+PREVIEW_SCALE+'[exportpreview]')
         video = '[encoded]'
     audio = None

@@ -98,7 +98,13 @@ def worker_path() -> str:
     return worker
 
 
-def _run_worker(task: str, key: str, audio, jobs: list) -> dict:
+def worker_timeout(jobs) -> float:
+    """Seconds allowed for ``jobs``: an hour, or twice the audio (2B on a CPU needs 77 minutes for 6 hours)."""
+    audio = sum(job["window_end_ms"] - job["window_start_ms"] for job in jobs) / 1000
+    return max(3600.0, 600.0 + 2 * audio)
+
+
+def _run_worker(task: str, key: str, audio, jobs: list, on_event=None) -> dict:
     """Run the worker on ``jobs`` (``{id, window_start_ms, window_end_ms, language[, text]}``) and check its receipt."""
     from .alignment_audio import prepare_audio
     from .asr import AUDIO_SAMPLE_RATE, _raise_if_queue_cancelled, _run_isolated_asr_worker
@@ -121,7 +127,7 @@ def _run_worker(task: str, key: str, audio, jobs: list) -> dict:
             python_utf8_command([python, "-I", worker, "--task", task, "--manifest", manifest, "--output", output,
                                  "--model-dir", source, "--model-key", key]),
             output, model_id="COHERE-ALIGNER" if task == "align" else key, audio_input="shared_audio",
-            model_path=source, entrypoint=WORKER)
+            model_path=source, entrypoint=WORKER, event_handler=on_event, timeout_seconds=worker_timeout(jobs))
     results = payload.get("results") if isinstance(payload, dict) else None
     if not isinstance(results, list) or [str(row.get("id")) for row in results] != [job["id"] for job in jobs]:
         raise RuntimeError("Cohere worker 返回的任务缺失、重复或乱序")
@@ -153,17 +159,28 @@ def transcribe(backend: str, audio, regions, context) -> list[dict]:
     jobs = [job for job in jobs if job["window_end_ms"] > job["window_start_ms"]]
     if not jobs:
         return []
-    payload = _run_worker("transcribe", backend, audio, jobs)
+    from .pipeline_activity import announce_device, model_windows
+    label = LABELS[backend]
+    with model_windows(backend, label, len(jobs)) as step:
+        def on_event(event):
+            if event.get("event") == "loaded":
+                announce_device(label, event.get("device"), len(jobs))
+            elif event.get("event") == "progress":
+                step(event.get("done") or 0)
+        payload = _run_worker("transcribe", backend, audio, jobs, on_event)
+    from .asr_request_budget import gap
     rows, failed = [], 0
-    for row in payload["results"]:
+    for index, row in enumerate(payload["results"]):
         if row.get("status") != "transcribed":
             failed += 1
+            rows.append(gap(row['window_start_ms']/1000., row['window_end_ms']/1000.,
+                            index, len(jobs), backend, row.get('status') or 'request_failed'))
             continue
         rows.extend(cohere_units.transcription_rows(
             row.get("text"), row.get("chunks"), start=row["window_start_ms"] / 1000,
             end=row["window_end_ms"] / 1000, source=backend))
     record_run_event("cohere_transcription", model=backend, device=payload.get("device"),
-                     requested_language="ja", windows=len(jobs), windows_failed=failed, segments=len(rows),
+                     requested_language="ja", windows=len(jobs), windows_failed=failed, segments=len(rows)-failed,
                      token_timed=sum(1 for row in rows if row.get("timing_precision") == "token"),
                      load_ms=payload.get("load_ms"), inference_ms=payload.get("inference_ms"),
                      peak_allocated_vram_bytes=payload.get("peak_allocated_vram_bytes"))

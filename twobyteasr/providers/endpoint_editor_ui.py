@@ -553,6 +553,9 @@ class EndpointEditor(QFrame):
         self.transport.addItem("Google Antigravity", AITransport.ANTIGRAVITY_CLI.value)
         self.transport.addItem("Grok Account", AITransport.GROK_CLI.value)
         self.transport.addItem("OpenAI Codex CLI", AITransport.CODEX_CLI.value)
+        self.transport.addItem("Claude Code CLI", AITransport.CLAUDE_CODE_CLI.value)
+        self.transport.addItem("Gemini CLI", AITransport.GEMINI_CLI.value)
+        self.transport.addItem("CodeBuddy CLI", AITransport.CODEBUDDY_CLI.value)
         self.transport.hide()
         current_transport = active["transport"]
         self.transport.setCurrentIndex(max(0, self.transport.findData(current_transport)))
@@ -1091,6 +1094,9 @@ class EndpointEditor(QFrame):
             return "grok_account"
         if transport == AITransport.CODEX_CLI.value:
             return "codex_cli"
+        if transport in {AITransport.CLAUDE_CODE_CLI.value, AITransport.GEMINI_CLI.value,
+                         AITransport.CODEBUDDY_CLI.value}:
+            return transport
         if provider in AI_SERVICE_SPECS and provider not in {"antigravity", "grok_account"}:
             return provider
         host = str(base_url or "").casefold()
@@ -1163,7 +1169,10 @@ class EndpointEditor(QFrame):
             self._queue_model_discovery()
         self._refresh_model_retirement_warning(service_id)
         (bind_text(self.model, '默认模型', property='placeholderText') if not is_api else bind_text(self.model, '模型名称', property='placeholderText'))
-        (bind_text(self.login_button, '打开官方 Codex 登录') if service_id == 'codex_cli' else (bind_text(self.login_button, '打开 Google 登录') if service_id == 'antigravity' else bind_text(self.login_button, '管理 Grok 登录')))
+        if service_id in {'claude_code_cli', 'gemini_cli', 'codebuddy_cli'}:
+            bind_text(self.login_button, '打开 {value0} 登录窗口', value0=str(AI_SERVICE_SPECS[service_id]['label']))
+        else:
+            (bind_text(self.login_button, '打开官方 Codex 登录') if service_id == 'codex_cli' else (bind_text(self.login_button, '打开 Google 登录') if service_id == 'antigravity' else bind_text(self.login_button, '管理 Grok 登录')))
         self.logout_button.setVisible(service_id == "codex_cli")
         self.install_button.setVisible(not is_api)
         self.update_cli_button.setVisible(service_id == 'grok_account')

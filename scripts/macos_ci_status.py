@@ -23,6 +23,8 @@ def summarize(root: Path) -> dict:
         installer=read('dmg/dmg-result.json').get('artifact'),
         blank_project=status(read('blank-project/blank-project-summary.json')),
         startup=status(validation.get('packaged_normal_entry_startup_smoke',{})),
+        kernel=status(build.get('native_engine',{})),
+        kernel_tests={'success':'passed','failure':'failed'}.get(os.environ.get('KERNEL_TEST_OUTCOME'),'not_executed'),
         model_preparation=status(read('desktop-flow/workshop-result.json')),
         home_studio=status(read('desktop-flow/result.json')),
         restart_reuse=status(read('desktop-flow/restart-summary.json')),
@@ -51,7 +53,7 @@ def main(argv=None):
     print(json.dumps(record,ensure_ascii=False))
     if args.enforce:
         required=['runtime_identity','media','app','relocation','startup','dmg','blank_project']+(['model_preparation','home_studio','restart_reuse','export_decode'] if record['model_requested'] else [])+(['cloud_only','keychain','mlx','cloud_mlx'] if record.get('cloud_mlx_requested') else [])
-        if 'renderer' in record:required.append('renderer')
+        required.extend(name for name in ('renderer','kernel','kernel_tests') if name in record)
         selection_path=args.qa_root/'artifacts/receipts/artifact-selection.json'
         selection=json.loads(selection_path.read_text('utf8')) if selection_path.is_file() else {}
         delivered=any(row['path'].endswith('.dmg') for row in selection.get('files',[]))

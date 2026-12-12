@@ -385,7 +385,17 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             status.addWidget(self.note,1)
             self.folder=QPushButton("打开所在文件夹");self.folder.setObjectName("diagnosticOpenFolder")
             button_role(self.folder,"ghost",size="compact");self.folder.hide();self.folder.setEnabled(False)
-            self.folder.clicked.connect(self._folder);status.addWidget(self.folder,0,Qt.AlignmentFlag.AlignTop)
+            self.folder.clicked.connect(self._folder)
+            # 2026-12-03 / 12-10 (user): somewhere to send the ZIP; after exporting it says 加群发给我.
+            self.community=QPushButton();self.community.setObjectName("diagnosticCommunity")
+            bind_text(self.community,"加入群聊");button_role(self.community,"secondary",icon="fa5s.comments",size="compact")
+            bind_text(self.community,"把诊断包发到 QQ 群或 Discord，我会尽快看",property="toolTip")
+            self.community.clicked.connect(self._community)
+            # One column under each other: side by side they squeezed the exported path to a
+            # narrow strip in longer languages.
+            side=QVBoxLayout();side.setSpacing(6)
+            side.addWidget(self.folder,0,Qt.AlignmentFlag.AlignRight);side.addWidget(self.community,0,Qt.AlignmentFlag.AlignRight)
+            side.addStretch(1);status.addLayout(side)
             layout.addLayout(status)
             self.clear=self.clear_action
             return footer
@@ -415,7 +425,10 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             theme=views.active_theme()
             sheet=build_secondary_surface_qss(theme)+build_candy_chrome_qss("QDialog#diagnosticsDialog",theme)
             self._secondary_theme_key=theme.key
-            if self.styleSheet()!=sheet:self.setStyleSheet(sheet)
+            # Compared and written at the interface zoom (2026-12-10): the zoom's scaled copy never
+            # equalled this text, so every opening at 125 % re-set it twice (0.57 s in a report).
+            from ..app import ui_zoom
+            if ui_zoom.logical_sheet(self)!=sheet:ui_zoom.set_sheet(self,sheet,emphasis=False)
 
         def _apply_theme(self):
             from ..design.theme_manager import theme_key
@@ -423,7 +436,8 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             if key==self._theme_key:return
             self._theme_key=key
             sheet=views.support_qss(views.active_theme())
-            self.body.setStyleSheet(sheet);self.chrome.title_bar.setStyleSheet(sheet)
+            from ..app import ui_zoom          # at the zoom already: its Show pass leaves them alone
+            ui_zoom.set_sheet(self.body,sheet,emphasis=False);ui_zoom.set_sheet(self.chrome.title_bar,sheet,emphasis=False)
             self._render_legend()
             for widget in (self.timeline,self.steps.viewport()):widget.update()
             if self._analysis is not None:self.select_step(self._selected_step,force=True)
@@ -872,6 +886,7 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
                 return
             self.summary.setPlainText(result["summary"])
             self.folder.setEnabled(True);self.folder.show();self.folder_action.setEnabled(True)
+            self._invite_to_send()
             message=tr("已导出并检查：{name}（{size} KiB），部分记录缺失，原因写在 manifest.json。请自己发送给开发者。") if result["status"]=="partial" \
                 else tr("已导出并检查：{name}（{size} KiB）。请自己发送给开发者。")
             bind_text(self.note,tr(message.source,name=result["target"],size=f"{result['bytes']/1024:.1f}"))
@@ -889,6 +904,15 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
 
         def _folder(self):
             if self._result and self._result.get("target"):QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(self._result["target"]).parent)))
+
+        def _community(self):
+            from ..app.community_links import open_community_dialog
+            return open_community_dialog(self)
+
+        def _invite_to_send(self):
+            """The ZIP is ready: the group button becomes the next step (加群发给我)."""
+            bind_text(self.community,"加群发给我");button_role(self.community,"primary",icon="fa5s.comments",size="compact")
+            self.community.style().unpolish(self.community);self.community.style().polish(self.community)
 
         def _clean(self):
             if self._closed or self._cleaning:return

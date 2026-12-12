@@ -28,7 +28,7 @@ _native_browser_launch = len(sys.argv) >= 2 and (
 
 if len(sys.argv) >= 2 and (_native_browser_launch or sys.argv[1] in {
         '--mcp-stdio', '--playback-diagnostic', '--launch-motion', '--studio-audio-worker',
-        '--studio-rolling-preview-worker', '--prepare-haas',
+        '--studio-render-cache', '--prepare-haas',
         '--download-repository-artifact', '--mascot-audio', '--bunny-loop'}):
     # No ordinary startup log before these isolated/windowless entry points.
     # The diagnostic coordinator installs its temporary profile first; audited
@@ -348,9 +348,9 @@ def main() -> int:
         return download_check_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == '--studio-audio-worker':
         return _studio_audio_worker()
-    if len(sys.argv) > 1 and sys.argv[1] == '--studio-rolling-preview-worker':
-        from twobyteasr.playback.rolling_preview_worker import main as rolling_preview_main
-        return rolling_preview_main()
+    if len(sys.argv) > 1 and sys.argv[1] == '--studio-render-cache':
+        from twobyteasr.exports.render_cache_worker import main as render_cache_main
+        return render_cache_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == '--studio-qc-worker':
         from twobyteasr.subtitle_rules.qc_process import main as qc_main
         return qc_main()

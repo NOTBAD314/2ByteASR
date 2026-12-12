@@ -9,10 +9,15 @@ the draft 「A 缩紧三糖」. 兔白 sits on a round tinted disc left of the q
 of her own, each tile puts its icon and name on one line with the note below, and 「推荐」 is a
 sticker in the editor card's 「编辑」 style — accent, white edge, tilted, over the tile's corner.
 The window is about half as tall.
+
+The interface zoom (2026-12-10): the bunny disc and the 「推荐」 sticker are built at the zoom (their
+sizes come from ``px``) and carry ``uiZoomOwnSize``, so the zoom pass at Show leaves them alone; the
+rest is built at 100 % and scaled once by that pass. At 150 % the disc used to be 171×162 instead of
+about 114×110 (a gap between it and the question), and the sticker a 12 px word in a grown box.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
@@ -26,17 +31,21 @@ class _Sticker(QWidget):
     TILT = -6.
 
     def __init__(self, text: str, parent: QWidget | None = None):
+        from ..app.ui_zoom import px
         super().__init__(parent)
         self.setObjectName('candySticker')
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setProperty('uiZoomOwnSize', True)                  # word, face and box at the zoom below
         self._text = text
         self._font = QFont(self.font())
-        self._font.setPixelSize(12)
+        self._font.setPixelSize(px(12))
         self._font.setWeight(QFont.Weight.Black)
         metrics = QFontMetricsF(self._font)
-        self._face = QRectF(0, 0, metrics.horizontalAdvance(text) + 20, metrics.height() + 9)
+        self._face = QRectF(0, 0, metrics.horizontalAdvance(text) + px(20), metrics.height() + px(9))
+        self._radius, self._drop = px(9), px(3)                  # the face's corners, its shadow's offset
+        self.overhang = QPoint(px(10), px(13))                   # how far it hangs over the tile's corner
         # Room for the tilt and the shadow around the face.
-        self.setFixedSize(int(self._face.width() + 12), int(self._face.height() + 14))
+        self.setFixedSize(int(self._face.width() + px(12)), int(self._face.height() + px(14)))
 
     def text(self) -> str:
         return self._text
@@ -49,9 +58,9 @@ class _Sticker(QWidget):
         painter.translate(self.width() / 2, self.height() / 2 - 1)
         painter.rotate(self.TILT)
         face = self._face.translated(-self._face.width() / 2, -self._face.height() / 2)
-        shadow = QPainterPath(); shadow.addRoundedRect(face.translated(0, 3), 9, 9)
+        shadow = QPainterPath(); shadow.addRoundedRect(face.translated(0, self._drop), self._radius, self._radius)
         painter.fillPath(shadow, QColor(0, 0, 0, 70))
-        path = QPainterPath(); path.addRoundedRect(face, 9, 9)
+        path = QPainterPath(); path.addRoundedRect(face, self._radius, self._radius)
         painter.fillPath(path, QColor(t.accent))
         painter.setPen(QPen(QColor('#FFFFFF'), 2)); painter.drawPath(path)
         painter.setFont(self._font); painter.setPen(QColor('#FFFFFF'))
@@ -63,21 +72,26 @@ class _BunnyDisc(QWidget):
     """兔白 on a soft round disc, so her purple hair stands out on a dark window."""
 
     def __init__(self, mascot: QWidget, size: int):
+        from ..app.ui_zoom import px
         super().__init__()
         self.setObjectName('candyBunnyDisc')
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        # ``size`` and 兔白 are at the zoom already: the zoom pass must not scale this box again.
+        self.setProperty('uiZoomOwnSize', True)
         # 2026-11-18 (user: the bunny charm was not centred): her body (ears to feet, keyring left
         # out) used to sit on the disc's bottom edge with her feet cut by it. Now the middle of her
         # body is the disc's centre; the keyring may rise above the disc, and the widget is tall
         # enough that it is never cut.
         self.diameter = size * .86
+        self.ring = px(3)                    # the disc's edge line
+        edge = px(2)                         # room above and below for its outer half and the keyring
         body = mascot.body_center() if hasattr(mascot, 'body_center') else QPointF(mascot.width() / 2,
                                                                                    mascot.height() / 2)
         ring_top = getattr(mascot, 'pad_top', 0)
-        cy = max(self.diameter / 2 + 2, body.y() - ring_top + 2)
+        cy = max(self.diameter / 2 + edge, body.y() - ring_top + edge)
         self.centre = QPointF(size / 2, cy)
         at_x, at_y = round(size / 2 - body.x()), round(cy - body.y())
-        self.setFixedSize(size, max(round(cy + self.diameter / 2 + 2), at_y + mascot.height()))
+        self.setFixedSize(size, max(round(cy + self.diameter / 2 + edge), at_y + mascot.height()))
         mascot.setParent(self)
         mascot.move(at_x, at_y)
         self.mascot = mascot
@@ -90,7 +104,7 @@ class _BunnyDisc(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         diameter = self.diameter
         centre = self.centre
-        painter.setPen(QPen(QColor(blend_hex(t.surface, t.accent, .45)), 3))
+        painter.setPen(QPen(QColor(blend_hex(t.surface, t.accent, .45)), self.ring))
         painter.setBrush(QColor(blend_hex(t.surface, t.accent, .28 if not t.is_light else .18)))
         painter.drawEllipse(centre, diameter / 2, diameter / 2)
         painter.end()
@@ -105,8 +119,8 @@ class _Tile(QPushButton):
         self.setProperty('tone', tone)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(f'{title}：{note}')
-        from ..app.ui_zoom import px
-        self.setMinimumHeight(px(64))
+        # Its minimum height is the style sheet's ``min-height: 64px``, scaled with the sheet. A
+        # ``px(64)`` set here was replaced by it when the window was polished (2026-12-10).
         column = QVBoxLayout(self)
         column.setContentsMargins(8, 10, 8, 10)
         column.setSpacing(3)
@@ -121,6 +135,8 @@ class _Tile(QPushButton):
         self.note = CandyPrompt.label(note, 'candyTileNote', wrap=True)
         self.note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         column.addWidget(self.note)
+        # 2026-12-10 (user: 「下载」「知道了」 sat above the middle): an empty note still took a line.
+        self.note.setVisible(bool(note))
         # The sticker hangs over the tile's edge, so it lives on the window, not inside the tile.
         self.badge = _Sticker(badge) if badge else None
 
@@ -132,7 +148,7 @@ class _Tile(QPushButton):
             self.badge.setParent(host)
             self.badge.show()
         corner = self.mapTo(host, self.rect().topLeft())
-        self.badge.move(corner.x() - 10, corner.y() - 13)
+        self.badge.move(corner - self.badge.overhang)
         self.badge.raise_()
 
     def resizeEvent(self, event):  # noqa: N802 - Qt override
@@ -173,8 +189,9 @@ class SaveChangesDialog(CandyPrompt):
         words.addWidget(sub)
         head.addLayout(words, 1)
         self.body.addLayout(head)
-        self.body.addSpacing(8)
         row = QHBoxLayout()
+        # 8 px more above the candies as a margin, which the zoom pass scales (a spacer item it does not).
+        row.setContentsMargins(0, 8, 0, 0)
         row.setSpacing(10)
         self.save_button = _Tile('save', self.icon_label('fa5s.save', t.text_on_accent, 18), str(tr('保存')),
                                  str(tr('留下这次的修改')), str(tr('推荐')))

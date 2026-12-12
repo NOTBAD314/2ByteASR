@@ -18,7 +18,8 @@ covers, and over a video it lays the desktop's own pixels of that video, taken w
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSizeF, Qt, QTimer
+from time import monotonic
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSizeF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QDialog, QGraphicsEffect
 
@@ -50,9 +51,19 @@ class DialogSurfaceMotion(QGraphicsEffect):
         self._disposed = False
         self.token = tokens.SETTINGS_TRANSITION if getattr(dialog, 'UNIFIED_TRANSITION', False) else tokens.STUDIO_DIALOG
         self.curve = tokens.easing_curve(self.token)
-        self.timer = QTimer(self)
+        from .frame_clock import FrameTimer
+        self.timer = FrameTimer(self,motion=True)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.tick)
+        dialog.installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        timer=vars(self).get('timer')
+        if watched is vars(self).get('dialog') and timer is not None and timer.isActive() and (event.type()==QEvent.Hide or
+                event.type()==QEvent.WindowStateChange and watched.isMinimized()):
+            self.timer.stop()
+            QTimer.singleShot(0,self,self.finish)
+        return False
 
     def prepare(self):
         if self._disposed or not self.dialog.isVisible():
@@ -62,6 +73,7 @@ class DialogSurfaceMotion(QGraphicsEffect):
         self.arm()
 
     def arm(self):
+        self._last_paint=monotonic()
         self.clock = PaintedMotion(self.token.ms, self.frame_ms)
         if self.opening:
             # Before its pictures are taken the window shows nothing of the panel yet (see draw).
@@ -82,8 +94,11 @@ class DialogSurfaceMotion(QGraphicsEffect):
         self.update()
         if self.paints_under():
             from PySide6.QtWidgets import QWidget
-            for child in self.dialog.findChildren(QWidget):
-                if child.isVisible() and not child.isWindow():
+            from shiboken6 import isValid
+            if getattr(self,'_motion_children',None) is None:
+                self._motion_children = self.dialog.findChildren(QWidget)
+            for child in self._motion_children:
+                if isValid(child) and child.isVisible() and not child.isWindow():
                     child.update()
 
     def close(self, result, *, on_closed=None):
@@ -92,6 +107,7 @@ class DialogSurfaceMotion(QGraphicsEffect):
         self.result = result
         self.on_closed = on_closed
         self.opening = False
+        self._motion_children = None
         self.initial = self.amount
         self._under = None             # what it covers now (the main window may have changed)
         # A close before the first visible frame has no panel to animate.
@@ -107,6 +123,9 @@ class DialogSurfaceMotion(QGraphicsEffect):
 
     def tick(self):
         from .transitions import _keep_heap_quiet
+        if not self.dialog.isVisible() or self.dialog.window().isMinimized() or monotonic()-self._last_paint>.5:
+            self.finish()
+            return
         _keep_heap_quiet()
         if self.clock.finished:
             self.finish()
@@ -120,6 +139,7 @@ class DialogSurfaceMotion(QGraphicsEffect):
 
     @timed('dialog.motion.paint')
     def draw(self, painter):
+        self._last_paint=monotonic()
         captured = self.capture_pending
         if self.capture_pending:
             from ..diagnostics.navigation_timing import phase
@@ -253,6 +273,7 @@ class DialogSurfaceMotion(QGraphicsEffect):
         if self._disposed:
             return
         self._disposed = True
+        self.dialog.removeEventFilter(self)
         self._under = None
         self.timer.stop()
         dialog, result = self.dialog, self.result

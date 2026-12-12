@@ -66,10 +66,10 @@ def test_cube_trilinear_strength_and_domain(tmp_path):
 
 def test_scope_counts_and_axis_direction():
     frame = np.array([[[0,0,0],[255,255,255]], [[255,0,0],[0,0,255]]], 'u1')
-    waveform, vectorscope = color.scope_data(frame, 2, 11)
-    assert waveform.sum() == vectorscope.sum() == 4
+    waveform = color.waveform(frame, 2, 11)
+    assert waveform.shape == (11,2) and waveform.sum() == 4
     assert waveform[10,0] and waveform[0,1] and waveform[8,0] and waveform[9,1]
-    assert vectorscope[5,5] == 2 and vectorscope[0,4] and vectorscope[5,10]
+    assert not hasattr(color, 'scope_data'), '2026-12-10 (user): no vectorscope is computed any more'
 
 
 def test_ffmpeg_bridge_pixels(tmp_path):
@@ -248,7 +248,7 @@ def test_studio_color_plugin_routes(tiny_project,tmp_path,monkeypatch):
             if pix is not None and max(pix.pixelColor(pix.width()-3,pix.height()//2).getRgb()[:3])>165:break
         assert pix is not None and not pix.isNull(),panel.status.text()
         np.testing.assert_allclose(pix.pixelColor(pix.width()-3,pix.height()//2).getRgb()[:3],color.grade_frame(pixels,{'exposure':1.})[24,63],atol=1)
-        assert panel.wave.image and panel.vector.image and panel.histogram.counts.shape==(3,256)
+        assert panel.wave.image and panel.histogram.counts.shape==(3,256)
         assert panel.sections['basic'].summary_text()=='曝光 +1.00'
         screenshot(panel,'color-workbench.png')
         qa=os.environ.get('W3E_COLOR_QA_DIR')
@@ -398,7 +398,11 @@ def test_color_page_is_an_embeddable_tool_panel_page():
         assert [s.is_expanded() for s in panel.sections.values()]==[True,True,True,False,False,False]
         assert panel.sections['lut'].summary.isVisible() and not panel.sections['wheels'].summary.isVisible()
         assert panel.scope_mode()=='wave' and panel.scope_stack.currentWidget() is panel.wave
-        panel.scope_buttons['vector'].click();assert panel.scope_stack.currentWidget() is panel.vector
+        # 2026-12-10 (user): 矢量 is gone; 波形 and 直方图 stay, and an old 'vector' choice shows the waveform.
+        assert [button.text() for button in panel.scope_buttons.values()]==['波形','直方图'] and panel.scope_stack.count()==2
+        assert not hasattr(panel,'vector')
+        panel.scope_buttons['histogram'].click();assert panel.scope_stack.currentWidget() is panel.histogram
+        panel.set_scope_mode('vector');assert panel.scope_mode()=='wave' and panel.scope_stack.currentWidget() is panel.wave
         panel.pin.click();app.processEvents()
         assert panel.content_layout.indexOf(panel.scope_box)==0 and panel.outer.indexOf(panel.scope_box)<0
         panel.pin.click();assert panel.outer.indexOf(panel.scope_box)==1

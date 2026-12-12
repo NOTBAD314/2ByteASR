@@ -40,8 +40,12 @@ class CanvasMediaBindingMixin:
         # Opening media is a paused preview. Only a transport/audition action
         # may request playback; readiness itself must never create that intent.
         self._load_generation = getattr(self, '_load_generation', 0) + 1
+        if self._preview_edit_only:
+            self._media_path, self._ass_path = media_path, ass_path
+            return
         self._last_load_error = ''
-        if not self._recovery_installing:
+        if not self._recovery_installing and media_path != self._media_path and not self._graphics_outage:
+            self._recovery_window_at = None
             self._recovery_attempts = 0
             self._recovery_deadline = 0.0
         self._submitted_load_position = None

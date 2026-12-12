@@ -32,24 +32,56 @@ from .timeline_geometry import format_timeline_ruler_label
 
 
 class TimelinePaintMixin:
-    def _paint_track_height_grips(self, painter: QPainter, palette: TimelinePalette) -> None:
-        """滚动条列内的边界把手：平时低对比度，悬停/拖动适度强调。"""
-        strip = self._track_height_strip_width()
-        x0 = self.width() - strip
-        if x0 <= self.TRACK_HEADER_WIDTH:
-            return
+    def _paint_track_resize_feedback(self, painter: QPainter, palette: TimelinePalette) -> None:
+        """The edge under the pointer or being dragged (2026-12-10).
+
+        An accent line across the header and the lanes with a grip in the
+        header, the other edges of the same kind faint (they move with it),
+        and a label with the kind and its height; while dragging the label
+        says that every track of that kind changes."""
+        from .timeline_track_height import edge_label
         drag = self._track_resize_drag
-        drag_kind = str(drag["kind"]) if drag else ""
-        hover_kind = self._track_resize_hover_kind or ""
-        for kind, y in self._track_height_boundaries():
-            emphasized = kind == hover_kind or kind == drag_kind
-            color = QColor(palette.playhead) if emphasized else mix(
-                QColor(palette.header), QColor(palette.header_name), 0.38
-            )
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(color)
-            grip = QRectF(x0 + 1.5, y - 1.5, strip - 3.0, 3.0)
-            painter.drawRoundedRect(grip, 1.5, 1.5)
+        key = str(drag.get("key", "")) if drag else self._track_resize_hover_target
+        targets = self._track_resize_targets() if key else []
+        current = next((target for target in targets if target[1] == key), None)
+        if current is None:
+            return
+        kind, _key, y, _divisor, _header_only = current
+        right = float(self._content_right())
+        accent = QColor(palette.playhead)
+        ink = QColor("#1a1a1a") if accent.lightnessF() > 0.55 else QColor("#ffffff")
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        faint = QColor(accent)
+        faint.setAlpha(90)
+        for other in targets:
+            if other[0] == kind and other[1] != key:
+                painter.fillRect(QRectF(4, other[2] - 0.5, right - 4, 1), faint)
+        painter.fillRect(QRectF(4, y - 1, right - 4, 2), accent)
+        grip = QRectF(self.TRACK_HEADER_WIDTH * 0.32 - 15, y - 3, 30, 6)
+        painter.setBrush(accent)
+        painter.drawRoundedRect(grip, 3, 3)
+        painter.setPen(QPen(ink, 1))
+        for offset in (-1.5, 1.5):
+            painter.drawLine(QPointF(grip.left() + 8, grip.center().y() + offset * 0.6),
+                             QPointF(grip.right() - 8, grip.center().y() + offset * 0.6))
+        text = str(edge_label(kind, self._track_resize_height(kind), dragging=bool(drag)))
+        font = QFont(painter.font())
+        font.setPointSize(10)
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        width = metrics.horizontalAdvance(text) + 18
+        # Beside the pointer, but never over the track names.
+        anchor = float(drag.get("x", 0) if drag else getattr(self, "_track_resize_hover_x", 0))
+        left = max(self.TRACK_HEADER_WIDTH + 8.0, min(anchor + 14, right - width - 6))
+        top = y - 26 if y - 26 >= self.RULER_HEIGHT + 2 else y + 6
+        badge = QRectF(left, top, width, 20)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(accent)
+        painter.drawRoundedRect(badge, 5, 5)
+        painter.setPen(ink)
+        painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
+        painter.restore()
 
     def _paint_header_cards(self, painter: QPainter, palette: TimelinePalette) -> None:
         """Rounded header cards under every row (2026-11-23, header draft B).

@@ -112,28 +112,34 @@ def save_update_reminder(enabled: bool) -> None:
     _write_settings_json(mutate)
 
 
+def series_episode_prompt_enabled() -> bool:
+    """Ask 「这像是『X』的新一集，要套用吗？」 when a project of a saved series opens (2026-12-10; on by default)."""
+    return bool(read_studio_preferences().get("series_episode_prompt", True))
+
+
+def save_series_episode_prompt(enabled: bool) -> None:
+    """The 「提醒我套用」 switch alone (the scheme card and its 「换」 menu)."""
+    def mutate(payload: dict) -> None:
+        preferences = payload.get("studio_preferences")
+        payload["studio_preferences"] = dict(preferences) if isinstance(preferences, dict) else {}
+        payload["studio_preferences"]["series_episode_prompt"] = bool(enabled)
+
+    _write_settings_json(mutate)
+
+
 def _write_settings_json(mutate) -> None:
     path = studio_settings_path()
-    repair = False
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    except (OSError, ValueError, TypeError):
-        payload = {}
-        repair = True
-    if not isinstance(payload, dict):
-        payload = {}
-        repair = True
-    if normalized_preferences(payload.get('studio_preferences', {}))[1]:
-        repair = True
-    if repair and path.is_file():
-        import shutil, uuid
-        backup = path.with_name(path.name + '.before-repair-' + uuid.uuid4().hex[:10])
-        shutil.copy2(path, backup)
-        trace('backup-before-repair', 'application')
-    mutate(payload)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    from ..storage.atomic_files import write_text_atomic
-    write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+    from ..storage.studio_settings import update_settings
+
+    def apply(payload):
+        if normalized_preferences(payload.get('studio_preferences', {}))[1]:
+            import shutil, uuid
+            backup = path.with_name(path.name + '.before-repair-' + uuid.uuid4().hex[:10])
+            shutil.copy2(path, backup)
+            trace('backup-before-repair', 'application')
+        mutate(payload)
+
+    update_settings(path, apply)
 
 
 def clear_recent_project_metadata() -> None:
@@ -240,6 +246,11 @@ def _dialog_cache_stamp(owner, preferences, repaired_fields, reset_layout):
             id(existing_page(owner, 'studio')), callable(reset_layout))
 
 
+def _open_community(dialog):
+    from .community_links import open_community_dialog
+    return open_community_dialog(dialog)
+
+
 def _new_dialog(owner, parent, preferences, repaired_fields, *, clear_recent, reset_layout):
     """The settings window for ``owner``, built hidden (shared by opening and idle preparation)."""
     from .application_settings_ui import ApplicationSettingsDialog
@@ -255,6 +266,9 @@ def _new_dialog(owner, parent, preferences, repaired_fields, *, clear_recent, re
     report_button = dialog.add_report_button("回报问题／导出诊断")
     report_button.clicked.connect(lambda: open_support_dialog(
         dialog, getattr(parent, "_studio_page", None), settings_parent=dialog))
+    # 2026-12-03 / 12-10 (user): 加入群聊 beside 回报问题, on every settings page.
+    community_button = dialog.add_report_button("加入群聊", name="settingsCommunity", position=1)
+    community_button.clicked.connect(lambda: _open_community(dialog))
     dialog.finished.connect(lambda code: emit("settings.dialog",result="completed",phase="closed",dialog_code=code))
     dialog.destroyed.connect(lambda: emit("settings.dialog",result="completed",phase="destroyed"))
     return dialog
@@ -437,6 +451,7 @@ def open_application_settings(
         switches = runtime.setdefault('switches', {})
         full_pass=dialog.__dict__.get('firered_full_pass_for_api')
         if full_pass is not None:switches['firered_full_pass_for_api']=full_pass.isChecked()
+        _store_compositor_choice(dialog, runtime)
         switches['dialogue_coverage_mode'] = str(advanced_owner.dialogue_coverage.currentData() or 'all_dialogue')
         for name, key in (('review_track', 'output_review_track'), ('jianying_txt', 'output_jianying_txt'), ('speaker_tracks', 'output_speaker_tracks')):
             switches[key] = getattr(advanced_owner, name).isChecked()
@@ -448,6 +463,7 @@ def open_application_settings(
         from ..storage.settings import load_runtime_settings, save_runtime_settings
         runtime=load_runtime_settings()[0]
         runtime.setdefault('switches',{})['firered_full_pass_for_api']=dialog.firered_full_pass_for_api.isChecked()
+        _store_compositor_choice(dialog, runtime)
         validated,_,_=save_runtime_settings(runtime)
         if hasattr(owner,'legacy'): owner.legacy.RUNTIME_SETTINGS=validated
     if callable(on_saved):
@@ -462,6 +478,24 @@ def open_application_settings(
     dialog.deleteLater()
     owner._application_settings_dialog = None
     return True
+
+
+def _store_compositor_choice(dialog, runtime) -> None:
+    """高级设置「GPU 画面合成」：随运行设置保存，并立刻对本次运行生效。"""
+    control = dialog.__dict__.get('compositor_gpu')
+    if control is None:
+        return
+    choice = 'auto' if control.isChecked() else 'off'
+    runtime.setdefault('performance', {})['compositor_backend'] = choice
+    from ..playback import gpu_engine
+    gpu_engine.configure(choice)
+    if dialog.__dict__.get('render_cache') is not None:
+        from ..playback.render_cache_settings import configure
+        perf = runtime['performance']
+        perf.update(render_cache=dialog.render_cache.isChecked(), replay_mib=dialog.replay_mib.value(),
+                    render_cache_gib=dialog.render_cache_gib.value(),render_cache_profile=dialog.render_cache_profile.currentData(),
+                    render_cache_auto=dialog.render_cache_usage.auto.isChecked())
+        configure(perf)
 
 
 def _choose_hub_project_root(dialog: QDialog, editor: QLineEdit) -> None:

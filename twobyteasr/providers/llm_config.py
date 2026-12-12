@@ -164,6 +164,22 @@ AI_SERVICE_SPECS = {
         "provider": "openai_codex_cli", "base_url": "", "model": "",
         "models": (), "capabilities": ("text", "structured_output"),
     },
+    # 2026-12-09: official agent CLIs signed in by the user (agent_cli_providers.py).
+    "claude_code_cli": {
+        "label": "Claude Code CLI", "transport": "claude_code_cli",
+        "provider": "anthropic_claude_code_cli", "base_url": "", "model": "",
+        "models": ("sonnet", "opus", "haiku"), "capabilities": ("text", "structured_output"),
+    },
+    "gemini_cli": {
+        "label": "Gemini CLI", "transport": "gemini_cli",
+        "provider": "google_gemini_cli", "base_url": "", "model": "",
+        "models": (), "capabilities": ("text", "structured_output"),
+    },
+    "codebuddy_cli": {
+        "label": "CodeBuddy CLI", "transport": "codebuddy_cli",
+        "provider": "tencent_codebuddy_cli", "base_url": "", "model": "",
+        "models": (), "capabilities": ("text", "structured_output"),
+    },
     "xai": {
         "label": "xAI API", "transport": "openai_compatible",
         "provider": "xai", "base_url": "https://api.x.ai/v1",

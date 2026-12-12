@@ -26,6 +26,94 @@ def shape_marked_text(text, font, marks, anchor_x, line_height=None):
     return QPainterPath(result[0]), [(QPainterPath(p), i, c) for p,i,c in result[1]]
 
 
+def _row_layout(text, line_text, start, font, marks, *, design=False):
+    """One row of ``text`` (it begins at ``start``) as Qt shapes it: the layout, its line, the marks in it.
+
+    ``design``: places as ``QPainterPath.addText`` has them, not rounded to whole pixels letter by letter."""
+    layout = QTextLayout(line_text, font)
+    if design:
+        option = layout.textOption()
+        option.setUseDesignMetrics(True)
+        layout.setTextOption(option)
+    segments = [(max(0,a-start), min(len(line_text),b-start), attrs)
+                for a,b,attrs in runs(text, marks) if a < start+len(line_text) and b > start] if marks else []
+    formats = []
+    for a,b,attrs in segments:
+        item = QTextLayout.FormatRange()
+        item.start, item.length, item.format = utf16_offset(line_text,a), utf16_offset(line_text,b)-utf16_offset(line_text,a), _char_format(font, attrs)
+        formats.append(item)
+    layout.setFormats(formats)
+    layout.beginLayout(); line = layout.createLine()
+    if line.isValid():
+        line.setLineWidth(1e7)
+    layout.endLayout()
+    return layout, line, segments
+
+
+def _glyphs(layout, line_text):
+    """(raw font, glyph number, place, first character of its cluster, right to left) of every glyph.
+
+    Asked character by character: in a row that also needs a fallback font, the string indexes of Qt 6.9's
+    runs are wrong (the first glyph after a change of font claims character 0)."""
+    flags = QTextLayout.GlyphRunRetrievalFlag
+    flags = flags.RetrieveGlyphIndexes | flags.RetrieveGlyphPositions
+    owners, at = {}, 0
+    for number, char in enumerate(line_text):
+        units = 2 if ord(char) > 0xFFFF else 1
+        found = [(run, index, point) for run in layout.glyphRuns(at, units, flags)
+                 for index, point in zip(run.glyphIndexes(), run.positions())]
+        at += units
+        keys = [(index, point.x(), point.y()) for _run, index, point in found]
+        owner = next((owners[key] for key in keys if key in owners), number)
+        for key, (run, index, point) in zip(keys, found):
+            if key not in owners:
+                owners[key] = owner
+                yield run.rawFont(), index, point, owner, run.isRightToLeft()
+
+
+def row_glyphs(text, line_text, start, font, marks):
+    """For ``caption_style.glyph_sheet``: the row's width and (character, left, right, ink left, ink right,
+    right to left) of every glyph. Ink is None for a glyph that draws nothing."""
+    if not line_text:
+        return 0., []
+    layout, line, _segments = _row_layout(text, line_text, start, font, marks, design=True)
+    result = []
+    for raw_font, index, point, at, backwards in _glyphs(layout, line_text):
+        advance = raw_font.advancesForGlyphIndexes([index])[0].x()
+        ink = raw_font.boundingRect(index)
+        drawn = ink.width() > 0 and ink.height() > 0
+        result.append((start+at, point.x(), point.x()+advance, point.x()+ink.left() if drawn else None,
+                       point.x()+ink.right() if drawn else None, backwards))
+    return line.naturalTextWidth(), result
+
+
+def shape_rows(text, font):
+    """Outlines of every row without marks: ((path, character), ...), placed from the row's left end on its
+    baseline. The same pictures ``QPainterPath.addText`` gives for the whole row, one by one. Not to be changed
+    by the caller."""
+    key = ('rows', text, font.toString(), font.pixelSize())
+    with _SHAPE_LOCK:
+        if key in _SHAPES:
+            _SHAPES.move_to_end(key)
+            return _SHAPES[key]
+    rows, start = [], 0
+    for line_text in text.split('\n'):
+        row = []
+        if line_text:
+            layout, line, _segments = _row_layout(text, line_text, start, font, None, design=True)
+            for raw_font, index, point, at, _backwards in _glyphs(layout, line_text):
+                path = raw_font.pathForGlyph(index)
+                if not path.isEmpty():
+                    path.translate(point.x(), point.y()-line.ascent())
+                    row.append((path, start+at))
+        rows.append(tuple(row))
+        start += len(line_text)+1
+    with _SHAPE_LOCK:
+        _SHAPES[key] = tuple(rows)
+        while len(_SHAPES) > 256: _SHAPES.popitem(last=False)
+        return _SHAPES[key]
+
+
 def _char_format(font, attrs):
     fmt = QTextCharFormat()
     level = heading_level(attrs)
@@ -58,42 +146,27 @@ def _shape_marked_text(text, font, marks, anchor_x, line_height=None):
     y = 0.0
     start = 0
     for line_text in text.split('\n'):
-        layout = QTextLayout(line_text, font)
-        segments = [(max(0,a-start), min(len(line_text),b-start), attrs)
-                    for a,b,attrs in runs(text, marks) if a < start+len(line_text) and b > start]
-        formats = []
-        for a,b,attrs in segments:
-            item = QTextLayout.FormatRange()
-            item.start, item.length, item.format = utf16_offset(line_text,a), utf16_offset(line_text,b)-utf16_offset(line_text,a), _char_format(font, attrs)
-            formats.append(item)
-        layout.setFormats(formats)
-        layout.beginLayout(); line = layout.createLine()
-        line.setLineWidth(1e7); line.setPosition(QPointF(0, y)); layout.endLayout()
+        layout, line, segments = _row_layout(text, line_text, start, font, marks)
+        line.setPosition(QPointF(0, y))
         width = line.naturalTextWidth(); widths.append(width)
-        flags = QTextLayout.GlyphRunRetrievalFlag.RetrieveAll
         glyphs = []
-        for run in layout.glyphRuns(0, -1, flags):
-            raw_font = run.rawFont()
-            indexes = run.glyphIndexes()
-            advances = raw_font.advancesForGlyphIndexes(indexes) if any(v.get('strike') for _a,_b,v in segments) else ()
-            for number, (index, point, string_index) in enumerate(zip(indexes, run.positions(), run.stringIndexes())):
-                cp = python_offset(line_text, int(string_index))
-                attrs = next((v for a,b,v in segments if a <= cp < b), {})
-                path = raw_font.pathForGlyph(index)
+        for raw_font, index, point, cp, _backwards in _glyphs(layout, line_text):
+            attrs = next((v for a,b,v in segments if a <= cp < b), {})
+            path = raw_font.pathForGlyph(index)
+            path.setFillRule(Qt.WindingFill)
+            path.translate(point)
+            bar = None
+            if attrs.get('strike'):
+                # united, not addPath: a rect against the glyph's winding could punch a hole.
+                size = font.pixelSize()*heading_scale(attrs) if font.pixelSize() > 0 else raw_font.pixelSize()
+                bar = _strike_rect(size, point, raw_font.advancesForGlyphIndexes([index])[0].x())
+                path = path.united(bar)
                 path.setFillRule(Qt.WindingFill)
-                path.translate(point)
-                bar = None
-                if attrs.get('strike') and number < len(advances):
-                    # united, not addPath: a rect against the glyph's winding could punch a hole.
-                    size = font.pixelSize()*heading_scale(attrs) if font.pixelSize() > 0 else raw_font.pixelSize()
-                    bar = _strike_rect(size, point, advances[number].x())
-                    path = path.united(bar)
-                    path.setFillRule(Qt.WindingFill)
-                glyphs.append((path, start+cp, attrs.get('color') or ('#FFD166' if attrs.get('highlight') else '')))
-                if bar is not None:
-                    # The bar is painted again on top in its own colour: in the text's
-                    # colour it merges into the strokes (了 + bar reads as 子).
-                    glyphs.append((bar, start+cp, STRIKE_COLOR))
+            glyphs.append((path, start+cp, attrs.get('color') or ('#FFD166' if attrs.get('highlight') else '')))
+            if bar is not None:
+                # The bar is painted again on top in its own colour: in the text's
+                # colour it merges into the strokes (了 + bar reads as 子).
+                glyphs.append((bar, start+cp, STRIKE_COLOR))
         shaped.append((width, glyphs))
         y += line_height if line_height is not None else line.height()
         start += len(line_text)+1

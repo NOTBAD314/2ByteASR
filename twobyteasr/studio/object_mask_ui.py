@@ -13,9 +13,14 @@ from PySide6.QtGui import QBrush, QColor, QImage, QKeySequence, QPainter, QPaint
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from ..media.smart_object_mask import Segmenter, VideoFrames, local_segment, propagate
+from ..playback import layer_crop
+from ..playback import puppet_layer
+from ..playback import content_layer, layer_shutter
+from ..playback import matte_paint
 from ..playback.masked_picture import masked_picture as _picture
 from ..playback.video_composition_worker import VideoCompositionWorker
 from ..playback.video_compositor import VideoCompositionScene, layer_geometry
+from ..timeline import clip_matte
 from ..timeline.clip_time_mapper import project_to_source, source_to_project
 from ..timeline.object_masks import EFFECT_KEY, Key, ObjectMask, Shape, effect_patch, extract_command, mask_command, raster as mask_raster
 from ..timeline.studio_clip_edit import video_track_locked
@@ -45,6 +50,31 @@ def _close_engine_with_app():
         _quit_hooked = True
         from ..media import sam2_engine
         app.aboutToQuit.connect(sam2_engine.shutdown)
+
+
+def mask_card_wanted(page):
+    """2026-12-10 (user): the 视频 page's 对象蒙版 card is shown only when it has something to do:
+    the selected clip has object masks, the object mask tool is in use, or a selection is drawn."""
+    if getattr(page, 'project', None) is not None and hasattr(page, '_selected_video_clip'):
+        clip = page._selected_video_clip()[1]
+        if clip is not None and (clip.effects or {}).get(EFFECT_KEY):
+            return True
+    controller = getattr(page, 'object_masks', None) or getattr(getattr(page, 'video', None), 'object_masks', None)
+    if controller is None:
+        return False
+    if getattr(controller, 'opened', False):
+        return True
+    canvas = getattr(controller, 'canvas', None)
+    return bool(canvas is not None and (canvas.box or canvas.points or canvas.knots))
+
+
+def sync_mask_card(page):
+    card = getattr(page, 'video_mask_card', None)
+    if card is None:
+        return
+    wanted = mask_card_wanted(page)
+    if card.isHidden() == wanted:
+        card.setVisible(wanted)
 
 
 def tint_image(alpha, colour, strength=TINT_ALPHA):
@@ -173,7 +203,9 @@ def _image(pixels):
     return QImage(array.data, array.shape[1], array.shape[0], array.strides[0], QImage.Format_RGBA8888).copy()
 
 
-def foreground_raster(size, layers, images):
+def foreground_raster(size, layers, images, mattes=None):
+    """The subjects that stand in front of the captions, less what lies over them. ``mattes``: the frame's
+    ``matte_paint.MatteFrame`` when layers of it are cut by others (轨道遮罩)."""
     raster = QImage(size, QImage.Format_ARGB32_Premultiplied)
     raster.fill(Qt.transparent)
     painter = QPainter(raster)
@@ -183,27 +215,43 @@ def foreground_raster(size, layers, images):
         started |= layer['clip_id'] in images
         if not started:
             continue
-        local, matrix = layer_geometry(size.width(), size.height(), layer,
-                                       layer.get('source_w') or 0, layer.get('source_h') or 0)
+        if clip_matte.hidden(layer.get('effects')):
+            continue
         image = images.get(layer['clip_id'])
-        cutout = any(record.get('use')=='cutout' for record in layer.get('effects',{}).get(EFFECT_KEY, ()))
-        painter.save()
-        painter.setTransform(matrix)
-        painter.setOpacity(float(layer.get('transform', {}).get('opacity', 1.)))
-        painter.setCompositionMode(QPainter.CompositionMode_DestinationOut)
-        if not cutout:
-            painter.fillRect(local, Qt.black)
-        elif image is not None:
-            painter.drawImage(local, image)
-        painter.restore()
-        if image is not None:
-            from ..exports.video_export import paint_layer
-            from ..timeline.studio_transitions import transition_fx_active
-            fx = layer.get('transition_fx') or {}
-            paint_layer(painter, raster.width(), raster.height(), image, layer,
-                        fx if fx.get('catalog') or (fx.get('blur_x') is not None and transition_fx_active(fx)) else None)
+        if mattes is not None:
+            mattes.limit(painter, layer, lambda: _stand_over(painter, size, layer, image))
+        else:
+            _stand_over(painter, size, layer, image)
     painter.end()
     return raster
+
+
+def _stand_over(painter, size, layer, image):
+    """``layer`` hides the subjects below it on the foreground raster and adds its own."""
+    local, matrix = layer_geometry(size.width(), size.height(), layer,
+                                   layer.get('source_w') or 0, layer.get('source_h') or 0)
+    cutout = any(record.get('use')=='cutout' for record in layer.get('effects',{}).get(EFFECT_KEY, ()))
+    painter.save()
+    painter.setTransform(matrix)
+    painter.setOpacity(float(layer.get('transform', {}).get('opacity', 1.)))
+    painter.setCompositionMode(QPainter.CompositionMode_DestinationOut)
+    if not cutout:
+        crop = layer_crop.of(layer.get('effects'))
+        if crop is None or not crop.cuts:
+            painter.fillRect(local, Qt.black)
+        else:       # only what the crop leaves hides the subjects below
+            cover = QImage(max(2, size.width()), max(2, size.height()), QImage.Format_ARGB32)
+            cover.fill(Qt.black)
+            painter.drawImage(local, layer_crop.picture(cover, layer))
+    elif image is not None:
+        painter.drawImage(local, image)
+    painter.restore()
+    if image is not None:
+        from ..exports.video_export import paint_layer
+        from ..timeline.studio_transitions import transition_fx_active
+        fx = layer.get('transition_fx') or {}
+        paint_layer(painter, size.width(), size.height(), image, layer,
+                    fx if fx.get('catalog') or (fx.get('blur_x') is not None and transition_fx_active(fx)) else None)
 
 
 class MaskRecords:
@@ -231,6 +279,7 @@ class MaskFrameWorker(VideoCompositionWorker):
     def __init__(self, publish):
         self.records = MaskRecords()
         self.edited = {}
+        self.asked = {}         # clip id -> (layer, frame, decoded, picture) of this pass: one painter call each
         self.foreground_sink = None
         self.foreground_clip = None
         super().__init__(publish)
@@ -263,6 +312,7 @@ class MaskFrameWorker(VideoCompositionWorker):
                 and len(state['layers']) == 1 and state['layers'][0]['clip_id'] == self.foreground_clip)
 
     def _submit(self, image, rect, context):
+        self.asked.clear()      # the pass is over (the direct path never reaches foreground())
         if self._only_foreground(self.state):
             # The video raster is already the finished transparent top layer.
             # Publish it once above captions; a second copy darkens soft edges.
@@ -270,6 +320,12 @@ class MaskFrameWorker(VideoCompositionWorker):
         return super()._submit(image, rect, context)
 
     def foreground(self, state, current):
+        try:
+            return self._foreground(state, current)
+        finally:
+            self.asked.clear()      # the pass is over
+
+    def _foreground(self, state, current):
         from PySide6.QtCore import QSize
         sink = self.foreground_sink
         if sink is None or self._only_foreground(state):
@@ -284,28 +340,52 @@ class MaskFrameWorker(VideoCompositionWorker):
             if any(mask.use == 'cutout' for mask in active):
                 patches[key] = self._pixels(layer, frame)
             else:
-                pixels = super()._pixels(layer, frame)
+                pixels = self._layered(layer, frame)[1]
+                wide, high = pixels.width(), pixels.height()
+                if (wide, high) != (frame.width, frame.height):     # a puppet drawn smaller than its frame
+                    from ..playback.puppet_size import mask_at
+                    active = [mask_at(mask, wide/frame.width) for mask in active]
                 # Several foreground masks form the union of their alpha.
-                alpha = np.maximum.reduce([mask.alpha(frame.pts_ms, (frame.width, frame.height)) for mask in active])
+                alpha = np.maximum.reduce([mask.alpha(frame.pts_ms, (wide, high)) for mask in active])
                 pixels = pixels.copy()
-                pixels.setAlphaChannel(QImage(alpha.data, frame.width, frame.height, alpha.strides[0], QImage.Format_Grayscale8).copy())
+                pixels.setAlphaChannel(QImage(alpha.data, wide, high, alpha.strides[0], QImage.Format_Grayscale8).copy())
                 patches[key] = pixels
-        return sink, foreground_raster(size, [layer for layer, _ in current], patches)
+        return sink, foreground_raster(size, [layer for layer, _ in current], patches, self.matte_frame)
+
+    def _layered(self, layer, frame):
+        """(the decoded picture, the layer's picture). The painter is asked once per layer and pass, though
+        both the composition and the foreground raster want the picture."""
+        if 'puppet_ms' not in layer:
+            image = super()._pixels(layer, frame)
+            return image, image
+        held = self.asked.get(layer['clip_id'])
+        if held is not None and held[0] is layer and held[1] is frame:
+            return held[2], held[3]
+        decoded = super()._pixels({key: value for key, value in layer.items() if key != 'puppet_ms'}, frame)     # no painter asked
+        picture = puppet_layer.layer_picture(decoded, layer['effects'], layer['puppet_ms'], scale=layer.get('puppet_scale', 1.))
+        self.asked[layer['clip_id']] = layer, frame, decoded, picture
+        return decoded, picture
 
     def _pixels(self, layer, frame):
-        image = super()._pixels(layer, frame)
         masks = layer.get('picture_masks', ())
         if not masks:
-            return image
+            return self._layered(layer, frame)[1]
         key = layer['clip_id']
+        # ``frame_key`` says nothing of the size the puppet was asked for.
+        fk = ((puppet_layer.frame_key(layer['effects'], layer['puppet_ms']), layer.get('puppet_scale', 1.))
+              if 'puppet_ms' in layer else None)
+        if 'content_ms' in layer:
+            fk = (fk, content_layer.frame_key(layer['effects'], layer['content_ms'], frame_ms=layer_shutter.frame_of(layer)))
         with self.condition:
             old = self.edited.get(key)
-        if old and old[0] is frame and old[1] == masks:
-            return old[2]
+        if old and old[0] is frame and old[1] == masks and old[2] == fk:
+            return old[3]       # only what the painter drew is kept (below), so this is the puppet's frame
+        decoded, image = self._layered(layer, frame)
         result = _picture(image, masks, frame.pts_ms, source_size=(layer.get('source_w'), layer.get('source_h')))
-        with self.condition:
-            if self._same_stream(key, frame):
-                self.edited[key] = frame, masks, result
+        if puppet_layer.picture_key(layer['effects'], layer.get('puppet_ms', 0), decoded, image) is not puppet_layer.UNCACHED:
+            with self.condition:
+                if self._same_stream(key, frame):
+                    self.edited[key] = frame, masks, fk, result
         return result
 
 
@@ -322,6 +402,7 @@ class MaskCompositionScene(VideoCompositionScene):
         from ..playback.mpv_mask_pass import MpvMaskPass
         self.mpv_mask = MpvMaskPass()
         self._edited_images = {}
+        self._substituted = set()
         # 2026-12-03 (design ③ eye button): masks hidden in the preview only;
         # never saved, export unchanged.
         self.hidden_masks, self._visible_cache = set(), {}
@@ -331,7 +412,7 @@ class MaskCompositionScene(VideoCompositionScene):
 
     def _without_hidden(self, layers):
         if self.solo_clip is not None:
-            alone = [layer for layer in layers if str(layer.get('clip_id') or '') == self.solo_clip]
+            alone = matte_paint.together(layers, self.solo_clip)        # with what cuts it
             layers = alone or layers
         if not self.hidden_masks or not any((layer.get("effects") or {}).get(EFFECT_KEY) for layer in layers):
             return layers
@@ -431,6 +512,7 @@ class MaskCompositionScene(VideoCompositionScene):
                     override = (clip_id, player)
                     self._players[clip_id] = player = SimpleNamespace(image=frozen, pts_ms=current.ms,
                                                                       frame_end_ms=current.ms+current.duration_ms)
+                    self._substituted.add(clip_id)
                     selected = tracked.current()
                     if tracked.live_frame and selected:
                         key = tracked.live_frame[1]
@@ -442,26 +524,40 @@ class MaskCompositionScene(VideoCompositionScene):
                         and prepared[1] is raw and player and player.pts_ms == tracked.frame.ms):
                     originals.append((player, player.image))
                     player.image = prepared[2]
+                    self._substituted.add(clip_id)
                     continue
                 if not raw or player is None or player.image.isNull():
                     continue
                 masks = tuple(mask for mask in self.records.get(clip_id, raw) if mask.edits_picture)
                 if masks:
                     image = player.image
-                    signature = (image.cacheKey(), int(player.pts_ms), id(raw))
+                    signature = (image.cacheKey(), int(player.pts_ms), id(raw), puppet_layer.frame_key(layer.get('effects'), layer['source_ms']))
+                    signature += (content_layer.frame_key(layer.get('effects'), layer['source_ms'], frame_ms=layer_shutter.frame_of(layer)),)
                     cached = self._edited_images.get(clip_id)
-                    if not cached or cached[0] != signature:
-                        cached = self._edited_images[clip_id] = (signature, _picture(image, masks, player.pts_ms, source_size=(layer.get('source_w'), layer.get('source_h'))))
+                    if not cached or cached[0] != signature:       # only what the painter drew is kept, so a hit is that
+                        shaped, hooked = self._layer_pictures(layer, image, layer['source_ms'])     # the editor's frame stays as it is
+                        cached = (signature, _picture(hooked, masks, player.pts_ms, source_size=(layer.get('source_w'), layer.get('source_h'))))
+                        if (clip_id in self._substituted or puppet_layer.picture_key(
+                                layer.get('effects'), layer['source_ms'], shaped, hooked) is not puppet_layer.UNCACHED):
+                            self._edited_images[clip_id] = cached
                     originals.append((player, image))
                     player.image = cached[1]
+                    self._substituted.add(clip_id)
             super()._render_composition()
         finally:
+            self._substituted.clear()
             for player, original in originals:
                 player.image = original
             if override:
                 clip_id, original = override
                 if original is None: self._players.pop(clip_id, None)
                 else: self._players[clip_id] = original
+
+    def _layer_pictures(self, layer, image, source_ms):
+        """A picture already replaced for this frame (the mask editor's, a prepared or a masked one) stays as it is."""
+        if str(layer['clip_id']) in self._substituted:
+            return image, image
+        return super()._layer_pictures(layer, image, source_ms)
 
     def suspend(self):
         if not self._feeding_masks:
@@ -833,6 +929,8 @@ TOOL_ICONS = dict(rect='fa5s.square', ellipse='fa5s.circle', pen='fa5s.pen-nib',
 class MaskController(QObject):
     arrived = Signal(str, object, object, str)
     outlines_ready = Signal(object)
+    # 2026-12-10: tracking started, went further or stopped (the 父级 card shows how far it got).
+    tracking_changed = Signal()
 
     def __init__(self, page, layout):
         super().__init__(page.video)
@@ -900,6 +998,7 @@ class MaskController(QObject):
 
     def open(self, visible):
         self.opened = bool(visible)
+        sync_mask_card(self.page)                  # shown before the panel scrolls to it
         self.paused_edit_ms = int(self.page.timeline.playhead_ms) if visible and hasattr(self.page, 'timeline') else None
         # 2026-12-03 (user, design ③): the panel lives in the tool panel's
         # 蒙版 page instead of under the video; the top-bar button opens it.
@@ -934,6 +1033,7 @@ class MaskController(QObject):
             self.page.video.set_paused(True)
             self.warm_engine()
         self._recompose()
+        sync_mask_card(self.page)
 
     # ---- SAM 2.1 process
     def model_selects(self):
@@ -1227,7 +1327,8 @@ class MaskController(QObject):
                     for mask in masks:
                         patch.alpha_composite(Image.fromarray(effect_patch(frame.rgb, mask, frame.ms)))
                     patches[clip_id] = _image(np.asarray(patch))
-            raster = foreground_raster(size, layers, patches) if not paused and size and patches else None
+            raster = (foreground_raster(size, layers, patches, getattr(self.scene, 'matte_frame', None))
+                      if not paused and size and patches else None)
             prepared = None
             if edits and selected_id in frames and not cancel.is_set():
                 still = frames[selected_id]
@@ -1479,6 +1580,7 @@ class MaskController(QObject):
         self.reflect()
 
     def history_changed(self, *_):
+        sync_mask_card(self.page)                  # a mask added or removed shows or hides the card
         if not self.opened and self.desired is None:
             return
         if not self.writing:
@@ -1651,6 +1753,7 @@ class MaskController(QObject):
                                on_frame=display, step=step, on_reuse=reused, profile=profile)
             return result, final_stamp, seen
         self.track_timer.start()
+        self.tracking_changed.emit()
         self._work('track', token, work)
 
     def _progress(self):
@@ -1698,6 +1801,7 @@ class MaskController(QObject):
         else:
             self.message(f'正在追踪 · 已到素材 {stamp} ms（序列 {timeline} ms）· 已写 {count} 个轮廓（每 {self._track_step} 帧）'
                          f' · {speed:.1f} 倍速 · 素材 {self.track_span[0]}–{self.track_span[1]} ms')
+        self.tracking_changed.emit()
 
     def track_bounds(self, mask=None):
         """The source stretch tracking can cover for ``mask``: the clip, or the mask's own range."""
@@ -1732,7 +1836,7 @@ class MaskController(QObject):
         info = dict(tone='run', percent=round(done*100/total), title='正在追踪 · ' + words,
                     detail=f'{done/1000:.1f} / {total/1000:.1f} 秒 · {pace} · {rest}',
                     short='追踪中 · ' + pace, short_detail=rest + ' · 停下也保留已追到的',
-                    bar=(low, high, first, last, live, gaps), now=clock(live-low), end=clock(high-low))
+                    bar=(low, high, first, last, live, gaps), now=clock(live-low), end=clock(high-low), left=left)
         if looking:
             gone = abs(live-self._absent_from)/1000
             info.update(tone='absent', title='目标不在画面，继续往后找…',
@@ -1807,6 +1911,7 @@ class MaskController(QObject):
         self._extract_after_track = None
         self.tracking = self.cancel = None
         self.live_frame = self._track_latest = self._track_shown = None
+        self.tracking_changed.emit()
 
     def _receive(self, kind, token, result, error):
         if kind == 'frame':
@@ -1880,6 +1985,7 @@ class MaskController(QObject):
                 self.track_span = (min(self.track_span[0],low_seen), max(self.track_span[1],high_seen), last_frame.ms)
             self.live_frame = self._track_latest = self._track_shown = None
             self.reflect()
+            self.tracking_changed.emit()
             if (not self.opened or self._identity() != token[1] or self.current() != token[2]
                     or video_track_locked(self.page.project, self.target[0])):
                 self.message('目标已更改，旧追踪结果未写入。')
@@ -2081,7 +2187,7 @@ class MaskController(QObject):
         if self.foregrounds:
             raster = None if self.paused else self.playing_foreground
             if raster is None or raster.size() != canvas.size():
-                raster = foreground_raster(canvas.size(), self.layers, self.foregrounds)
+                raster = foreground_raster(canvas.size(), self.layers, self.foregrounds, self.scene.matte_frame)
             self._put(FOREGROUND_SLOT, raster)
         elif self.foreground_owner is None:
             self._drop(FOREGROUND_SLOT)

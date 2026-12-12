@@ -7,8 +7,10 @@ for 保存 (with a thicker bottom edge, like a pressable candy), soft red for �
 from __future__ import annotations
 
 from .candy_chrome_qss import build_candy_chrome_qss
+from .typography import emphasized
 
 
+@emphasized  # 2026-12-10 (user): the tiles' words were Medium drawn bold; every weight here gets the real Heavy face
 def build_candy_prompt_qss(root: str, t) -> str:
     from .ui_theme import blend_hex
     hover_plain = blend_hex(t.input_surface, t.text, .05 if t.is_light else .08)
@@ -39,7 +41,7 @@ def build_candy_prompt_qss(root: str, t) -> str:
 {root} QPushButton#candyTile[tone="back"] QLabel {{ color: {t.text_secondary}; }}
 {root} QPushButton#candyTile:focus {{ outline: 0; }}
 {root} QPushButton#candyTile[tone="back"]:focus, {root} QPushButton#candyTile[tone="drop"]:focus {{ border-color: {t.focus}; }}
-{root} QLabel#candyTileTitle {{ font-size: 16px; font-weight: 800; }}
+{root} QLabel#candyTileTitle {{ font-size: 19px; font-weight: 800; }}
 {root} QLabel#candyTileNote {{ font-size: 12px; }}
 {root} QLabel#candyBadge {{ background: {t.warning_soft}; color: {t.warning}; border: 1px solid {t.warning};
     border-radius: 8px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; }}

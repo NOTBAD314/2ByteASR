@@ -23,7 +23,8 @@ def hold_candidate(project, cue):
     from .static_caption_contract import shared_static_recipe
     from ..caption_style.style_recipe import motion_mode
     from ..caption_style.caption_keyframes import animated
-    if animated(cue) or cue.effect_id not in ('', 'none', None):
+    from ..caption_style.caption_parents import Carriers
+    if animated(cue) or Carriers(project).among([cue]) or cue.effect_id not in ('', 'none', None):
         return False
     recipe = recipe_payload_for_cue(project, cue) or {}
     motion = recipe.get('motion') or {}
@@ -228,7 +229,9 @@ def prepare_mixed_stills(project, root, folder, *, width, height, fps, start, du
                 if bounds is None:
                     from .static_caption_contract import intentional_empty_reason
                     from ..caption_style.visual_snapshot import build_visual_cue_snapshot
-                    if not all(intentional_empty_reason(build_visual_cue_snapshot(project, cue_id,
+                    from ..caption_style.caption_parents import Carriers
+                    carriers = Carriers(project)        # a parent may carry its caption out of the picture
+                    if not all(carriers.of(cue_id) or intentional_empty_reason(build_visual_cue_snapshot(project, cue_id,
                         width=width, height=height, fps=fps)) for cue_id in scene_cues[key]):
                         raise RuntimeError('静态字幕场景像素为空')
                     cropped[key] = (None, None)

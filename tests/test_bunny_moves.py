@@ -29,8 +29,9 @@ def test_every_move_gives_a_pose_and_settles_back():
         for step in range(21):
             pose = move.pose(step / 20, step / 20 * move.seconds)
             assert isinstance(pose, Pose), name
-        # 'roll_over' (2026-12-08) ends lying on her back: 'belly_up' and 'roll_up' carry on from there.
-        if not move.loop and name not in ('peek', 'dizzy', 'roll_over'):
+        # 'roll_over' (2026-12-08) ends lying on her back: 'belly_up' and 'roll_up' carry on from there; so do
+        # her moves on her back (2026-12-11; tests/test_bunny_purr_games_20261211.py checks they end lying).
+        if not move.loop and name not in ('peek', 'dizzy', 'roll_over', 'belly_peek', 'belly_kick', 'belly_reach'):
             end = move.pose(1.0, move.seconds)
             assert abs(end.dx) < 1 and abs(end.dy) < 2 and abs(end.turn) < 1.5, name     # ends where it began
 

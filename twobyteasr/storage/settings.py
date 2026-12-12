@@ -153,6 +153,13 @@ DEFAULT_SETTINGS = {
     # protocol and hard limits are not part of it (grouping_request).
     "grouping_prompts": {code: '' for code,_label in prompt_languages()},
     "performance": {
+        "render_cache": True,
+        # 2026-12-11: paused-studio background rendering is opt-in; manual
+        # 「渲染工作区」 and playback of finished renders stay available.
+        "render_cache_auto": False,
+        "replay_mib": 1536,
+        "render_cache_gib": 4,
+        "render_cache_profile": "preview",
         "parallel_cloud_batches": True,
         "cloud_batch_workers": 4,
         "parallel_cpu_vad": True,
@@ -162,6 +169,9 @@ DEFAULT_SETTINGS = {
         "qwen_asr_batch_size": 8,
         "parallel_gpu_asr": True,
         "parallel_gpu_asr_min_vram_gb": 14,
+        # 工作台画面合成：auto=显卡能用时用 GPU 合成内核，不能用时退回原来的合成器；
+        # off=始终用原来的合成器。环境变量 TWOBYTEASR_COMPOSITOR 优先于这里。
+        "compositor_backend": "auto",
     },
 }
 
@@ -404,7 +414,8 @@ def _merge_known_settings(defaults, payload):
         if result["subtitle_language"].get(key) not in allowed:
             result["subtitle_language"][key] = defaults["subtitle_language"][key]
             warnings.append(f"subtitle_language.{key} must be one of {sorted(allowed)}; default was used")
-    allowed_transports = {"openai_compatible", "antigravity_cli", "grok_cli", "codex_cli"}
+    allowed_transports = {"openai_compatible", "antigravity_cli", "grok_cli", "codex_cli",
+                          "claude_code_cli", "gemini_cli", "codebuddy_cli"}
     for key in ("polish_transport", "group_transport"):
         if result["models"][key] not in allowed_transports:
             result["models"][key] = defaults["models"][key]
@@ -502,6 +513,10 @@ def _merge_known_settings(defaults, payload):
         warnings.append(
             "switches.dialogue_coverage_mode must be all_dialogue, host_priority or host_only; default was used"
         )
+
+    if result["performance"]["compositor_backend"] not in {"auto", "off"}:
+        result["performance"]["compositor_backend"] = defaults["performance"]["compositor_backend"]
+        warnings.append("performance.compositor_backend must be auto or off; default was used")
 
     # 旧设置只有布尔开关。首次升级时保留用户原来的开/关意图。
     supplied_models = payload.get("models", {}) if isinstance(payload, dict) else {}

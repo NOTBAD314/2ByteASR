@@ -46,13 +46,12 @@ def link_preferences() -> dict:
 
 def save_link_preferences(values: dict) -> None:
     path = studio_settings_path()
+    from ..storage.studio_settings import update_settings
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
         values = dict(values)
         if "proxy" in values:
             values["proxy"] = normalize_proxy(values["proxy"])
-        data["link_download"] = values
-        atomic_json(path, data)
+        update_settings(path, lambda data: data.update(link_download=values))
     except (ValueError, OSError):
         pass
 

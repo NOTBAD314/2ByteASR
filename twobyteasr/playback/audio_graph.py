@@ -59,6 +59,8 @@ def capture_audio_graph(project):
         audio_only = standalone or not asset_has_video(asset)
         layers.append(dict(track_id=track.id,audio_track_id=linked.get(track.id,track.id),
             track_name=track.name,clip_id=clip.id,asset_id=clip.asset_id,source_path=asset.canonical_source,
+            audio_unprobed=not any((asset.audio_metadata or {}).get(key) for key in
+                                   ("has_audio", "channels", "sample_rate", "codec", "audio_codec", "streams")),
             audio_clip_id=linked_clip.id,stream_index=int(getattr(linked_clip,'stream_index',0)),
             stream_start_ms=_stream_start_ms(asset, int(getattr(linked_clip,'stream_index',0))),
             timeline_in_ms=geometry.get('timeline_in_ms',clip.timeline_in_ms),timeline_out_ms=geometry.get('timeline_out_ms',clip.timeline_out_ms),

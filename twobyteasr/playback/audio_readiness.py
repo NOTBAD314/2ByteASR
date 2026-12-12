@@ -21,6 +21,9 @@ def audio_readiness(request, observation, *, sync_inflight=False, default_bps=19
     if observed_transport is not None and tuple(observed_transport) != tuple(request.get('transport_generation') or ()):
         return AudioReadiness(False, False, 'old_observation')
     state = str(observation.get('state') or '').upper()
+    if (state == "SILENT" and observation.get("no_audio_stream")
+            and observation.get("requested_audio_path") == request.get("source_path")):
+        return AudioReadiness(True, False, "verified_no_audio_stream")
     if state in FAILURE_STATES:
         return AudioReadiness(False, True, state)
     error=str(observation.get('sink_error') or '')
@@ -28,10 +31,12 @@ def audio_readiness(request, observation, *, sync_inflight=False, default_bps=19
         return AudioReadiness(False, True, 'output_device_failed:'+error)
     if request.get('paused', True) and sync_inflight:
         return AudioReadiness(False, False, 'control_pending')
-    if (observation.get('source_path') != request.get('source_path')
+    if (observation.get('requested_audio_path', observation.get('source_path')) != request.get('source_path')
             or tuple(observation.get('transport_generation') or ()) != tuple(request.get('transport_generation') or ())):
         return AudioReadiness(False, False, 'old_observation')
     rate = float(request.get('clip_rate', 1.)) * float(request.get('transport_rate', 1.))
+    if request.get('mix_layers') and observation.get('mix_anchor_rate') is not None:
+        rate = float(observation['mix_anchor_rate'])
     if abs(float(observation.get('effective_rate', 1.)) - rate) > .001:
         return AudioReadiness(False, False, 'old_rate')
     bps = float((observation.get('output_format') or {}).get('bytes_per_second') or default_bps)

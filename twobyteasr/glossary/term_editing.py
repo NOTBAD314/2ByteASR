@@ -21,6 +21,9 @@ class LibraryTerm:
     category: str
     builtin: bool
     digest: str
+    # 2026-12-10: False when every row of the term is 停用 (correction_enabled false; see term_batch).
+    enabled: bool = True
+    origin: str = ""
 
 
 def library_terms(snapshot):
@@ -35,11 +38,14 @@ def library_terms(snapshot):
         for term in library.terms:
             if not term.confirmed:
                 continue
-            value = grouped.setdefault(term.canonical, {"aliases": set(), "category": term.category, "builtin": False})
+            value = grouped.setdefault(term.canonical, {"aliases": set(), "category": term.category, "builtin": False,
+                                                        "enabled": False, "origin": term.origin})
             value["aliases"].update(term.aliases)
             value["builtin"] |= term.provenance == "builtin"
+            value["enabled"] |= term.correction_enabled
         for name in library.reference_terms:
-            grouped.setdefault(name, {"aliases": set(), "category": "参考词", "builtin": True})["builtin"] = True
+            grouped.setdefault(name, {"aliases": set(), "category": "参考词", "builtin": True,
+                                      "enabled": True, "origin": "官方"})["builtin"] = True
         digest = GlossarySnapshot((library,)).digest
         for canonical, value in grouped.items():
             # Show the actual configured aliases, including contextual builtin
@@ -48,7 +54,8 @@ def library_terms(snapshot):
                 value["aliases"].update(profiles.get(canonical, {}).get("aliases", ()))
             aliases = tuple(sorted({a for a in value["aliases"] if a and a != canonical}, key=str.casefold))
             records.append(LibraryTerm(library.id, library.name, canonical, aliases,
-                                       value["category"], value["builtin"], digest))
+                                       value["category"], value["builtin"], digest,
+                                       value["enabled"], value["origin"]))
     return sorted(records, key=lambda r: (r.canonical.casefold(), r.library_name, r.library_id))
 
 

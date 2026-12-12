@@ -184,3 +184,52 @@ def test_long_gif_frame_is_ready_for_playback_through_its_entire_duration():
     assert StudioPlaybackFlowMixin._playback_buffers_ready(page)
     layer['source_ms']=450
     assert not StudioPlaybackFlowMixin._playback_buffers_ready(page)
+
+
+def test_read_only_address_works_for_a_network_share():
+    """2026-12-10: Path.as_uri() of a share is file://host/share/..., which SQLite refuses ("invalid uri
+    authority"), so pictures never decoded when the user data folder sat on a network share."""
+    from pathlib import PureWindowsPath
+    from twobyteasr.media.animated_gif import read_only_uri
+    share = read_only_uri(PureWindowsPath('//host/share/cache/a b.sqlite'))
+    assert share == 'file:////host/share/cache/a%20b.sqlite?mode=ro'
+    local = read_only_uri(PureWindowsPath('C:/Users/me/cache/a b.sqlite'))
+    assert local == 'file:///C:/Users/me/cache/a%20b.sqlite?mode=ro'
+
+
+@pytest.mark.parametrize('name, quoted', [
+    ('a#b.sqlite', 'a%23b.sqlite'),
+    ('100%41.sqlite', '100%2541.sqlite'),
+    ('why?.sqlite', 'why%3F.sqlite'),
+    ('[x].sqlite', '%5Bx%5D.sqlite'),
+    ('字幕 缓存.sqlite', '%E5%AD%97%E5%B9%95%20%E7%BC%93%E5%AD%98.sqlite'),
+], ids=['hash', 'percent', 'question-mark', 'brackets', 'chinese'])
+def test_read_only_address_escapes_awkward_names(name, quoted):
+    """SQLite reads ``?`` as the start of the options, ``#`` as the end of the address and ``%XX`` as an
+    escape, so each reaches it escaped, in a folder or file name, on a drive and on a share (2026-12-10)."""
+    from pathlib import PureWindowsPath
+    from twobyteasr.media.animated_gif import read_only_uri
+    assert (read_only_uri(PureWindowsPath('C:/Users/兔白/cache') / name)
+            == f'file:///C:/Users/%E5%85%94%E7%99%BD/cache/{quoted}?mode=ro')
+    assert (read_only_uri(PureWindowsPath('//host/共享/cache') / name)
+            == f'file:////host/%E5%85%B1%E4%BA%AB/cache/{quoted}?mode=ro')
+
+
+def test_read_only_address_opens_a_local_file_with_awkward_characters(tmp_path):
+    """A real SQLite file whose folder and name hold #, %, brackets and Chinese opens read-only (2026-12-10)."""
+    import sqlite3
+    from contextlib import closing
+    from twobyteasr.media.animated_gif import read_only_uri
+    folder = tmp_path / '缓存 #1 [a]'
+    folder.mkdir()
+    path = folder / '字幕 #2 100%41.sqlite'
+    with closing(sqlite3.connect(path)) as db:
+        db.execute('create table frames (id integer primary key, name text)')
+        db.execute("insert into frames values (1, '兔白')")
+        db.commit()
+    with closing(sqlite3.connect(read_only_uri(path), uri=True)) as db:
+        assert db.execute('select name from frames').fetchall() == [('兔白',)]
+        with pytest.raises(sqlite3.OperationalError):
+            db.execute("insert into frames values (2, '写')")
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute('select count(*) from frames').fetchone() == (1,)

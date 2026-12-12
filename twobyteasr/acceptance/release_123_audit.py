@@ -125,6 +125,34 @@ def start(window, output: Path):
         page._set_review_mode(False)
         settle(600)
 
+    def review_filter(page):
+        """Review started from 全部 gives the whole list back (2026-12-08)."""
+        total = len(page.project.cues)
+        shown = lambda: dict(filter=page.cue_model.filter_status, rows=page.cue_model.rowCount(),
+                             checked=[k for k, b in page.cue_filter_buttons.items() if b.isChecked()],
+                             list=page.cue_table.isVisible(), empty=page.cue_empty_state.isVisible())
+        page.cue_filter_buttons['all'].click()
+        page._review_all_explicit = None     # a fresh project shows 全部 without a click
+        page.select_cue('c60')
+        settle(600)
+        click = lambda: QTest.mouseClick(page.review_entry_button, Qt.MouseButton.LeftButton)
+        click()
+        entered = settle(15000, until=lambda: page._review_mode)
+        settle(900)
+        during = shown()
+        shot(window, 'review-during.png')
+        check('review: starting from all narrows the list to the issues', entered and during['filter'] != 'all', during)
+        click()
+        settle(900)
+        after = shown()
+        shot(window, 'review-after.png')
+        check('review: leaving gives the whole list back', not page._review_mode and after == dict(
+            filter='all', rows=total, checked=['all'], list=True, empty=False), after)
+        row = page.cue_model.row_for_cue_id(page.selected_cue_id)
+        box = page.cue_table.visualRect(page.cue_model.index(row, 3))
+        check('review: the caption under review is still on screen', row >= 0
+              and page.cue_table.viewport().rect().intersects(box), dict(row=row, cue=page.selected_cue_id))
+
     def source(page):
         from ..studio.studio_source_monitor import open_source_monitor
         monitor = page.source_monitor
@@ -204,7 +232,7 @@ def start(window, output: Path):
             if opened:
                 page = studio()
                 settle(4000)
-                for step in (pronoun, speakers, find_card, source, dividers, playing, workshop):
+                for step in (pronoun, speakers, find_card, review_filter, source, dividers, playing, workshop):
                     try:
                         step(page)
                     except Exception:  # noqa: BLE001

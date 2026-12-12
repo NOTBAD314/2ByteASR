@@ -9,7 +9,7 @@ Compact headers show the face alone.
 from __future__ import annotations
 
 from PySide6.QtCore import QEasingCurve, QElapsedTimer, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from PySide6.QtWidgets import QPushButton, QSizePolicy
 
 BREATH_MS = 2600
@@ -50,10 +50,15 @@ class AskBunnyButton(QPushButton):
         if window is not None and not window.isActiveWindow():
             if self._phase:
                 self._phase = 0.
-                self.update()
+                self._update_halo()
             return
         self._phase = self._curve.valueForProgress((self._breath_clock.elapsed() % BREATH_MS) / BREATH_MS)
-        self.update()
+        self._update_halo()
+
+    def _update_halo(self):
+        # The opaque middle of the pill covers the halo in every breathing frame.
+        inner=self.rect().adjusted(HALO+16,HALO+4,-HALO-16,-HALO-4)
+        self.update(QRegion(self.rect()).subtracted(QRegion(inner)))
 
     def _font(self) -> QFont:
         from ..design.typography import playful_font
@@ -116,7 +121,6 @@ class AskBunnyButton(QPushButton):
         self.update(); super().leaveEvent(event)
 
     def paintEvent(self, _event):  # noqa: N802 - Qt override
-        from ..design.bunny_mascot import bunny_face_pixmap
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -131,6 +135,23 @@ class AskBunnyButton(QPushButton):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(halo)
         painter.drawRoundedRect(pill.adjusted(-spread, -spread, spread, spread), radius + spread, radius + spread)
+        key=(self.size(),self.devicePixelRatioF(),self.text(),self.font().key(),down,self.underMouse(),self.hasFocus())
+        if key!=getattr(self,'_body_key',None):
+            dpr=key[1]
+            picture=QPixmap(self.size()*dpr)
+            picture.setDevicePixelRatio(dpr)
+            picture.fill(Qt.transparent)
+            self._draw_body(picture,pill,down,lift,radius)
+            self._body_key,self._body=key,picture
+        painter.drawPixmap(0,0,self._body)
+        painter.end()
+
+    def _draw_body(self,picture,pill,down,lift,radius):
+        from ..design.bunny_mascot import bunny_face_pixmap
+        painter=QPainter(picture)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setPen(Qt.NoPen)
         # 3 px lip under the pill, the pill on it.
         if not down:
             painter.setBrush(QColor(LIP))

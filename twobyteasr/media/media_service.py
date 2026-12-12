@@ -322,28 +322,37 @@ class MediaService:
                     [known.source_size, known.source_mtime_ns] != list(signature)):
                 self._known_metadata.pop(key, None)
 
-    def metadata(self, path: str | os.PathLike[str], *, refresh: bool = False) -> MediaMetadataSnapshot:
+    def metadata(self, path: str | os.PathLike[str], *, refresh: bool = False,
+                 cancelled=None, progress=None) -> MediaMetadataSnapshot:
         source = Path(path).resolve()
         if not source.is_file():
             raise FileNotFoundError(source)
         if not self.ffprobe_path.is_file():
             raise FileNotFoundError(f"FFprobe missing: {self.ffprobe_path}")
+        probe_source = None
+        settings = {"ffprobe": str(self.ffprobe_path)}
+        if source.suffix.lower() in {'.ts', '.mts', '.m2ts'}:
+            from .indexed_media import GLOBAL_INDEXED_MEDIA
+            probe_source = GLOBAL_INDEXED_MEDIA.transport_source(source, cancelled=cancelled, progress=progress)
+            settings["transport_source"] = str(probe_source)
+        def produce():
+            return self._probe(source, probe_source) if probe_source is not None else self._probe(source)
         identity = CacheIdentity.for_file(
             "media-metadata", source, schema=MEDIA_METADATA_SCHEMA,
-            settings={"ffprobe": str(self.ffprobe_path)},
+            settings=settings,
         )
         with self._metadata_probe_lock:
             if refresh:
-                value = self._probe(source)
+                value = produce()
             else:
                 value, _produced = self.cache_manager.get_or_create(
-                    identity, lambda: self._probe(source),
+                    identity, produce,
                     cache_result=lambda _snapshot: (2048, False))
         with self._metadata_lock:
             self._known_metadata[self._path_key(path)] = value
         return value
 
-    def _probe(self, source: Path) -> MediaMetadataSnapshot:
+    def _probe(self, source: Path, probe_source=None) -> MediaMetadataSnapshot:
         from .animated_gif import is_frame_image
         if is_frame_image(source):
             from .animated_gif import prepare_gif, sampling_fps
@@ -355,11 +364,12 @@ class MediaService:
                 width=data['width'], height=data['height'], fps=sampling_fps(data),
                 video_timebase='1/1000', video_stream_end_ms=data['duration_ms'], duration_state='known',
                 fingerprint=hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest())
+        probe_source = source if probe_source is None else probe_source
         completed = self._probe_runner(
             [
                 str(self.ffprobe_path), "-v", "error", "-show_entries",
                 "format=duration,size,start_time,format_name:stream=index,codec_type,codec_name,width,height,sample_rate,channels,channel_layout,avg_frame_rate,r_frame_rate,time_base,start_time,start_pts,best_effort_timestamp,duration,duration_ts:stream_tags=rotate,language,title,name,handler_name,DURATION:stream_disposition=default:stream_side_data=rotation",
-                "-of", "json", str(source),
+                "-of", "json", str(probe_source),
             ],
             purpose="shared media metadata",
             capture_output=True,
@@ -392,7 +402,7 @@ class MediaService:
         stat = source.stat()
         core = {
             "path": str(source),
-            "size": int(format_info.get("size") or stat.st_size),
+            "size": stat.st_size,
             "mtime_ns": int(stat.st_mtime_ns),
             "duration_ms": probe_duration_ms(format_info, streams, source=source),
             "video_codec": str(video.get("codec_name") or ""),

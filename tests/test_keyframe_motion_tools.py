@@ -259,9 +259,7 @@ def _corners(page, clip, ms):
     return [matrix.map(point) for point in (local.topLeft(), local.bottomRight())]
 
 
-def test_anchor_grid_sits_beside_anchor_boxes_and_keeps_the_picture_still(studio_masks):
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtTest import QTest
+def test_anchor_row_moves_the_anchor_and_keeps_the_picture_still(studio_masks):
     from twobyteasr.studio.tool_panel_pages import show_tool_panel
     page, control = studio_masks
     track, clip = control.target[:2]
@@ -272,25 +270,30 @@ def test_anchor_grid_sits_beside_anchor_boxes_and_keeps_the_picture_still(studio
         'position_y': [[0, .4, 'linear'], [600, .6, 'bezier:0.16,1,0.3,1']]})
     page._video_clip_selected(track.id, clip.id)
     show_tool_panel(page, 'video')
-    grid = page.video_anchor_grid
-    await_gui(lambda: grid.isVisible() and grid.isEnabled())
-    # 2026-12-05: the grid sits beside the easing presets; the anchor boxes are hidden.
-    assert grid.width() == grid.height() and page.video_ease_editor.isAncestorOf(grid)
+    row = page.video_motion_list.anchor_row
+    await_gui(lambda: row.isVisible() and page.video_anchor_x.isEnabled())
+    # 2026-12-09 (A3): 锚点 is a row under 缩放, X and Y in percent; the 3×3 grid is gone.
+    assert row.box.numbers == [page.video_anchor_x, page.video_anchor_y]
+    assert not hasattr(page, 'video_anchor_grid')
     def live():
         return page._selected_video_clip()[1]
     before = {ms: _corners(page, clip, ms) for ms in (0, 300, 600)}
     undo = page.undo_stack.index()
-    QTest.mouseClick(grid, Qt.LeftButton, pos=grid._cells()[0].toPoint())        # top-left
+    for box in (page.video_anchor_x, page.video_anchor_y):                      # to the top-left corner
+        box.setValue(0)
+        box.editingFinished.emit()
     assert (live().transform.anchor_x, live().transform.anchor_y) == (0., 0.)
-    assert page.undo_stack.index() == undo + 1
+    assert page.undo_stack.index() == undo + 2                                 # one step per number
     for ms, corners in before.items():
         for was, now in zip(corners, _corners(page, live(), ms)):
             assert math.hypot(was.x() - now.x(), was.y() - now.y()) < 1e-6, ms
     assert [p[2] for p in live().effects['video_keyframes']['position_x']] == ['linear', 'bezier:0.16,1,0.3,1']
-    assert grid.current == (0., 0.)
+    assert page.video_anchor_x.text() == '0' == page.video_anchor_y.text()
+    page.undo_stack.undo()
     page.undo_stack.undo()
     assert (live().transform.anchor_x, live().transform.anchor_y) == (.5, .5)
     assert live().effects['video_keyframes']['position_x'][0][1] == .3
+    assert page.video_anchor_x.value() == 50 == page.video_anchor_y.value()
 
 
 def test_anchor_change_with_animated_rotation_holds_the_playhead_frame(studio_masks):

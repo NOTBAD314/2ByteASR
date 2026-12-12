@@ -47,7 +47,7 @@ def compile_effect_window(ffmpeg, job, graph, spec, ass_filter, start, rate, cou
         from .gpu_effect_shader import shader
         with NamedTemporaryFile(dir=spec['folder'],suffix='.hook',delete=False,mode='w',encoding='ascii',newline='\n') as out:
             shader(spec,source,rate,count,captions=captions,cancelled=spec['cancel_check'],output=out)
-        # PyAV's BGRA conversion uses BT.601 for an unspecified SDR matrix.
+        # The source matrix in the window spec is resolved before either conversion.
         options = ('libplacebo=format=nv12:upscaler=nearest:downscaler=bilinear:dithering=none:'
                    f'colorspace={matrix}:chroma_location={spec["chroma_location"]}:custom_shader_path={filter_path(out.name)}')
         if spec.get('static_grade'):

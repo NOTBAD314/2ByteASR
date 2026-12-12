@@ -45,6 +45,27 @@ def decode_frame(path, seconds):
                       'next_seconds':None if future is None else float(future-origin),'path':str(path)}
 
 
+def effect_still(graph, whole, windows, ms, width, height):
+    """One frame from the effect-window painter of the video export."""
+    from .effect_frames import keyed_frames
+    assets={a['asset_id']:a for a in graph['media_pool']};clips=[]
+    for track in sorted(graph['video_tracks'],key=lambda t:(t.get('z_index',0),t['id'])):
+        for clip in track['clips']:
+            span=windows.get((track['id'],clip['id']),windows.get(clip['id'],{}))
+            clips.append(dict(clip,track_id=track['id'],**{k:v for k,v in span.items() if k!='id'}))
+    fps=Fraction(str(whole.get('fps') or 30))
+    plan=dict(width=width,height=height,fps=fps,start=ms/1000,clips=clips,assets=assets,indexes={})
+    picture,_=next(keyed_frames(plan,graph,False,None,range(1)))
+    receipts=[dict(clip_id=clip['id'],source_seconds=float(_source_seconds(clip,ms)),
+                   path=assets[clip['asset_id']]['canonical_source']) for clip in clips]
+    return picture.copy(),receipts
+
+
+def _source_seconds(clip, ms):
+    from ..timeline.clip_time_mapper import project_to_source_exact
+    return project_to_source_exact(clip,ms/1000)
+
+
 def save_project_frame(project, graph, milliseconds, directory, name, *, subtitles=True, extension='png', ffmpeg=None,
                        require_video_frame=False):
     from PySide6.QtCore import Qt
@@ -68,16 +89,22 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
     # Seams widen both clips over their overlap, exactly as the export raster
     # pass does; windows come from the whole edit, before it is cut to ``ms``.
     windows=transition_windows(graph,'video')
-    graph=resolve_frame_graph(graph,ms,ffmpeg)
+    whole=graph;graph=resolve_frame_graph(graph,ms,ffmpeg)
     width=int(graph['width'] or 1920);height=int(graph['height'] or 1080)
     image=QImage(width,height,QImage.Format_ARGB32_Premultiplied);image.fill(Qt.black)
     assets={a['asset_id']:a for a in graph['media_pool']};receipts=[]
     painter=QPainter(image);painter.setRenderHint(QPainter.SmoothPixmapTransform)
     from ..playback.canvas_background import for_graph
     backdrop=for_graph(graph);under=backdrop.frame() if backdrop else None
+    from .effect_stream import has_video_effects
+    effects=has_video_effects(graph)
     try:
+        if effects:
+            # Keyframes, effects, grades, masks, crops and adjustment layers: the film's own painter.
+            picture,receipts=effect_still(graph,whole,windows,ms,width,height)
+            painter.drawImage(0,0,picture)
         for track in sorted(graph['video_tracks'],key=lambda t:(t.get('z_index',0),t['id'])):
-            if not track.get('enabled',True):continue
+            if effects or not track.get('enabled',True):continue
             for clip in track['clips']:
                 clip=dict(clip,**{k:v for k,v in windows.get((track['id'],clip['id']),windows.get(clip['id'],{})).items() if k!='id'})
                 if not clip.get('enabled',True) or not clip['timeline_in_ms']<=ms<clip['timeline_out_ms']:continue
@@ -90,6 +117,8 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
                 sampled['transform']['opacity']=float(sampled['transform'].get('opacity',1.))*fx['opacity']
                 paint_layer(painter,width,height,layer,sampled,fx if transition_fx_active(fx) else None,under=under)
     finally:painter.end()
+    from ..playback import chapter_progress_bar
+    chapter_progress_bar.paint_on(image,chapter_progress_bar.for_graph(whole),float(ms))
     if require_video_frame and not receipts:
         raise ValueError('当前时间位于空轨或已停用的视频片段，没有可用视频帧')
     with tempfile.TemporaryDirectory(prefix='2byte-frame-') as temp:
@@ -116,12 +145,18 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
                 from ..rendering.advanced_live_renderer import render_live_snapshot
                 if all(shared_static_cue(project,c) for c in active):
                     from ..caption_style.collision_layout import project_layout_schedule, shifted_snapshot
-                    schedule=project_layout_schedule(project)
+                    from ..caption_style.caption_parents import Carriers
+                    from ..rendering.caption_pose import carried_still
+                    schedule=project_layout_schedule(project);carriers=Carriers(project).among(active)
                     painter=QPainter(image)
                     try:
                         for cue in active:
                             offset=next((o for a,b,o in schedule[cue.id] if a<=ms<b),0.)
-                            snapshot=shifted_snapshot(build_visual_cue_snapshot(project,cue.id,width=width,height=height),offset)
+                            snapshot=build_visual_cue_snapshot(project,cue.id,width=width,height=height)
+                            if cue.id in carriers:
+                                painter.drawImage(0,0,carried_still(snapshot,offset,carriers[cue.id],ms,width=width,height=height))
+                                continue
+                            snapshot=shifted_snapshot(snapshot,offset)
                             painter.drawImage(0,0,render_live_snapshot(snapshot,width=width,height=height))
                     finally:painter.end()
                 else:

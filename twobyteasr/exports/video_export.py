@@ -27,6 +27,8 @@ from ..system.processes import popen_hidden_subprocess
 from .export_media import SequentialExportDecoder, probe_media, identity_video_graph
 from .export_filtergraph import _default_geometry
 from ..timeline.clip_time_mapper import project_to_source_exact
+from ..playback import adjustment_transform, blend_modes, layer_crop, space_composer
+from .export_scratch import diagnostic_path, temporary_artifact
 from ..playback.video_compositor import apply_chroma_key, layer_geometry, _BLEND_COMPOSITION_MODES
 
 _END_OF_FRAMES = object()
@@ -37,6 +39,7 @@ def capture_video_graph(project) -> dict:
     from ..timeline.studio_media_pool import validate_media_graph
     from ..timeline.studio_edit_sequence import timeline_duration_ms
     validate_media_graph(project)
+    from ..playback.playback_plan import project_fps
     used_video = {c.asset_id for t in project.video_tracks for c in t.clips}
     reference = next((a for a in project.media_pool if a.canonical_source == project.media.path), None)
     reference = reference or next((a for a in project.media_pool if a.asset_id in used_video), None)
@@ -45,22 +48,44 @@ def capture_video_graph(project) -> dict:
                 audio_mix=capture_audio_mix(project),
                 clip_transitions=__import__("copy").deepcopy(project.studio_state.get("clip_transitions", [])),
                 **_canvas_background(project),
-                video_tracks=_without_unused_masks([asdict(x) for x in project.video_tracks]),
+                **_chapter_bar(project),
+                video_tracks=export_tracks([asdict(x) for x in project.video_tracks], project.media_pool),
                 audio_tracks=[asdict(x) for x in project.audio_tracks],
                 width=project.media.width or metadata.get('width') or 1920,
                 height=project.media.height or metadata.get('height') or 1080,
-                fps=float(metadata.get('fps') or (25 if not project.media.path else 0)),
+                fps=project_fps(project),
                 duration_ms=timeline_duration_ms(project))
+
+
+def export_tracks(tracks: list, media_pool) -> list:
+    """The tracks as every export route reads them: parents solved, and nothing that paints nothing."""
+    from ..timeline.camera3d import stamped_tracks
+    from ..timeline.clip_matte import marked_tracks
+    from ..timeline.parenting import freeze_tracks
+    return _without_control_layers(_without_idle_looks(_without_unused_masks(marked_tracks(
+        stamped_tracks(freeze_tracks(tracks, media_pool)), media_pool))))
+
+
+def _without_idle_looks(tracks: list) -> list:
+    """A look that is switched off or at strength 0 keeps its settings in the project, not in the export."""
+    from ..playback.color_grading_engine import LOOKS, has_look
+    for track in tracks:
+        for clip in track.get('clips') or ():
+            if LOOKS in (clip.get('effects') or {}) and not has_look(clip['effects']):
+                del clip['effects'][LOOKS]
+    return tracks
 
 
 def _without_unused_masks(tracks: list) -> list:
     """Drop object masks that have no use yet (use 'none', 2026-12-04): a selection the user has
-    only drawn or tracked changes no pixel, so no export path has to know about it."""
+    only drawn or tracked changes no pixel, so no export path has to know about it. The look on
+    the clip may work on that very object; then it stays."""
+    from ..playback.looks_engine import uses_masks
     for track in tracks:
         for clip in track.get('clips') or ():
             effects = clip.get('effects') or {}
             rows = effects.get('object_masks')
-            if rows and any(row.get('use') == 'none' for row in rows):
+            if rows and any(row.get('use') == 'none' for row in rows) and not uses_masks(effects.get('looksV1')):
                 kept = [row for row in rows if row.get('use') != 'none']
                 if kept:
                     effects['object_masks'] = kept
@@ -69,9 +94,24 @@ def _without_unused_masks(tracks: list) -> list:
     return tracks
 
 
+def _without_control_layers(tracks: list) -> list:
+    """Control layers (nulls) paint nothing, so no export path has to know about them."""
+    for track in tracks:
+        if any(adjustment_transform.is_control(clip.get('effects')) for clip in track.get('clips') or ()):
+            track['clips'] = [clip for clip in track['clips'] if not adjustment_transform.is_control(clip.get('effects'))]
+    return tracks
+
+
 def _canvas_background(project) -> dict:
     """The project's 画布背景 as a graph entry; nothing at all for the plain black canvas."""
     from ..playback.canvas_background import KEY, of_project, shows
+    setting = of_project(project)
+    return {KEY: setting} if shows(setting) else {}
+
+
+def _chapter_bar(project) -> dict:
+    """The project's 章节进度条 as a graph entry; nothing at all when it is off or has no chapters."""
+    from ..playback.chapter_progress_bar import KEY, of_project, shows
     setting = of_project(project)
     return {KEY: setting} if shows(setting) else {}
 
@@ -98,19 +138,37 @@ def _redacted_read(result, clip: dict, asset: dict, source_ms: float):
 
 
 def paint_layer(painter: QPainter, width: int, height: int, image: QImage, clip: dict, fx: dict | None = None,
-                under=None) -> None:
+                under=None, space=None, source_ms=None, mattes=None, as_matte=False) -> None:
     """Paint one clip's frame. ``under`` (``canvas_background.Backdrop.frame()``) lays the project's
-    画布背景 first, once per output frame, using this -- the lowest -- layer's picture."""
+    画布背景 first, once per output frame, using this -- the lowest -- layer's picture.
+
+    ``space`` (``space_composer.Frame``): the frame holds 3D layers, so this layer is handed to it
+    in its place in the stack instead of being painted here.
+
+    ``mattes`` (``matte_paint.MatteFrame``): the frame holds a layer cut by another; ``as_matte``: this
+    pass draws the layer as a matte only."""
     if under is not None:
         under.lay(painter, width, height, image)
+        if space is not None:
+            space.backdrop_painted()
     effects = clip.get("effects") or {}
     chroma = effects.get("chromaKey") or {}
     if chroma.get("enabled"):
         image = apply_chroma_key(image, chroma)
+    if not adjustment_transform.is_adjustment(effects):
+        image = layer_crop.picture(image, clip)
     transform = clip.get("transform") or {}
-    local, matrix = layer_geometry(width, height, clip, image.width(), image.height())
+    # ``picture_size``: what the layer is placed by when its picture was drawn smaller (a puppet).
+    local, matrix = layer_geometry(width, height, clip, *(clip.get('picture_size') or (image.width(), image.height())))
     mode = _BLEND_COMPOSITION_MODES.get(effects.get("blendMode", "normal"),
                                         QPainter.CompositionMode.CompositionMode_SourceOver)
+    if mattes is not None and mattes.paint(painter, clip, as_matte, image, local, matrix, mode=mode, fx=fx, source_ms=source_ms,
+                                           opacity=float(transform.get("opacity", 1.)), stamp=source_ms, space=space):
+        return
+    if space is not None:
+        space.add(clip, image, local, matrix, opacity=float(transform.get("opacity", 1.)), mode=mode, fx=fx,
+                  source_ms=source_ms, stamp=source_ms)
+        return
     if fx:
         # A transition look on this frame: the preview's painter, export size.
         from ..playback.transition_looks import paint_with_effects
@@ -119,9 +177,8 @@ def paint_layer(painter: QPainter, width: int, height: int, image: QImage, clip:
         return
     painter.save()
     painter.setOpacity(max(0., min(1., float(transform.get("opacity", 1.)))))
-    painter.setCompositionMode(mode)
     painter.setTransform(matrix)
-    painter.drawImage(local, image)
+    blend_modes.draw(painter, local, image, mode)      # the modes Qt has not got too (2026-12-10)
     painter.restore()
 
 
@@ -188,6 +245,7 @@ def _painted_fit(clip, width, height):
     transform = {'fit_mode': 'contain', 'scale_x': 1., 'scale_y': 1., **(clip.get('transform') or {})}
     sx, sy = abs(float(transform['scale_x'])), abs(float(transform['scale_y']))
     mode = str(transform['fit_mode'] or 'contain')
+    crop = layer_crop.of(clip.get('effects'))
 
     def fit(display_width, display_height):
         if mode == 'stretch':
@@ -195,10 +253,11 @@ def _painted_fit(clip, width, height):
         else:
             pick = max if mode == 'cover' else min
             k = pick(width/display_width, height/display_height)*max(sx, sy)
+        k *= layer_crop.magnification(clip.get('effects'), width, height, display_width, display_height)
         if k >= .9:
             return (display_width*16, display_height*16)
         return (display_width*k+1, display_height*k+1)
-    return fit, (width, height, mode, round(sx, 6), round(sy, 6))
+    return fit, (width, height, mode, round(sx, 6), round(sy, 6), crop if crop and crop.zoom else None)
 
 
 def _composition_plan(ffmpeg, job, *, cancelled=None, indexes=None):
@@ -215,7 +274,9 @@ def _composition_plan(ffmpeg, job, *, cancelled=None, indexes=None):
     clips = [dict(c, **{k:v for k,v in windows.get((c["track_id"],c["id"]),windows.get(c["id"], {})).items() if k != "id"}) for c in clips]
     if indexes is None:
         used = {c['asset_id'] for c in clips}
-        indexes = {str(Path(a['canonical_source']).resolve()): probe_media(ffmpeg,a['canonical_source'],cancelled=cancelled) for a in graph['media_pool'] if a['asset_id'] in used}
+        from .mp4_source_ranges import truncation_check
+        missing = truncation_check(graph, job)
+        indexes = {str(Path(a['canonical_source']).resolve()): probe_media(ffmpeg,a['canonical_source'],cancelled=cancelled,truncation_check=missing) for a in graph['media_pool'] if a['asset_id'] in used}
     output_duration = float(Fraction(frame_count) / Fraction(str(fps)))
     frame_clock = dict(fps=fps, frame_count=frame_count,
         requested_start_seconds=start, requested_duration_seconds=duration,
@@ -244,12 +305,14 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
     fits = {clip['id']: _painted_fit(clip, width, height) for clip in clips}
     from ..playback.canvas_background import for_graph
     backdrop = for_graph(job.video_graph)        # None: the canvas stays black, as before
+    from ..playback import chapter_progress_bar
+    chapters = chapter_progress_bar.for_graph(job.video_graph)
     decoders = {}
     job_id = uuid.uuid4().hex
-    clock_file = Path(job.output_path).with_suffix('.composition-frame-clock.json')
+    clock_file = diagnostic_path(job, '.composition-frame-clock.json')
     clock_file.write_text(json.dumps(dict(plan['frame_clock'], status='planned', written_frames=0),
         ensure_ascii=False, indent=2), encoding='utf8')
-    receipt_file = Path(job.output_path).with_suffix('.decode-requests.jsonl')
+    receipt_file = diagnostic_path(job, '.decode-requests.jsonl')
     receipts = receipt_file.open('w',encoding='utf-8') if os.environ.get('TWOBYTEASR_EXPORT_DECODE_TRACE') == '1' else None
     preview_at = 0.
     canvases = queue.Queue()
@@ -321,6 +384,9 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
         return [decode_pool.submit(read, clip) for clip in active]
 
     pending = None
+    from .effect_frames import drawn_flat
+    fallback_count = 0
+    composer = space_composer.Composer('export')
     try:
         pending = request(0) if frame_count else []
         for index in range(frame_count):
@@ -345,13 +411,16 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
             frame_started = time.perf_counter()
             frame_json = 0.
             first_opaque = False
+            # A frame with a 3D layer is drawn by the shared composer (flat frames: exactly as before).
+            space = (composer.frame(width, height, opaque=True, project_ms=timeline_ms)
+                     if space_composer.wants(active) else None)
             if active:
                 clip, ((fw, fh, pixels), receipt) = active[0], reads[0]
                 fx = transition_effect(clip.get("envelopes",[]),timeline_ms)
                 effects = clip.get('effects') or {}
                 # An untransformed opaque bottom layer at output size is the
                 # canvas itself: copy it in instead of a black fill plus a blit.
-                first_opaque = (receipt["source_opaque"] and (fw, fh) == (width, height) and _default_geometry(clip)
+                first_opaque = (space is None and receipt["source_opaque"] and (fw, fh) == (width, height) and _default_geometry(clip)
                                 and not transition_fx_active(fx) and fx['opacity'] >= 1.
                                 and effects.get('blendMode', 'normal') == 'normal'
                                 and not (effects.get('chromaKey') or {}).get('enabled'))
@@ -376,9 +445,14 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
                     fx = transition_effect(clip.get("envelopes",[]),timeline_ms)
                     sampled["transform"]["opacity"] = float(sampled["transform"].get("opacity",1.)) * fx["opacity"]
                     paint_layer(painter, width, height, layer, sampled, fx if transition_fx_active(fx) else None,
-                                under=under)
+                                under=under, space=space,
+                                source_ms=float(project_to_source_exact(clip, timeline_seconds)*1000) if space is not None else None)
             finally:
                 painter.end()
+            if space is not None:
+                fallback_count += int(drawn_flat(space.finish(image)))
+            if chapters is not None:
+                chapter_progress_bar.paint_on(image, chapters, float(timeline_ms))
             timings['decoder_read_seconds'] += frame_decode
             timings['receipt_json_seconds'] += frame_json
             timings['canvas_and_paint_seconds'] += time.perf_counter()-frame_started-frame_json
@@ -397,6 +471,7 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
         writer.join()
         if writer_failure:
             raise writer_failure[0]
+        job.completion_metadata["picture_fallback_frames"] = fallback_count
         clock_file.write_text(json.dumps(dict(plan['frame_clock'], status='raster_written',
             written_frames=frame_count), ensure_ascii=False, indent=2), encoding='utf8')
     except BaseException as exc:
@@ -439,16 +514,19 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
     # FFV1 level 3 threads only across slices. Two threads held 1080p to about
     # 60 fps, so the lossless intermediate alone capped the pass at real time.
     encoder_threads = max(2, min(8, (os.cpu_count() or 4) - 1))
+    from .effect_stream import _source_color
+    from .native_frame_windows import painter_yuv
+    color_job = replace(job, export_context=dict(job.export_context or {}, _roughcut_color=_source_color(plan)))
     command = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-y", "-nostdin",
                "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{width}x{height}",
                "-r", f"{fps:.9f}", "-i", "pipe:0", *_audio_arguments(ffmpeg, job),
-               "-map", "0:v:0", "-c:v", "ffv1", "-level", "3", "-slices", "12",
+               "-map", "0:v:0", "-vf", painter_yuv(color_job) + "format=yuv444p", "-c:v", "ffv1", "-level", "3", "-slices", "12",
                "-threads", str(encoder_threads),
                "-frames:v", str(frame_count), str(output)]
     errors = output.with_suffix(".stderr")
     done = threading.Event()
     heartbeat = [time.monotonic()]
-    clock_file = Path(job.output_path).with_suffix('.composition-frame-clock.json')
+    clock_file = diagnostic_path(job, '.composition-frame-clock.json')
     with errors.open("wb") as stderr:
         process = popen_hidden_subprocess(command, purpose="Studio media graph raster export",
                                           stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=stderr)
@@ -476,7 +554,7 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
             details = dict(getattr(exc, 'compose_details', None) or getattr(exc, 'receipt', {}),
                 stderr_tail=errors.read_text(encoding='utf8',errors='replace')[-3000:],
                 encoder_exit_code=process.poll())
-            Path(job.output_path).with_suffix('.diagnostic.json').write_text(json.dumps(details,ensure_ascii=False,indent=2),encoding='utf8')
+            diagnostic_path(job, '.diagnostic.json').write_text(json.dumps(details,ensure_ascii=False,indent=2),encoding='utf8')
             raise
         finally:
             done.set()
@@ -505,7 +583,8 @@ def composed_stream_feeder(job):
     """The stdin writer for a job prepared with ``stream=True``, else None."""
     if job.export_context.get('_matte_feeder'):
         return job.export_context['_matte_feeder']
-    token = (job.export_context.get('effect_stream') or job.export_context.get('raw_video_input') or {}).get('token')
+    token = (job.export_context.get('effect_stream') or job.export_context.get('raw_video_input')
+             or job.export_context.get('cuda_effects_stream') or {}).get('token')
     return _STREAMS.get(token) if token else None
 
 
@@ -518,7 +597,7 @@ def _render_audio_track(ffmpeg, job, target, *, cancelled=None):
     if cancelled and cancelled():
         raise InterruptedError("render cancelled")
     # _audio_arguments addresses its inputs from index 1 (index 0 is video).
-    run_hidden_subprocess([str(ffmpeg), '-hide_banner', '-loglevel', 'error', '-xerror', '-y', '-nostdin',
+    run_hidden_subprocess([str(ffmpeg), '-hide_banner', '-loglevel', 'error', '-y', '-nostdin',
                            '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', *arguments, str(target)],
                           purpose='Studio raster export audio', check=True, capture_output=True, timeout=3600)
     return target
@@ -579,7 +658,7 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
     job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg, cancelled=cancelled))
     parent = Path(job.output_path).resolve().parent
     parent.mkdir(parents=True, exist_ok=True)
-    if (not job.video_graph.get('clip_transitions')
+    if (not job.export_context.get('damage_recovery') and not job.video_graph.get('clip_transitions')
             and identity_video_graph(job.video_graph, job.media_path)):
         # No application decoder will request source PTS here. FFmpeg already
         # owns the source clock, including VFR/nonzero origins; do not decode
@@ -597,18 +676,19 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
         indexes = preflight_video_job(ffmpeg,job,cancelled=cancelled,progress=progress)
     except Exception as exc:
         if isinstance(exc, InterruptedError):raise
-        diagnostic=Path(job.output_path).with_suffix('.diagnostic.json')
+        diagnostic=diagnostic_path(job, '.diagnostic.json')
         diagnostic.write_text(json.dumps(dict(getattr(exc,'receipt',{}),stage='media_preflight',detail=str(exc)),ensure_ascii=False,indent=2),encoding='utf8')
         raise RuntimeError(f'{exc}\n诊断日志：{diagnostic}') from exc
-    if (not job.video_graph.get("clip_transitions") and identity_video_graph(job.video_graph,job.media_path)
+    if (not job.export_context.get("damage_recovery") and not job.video_graph.get("clip_transitions") and identity_video_graph(job.video_graph,job.media_path)
             and str(Path(job.media_path).resolve()) in indexes):
         index = indexes[str(Path(job.media_path).resolve())]
         yield replace(job,video_graph=None,edit_segments=(),settings=replace(job.settings,fps=job.settings.fps or float(index.fps)))
         return
     if stream:
-        with tempfile.TemporaryDirectory(prefix=".video-composition-", dir=parent) as folder:
+        with temporary_artifact(job.output_path, 'composition') as folder:
             plan = _composition_plan(Path(ffmpeg), job, cancelled=cancelled, indexes=indexes)
             audio = _render_audio_track(ffmpeg, job, Path(folder) / "audio.wav", cancelled=cancelled)
+            from .effect_stream import _source_color
             token = uuid.uuid4().hex
             _STREAMS[token] = _stream_feeder(Path(ffmpeg), job, plan, cancelled=cancelled)
             from .export_run_log import note_export
@@ -624,12 +704,13 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
                               duration_seconds=plan['frame_clock']['duration_seconds'],
                               export_context=dict(job.export_context or {}, composed_video_frame_clock=plan['frame_clock'],
                                   expected_output_audio=bool(audio) and job.settings.audio_codec != 'none',
+                                  _roughcut_color=_source_color(plan),
                                   raw_video_input=dict(token=token, width=plan['width'], height=plan['height'],
                                                        fps=plan['fps'], audio=bool(audio))))
             finally:
                 _STREAMS.pop(token, None)
         return
-    with tempfile.TemporaryDirectory(prefix=".video-composition-", dir=parent) as folder:
+    with temporary_artifact(job.output_path, 'composition') as folder:
         output = Path(folder) / "video.mkv"
         composed = compose_video(Path(ffmpeg), job, output, cancelled=cancelled, progress=progress,indexes=indexes)
         # Original ASS/Advanced timestamps remain in project time; media now
@@ -650,6 +731,13 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
     origin, rate = Fraction(str(start)), Fraction(str(fps))
     from ..timeline.studio_transitions import transition_windows
     windows=transition_windows(graph,'video')
+    from .mp4_source_ranges import truncation_check
+    missing = truncation_check(graph, job)
+    layers = graph.get('audio_mix') or () if getattr(job.settings, 'audio_codec', None) != 'none' else ()
+    for audio_path in {a['source_path'] for a in layers if a.get('source_path')}:
+        if missing(audio_path):
+            from .export_media import ExportMediaError
+            raise ExportMediaError('TRUNCATED_SOURCE', dict(path=audio_path), '所选素材范围包含已截断的数据')
     for track in graph['video_tracks']:
         if not track.get('enabled',True):continue
         for clip in track.get('clips',[]):
@@ -671,7 +759,7 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
             path=str(Path(asset['canonical_source']).resolve())
             try:
                 new=path not in indexes
-                if new:indexes[path]=probe_media(ffmpeg,path,cancelled=cancelled)
+                if new:indexes[path]=probe_media(ffmpeg,path,cancelled=cancelled,truncation_check=missing)
                 media=indexes[path]
             except Exception as exc:
                 if isinstance(exc,InterruptedError):raise
@@ -701,11 +789,11 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
                         timeline_pts=str(timeline),source_ms=float(value)*1000),exc) from exc
                 receipts.append(dict(clip_id=clip['id'],source_pts=str(value),resolved_pts=str(target),
                     timeline_frame_index=index,timeline_pts=str(timeline),boundary_clamped=target!=value,
-                    boundary_policy='existing MediaIndex.target: at most one source-frame interval; no duration/AV-tail extension',
+                    boundary_policy='hold the nearest decodable picture at container edges',
                     decoded_last_seconds=str(media.last),source_frame_interval=str(media.interval),
                     clip_first_output_frame=first,clip_last_output_frame=last,
                     export_start_seconds=start,export_duration_seconds=duration,export_fps=fps,export_frame_count=frame_count,
                     time_base=str(media.time_base),last_pts=media.pts[-1],frame_count=len(media.pts),probe_seconds=media.elapsed))
-    destination=Path(job.output_path).with_suffix('.preflight.json')
+    destination=diagnostic_path(job, '.preflight.json')
     destination.write_text(json.dumps(receipts,indent=2),encoding='utf-8')
     return indexes

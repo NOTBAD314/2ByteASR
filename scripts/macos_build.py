@@ -44,7 +44,7 @@ def native_host_problem() -> str:
 
 def input_paths(root: Path) -> list[Path]:
     selected=[]
-    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","installer")
+    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","installer","native/twobyte_engine")
     for directory in trees:
         parent=root/directory
         if not parent.exists(): continue
@@ -52,6 +52,7 @@ def input_paths(root: Path) -> list[Path]:
             if not path.is_file(): continue
             parts=set(path.relative_to(root).parts)
             if parts & {"node_modules",".git","__pycache__","tmp","logs","reports",".pytest_cache"}: continue
+            if directory.startswith("native") and parts & {"artifacts","target"}: continue
             if path.suffix.casefold() in {".pyc",".pyo",".exe",".dll",".pyd",".whl",".log",".2byteproj",".2byteasr"}: continue
             if path.name.casefold() in {"secrets.json","secrets.dat",".env"}: continue
             selected.append(path)
@@ -189,6 +190,43 @@ def native_brand_icon(source: Path, output: Path) -> dict:
             "source_sha256":sha256(original),"scope":"existing adopted brand; internal experimental bundle only"}
 
 
+def native_engine_module(folder: Path) -> Path:
+    found=sorted(folder.glob("twobyte_gpu*.so"))
+    if len(found)!=1: raise RuntimeError(f"Expected one compositing kernel in {folder}, found {len(found)}")
+    return found[0]
+
+
+def build_native_engine(source: Path,output: Path) -> dict:
+    """The compositing kernel (shape, text, paint and 3D layers) of the sealed snapshot, for the oldest supported macOS.
+
+    The app opens, edits and exports everything else without it, so a kernel that does not build leaves the app to
+    be inspected: the receipt says what happened and scripts/macos_ci_status.py fails the run.
+    """
+    from twobyteasr.system.macos_compatibility import MINIMUM_MACOS
+    log=output/"native-engine.log"
+    try:
+        run([sys.executable,"-X","utf8",source/"scripts/build_native_engine.py","--without-adapter","--target-dir",output/"native-engine"],
+            cwd=source,env=dict(os.environ,MACOSX_DEPLOYMENT_TARGET=MINIMUM_MACOS),log=log)
+        module=native_engine_module(source/"native/twobyte_engine/artifacts")
+        rustc=subprocess.check_output(["rustc","--version"],text=True,timeout=60).strip()
+    except (OSError,RuntimeError,subprocess.SubprocessError) as exc:
+        return dict(passed=False,error=str(exc),log=log.name)
+    return dict(passed=False,path=str(module),sha256=sha256(module),rustc=rustc)
+
+
+def verify_packaged_engine(app: Path,record: dict) -> dict:
+    """The kernel inside the app loads and draws. Without a graphics adapter (a build machine) only the CPU half."""
+    if record.get("error"): return record
+    from scripts.build_native_engine import check
+    try:
+        module=native_engine_module(app/"Contents/Frameworks/native")
+        about=check(Path(sys.executable),module,adapter=False)
+    except (OSError,RuntimeError,subprocess.SubprocessError,SystemExit) as exc:
+        return dict(record,error=str(exc))
+    # PyInstaller signs what it copies, so these bytes differ from the built ones.
+    return dict(record,passed=True,packaged=module.relative_to(app).as_posix(),packaged_sha256=sha256(module),**about)
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser()
     parser.add_argument("--source-sha",required=True)
@@ -204,7 +242,7 @@ def main(argv=None):
         print(json.dumps({"executed":False,"target":"darwin-arm64","lock":lock,
                           "output":str(args.output),"source_sha":args.source_sha,
                           "required_native_actions":["install pinned Python dependencies","verify native media","download hash-locked Node",
-                          "npm ci and native Chromium","fresh PyInstaller .app","bundle architecture/relocation checks","packaged startup smoke"]},ensure_ascii=False,indent=2))
+                          "npm ci and native Chromium","compositing kernel (Rust, maturin)","fresh PyInstaller .app","bundle architecture/relocation checks","packaged startup smoke"]},ensure_ascii=False,indent=2))
         return 0
     problem=native_host_problem()
     if problem: raise SystemExit(problem)
@@ -280,6 +318,7 @@ def main(argv=None):
     tools["node"]={"path":str(node),"sha256":sha256(node),"version":lock["node"]["version"]}
     receipt["native_tools"]=tools
     receipt["app_icon"]=native_brand_icon(source,output)
+    receipt["native_engine"]=build_native_engine(source,output)
     receipt["resolved_python_packages"]=subprocess.check_output([sys.executable,"-m","pip","freeze","--all"],text=True).splitlines()
     receipt["native_validation"]["native_dependencies_prepared"]=True
     receipt_path=output/"native-build-inputs.json"
@@ -310,6 +349,7 @@ def main(argv=None):
     if not compatibility['passed']:
         raise RuntimeError('Final app has incompatible native dependencies; see binary-compatibility.json')
     receipt['native_validation']['binary_compatibility']={'passed':True,'minimum_macos':MINIMUM_MACOS,'execution_verified':False}
+    receipt["native_engine"]=verify_packaged_engine(app,receipt["native_engine"])
     receipt["native_validation"].update(app_built=True,architecture_and_external_linkage_checked=True)
     # Preserve a real built .app before later model/desktop QA. A failed smoke
     # must not discard a usable artifact or turn it into an empty placeholder.

@@ -158,8 +158,12 @@ class SupportDialog(_SupportSurface):
             self.thanks = ThanksList(SPECIAL_THANKS)
             self.surface.body_layout.addWidget(self.thanks)
         self.hide_button = self.action('永久关闭「支持我」', "ghost")
+        # 2026-12-03 / 12-10 (user): every place people look for the author also offers 加入群聊.
+        self.community_button = self.action("加入群聊")
+        self.community_button.setObjectName("supportCommunity")
         self.close_button = self.action("关闭")
-        self.footer(self.hide_button, self.close_button)
+        self.footer(self.hide_button, self.community_button, self.close_button)
+        self.community_button.clicked.connect(self._open_community)
         self.hide_button.clicked.connect(self._confirm_hide)
         self.close_button.clicked.connect(self.reject)
         self.close_button.setDefault(True)
@@ -179,6 +183,10 @@ class SupportDialog(_SupportSurface):
         if not opened:
             QMessageBox.warning(self, tr("无法打开浏览器"),
                 tr("未能打开浏览器。请手动访问：\n{url}", url=address))
+
+    def _open_community(self):
+        from .community_links import open_community_dialog
+        return open_community_dialog(self)
 
     def _confirm_hide(self):
         if self._confirmation is not None:

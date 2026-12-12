@@ -21,6 +21,7 @@ GRADE = 'colorGradeV1'
 ADJUSTMENT = 'colorAdjustmentV1'
 SHADER = 'colorShadersV1'
 NATIVE = 'colorOfxFiltersV1'
+LOOKS = 'looksV1'             # drawn by looks_engine, after the grade
 
 
 def number(value, low, high):
@@ -250,6 +251,12 @@ def grade_controls(serialized):
 
 
 _gpu_retry_after = 0.
+from threading import local
+_paint_quality = local()
+
+
+def paint_failures():
+    return getattr(_paint_quality,'errors',0)
 
 
 def grade_frame(frame, settings=None, local_ms=0, *, backend='auto'):
@@ -302,25 +309,31 @@ def write_ffmpeg_cube(path, settings, size=65, local_ms=0):
             np.savetxt(output, evaluate(plane, spec, cube).reshape(-1,3), fmt='%.7f')
 
 
-def scope_data(frame, width=256, bins=256):
-    """BT.709 luma by horizontal location, and Cr (up) versus Cb (right). Row zero is top."""
+def waveform(frame, width=256, bins=256):
+    """BT.709 luma counts by horizontal location (``bins`` rows by ``width`` columns). Row zero is top."""
     if frame.dtype != np.uint8 or frame.ndim != 3 or frame.shape[-1] not in (3,4) or not (2 <= bins <= 1024 and 2 <= width <= 2048):
         raise ValueError('无效示波器尺寸或帧')
-    rgb = frame[..., :3].astype('f4')/255
-    luma = rgb @ LUMA
-    def quantize(values):
-        return np.rint(np.clip(values, 0, 1)*(bins-1)).astype(np.int32)
-    rows = bins-1-quantize(luma)
+    luma = frame[..., :3].astype('f4')/255 @ LUMA
+    rows = bins-1-np.rint(np.clip(luma, 0, 1)*(bins-1)).astype(np.int32)
     columns = np.arange(frame.shape[1])*width // frame.shape[1]
-    wave = np.bincount((rows*width+columns).ravel(), minlength=bins*width).reshape(bins,width)
-    cb = quantize(.5+(rgb[...,2]-luma)/1.8556)
-    cr = bins-1-quantize(.5+(rgb[...,0]-luma)/1.5748)
-    vector = np.bincount((cr*bins+cb).ravel(), minlength=bins*bins).reshape(bins,bins)
-    return wave, vector
+    return np.bincount((rows*width+columns).ravel(), minlength=bins*width).reshape(bins,width)
+
+
+def has_look(effects):
+    """True when the layer's look changes the picture."""
+    raw = (effects or {}).get(LOOKS)
+    if not raw:
+        return False
+    from .looks_engine import active
+    return active(raw)
+
+
+def changes_color(effects):
+    return bool(effects and any(effects.get(key) for key in (GRADE, SHADER, NATIVE))) or has_look(effects)
 
 
 def has_color(effects):
-    return bool(effects and any(effects.get(key) for key in (GRADE, SHADER, NATIVE, ADJUSTMENT)))
+    return bool(effects and effects.get(ADJUSTMENT)) or changes_color(effects)
 
 
 def rgba_array(image):
@@ -335,10 +348,55 @@ def rgba_image(pixels):
     return QImage(data.data, data.shape[1], data.shape[0], data.strides[0], QImage.Format_RGBA8888).copy()
 
 
-def color_image(image, effects, local_ms):
-    if not any(effects.get(key) for key in (GRADE, SHADER, NATIVE)):
+@lru_cache(maxsize=32)
+def _gpu_grade_table(serialized):
+    return np.ascontiguousarray(_separable_table(serialized).T,dtype=np.float32)
+
+
+def _grade_plan(size,opaque,serialized):
+    from .effect_shaders import Plan
+    plan = Plan(size,opaque=opaque)
+    plan.current = plan.run('channel_grade',aux=plan.table(_gpu_grade_table(serialized)))
+    return plan
+
+
+def _simple_gpu_grade(image, settings, local_ms):
+    if not settings or image.width()*image.height()<65536:
+        return None
+    spec = at_time(grade_spec(settings),local_ms)
+    if len(spec)==1 or any(spec.get(k) for k in ('lut','saturation','vibrance','hsl')):
+        return None
+    from .effect_gpu import shared
+    session = shared()
+    if not session.ready():
+        return None
+    from .live_effects import _owned, _packed
+    from PySide6.QtGui import QImage
+    packed = _packed(image)
+    size = packed.width(),packed.height()
+    opaque = packed.format()==QImage.Format_RGB32
+    plan = _grade_plan(size,opaque,json.dumps(spec,sort_keys=True))
+    output = session.render(packed.constBits(),size,plan)
+    return _owned(*output,opaque) if output is not None else None
+
+
+def color_image(image, effects, local_ms, source_ms=None):
+    """``image`` with the layer's grade, look, shaders and native filters, in this order.
+
+    ``source_ms`` is the time of the picture in its source: the look reads the layer's object masks there.
+    """
+    if not changes_color(effects):
         return image
+    if not (has_look(effects) or effects.get(SHADER) or effects.get(NATIVE)):
+        gpu = _simple_gpu_grade(image,effects.get(GRADE),local_ms)
+        if gpu is not None:
+            return gpu
     pixels = rgba_array(image)
+    look = effects[LOOKS] if has_look(effects) else None
+    if look:
+        from .looks_engine import render
+        pixels = render(grade_frame(pixels, effects.get(GRADE), local_ms), look, local_ms, masks=effects.get('object_masks'),
+                        source_ms=local_ms if source_ms is None else source_ms)
     records = effects.get(SHADER) or []
     if len(records) > 16:
         raise ValueError('每个片段最多可挂载 16 个着色器')
@@ -347,9 +405,9 @@ def color_image(image, effects, local_ms):
         with _shader_lock:
             session = _shader_service()
             filters = [(resolve_record(record), record.get('params'), float(local_ms)/1000) for record in records]
-            grade = at_time(grade_spec(effects.get(GRADE)), local_ms)
+            grade = {} if look else at_time(grade_spec(effects.get(GRADE)), local_ms)
             pixels = session.chain(pixels, grade if len(grade) > 1 else None, filters)
-    else:
+    elif not look:
         pixels = grade_frame(pixels, effects.get(GRADE), local_ms)
     native = effects.get(NATIVE) or []
     if not isinstance(native,list) or len(native)>8: raise ValueError('一个片段最多挂载 8 个原生滤镜')
@@ -372,9 +430,17 @@ def _shader_service():
     return session
 
 
-def adjustment(painter, effects, local_ms, opacity=1., *, source_ms=None):
+def adjustment(painter, effects, local_ms, opacity=1., *, source_ms=None, geometry=None, motion=None):
+    """Grade the canvas painted so far, then place it by the layer's own transform.
+
+    ``geometry`` is the layer's (local, matrix) from ``layer_geometry`` in device pixels,
+    ``motion`` its samples along the shutter (``adjustment_transform``).
+    """
     from PySide6.QtGui import QPainter
+    from . import adjustment_transform
     from .masked_picture import adjustment_masks, adjustment_result
+    if adjustment_transform.is_control(effects):
+        return
     stamp = local_ms if source_ms is None else source_ms
     records = effects.get('object_masks') or ()
     masks = adjustment_masks(records) if records else ()
@@ -383,8 +449,9 @@ def adjustment(painter, effects, local_ms, opacity=1., *, source_ms=None):
         return
     x = y = 0
     device = painter.device()
-    if (len(active) == 1 and active[0].use == 'adjust' and not active[0].invert
-            and not effects.get(SHADER) and not effects.get(NATIVE)):
+    placed = adjustment_transform.placements(geometry, motion, device.width(), device.height())
+    if (placed is None and len(active) == 1 and active[0].use == 'adjust' and not active[0].invert
+            and not effects.get(SHADER) and not effects.get(NATIVE) and not has_look(effects)):
         (x,y,r,b), alpha, _ = active[0].region_alpha(stamp,(device.width(),device.height()))
         if r <= x or b <= y:
             return
@@ -399,7 +466,9 @@ def adjustment(painter, effects, local_ms, opacity=1., *, source_ms=None):
         result = rgba_image(np.asarray(base))
     else:
         original = device.copy()
-        result = color_image(original, effects, local_ms)
+        result = color_image(original, effects, local_ms, stamp)
+        if placed is not None:
+            result = adjustment_transform.warp(result, placed, adjustment_transform.settings(effects)['edge_mode'])
         if masks:
             result = adjustment_result(original, result, records, stamp)
     painter.save()
@@ -417,13 +486,25 @@ def decorate_layers(layers, milliseconds):
     for layer in layers:
         effects = layer.get('effects') or {}
         if has_color(effects):
-            dynamic = effects.get(SHADER) or effects.get(NATIVE) or (effects.get(GRADE) or {}).get('keyframes')
-            stamp = max(0, milliseconds-layer['timeline_in_ms']) if dynamic else 0
-            fx = dict(color_pass=True, effects=effects, local_ms=stamp,
+            from .looks_engine import dynamic
+            moving = bool(effects.get(SHADER) or effects.get(NATIVE) or (effects.get(GRADE) or {}).get('keyframes')
+                          or dynamic(effects.get(LOOKS)))
+            stamp = max(0, milliseconds-layer['timeline_in_ms']) if moving else 0
+            fx = dict(color_pass=True, effects=effects, local_ms=stamp, moving=moving,
                       mask_source_ms=layer.get('source_ms', stamp) if effects.get('object_masks') else 0, prior=layer.get('transition_fx'))
             layer = dict(layer, transition_active=True, transition_fx=fx)
         result.append(layer)
     return result
+
+
+def later(fx, ahead_ms, source_ms):
+    """The colour pass of a picture drawn ``ahead_ms`` after the last visit of the GUI thread, taken at ``source_ms``."""
+    moved = dict(fx)
+    if fx.get('moving'):
+        moved['local_ms'] = max(0, fx['local_ms']+ahead_ms)
+    if fx['effects'].get('object_masks'):
+        moved['mask_source_ms'] = source_ms
+    return moved
 
 
 def install_preview_painter():
@@ -441,20 +522,28 @@ def install_preview_painter():
         effects, stamp = fx['effects'], fx['local_ms']
         try:
             if effects.get('fxLayer') == 'adjustment' and (fx.get('prior') or {}).get('catalog'):
-                return previous(painter, size, image, local, matrix, fx['prior'], opacity=opacity, mode=mode)
+                prior = dict(fx['prior'], motion=fx['motion']) if fx.get('motion') else fx['prior']
+                return previous(painter, size, image, local, matrix, prior, opacity=opacity, mode=mode)
             if effects.get(ADJUSTMENT):
-                return adjustment(painter, effects, stamp, opacity, source_ms=fx.get('mask_source_ms', stamp))
-            image = color_image(image, effects, stamp)
-            if fx['prior']:
-                return previous(painter, size, image, local, matrix, fx['prior'], opacity=opacity, mode=mode)
+                return adjustment(painter, effects, stamp, opacity, source_ms=fx.get('mask_source_ms', stamp),
+                                  geometry=(local, matrix), motion=fx.get('motion'))
+            image = color_image(image, effects, stamp, fx.get('mask_source_ms'))
+            prior = fx['prior']
+            if fx.get('motion'):        # a shape or text layer with an open shutter
+                from .layer_shutter import with_motion
+                prior = with_motion(prior, fx['motion'], effects)
+            if prior:
+                return previous(painter, size, image, local, matrix, prior, opacity=opacity, mode=mode)
             painter.save()
             try:
                 painter.setRenderHint(QPainter.SmoothPixmapTransform)
-                painter.setOpacity(opacity); painter.setCompositionMode(mode); painter.setTransform(matrix)
-                painter.drawImage(local, image)
+                painter.setOpacity(opacity); painter.setTransform(matrix)
+                from .blend_modes import draw
+                draw(painter, local, image, mode)
             finally:
                 painter.restore()
         except (ValueError, OSError, KeyError, RuntimeError, TypeError) as exc:
+            _paint_quality.errors = paint_failures()+1
             painter.save()
             try:
                 painter.resetTransform(); painter.fillRect(0, 0, *size, QColor('#38121a'))

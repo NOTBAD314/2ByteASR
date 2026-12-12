@@ -27,7 +27,8 @@ def shared_static_cue(project,cue):
     """A generated effect ID can still describe an entirely static cue."""
     from ..rendering.advanced_renderer import recipe_payload_for_cue
     from ..caption_style.caption_keyframes import animated
-    if animated(cue) or not shared_static_recipe(recipe_payload_for_cue(project,cue)):return False
+    from ..caption_style.caption_parents import moves
+    if animated(cue) or moves(project,cue) or not shared_static_recipe(recipe_payload_for_cue(project,cue)):return False
     if cue.effect_id in ('','none'):return True
     effect=project.effects.get(cue.effect_id)
     if not isinstance(effect,dict) or set(effect)-{'entry','exit'}:return False

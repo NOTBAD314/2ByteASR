@@ -14,16 +14,20 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF
 
+from ..playback import layer_crop
 from ..playback.video_compositor import layer_geometry
 from .video_keyframe_editor import FIELDS, MOTION, sampled_transform
 
 _POSITION = {field.key: field for field in FIELDS if field.key in ('position_x', 'position_y')}
 
 
-def anchored_position(transform, anchor, canvas, source):
+def anchored_position(transform, anchor, canvas, source, effects=None):
     """(position_x, position_y) that keeps the picture still with ``anchor`` as its new anchor."""
     width, height = canvas
-    local, matrix = layer_geometry(width, height, {'transform': transform}, *source)
+    local, matrix = layer_geometry(width, height, {'transform': transform, 'effects': effects}, *source)
+    crop = layer_crop.of(effects)
+    if crop is not None and crop.zoom:
+        local = layer_crop.visible(local, effects)      # the anchor is placed on what fills the canvas
     spot = QPointF(local.left() + float(anchor[0]) * local.width(), local.top() + float(anchor[1]) * local.height())
     held = matrix.map(spot)
     return held.x() / max(1., float(width)), held.y() / max(1., float(height))
@@ -45,7 +49,7 @@ def compensate(transform, effects, anchor, canvas, source, playhead_ms=None):
     pose = base
     if not keyed_position and other_keys and playhead_ms is not None:
         pose = sampled_transform(base, effects, playhead_ms, modifiers=False)
-    x, y = anchored_position(pose, anchor, canvas, source)
+    x, y = anchored_position(pose, anchor, canvas, source, effects)
     values = dict(base, anchor_x=anchor[0], anchor_y=anchor[1],
                   position_x=_POSITION['position_x'].clean(x), position_y=_POSITION['position_y'].clean(y))
     if not keyed_position:
@@ -57,7 +61,7 @@ def compensate(transform, effects, anchor, canvas, source, playhead_ms=None):
         moved = []
         for ms, value, curve in points:
             at = sampled_transform(base, effects, ms, modifiers=False)
-            new = anchored_position(at, anchor, canvas, source)[key == 'position_y']
+            new = anchored_position(at, anchor, canvas, source, effects)[key == 'position_y']
             moved.append([int(ms), field.clean(new), curve])
             stamps.add(int(ms))
         if moved:

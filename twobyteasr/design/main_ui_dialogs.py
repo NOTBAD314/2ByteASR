@@ -177,15 +177,22 @@ class _FadingBackdrop(QFrame):
 
     def set_progress(self, alpha) -> None:
         self.alpha = alpha
-        if self.shade is not None:
+        if hasattr(self.shade,'dim'):
+            self.shade.dim(alpha)
+        elif self.shade is not None:
             self.shade.update()
         else:
             self.update()
 
     def retire(self) -> None:
         if self.shade is not None:
-            self.shade.hide()
-            self.shade.deleteLater()
+            if hasattr(self.shade,'release'):
+                self.shade.release()
+                if self.shade is not getattr(self.shade.cover,'_idle_scrim',None):
+                    self.shade.deleteLater()
+            else:
+                self.shade.hide()
+                self.shade.deleteLater()
             self.shade = None
         self.hide()
         self.deleteLater()
@@ -258,8 +265,8 @@ class _FadingBackdrop(QFrame):
             return
         curve = tokens.easing_curve(tween)
         began = time.perf_counter()
-        timer = self._fade = QTimer(self)
-        timer.setTimerType(Qt.TimerType.PreciseTimer)
+        from .frame_clock import FrameTimer
+        timer = self._fade = FrameTimer(self,motion=True)
         if self.shade is None:
             self._hold_window()
 
@@ -342,7 +349,8 @@ class SpringDialog(QDialog):
         if guards is None:
             guards = app._spring_dialog_guards = []
         guards.append(guard)
-        app.installEventFilter(guard)
+        from ..design.app_events import listen_types
+        listen_types(guard, 'KeyPress', 'KeyRelease', 'MouseButtonDblClick', 'MouseButtonPress', 'MouseButtonRelease', 'Shortcut', 'ShortcutOverride', 'Wheel')
         self.setWindowModality(Qt.NonModal)
         self.show()
         self.raise_()
@@ -354,7 +362,8 @@ class SpringDialog(QDialog):
             if guard in guards:
                 guards.remove(guard)
             if isValid(guard):
-                app.removeEventFilter(guard)
+                from ..design.app_events import unlisten
+                unlisten(guard)
             if isValid(self):
                 self.finished.disconnect(completed)
                 guard.deleteLater()
@@ -481,7 +490,8 @@ class SpringDialog(QDialog):
             cover = stage_cover(host)
             if cover is not None:
                 cover.stack_over_owner()
-                backdrop.shade = _SettingsShade(backdrop, cover)
+                from .window_scrim import acquire
+                backdrop.shade = acquire(backdrop,cover) or _SettingsShade(backdrop, cover)
             if self.UNIFIED_TRANSITION:
                 backdrop.flight_owned = handles(self)
             backdrop.show()

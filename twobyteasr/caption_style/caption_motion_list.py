@@ -13,7 +13,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
-from ..studio.video_motion_list import KEYS_W, NAME_W, VALUE_W, _Icon, _dark, _theme, colour, short_time, style_number
+from ..studio.video_motion_list import (DIVIDER_W, KEYS_W, NAME_W, VALUE_W, SplitColumns, ValueGrid, _Icon, _dark, _theme,
+                                       colour, short_time, style_number)
 from .caption_keyframes import layer
 
 GROUPS = dict(position=('position_x', 'position_y'), scale=('scale_x', 'scale_y'), rotation=('rotation',),
@@ -179,26 +180,22 @@ class CaptionMotionRow(QFrame):
         row = QHBoxLayout(self)
         row.setContentsMargins(4, 0, 4, 0)
         row.setSpacing(0)
-        head = QWidget()
+        self.head = head = QWidget()
         head.setFixedWidth(NAME_W)
         head_row = QHBoxLayout(head)
         head_row.setContentsMargins(2, 0, 4, 0)
         head_row.setSpacing(6)
         self.icon = _Icon(name)
         head_row.addWidget(self.icon)
-        label = QLabel(TITLES[name])
+        self.label = label = QLabel(TITLES[name])
         label.setObjectName('motionRowName')
         head_row.addWidget(label, 1)
         row.addWidget(head)
-        box = QWidget()
-        box.setFixedWidth(CAPTION_VALUE_W)
-        value_row = QHBoxLayout(box)
-        value_row.setContentsMargins(0, 0, 0, 0)
-        value_row.setSpacing(2)
         for widget in values:
             if hasattr(widget, 'value'):
                 style_number(widget, name)
-            value_row.addWidget(widget, 1 if hasattr(widget, 'value') else 0, Qt.AlignmentFlag.AlignVCenter)
+        self.box = box = ValueGrid(values)
+        box.setFixedWidth(CAPTION_VALUE_W)
         row.addWidget(box)
         holder = QWidget()
         holder.setFixedWidth(KEYS_W)
@@ -209,19 +206,20 @@ class CaptionMotionRow(QFrame):
         keys.next.setFixedSize(15, 28)
         keys.diamond.setFixedSize(22, 22)
         row.addWidget(holder)
+        row.addSpacing(DIVIDER_W)                  # the list's divider sits here
         self.track = CueKeyTrack(owner, name)
         row.addWidget(self.track, 1)
         tint = colour(name).name()
         theme = _theme()
         self.setStyleSheet(
             f" QLabel#motionRowName {{ color: {theme.text}; font-weight: 500; }}"
-            f" QAbstractSpinBox {{ background: transparent; border: 0; border-bottom: 1px dotted {tint};"
+            f" QAbstractSpinBox {{ background: transparent; border: 0;"
             f" color: {tint}; font-size: 14px; font-weight: 600; padding: 0 1px; border-radius: 4px; }}"
             f" QAbstractSpinBox:hover {{ background: {theme.surface_elevated}; }}"
-            f" QAbstractSpinBox:disabled {{ color: {theme.disabled}; border-bottom-color: {theme.border}; }}")
+            f" QAbstractSpinBox:disabled {{ color: {theme.disabled}; }}")
 
 
-class CaptionMotionList(QWidget):
+class CaptionMotionList(QWidget, SplitColumns):
     """Ruler and four rows over the cue; ``refresh`` follows the playhead and the keys."""
 
     def __init__(self, panel, editor):
@@ -235,10 +233,11 @@ class CaptionMotionList(QWidget):
         layout.setSpacing(2)
         header = QHBoxLayout()
         header.setContentsMargins(4, 0, 4, 0)
-        hint = QLabel('数字按住左右拖：Shift 快 · Alt 细')
+        self.hint = hint = QLabel('数字按住左右拖：Shift 快 · Alt 细')
         hint.setObjectName('softMeta')
         hint.setFixedWidth(NAME_W + CAPTION_VALUE_W + KEYS_W)
         header.addWidget(hint)
+        header.addSpacing(DIVIDER_W)
         self.ruler = CueRuler(self)
         header.addWidget(self.ruler, 1)
         layout.addLayout(header)
@@ -251,6 +250,16 @@ class CaptionMotionList(QWidget):
         }
         for row in self.rows.values():
             layout.addWidget(row)
+        self._init_split('studio/caption_motion_split', CAPTION_VALUE_W)
+        self.apply_split()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.apply_split()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.apply_split()
 
     def pick(self, name, ms):
         """A diamond (or nothing): the key editor's selection follows, and its row opens or closes."""

@@ -8,10 +8,11 @@ PREVIEW_SCALE = "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio
 
 
 class ExportPreview:
-    def __init__(self, callback, start=0, *, job=None, warning=None):
+    def __init__(self, callback, start=0, *, job=None, warning=None, phase='已烧录字幕'):
         from .export_run_log import current_export_log
         self.callback, self.start = callback, start
         self.job, self.warning, self.logger = job, warning, current_export_log()
+        self.phase = phase              # shown beside the frame's time under the picture
         self.failure = None
         self.last_received_ms = self.last_delivered_ms = None
         self.server = socket.socket()
@@ -84,7 +85,7 @@ class ExportPreview:
                         self.last_received_ms=milliseconds
                         pixels = frame.to_ndarray(format='bgra')
                         image = QImage(pixels.data, frame.width, frame.height, pixels.strides[0], QImage.Format.Format_ARGB32).copy()
-                        self.callback(image, milliseconds, '已烧录字幕')
+                        self.callback(image, milliseconds, self.phase)
                         self.last_delivered_ms=milliseconds
                     except Exception as error:
                         self._warn(error)

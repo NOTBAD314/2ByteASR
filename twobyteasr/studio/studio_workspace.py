@@ -527,6 +527,17 @@ class StudioWorkspaceBuilder:
         page.canvas_background_button.clicked.connect(lambda: open_canvas_background(page))
         page.canvas_background_button.setParent(page)
         page.canvas_background_button.hide()
+        # 2026-12-09: 章节进度条 — its window from here too (its card is first on the 视频 page);
+        # 2026-12-10 the window is the 章节向导 (Alt+C).
+        page.chapter_bar_button = QPushButton(tr('章节向导…'))
+        page.chapter_bar_button.setObjectName('studioButton')
+        bind_text(page.chapter_bar_button, '分章、外观、位置三步做画面上的章节进度条，预览和成片一样', property='toolTip')
+        def open_wizard():
+            from .chapter_wizard import open_chapter_wizard
+            open_chapter_wizard(page)
+        page.chapter_bar_button.clicked.connect(open_wizard)
+        page.chapter_bar_button.setParent(page)
+        page.chapter_bar_button.hide()
         # 2026-10-13: punctuation style (添加标点 / 不加标点 / 保留原文) for preview
         # and every export; the manuscript is never rewritten by the choice.
         page.punctuation_button = MenuPushButton("标点")
@@ -610,12 +621,14 @@ class StudioWorkspaceBuilder:
         # signal/shortcut ownership and are used by the menu actions.
         # 2026-11-10 (user): 打开已有工程 (folder button on the left) and
         # 进入审核模式 (「▶ 开始审核」in the subtitle list) left this menu.
-        page._studio_toolbar_overflow_widgets = (clip_assistant, page.canvas_background_button, page.studio_usage_button)
+        page._studio_toolbar_overflow_widgets = (clip_assistant, page.canvas_background_button, page.chapter_bar_button,
+                                                 page.studio_usage_button)
         # Menu groups, in this order; anything not listed goes under 视图.
         page._studio_overflow_groups = (
             ('工具', (find_replace, script_match, page.speaker_manager_button, clip_assistant,
                       page.report_problem_button)),
-            ('设置', (page.punctuation_button, shortcut_entry, page.canvas_background_button, page.studio_usage_button)),
+            ('设置', (page.punctuation_button, shortcut_entry, page.canvas_background_button, page.chapter_bar_button,
+                      page.studio_usage_button)),
         )
         page._studio_compact_commands = (page.speaker_manager_button, shortcut_entry, find_replace, script_match)
         yield from _gui_slice.checkpoint()
@@ -632,6 +645,8 @@ class StudioWorkspaceBuilder:
         page.workspace_more_button = overflow
         yield from _gui_slice.checkpoint()
         overflow_menu=create_studio_menu(overflow, theme_on_show=True)
+        from .studio_prerender import WorkArea
+        page._render_work_area = WorkArea(page)
         def update_workspace_menu():
             overflow_menu.clear()
             sources = page._studio_toolbar_overflow_widgets
@@ -668,6 +683,7 @@ class StudioWorkspaceBuilder:
                 action.triggered.connect(lambda _checked=False, button=source: button.click())
             from .quick_command_palette import add_tools_menu
             add_tools_menu(page, overflow_menu)
+            overflow_menu.addAction(page._render_work_area.action)
             # 2026-12-03 (user, design ③): 插件 left the tool-panel header.
             from .plugin_manager_ui import open_plugins
             overflow_menu.addSeparator()
@@ -678,6 +694,12 @@ class StudioWorkspaceBuilder:
         overflow.setProperty('hideMenuIndicator', True)  # "•••" already says "more"
         # Ends the middle commands, so 压制成片 stays rightmost (2026-10-21, user).
         bar.insertWidget(bar.indexOf(export_track), overflow)
+        # 2026-12-09 (user): background exports stay in view while the next project is edited.
+        from ..exports.background_exports_ui import BackgroundExportButton
+        page.background_export_button = BackgroundExportButton(
+            toolbar, studio=True,
+            refit=lambda: page._sync_navigation_chrome() if hasattr(page, "_studio_compact_commands") else None)
+        bar.insertWidget(bar.indexOf(export_track), page.background_export_button)
         from ..design.presentation import button_role
         yield from _gui_slice.checkpoint()
         for button, role, icon_name in (
@@ -687,6 +709,7 @@ class StudioWorkspaceBuilder:
             (page.bilingual_toggle_button,'secondary','fa5s.language'),
             (page.studio_usage_button,'secondary','fa5s.chart-bar'),
             (page.canvas_background_button,'secondary','fa5s.fill-drip'),
+            (page.chapter_bar_button,'secondary','fa5s.stream'),
             (page.review_mode_button,'secondary','fa5s.glasses'),
             (find_replace,'secondary','fa5s.exchange-alt'),
             (script_match,'secondary','fa5s.align-left'),
@@ -852,6 +875,9 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         page.video_compositor.transform_preview.connect(page._video_transform_previewed)
         page.video_compositor.transform_committed.connect(page._video_transform_committed)
+        from . import space_ui
+        page.video_compositor.space_preview.connect(lambda *args: space_ui.preview_space(page, *args))
+        page.video_compositor.space_committed.connect(lambda *args: space_ui.commit_space(page, *args))
         from .canvas_fit_menu import install as install_fit_menu
         install_fit_menu(page)  # 2026-12-05: 适应画布 / 铺满画布 on a right-click of the selected clip
         # 2026-12-05: corner drags on the canvas follow the 视频 page's 等比 link (built later; on until then).
@@ -983,7 +1009,8 @@ class StudioWorkspaceBuilder:
         # Each transport keeps its own intent. The source's hideEvent pauses
         # that source; opening its tab never pauses or rebinds the sequence.
         page.upper_splitter.insertWidget(0, page.source_tabs)
-        video_layout.addWidget(overlay_host, 1)
+        from . import space_views
+        video_layout.addWidget(space_views.install(page, overlay_host, video_host), 1)      # the monitor and its 3D views
         page.video.install_object_masks(page, video_layout)
         page.micro_upgrade_pill = MicroUpgradePill(video_host)
         page.micro_upgrade_pill.hide()
@@ -1115,6 +1142,7 @@ class StudioWorkspaceBuilder:
         page.position_overlay.font_size_committed.connect(page._position_overlay_font_committed)
         yield from _gui_slice.checkpoint()
         page.position_overlay.position_cancelled.connect(page._position_overlay_cancelled)
+        getattr(page.undo_stack, 'inspectorIndexChanged', page.undo_stack.indexChanged).connect(page._carried_captions_moved)
         page.position_overlay.doubleClickRequested.connect(page._edit_caption_from_canvas)
         page.position_overlay.interaction_started.connect(
             page._position_overlay_interaction_started
@@ -1331,13 +1359,13 @@ class StudioWorkspaceBuilder:
         yield '素材面板'
         from .tool_panel_pages import append_pages
         append_pages(page, self._scroll_context_panel)
-        for index, tip in enumerate(("AI设计", "样式", "动效", "视频", "剪辑助手", "素材", "蒙版", "调色", "关键帧")):
+        for index, tip in enumerate(("AI设计", "样式", "动效", "视频", "剪辑助手", "素材", "蒙版", "调色", "本机素材库")):
             page.context_drawer.setTabToolTip(index, tip)
         install_themed_tabs(page.context_drawer, [
             ("fa5s.magic", "secondary"), ("fa5s.palette", "secondary"),
             ("fa5s.play-circle", "secondary"), ("fa5s.expand-arrows-alt", "secondary"), ("fa5s.cut", "secondary"),
             ("fa5s.photo-video", "secondary"), ("fa5s.mask", "secondary"), ("fa5s.adjust", "secondary"),
-            ("fa5s.key", "secondary"),
+            ("fa5s.archive", "secondary"),
         ])
         page.context_drawer.currentChanged.connect(page._remember_context_tab)
         from .tool_tab_bar import ToolTabSelector
@@ -1435,7 +1463,14 @@ class StudioWorkspaceBuilder:
             bridge = menu.addAction('修复字幕闪轴 / 衔接短空隙', lambda: bridge_short_gaps(page))
             bridge.setToolTip(tr('上一条字幕的结束接到下一条的开始；下一条的开始时间不变，可撤销'))
             supplement = menu.addAction('导入已听审的补录字幕…', page._open_supplement_import_dialog)
-            for action in (selected, every, bridge, supplement):
+            # 2026-12-09: retime the current track / review an external subtitle against it.
+            from .subtitle_sync_ui import open_subtitle_sync
+            from .subtitle_diff_ui import open_subtitle_diff
+            retime = menu.addAction(tr('字幕时间同步…'), lambda: open_subtitle_sync(page))
+            retime.setToolTip(tr('当前这条字幕所在的轨道：按语音自动对齐、整体平移、换算帧率或两点拉伸，可撤销'))
+            compare = menu.addAction(tr('与外部字幕比较…'), lambda: open_subtitle_diff(page))
+            compare.setToolTip(tr('逐条看外部 SRT / ASS 和当前轨道的文字、时间差异，选中的采用，一次撤销'))
+            for action in (selected, every, bridge, supplement, retime, compare):
                 action.setEnabled(page.project is not None)
 
         def stacking_menu(point):
@@ -1613,6 +1648,8 @@ class StudioWorkspaceBuilder:
         page.preview_scale_box.setVisible(preview_surface() != "embedded-qt-video-sink")
         yield from _gui_slice.checkpoint()
         timeline_toolbar.addWidget(page.preview_scale_box)
+        from . import space_views
+        timeline_toolbar.addWidget(space_views.install_button(page))
         timeline_toolbar.addWidget(_icon_label("fa5s.volume-up"))
         page.volume_slider = QSlider(Qt.Orientation.Horizontal)
         page.volume_slider.setRange(0, 100)
@@ -2018,6 +2055,8 @@ class StudioWorkspaceBuilder:
         page.timeline.edit_blocked.connect(page.save_state.setText)
         page.timeline.video_lock_toggled.connect(page._toggle_video_lock)
         page.timeline.video_track_action_requested.connect(page._video_track_action)
+        from .nested_sequence_ui import open_nested_sequence
+        page.timeline.nested_sequence_requested.connect(lambda track, clip: open_nested_sequence(page, track, clip))
         page.timeline.audio_track_action_requested.connect(page._audio_track_action)
         from .timeline_track_gain import connect as connect_track_gain
         connect_track_gain(page)
@@ -2091,6 +2130,9 @@ class StudioWorkspaceBuilder:
         from .timeline_add_track import install_add_track_button
         yield from _gui_slice.checkpoint()
         install_add_track_button(page)
+        # 2026-12-10: 轨道高度 next to "+" (replaces the right-edge grips).
+        from .timeline_track_height import install_track_height_button
+        install_track_height_button(page)
         # The toolbar layout (SetMinimumSize) derives the host minimum from
         # the toolbar and the timeline; no fixed floor (2026-10-22).
         # 2026-11-09 (user: tracks squeezed): height changes above the
@@ -2991,6 +3033,11 @@ class StudioWorkspaceBuilder:
         page.video_transform_selection_label.setWordWrap(True)
         chip_row.addWidget(page.video_transform_selection_label, 1)
         yield from _gui_slice.checkpoint()
+        # 2026-12-10 章节向导: the 章节进度条 card (project-wide) comes first; folded at the end of the
+        # page, under the clip cards, nobody found it.
+        from .chapter_bar_ui import build_chapter_bar_card
+        build_chapter_bar_card(page, layout)
+        yield from _gui_slice.checkpoint()
         layout.addWidget(chip)
         # 2026-10-24 (user): captions move here too. A selected caption shows
         # its 位置与变换 card in place of the clip cards (the two selections
@@ -3059,9 +3106,40 @@ class StudioWorkspaceBuilder:
         )
         yield from _gui_slice.checkpoint()
         page.video_transform_controls = []
-        for index in (0, 1, 2, 3, 4, 6, 7):
+        for index in (0, 1, 2, 3, 4):
             _label, name, minimum, maximum, suffix = controls[index]
             control = spin(name, minimum, maximum, suffix)
+            setattr(page, name, control)
+            page.video_transform_controls.append(control)
+        # 2026-12-09 (A3): 锚点 X / Y are a row of the card (percent of the picture, as the 3×3 grid
+        # wrote them). A change moves the anchor and keeps the picture still, like the grid did:
+        # nothing is previewed while dragging (the picture would not move) and the release or Enter
+        # is one undo step through apply_anchor.
+        from .video_motion_list import TrimmedSpin
+
+        def commit_anchor(*_args):
+            if getattr(page, "_updating_video_transform_ui", False):
+                return
+            track, clip = page._selected_video_clip()
+            if track is None or clip is None:
+                return
+            wanted = (page.video_anchor_x.value() / 100., page.video_anchor_y.value() / 100.)
+            stored = (float(clip.transform.anchor_x), float(clip.transform.anchor_y))
+            if all(abs(a - b) <= 0.000051 for a, b in zip(wanted, stored)):
+                return                         # focus left without an edit (two decimals shown)
+            from .anchor_compensation import apply_anchor
+            if not apply_anchor(page, *wanted):
+                from .video_property_keys import shown_transform
+                page._set_video_transform_controls(shown_transform(page, clip))
+        for index in (6, 7):
+            _label, name, minimum, maximum, _suffix = controls[index]
+            control = TrimmedSpin()
+            control.setObjectName(name)
+            control.setRange(minimum, maximum)
+            control.setDecimals(2)
+            control.setSingleStep(1.0)
+            control.editingFinished.connect(commit_anchor)
+            control.scrubFinished.connect(commit_anchor)
             setattr(page, name, control)
             page.video_transform_controls.append(control)
 
@@ -3076,20 +3154,23 @@ class StudioWorkspaceBuilder:
             return row
 
         # 2026-12-05 (user, draft version 4): no small preview picture and no value shown twice.
-        # 位置 / 缩放 / 旋转 / 不透明度 are one list with their keyframes (video_motion_list), the
-        # Motion-style easing editor and the anchor grid below; 适配 moved to the canvas's right-click.
-        page.video_transform_reset = QPushButton('重置')
+        # 位置 / 缩放 / 锚点 / 旋转 / 不透明度 are one list with their keyframes (video_motion_list,
+        # draft A3 since 2026-12-09) and the Motion-style easing editor below it; 适配 moved to the
+        # canvas's right-click.
+        # 2026-12-10 (user): 重置 became 恢复默认值 — it used to key the defaults at the playhead
+        # when a value had keys, so the animation stayed; now the keys of these values go too.
+        page.video_transform_reset = QPushButton('恢复默认值')
         page.video_transform_reset.setObjectName('studioButton')
         page.video_transform_reset.setProperty('softRole', 'ghost')
         page.video_transform_reset.setProperty('softSize', 'sm')
         page.video_transform_reset.setProperty('flexibleWidth', True)
-        bind_text(page.video_transform_reset, '重设位置、缩放、旋转、不透明度和锚点', property='toolTip')
+        bind_text(page.video_transform_reset,
+                  '位置居中、缩放 100%、方向和旋转 0°、锚点居中、不透明度 100%、混合模式正常，并清除这些值的关键帧（一步撤销）',
+                  property='toolTip')
 
         def reset_transform():
-            track, clip = page._selected_video_clip()
-            if track is not None and clip is not None:
-                from ..projects.studio_project import VideoTransform
-                page._video_transform_committed(track.id, clip.id, vars(VideoTransform()))
+            from .video_property_keys import restore_defaults
+            restore_defaults(page)
         page.video_transform_reset.clicked.connect(reset_transform)
         motion_card = FoldCard("变换", expanded=True, trailing=page.video_transform_reset)
         yield from _gui_slice.checkpoint()
@@ -3118,9 +3199,9 @@ class StudioWorkspaceBuilder:
         page.video_scale_link.toggled.connect(_scale_link_toggled)
         yield from _gui_slice.checkpoint()
         # The position reads as canvas pixels (960 540); the percent boxes stay as the values the rest
-        # of Studio reads, hidden, like the anchor boxes (the grid and the canvas set the anchor).
+        # of Studio reads, hidden.
         from .video_property_keys import PixelPosition, PropertyKeys
-        for hidden in (page.video_position_x, page.video_position_y, page.video_anchor_x, page.video_anchor_y):
+        for hidden in (page.video_position_x, page.video_position_y):
             hidden.setParent(motion_card)
             hidden.hide()
 
@@ -3141,25 +3222,21 @@ class StudioWorkspaceBuilder:
         page.video_transform_controls.append(page.video_opacity)
         page._video_slider_rows = []
         page.video_blend_mode = QComboBox(motion_card)
-        for blend_label, blend_value in (
-            ("正常", "normal"),
-            ("屏幕", "screen"),
-            ("正片叠底", "multiply"),
-            ("叠加", "overlay"),
-            ("柔光", "softLight"),
-            ("线性减淡", "addition"),
-        ):
-            page.video_blend_mode.addItem(blend_label, blend_value)
+        from ..playback.blend_modes import LABELS as blend_labels, MODES as blend_values
+        for blend_value in blend_values:        # 2026-12-10: the full Photoshop / After Effects set, in groups
+            page.video_blend_mode.addItem(blend_labels[blend_value], blend_value)
         page.video_blend_mode.activated.connect(page._video_effects_control_committed)
         page.video_blend_mode.hide()
         yield from _gui_slice.checkpoint()
         from .video_motion_list import EaseEditor, MotionList, blend_chip, style_number
         page.video_motion_list = MotionList(page)
         for name, boxes in (('position', (pixel_x, pixel_y)), ('scale', (page.video_scale_x, page.video_scale_y)),
+                            ('anchor', (page.video_anchor_x, page.video_anchor_y)),
                             ('rotation', (page.video_rotation,)), ('opacity', (page.video_opacity,))):
             for box in boxes:
                 style_number(box, name)
-        for box, suffix in ((pixel_x, ''), (pixel_y, ''), (page.video_scale_x, ''), (page.video_scale_y, '')):
+        for box, suffix in ((pixel_x, ''), (pixel_y, ''), (page.video_scale_x, ''), (page.video_scale_y, ''),
+                            (page.video_anchor_x, ''), (page.video_anchor_y, '')):
             box.setSuffix(suffix)
         page.video_scale_x.setDecimals(1)
         page.video_scale_y.setDecimals(1)
@@ -3169,23 +3246,16 @@ class StudioWorkspaceBuilder:
         page.video_motion_list.add_row('position', '位置', (pixel_x, pixel_y), page.video_property_keys['position'])
         page.video_motion_list.add_row('scale', '缩放', (page.video_scale_x, page.video_scale_y, page.video_scale_link),
                                        page.video_property_keys['scale'])
+        page.video_motion_list.add_anchor_row((page.video_anchor_x, page.video_anchor_y))
         page.video_motion_list.add_row('rotation', '旋转', (page.video_rotation,), page.video_property_keys['rotation'])
         page.video_motion_list.add_row('opacity', '不透明度', (page.video_opacity, page.video_blend_chip),
                                        page.video_property_keys['opacity'])
         body.addWidget(page.video_motion_list)
         yield from _gui_slice.checkpoint()
-        from .keyframe_tools import AnchorGrid
-        from .anchor_compensation import apply_anchor
-        page.video_anchor_grid = AnchorGrid(side=78)
-        page.video_anchor_grid.reader = lambda: (page.video_anchor_x.value() / 100., page.video_anchor_y.value() / 100.)
-        page.video_anchor_grid.picked.connect(lambda ax, ay: apply_anchor(page, ax, ay))
-        page.video_anchor_label = QLabel()
-        page.video_anchor_label.setObjectName('softMeta')
-
-        page.video_ease_editor = EaseEditor(page, page.video_motion_list, page.video_anchor_grid, page.video_anchor_label)
-        for box in (page.video_anchor_x, page.video_anchor_y):
-            box.valueChanged.connect(lambda *_: page.video_ease_editor.refresh())
+        page.video_ease_editor = EaseEditor(page, page.video_motion_list)
         body.addWidget(page.video_ease_editor)
+        from .space_rows import install as install_space_rows
+        install_space_rows(page, motion_card)       # the 3D switch and 位置 Z / 方向 / X 旋转 / Y 旋转
         yield from _gui_slice.checkpoint()
         # No more stacking of X under Y (fields shrink with the drawer).
         page._video_axis_pairs = []
@@ -3197,6 +3267,33 @@ class StudioWorkspaceBuilder:
         page.video_fit_mode.activated.connect(page._video_fit_mode_committed)
         page.video_fit_mode.hide()
         clip_layout.addWidget(motion_card)
+        yield from _gui_slice.checkpoint()
+        # 2026-12-09: 裁剪 for a picture, 调整图层 for an adjustment layer; only one of them shows.
+        from .layer_cards import LayerCards
+        page.layer_cards = LayerCards(page, clip_layout)
+        # 2026-12-10 (motion workbench M1): 形状 for a shape layer, with the pen on the picture.
+        from .shape_card import ShapeCard
+        page.shape_card = ShapeCard(page, clip_layout)
+        yield from _gui_slice.checkpoint()
+        # 2026-12-11 (motion workbench M2): 文字 for a text layer, typed on the picture itself.
+        from .text_card import TextCard
+        page.text_card = TextCard(page)
+        for _part in page.text_card.build(clip_layout):
+            yield from _gui_slice.checkpoint()
+        # 2026-12-11 (motion workbench M3): 画笔 for a paint layer, drawn on the picture with a pen or the mouse.
+        from .paint_card import PaintCard
+        page.paint_card = PaintCard(page)
+        for _part in page.paint_card.build(clip_layout):
+            yield from _gui_slice.checkpoint()
+        # 2026-12-11 (motion workbench M4): 遮罩, another layer cutting this one out.
+        from .matte_card import MatteCard
+        page.matte_card = MatteCard(page, clip_layout)
+        yield from _gui_slice.checkpoint()
+        # 2026-12-09: 父级 stays above both sides of the page: clips and captions use the same card.
+        from .parenting_ui import ParentCard
+        page.parent_card = ParentCard(page, layout, layout.indexOf(page.caption_transform_panel))
+        from .camera_card import CameraCard
+        page.camera_card = CameraCard(page, layout, layout.indexOf(page.caption_transform_panel))
         yield from _gui_slice.checkpoint()
         # 2026-12-04: what shows where the picture leaves the canvas open (one setting per project).
         # 2026-12-05: the card opens from 「•••」→ 设置 → 画布背景…; until then it waits off the page.
@@ -3282,10 +3379,19 @@ class StudioWorkspaceBuilder:
                 return "—" if control.specialValueText() else f"{round(control.value(), 1):g}"
             scale = (number(page.video_scale_x) if page.video_scale_x.value() == page.video_scale_y.value()
                      else f"{number(page.video_scale_x)}×{number(page.video_scale_y)}")
-            motion_card.set_summary(f"{scale}% · {number(page.video_rotation)}° · {number(page.video_opacity)}%")
+            angle = f"{number(page.video_rotation)}°"
+            rows = getattr(page, 'space_rows', None)
+            if rows is not None and not rows.list.rows['orientation'].isHidden():
+                # 2026-12-10: a 3D layer turns with 方向, so its angle is the summary's (X/Y/Z).
+                angle = "/".join(number(box) for box in rows.facing) + "°"
+            motion_card.set_summary(f"{scale}% · {angle} · {number(page.video_opacity)}%")
             chroma_card.set_summary('已启用' if page.video_key_enabled.isChecked() else '未启用')
             for row in page._video_slider_rows:
                 row.sync()
+            page.layer_cards.refresh()
+            page.shape_card.refresh()
+            page.text_card.refresh()
+            page.paint_card.refresh()
 
         page._refresh_video_summaries = refresh_video_summaries
         for control in page.video_transform_controls:
@@ -3338,11 +3444,8 @@ class StudioWorkspaceBuilder:
         from .studio_transition_ui import create_default_durations
         yield from _gui_slice.checkpoint()
         create_default_durations(page, clip_layout)
-        audio_hint = QLabel('声音开关、Solo 和音量请在对应的 A 波形行调整。')
-        audio_hint.setWordWrap(True)
-        audio_hint.setObjectName('contextEmpty')
+        # 2026-12-10 (user): the line about sound living on the A lanes is gone (it took a row).
         yield from _gui_slice.checkpoint()
-        clip_layout.addWidget(audio_hint)
         layout.addStretch(1)
         for control in [
             *page.video_transform_controls, page.video_fit_mode, page.video_audio_enabled, page.video_audio_solo,
@@ -3856,6 +3959,7 @@ class StudioWorkspaceBuilder:
         page.ai_cancel_render_button.clicked.connect(lambda:page._theme_drafts().cancel())
         def copy_draft_diagnostics():
             import json
+            from PySide6.QtWidgets import QApplication
             QApplication.clipboard().setText(json.dumps(page._theme_drafts().diagnostics(),ensure_ascii=False,indent=2))
         page.ai_draft_diagnostics_button.clicked.connect(copy_draft_diagnostics)
         suggestion_layout.addLayout(retry_row)

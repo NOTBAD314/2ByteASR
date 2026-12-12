@@ -139,7 +139,7 @@ def test_rejecting_dirty_open_keeps_previous_editor_and_undo(tmp_path):
     session.begin(str(tmp_path / 'new.2byteproj'))
     old_project = object()
     page.project = old_project
-    page.project_controller = SimpleNamespace(dirty_guard=SimpleNamespace(confirm=lambda _action: False))
+    page.project_controller = SimpleNamespace(dirty_guard=SimpleNamespace(confirm=lambda _action, **_options: False))
     rejected = []
     host._reject_studio_loading = lambda: (rejected.append(True), session.abort())
     gate = SimpleNamespace(page=page, loading=session, active=False, ready=False, path='old', on_ready=lambda: None)

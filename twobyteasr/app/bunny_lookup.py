@@ -303,7 +303,7 @@ def exports_summary(limit: int = 3) -> str:
     return '\n'.join(rows) or '视频导出的记录读不出来。'
 
 
-CHECKS = ('last_task', 'hardware', 'history', 'diagnostics', 'settings', 'models', 'exports')
+CHECKS = ('last_task', 'hardware', 'history', 'diagnostics', 'settings', 'models', 'exports', 'pairings')
 
 
 def run_check(name: str, *, ai_ready: bool | None = None, settings: dict | None = None) -> str:
@@ -321,6 +321,9 @@ def run_check(name: str, *, ai_ready: bool | None = None, settings: dict | None 
         return models_summary(settings)
     if name == 'exports':
         return exports_summary()
+    if name == 'pairings':
+        from . import bunny_pairings
+        return bunny_pairings.advice(settings)
     return ''
 
 

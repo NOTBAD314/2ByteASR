@@ -29,14 +29,16 @@ ROOT = Path(__file__).resolve().parents[1]
 # docs/api-setup/: the in-app 「申请与设置 API」 guides are read at runtime (2026-10-13).
 # assets/onboarding/: first-run cards and tutorial animations read at runtime (2026-10-14, 0.7.1);
 # without them a build from the public commit (macOS CI) has no tutorial animations.
+# puppet/: the GPL source of the separately downloaded puppet core pack; tests/ builds and runs it (2026-12-10).
+# native/twobyte_engine/: the Rust source of the 3D engine module inside the installer (2026-12-12, 1.3.0).
 SCOPED_PREFIXES = ("twobyteasr/", "scripts/", "packaging/", "installer/", "launcher/", "lexicons/",
                    "licenses/", ".github/workflows/", "docs/releases/", "docs/api-setup/", "renderer/", "tests/",
-                   "assets/onboarding/")
+                   "assets/onboarding/", "puppet/", "native/twobyte_engine/")
 ROOT_FILES = {"LICENSE", "THIRD_PARTY_NOTICES.md", "PROJECT_LICENSE.md", "SOURCE_DELIVERY.md",
               "BUILD_FROM_SOURCE.md", "CHANGELOG.md", "CONTRIBUTING.md", "UPDATING.md", "RELEASING.md",
               "2byteasr_version.json", "dependencies.lock.json", "game_profiles.json", "glossary.txt",
               "requirements-main.txt"}
-EXCLUDED_PREFIXES = ("renderer/node_modules/", "renderer/public/", "renderer/prebuilt-export/",
+EXCLUDED_PREFIXES = ("native/twobyte_engine/artifacts/", "renderer/node_modules/", "renderer/public/", "renderer/prebuilt-export/",
                      "renderer/tmp/", "wheels/", "tools/", "tests/data/")
 # Build inputs outside the scoped prefixes: the EXE icon (PyInstaller spec), the Setup
 # icon (Inno script) and the window/brand images loaded at runtime.

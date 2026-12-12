@@ -15,6 +15,17 @@ FAX_SIGN = -1.
 GLYPH_MODES = frozenset({'word_sweep', 'word_pulse', 'word_echo'})
 
 
+def _drawing(path, scale):
+    r"""A Qt outline as an ASS drawing (``\p4``: eighths of a pixel) from the top left corner of its box."""
+    box = path.boundingRect()
+    parts = []
+    for i in range(path.elementCount()):
+        element = path.elementAt(i)
+        command = {0: 'm ', 1: 'l ', 2: 'b '}.get(element.type.value, '')
+        parts.append(f'{command}{round((element.x-box.left())*scale*8)} {round((element.y-box.top())*scale*8)}')
+    return ' '.join(parts)
+
+
 def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker, frame_rate, effect=None):
     from PIL import ImageFont
     from ..caption_style.font_metadata import resolve_local_face
@@ -30,17 +41,24 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
     font = ImageFont.truetype(face.file,1000,index=face.index)
     em = style.font_size
     sy,sx = style.scale_y/100,style.scale_x/100
-    measure = lambda t: font.getlength(t)/1000*em+max(0,len(t)-1)*style.spacing
     rows = caption.text.split('\n')
     layout = caption.layout
-    widths = [float(row['widthPx']) for row in layout['lines']]
     line_height = float(layout['lineHeightPx'])
+    # Down: the resolved layout. Across: the shaped rows LIVE draws from (ligatures, joined and
+    # right-to-left words, bold and heading marks).
+    flat_left,top,flat_right,bottom = layout['inkBoundsPx']
+    from ..caption_style.glyph_sheet import EM, caption_sheet, emoji_outline
+    sheet = caption_sheet(caption,marks)
+    # Without a Qt application nothing is shaped: then the font's own advances have to do.
+    measure = lambda t: font.getlength(t)/1000*em+max(0,len(t)-1)*style.spacing
+    widths = [row.width*em for row in sheet.rows] or [float(row['widthPx']) for row in layout['lines']]
     widest = max(widths,default=0)
-    ink_left,top,ink_right,bottom = layout['inkBoundsPx']
     ax = float(transform.get('anchor_x',((style.alignment-1)%3)/2))
     ay = float(transform.get('anchor_y',(1,.5,0)[(style.alignment-1)//3]))
     px,py = _style_anchor_position(style,width,height)
-    plan = remap_word_animation(plan,caption.text)
+    inks = [[(widest-width)*ax+edge*em for edge in row.ink] for row,width in zip(sheet.rows,widths) if row.ink]
+    ink_left,ink_right = (min(ink[0] for ink in inks),max(ink[1] for ink in inks)) if inks else (flat_left,flat_right)
+    plan = remap_word_animation(plan,caption.text,sheet)
     duration = cue.end_ms-cue.start_ms
     from ..caption_style.motion_application import native_motion_graph
     graph=native_motion_graph(effect,plan.get('original_duration_ms',duration))
@@ -86,9 +104,20 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
             content_marks=[dict(m,start=max(a,m['start'])-a,end=min(b,m['end'])-a)
                            for m in marks if m['start']<b and m['end']>a]
             if not content.strip():continue
-            span_width=measure(content)
-            cx=(widest-widths[row_index])*ax+measure(row[:a-char_offset])+(style.spacing if a>char_offset else 0)+span_width/2-ink_left-(ink_right-ink_left)*ax
+            box=sheet.box(a,b)
+            if box is None:
+                left=(measure(row[:a-char_offset])+(style.spacing if a>char_offset else 0))/em
+                box=(left,left+(measure(content)+style.spacing)/em)
+            span_width=(box[1]-box[0])*em-style.spacing
+            cx=(widest-widths[row_index])*ax+box[0]*em+span_width/2-ink_left-(ink_right-ink_left)*ax
             cy=row_index*line_height-top-(bottom-top)*ay+line_height/2
+            # A family of emoji is drawn as a picture: libass would set its members side by side.
+            picture,origin=emoji_outline(caption,a,b),(0.,0.)
+            if picture is not None:
+                at=picture.boundingRect().center()
+                origin=((at.x()/EM-(box[0]+box[1])/2)*em,
+                        (at.y()/EM+(face.win_ascent-face.win_descent)/face.units_per_em/2)*em)
+                picture='{\\p4}'+_drawing(picture,em/EM)+'{\\p0}'
             bbox=font.getbbox(content)
             left,right=-span_width/2,span_width/2
             upper,lower=bbox[1]/1000*em-line_height/2,bbox[3]/1000*em-line_height/2
@@ -137,17 +166,22 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
                          plain=False,layer=BASE,polygon=None,glow=0.,absolute=False):
                     alpha=max(0,min(1,opacity if absolute else st['opacity']*opacity))
                     if alpha<.001:return
-                    x,y=point(0,0,dx,dy,factor)
+                    x,y=point(*origin,dx,dy,factor)
                     tags=(rf'\an5\q2\fs{ass_style.font_size:.3f}\move({x:.3f},{y:.3f},{x:.3f},{y:.3f})'
                         rf'\alpha&H{round((1-alpha)*255):02X}&\fscx{style.scale_x*st["scale"]*st["sx"]*factor:.3f}'
                         rf'\fscy{style.scale_y*st["scale"]*st["sy"]*factor:.3f}\frz{rotation-st["rotation"]:.3f}'
                         rf'\blur{st["blur"]*em+glow:.3f}')
+                    # The style's weight does not survive its Bold field; marked text carries its own.
+                    if not content_marks:tags+=rf'\b{style.font_weight}'
                     if abs(shear)>1e-4:tags+=rf'\fax{shear:.4f}'
                     if outline:tags+=rf'\1a&HFF&\3c{accent}\bord{em*.018:.3f}\shad0'
                     if plain and glow:tags+=rf'\bord{em*.035:.3f}\shad0\3c{color or accent}'
                     elif plain:tags+=r'\bord0\shad0'
                     if color:tags+=rf'\1c{color}'
                     if rect or polygon:tags+=clip_tag(rect,dx,dy,factor,polygon)
+                    if picture is not None:
+                        emit('{'+tags+'}'+picture,layer)
+                        return
                     emit(marked_ass_text(content,content_marks,ass_style,extra_tags=tags) if content_marks else '{'+tags+'}'+escape_ass_text(content),layer)
                 def vector(points,opacity,color=None,layer=BASE):
                     if opacity<.001:return

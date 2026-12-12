@@ -1,4 +1,10 @@
-"""Native pool assets for neutral adjustment layers and editable colour mattes."""
+"""Native pool assets for neutral adjustment layers, editable colour mattes, shape and text layers.
+
+A shape layer (2026-12-10) or a text layer (2026-12-11) is a transparent picture like the adjustment
+layer's; its clip carries the drawing in ``effects['contentLayer']`` (``content_shapes``,
+``content_text``), made when the clip is placed. ``shape``
+names the first shape and is written into the descriptor only for that kind, so the other kinds keep
+their descriptors and files."""
 from __future__ import annotations
 
 import copy
@@ -26,9 +32,10 @@ class GeneratorSpec:
     width: int = 1920
     height: int = 1080
     duration_ms: int = 5000
+    shape: str = ''                 # kind 'shape': rect / ellipse / star / path (an empty pen layer)
 
     def __post_init__(self):
-        if self.kind not in ('adjustment', 'matte'):
+        if self.kind not in ('adjustment', 'matte', 'shape', 'text', 'paint'):
             raise ValueError('未知生成器')
         if not (1 <= self.width <= 8192 and 1 <= self.height <= 8192 and self.width*self.height <= 34000000
                 and 1 <= self.duration_ms <= 86400000):
@@ -36,16 +43,19 @@ class GeneratorSpec:
         for color in (self.first, self.second or self.first):
             if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
                 raise ValueError('颜色须为 #RRGGBB')
+        if self.shape and (self.kind != 'shape' or self.shape not in ('rect', 'ellipse', 'star', 'path')):
+            raise ValueError('未知形状')
 
     def asset(self, directory=None):
         from PIL import Image, ImageColor
         folder = Path(directory) if directory is not None else studio_data_root() / 'generated-media'
         folder.mkdir(parents=True, exist_ok=True)
-        descriptor = {'version': 1, 'backing': 'ffv1-bgra', **asdict(self)}
+        descriptor = {'version': 1, 'backing': 'ffv1-bgra',
+                      **{key: value for key, value in asdict(self).items() if key != 'shape' or self.kind == 'shape'}}
         digest = hashlib.sha256(json.dumps(descriptor, sort_keys=True).encode()).hexdigest()
         path = folder / (digest + '.mkv')
         if not path.is_file():
-            if self.kind == 'adjustment':
+            if self.kind in ('adjustment', 'shape', 'text', 'paint'):
                 image = Image.new('RGBA', (self.width, self.height), (0, 0, 0, 0))
             elif self.second:
                 begin, end = map(ImageColor.getrgb, (self.first, self.second))
@@ -68,7 +78,8 @@ class GeneratorSpec:
                 os.replace(temporary, path)
             finally:
                 temporary.unlink(missing_ok=True)
-        name = '调整图层' if self.kind == 'adjustment' else ('渐变色块' if self.second else '纯色色块')
+        name = ({'adjustment': '调整图层', 'shape': '形状图层', 'text': '文字图层', 'paint': '画笔图层'}.get(self.kind)
+                or ('渐变色块' if self.second else '纯色色块'))
         return MediaAsset('gen-'+uuid.uuid4().hex, str(path), name, digest, self.duration_ms,
                           {'generator': descriptor, 'has_video': True, 'width': self.width, 'height': self.height},
                           {'has_audio': False})

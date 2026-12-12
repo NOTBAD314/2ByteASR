@@ -176,9 +176,11 @@ class StudioMediaAvailability(QObject):
         if not verified_relocation(asset,result,previous.get('identity') or previous.get('last_verified_identity')):
             warnings.append('无法确认所选文件与原素材的身份一致（即使同名）。请确认选择了正确素材；现有剪辑会保留。')
         duration = int(identity.get('duration_ms') or 0)
-        if duration and duration < required_end:
+        from ..media.animated_gif import is_frame_image
+        holds = is_frame_image(result['path'])      # a picture lasts as long as its clips: nothing is cut
+        if not holds and duration and duration < required_end:
             warnings.append('所选素材比已编辑的源时间范围短，超出新片尾的部分会截断。')
-        if duration and duration < int(asset.duration_ms or 0):
+        if not holds and duration and duration < int(asset.duration_ms or 0):
             warnings.append('所选素材比原素材短；会截断超界片段，其他剪点保留。')
         elif duration > int(asset.duration_ms or 0):
             warnings.append('原本直达片尾的末段将延长到新片尾。')
@@ -206,6 +208,8 @@ class StudioMediaAvailability(QObject):
                 candidate=row['result'];metadata=candidate['identity']
                 relink_media_asset(working,row['asset_id'],candidate['path'],
                     fingerprint=str(metadata.get('fingerprint') or ''),identity=metadata)
+            from .nested_sequence_ui import invalidate_relinked_pictures
+            invalidate_relinked_pictures(working, {asset_id, *(row['asset_id'] for row in matches)})
         command=media_graph_command(project,'重新链接素材',apply_mapping)
         # Publish verified health before the undo command triggers renderer hydration.
         project._media_availability = {**getattr(project, '_media_availability', {}), path: result}
@@ -220,9 +224,11 @@ class StudioMediaAvailability(QObject):
     def reload_project_sources(page):
         from ..media.media_service import GLOBAL_MEDIA_SERVICE
         from ..media.indexed_media import GLOBAL_INDEXED_MEDIA
+        from ..playback import paint_sources
         from ..playback.playback_plan import invalidate_playback_plan
 
         project = page.project
+        paint_sources.know(project.media_pool)          # clone stamps follow the files too
         for asset in project.media_pool:
             GLOBAL_MEDIA_SERVICE.invalidate_metadata(asset.canonical_source)
             GLOBAL_INDEXED_MEDIA.invalidate_source(asset.canonical_source)
@@ -265,6 +271,16 @@ class StudioMediaAvailability(QObject):
         if isinstance(self.page.timeline, QObject) and not isValid(self.page.timeline):
             return
         project = self.page.project
+        if project is not None:
+            # Nest pictures that went missing are drawn again in the background (2026-12-09).
+            # A fault there must not take the media banner down with it.
+            from .nested_sequence_ui import nested_pictures
+            try:
+                nested_pictures(self.page).notice()
+            except Exception as error:
+                trace = getattr(self.page, '_studio_trace', None)
+                if trace is not None:
+                    trace('NESTED_PICTURES_FAILED', error=f'{type(error).__name__}: {error}'[:300])
         missing = [a for a in project.media_pool if a.offline] if project else []
         states = getattr(project, '_media_availability', {}) if project else {}
         slow = [a for a in project.media_pool if states.get(a.canonical_source, {}).get('status') == 'slow'] if project else []
@@ -284,6 +300,10 @@ class StudioMediaAvailability(QObject):
             bind_text(self.label, '{value0} 个素材脱机 · {detail}', value0=len(missing), detail=detail)
             states = getattr(project, '_media_availability', {})
             bind_text(self.label, '\n'.join((f"{a.display_name}：{states.get(a.canonical_source, {}).get('reason', '媒体不可用')}\n{a.canonical_source}" for a in missing)), property='toolTip')
+            from .nested_sequence_ui import nested_pictures
+            drawing = nested_pictures(self.page).status()
+            if drawing:
+                bind_text(self.label, drawing[0], **drawing[1])
         if update_timeline:
             self.page.timeline.update()
 
@@ -294,13 +314,15 @@ class StudioMediaAvailability(QObject):
         offline = {a.asset_id: a for a in page.project.media_pool if a.offline}
         active = {c.asset_id for t in page.project.video_tracks if t.enabled for c in t.clips
                   if c.enabled and c.timeline_in_ms <= timeline_ms < c.timeline_out_ms and c.asset_id in offline}
+        from .nested_sequence_ui import nested_pictures
+        redrawn = active and active <= nested_pictures(page).drawing(page.project)
         image = QImage(1920, 1080, QImage.Format_ARGB32_Premultiplied)
         image.fill(QColor('#202124'))
         painter = QPainter(image)
         painter.setPen(QColor('#c4c5c7'))
         painter.setFont(_ui_font(32))
         painter.drawText(QRect(80, 390, 1760, 90), Qt.AlignCenter,
-                         '媒体脱机' if active else '当前位置没有视频')
+                         tr('正在重画嵌套画面') if redrawn else '媒体脱机' if active else '当前位置没有视频')
         painter.setFont(_ui_font(20))
         painter.drawText(QRect(80, 500, 1760, 140), Qt.AlignHCenter | Qt.TextWordWrap,
                          '、'.join(offline[key].display_name for key in sorted(active)) if active else '字幕与时间轴仍可播放')

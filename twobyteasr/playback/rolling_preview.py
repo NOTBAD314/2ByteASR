@@ -215,7 +215,8 @@ class VideoCursor:
         if source_matrix is None:
             if frame.colorspace != 2:
                 raise UnsupportedStream('source matrix is outside the SDR preview formats')
-            source_matrix = 'ITU709' if frame.width >= 1280 or frame.height > 576 else 'ITU601'
+            from .video_decode_worker import sdr_matrix
+            source_matrix = 'ITU709' if sdr_matrix(frame.colorspace, frame.height) == 1 else 'ITU601'
         source_range = 'JPEG' if frame.color_range == 2 or frame.format.name.startswith('yuvj') else 'MPEG'
         if (self.sar == 1 and frame.width*height == frame.height*width
                 and frame.side_data.get('DISPLAYMATRIX') is None):

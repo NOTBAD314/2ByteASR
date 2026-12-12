@@ -29,7 +29,11 @@ INSTRUCTIONS = (
     "clean subtitle stutters, detect/apply pause cuts and export video directly under existing MCP permissions. "
     "They do not use approval plans or batch tokens. Query returned jobs until terminal; an accepted request "
     "is not completed work. Text-AI preview results are applied by their job_id without another AI request. "
-    "Keep original results after errors or restart; do not blindly retry paid operations."
+    "Keep original results after errors or restart; do not blindly retry paid operations. "
+    "The layer tools work on video clips the same way: call inspect_timeline_layers first, then crop, transform or "
+    "keyframe, add motion presets, adjustment layers, parents, looks and grades. Each write is one undoable step "
+    "under the edit permission; run_edit_plan applies several writes as one step, or none of them if any fails. "
+    "Their times are timeline seconds as numbers."
 )
 
 
@@ -245,6 +249,8 @@ def build_server():
 
     from .production_tools import register_production_tools
     register_production_tools(server, _call)
+    from .production_layer_tools import register_layer_tools
+    register_layer_tools(server, _call)
     return server
 
 

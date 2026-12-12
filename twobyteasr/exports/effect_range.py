@@ -37,12 +37,14 @@ def reduce_clip(clip, span, begin, end):
             kept.append(row)
         if kept:
             effects[name] = kept
+    shutter = (effects.get('adjustmentTransform') or {}).get('shutter_angle')
     motion = {}
     for channel, points in effects.pop('video_keyframes', {}).items():
         if not points:
             continue
-        if effects.get('video_keyframe_modifiers'):
-            # A modifier also samples the incoming segment's velocity.
+        if effects.get('video_keyframe_modifiers') or shutter:
+            # A modifier also samples the incoming segment's velocity; an open
+            # shutter reaches half a frame past either end of the range.
             motion[channel] = points
             continue
         # Keep both interpolation neighbours, including a right key on Out.

@@ -301,7 +301,11 @@ class StageCover(QWidget):
             user.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
             user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
                                           ctypes.c_int, ctypes.c_int, wintypes.UINT]
-            above = user.GetWindow(owner, 3) or 0          # GW_HWNDPREV: the window just above the owner
+            # Preserve the owned dimmer underneath this cover, including nested dialogs.
+            from .window_scrim import WindowScrim
+            active=[w for w in self.owner.findChildren(WindowScrim) if w.cover is self and w.backdrop is not None and w.isVisible()]
+            anchor=floating_anchor._handle(active[-1]) if active else owner
+            above = user.GetWindow(anchor, 3) or 0          # GW_HWNDPREV: the window just above the owner
             if int(above or 0) == mine:
                 return
             # Placed under ``above`` = right over the owner; HWND_TOP when nothing is above it.
@@ -414,8 +418,8 @@ class PageCrossfade(QWidget):
         self.enter = False                 # ``enter_workbench``: a step inside instead of a fade
         self.incoming = None
         self.incoming_background = None
-        self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        from .frame_clock import FrameTimer
+        self._timer = FrameTimer(self,motion=True)
         self._timer.timeout.connect(self._step)
         self._last = time.perf_counter()
         stack.installEventFilter(self)
@@ -562,6 +566,10 @@ class PageCrossfade(QWidget):
             painter.end()
             self.enter_clock.painted()
             return
+        settled = getattr(self, '_settled_page', None)
+        if settled is not None:
+            painter.fillRect(self.rect(),self.palette().window())
+            draw_picture(painter,QPoint(0,0),settled)
         painter.setOpacity(1.0 - k)
         if self.color is not None:
             painter.fillRect(self.rect(), self.color)
@@ -632,14 +640,15 @@ class PageHold(QWidget):
         self._began = self._changed = time.perf_counter()
         self._last = None
         self._done = False
-        self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        from .frame_clock import FrameTimer
+        self._timer = FrameTimer(self,motion=True)
         self._timer.timeout.connect(self._tick)
         stack.installEventFilter(self)
         if self.wait and not immediate:
             self.setCursor(Qt.CursorShape.BusyCursor)
         if not immediate:
-            QApplication.instance().installEventFilter(self)     # legacy hold path
+            from .app_events import listen
+            listen(self,self.STRUCTURAL)     # target itself still has its local resize/hide filter
 
     def start(self):
         _keep_heap_quiet()
@@ -727,7 +736,8 @@ class PageHold(QWidget):
         from shiboken6 import isValid
         app = QApplication.instance()
         if app is not None:
-            app.removeEventFilter(self)
+            from .app_events import unlisten
+            unlisten(self)
         if self.wait:
             self.unsetCursor()
         if callable(self.on_settled):
@@ -781,7 +791,8 @@ class PageHold(QWidget):
         _ACTIVE_FADES.discard(self)
         app = QApplication.instance()
         if app is not None:
-            app.removeEventFilter(self)
+            from .app_events import unlisten
+            unlisten(self)
         if self.phase == 'hold' and callable(self.on_settled):
             try:
                 self.on_settled()
@@ -1249,6 +1260,13 @@ def is_held(widget: QWidget) -> bool:
     return False
 
 
+def _page_with_background(widget):
+    # QWidget.grab(widget) omits paint supplied by ancestors of a transparent page.
+    # Render the actual top-level client region after the page has been laid out.
+    root=widget.window()
+    return root.grab(QRect(widget.mapTo(root,QPoint()),widget.size()))
+
+
 def start_page_crossfade(stack: QWidget, pixmap: QPixmap | None) -> PageCrossfade | None:
     """Lay ``pixmap`` (from ``capture_page`` before the switch) over the new page and fade it out."""
     if stack is not None:
@@ -1258,7 +1276,17 @@ def start_page_crossfade(stack: QWidget, pixmap: QPixmap | None) -> PageCrossfad
     # A page-sized picture is only faded: scaling it every frame cost 30-45 ms a frame in a
     # software-rendered window (measured 2026-11-18), for a 1.5 % step back nobody sees on a page.
     big = stack.width() * stack.height() > 420_000
-    overlay = PageCrossfade(stack, pixmap, floating=has_visible_native_child(stack), step_back=not big)
+    native = has_visible_native_child(stack)
+    incoming = None
+    if not native:
+        layout = stack.layout()
+        if layout is not None:
+            layout.activate()
+        incoming = _page_with_background(stack)
+    overlay = PageCrossfade(stack, pixmap, floating=native, step_back=not big)
+    if incoming is not None and not incoming.isNull():
+        overlay._settled_page = incoming
+        overlay.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
     overlay.start()
     # 2026-11-18 evening: no staggered card veils after the fade any more (user: they flashed a
     # blank background, and fought the workshop's own progressive card building).
@@ -1415,8 +1443,8 @@ class StaggerVeils(QWidget):
         self._curve = tokens.easing_curve(tokens.Tween(self.ITEM_MS, tokens.APPLE_EASE))
         self._elapsed = 0.0
         self._last = time.perf_counter()
-        self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        from .frame_clock import FrameTimer
+        self._timer = FrameTimer(self,motion=True)
         self._timer.timeout.connect(self._step)
         self.container = container
         container.installEventFilter(self)
@@ -1580,8 +1608,8 @@ class PanelSlide(QWidget):
         self.previous_surface = None
         self.clock = PaintedMotion(self.token.ms, _frame_ms(self))
         self._done = False
-        self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        from .frame_clock import FrameTimer
+        self._timer = FrameTimer(self,motion=True)
         self._timer.timeout.connect(self._step)
         self.host = host
         host.window().installEventFilter(self)
@@ -1686,8 +1714,8 @@ class PanelMorph(QWidget):
         self.content = None                    # the video picture inside the old surface
         self.stage = None                      # the column's background (the video stage)
         self._done = False
-        self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        from .frame_clock import FrameTimer
+        self._timer = FrameTimer(self,motion=True)
         self._timer.timeout.connect(self._step)
         self.setGeometry(QRect(cover.mapFromGlobal(host.mapToGlobal(area.topLeft())), area.size()))
         host.window().installEventFilter(self)
@@ -1880,7 +1908,8 @@ def _panel_desktop_snapshot(host) -> QPixmap | None:
             pixel = image.pixel(column * image.width() // 8, row * image.height() // 8)
             if pixel & 0x00FFFFFF:
                 return snapshot
-    host._panel_capture_retry_at = time.monotonic() + 1.5
+    if host is not None:
+        host._panel_capture_retry_at = time.monotonic() + 1.5
     return None
 
 
@@ -2367,8 +2396,8 @@ class DialogMotion(QObject):
         self._opening_requests = {}
         self.last_clicked = None           # (global QRect, perf_counter) of the last clicked card/widget
         self._click_stamp = None
-        self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        from .frame_clock import FrameTimer
+        self._timer = FrameTimer(self,motion=True)
         self._timer.timeout.connect(self._step)
         self._last = time.perf_counter()
 
@@ -2385,7 +2414,8 @@ class DialogMotion(QObject):
         screen = dialog.screen()
         if screen is not None:
             available = screen.availableGeometry()
-            if dialog.width() > available.width() * 0.9 or dialog.height() > available.height() * 0.9:
+            if (not getattr(dialog,'SURFACE_MOTION',False) and
+                    (dialog.width() > available.width() * 0.9 or dialog.height() > available.height() * 0.9)):
                 return False
         if dialog.isMaximized() or dialog.isFullScreen():
             return False
@@ -2426,6 +2456,16 @@ class DialogMotion(QObject):
     # ------------------------------------------------------------------ events
     def on_event(self, watched, event) -> bool:
         kind = event.type()
+        if kind==QEvent.Type.DeferredDelete and isinstance(watched,QDialog):
+            # Qt may emit Hide from the native destructor. Never grab a dying window.
+            watched._motion_delete_pending=True
+            key=_key(watched)
+            surface=self._surfaces.pop(key,None)
+            if surface is not None:surface.timer.stop()
+            self._drop(key,restore=False)
+            return False
+        if kind==QEvent.Type.Hide and isinstance(watched,QDialog) and getattr(watched,'_motion_delete_pending',False):
+            return False
         if kind == QEvent.Type.DynamicPropertyChange and watched is QApplication.instance():
             if event.propertyName() == b'reduceMotion':
                 _sync_menu_effects()
@@ -2436,8 +2476,11 @@ class DialogMotion(QObject):
         if not isinstance(watched, QDialog) or not watched.isWindow():
             return False
         if kind == QEvent.Type.Show:
+            watched._motion_shown=True
             self.opening(watched)
-        elif kind == QEvent.Type.Hide:
+        elif kind == QEvent.Type.Hide and vars(watched).pop('_motion_shown',False):
+            # A native destructor can send Hide through a new, base-class wrapper.
+            # Only snapshot the same, live Python window that received Show.
             self.closing(watched)
         return False
 
@@ -2667,6 +2710,7 @@ class DialogMotion(QObject):
 
     def _drop(self, key, restore: bool):
         flight = self._flights.pop(key, None)
+        if not self._flights:self._timer.stop()
         if flight is None:
             return
         if flight.backdrop is not None:
@@ -2855,7 +2899,7 @@ def install(app=None) -> DialogMotion | None:
     from .app_events import listen
     motion = app._dialog_motion = DialogMotion(app)
     listen(motion, (QEvent.Type.Show, QEvent.Type.Hide, QEvent.Type.MouseButtonPress,
-                    QEvent.Type.DynamicPropertyChange), motion.on_event)
+                    QEvent.Type.DynamicPropertyChange,QEvent.Type.DeferredDelete), motion.on_event)
     fades = app._stack_fades = StackFades(app)
     listen(fades, (QEvent.Type.Show, QEvent.Type.Hide), fades.on_event)
     _sync_menu_effects()

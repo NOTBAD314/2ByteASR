@@ -55,6 +55,7 @@ class IndexedMediaCache:
         self._requested = set()
         self._queue: Queue[str] = Queue()
         self._lock = threading.Lock()
+        self._transport_scans = {}
         self._thread = None
         self.errors = {}
         # source -> {'state','progress','container','target','error','started_at'}
@@ -140,6 +141,8 @@ class IndexedMediaCache:
         need an indexed container use ``wait_optimized`` or a reason here.
         """
         source = str(source)
+        if source.lower().endswith(('.ts', '.mts', '.m2ts')):
+            return str(self.transport_source(source))
         if not source.lower().endswith(".flv"):
             return source
         if not reason:
@@ -363,6 +366,9 @@ class IndexedMediaCache:
     def _playback_source_blocking(self, source: str):
         """Best preview-timebase artifact: proxy > optimized > (None, original)."""
         source = str(source)
+        if source.lower().endswith(('.ts', '.mts', '.m2ts')):
+            resolved = self.transport_source(source)
+            return (resolved, 'optimized') if resolved != Path(source) else (None, 'original')
         if not source.lower().endswith(".flv"):
             return None, "original"
         self.resolve(source)
@@ -418,6 +424,42 @@ class IndexedMediaCache:
                 return target, "optimized"
         return None, "original"
 
+    def transport_source(self, source, *, cancelled=None, progress=None):
+        import logging
+        from .transport_clock import continuous_source
+        source = Path(source)
+        key = os.path.normcase(os.path.abspath(source))
+        with self._lock:
+            entry = self._transport_scans.setdefault(key, [threading.Lock(), 0])
+            entry[1] += 1
+        try:
+            while not entry[0].acquire(timeout=.05):
+                if cancelled and cancelled():
+                    raise InterruptedError('素材准备已取消')
+            try:
+                if cancelled and cancelled():
+                    raise InterruptedError('素材准备已取消')
+                result = continuous_source(source, self.root / 'transport-clock', cancelled, progress)
+                if result != source:
+                    self._register_media(result, str(source), 'transport-clock-stream-copy')
+                return result
+            except InterruptedError:
+                if cancelled and cancelled():
+                    raise
+                logging.getLogger(__name__).warning('TS 准备中断，使用原文件 %s', source, exc_info=True)
+                return source
+            except Exception as exc:  # preparation is optional, ffprobe/mpv can use the original
+                logging.getLogger(__name__).warning('TS 准备失败，使用原文件 %s (%s: %s)',
+                                                    source, type(exc).__name__, exc)
+                return source
+            finally:
+                entry[0].release()
+        finally:
+            with self._lock:
+                entry[1] -= 1
+                if not entry[1]:
+                    self._transport_scans.pop(key, None)
+
     def _ffprobe_path(self) -> Path:
         from ..playback.audio_engine import studio_ffmpeg_path
         return studio_ffmpeg_path().with_name(
@@ -438,6 +480,9 @@ class IndexedMediaCache:
         and an unknown result is re-checked at most every two seconds.
         """
         source = str(source or "")
+        if source.lower().endswith(('.ts', '.mts', '.m2ts')):
+            target = self.transport_source(source)
+            return dict(path=str(target), offset_ms=0, all_streams=True) if target != Path(source) else None
         if not source.lower().endswith(".flv"):
             return None
         now = time.monotonic()
@@ -521,6 +566,10 @@ class IndexedMediaCache:
                        path=source, time_domain="content", kind="identity")
         if cancelled and cancelled():
             raise InterruptedError("timeline media preparation cancelled")
+        if source.lower().endswith(('.ts', '.mts', '.m2ts')):
+            target = self.transport_source(source, cancelled=cancelled)
+            if target != Path(source):
+                receipt.update(path=str(target), kind='transport-clock-stream-copy')
         if not source.lower().endswith('.flv'):
             return receipt
         folder = self._cache_folder(source)

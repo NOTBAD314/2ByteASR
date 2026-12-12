@@ -16,7 +16,7 @@ from ..subtitle_rules.grouping_request import GROUPING_PROMPT_VERSION
 
 GROUP_PROMPT_VERSION = "numeric-boundaries-v5-shared-scene-compact-short-material:" + GROUPING_PROMPT_VERSION
 GROUP_CACHE_VERSION = "snapshot-validated-grouped-v13-ai-boundaries-only"
-POLISH_PROMPT_VERSION = "correction-edits-v20-pronoun-rationale"
+POLISH_PROMPT_VERSION = "correction-edits-v21-japanese-glossary-suggestions"
 
 
 def _numeric_rule_version():
@@ -177,7 +177,8 @@ def resolve_provider_snapshot(settings, *, timeout_policy=None, stage="group") -
     transport = str(values.get("transport") or "openai_compatible")
     if not complete_role and transport.endswith("_cli") and not frozen.get("models", {}).get("ai_service"):
         raise ValueError("ASR requires an explicitly selected CLI provider profile")
-    allowed = {"openai_compatible", "grok_cli", "antigravity_cli", "codex_cli"}
+    allowed = {"openai_compatible", "grok_cli", "antigravity_cli", "codex_cli",
+               "claude_code_cli", "gemini_cli", "codebuddy_cli"}
     if transport not in allowed:
         raise ValueError("Unsupported explicitly configured ASR transport")
     capabilities = tuple(str(x) for x in values.get("capabilities", ("text", "structured_output")))

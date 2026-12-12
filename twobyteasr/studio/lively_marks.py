@@ -242,7 +242,8 @@ def run_lively_marks(page, *, selected: bool = False, scope: str | None = None, 
     """Mark captions in the background: the whole project, the selected captions, or the
     AI 设计 panel's apply range (``scope``: current / speaker / all)."""
     from PySide6.QtCore import Qt, QTimer
-    from PySide6.QtWidgets import QMessageBox, QProgressDialog
+    from PySide6.QtWidgets import QMessageBox
+    from ..app.busy_dialog import BusyDialog
     from ..design.studio_theme import studio_message_box
     from ..i18n import tr
     title = tr("AI 生动标记")
@@ -267,7 +268,7 @@ def run_lively_marks(page, *, selected: bool = False, scope: str | None = None, 
                            tr("还没有设置文字 AI 的 API Key。请先在设置的 AI 服务里填写，再使用 AI 生动标记。"))
         return
     sent = dict(rows)
-    dialog = QProgressDialog(tr("AI 正在给 {count} 条字幕挑选标记…", count=len(rows)), tr("取消"), 0, 0, page)
+    dialog = BusyDialog(tr("AI 正在给 {count} 条字幕挑选标记…", count=len(rows)), tr("取消"), 0, 0, page)
     dialog.setWindowTitle(title)
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
     dialog.setMinimumDuration(0)

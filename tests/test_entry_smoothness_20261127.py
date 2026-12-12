@@ -1,5 +1,6 @@
 """2026-11-27 fixes: a real blur behind the loading card, a library that does not rebuild for cover stamps,
 and Studio modules loaded back to back while someone waits."""
+import time
 import os
 import pytest
 
@@ -60,8 +61,12 @@ def test_loading_view_reuses_backdrop_on_resize_and_clears_for_missing_cover(tmp
     source.fill(QColor('red'))
     assert source.save(str(cover))
     view._fill_poster(project, [])
+    deadline = time.monotonic()+2
+    while view._ambient_pixmap() is None and time.monotonic()<deadline:
+        QTest.qWait(5)
     first = view._ambient_pixmap()
     assert first.size() == source.size()
+    assert view.cover_pixmap.toImage().pixelColor(320, 180).red() > 250
     view.resize(950, 700)
     view.fit_card()
     assert view._ambient_pixmap() is first
@@ -97,3 +102,38 @@ def test_preloader_loads_back_to_back_while_someone_waits():
     assert calls == [f'qa_{i}' for i in range(6)] and done == [True]
     assert len(turns) <= 3                      # several modules per turn, not one per 16 ms
     loader.deleteLater()
+
+def test_late_direct_cover_cannot_replace_the_new_project(tmp_path, monkeypatch):
+    import threading
+    from twobyteasr.app import recent_project_checks as checks
+    from twobyteasr.studio.studio_loading import StudioLoadingView
+    gate, reading = threading.Event(), threading.Event()
+    host = QWidget()
+    view = StudioLoadingView(host)
+    def read(path, hint):
+        assert threading.current_thread() is not threading.main_thread()
+        image = QImage(16, 16, QImage.Format.Format_RGB32)
+        if str(path).endswith('old.2byteproj'):
+            reading.set()
+            gate.wait(2)
+            image.fill(QColor('red'))
+        else:
+            image.fill(QColor('blue'))
+        return '', image
+    monkeypatch.setattr(checks, 'read_project_cover', read)
+    try:
+        view._fill_poster(tmp_path/'old.2byteproj', [])
+        assert reading.wait(1)
+        view._fill_poster(tmp_path/'new.2byteproj', [])
+        until = time.monotonic()+2
+        while view.cover_pixmap.isNull() and time.monotonic()<until:
+            QTest.qWait(5)
+        assert view.cover_pixmap.toImage().pixelColor(4,4) == QColor('blue')
+        gate.set()
+        while view._direct_cover_active and time.monotonic()<until:
+            QTest.qWait(5)
+        assert not view._direct_cover_active
+        assert view.cover_pixmap.toImage().pixelColor(4,4) == QColor('blue')
+    finally:
+        gate.set()
+        view.close()

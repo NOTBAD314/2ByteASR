@@ -38,7 +38,8 @@ class GuiPerformanceProfiler(QObject):
             return
         self._running = True
         self.last_tick = time.perf_counter()
-        self.app.installEventFilter(self)
+        from ..design.app_events import listen_types
+        listen_types(self, 'Paint', 'Resize', 'LayoutRequest')
         self.timer.start()
 
     def eventFilter(self, _obj, event):
@@ -85,7 +86,8 @@ class GuiPerformanceProfiler(QObject):
             return None
         self._running = False
         self.timer.stop()
-        self.app.removeEventFilter(self)
+        from ..design.app_events import unlisten
+        unlisten(self)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         target = self.output_dir / f"gui-profile-{time.strftime('%Y%m%d-%H%M%S')}.json"
         target.write_text(

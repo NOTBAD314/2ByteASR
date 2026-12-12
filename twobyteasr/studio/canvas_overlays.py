@@ -20,13 +20,20 @@ from PySide6.QtGui import QImage, QPainter, QPixmap, QRegion
 from ..playback.studio_mpv import VIDEO_OVERLAY_ID
 # 二十七轮：web-live 发布线程的重活半成品（解码+ARGB32+bbox）。放
 # live_web_preview 是因为帧格式契约在那里定义；无循环依赖。
+from ..rendering.caption_pixel_cache import device_rect, placed_rect
 from ..rendering.live_web_preview import _decode_frame
+
+
+def prepared_key(overlay_id):
+    """Only the newest waiting picture of one slot goes to mpv."""
+    return f'overlay:{overlay_id}' if int(overlay_id) == 4 else f'caption-prepared:{overlay_id}'
 
 
 class _RasterMailbox:
     """Keep one pending frame per overlay slot; a handle cannot evict a picture."""
     def __init__(self):
         self.items = {}
+        self.latest = {}      # the last picture each slot was given (re-placed at once on resize)
         self.ready = threading.Condition()
         self.closed = False
 
@@ -35,8 +42,10 @@ class _RasterMailbox:
             if item is None:
                 self.closed = True
                 self.items.clear()
+                self.latest.clear()
             elif not self.closed:
                 self.items[item[1]] = item
+                self.latest[item[1]] = item
             self.ready.notify()
 
     put_nowait = put
@@ -210,8 +219,12 @@ class CanvasOverlaysMixin:
         return self._handle_overlay_epoch if slot == self.VIDEO_TRANSFORM_OVERLAY_ID else self._video_overlay_epoch
 
     def queue_video_raster(self, image, display_rect, context):
-        """Thread-safe input; geometry and publisher are prepared by the GUI."""
-        if not self._media_attached or self.controller is None:return False
+        """Thread-safe input; geometry and publisher are prepared by the GUI.
+
+        A canvas on its own clock (``_clock_only``: V1 hidden, a gap, a GIF or picture at the
+        bottom) holds no file but still shows the layers, as ``publish_compositor_overlay`` does
+        when paused. Refusing it froze playback on the last paused picture (2026-12-10)."""
+        if not (self._media_attached or self._clock_only) or self.controller is None:return False
         epoch=context.get('publication_epoch')
         if epoch is None or epoch!=self._video_overlay_epoch:return False
         slot = context.get('mask_overlay_slot', VIDEO_OVERLAY_ID)
@@ -379,6 +392,28 @@ class CanvasOverlaysMixin:
         bind_video_clock(page)
         self.object_masks = MaskController(page, layout)
 
+    def begin_caption_frames(self, context):
+        """GUI thread: the caption layer now gets its pictures from ``post_caption_frame``."""
+        if self._subtitle_raster_publisher is not None:
+            self._subtitle_raster_publisher.revoke(int(self.ADVANCED_OVERLAY_ID))
+        self._active_compositor_overlays.add(int(self.ADVANCED_OVERLAY_ID))
+        self._compositor_overlay_contexts[int(self.ADVANCED_OVERLAY_ID)] = dict(context)
+
+    def post_caption_frame(self, path, pixels, target, *, cue_id, valid_when, on_applied):
+        """Any thread: one moving caption's pixels, already in a file, go to mpv without the GUI thread.
+
+        ``pixels``: raw_geometry of caption_pixel_cache; ``target``: the whole picture in device pixels.
+        """
+        controller = self.controller
+        if not controller or not controller.running or not (self._media_attached or self._clock_only):
+            return False
+        x, y, width, height = placed_rect(pixels, target)
+        overlay = int(self.ADVANCED_OVERLAY_ID)
+        return controller.post_raw_overlay(
+            overlay, path, cue_id=cue_id, x=x, y=y, width=pixels['width'], height=pixels['height'], stride=pixels['stride'],
+            display_width=width, display_height=height, on_applied=on_applied, valid_when=valid_when,
+            coalesce_key=prepared_key(overlay))
+
     def publish_compositor_overlay(
         self,
         overlay_id: int,
@@ -424,11 +459,8 @@ class CanvasOverlaysMixin:
             # The cropped premultiplied bytes are already on disk. Do not put
             # a ready boundary through another raster/crop/write worker.
             if self._subtitle_raster_publisher is not None:self._subtitle_raster_publisher.revoke(int(overlay_id))
-            geometry=prepared_pixels.raw_geometry;bx,by,bw,bh=geometry['bounds']
-            dpr=max(1.,float(self.devicePixelRatioF()))
-            target=QRect(round(target_rect.x()*dpr),round(target_rect.y()*dpr),round(target_rect.width()*dpr),round(target_rect.height()*dpr))
-            display=QRect(round(target.x()+bx*target.width()/geometry['source_width']),round(target.y()+by*target.height()/geometry['source_height']),
-                max(1,round(bw*target.width()/geometry['source_width'])),max(1,round(bh*target.height()/geometry['source_height'])))
+            geometry=prepared_pixels.raw_geometry
+            display=QRect(*placed_rect(geometry,device_rect(target_rect,self.devicePixelRatioF())))
             epoch=self._web_live_epoch;posted_at=perf_counter();cue_id=(context or {}).get('cue_id','')
             metrics=getattr(self,'_prepared_caption_publications',None)
             if metrics is None:metrics=self._prepared_caption_publications=[]
@@ -443,7 +475,7 @@ class CanvasOverlaysMixin:
                 display_width=display.width(),display_height=display.height(),on_applied=applied,
                 valid_when=lambda epoch=epoch:epoch==self._web_live_epoch and (self._media_attached or self._clock_only)
                     and ((context or {}).get('caller')!='CaptionScene' or scene.still_current((context or {}).get('scene_token'))),
-                coalesce_key=f'overlay:{overlay_id}' if int(overlay_id)==4 else f'caption-prepared:{overlay_id}')
+                coalesce_key=prepared_key(overlay_id))
             if posted:
                 action='UPDATE' if int(overlay_id) in self._active_compositor_overlays else 'CREATE'
                 self._active_compositor_overlays.add(int(overlay_id))
@@ -505,15 +537,14 @@ class CanvasOverlaysMixin:
         # Crop transparent margins in C++ before writing the raw bridge file.
         # Advanced frames are normally 1280x720 but only the subtitle/card is
         # opaque, so this keeps drag and motion updates small.
-        pixmap = QPixmap.fromImage(image)
-        bounds = (
-            QRect(source_bounds).intersected(image.rect())
-            if source_bounds is not None and not source_bounds.isEmpty()
-            else image.rect() if not pixmap.hasAlphaChannel()
-            else QRegion(pixmap.mask()).boundingRect().intersected(
-                image.rect()
-            )
-        )
+        # A caller that names its bounds (the video compositor, every frame) needs no pixmap:
+        # converting a whole frame only to read its mask cost 0.3 ms a slot (2026-12-10).
+        if source_bounds is not None and not source_bounds.isEmpty():
+            bounds = QRect(source_bounds).intersected(image.rect())
+        else:
+            pixmap = QPixmap.fromImage(image)
+            bounds = (image.rect() if not pixmap.hasAlphaChannel()
+                      else QRegion(pixmap.mask()).boundingRect().intersected(image.rect()))
         if bounds.isEmpty():
             if str(phase or "").upper() == "AFTER_CUE":
                 self.remove_compositor_overlay(overlay_id, context={

@@ -51,6 +51,7 @@
 | FFmpeg/ffprobe n9.0.2-17-g2a571b6068（BtbN FFmpeg-Builds `autobuild-2026-09-30-13-08`，win64-gpl-9.0，2026-10-14起） | B，独立CLI | 实际开启GPL/version3/static，不能称泛LGPL；`ffmpeg-GPLv3.txt`与包内LICENSE逐字节相同。构建仓库快照、补丁与105个依赖的固定仓库/提交见[对应源码材料](licenses/source-materials/btbn-ffmpeg-builds-6c9aec5f/README.md)，依赖源码按§6(d)指向上游；静态库含libdvdcss（GPL-2.0+）等，各库许可原文逐项收集未完成；[FFmpeg](https://ffmpeg.org/legal.html)、[构建项目固定提交](https://github.com/BtbN/FFmpeg-Builds/tree/6c9aec5fc9a72ec3abedd1fa84db141fa18cf52b)。截至0.7.1的已发布安装包随附gyan 9.0-essentials，其缺口见[SOURCES.md](licenses/SOURCES.md) |
 | mpv0.41.0-923-g7b8915bc1 | B，HWND嵌入/JSON IPC独立进程 | GPL功能开启，内部FFmpeg N-126125-g1d7b14f61/libplacebo dirty另列；原mpv-Copyright及build-records保留；[固定提交](https://github.com/mpv-player/mpv/tree/7b8915bc1d) |
 | Khronos Vulkan-Loader 1.4.363.0（LunarG Vulkan Runtime 官方签名的 `vulkan-1.dll`，2026-10-17 起，下一版安装包随附） | B，`third_party/vulkan-loader/`；mpv 的兜底运行库，只在系统没有显卡驱动带的 `vulkan-1.dll` 时才被用到 | Apache-2.0、MIT（cJSON 等）、HPND-Kevlin-Henney；未修改，上游没有 NOTICE 文件。原文在 `materials/vulkan-loader/1.4.363.0/`；[LunarG 组件包](https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/VulkanRT-X64-1.4.363.0-Components.zip)、[上游固定标签](https://github.com/KhronosGroup/Vulkan-Loader/tree/v1.4.363)；组件目录第 624 条 |
+| 合成内核 `twobyte_gpu` 0.1.0 静态链接的 Rust 依赖：wgpu / wgpu-core / wgpu-hal / wgpu-types 31.0.1、naga 31.0.1、pyo3 / pyo3-ffi 0.30.1、glam 0.34.3、serde 1.0.230、serde_json 1.0.157、ash 0.38.0、gpu-allocator 0.28.0、glow 0.18.0、windows 0.62.2、形状图层用的 kurbo 0.13.1 与 tiny-skia / tiny-skia-path 0.11.4、文字图层用的 parley_engine 0.14.0、harfrust 0.16.2、skrifa 0.50.0、icu_* 2.4.0、brotli-decompressor 6.4.2、miniz_oxide 0.9.1，形状布尔用的 i_overlay 9.3.0，Mac 版用的 objc2 0.6.5 / objc2-metal 0.3.2 等 10 个，共 130 个 crate（Windows 版 120 个、Mac 版 108 个），加 Rust 标准库 1.100.0（2026-12-10 列入；12-10 00:19 换入的本机日常已带这个模块，已发布的安装包都没有；kurbo、polycool、tiny-skia、tiny-skia-path、arrayref、strict-num 这 6 个 12-10 晚为形状图层加入，12-11 12:44 进日常；文字图层的 35 个和布尔运算的 5 个 12-11 加入，还没进日常） | B，Windows 版的 `native/twobyte_gpu.cp310-win_amd64.pyd` 和 Mac 版的 `native/twobyte_gpu.cpython-310-darwin.so`（源码 `native/twobyte_engine/`，自有部分 GPL-3.0-only）：3D 图层合成和形状、文字、画笔图层光栅的 Python 扩展模块；Mac 的打包脚本 2026-12-11 起构建它，还没有带它的 Mac 包；没构建时照旧打包，3D 图层按平面画。只在编译时运行的过程宏和构建脚本（serde_derive、pyo3-macros、syn 等 29 个）不进模块 | 多数是 MIT OR Apache-2.0；bytemuck、glow、raw-window-handle、macro_rules_attribute 另可选 Zlib，zerocopy 另可选 BSD-2-Clause；arrayref 是 BSD-2-Clause；tiny-skia、tiny-skia-path 是 BSD-3-Clause；codespan-reporting、glutin_wgl_sys、spirv 只有 Apache-2.0；libm、ordered-float、strict-num、zmij 是 MIT（libm 的原文里另有 musl、FreeBSD msun 等的版权声明）；Mac 版的 objc2、block2、objc2-encode、objc2-foundation 是 MIT（上游说它们多数由 Apple 的 Xcode SDK 生成，SDK 许可对分发派生作品怎么说它没有定论，Mac 版带内核发行前要由用户决定）；foldhash 是 Zlib；libloading 是 ISC；memchr 是 Unlicense OR MIT；unicode-ident 另加 Unicode-3.0；标准库是 Apache-2.0 OR MIT（个别文件与依赖另见其 COPYRIGHT-library.html）。都与 GPLv3 兼容，都不要求提供源码；各发行包里没有 NOTICE 文件。许可原文按 Cargo.lock 锁定的 SHA-256 从 crates.io 发行包原样取出，放在 `materials/rust/<名字>-<版本>/`，标准库的声明在 `materials/rust/rust-std-1.100.0/`；profiling、spirv 和其余 objc2-* 的发行包没带许可文件，按 Apache-2.0 用 `materials/common/apache-2.0.txt`。逐个版本、许可与原文 SHA-256 见 [native-engine-crates.json](licenses/native-engine-crates.json)，逐项见[组件目录](licenses/COMPONENTS.md)第 625–755 条；Cargo.lock 变了要重跑 `scripts/collect_native_engine_licenses.py` |
 | OpenCC 1.4.2 词典数据（2026-10-19 起，下一版安装包随附） | B，`twobyteasr/locales/zh-Hant-subtitles.json`：开发脚本 `scripts/make_zh_hant_subtitles.py` 从 OpenCC 的 s2tw 词典生成，用于把识别出的字幕转成繁体；繁體中文界面的 `zh-Hant*.json` 同样由 OpenCC 生成。程序不随附、不调用 OpenCC 本身 | Apache-2.0，版权人见 AUTHORS（取自 PyPI 1.4.2 发行包，包内没有 NOTICE）。原文在 `materials/opencc/1.4.2/`；[上游](https://github.com/BYVoid/OpenCC)、[PyPI 1.4.2](https://pypi.org/project/OpenCC/1.4.2/) |
 | PyAV17.1.0 / FFmpeg8.1.1 | B，同进程扩展与离线wheel | PyAV BSD不覆盖编码库。FFmpeg自报LGPLv3却链接x264/x265，构建补丁移动GPL检查；GPL路线仍需闭合实际版本/源码/补丁，不凭自报LGPL放行。原文/部分源码见pyav-codecs及SOURCES；[PyAV](https://github.com/PyAV-Org/PyAV/tree/v17.1.0)、[构建工程](https://github.com/PyAV-Org/pyav-ffmpeg/tree/8.1.1-2) |
 | Qt Multimedia FFmpeg | B，avcodec61.19.101/format61.7.100/util59.39.100 | 此套自报LGPL2.1+，与CLI和PyAV不同；原文及库探针已附，源码补丁对应仍待闭合 |
@@ -157,3 +158,29 @@ Remotion4.0.513已回复：**所请求覆盖GPL下游的特殊豁免已拒绝**�
 模型权重 `sam2.1_hiera_base_plus.pt`（SAM 2.1 base+，Meta 以 Apache-2.0 发布，约 309 MB）不随安装包或更新分发：用户在蒙版面板点「下载」后，应用才从 hf-mirror.com、dl.fbaipublicfiles.com 或 huggingface.co 下载，并核对固定的大小与 SHA-256。没有引入 Sammie-Roto 2 的抠像模型（MatAnyone 等，权重有商用限制）。
 
 [SAM 2](https://github.com/facebookresearch/sam2) · [Sammie-Roto 2](https://github.com/Zarxrax/Sammie-Roto-2) · [权重页](https://huggingface.co/facebook/sam2.1-hiera-base-plus)
+
+## 2026-12-11 木偶动画核心包（可选下载，不在安装包里）
+
+木偶动画的引擎（`puppet/engine/`，TypeScript，本项目 GPL-3.0-only）不随安装包分发，用户要用时才单独下载「木偶动画核心包」。核心包现在还没有发布，下面是它带的第三方内容；许可原文都打进核心包的 `LICENSES/`，源码树里在 `puppet/engine/vendor/` 各自的 `LICENSE`。取了哪些文件、压缩包哈希和仅有的几处改动（把幂运算换成等值的字面量、改相对路径的 import）写在 [`puppet/engine/vendor/README.md`](puppet/engine/vendor/README.md)。
+
+| 组件及版本 | 范围与用途 | 许可与原文 |
+|---|---|---|
+| delaunator 5.1.0 | 核心包内源码 `engine/vendor/delaunator/index.js`；Delaunay 三角剖分 | ISC（Mapbox）；核心包 `LICENSES/delaunator.txt` |
+| @kninnug/constrainautor 4.1.0 | 核心包内源码 `engine/vendor/constrainautor/Constrainautor.mjs`；给三角剖分加约束边 | ISC（Marco Gunnink）；核心包 `LICENSES/constrainautor.txt` |
+| robust-predicates 3.0.3 | 核心包内源码 `engine/vendor/robust-predicates/esm/` 三个文件；上面两个包用的精确几何判断 | Unlicense；核心包 `LICENSES/robust-predicates.txt` |
+| fdlibm / FreeBSD msun 的 sin、cos 常数与多项式 | 不是整份文件：`engine/det.ts` 照 `k_sin.c`、`k_cos.c`、`e_rem_pio2.c` 的常数和多项式重写，用来让每台机器算出同样的字节 | Sun Microsystems 1993 的自由使用声明（保留声明即可使用、复制、修改、分发）；声明在 `engine/det.ts` 开头和核心包 `LICENSES/fdlibm.txt` |
+
+[delaunator](https://github.com/mapbox/delaunator) · [constrainautor](https://github.com/kninnug/Constrainautor) · [robust-predicates](https://github.com/mourner/robust-predicates) · [FreeBSD msun](https://github.com/freebsd/freebsd-src/tree/main/lib/msun/src)
+
+## 2026-12-11 动效内容图层拷入的源码和素材
+
+下面几项不是 crates.io 的包，`scripts/collect_native_engine_licenses.py` 收不到，手工登记。都编进或随附于应用（还没进日常）。
+
+| 来源 | 放在哪里、怎么用 | 许可 |
+|---|---|---|
+| [hokusai](https://github.com/reearth/hokusai) 提交 `f7e998173c0e7427b95afe0b6947e3103da60f00`（libmypaint 笔刷引擎的 Rust 移植） | `native/twobyte_engine/vendor/hokusai/`，删掉了用不到的部分，改了什么见该目录的 README；画笔图层的点刷 | MIT OR Apache-2.0，Copyright (c) Re:Earth and contributors，原文在该目录的 `LICENSE-MIT`、`LICENSE-APACHE` |
+| [perfect-freehand](https://github.com/steveruizok/perfect-freehand) 提交 `176e00f2399f4969e1b0965c5921d96a3e50ce9f` | `native/twobyte_engine/crates/tb-paint/src/ink.rs`，按它的算法用 Rust 重写；墨水笔的轮廓 | MIT，Copyright (c) 2021 Stephen Ruiz Ltd，原文在该文件开头 |
+| [mypaint-brushes](https://github.com/mypaint/mypaint-brushes) 提交 `08da4a48a4b63f2e0f3303942d7c21da8479ea9f` 里的 14 个 `.myb` 笔刷 | `assets/brushes/` | CC0-1.0 |
+| [EffectCraft](https://github.com/storytold/effectcraft) 提交 `f6a0486b` 的 `crates/path/src/ops.rs`、`crates/render/src/shapes.rs` | `native/twobyte_engine/crates/tb-vector/src/operators.rs`：路径效果和中继器移植改写，改了什么写在文件开头 | MIT OR Apache-2.0，按 Apache-2.0 使用（原文 `licenses/materials/common/apache-2.0.txt`），Copyright (c) 2026 ArtCraft Team and the EffectCraft contributors |
+
+路径效果和文字选择器的算法另外对照过 Skottie（Skia，BSD-3-Clause）、lottie-web（MIT）和 ThorVG（MIT）的公式，没有拷它们的代码。

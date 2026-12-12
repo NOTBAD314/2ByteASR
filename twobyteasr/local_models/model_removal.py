@@ -161,20 +161,20 @@ def plan_model_removal(install_root: Path, model_key: str, *, model_root: Path |
 
 
 def execute_removal(plan: RemovalPlan, *, release=lambda: None, unlink=None,
-                    busy_check=lambda: False) -> RemovalResult:
+                    busy_check=lambda: False, progress=lambda: None) -> RemovalResult:
     if plan.transaction_lock:
         if any(_link(p) for p in (plan.transaction_lock, *plan.transaction_lock.parents)):
             return RemovalResult(failures={str(plan.root): '下载事务锁路径为链接，未删除'})
         from ..repository_download import preparation_lock
         try:
             with preparation_lock(plan.transaction_lock, timeout=0):
-                return _execute_removal(plan, release=release, unlink=unlink, busy_check=busy_check)
+                return _execute_removal(plan, release=release, unlink=unlink, busy_check=busy_check, progress=progress)
         except (OSError, TimeoutError) as exc:
             return RemovalResult(failures={str(plan.root): '下载或安装正在使用模型；等待占用释放：' + str(exc)})
-    return _execute_removal(plan, release=release, unlink=unlink, busy_check=busy_check)
+    return _execute_removal(plan, release=release, unlink=unlink, busy_check=busy_check, progress=progress)
 
 
-def _execute_removal(plan: RemovalPlan, *, release, unlink, busy_check) -> RemovalResult:
+def _execute_removal(plan: RemovalPlan, *, release, unlink, busy_check, progress) -> RemovalResult:
     import shutil
     if plan.ownership_lock and plan.ownership_lock.read_bytes() != plan.ownership_bytes:
         return RemovalResult(failures={str(plan.root): '管理清单已改变；重新扫描并确认删除范围'})
@@ -195,6 +195,7 @@ def _execute_removal(plan: RemovalPlan, *, release, unlink, busy_check) -> Remov
     for path in plan.paths:
         if path != plan.root and not _inside(path, plan.root):
             result.failures[str(path)] = '路径越界，未删除'
+            progress()
             continue
         try:
             if busy_check():
@@ -223,6 +224,8 @@ def _execute_removal(plan: RemovalPlan, *, release, unlink, busy_check) -> Remov
                 if info.st_nlink == 1: result.exclusive_bytes += info.st_size
         except OSError as exc:
             result.failures[str(path)] = str(exc)
+        finally:
+            progress()
     if plan.root.is_dir() and not _link(plan.root) and not any(_link(p) for p in plan.root.parents):
         directories={plan.root}
         for path in plan.paths:

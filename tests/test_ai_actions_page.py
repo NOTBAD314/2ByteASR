@@ -92,9 +92,10 @@ def _page(**kw):
 
 def test_catalog_groups_titles_and_unique_ids():
     ids = [action.id for action in catalog.ACTIONS]
-    assert len(ids) == len(set(ids)) == 12
+    assert len(ids) == len(set(ids)) == 14     # 2026-12-09: + 提炼到知识库、选片汇总表
     groups = dict(catalog.grouped())
-    assert [a.title for a in groups["文字"]] == ["AI 校对", "AI 清理", "AI 断句", "AI 生动标记", "翻译…"]
+    assert [a.title for a in groups["文字"]] == ["AI 校对", "AI 清理", "AI 断句", "AI 生动标记", "翻译…",
+                                              "提炼到知识库…", "选片汇总表…"]
     assert [a.title for a in groups["时间与识别"]] == ["智能修轴", "重新识别", "对齐歌词…"]
     assert [a.title for a in groups["画面"]][:3] == ["视频 OCR 扫字", "画面语境纠错", "按画面文字搜帧"]
     assert all(action.caption and len(action.caption) <= 30 for action in catalog.ACTIONS)
@@ -191,7 +192,7 @@ def test_left_page_scope_rows_and_click(app, patched):
     QTest.qWait(10)
     assert panel.scope() == SELECTED                      # two selected → starts on 选中
     assert panel.scope_combo.itemText(1) == "选中 2 条"
-    assert len(panel.rows) == 12
+    assert len(panel.rows) == 14
     assert not panel.rows["proofread"].isEnabled()
     assert panel.rows["proofread"].caption.text() == "对整个工程运行"
     assert panel.rows["smart_align"].isEnabled()

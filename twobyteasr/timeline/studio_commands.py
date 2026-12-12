@@ -186,6 +186,23 @@ def cue_by_id(project: SubtitleProject, cue_id: str) -> StudioCue:
     raise KeyError(f"cue not found: {cue_id}")
 
 
+def seal_undo_merge(stack) -> None:
+    """Keep the next pushed command its own undo step.
+
+    ``SetCueFieldsCommand`` merges consecutive text edits of one caption into
+    one step. The caption list editor (2026-12-09) seals that run when it
+    commits a caption, so every caption it commits stays a separate step even
+    when the same caption is edited again right after.
+    """
+    try:
+        index = int(stack.index())
+        command = stack.command(index - 1) if index > 0 else None
+    except (AttributeError, RuntimeError, TypeError):
+        return
+    if command is not None:
+        command._merge_sealed = True
+
+
 _INTERVAL_FIELDS = frozenset(('start_ms', 'end_ms', 'speaker_id', 'id'))
 
 
@@ -370,7 +387,7 @@ class SetCueFieldsCommand(QUndoCommand):
         self._apply(self.before)
 
     def mergeWith(self, other: QUndoCommand) -> bool:
-        if not isinstance(other, SetCueFieldsCommand):
+        if not isinstance(other, SetCueFieldsCommand) or getattr(self, '_merge_sealed', False):
             return False
         if (
             self.cue_id != other.cue_id

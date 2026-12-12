@@ -208,10 +208,10 @@ def test_priority_review_real_key_events_and_editor_focus_safety(tmp_path, monke
     from twobyteasr.studio.studio_cue_table import _cue_status
     assert _cue_status(page.project, page._cue_lookup["a"]) == "done"
     assert page.selected_cue_id == "b"
-    entry_filter = page._review_session.scope.filter_mode
+    assert page._review_session.scope.filter_mode == 'critical'
     QTest.keyClick(page, Qt.Key.Key_Escape)
     assert not page._review_mode and not page.selected_cue_id
-    assert page.cue_model.filter_status == entry_filter == 'critical'
+    assert page.cue_model.filter_status == 'all'  # review was started from 全部
     page.close_page()
     page.deleteLater()
 

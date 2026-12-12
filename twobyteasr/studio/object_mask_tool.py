@@ -107,10 +107,12 @@ def install(controller, on):
     tap = getattr(controller, '_alt_tap', None)
     if on and tap is None and app is not None:
         controller._alt_tap = tap = AltTap(controller)
-        app.installEventFilter(tap)
+        from ..design.app_events import listen_types
+        listen_types(tap, 'KeyPress', 'KeyRelease', 'MouseButtonPress', 'Wheel')
     elif not on and tap is not None:
         if app is not None:
-            app.removeEventFilter(tap)
+            from ..design.app_events import unlisten
+            unlisten(tap)
         controller._alt_tap = None
         tap.deleteLater()
 

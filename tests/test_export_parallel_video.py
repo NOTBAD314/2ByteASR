@@ -202,6 +202,34 @@ def test_exhausted_nvenc_sessions_retry_single_and_record_actual_selection(tmp_p
     assert job.export_context['parallel_decision']['segments']==1
 
 
+@pytest.mark.parametrize('graph,size', [(True, (640, 360)), (False, (320, 180))])
+def test_two_session_export_shows_the_first_segment_while_encoding(tmp_path, fixture, graph, size):
+    """The export page's picture stayed empty for the whole encode on the two-session route.
+
+    A resized output (or a source that is not an MP4 on a local disk) does not take the GPU window route,
+    so these two jobs are the plain two-session route with and without a timeline graph."""
+    app, ffmpeg, project = fixture
+    ass = tmp_path/'captions.ass'; write_export_ass(project, ass, fps=30)
+    frames, notices = [], []
+    job = RenderJob(project.media.path, str(ass), str(tmp_path/'preview.mp4'),
+        RenderSettings(encoder='h264_nvenc', preset='p4', quality_mode='cq', quality=12,
+            width=size[0], height=size[1], fps=30, audio_codec='aac'),
+        duration_seconds=6, video_graph=capture_video_graph(project) if graph else None,
+        export_context={'parallel_segments':2},
+        preview_callback=lambda image, ms, phase: frames.append((ms, phase, image.width(), image.height())))
+    run_render_job(ffmpeg, job, progress=lambda data: notices.append(data.get('notice')))
+    assert job.completion_metadata['parallel_segments'] == 2
+    assert frames, 'no processed frame reached the page during the encode'
+    # Segment 0 covers the first half; its sampled frames carry project time and the output size.
+    assert 'native_windows' not in job.export_context
+    assert all(0 <= ms <= 3000 and (w, h) == size for ms, _phase, w, h in frames)
+    assert {phase for _ms, phase, _w, _h in frames} == {'第 1 段画面（共 2 段同时压制）'}
+    assert not any('完成后显示成片预览' in (text or '') for text in notices)
+    with av.open(job.output_path) as media:
+        assert abs(sum(1 for _ in media.decode(video=0))-180) <= 1
+    assert not list(tmp_path.glob('.parallel-video-*'))
+
+
 def test_reserved_header_is_bounded_and_tracks_packet_budget():
     from twobyteasr.exports.parallel_video_export import reserved_moov_bytes
     assert reserved_moov_bytes(8, 30) == 0

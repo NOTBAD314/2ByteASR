@@ -76,7 +76,7 @@ def test_seek_generation_rejects_old_and_pre_ack_positions():
         observed_monotonic_ts=1.03,
         playback_rate=1.0,
         paused=False,
-        seeking=False,
+        seeking=False, seek_completed=True,
         now=1.03,
     )
     assert accepted
@@ -110,7 +110,7 @@ def test_seek_ack_allows_matching_playback_progress_after_poll_interval():
         observed_monotonic_ts=1.2,
         playback_rate=1.0,
         paused=False,
-        seeking=False,
+        seeking=False, seek_completed=True,
         now=1.2,
     )
     assert accepted

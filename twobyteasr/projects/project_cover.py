@@ -230,21 +230,20 @@ def record_project_cover(project_path, cover, *, settings_path=None) -> bool:
     """Store ``cover_path`` on the project's library record. GUI thread (it owns that file)."""
     from .studio_project import studio_settings_path
     settings = Path(settings_path) if settings_path else studio_settings_path()
-    try:
-        payload = json.loads(settings.read_text(encoding='utf-8'))
-    except (OSError, ValueError, TypeError):
-        return False
-    records = payload.get('recent_projects', []) if isinstance(payload, dict) else []
-    wanted = os.path.normcase(os.path.abspath(str(project_path)))
-    changed = False
-    for record in records:
-        if (isinstance(record, dict) and os.path.normcase(os.path.abspath(str(record.get('path', '')))) == wanted
-                and record.get('cover_path') != str(cover)):
-            record['cover_path'] = str(cover)
-            changed = True
-    if changed:
-        settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    return changed
+    from ..storage.studio_settings import update_settings
+
+    def mutate(payload):
+        records = payload.get('recent_projects', []) if isinstance(payload, dict) else []
+        wanted = os.path.normcase(os.path.abspath(str(project_path)))
+        changed = False
+        for record in records:
+            if (isinstance(record, dict) and os.path.normcase(os.path.abspath(str(record.get('path', '')))) == wanted
+                    and record.get('cover_path') != str(cover)):
+                record['cover_path'] = str(cover)
+                changed = True
+        return changed
+
+    return update_settings(settings, mutate, required=False)
 
 
 class CoverQueue:

@@ -157,8 +157,12 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool
         if tool_name:
             # Only the function arguments are the answer; free text beside a forced call is not.
             text = _tool_arguments(delta['tool_calls'], tool_name) if delta.get('tool_calls') else ''
-        if finish is not None and (reasoning or text or choice.get('finish_reason')):
-            raise StreamProtocolError('终态之后出现第二个正文或终态', 'conflicting_final')
+        if finish is not None:
+            # OpenRouter repeats the same finish_reason in its usage chunk; an
+            # empty copy of the final adds nothing and is not a second answer.
+            if reasoning or text or choice.get('finish_reason') not in (None, finish):
+                raise StreamProtocolError('终态之后出现第二个正文或终态', 'conflicting_final')
+            continue
         if reasoning:
             thinking = True
             diagnostics['reasoning_chars'] = diagnostics.get('reasoning_chars', 0) + len(reasoning)

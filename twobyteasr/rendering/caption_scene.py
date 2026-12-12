@@ -5,9 +5,10 @@ placement, scale, theme and cue-local animation time.
 """
 
 from twobyteasr.projects.document_read import lookup_for_runtime
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import replace
 import copy
+import functools
 import hashlib
 import math
 import threading
@@ -37,6 +38,35 @@ _FRAME_READY_EVENT=QEvent.Type(QEvent.registerEventType())
 
 class _FrameReadyEvent(QEvent):
     def __init__(self):super().__init__(_FRAME_READY_EVENT)
+
+
+_MOTION_EVENT = QEvent.Type(QEvent.registerEventType())
+
+
+class _MotionEvent(QEvent):
+    """There is something in ``CaptionScene._motion_news``. Carries nothing itself: Qt owns a posted event."""
+
+    def __init__(self):super().__init__(_MOTION_EVENT)
+
+
+class _Moving:
+    """One scene the caption process is drawing. Read by its thread, replaced by the GUI thread."""
+
+    def __init__(self, token, content, size, target, prepared):
+        self.token, self.content, self.size, self.target = token, content, size, target
+        self.rows = [dict(cue_id=key, status='rendered', snapshot_hash=p.snapshot_hash, route='native',
+                          position=[p.snapshot.position_x, p.snapshot.position_y-(p.layout_offset or 0.)],
+                          base_position=[p.snapshot.position_x, p.snapshot.position_y],
+                          collision_offset_y=p.layout_offset or 0., layout_warnings=list(p.layout_warnings))
+                     for key, p in prepared]
+        self.number = 0             # the session's name for it
+        self.epoch = None           # canvas epoch of the last tick: a withdrawn layer stays withdrawn
+        self.shown = False
+        self.cue_id = scene_cue_id(token)
+
+
+def scene_cue_id(token):
+    return 'scene:' + hashlib.sha1('|'.join(token[4]).encode()).hexdigest()[:16]
 
 
 def complete_scene_for_seek(scene, cue_id, generation):
@@ -235,6 +265,7 @@ class SceneRasterizer:
         share_single = bool(single is not None and not isinstance(single, _FailedCaption)
             and single.web is None and getattr(single.route, 'engine', None) == 'native'
             and not getattr(single, 'preview_error', '') and not getattr(single, 'interaction_transform', None)
+            and getattr(single, 'follow', None) is None
             and not animated_caption(single))
         prepared_cues = tuple((key, p.fallback if isinstance(p, _FailedCaption) and p.fallback else p)
                              for key, p in prepared_cues)
@@ -273,6 +304,18 @@ class SceneRasterizer:
                        position=[snapshot.position_x, snapshot.position_y-offset],
                        base_position=[snapshot.position_x, snapshot.position_y],
                        collision_offset_y=offset, layout_warnings=list(layout.warnings), local_ms=float(relative))
+            gesture = getattr(prepared, 'interaction_transform', None)
+            follow = getattr(prepared, 'follow', None)
+            detail = 1
+            if follow or getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
+                from ..caption_style.caption_keyframes import snapshot_pose
+                gesture = own = {**snapshot_pose(snapshot, relative), **(gesture or {})}
+                if follow:
+                    gesture = follow.pose(own, milliseconds)
+                    # As in the still export: an enlarged caption is drawn from twice the pixels.
+                    if not prepared.web and any(gesture[key] > own[key]*1.01 for key in ('scale_x', 'scale_y')):
+                        detail = 2
+                row['position'] = [gesture['position_x'], gesture['position_y'] - offset]
             try:
                 if prepared.web:
                     web = prepared.web
@@ -289,14 +332,9 @@ class SceneRasterizer:
                     placed = shifted_snapshot(snapshot, offset)
                     positioned = replace(prepared, snapshot=placed,
                         snapshot_hash=placed.stable_hash()) if offset else prepared
-                    image = self.native_frame(positioned, relative, width, height)
+                    image = self.native_frame(positioned, relative, width*detail, height*detail)
                 if image.isNull():
                     raise ValueError('empty raster')
-                gesture=getattr(prepared,'interaction_transform',None)
-                if getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
-                    from ..caption_style.caption_keyframes import snapshot_pose
-                    gesture = {**snapshot_pose(snapshot, relative), **(gesture or {})}
-                    row['position'] = [gesture['position_x'], gesture['position_y'] - offset]
                 if (share_single and image.width() == width and image.height() == height
                         and image.format() == QImage.Format_ARGB32_Premultiplied
                         and image.devicePixelRatio() == 1.0 and not image.colorSpace().isValid()):
@@ -314,15 +352,8 @@ class SceneRasterizer:
                         paint = QPainter(measured)
                     paint.save()
                     if gesture:
-                        px=width/max(1,snapshot.playres_x);py=height/max(1,snapshot.playres_y)
-                        paint.setRenderHint(QPainter.SmoothPixmapTransform)
-                        paint.setOpacity(gesture.get('opacity', 1.))
-                        anchor_y = snapshot.position_y - (0 if prepared.web else offset)
-                        paint.translate(gesture['position_x']*px,(gesture['position_y']-(0 if prepared.web else offset))*py)
-                        paint.rotate(gesture.get('rotation',snapshot.rotation)-snapshot.rotation)
-                        paint.scale(gesture['scale_x']/100/max(.0001,snapshot.scale_x),
-                                      gesture['scale_y']/100/max(.0001,snapshot.scale_y))
-                        paint.translate(-snapshot.position_x*px,-anchor_y*py)
+                        from .caption_pose import apply_pose
+                        apply_pose(paint, snapshot, gesture, width, height, 0. if prepared.web else offset)
                     if prepared.web:
                         paint.translate(0, -offset*height/snapshot.playres_y)
                     paint.drawImage(output.rect(), image)
@@ -331,7 +362,7 @@ class SceneRasterizer:
                         paint.end()
                         canvas().drawImage(0, 0, measured)
                         image = measured
-                row.update(status='rendered', viewport=[image.width(),image.height()])
+                row.update(status='rendered', viewport=[width, height] if detail > 1 else [image.width(),image.height()])
                 if measure_cue_geometry:
                     from .alpha_geometry import alpha_metrics
                     bounds, alpha_nonzero = alpha_metrics(image)
@@ -392,6 +423,8 @@ class SceneRasterizer:
 def animated_caption(prepared):
     from .caption_playback_cache import FailedCaption
     if prepared is None or isinstance(prepared,FailedCaption):return False
+    if getattr(getattr(prepared, 'follow', None), 'moving', False):
+        return True
     snapshot=prepared.snapshot
     if getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
         return True
@@ -427,6 +460,20 @@ def scene_raster_geometry(page, rect, prepared):
         get_size=getattr(page,'_advanced_preview_size',None)
         prepare_size=get_size() if callable(get_size) else None
     return (*natural,reusable,tuple(prepare_size) if prepare_size else None)
+
+
+def _ends_motion(present):
+    """A GUI tick that does not go on with the moving scene ends it: paused, no captions, captions that stand still."""
+    @functools.wraps(present)
+    def tick(self, cues, milliseconds):
+        moving = getattr(self, '_moving', None)
+        try:
+            return present(self, cues, milliseconds)
+        finally:
+            if moving is not None and self._moving is moving and not self._motion_tick:
+                self._stop_motion()
+            self._motion_tick = False
+    return tick
 
 
 class CaptionScene(QObject):
@@ -478,6 +525,9 @@ class CaptionScene(QObject):
         self.thread = threading.Thread(target=self.work, name='caption-scene', daemon=True)
         overlay_folder = getattr(self.page.video, '_compositor_overlay_dir', None)
         self._raw_folder = overlay_folder / 'caption-scenes' if overlay_folder is not None else None
+        self._motion_news = deque()         # from the caption process's thread to event()
+        if any(getattr(c, 'effect_id', 'none') not in ('', 'none') for c in getattr(page.project, 'cues', ())):
+            self._motion_session()          # starting it takes a second: before the film plays
         if overlay_folder is not None:
             from .overlay_session import register_overlay_worker
             register_overlay_worker(overlay_folder, self.thread)
@@ -500,6 +550,11 @@ class CaptionScene(QObject):
                 pending,self._delivery_pending=self._delivery_pending,None
                 self._delivery_scheduled=False
             if pending is not None and not self.closed:self.accept(*pending)
+            return True
+        if event.type() == _MOTION_EVENT:
+            while self._motion_news:
+                news = self._motion_news.popleft()
+                if not self.closed and self.page.project is self.project:self._motion_event(*news)
             return True
         if event.type() == QEvent.Type.DeferredDelete:
             self.close()
@@ -558,6 +613,7 @@ class CaptionScene(QObject):
         self.last_request = None
         self.page._present_caption_scene()
 
+    @_ends_motion
     def present(self, cues, milliseconds):
         page = self.page
         self._media_ms=float(milliseconds)
@@ -610,8 +666,9 @@ class CaptionScene(QObject):
             if previous is not None and self.shows_other_content(previous, token):
                 with self.lock:
                     ready = self.frames.get(self.frame_key(token))
-                if (ready is None and cues and self.continuous_handoff(previous, token)
-                        and float(getattr(page.video,'_playback_rate',1.) or 1.)<=1.):
+                if (ready is None and cues and (self.follows_parent(previous, token)
+                        or self.continuous_handoff(previous, token)
+                        and float(getattr(page.video,'_playback_rate',1.) or 1.)<=1.)):
                     # 2026-10-12: ordinary playback reached the next cue set
                     # before its raster was ready. Withdrawing the old bitmap
                     # first showed an empty frame between back-to-back cues;
@@ -666,6 +723,10 @@ class CaptionScene(QObject):
         # animation playback they do not affect the composed image or its
         # overall upload bounds, so defer their full-image scans until pause.
         measure_geometry = not animated or bool(getattr(page.video, '_paused', True))
+        if animated and not measure_geometry and self._offer_motion(token, cues, prepared, complete, milliseconds):
+            if token_changed or time.perf_counter() - self._last_preheat >= PREHEAT_INTERVAL_S:
+                self.preheat(milliseconds, rect, generation, *token[6][:2])
+            return True
         request_key = (token, complete, milliseconds if animated else None, measure_geometry)
         if request_key == self.last_request:
             # Keep the next boundaries warm while one long cue stays on screen.
@@ -699,6 +760,135 @@ class CaptionScene(QObject):
         if token_changed or time.perf_counter() - self._last_preheat >= PREHEAT_INTERVAL_S:
             self.preheat(milliseconds,rect,generation,width,height)
         return True
+
+    # -- moving captions drawn by the caption process -------------------------------------------------
+    _moving = None          # what the process is drawing (_Moving)
+    _refused = None         # (token, content) it could not draw
+    _motion_tick = False    # the GUI tick just handled belongs to a moving scene
+
+    @staticmethod
+    def _process_draws(prepared):
+        """Web pages, captions on a parent and captions being dragged stay with this process."""
+        return bool(prepared) and all(
+            hasattr(p, 'snapshot') and p.web is None and p.follow is None and not p.interaction_transform
+            and not p.preview_error for _, p in prepared)
+
+    def _motion_session(self):
+        """The caption process when it can draw now; otherwise None, and it is being started."""
+        from . import caption_motion_process
+        if not caption_motion_process.enabled() or self._raw_folder is None:
+            return None
+        session = caption_motion_process.shared()
+        return session if session.ready() else None
+
+    def _offer_motion(self, token, cues, prepared, content, milliseconds):
+        """GUI tick of a playing film: tell the caption process what is on screen and what time it is.
+
+        Which captions are on screen is still decided here, from the frame mpv shows; between two ticks the
+        process goes on by itself. False: this scene is drawn by the worker of this process.
+        """
+        session = self._motion_session() if self._process_draws(prepared) and self._refused != (token, content) else None
+        video = self.page.video
+        if session is None or not callable(getattr(video.controller, 'post_raw_overlay', None)):
+            return False
+        from ..timeline.caption_frame_time import project_frame_rate
+        fps = project_frame_rate(self.project)
+        moving = self._moving
+        if moving is None or (moving.token, moving.content) != (token, content):
+            from .caption_pixel_cache import device_rect
+            moving = _Moving(token, content, token[6][:2], device_rect(QRect(*token[-4:]), video.devicePixelRatioF()), prepared)
+            moving.epoch = video._web_live_epoch
+            start = max(c.start_ms for c in cues)
+            window = start, max(start, min(c.end_ms for c in cues)-1)
+            self._moving = moving           # its first picture may come back before show() returns
+            moving.number = session.show(self, self._raw_folder, prepared, moving.size,
+                stacking=self.project.studio_state.get('auto_subtitle_stacking', True),
+                fps=float(fps or 60), window=window)
+            if not moving.number:
+                self._moving = None
+                return False
+            video.begin_caption_frames(dict(caller='CaptionScene', cue_id=moving.cue_id, expected_cue_ids=list(token[4]),
+                                            scene_token=token, sample_ms=float(milliseconds)))
+        moving.epoch = video._web_live_epoch
+        # ``milliseconds`` is the frame mpv last reported, true when it was reported; without a film it is the playhead now.
+        now = time.perf_counter()
+        seen = video._playback_clock.snapshot().observed_perf_counter_ts if fps and getattr(video, '_media_has_video', True) else None
+        session.move(moving.number, float(milliseconds), seen if seen and 0 <= now-seen < 1. else now,
+                     float(getattr(video, '_playback_rate', 1.) or 1.))
+        self._motion_tick = True
+        self.last_request = None            # a pause asks for the exact frame, with its geometry
+        return True
+
+    def _stop_motion(self):
+        moving, self._moving = self._moving, None
+        if moving is not None and moving.number:
+            from .caption_motion_process import shared
+            shared().stop(moving.number)
+
+    def motion_frame(self, frame):
+        """Reading thread of the caption process: pass one picture on to mpv. True: mpv gets the file."""
+        moving, video = self._moving, self.page.video
+        if self.closed or moving is None or moving.number != frame.scene:
+            return False
+        from .caption_motion_process import shared
+        session = shared()
+        pixels = dict(bounds=(frame.x, frame.y, frame.width, frame.height), source_width=moving.size[0],
+                      source_height=moving.size[1], width=frame.width, height=frame.height, stride=frame.width*4,
+                      bytes=frame.width*frame.height*4, alpha_nonzero=frame.alpha_nonzero)
+
+        def current():
+            return (self._moving is moving and moving.epoch == video._web_live_epoch and not video._paused
+                    and (video._media_attached or video._clock_only) and self.still_current(moving.token))
+
+        def applied(ok):
+            at = time.perf_counter()
+            session.free(frame, at if ok else None)
+            if ok:
+                self._motion_applied(moving, frame, pixels, at)
+        return bool(current() and video.post_caption_frame(session.path(frame), pixels, moving.target,
+                                                           cue_id=moving.cue_id, valid_when=current, on_applied=applied))
+
+    def _motion_applied(self, moving, frame, pixels, at):
+        trace = dict(expected_cue_ids=[row['cue_id'] for row in moving.rows], cue_pixels=moving.rows,
+                     geometry_complete=False, disk_cache_hit=False, animated=True, request_kind='process', sample_ms=frame.ms, ready_at=frame.ready, raster_ms=frame.raster_ms,
+                     pixel_pack_ms=0., duration_ms=frame.raster_ms, applied_at=at, posted=True, raw_geometry=pixels)
+        publications = getattr(self.page.video, '_prepared_caption_publications', None)
+        if publications is None:
+            publications = self.page.video._prepared_caption_publications = []
+        publications.append(dict(cue_id=moving.cue_id, prepared_at=frame.ready, posted_at=frame.ready, applied_at=at, applied=True,
+                                 alpha_nonzero=frame.alpha_nonzero, scene_token=moving.token, sample_ms=frame.ms))
+        del publications[:-128]
+        self.metrics.append(trace)
+        del self.metrics[:-128]
+        if not moving.shown:
+            moving.shown = True
+            self._tell_motion(moving, trace, '')
+
+    def motion_failed(self, number, error):
+        """Reading thread: the process cannot draw this scene (or is gone). The worker here takes over."""
+        moving = self._moving
+        if moving is not None and moving.number == number:
+            self._moving = None
+            self._tell_motion(moving, None, error or 'caption process')
+
+    def _tell_motion(self, *news):
+        with self.lock:
+            if not self.closed:
+                self._motion_news.append(news)
+                try:
+                    QCoreApplication.postEvent(self, _MotionEvent())
+                except RuntimeError:        # the page went away
+                    pass
+
+    def _motion_event(self, moving, trace, error):
+        """GUI thread: the first picture of a scene is on screen, or the process could not draw it."""
+        if error:
+            self._refused = moving.token, moving.content
+            self.page._studio_trace('CAPTION_MOTION_RECOVERY', error=error, cue_ids=list(moving.token[4]))
+            self.page._present_caption_scene()
+        elif self._moving is moving and self.still_current(moving.token):
+            from types import SimpleNamespace
+            self._shown(moving.token, SimpleNamespace(raw_geometry=trace['raw_geometry'], image=None), True, moving.cue_id, trace)
 
     def pixel_size(self,rect):
         width=max(1,round(rect.width()*self.page.video.devicePixelRatioF()))
@@ -748,6 +938,15 @@ class CaptionScene(QObject):
         return (not bool(getattr(video, '_paused', True))
                 and tuple(previous[:4]) == tuple(token[:4])
                 and tuple(previous[-4:]) == tuple(token[-4:]))
+
+    @staticmethod
+    def follows_parent(previous, token):
+        """The same captions over the same picture; only their parents moved. The old bitmap stays until
+        the next one is drawn, or the captions would blink at every step of a drag."""
+        if previous[0] != token[0] or previous[3:5] != token[3:5] or previous[-4:] != token[-4:]:
+            return False
+        old, new = previous[5][2], token[5][2]
+        return any(len(row) > 5 for row in (*old, *new)) and [row[:5] for row in old] == [row[:5] for row in new]
 
     def _arm_hold_deadline(self, milliseconds=HOLD_PREVIOUS_MS):
         self._hold_timer.start(int(milliseconds))
@@ -851,10 +1050,19 @@ class CaptionScene(QObject):
         items = [(key, replace(p, layout_offset=layout.offsets.get(key, 0.),
                               layout_warnings=layout.warnings) if p is not None and hasattr(p, 'snapshot') else p)
                  for key, p in items]
+        from ..caption_style.caption_parents import Carriers
+        carriers = Carriers(page.project, getattr(page, '_layer_family', None))
         preview=getattr(page,'_caption_transform_preview',{})
-        return tuple((key,replace(prepared,interaction_transform=preview[key])
-                      if key in preview and prepared is not None and hasattr(prepared,'snapshot') else prepared)
-                     for key,prepared in items)
+        result = []
+        for key, prepared in items:
+            if prepared is not None and hasattr(prepared, 'snapshot'):
+                changes = {'interaction_transform': preview[key]} if key in preview else {}
+                if follow := carriers.of(key):
+                    changes['follow'] = follow
+                if changes:
+                    prepared = replace(prepared, **changes)
+            result.append((key, prepared))
+        return tuple(result)
 
     def scene_token(self, cues, rect, generation, *, items=None):
         page=self.page;revision=page._revision_store.render
@@ -862,7 +1070,8 @@ class CaptionScene(QObject):
             items = self.scene_items(cues)
         dependencies = ('content-v1', bool(self.project.studio_state.get('auto_subtitle_stacking', True)), tuple((key, getattr(p,'snapshot_hash',None),
             getattr(p,'font_signature',()), getattr(p,'layout_offset',None),
-            repr(getattr(p,'interaction_transform',None))) for key,p in items))
+            repr(getattr(p,'interaction_transform',None)), *((p.follow.key,) if getattr(p,'follow',None) else ()))
+            for key,p in items))
         return (id(self.project),revision.mapping_revision,revision.visual_revision,generation,tuple(c.id for c in cues),
                 dependencies,scene_raster_geometry(page,rect,items),*rect.getRect())
 
@@ -903,6 +1112,10 @@ class CaptionScene(QObject):
                     self.web_cache.prefetch((p.snapshot_hash,generation,width,height),p.web,
                         max(0,at-p.snapshot.start_ms),at,width,height)
             if any(animated_caption(p) for _,p in prepared):
+                session = self._motion_session() if self._process_draws(prepared) else None
+                if session is not None:
+                    session.warm(prepared, (width, height), stacking=self.project.studio_state.get('auto_subtitle_stacking', True))
+                    continue
                 for cue_id,p in prepared:
                     key=motion_raster_key(p,width,height)
                     if cue_id not in current_ids and key is not None and key not in motion_keys:
@@ -1006,7 +1219,7 @@ class CaptionScene(QObject):
                             rasterizer.insert_raster(key, value)
                     raster_started=time.perf_counter()
                     static = (isinstance(token[5],tuple) and token[5] and token[5][0]=='content-v1'
-                              and all(p is not None and getattr(p,'web',None) is None
+                              and all(p is not None and getattr(p,'web',None) is None and getattr(p,'follow',None) is None
                                       and not animated_caption(p) for _,p in cues))
                     if static:
                         from .advanced_live_renderer import live_renderer_version, LIVE_RENDERER_VERSION
@@ -1113,12 +1326,14 @@ class CaptionScene(QObject):
                 and trace.get('sample_ms',0)<getattr(self,'_last_published_sample_ms',-1)):
             self.schedule_counts['stale_at_gui']+=1
             return
+        if self._moving is not None:
+            return                          # asked for before the caption process took over
         gui_received=time.perf_counter()
         current_media_ms=page._caption_sample_ms()
         cues = active_cues(page, current_media_ms)
         if tuple(c.id for c in cues) != token[4]:
             return
-        context = dict(caller='CaptionScene', cue_id='scene:'+hashlib.sha1('|'.join(token[4]).encode()).hexdigest()[:16],
+        context = dict(caller='CaptionScene', cue_id=scene_cue_id(token),
                        expected_cue_ids=list(token[4]), scene_token=token,sample_ms=trace.get('sample_ms'))
         accepted = page.video.publish_compositor_overlay(page.video.ADVANCED_OVERLAY_ID,
             pixels.image, QRect(*token[-4:]), prepared_pixels=pixels, context=context)
@@ -1126,6 +1341,17 @@ class CaptionScene(QObject):
                    submit_ms=(time.perf_counter()-gui_received)*1000,
                    media_age_ms=float(current_media_ms)-float(trace.get('sample_ms',current_media_ms)),
                    schedule_counts=dict(self.schedule_counts))
+        self._shown(token, pixels, accepted, context['cue_id'], trace)
+        if getattr(page.video, '_paused', True) and not trace.get('geometry_complete', True):
+            # A frame requested just before pause may arrive after the pause
+            # event. Request paused geometry from the current media time, not
+            # from the stale in-flight playback frame.
+            self.last_request = None
+            page._present_caption_scene()
+
+    def _shown(self, token, pixels, accepted, cue_id, trace):
+        """GUI bookkeeping after a picture of ``token`` went to mpv (a moving scene: only its first one)."""
+        page = self.page
         self.published = pixels if accepted else None
         hold = self._hold
         if hold is not None and hold[0] == token:
@@ -1134,8 +1360,9 @@ class CaptionScene(QObject):
             trace = dict(trace, held_previous_ms=round((time.perf_counter() - hold[1]) * 1000, 1))
         from .visual_runtime import VisualOwner
         page._visual_ownership.commit(VisualOwner.ADVANCED_LIVE if accepted else VisualOwner.NONE,
-                                     cue_id=context['cue_id'] if accepted else '')
-        self.metrics.append({**trace, 'posted': accepted})
+                                     cue_id=cue_id if accepted else '')
+        if trace.get('request_kind') != 'process':
+            self.metrics.append({**trace, 'posted': accepted})
         self.last_result_token = token
         if accepted:
             self._last_published_token=token
@@ -1161,13 +1388,7 @@ class CaptionScene(QObject):
         now=time.perf_counter()
         if previous is None or previous[0] != token or now-previous[2]>=.25:
             self._last_trace = (token, trace['sample_ms'],now)
-            page._studio_trace('CAPTION_SCENE', **trace, posted=accepted)
-        if getattr(page.video, '_paused', True) and not trace.get('geometry_complete', True):
-            # A frame requested just before pause may arrive after the pause
-            # event. Request paused geometry from the current media time, not
-            # from the stale in-flight playback frame.
-            self.last_request = None
-            page._present_caption_scene()
+            page._studio_trace('CAPTION_SCENE', **dict(trace, posted=accepted))
 
     def still_current(self, token):
         """Python-only guard also checked by the asynchronous mpv uploader."""
@@ -1190,6 +1411,10 @@ class CaptionScene(QObject):
 
     def close(self, *_):
         self._motion_preheater.close()
+        self._moving = None
+        if getattr(self, '_raw_folder', None) is not None:
+            from .caption_motion_process import shared
+            shared().leave(self)
         with self.lock:
             self.closed = True
             self.active = False

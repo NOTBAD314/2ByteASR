@@ -143,9 +143,11 @@ class SliderValueRow(QWidget):
 
     The slider follows the spin box (whole units); moving it previews through
     the spin box's own signals and ``on_commit`` runs when it is let go.
+    ``inline`` puts name, slider and number on one line (``label_width`` px for the name):
+    the 章节向导's compact columns (2026-12-10).
     """
 
-    def __init__(self, title: str, spin, on_commit, parent=None):
+    def __init__(self, title: str, spin, on_commit, parent=None, *, inline=False, label_width=0):
         super().__init__(parent)
         self.spin, self.on_commit = spin, on_commit
         column = QVBoxLayout(self)
@@ -156,16 +158,23 @@ class SliderValueRow(QWidget):
         self.title = QLabel()
         self.title.setObjectName("softLabel")
         bind_text(self.title, title)
-        head.addWidget(self.title, 1)
+        if label_width:
+            self.title.setFixedWidth(label_width)
+        head.addWidget(self.title, 0 if inline else 1)
         self.field = UnitField(spin)
-        self.field.setFixedWidth(96)
-        head.addWidget(self.field)
-        column.addLayout(head)
+        self.field.setFixedWidth(78 if inline else 96)
         self.slider = _WheelSafeSlider(Qt.Orientation.Horizontal)
         self.slider.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.slider.setRange(int(spin.minimum()), int(spin.maximum()))
         self.slider.setAccessibleName(title)
-        column.addWidget(self.slider)
+        if inline:
+            head.addWidget(self.slider, 1)
+            head.addWidget(self.field)
+            column.addLayout(head)
+        else:
+            head.addWidget(self.field)
+            column.addLayout(head)
+            column.addWidget(self.slider)
         self.slider.setValue(int(round(spin.value())))
         spin.valueChanged.connect(self._from_spin)
         self.slider.valueChanged.connect(self._from_slider)

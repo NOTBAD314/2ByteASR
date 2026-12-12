@@ -22,7 +22,8 @@ def main():
     from .studio_subtitle_export import export_subtitle_artifacts, export_language_layers
     task = SubtitleExportTask(request['snapshot'], *request['parameters'],
         export_subtitle_artifacts, export_language_layers,
-        label_combined_txt=request.get('label_combined_txt', False), punctuation_mode=request.get('punctuation_mode'))
+        label_combined_txt=request.get('label_combined_txt', False), punctuation_mode=request.get('punctuation_mode'),
+        jianying_mode=request.get('jianying_mode', 'speaker'), karaoke_tag=request.get('karaoke_tag', ''))
     task.work.task_id = request['task_id']
     task.cancel = FileCancellation(request['cancel_path'])
     task.work.cancel = task.cancel

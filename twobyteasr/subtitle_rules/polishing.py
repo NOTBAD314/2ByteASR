@@ -37,7 +37,8 @@ JAPANESE_POLISH_RULE = (
     "（同音异字、助词误识、漏字），否则不改。"
     "日语改字只在两种情况下提出：①改后的文字逐字出现在至少两个不同家族的独立 ASR 来源里（同一模型的多份副本、"
     "强制对齐与派生文本都只算一个或不算）；②词库中已确认、无歧义的别名改为它的 canonical。"
-    "只有一个来源支持、只是假名/汉字写法不同、或只凭语境推断的修改一律不提，本地也不会采纳；没有可提的就输出空 edits。"
+    "例外：terminology_candidates 中已确认的名称与原文某处读音相近、语境也吻合时，可以提出改为该 canonical，"
+    "本地只把它列为待用户试听的建议，不改正文。除此之外，只有一个来源支持、只是假名/汉字写法不同、或只凭语境推断的修改一律不提，本地也不会采纳；没有可提的就输出空 edits。"
     "下面的通用规则若与本段冲突，以本段为准。")
 # 2026-10-14: English proofreading rules (also listed in docs/architecture/recognition.md).
 ENGLISH_POLISH_RULE = (
@@ -321,7 +322,12 @@ def _withhold_unacceptable_japanese_edits(edits, independent_sources, terms):
         if disposition == 'accept':
             kept.append(edit)
         else:
-            withheld.append({**edit, 'withheld_at': 'japanese_acceptance_precheck', 'rule_id': reason})
+            row = {**edit, 'withheld_at': 'japanese_acceptance_precheck', 'rule_id': reason}
+            if disposition == 'review' and len(canonical) == 1:
+                # 2026-12-11 (user): a confirmed glossary name is shown as an unchecked
+                # suggestion on the proofread page; the subtitle stays as recognized.
+                row.update(to=target, glossary_term=True)
+            withheld.append(row)
     return kept, withheld
 
 
@@ -1357,6 +1363,17 @@ def call_correction_api(
     user_notes = glossary_ai_notes(runtime_snapshot())
     if user_notes:
         prompt += '\n' + USER_GLOSSARY_NOTES_RULE + ''.join(f'\n【{name}】{note}' for name, note in user_notes)
+    # 2026-12-09: names from installed official dictionaries that occur in, or
+    # sound like, this batch (Top-K only); nothing is added when none apply.
+    from ..glossary.official_dictionary import proofread_hints, task_language
+    official_hints = proofread_hints([segment.text for segment in segment_batch], task_language())
+    if official_hints:
+        prompt += official_hints
+    # 2026-12-09: summaries of the knowledge-base profiles bound to this task.
+    from ..glossary.knowledge_base import background_block
+    knowledge = background_block()
+    if knowledge:
+        prompt += knowledge
     review_policy = getattr(get_runtime_context(), 'proofread_edit_policy', None)
     if review_policy is not None:
         from ..glossary.proofread_constraints import request_rule

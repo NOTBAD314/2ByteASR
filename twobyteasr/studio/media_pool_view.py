@@ -3,16 +3,99 @@ from __future__ import annotations
 
 from PySide6.QtCore import (QAbstractListModel, QModelIndex, QPersistentModelIndex, QPointF, QSize, Qt, QTimer,
                             Signal, QRectF)
-from PySide6.QtGui import QColor, QDrag, QPainter, QPen
+from PySide6.QtGui import QColor, QDrag, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QListView, QStyledItemDelegate, QStyle)
 
 from ..design.theme_manager import theme_key
 from ..design.ui_theme import theme_definition
+from ..i18n import tr
 from ..media.animated_gif import is_frame_image, is_still_image
 from ..timeline.source_selection import SourceSelection, source_capabilities
 from ..timeline.studio_media_pool import media_usage
 from .studio_source_monitor import source_mime
 from .video_filmstrip import FilmstripCache, FilmstripView
+
+CARD_MIN, CARD_IDEAL = 128, 156      # 2026-12-09: cards stretch between these to fill each row
+CARD_MOST = 4                         # 2026-12-10 (user): big pictures, about three a row, never more than four
+
+
+def card_columns(width, ideal=CARD_IDEAL, least=CARD_MIN, most=CARD_MOST):
+    """Cards per row and each card's width, so cards ``ideal`` px wide fill a row ``width`` px wide edge to edge.
+
+    A wide panel makes the cards bigger rather than adding a fifth column."""
+    ideal = max(least, int(ideal))
+    columns = max(1, min(int(most), round(width / ideal)))
+    while columns > 1 and width // columns < least:
+        columns -= 1
+    return columns, max(least, width // columns)
+
+
+def grid_row_width(view):
+    """The width Qt lays a row of cards into. Like Qt it keeps the scroll bar's room whether the bar
+    shows or not (so the columns do not jump when it comes), and a card wraps unless it ends 1 px short."""
+    style, bar = view.style(), view.verticalScrollBar()
+    room = 0
+    if (view.verticalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            and not style.pixelMetric(QStyle.PixelMetric.PM_ScrollView_ScrollBarOverlap, None, bar)):
+        room = style.pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent, None, bar)
+        if style.styleHint(QStyle.StyleHint.SH_ScrollView_FrameOnlyAroundContents, None, view):
+            room += 2 * style.pixelMetric(QStyle.PixelMetric.PM_DefaultFrameWidth, None, view)
+    return view.maximumViewportSize().width() - room - 1
+
+
+def card_frame(item_rect):
+    """(card, picture) rectangles of a thumbnail card: the picture fills the card's top less 6 px insets."""
+    rect = QRectF(item_rect).adjusted(3, 3, -3, -3)
+    return rect, QRectF(rect.left() + 6, rect.top() + 6, rect.width() - 12, max(24, rect.height() - 58))
+
+
+def paint_chip(painter, area, text, corner, *, fill=None, color='#ffffff', inset=5):
+    """A small label on a card's picture (2026-12-10): ``corner`` is 'tl', 'tr', 'bl' or 'br'.
+    Returns the chip's rectangle so a neighbour can sit beside it."""
+    font = painter.font()
+    font.setPixelSize(10); font.setBold(True)
+    painter.save()
+    painter.setFont(font)
+    width = painter.fontMetrics().horizontalAdvance(text) + 10
+    height = 17
+    x = area.left() + inset if corner in ('tl', 'bl') else area.right() - inset - width
+    y = area.top() + inset if corner in ('tl', 'tr') else area.bottom() - inset - height
+    chip = QRectF(x, y, min(width, max(10., area.width() - 2 * inset)), height)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(fill) if fill is not None else QColor(0, 0, 0, 165))
+    painter.drawRoundedRect(chip, 4, 4)
+    painter.setPen(QColor(color))
+    painter.drawText(chip, Qt.AlignmentFlag.AlignCenter,
+                     painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(chip.width()) - 6))
+    painter.restore()
+    return chip
+
+
+def paint_plus(painter, plus, theme, pressed=False):
+    """The round "+" (add at the playhead) of a hovered or chosen card."""
+    painter.save()
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(theme.accent_hover if pressed else theme.accent))
+    painter.drawEllipse(plus)
+    painter.setPen(QPen(QColor(theme.surface), 2))
+    center, arm = plus.center(), plus.width() * .24
+    painter.drawLine(QPointF(center.x() - arm, center.y()), QPointF(center.x() + arm, center.y()))
+    painter.drawLine(QPointF(center.x(), center.y() - arm), QPointF(center.x(), center.y() + arm))
+    painter.restore()
+
+
+def plus_rect_in(item_rect, thumbnails=True):
+    """The round "+" of a card: bottom right of the thumbnail / right end of a list row."""
+    rect = QRectF(item_rect).adjusted(3, 3, -3, -3)
+    if thumbnails:
+        thumb_bottom = rect.top() + 6 + max(24, rect.height() - 58)
+        return QRectF(rect.right() - 36, thumb_bottom - 30, 26, 26)
+    return QRectF(rect.right() - 32, rect.center().y() - 12, 24, 24)
+
+
+def card_height(width):
+    """A card ``width`` px wide: a 16:9 picture (the card less its 9 px insets) and two lines under it."""
+    return round((width - 18) * 9 / 16) + 64
 
 
 def duration_text(ms):
@@ -23,7 +106,7 @@ def duration_text(ms):
 
 def asset_kind(asset):
     generator = asset.video_metadata.get('generator', {}).get('kind')
-    if generator in ('adjustment', 'matte'):
+    if generator in ('adjustment', 'matte', 'shape', 'text', 'paint'):
         return generator
     if is_frame_image(asset.canonical_source):
         return 'image'
@@ -73,7 +156,7 @@ class MediaPoolModel(QAbstractListModel):
         kind = '视频+音频' if video and audio else '视频 · 无音轨' if video else '音频'
         if is_frame_image(asset.canonical_source):
             kind = '图片' if is_still_image(asset.canonical_source) else 'GIF 动图'
-        kind = {'adjustment': '调整图层', 'matte': '色块'}.get(asset_kind(asset), kind)
+        kind = {'adjustment': '调整图层', 'matte': '色块', 'shape': '形状图层', 'text': '文字图层', 'paint': '画笔图层'}.get(asset_kind(asset), kind)
         if role == Qt.ItemDataRole.DisplayRole:
             return asset.display_name
         if role == Qt.ItemDataRole.UserRole:
@@ -83,7 +166,8 @@ class MediaPoolModel(QAbstractListModel):
         if role == Qt.ItemDataRole.UserRole+2:
             return f'{kind} · {duration_text(asset.duration_ms)} · {state}'
         if role == Qt.ItemDataRole.ToolTipRole:
-            return f'{asset.display_name}\n{kind} · {duration_text(asset.duration_ms)} · {state}\n{asset.canonical_source}\n点 + 加到播放头 · 拖到时间线任意位置 · 双击预览 / 选段'
+            return (f'{asset.display_name}\n{kind} · {duration_text(asset.duration_ms)} · {state}\n{asset.canonical_source}\n'
+                    + tr('单击在源素材里预览、标入出点 · 双击或点 + 加到播放头 · 拖到时间线任意位置'))
         if role == Qt.ItemDataRole.UserRole+3:
             return ' '.join((asset.display_name, asset.canonical_source, kind, state))
 
@@ -97,7 +181,7 @@ class MediaPoolDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option, index):
         width = self.view.card_width
-        return QSize(width, round((width-16)*9/16)+62) if self.view.thumbnail_mode else QSize(180, 55)
+        return QSize(width, card_height(width)) if self.view.thumbnail_mode else QSize(180, 55)
 
     def paint(self, painter, option, index):
         asset = index.data(Qt.ItemDataRole.UserRole+1)
@@ -105,11 +189,18 @@ class MediaPoolDelegate(QStyledItemDelegate):
             return
         painter.save(); painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         theme = theme_definition(theme_key())
-        rect = QRectF(option.rect).adjusted(3, 3, -3, -3)
+        cards = self.view.thumbnail_mode
+        rect, thumb = card_frame(option.rect)
+        if not cards:
+            thumb = QRectF(rect.left()+6, rect.top()+6, 65, rect.height()-12)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        painter.setBrush(QColor(theme.surface)); painter.setPen(QPen(QColor(theme.accent if selected else theme.border), 2 if selected else 1))
+        hovered = QPersistentModelIndex(index) == self.view.hover_index
+        edge = theme.accent if selected else theme.border_strong if hovered else theme.border
+        painter.setBrush(QColor(theme.surface)); painter.setPen(QPen(QColor(edge), 2 if selected else 1))
         painter.drawRoundedRect(rect, 8, 8)
-        thumb = QRectF(rect.left()+6, rect.top()+6, rect.width()-12, max(24, rect.height()-58)) if self.view.thumbnail_mode else QRectF(rect.left()+6, rect.top()+6, 65, rect.height()-12)
+        painter.save()
+        plate = QPainterPath(); plate.addRoundedRect(thumb, 6, 6)
+        painter.setClipPath(plate)
         painter.fillRect(thumb, QColor(theme.input_surface))
         video, audio = source_capabilities(asset)
         image = self.view.thumbnails.get(asset.canonical_source, self.view.sample_time(asset)) if video else None
@@ -118,7 +209,7 @@ class MediaPoolDelegate(QStyledItemDelegate):
             target = QRectF(thumb.center().x()-size.width()/2, thumb.center().y()-size.height()/2, size.width(), size.height())
             painter.drawPixmap(target, image, QRectF(image.rect()))
         elif video:
-            painter.setPen(QColor(theme.text))
+            painter.setPen(QColor(theme.text_muted))
             painter.drawText(thumb, Qt.AlignmentFlag.AlignCenter, '文件缺失' if asset.offline else '▶ 视频')
         else:
             key = self.view.wave_keys.get(asset.asset_id, '')
@@ -132,11 +223,29 @@ class MediaPoolDelegate(QStyledItemDelegate):
                     painter.drawLine(round(x), round(thumb.center().y()-float(hi)*thumb.height()*.4),
                                      round(x), round(thumb.center().y()-float(lo)*thumb.height()*.4))
             else:
-                painter.drawText(thumb, Qt.AlignmentFlag.AlignCenter, '♫ 音频' + (' · 波形加载中' if self.view.thumbnail_mode else ''))
+                # A card's corner chip already says 音频; the middle only says the waveform is coming.
+                painter.setPen(QColor(theme.text_muted))
+                painter.drawText(thumb, Qt.AlignmentFlag.AlignCenter, tr('波形加载中…') if cards else '♫ 音频')
+        painter.restore()
         # List rows keep 30 px at the right end for the "+".
-        name_rect = QRectF(rect.left()+8, thumb.bottom()+4, rect.width()-16, 23) if self.view.thumbnail_mode else QRectF(thumb.right()+8, rect.top()+5, rect.right()-thumb.right()-44, 23)
+        name_rect = QRectF(rect.left()+8, thumb.bottom()+4, rect.width()-16, 23) if cards else QRectF(thumb.right()+8, rect.top()+5, rect.right()-thumb.right()-44, 23)
         state = '文件缺失' if asset.offline else '已使用' if self.view.page.media_pool_panel.model.usage.get(asset.asset_id) else ''
-        if state:
+        plus_shown = (hovered or selected) and not asset.offline
+        still = is_frame_image(asset.canonical_source)
+        if cards:
+            # 2026-12-10 (user: a picture grid like 本机素材库): the kind in the top-left corner, the
+            # state in the top-right one, the length in the bottom-right one (left of the "+").
+            kind = asset_kind(asset)
+            label = ({'adjustment': '调整图层', 'matte': '色块', 'shape': '形状图层', 'text': '文字图层', 'paint': '画笔图层', 'audio': '音频', 'video': '视频'}.get(kind)
+                     or ('图片' if is_still_image(asset.canonical_source) else 'GIF'))
+            paint_chip(painter, thumb, tr(label), 'tl')
+            if state:
+                paint_chip(painter, thumb, tr(state), 'tr', fill=theme.danger if asset.offline else theme.accent,
+                           color=theme.text_on_accent)
+            if not still and kind in ('video', 'audio') and asset.duration_ms > 0:
+                corner = QRectF(thumb.left(), thumb.top(), thumb.width() - (34 if plus_shown else 0), thumb.height())
+                paint_chip(painter, corner, duration_text(asset.duration_ms), 'br')
+        elif state:
             badge = QRectF(thumb.left()+3, thumb.top()+3, min(thumb.width()-6, 62), 20)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(theme.danger if asset.offline else theme.accent))
@@ -147,25 +256,16 @@ class MediaPoolDelegate(QStyledItemDelegate):
         tag = organization.get('tags', {}).get(asset.asset_id)
         if tag and QColor(tag).isValid():
             painter.fillRect(QRectF(rect.left(), rect.top()+5, 4, rect.height()-10), QColor(tag))
-        hovered = QPersistentModelIndex(index) == self.view.hover_index
-        if (hovered or selected) and not asset.offline:
+        if plus_shown:
             # 2026-11-18: one click adds the source at the playhead (as in 剪映).
-            plus = self.view.plus_rect(option.rect)
-            pressed = hovered and self.view.hover_plus
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.accent_hover if pressed else theme.accent))
-            painter.drawEllipse(plus)
-            painter.setPen(QPen(QColor(theme.surface), 2))
-            center, arm = plus.center(), plus.width() * .24
-            painter.drawLine(QPointF(center.x()-arm, center.y()), QPointF(center.x()+arm, center.y()))
-            painter.drawLine(QPointF(center.x(), center.y()-arm), QPointF(center.x(), center.y()+arm))
+            paint_plus(painter, self.view.plus_rect(option.rect), theme, hovered and self.view.hover_plus)
         painter.setPen(QColor(theme.text))
         name = painter.fontMetrics().elidedText(asset.display_name, Qt.TextElideMode.ElideRight, int(name_rect.width()))
         painter.drawText(name_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
         painter.setPen(QColor(theme.text_muted))
         kind = '视+音' if video and audio else '视频' if video else '音频'
         meta = f'{kind}   {duration_text(asset.duration_ms)}'
-        if is_frame_image(asset.canonical_source):
+        if still:
             # Their length is whatever the clip is dragged to; "00:00" for a
             # half-second GIF said nothing.
             meta = '图片   可拉长' if is_still_image(asset.canonical_source) else 'GIF   拉长会循环'
@@ -179,11 +279,12 @@ class MediaPoolView(QListView):
     add_requested = Signal(str, str)      # asset id, 'auto' / 'video' / 'audio'
     preview_requested = Signal(str)
     relink_requested = Signal(str)
+    keyboard_moved = Signal()             # 2026-12-10: arrow keys moved the chosen card (its preview follows)
 
     def __init__(self, page, wave_cache, parent=None):
         super().__init__(parent)
         self.page, self.wave_cache = page, wave_cache
-        self.card_width = 172; self.thumbnail_mode = True
+        self.card_width = self.ideal_width = CARD_IDEAL; self.thumbnail_mode = True
         self.hover_index = QPersistentModelIndex(); self.hover_plus = False
         self._plus_press = QPersistentModelIndex()
         self.setMouseTracking(True)
@@ -204,7 +305,7 @@ class MediaPoolView(QListView):
         self.timer = QTimer(self); self.timer.setSingleShot(True); self.timer.setInterval(60)
         self.timer.timeout.connect(self._publish_visible)
         self.verticalScrollBar().valueChanged.connect(lambda *_: self.timer.start())
-        self.set_presentation(True, 172)
+        self.set_presentation(True, CARD_IDEAL)
 
     def dragEnterEvent(self, event):
         self.page.media_pool_panel.dragEnterEvent(event)
@@ -218,13 +319,32 @@ class MediaPoolView(QListView):
         self.page.media_pool_panel.dropEvent(event)
 
     def set_presentation(self, thumbnails, size):
-        self.thumbnail_mode, self.card_width = bool(thumbnails), int(size)
+        """``size`` is the card width asked for (Ctrl+wheel); cards stretch from it to fill each row."""
+        self.thumbnail_mode, self.ideal_width = bool(thumbnails), int(size)
         self.setViewMode(QListView.ViewMode.IconMode if thumbnails else QListView.ViewMode.ListMode)
         self.setFlow(QListView.Flow.LeftToRight if thumbnails else QListView.Flow.TopToBottom)
         self.setWrapping(bool(thumbnails))
         self.setMovement(QListView.Movement.Static)
-        self.setGridSize(QSize(size, round((size-16)*9/16)+62) if thumbnails else QSize())
+        # Qt turns dragging off whenever the view mode or the movement is set to one whose items stay
+        # put, so until 2026-12-09 no card could be dragged to the timeline at all: only "+" worked.
+        self.setDragEnabled(True)
+        if not self._fit():
+            self.setGridSize(QSize())
         self.doItemsLayout(); self.viewport().update(); self.timer.start()
+
+    def row_width(self):
+        return grid_row_width(self)
+
+    def _fit(self):
+        """Thumbnails: pick the columns and stretch the cards to fill the row. False in list mode."""
+        if not self.thumbnail_mode:
+            return False
+        _columns, width = card_columns(self.row_width(), self.ideal_width)
+        grid = QSize(width, card_height(width))
+        if grid != self.gridSize():
+            self.card_width = width
+            self.setGridSize(grid)
+        return True
 
     def sample_time(self, asset):
         if self.scrub and self.scrub[0] == asset.asset_id:
@@ -254,7 +374,7 @@ class MediaPoolView(QListView):
         self.visible_assets.emit(assets)
 
     def resizeEvent(self, event):
-        super().resizeEvent(event); self.timer.start()
+        super().resizeEvent(event); self._fit(); self.timer.start()
 
     def showEvent(self, event):
         super().showEvent(event); self.timer.start()
@@ -264,11 +384,7 @@ class MediaPoolView(QListView):
 
     def plus_rect(self, item_rect):
         """The round "+" of a card: bottom right of the thumbnail / right end of a row."""
-        rect = QRectF(item_rect).adjusted(3, 3, -3, -3)
-        if self.thumbnail_mode:
-            thumb_bottom = rect.top() + 6 + max(24, rect.height() - 58)
-            return QRectF(rect.right() - 36, thumb_bottom - 30, 26, 26)
-        return QRectF(rect.right() - 32, rect.center().y() - 12, 24, 24)
+        return plus_rect_in(item_rect, self.thumbnail_mode)
 
     def _on_plus(self, point):
         index = self.indexAt(point)
@@ -338,7 +454,10 @@ class MediaPoolView(QListView):
             self.add_requested.emit(str(self.currentIndex().data(Qt.ItemDataRole.UserRole) or ''), 'auto')
             event.accept()
             return
+        before = QPersistentModelIndex(self.currentIndex())
         super().keyPressEvent(event)
+        if self.currentIndex().isValid() and QPersistentModelIndex(self.currentIndex()) != before:
+            self.keyboard_moved.emit()
 
     def contextMenuEvent(self, event):
         # 2026-12-03 (合并版 ③): one menu for a card and for empty space —
@@ -370,6 +489,8 @@ class MediaPoolView(QListView):
         try:
             selection = SourceSelection.capture(project, index.data(Qt.ItemDataRole.UserRole))
             drag = QDrag(self); drag.setMimeData(source_mime(project, selection))
+            from .drag_ghost import dress
+            dress(drag, self.viewport().grab(self.visualRect(index)), self.devicePixelRatioF())
             drag.exec(Qt.DropAction.CopyAction)
         except (ValueError, KeyError) as exc:
             self.setToolTip(str(exc))

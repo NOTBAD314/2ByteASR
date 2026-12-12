@@ -149,6 +149,7 @@ class WaveformTimeline(
     edit_blocked = Signal(str)
     video_lock_toggled = Signal()
     video_track_action_requested = Signal(str, str)
+    nested_sequence_requested = Signal(str, str)     # (track, clip): a nest was double-clicked (2026-12-09)
     video_track_reorder_requested = Signal(str, str)
     audio_track_action_requested = Signal(str, str)
     track_gain_preview = Signal(str, float)
@@ -371,11 +372,14 @@ class WaveformTimeline(
         from .transport_cursor_overlay import TransportCursorOverlay
         self._transport_overlay = TransportCursorOverlay(self)
 
-        # 2026-09-18 VIII：三类轨高独立可调（右侧控制区边界把手 + 泳道
-        # 分界线拖动；2026-09-19 P1 整合为滚动条列内的矮把手，无独立 rail）。
+        # 2026-09-18 VIII：三类轨高独立可调。2026-12-10: dragged at a lane's
+        # lower edge (header or lanes) or set from the 轨道高度 button; the
+        # grips in the scroll-bar column are gone (timeline_geometry.py).
         self._track_height_overrides: dict[str, int] = {}
         self._track_resize_drag: dict | None = None
         self._track_resize_hover_kind = ""
+        self._track_resize_hover_target = ""
+        self._track_resize_hover_x = 0.0
 
     def _timeline_palette(self) -> TimelinePalette:
         if self._timeline_palette_cache is None:
@@ -437,6 +441,12 @@ class WaveformTimeline(
         return True
 
     def event(self, event) -> bool:
+        if event.type()==QEvent.Type.ToolTip and event.pos().y()<6 and event.pos().x()>=self.TRACK_HEADER_WIDTH:
+            area=getattr(self,'_render_work_area',None)
+            if area is not None and area.starts:
+                from ..i18n import tr
+                QToolTip.showText(event.globalPos(),area.error or tr('绿色：需要缓存；蓝灰色：已渲染，实时播放足够快'),self)
+                return True
         if (event.type() == QEvent.Type.NativeGesture
                 and event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture):
             # Cocoa magnification is incremental (0.1 means 10% larger).
@@ -644,7 +654,33 @@ class WaveformTimeline(
         return True
 
     def _thumbnail_refinement_ready(self, *_):
-        self._media_refinement_ready(throttle=True, scope="filmstrip")
+        # A thumbnail changes video lane pixels, not the ruler, headers or waveforms.
+        cached=getattr(self,'_static_timeline_cache',None)
+        if (not cached or self._following() or self._static_timeline_dirty or self._static_damage is not None
+                or getattr(self,'_partition_repaint',False) or getattr(self,'_refinement_repaint',None)
+                or cached[3][0]!=self.visible_start_ms or cached[3][3] or getattr(self,'_caption_transform_active',False)):
+            self._media_refinement_ready(throttle=True, scope="filmstrip")
+            return
+        if getattr(self,'_thumbnail_pending',False):
+            self._thumbnail_again=True
+            return
+        self._thumbnail_pending=True
+        self._thumbnail_again=False
+        rows=list(self._video_lane_boxes())
+        def advance():
+            if self._static_timeline_cache is not cached or self._static_timeline_dirty or self._following():
+                self._thumbnail_pending=False
+                self._media_refinement_ready(throttle=True,scope='filmstrip')
+                return
+            if rows:
+                rect=rows.pop(0)
+                if self._paint_static_rects(cached[1],self._timeline_palette(),self.devicePixelRatioF(),[rect],cached[3][4]):
+                    QWidget.update(self,rect)
+                QTimer.singleShot(5,self,advance)
+                return
+            self._thumbnail_pending=False
+            if self._thumbnail_again:self._thumbnail_refinement_ready()
+        QTimer.singleShot(5,self,advance)
 
     def set_caption_transform_active(self, active):
         self._caption_transform_active=bool(active)
@@ -1222,10 +1258,9 @@ class WaveformTimeline(
         self.waveform_timing.paint(painter, palette)
         self._paint_media_edges(painter, palette)
         self._paint_range_feedback(painter, palette)
-        # 右侧统一控制区：泳道分界把手（滚动/调高同列，直绘在滚动条列）。
-        if event.region().intersects(QRect(self.width()-self._track_height_strip_width(),0,
-                                           self._track_height_strip_width(),self.height())):
-            self._paint_track_height_grips(painter, palette)
+        # The lane edge under the pointer or being dragged (track height).
+        if self._track_resize_drag is not None or self._track_resize_hover_target:
+            self._paint_track_resize_feedback(painter, palette)
         if self.tool_mode == "razor":
             # Dynamic layer over the cached raster; never dirties the base.
             from . import timeline_razor

@@ -31,6 +31,10 @@ _COPY = {
     '{count} 人': ('{count}', '{count} 人'),
     '有效音频': ('Audio processed', '処理音声'),
     '有效词条': ('Effective terms', '有効用語'),
+    '词库写入字幕': ('Glossary names written', '用語集から字幕に反映'),
+    '词库与校对建议 {count} 处尚未采用，可在 AI 词库校对页查看': (
+        '{count} glossary and proofreading suggestions are not applied yet; see AI glossary proofreading',
+        '用語集・校正の提案 {count} 件は未採用です。AI用語集校正で確認できます'),
     'AI 采纳修改': ('AI edits applied', 'AI修正の採用'),
     '说话人': ('Speakers', '話者'),
     '场景': ('Context', '内容'),
@@ -140,6 +144,13 @@ def completion_summary(report, outcome, *, media_path='', project_path='', proje
     if rejected is None and final_details and all(isinstance(row.get('rejected_edits'), list) for row in final_details.values()):
         rejected = sum(len(_rows(row['rejected_edits'])) for row in final_details.values())
 
+    from ..recognition.recognition_outcome import delivered_text_edits
+    delivery = delivered_text_edits(events)
+    if delivery is not None:
+        # The counts above belong to the analysis copy. An AI edit reaches the
+        # subtitles only when the user adopts it, a name only when delivered.
+        local_count, accepted = delivery[0], 0
+
     name = str(_dict(report.get('media')).get('name') or Path(media_path).name or '')
     seconds = result.get('audio_seconds')
     duration = line('有效音频 {seconds} 秒', seconds=f'{float(seconds):.3f}') if isinstance(seconds, (int, float)) else translate('有效时长未记录', language)
@@ -184,6 +195,8 @@ def completion_summary(report, outcome, *, media_path='', project_path='', proje
 
     warnings = [empty_warning] if empty_warning else []
     rejected_line = rejected_reason = ''
+    if delivery and delivery[1]:
+        warnings.append(line('词库与校对建议 {count} 处尚未采用，可在 AI 词库校对页查看', count=delivery[1]))
     gaps = _count(context.get('unresolved_recall_gaps'))
     if gaps and context.get('recall_gaps_are_errors'):
         gap_cues = _count(context.get('recall_gap_cues'))
@@ -272,7 +285,9 @@ def completion_summary(report, outcome, *, media_path='', project_path='', proje
         tiles.append((line('{value} 秒', value=f'{float(seconds):.1f}'), translate('有效音频', language)))
     if terms is not None:
         tiles.append((str(terms), translate('有效词条', language)))
-    if accepted is not None:
+    if delivery is not None:
+        tiles.append((line('{count} 处', count=delivery[0]), translate('词库写入字幕', language)))
+    elif accepted is not None:
         tiles.append((line('{count} 处', count=accepted), translate('AI 采纳修改', language)))
     if _count(speakers):
         tiles.append((line('{count} 人', count=_count(speakers)), translate('说话人', language)))

@@ -126,18 +126,24 @@ def projected_frames(result, span):
                  for row in result.frames if span.source_in <= row.at_ms < span.source_out)
 
 
-def scan_region(spans, cache, step, choice, cancel, progress, *, cache_only=False):
+def scan_region(spans, cache, step, choice, cancel, progress, *, cache_only=False, region=None, skip_bottom=0.,
+                require_boxes=False):
     from . import visual_ocr as ocr
     frames, used, samples, hits, older = [], set(), 0, 0, False
+    # Only a limited scan passes the area (2026-12-09); a whole-picture scan calls exactly as before.
+    region, skip_bottom = ocr.clean_area(region, skip_bottom)
+    area = dict(region=region, skip_bottom=skip_bottom) if region is not None or skip_bottom else {}
+    boxes = dict(require_boxes=True) if require_boxes else {}
     for number, span in enumerate(spans, 1):
         if cancel.is_set():
             raise ocr.ScanCancelled()
         def run(backend):
             source_step = min(30_000, max(250, round(step*(span.source_out-span.source_in)/(span.end-span.start))))
             if cache_only:
-                return ocr.load_cached(cache, ocr.scan_identity(span.path, span.source_in, span.source_out, source_step, backend))
+                return ocr.load_cached(cache, ocr.scan_identity(span.path, span.source_in, span.source_out, source_step,
+                                                                backend, **area))
             return ocr.scan_video(span.path, span.source_in, span.source_out, cache=cache, step_ms=source_step,
-                                  backend=backend, cancel=cancel, progress=lambda time, _, kept:
+                                  backend=backend, cancel=cancel, **area, **boxes, progress=lambda time, _, kept:
                                   progress(f'{number}/{len(spans)} 段 · {clock(span.timeline_time(time))} · {kept} 个不同画面'))
         backend = ocr.select_backend(choice)
         try:

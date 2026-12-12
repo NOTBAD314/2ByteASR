@@ -24,6 +24,7 @@ class MascotAudio(QObject):
         self._stopping = False
         self.device_status = None
         self.last_pcm = None
+        self.last_fade = None
 
     def warm(self):
         from PySide6.QtGui import QGuiApplication
@@ -67,6 +68,8 @@ class MascotAudio(QObject):
                 if isinstance(status, dict):
                     if status.get('result') == 'pcm_queued':
                         self.last_pcm = status
+                    elif status.get('result') == 'faded':
+                        self.last_fade = status
                     else:
                         self.device_status = status
                     record('bunny.audio.device', **status)
@@ -86,10 +89,11 @@ class MascotAudio(QObject):
         process.start()
         return process
 
-    def send(self, packet: bytes) -> bool:
+    def send(self, packet: bytes, start: bool = True) -> bool:
+        """Queue ``packet`` for the audio process; ``start`` False: only if that process already runs."""
         if len(packet) > MAX_PACKET:
             return False
-        process = self.warm()
+        process = self.warm() if start else self._process
         if process is None or process.bytesToWrite() + len(packet) + 4 > MAX_PACKET:
             return False
         return process.write(struct.pack('<I', len(packet)) + packet) > 0
@@ -122,6 +126,13 @@ def child_main() -> int:
     from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
     from .tour_mascot import MascotVoice, RATE, _BabbleStream, syllable_pcm
     from .bunny_sfx import _scaled, sound_pcm
+    # Load every compiled module playback needs before the stdin reader starts: on Windows, loading a
+    # DLL while another thread waits in a synchronous pipe read can stall until that read returns (her
+    # audio device then opened only when her first sound arrived, and that sound came late or not at all).
+    import numpy
+    import numpy.random  # noqa: F401 - her synthesized sounds
+    import zipfile  # noqa: F401 - her sound bank (with its compression modules)
+    numpy.random.default_rng(0)
 
     app = QGuiApplication([sys.argv[0]])
     queue = deque(maxlen=MAX_PENDING)
@@ -188,23 +199,32 @@ def child_main() -> int:
                 continue
             try:
                 code, body = packet[:1], packet[1:]
-                effect = ''
+                effect, style, channel = '', '', ''
                 if code == b'P':
                     pcm = body
                 elif code == b'V':
                     pcm = syllable_pcm(*json.loads(body))
                 elif code == b'E':
-                    effect, variant, pitch, volume = json.loads(body)
-                    pcm = sound_pcm(effect, variant, pitch)
+                    # (name, variant, pitch, volume[, style[, channel]]) — 2026-12-11: sound styles, her purr
+                    effect, variant, pitch, volume, *rest = json.loads(body)
+                    style = str(rest[0]) if rest else 'bunny'
+                    channel = str(rest[1]) if len(rest) > 1 else ''
+                    pcm = sound_pcm(effect, variant, pitch, style)
                     if volume != 1.0:
                         pcm = _scaled(pcm, volume)
+                elif code == b'F':
+                    fade_channel, seconds = json.loads(body)
+                    stream.fade(str(fade_channel), float(seconds))
+                    if audit_receipts:
+                        report(result='faded', channel=str(fade_channel), seconds=float(seconds))
+                    continue
                 else:
                     continue
                 if pcm and len(pcm) % 4 == 0:
-                    stream.push(pcm)
+                    stream.push(pcm, channel)
                     if not pcm_reported or audit_receipts:
                         pcm_reported = True
-                        report(result='pcm_queued', effect=effect, pcm_bytes=len(pcm),
+                        report(result='pcm_queued', effect=effect, style=style, channel=channel, pcm_bytes=len(pcm),
                                sample_rate=RATE, channels=2, sink_processed_us=sink.processedUSecs())
             except (ValueError, TypeError, KeyError, OSError):
                 continue

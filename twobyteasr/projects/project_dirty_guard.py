@@ -14,6 +14,20 @@ class DirtyGuardChoice(str, Enum):
 ChoiceProvider = Callable[[str], DirtyGuardChoice]
 
 
+def nested_navigation_pending(page) -> bool:
+    """Prior permission to replace a project cannot discard a still-open nest."""
+    state = vars(page)
+    if any(not editor.finished for editor in state.get("_nested_editors", {}).values()):
+        return True
+    project = getattr(page, "project", None)
+    if project is None or state.get("_nested_review_project") != id(project):
+        return False
+    if page.undo_stack.isClean():
+        state.pop("_nested_review_project", None)
+        return False
+    return True
+
+
 class ProjectDirtyGuard:
     def __init__(self, page) -> None:
         self.page = page
@@ -77,13 +91,29 @@ class ProjectDirtyGuard:
         choice_provider: ChoiceProvider | None = None,
         on_saved: Callable | None = None,
     ) -> bool:
+        paint = getattr(self.page, 'paint_card', None)
+        if paint is not None:
+            paint.finish_stroke()           # 2026-12-11 (M3): a stroke under the pen is part of what is asked about
         queue = getattr(self.page, '_persistence_queue', None)
         if queue is not None and queue.busy:
             if on_saved is not None:
                 from .studio_save import queue_navigation_after_save
                 queue_navigation_after_save(self.page, on_saved)
             return False
+        # Commit every open nest before deciding whether the parent needs saving.
+        for editor in tuple(vars(self.page).get("_nested_editors", {}).values()):
+            if editor.finished:
+                continue
+            before = self.page.undo_stack.index()
+            closed = editor.close()
+            if self.page.undo_stack.index() != before:
+                # If the user cancels the parent's dialog, this edit is on its
+                # undo stack now and still needs a decision on the next skip.
+                self.page._nested_review_project = id(self.page.project)
+            if not closed:
+                return False
         if not self.is_dirty():
+            vars(self.page).pop("_nested_review_project", None)
             return True
         choice = (choice_provider or self._prompt)(str(action))
         if choice == DirtyGuardChoice.CANCEL:
@@ -91,7 +121,13 @@ class ProjectDirtyGuard:
         if choice == DirtyGuardChoice.DISCARD:
             if getattr(self.page, "_canvas_editor", None) is not None:
                 self.page._cancel_canvas_inline_edit()
+            timer = getattr(self.page, "_autosave_timer", None)
+            if timer is not None:
+                timer.stop()
+            self.page._discarded_recovery_stamp = (
+                id(self.page.project), getattr(self.page, "_autosave_generation", None))
             self._discard_autosaves()
+            vars(self.page).pop("_nested_review_project", None)
             return True
         save = getattr(self.page, "save", None)
         if not callable(save):

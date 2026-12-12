@@ -10,10 +10,11 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, Q
 
 from ..playback.video_effects_catalog import CATALOG, Parameter
 from ..timeline.video_keyframes import FIELDS, FX, MOTION, sample, sampled_effects, sampled_transform
+from ..timeline.clip_effect_command import property_command
 from ..timeline.clip_time_mapper import project_to_source, source_to_project
 # 2026-12-04 merge: sampling lives in timeline.video_keyframes (Codex export work); the
 # keyframe tools' easing (bezier / hold) and modifiers (bounce / spring) are sampled there too.
-from ..timeline import easing, keyframe_modifiers
+from ..timeline import easing, keyframe_modifiers, layer3d
 from ..timeline.video_keyframes import FIELD_BY_KEY, MODIFIERS
 from ..timeline.object_masks import EFFECT_KEY, EASINGS, Key, ObjectMask, Shape, eased, mask_command
 from ..timeline.studio_clip_edit import video_track_locked
@@ -29,7 +30,9 @@ def sample_layer(layer):
     effects = layer.get('effects') or {}
     stamp = layer['source_ms']
     filtered = sampled_effects(effects, stamp)
-    if not effects.get(MOTION) and filtered is effects:
+    blurred = layer.get('frame_ms') and layer['transform'].get('follow')    # its parents may move during the shutter
+    if (not effects.get(MOTION) and filtered is effects and not blurred
+            and not keyframe_modifiers.moves_without_keys(effects) and not layer3d.enabled(effects)):
         return layer
     fx = dict(layer.get('transition_fx') or {})
     transform = sampled_transform(layer['transform'], effects, stamp)
@@ -38,6 +41,10 @@ def sample_layer(layer):
                              transform=sampled_transform(stage['transform'], effects, stamp))
     if effects.get(MOTION, {}).get('opacity'):
         transform = dict(transform, opacity=transform['opacity']*fx.get('opacity', 1.))
+    if layer.get('frame_ms'):       # an adjustment, shape or text layer with an open shutter
+        from ..playback.adjustment_transform import layer_motion
+        from ..playback.layer_shutter import with_motion
+        fx = with_motion(fx, layer_motion(layer, layer['transform'], effects, stamp), effects)
     return dict(layer, keyframe_source=(layer['transform'], effects), effects=filtered, transform=transform, transition_active=bool(layer.get("transition_active") or filtered is not effects), transition_fx=fx)
 
 
@@ -55,6 +62,8 @@ def bind_video_clock(page):
                 # A value being dragged or typed wins over its keyframes until it is committed.
                 sampled = dict(sampled, keyframe_source=None, transform=dict(sampled['transform'], **{
                     field.key: layer['transform'][field.key] for field in FIELDS if field.key in live}))
+                if (sampled.get('transition_fx') or {}).get('motion'):
+                    sampled['transition_fx'] = dict(sampled['transition_fx'], motion=None)
             result.append(sampled)
         return result
     page._multitrack_preview_layers = layers
@@ -151,69 +160,6 @@ def _partner_points(lane, points, values):
         if ms in moved: return old[moved[ms]]
         return sample(other.points, ms, other.base)
     return [[ms, other.field.clean(value(ms)), curve] for ms, _, curve in points]
-
-
-MERGE_ID = 0x4B46  # 'KF': consecutive edits of one drag gesture merge into one undo step
-
-
-def property_command(project, track_id, clip_id, name, before, after, label, merge=None):
-    """Undoable write of ``clip.effects[name]``.
-
-    ``merge`` (any hashable) lets a drag commit throttled live updates that collapse into
-    one undo step: a pushed command with the same key replaces the previous one's result.
-    """
-    from ..projects.studio_runtime_state import DirtyDomain, media_state_for
-
-    class Edit(QUndoCommand):
-        def journal_delta(self, project, changes):
-            track, clip = self.location
-            result = []
-            changes({name: self.old} if self.old_present else {}, {name: after} if after else {},
-                    ['video_tracks', track, 'clips', clip, 'effects'], result)
-            return result
-
-        def id(self):
-            return MERGE_ID if merge is not None else -1
-
-        def mergeWith(self, other):
-            if (merge is None or getattr(other, 'merge_key', None) != merge or other.name != name
-                    or getattr(other, 'clip_key', None) != self.clip_key):
-                return False
-            self.after = other.after
-            return True
-
-        def write(self, value):
-            found = next(((ti, ci, clip) for ti, track in enumerate(project.video_tracks) if track.id == track_id
-                          for ci, clip in enumerate(track.clips) if clip.id == clip_id), None)
-            if found is None:
-                raise ValueError('关键帧目标片段已不存在')
-            ti, ci, target = found
-            self.location = ti, ci
-            if not hasattr(self, 'old_present'):
-                self.old_present, self.old = name in target.effects, target.effects.get(name)
-            dirty = (DirtyDomain.VIDEO_KEYFRAMES if name == MOTION else DirtyDomain.VIDEO_COMPOSITION) | DirtyDomain.AUTOSAVE
-            with media_state_for(project).transaction(project, action_id='video_keyframe', dirty=dirty, snapshot_cues=False,
-                                                affected_sequence_ids=(clip_id,)) as txn:
-                txn.keyframe_change = target, target.effects
-                effects = dict(target.effects)
-                if value or self.restoring and self.old_present:
-                    effects[name] = self.old if self.restoring else value
-                else:
-                    effects.pop(name, None)
-                target.effects = effects
-
-        def redo(self):
-            self.restoring = False
-            self.write(self.after)
-
-        def undo(self):
-            self.restoring = True
-            self.write(self.before)
-
-    command = Edit(label)
-    command.name, command.before, command.after, command.merge_key = name, before, after, merge
-    command.clip_key = (track_id, clip_id)
-    return command
 
 
 def batch_command(parts, label):

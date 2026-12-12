@@ -8,7 +8,7 @@ their drawer index; order and visibility live only here, so code that opens a
 page by index keeps working.
 """
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QFontMetrics
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QButtonGroup, QGridLayout, QSizePolicy, QToolButton, QWidget
 from ..design.typography import emphasis_qss
 
@@ -137,8 +137,18 @@ class ToolTabSelector(QWidget):
         return [i for i in self.order if i not in self.hidden or i==current]
 
     def _cell_widths(self, shown):
-        return [max(QFontMetrics(self.buttons[i].font()).horizontalAdvance(self.buttons[i].text()),
-                    self.buttons[i].iconSize().width()) + 10 for i in shown]
+        """The width each entry needs to draw its label whole in bold (the chosen entry's weight):
+        measured, the label shows in full from its text width + 4. 2026-12-10: with 素材库 the
+        buttons' own size hints (text + 15–17) no longer fit one row of a ~360 px panel, the layout
+        squeezed them below these columns, and the chosen 素材库 showed as "…"; _reflow now makes
+        these widths the buttons' minimums, so the layout never goes below them."""
+        widths = []
+        for i in shown:
+            button = self.buttons[i]
+            font = QFont(button.font()); font.setBold(True)
+            text = QFontMetrics(font).horizontalAdvance(button.text())
+            widths.append(max(text, button.iconSize().width()) + 6)
+        return widths
 
     def _reflow(self):
         if not self.buttons:return
@@ -171,6 +181,8 @@ class ToolTabSelector(QWidget):
             self._layout_key=key
         for column in range(columns):
             self.grid.setColumnMinimumWidth(column, minima[column])
+        for index,width in zip(shown,widths):
+            self.buttons[index].setMinimumWidth(width)   # instead of the size hint, which is wider
         rows=(len(shown)+columns-1)//columns
         tallest=max((self.buttons[i].sizeHint().height() for i in shown),default=40)
         height=tallest*rows+self.grid.verticalSpacing()*(rows-1)+margins.top()+margins.bottom()

@@ -273,7 +273,7 @@ def test_on_her_own_she_waits_for_a_quiet_moment(app, page, monkeypatch):
     errands._consider()
     from twobyteasr.app.bunny_errands import ONE_BUTTON
     assert errands.busy() and errands.name in (
-        'fix_gear', 'read_book', 'sit_on', 'domino', 'stomp', 'wander', *ONE_BUTTON)
+        'fix_gear', 'read_book', 'sit_on', 'domino', 'stomp', 'wander', 'snack', *ONE_BUTTON)
     errands.interrupt()
 
 
@@ -483,7 +483,7 @@ def test_in_the_studio_editor_she_turns_small_and_naps_clear_of_the_timeline(app
         for widget in (studio.timeline, studio.video_overlay_host, studio.pager, studio.tab):
             assert not body.intersects(rect(widget).adjusted(2, 2, -2, -2)), widget
     # 2026-12-01 (user: in the studio she nearly always slept): the nap is one of many quiet things now.
-    names = {errands.pick()[0] for _ in range(60)}
+    names = {errands.pick()[0] for _ in range(200)}      # 200: a 9% nap missing from 60 picks was a 1-in-300 failure
     assert 'nap' in names and len(names - {'nap'}) >= 5, names
     assert not names & {'pounce', 'card_hop', 'hang_on', 'domino', 'wander'}
     choice = ('nap', errands.editor_pick()[1])
@@ -610,6 +610,10 @@ def test_a_pointer_out_of_reach_she_misses_falls_flat_and_stays_where_she_fell(a
     errands, mascot, puck = chat.errands, chat.mascot, chat.puck
     monkeypatch.setattr(errands, '_watchable', lambda: True)
     monkeypatch.setattr(bunny_errands, 'POUNCE_CHANCE', 1.0)
+    # 2026-12-08: a pointer gone this far while she takes aim she now lets go, and some misses end on her
+    # feet (tests/test_bunny_alive_20261208.py); this test keeps the leap and the fall flat.
+    monkeypatch.setattr(bunny_errands, 'POUNCE_LOST', 1e9)
+    monkeypatch.setattr(bunny_errands, 'SKID_SHARE', 0.0)
     zone = errands._head_zone()
     over = QPointF(zone.center().x(), zone.top() + 30)
     points = [QPointF(over.x() - 120, over.y()), QPointF(over.x() + 10, over.y())]
@@ -686,7 +690,8 @@ def test_in_the_editor_her_new_errands_run_and_stay_clear_of_the_timeline(app, p
     monkeypatch.setattr(errands, '_line', lambda text: lines.append(text))
     # Lines are rationed by chance in the editor; here every one is said, so the words can be checked.
     monkeypatch.setattr(errands, '_editor_say', lambda key, chance=1.0, **values: errands._say_pool(key, **values))
-    for name in ('ed_read', 'ed_glasses', 'ed_count', 'ed_watch', 'ed_drum', 'ed_peek', 'ed_cheer', 'ed_doze'):
+    for name in ('ed_read', 'ed_glasses', 'ed_count', 'ed_watch', 'ed_drum', 'ed_peek', 'ed_cheer', 'ed_doze',
+                 'ed_tea', 'ed_snack', 'ed_notes', 'ed_listen'):       # 2026-12-08: with something in her paws
         errands._editor_line_at = -1e9
         assert errands.start(name, spot), name
         assert _until(app, lambda: not errands.busy(), seconds=20), name

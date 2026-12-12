@@ -197,6 +197,16 @@ def _translate(page, scope):
     translate_selected(page)
 
 
+def _knowledge(page, _scope):
+    from .knowledge_extract_ui import open_knowledge_extraction
+    open_knowledge_extraction(page)
+
+
+def _highlight_summary(page, _scope):
+    from .highlight_summary_ui import open_highlight_summary
+    open_highlight_summary(page)
+
+
 def _smart_align(page, _scope):
     page._smart_align_selected()
 
@@ -289,6 +299,13 @@ ACTIONS: tuple[AiAction, ...] = (
     AiAction("translate", "文字", "翻译…", "生成译文，可切换原文 / 译文 / 双语", "fa5s.language",
              TEXT_SCOPES, _translate, ("翻译", "译文", "双语", "fanyi", "translate"),
              unsupported="对整个工程或选中的字幕运行"),
+    # 2026-12-09: living knowledge base and the stream summary table.
+    AiAction("knowledge", "文字", "提炼到知识库…", "找出这次的新名称和梗，看改动后写进主播或游戏资料",
+             "fa5s.book", frozenset({PROJECT}), _knowledge, ("知识库", "提炼", "梗", "主播", "zhishiku"),
+             unsupported="对整个工程运行"),
+    AiAction("highlight_summary", "文字", "选片汇总表…", "整场分段写出起止、分类、话题、摘要和高能切点",
+             "fa5s.table", frozenset({PROJECT}), _highlight_summary,
+             ("选片", "汇总", "高能", "切片", "直播", "xuanpian"), unsupported="对整个工程运行"),
     AiAction("smart_align", "时间与识别", "智能修轴", "按声音重新对齐起止时间，保留锁定和手动时间",
              "fa5s.wave-square", frozenset({SELECTED}), _smart_align, ("修轴", "对齐", "时间", "xiuzhou"),
              unsupported="先选中要修轴的字幕"),

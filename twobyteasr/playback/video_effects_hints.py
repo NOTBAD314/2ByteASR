@@ -159,6 +159,26 @@ HINTS = {
     'shape_dissolve': '一个个圆点逐渐长大连成一片',
     'shape_flow': '流动的图形边擦过去',
     'stripe': '斜向光带一条条扫过去',
+    # ---- 2026-12-09 画面效果
+    'turbulent_displace': '画面像被湍流搅动，局部扭曲流动',
+    'wave_warp_pro': '可调波数和方向的波浪变形',
+    'echo_trail': '画面后面拖着几层渐淡的重影',
+    'lens_distortion': '桶形或枕形镜头畸变，可做光学补偿',
+    'radial_blur_fx': '绕画面中心旋转的模糊',
+    'zoom_blur_fx': '从中心向外冲的缩放模糊',
+    'directional_blur_fx': '沿一个方向拉出动态模糊',
+    'glow_pro': '只让亮部发光，可调阈值、半径和颜色',
+    'edge_glow': '物体轮廓发出彩色的光',
+    'zoom_mosaic': '马赛克方块一会儿变大一会儿变小',
+    'rgb_jitter': '红、蓝两色随机抖动错开',
+    'old_film': '老电影的划痕、灰点、闪烁和暗角',
+    # ---- 2026-12-09 过渡
+    'turbulent_dissolve': '像云雾一样不规则地溶解过去',
+    'film_burn': '胶片从一侧烧穿，火边过后露出下一段',
+    'iris_punch': '光圈从中心打开，同时镜头往前冲',
+    'rgb_whip': '带红蓝错位的快速甩镜',
+    'blinds_switch': '一条条百叶依次翻过去',
+    'elastic_zoom_cut': '冲近切换，下一段弹几下才落稳',
 }
 
 

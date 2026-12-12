@@ -5,9 +5,32 @@ from pathlib import Path
 from PySide6.QtGui import QUndoCommand
 
 from ..timeline.studio_edit_sequence import VideoSegment, sequence_of, replace_runtime_sequence
-from ..timeline.studio_media_pool import add_media_asset, add_video_clip, create_video_track, primary_video_track_id
+from ..timeline.studio_media_pool import (add_media_asset, add_video_clip, create_video_track, insert_video_track,
+                                          primary_video_track_id)
 from ..projects.studio_runtime_state import DirtyDomain, state_for
 from ..media.animated_gif import is_frame_image
+from .timeline_lane_target import OUTSIDE
+
+
+def _pool_asset(working, result, *, materialize_audio=True):
+    """The pool asset for a probed file (the one already there for the same file).
+    ``materialize_audio=False`` when the caller places the file's sound itself."""
+    if result.error or result.duration_ms <= 0:
+        raise ValueError(result.error or f"媒体时长无效：{result.source_path}")
+    return add_media_asset(working, result.source_path, fingerprint=result.fingerprint,
+        materialize_audio=materialize_audio,
+        duration_ms=result.duration_ms,
+        video_metadata={"width":result.width,"height":result.height,"fps":result.fps,
+            "has_video":result.has_video,"source_start_ms":result.source_start_ms},
+        audio_metadata={"has_audio":result.has_audio,"sample_rate":result.sample_rate,
+            "channels":result.channels,"stream_index":0,
+            "streams":[dict(row) for row in result.audio_streams],
+            "source_start_ms":result.source_start_ms,
+            "sample_timeline_origin_ms":result.sample_timeline_origin_ms})
+
+
+def is_sound_only(result) -> bool:
+    return not result.has_video and not is_frame_image(result.source_path)
 
 
 class MediaDropCommand(QUndoCommand):
@@ -41,17 +64,7 @@ class MediaDropCommand(QUndoCommand):
             sequence.source_duration_ms = first.duration_ms
             sequence.video_track_locked = False
         for result in results:
-            if result.error or result.duration_ms <= 0:
-                raise ValueError(result.error or f"媒体时长无效：{result.source_path}")
-            asset = add_media_asset(working, result.source_path, fingerprint=result.fingerprint,
-                duration_ms=result.duration_ms,
-                video_metadata={"width":result.width,"height":result.height,"fps":result.fps,
-                    "has_video":result.has_video,"source_start_ms":result.source_start_ms},
-                audio_metadata={"has_audio":result.has_audio,"sample_rate":result.sample_rate,
-                    "channels":result.channels,"stream_index":0,
-                    "streams":[dict(row) for row in result.audio_streams],
-                    "source_start_ms":result.source_start_ms,
-                    "sample_timeline_origin_ms":result.sample_timeline_origin_ms})
+            asset = _pool_asset(working, result)
             if track is None:
                 track = create_video_track(working, locked=False,
                     synchronize=not is_frame_image(result.source_path))
@@ -95,3 +108,148 @@ class MediaDropCommand(QUndoCommand):
 
     def undo(self):
         self._apply(self.before)
+
+
+class PlacedMediaDropCommand(MediaDropCommand):
+    """Files dragged in from outside, put where the drag showed (2026-12-10, ``timeline_file_drop``).
+
+    Pictures and videos go one after another from ``position_ms`` on ``track_id`` when that time is
+    free there, else on a new track made at ``new_track_index`` in ``video_tracks`` (0 is the bottom;
+    the main picture stays the bottom lane). Sound-only files go one after another from
+    ``position_ms`` too, each on a free A lane of its own, or a new one: they do not push the
+    pictures later than the drag showed them (2026-12-10 review). ``transform`` (a drop on the
+    picture: a dict, or one per result) is given to every picture placed. One undo step;
+    ``track_id`` / ``made_track`` say where they went."""
+
+    def __init__(self, project, results, position_ms, *, track_id="", new_track_index=None, transform=None):
+        QUndoCommand.__init__(self, "拖入媒体")
+        from ..timeline.studio_media_pool import add_audio_clip, create_audio_track, free_sound_lane
+        from ..projects.studio_project import sync_linked_av_contract
+        self.project = project
+        self.before = self._snapshot(project)
+        working = copy.deepcopy(project)
+        if not working.media.path:
+            raise ValueError("工程还没有主媒体")
+        position = max(0, int(position_ms))
+        pictures = [r for r in results if not is_sound_only(r)]
+        span = sum(r.duration_ms for r in pictures)
+        # Into the pool first: adding an asset settles the A rows, which would give a new, still empty track one.
+        # Every clip and its sound is placed below; the pool's own placement would add a second copy
+        # of a sound file at 0 ms on a new A lane (2026-12-10 review).
+        assets = [_pool_asset(working, result, materialize_audio=False) for result in results]
+        track = next((t for t in working.video_tracks if t.id == track_id), None) if track_id else None
+        if track is not None and (track.locked or any(c.timeline_in_ms < position + span and c.timeline_out_ms > position
+                                                     for c in track.clips)):
+            track = None
+        self.made_track = bool(pictures) and track is None
+        if self.made_track:
+            if new_track_index is None:
+                raise ValueError(OUTSIDE)
+            track = create_video_track(working, locked=False, synchronize=False)
+            working.video_tracks.remove(track)
+            insert_video_track(working.video_tracks, track, new_track_index, primary_video_track_id(working))
+            if any(r.has_audio for r in pictures):
+                # A row for the sound of the videos; a track of pictures gets none.
+                sync_linked_av_contract(working)
+        primary = primary_video_track_id(working)
+        sequence = sequence_of(working)
+        at = sound_at = position            # pictures and sound files each in a row of their own
+        for result, asset in zip(results, assets):
+            if is_sound_only(result):
+                end = sound_at + result.duration_ms
+                lane = free_sound_lane(working, sound_at, end) or create_audio_track(working)
+                add_audio_clip(working, lane.id, asset.asset_id, timeline_in_ms=sound_at)
+                sound_at = end
+                continue
+            clip = add_video_clip(working, track.id, asset.asset_id, timeline_in_ms=at,
+                                  audio_enabled=bool(result.has_audio))
+            if transform:
+                clip = next(c for c in track_of(working, track.id).clips if c.id == clip.id)
+                values = transform(result) if callable(transform) else transform
+                for key, value in values.items():
+                    setattr(clip.transform, key, value)
+                clip.transform.validate()
+            if track.id == primary:
+                sequence.empty_timeline = False
+                sequence.segments.append(VideoSegment(id=clip.id, source_path=result.source_path,
+                    source_in_ms=0, source_out_ms=result.duration_ms,
+                    timeline_in_ms=at, timeline_out_ms=at+result.duration_ms))
+            at += result.duration_ms
+        sequence.segments.sort(key=lambda s: (s.timeline_in_ms, s.id))
+        self.track_id = track.id if track is not None else ""
+        if track is not None:
+            working.studio_state["selected_video_track_id"] = track.id
+        working.validate()
+        self.after = self._snapshot(working)
+
+
+def track_of(project, track_id):
+    return next(t for t in project.video_tracks if t.id == track_id)
+
+
+def put_new_track_at(command, project, index):
+    """Move the video track a ``SourceInsertCommand`` made on top to ``index`` in ``video_tracks``
+    (0 is the bottom; the main picture stays the bottom lane) before the command is pushed."""
+    made = str(command.placement.get('video_track_id') or '')
+    if not made or index is None or any(t.id == made for t in project.video_tracks):
+        return
+    videos = command.after[0]
+    track = next((t for t in videos if t.id == made), None)
+    if track is None:
+        return
+    videos.remove(track)
+    insert_video_track(videos, track, index, primary_video_track_id(project))
+
+
+class LibraryDropCommand(QUndoCommand):
+    """A 素材库 file dropped where the drag showed (2026-12-10): into the media pool and onto
+    ``video_target``, or a new track made at ``new_index``; sound alone onto ``audio_target``. One undo
+    step. ``asset_vault_ui.VaultInsert`` with the track chosen by the drop instead of the first free one;
+    ``selection`` is the source monitor's marks, as there."""
+
+    def __init__(self, project, path, identity, position, *, pip=False, video_target='new', new_index=None,
+                 audio_target='new', selection=None):
+        from ..timeline.source_selection import SourceInsertCommand, SourceSelection, source_state
+        from ..timeline.studio_media_commands import MediaPoolAssetsCommand
+        from .asset_vault_ui import vault_metadata
+        super().__init__('贴图加入画中画' if pip else '从本机素材库加入时间线')
+        staging = copy.copy(project)
+        staging.media_pool = copy.deepcopy(project.media_pool)
+        staging.studio_state = dict(project.studio_state)
+        staging.studio_state['source_monitor'] = copy.deepcopy(staging.studio_state.get('source_monitor', {}))
+        duration, video, audio = vault_metadata(path, identity)
+        asset = add_media_asset(staging, path, fingerprint=str(identity.get('fingerprint') or ''),
+                                duration_ms=duration, video_metadata=video, audio_metadata=audio, materialize_audio=False)
+        mode = 'auto'
+        if selection:
+            state = source_state(staging, asset.asset_id)
+            for key in ('in_ms', 'out_ms', 'stream_index'):
+                if selection.get(key) is not None:
+                    state[key] = int(selection[key])
+                elif key in selection:
+                    state.pop(key, None)
+            mode = str(selection.get('mode') or 'auto')
+        chosen = SourceSelection.capture(staging, asset.asset_id, 'video' if pip else mode)
+        targets = ('new', audio_target) if chosen.mode == 'audio' else (video_target, 'new')
+        self.pool = MediaPoolAssetsCommand(project, staging.media_pool) if staging.media_pool != project.media_pool else None
+        self.insert = SourceInsertCommand(staging, chosen, position, *targets)
+        self.insert.project = project
+        if chosen.mode != 'audio' and targets[0] == 'new':
+            put_new_track_at(self.insert, project, new_index)
+        self.made_track = 'new' in targets[:1] if chosen.mode != 'audio' else audio_target == 'new'
+        self.track_id = str(self.insert.placement.get('audio_track_id' if chosen.mode == 'audio' else 'video_track_id') or '')
+        if pip:
+            track = next(t for t in self.insert.after[0] if t.id == self.insert.placement['video_track_id'])
+            clip = next(c for c in track.clips if c.asset_id == asset.asset_id and c.timeline_in_ms == position)
+            clip.transform.scale_x = clip.transform.scale_y = .4
+            clip.transform.position_x = clip.transform.position_y = .73
+
+    def redo(self):
+        if self.pool:
+            self.pool.redo()
+        self.insert.redo()
+
+    def undo(self):
+        self.insert.undo()
+        if self.pool:
+            self.pool.undo()

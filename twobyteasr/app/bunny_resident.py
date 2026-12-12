@@ -192,6 +192,14 @@ class BunnyResident(QWidget):
             mascot = None
         if mascot is not None and mascot.available:
             mascot.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            mascot.idle_frame_ms = 50
+            def rest_while_busy():
+                from ..design.frame_clock import motion_active
+                studio = getattr(window,'_studio_page_instance',None)
+                video = getattr(studio,'video',None)
+                return (not self._app_in_front() or motion_active() or
+                        (video is not None and studio.isVisible() and not video._paused))
+            mascot.idle_suppressed = rest_while_busy
             mascot._timer.setInterval(33)
             self.mascot = mascot
             self.body = mascot

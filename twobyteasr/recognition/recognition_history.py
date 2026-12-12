@@ -2739,7 +2739,7 @@ class RecognitionHistoryPage(QWidget):
         self._live_timer = QTimer(self)
         self._live_timer.setInterval(2000)
         self._live_timer.timeout.connect(lambda: self.refresh() if self.isVisible() and not self.background_busy() else None)
-        self._live_timer.start()
+        if self.isVisible():self._live_timer.start()
 
     def restore_active_navigation(self):
         self.nav.set_active("history")
@@ -3227,8 +3227,13 @@ class RecognitionHistoryPage(QWidget):
         if self._render_pending:
             self._render()
 
+    def hideEvent(self,event):
+        if hasattr(self,'_live_timer'):self._live_timer.stop()
+        super().hideEvent(event)
+
     def showEvent(self, event):
         super().showEvent(event)
+        if hasattr(self,'_live_timer'):self._live_timer.start()
         if self._shown_once:
             self._after_entry_motion(self._check_on_entry)
         self._shown_once = True

@@ -33,6 +33,8 @@ SAMPLE_RATE = 16000
 # One batch: at most this many windows and this much audio.
 BATCH_WINDOWS = 8
 BATCH_SECONDS = 240.0
+# Progress is reported per batch; a full batch takes minutes on a slow CPU.
+CPU_BATCH_WINDOWS = 2
 MARKERS = {"transcribe": "[2BYTEASR_COHERE] ", "align": "[2BYTEASR_COHERE_ALIGNER] "}
 _marker = MARKERS["transcribe"]
 
@@ -47,12 +49,12 @@ def _atomic_write(path: Path, payload: object) -> None:
     os.replace(temporary, path)
 
 
-def batches(items: list, seconds) -> list[list]:
-    """``items`` in order, grouped under ``BATCH_WINDOWS`` and ``BATCH_SECONDS`` (``seconds(item)`` each)."""
+def batches(items: list, seconds, windows: int = BATCH_WINDOWS) -> list[list]:
+    """``items`` in order, grouped under ``windows`` and ``BATCH_SECONDS`` (``seconds(item)`` each)."""
     out, current, total = [], [], 0.0
     for item in items:
         length = float(seconds(item))
-        if current and (len(current) >= BATCH_WINDOWS or total + length > BATCH_SECONDS):
+        if current and (len(current) >= windows or total + length > BATCH_SECONDS):
             out.append(current)
             current, total = [], 0.0
         current.append(item)
@@ -207,7 +209,8 @@ def main() -> None:
         by_language.setdefault(item[0]["language"], []).append(item)
     for language, items in by_language.items():
         code = LANGUAGE_CODES[language]
-        for group in batches(items, lambda item: (item[2] - item[1]) / SAMPLE_RATE):
+        for group in batches(items, lambda item: (item[2] - item[1]) / SAMPLE_RATE,
+                             BATCH_WINDOWS if engine.device == "cuda" else CPU_BATCH_WINDOWS):
             clips = [clip(first, last) for _row, first, last in group]
             if args.task == "align":
                 answers = engine.run(engine.align, clips, [row["text"] for row, _f, _l in group], code)

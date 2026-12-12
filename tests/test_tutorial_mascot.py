@@ -218,7 +218,7 @@ def test_the_voice_button_switches_and_remembers(app, monkeypatch):
     _close_tour_and_host(tour, window, False)
 
 
-def test_the_help_menu_keeps_five_round_entries(app, monkeypatch):
+def test_the_help_menu_keeps_six_round_entries(app, monkeypatch):
     from PySide6.QtWidgets import QPushButton, QWidget
     from twobyteasr.app import help_menu
     from twobyteasr.app.ui import MainWindow
@@ -233,20 +233,22 @@ def test_the_help_menu_keeps_five_round_entries(app, monkeypatch):
     window._open_sample_project = lambda: calls.append('sample')
     window._next_step_action = lambda action: calls.append(action)
     window._open_diagnostics_dialog = lambda: calls.append('diagnostics')
+    window._open_community_dialog = lambda: calls.append('community')
     window._reset_teach_hints = lambda: calls.append('hints')
     MainWindow._show_help_menu(window)
     menu = shown[0]
     rows = [a for a in menu.actions() if isinstance(a, help_menu.CuteMenuAction)]
     # 2026-11-14: 「问问兔白」 moved to its own header button beside 设置.
+    # 2026-12-10: 「加入群聊」 under 回报问题.
     assert [a.text() for a in rows] == ['新手教学', '打开范例工程', '选择识别方式…', '回报问题／导出诊断…',
-                                        '重新显示工作台操作提示']
+                                        '加入群聊', '重新显示工作台操作提示']
     texts = ' '.join(a.text() for a in menu.actions())
     for gone in ('显示新手引导', '申请与设置 API', 'API Key 是什么', '搜索功能与设置', '快捷键'):
         assert gone not in texts
     assert all(a.caption for a in rows)
     for action in rows:
         action.trigger()
-    assert calls == ['tutorial menu', 'sample', 'choose_plan', 'diagnostics', 'hints']
+    assert calls == ['tutorial menu', 'sample', 'choose_plan', 'diagnostics', 'community', 'hints']
     from PySide6.QtCore import Qt
     assert menu.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)   # really round corners
 

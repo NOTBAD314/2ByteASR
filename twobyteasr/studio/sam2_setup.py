@@ -9,7 +9,7 @@ from pathlib import Path
 import threading
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QProgressDialog, QToolButton
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton
 
 from ..i18n import tr
 from ..media import sam2_engine
@@ -83,7 +83,8 @@ def download(page, done=lambda: None, *, light=False):
         finally:
             finished.set()
 
-    progress = QProgressDialog(tr('正在下载模型')+' · '+label, tr('取消'), 0, 100, page)
+    from ..app.busy_dialog import BusyDialog
+    progress = BusyDialog(tr('正在下载模型')+' · '+label, tr('取消'), 0, 100, page)
     progress.setWindowModality(Qt.WindowModality.NonModal)
     progress.setAutoClose(False)
     progress.setAutoReset(False)

@@ -1,0 +1,18 @@
+[package]
+name = "hokusai"
+description = "Pure Rust brush engine inspired by libmypaint (a trimmed copy, see README.md)"
+version = "0.3.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/reearth/hokusai"
+authors = ["Re:Earth and contributors"]
+publish = false
+
+[dependencies]
+libm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# Reads upstream's reference pictures in tests/reference.rs.
+png = "0.18"

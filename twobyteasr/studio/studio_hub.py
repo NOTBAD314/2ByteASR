@@ -1879,13 +1879,12 @@ class StudioHubMixin:
 
     def _clear_recent_project_metadata(self) -> None:
         path = studio_settings_path()
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-        except (OSError, ValueError, TypeError):
-            payload = {}
-        payload["recent_projects"] = []
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        from ..storage.studio_settings import update_settings
+
+        def mutate(payload):
+            payload["recent_projects"] = []
+
+        update_settings(path, mutate)
         self._refresh_studio_empty_state()
 
     def _set_library_manage_mode(self, enabled: bool) -> None:
@@ -1988,16 +1987,15 @@ class StudioHubMixin:
 
         wanted = {_normalized(target) for target in targets}
         settings = studio_settings_path()
-        try:
-            payload = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
-        except (OSError, ValueError, TypeError):
-            payload = {}
-        payload["recent_projects"] = [
-            item for item in payload.get("recent_projects", [])
-            if not isinstance(item, dict) or _normalized(item.get("path", "")) not in wanted
-        ]
-        settings.parent.mkdir(parents=True, exist_ok=True)
-        settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        from ..storage.studio_settings import update_settings
+
+        def mutate(payload):
+            payload["recent_projects"] = [
+                item for item in payload.get("recent_projects", [])
+                if not isinstance(item, dict) or _normalized(item.get("path", "")) not in wanted
+            ]
+
+        update_settings(settings, mutate)
         # 2026-09-19：显式移除同步清持久化索引与内存 records——删除后的
         # 列表刷新不能再从索引渲染已删工程（离线盘的"保留记录"只适用于
         # 扫描时不可达，不适用于用户明确移除）。路径键统一 resolve+normcase

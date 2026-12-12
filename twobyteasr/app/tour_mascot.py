@@ -551,33 +551,66 @@ class _BabbleStream(QIODevice):
     """Endless 48 kHz stereo stream: queued syllables, mixed, then silence (pull mode, no restarts).
 
     Starting the audio output for every syllable blocked the window for up to
-    two seconds on Windows; the output is started once and only reads this."""
+    two seconds on Windows; the output is started once and only reads this.
+
+    2026-12-11: a sound may go on a named channel (her purr, breath after breath) whose rest can be
+    faded out (``fade``) while the other sounds play on."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._pending = None
+        self._channels = {}
 
-    def push(self, pcm: bytes) -> None:
+    @staticmethod
+    def _mixed(old, new):
+        import numpy as np
+        if old is None or not len(old):
+            return new
+        mixed = np.zeros(max(len(old), len(new)), np.int32)
+        mixed[:len(old)] += old
+        mixed[:len(new)] += new
+        return mixed
+
+    def push(self, pcm: bytes, channel: str = '') -> None:
         import numpy as np
         new = np.frombuffer(pcm, '<i2').astype(np.int32)
-        old = self._pending
-        if old is not None and len(old):
-            size = max(len(old), len(new))
-            mixed = np.zeros(size, np.int32)
-            mixed[:len(old)] += old
-            mixed[:len(new)] += new
-            new = mixed
-        self._pending = new
+        if channel:
+            self._channels[channel] = self._mixed(self._channels.get(channel), new)
+        else:
+            self._pending = self._mixed(self._pending, new)
+
+    def fade(self, channel: str, seconds: float) -> None:
+        """What is left on ``channel`` ('*': every channel) fades to silence within ``seconds``."""
+        import numpy as np
+        for name in (list(self._channels) if channel == '*' else [channel]):
+            data = self._channels.get(name)
+            if data is None or not len(data):
+                continue
+            frames = max(1, min(len(data) // 2, int(RATE * max(0.0, seconds))))
+            ramp = np.repeat(np.linspace(1.0, 0.0, frames) ** 1.5, 2)
+            self._channels[name] = (data[:2 * frames] * ramp).astype(np.int32)
 
     def readData(self, maxlen):  # noqa: N802 - Qt override
         import numpy as np
         maxlen -= maxlen % 4
-        pending, take = self._pending, 0
-        chunk = b''
-        if pending is not None and len(pending):
-            take = min(maxlen // 2, len(pending))
-            chunk = np.clip(pending[:take], -32767, 32767).astype('<i2').tobytes()
-            self._pending = pending[take:]
+        wanted = maxlen // 2
+        out, used = None, 0
+        sources = [('', self._pending)] + list(self._channels.items())
+        for name, data in sources:
+            if data is None or not len(data):
+                continue
+            take = min(wanted, len(data))
+            if out is None:
+                out = np.zeros(wanted, np.int32)
+            out[:take] += data[:take]
+            used = max(used, take)
+            if name:
+                self._channels[name] = data[take:]
+            else:
+                self._pending = data[take:]
+        if out is None:
+            return bytes(maxlen)
+        chunk = np.clip(out[:used], -32767, 32767).astype('<i2').tobytes()
         return chunk + bytes(maxlen - len(chunk))
 
     def writeData(self, _data):  # noqa: N802 - Qt override
@@ -617,6 +650,8 @@ class MascotVoice(QObject):
     def set_enabled(self, on: bool) -> None:
         self.enabled = bool(on)
         set_voice_enabled(self.enabled)
+        if not self.enabled:
+            self.fade_channel('*', 0.08)         # a purr still on its way stops with the switch
 
     def syllable_for(self, char: str) -> tuple[str, str, int, int]:
         """(consonant, vowel, pitch step, glide): the same character always sounds the same."""
@@ -632,8 +667,16 @@ class MascotVoice(QObject):
         """Queue ready 48 kHz stereo int16 samples on the same output as the voice."""
         return bool(self.enabled and pcm and self._audio.send(b'P' + pcm))
 
-    def play_effect(self, name: str, variant: int, pitch: float, volume: float) -> bool:
-        return self.enabled and self._audio.send(b'E' + json.dumps((name, variant, pitch, volume)).encode('ascii'))
+    def play_effect(self, name: str, variant: int, pitch: float, volume: float, style: str = 'bunny',
+                    channel: str = '') -> bool:
+        """One of her sound effects (``bunny_sfx``) in ``style``, made and played in her audio process;
+        on ``channel`` it can be faded out later (``fade_channel``)."""
+        packet = json.dumps((name, variant, pitch, volume, style, channel)).encode('ascii')
+        return self.enabled and self._audio.send(b'E' + packet)
+
+    def fade_channel(self, channel: str, seconds: float) -> bool:
+        """Fade what is left on ``channel`` ('*': all) — only if her audio process is already running."""
+        return self._audio.send(b'F' + json.dumps((channel, float(seconds))).encode('ascii'), start=False)
 
     def say(self, char: str, mood: str = '') -> bool:
         """A syllable for ``char`` (punctuation and spaces are silent); True when one starts.

@@ -487,7 +487,7 @@ def configure_runtime_llms(
         updated["models"].setdefault("reasoning_profiles", {}).update(reasoning_profiles)
     profiles = models.get("provider_profiles")
     for stage in ('polish', 'group'):
-        for option in ('json_mode', 'structured_output'):
+        for option in ('json_mode', 'structured_output', 'stream'):
             key = stage+'_'+option
             if isinstance(models.get(key), bool):
                 updated['models'][key] = models[key]

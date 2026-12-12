@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from PySide6.QtCore import QRectF
 from twobyteasr.studio.studio_advanced_flow import StudioAdvancedFlowMixin
 from twobyteasr.studio.studio_playback_flow import StudioPlaybackFlowMixin
 
@@ -7,7 +8,8 @@ def owner(monkeypatch):
     monkeypatch.setattr(scene_module,'active_cues',lambda page,ms:())
     calls=[]
     page=SimpleNamespace(project=object(),isVisible=lambda:True,
-        _caption_tick_time_ms=10,_caption_sample_ms=lambda *args:10,
+        position_overlay=SimpleNamespace(_content_rect=lambda:QRectF(0,0,640,360)),
+        _sync_canvas_selection=lambda:None, _caption_tick_time_ms=10,_caption_sample_ms=lambda *args:10,
         _caption_scene=SimpleNamespace(present=lambda cues,ms:(calls.append(ms) or True)),
         _revision_store=SimpleNamespace(render=SimpleNamespace(visual_revision=1,mapping_revision=1)))
     page._present_caption_scene=lambda:StudioAdvancedFlowMixin._present_caption_scene(page)

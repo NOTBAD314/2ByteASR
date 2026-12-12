@@ -67,6 +67,12 @@ def format_timeline_timecode(milliseconds: int) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{millis:03d}"
 
 
+def short_timeline_timecode(milliseconds: int) -> str:
+    """``format_timeline_timecode`` without the hours while they are 00 (drop previews, status lines)."""
+    text = format_timeline_timecode(milliseconds)
+    return text[3:] if text.startswith("00:") else text
+
+
 def parse_timeline_timecode(value: str) -> int | None:
     """Parse hh:mm:ss.ms or mm:ss.ms transport input."""
     text = str(value or "").strip()

@@ -32,6 +32,8 @@ import statistics
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import bunny_pairings
+
 STEPS = ('音轨', '主力转写', '字幕时间轴', 'AI 校对', 'AI 断句', '其他')
 LANGUAGE_NAMES = {'zh': '中文', 'zh-cn': '中文', 'zh-tw': '中文', 'yue': '粤语', 'ja': '日语', 'en': '英语', 'ko': '韩语',
                   'es': '西班牙语', 'de': '德语', 'fr': '法语', 'pt': '葡萄牙语', 'it': '意大利语', 'ru': '俄语', 'auto': '自动'}
@@ -263,7 +265,7 @@ def _primary(payload, analysis: Analysis, speech):
         advice = []
         if cannot_choose:
             advice.append(f'{primary} 不能指定语言，只能自己判断，这次判断错了；在首页「主力转写」换一个能指定语言的'
-                          '（本机 MOSS、阿里云百炼、Qwen Cloud 等），「视频里说的话」选对语言后重新识别')
+                          f'（{bunny_pairings.LANGUAGE_PRIMARIES}），「视频里说的话」选对语言后重新识别')
         else:
             advice.append('在首页把「视频里说的话」选成实际的语言（不确定选自动识别语言），再重新识别')
         advice.append('只有一段错时：在字幕工作台用 I / O 框住那一段，换好主力转写后「只重新识别这一段字幕…」，其他已改好的字幕不动')
@@ -300,7 +302,8 @@ def _primary(payload, analysis: Analysis, speech):
             '主力转写', level, '有些像人声的地方没有字幕',
             f'{len(gaps)} 处、共 {gap_seconds / 60:.1f} 分钟（占全部人声的 {share:.0%}），例如 {where}',
             ('在字幕工作台的审核模式里试听这些「疑似语音待试听确认」：真有人说话就按 T 补一条，或用 I / O 框住「只重新识别这一段字幕…」',
-             '很多处都漏的话，多半是声音太小、被游戏声盖住，或主力转写漏听；可以换一个主力转写重新识别'),
+             '很多处都漏的话，多半是声音太小、被游戏声盖住，或主力转写漏听；可以换一个主力转写重新识别'
+             f'（{bunny_pairings.PRIMARY_NAMES} 里换一个没用过的）'),
             '很可能' if share >= GAP_SHARE_WARN else '可能'))
     for status in _dict(_dict(payload.get('result')).get('model_statuses')).values():
         status = _dict(status)

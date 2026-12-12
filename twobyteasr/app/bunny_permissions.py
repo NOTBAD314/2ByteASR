@@ -21,6 +21,8 @@ term lists (``bunny_files``).
 aside, undoable, always after 「帮我做」) and save the workbench subtitles there (``export_subtitles``);
 ``files_anywhere`` (off by default) lets her read and write files anywhere on this computer by full path,
 never in Windows, the program folders or this app's own data.
+2026-12-11 (user): her sound style (``sound_style``: 小兔 by default, 小猫, 安静) for her sound effects
+(``bunny_sfx``); a setting stored before then has none and gets the default.
 Never, at any level: uploading, deleting, starting a recognition or a video export. Stored with the
 chat's other choices (``onboarding`` state). No Qt.
 """
@@ -38,8 +40,16 @@ STYLE_LABELS = {
     'lively': '活泼调皮（默认：单纯可爱、爱捣蛋又热心）',
     'soft': '软萌乖巧（经典：温柔安静、软糯陪伴）',
 }
+SOUND_STYLE_KEY = 'sound_style'
+SOUND_STYLES = ('bunny', 'cat', 'quiet')       # bunny_sound_recipes.STYLES
+SOUND_STYLE_LABELS = {
+    'bunny': '小兔（默认：清亮的咿呀声和钥匙圈铃铛）',
+    'cat': '小猫（喵喵叫，呼噜更低更沉）',
+    'quiet': '安静（不出人声，只有轻轻的响声）',
+}
+_sound_style = None                            # the stored sound style, read once (her sounds ask often)
 SWITCHES = ('read_subtitles', 'read_diagnostics', 'remember', 'allow_paid', 'keep_chat', 'see_screen', 'files_anywhere')
-DEFAULTS = {'level': 'ask', 'style': 'lively', 'read_subtitles': True, 'read_diagnostics': True, 'remember': True,
+DEFAULTS = {'level': 'ask', 'style': 'lively', 'sound_style': 'bunny', 'read_subtitles': True, 'read_diagnostics': True, 'remember': True,
             'allow_paid': False, 'keep_chat': True, 'see_screen': False, 'files_anywhere': False}
 FOLDERS_KEY = 'folders'      # 2026-11-16: folders she may list, read and write new files in (default none)
 MAX_FOLDERS = 12
@@ -64,6 +74,8 @@ def load() -> dict:
             merged['level'] = stored['level']
         if stored.get(STYLE_KEY) in STYLES:
             merged[STYLE_KEY] = stored[STYLE_KEY]
+        if stored.get(SOUND_STYLE_KEY) in SOUND_STYLES:
+            merged[SOUND_STYLE_KEY] = stored[SOUND_STYLE_KEY]
         for name in SWITCHES:
             if isinstance(stored.get(name), bool):
                 merged[name] = stored[name]
@@ -95,12 +107,16 @@ def save(values: dict) -> dict:
         merged['level'] = values['level']
     if values.get(STYLE_KEY) in STYLES:
         merged[STYLE_KEY] = values[STYLE_KEY]
+    if values.get(SOUND_STYLE_KEY) in SOUND_STYLES:
+        merged[SOUND_STYLE_KEY] = values[SOUND_STYLE_KEY]
     for name in SWITCHES:
         if isinstance(values.get(name), bool):
             merged[name] = values[name]
     if FOLDERS_KEY in values:
         merged['folders'] = clean_folders(values[FOLDERS_KEY])
     save_state(dict(load_state(), **{KEY: merged}))
+    global _sound_style
+    _sound_style = merged[SOUND_STYLE_KEY]
     return merged
 
 
@@ -111,6 +127,17 @@ def current_style() -> str:
         return style if style in STYLES else 'lively'
     except Exception:  # noqa: BLE001
         return 'lively'
+
+
+def current_sound_style() -> str:
+    """Her sound style ('bunny', 'cat' or 'quiet'): read once, then kept up to date by ``save``."""
+    global _sound_style
+    if _sound_style is None:
+        try:
+            _sound_style = load().get(SOUND_STYLE_KEY, 'bunny')
+        except Exception:  # noqa: BLE001
+            return 'bunny'
+    return _sound_style if _sound_style in SOUND_STYLES else 'bunny'
 
 
 def describe(values: dict | None = None) -> str:
@@ -173,5 +200,6 @@ def mark_screen_explained() -> None:
 
 
 __all__ = ['CHIP_LABELS', 'DEFAULTS', 'FILE_TOOLS', 'FOLDERS_KEY', 'KEY', 'LEVELS', 'LEVEL_LABELS', 'SCREEN_TOOLS',
-           'STYLES', 'STYLE_KEY', 'STYLE_LABELS', 'SWITCHES', 'clean_folders', 'current_style', 'describe', 'load',
-           'mark_screen_explained', 'needs_confirmation', 'refusal', 'save', 'screen_explained']
+           'SOUND_STYLES', 'SOUND_STYLE_KEY', 'SOUND_STYLE_LABELS', 'STYLES', 'STYLE_KEY', 'STYLE_LABELS', 'SWITCHES',
+           'clean_folders', 'current_sound_style', 'current_style', 'describe', 'load', 'mark_screen_explained',
+           'needs_confirmation', 'refusal', 'save', 'screen_explained']

@@ -6,6 +6,7 @@ every request, including two timeline samples that address the same source PTS.
 """
 from dataclasses import dataclass
 from fractions import Fraction
+from .mp4_source_ranges import truncated_recording
 from pathlib import Path
 from bisect import bisect_right
 from collections import OrderedDict
@@ -54,10 +55,8 @@ class MediaIndex:
         if self.animation_duration_ms:
             return max(Fraction(0), value)
         first = self.pts[0]*self.time_base-self.origin
-        # A damaged start holds the first decodable picture, as players do.
-        low = min(first, Fraction(0)) if self.damaged_head else first
-        if value < low-self.interval or value > self.last+self.interval:
-            raise ValueError(f'target {float(value):.9f}s outside decodable interval ending {float(self.last):.9f}s')
+        # A clip follows the container clock. Its video can start later or end
+        # earlier than its audio; the visible boundary picture is held there.
         return min(self.last, max(first, value))
 
 
@@ -71,7 +70,7 @@ def _check_cancel(cancelled):
         raise InterruptedError('render cancelled')
 
 
-def probe_media(ffmpeg, path, *, cancelled=None):
+def probe_media(ffmpeg, path, *, cancelled=None, truncation_check=truncated_recording):
     try:
         _check_cancel(cancelled)
         from ..media.animated_gif import is_frame_image
@@ -84,6 +83,8 @@ def probe_media(ffmpeg, path, *, cancelled=None):
                     height=data['height'], duration=data['duration_ms']/1000)], format=dict(duration=data['duration_ms']/1000))),
                 0., animation_duration_ms=data['duration_ms'])
         stat = Path(path).stat()
+        if truncation_check(path):
+            raise ExportMediaError('TRUNCATED_SOURCE', {'path': str(path)}, '素材已截断，索引指向文件末尾之外')
         return _probe(str(ffmpeg), str(Path(path).resolve()), stat.st_size, stat.st_mtime_ns, cancelled)
     except (InterruptedError, ExportMediaError):
         raise
@@ -105,18 +106,25 @@ def _probe(ffmpeg, path, size, modified, cancelled):
         from .export_run_log import note_export
         note_export('timestamp_index', dict(path=path, cache='hit', frames=len(cached.pts), original_build_seconds=cached.elapsed))
         return cached
-    value = _build_probe(ffmpeg, path, cancelled)
+    from . import export_index_cache
+    value = export_index_cache.restore(key)
+    restored = value is not None
+    if value is None:
+        value = _build_probe(ffmpeg, path, cancelled)
     _check_cancel(cancelled)
     current = Path(path).stat()
     if (current.st_size, current.st_mtime_ns) != (size, modified):
         raise ValueError('media changed during full decode preflight')
+    if not restored:
+        export_index_cache.save(key,value)
+    _check_cancel(cancelled)
     with _PROBE_CACHE_LOCK:
         _PROBE_CACHE[key] = value
         _PROBE_CACHE.move_to_end(key)
         while len(_PROBE_CACHE) > _PROBE_CACHE_LIMIT:
             _PROBE_CACHE.popitem(last=False)
     from .export_run_log import note_export
-    note_export('timestamp_index', dict(path=path, cache='miss', frames=len(value.pts), seconds=value.elapsed))
+    note_export('timestamp_index', dict(path=path, cache='disk' if restored else 'miss', frames=len(value.pts), seconds=value.elapsed))
     return value
 
 
@@ -155,7 +163,8 @@ def _build_probe(ffmpeg, path, cancelled):
     declared = next(s for s in probe['streams'] if s['codec_type']=='video').get('nb_frames')
     # Skipped packets and pictures are why fewer frames decode than declared.
     if declared not in (None, 'N/A') and int(declared) != len(points) and not (rejected or corrupt):
-        raise ExportMediaError('FRAME_COUNT',{'path':path},f'declared {declared}, decoded {len(points)}')
+        from .export_run_log import note_export
+        note_export('source_frame_count', dict(path=path, declared=int(declared), decoded=len(points)))
     return MediaIndex(path,origin,time_base,tuple(points),fps,json.dumps(probe),time.perf_counter()-started,
                       tuple(rejected),corrupt,damaged_head)
 
@@ -307,8 +316,8 @@ class SequentialExportDecoder:
 def identity_video_graph(graph, media_path):
     """Prove a V1 graph is equivalent to the original media, including audio."""
     from ..media.animated_gif import is_frame_image
-    if is_frame_image(media_path):
-        return False
+    if is_frame_image(media_path) or graph.get('chapter_bar'):
+        return False                        # 章节进度条 is painted over the picture
     tracks=[t for t in graph.get('video_tracks',[]) if t.get('enabled',True)]
     if len(tracks)!=1: return False
     clips=[c for c in tracks[0].get('clips',[]) if c.get('enabled',True)]
@@ -320,7 +329,7 @@ def identity_video_graph(graph, media_path):
     defaults=dict(anchor_x=.5,anchor_y=.5,position_x=.5,position_y=.5,scale_x=1.,scale_y=1.,rotation=0.,opacity=1.,fit_mode='contain')
     if any(t.get(k,v)!=v for k,v in defaults.items()):return False
     if e.get('blendMode','normal')!='normal' or (e.get('chromaKey') or {}).get('enabled'):return False
-    if e.get('redactions'):return False
+    if e.get('redactions') or e.get('crop') or e.get('parentRef') or e.get('looksV1') or e.get('trackMatte') or e.get('matteSource'):return False
     audio=graph.get('audio_mix')
     if audio is None:return True
     if len(audio)!=1:return False

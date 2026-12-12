@@ -184,7 +184,7 @@ def capture_candidate_audio(project, cue):
 def recognize_candidate_audio(snapshot, token, progress=lambda value: None, *, backend='firered'):
     """Decode only this range and keep the exact result separate from captions."""
     import subtitle_core
-    from .asr import (transcribe_firered_llm_reference, _transcribe_firered_worker,
+    from .asr import (NoRecognizedTextError, transcribe_firered_llm_reference, _transcribe_firered_worker,
                       tokens_to_reference_chunks)
     from .asr_schema import flatten_segment_tokens
     from .recognition_input import prepare_recognition_input
@@ -209,14 +209,14 @@ def recognize_candidate_audio(snapshot, token, progress=lambda value: None, *, b
             else:
                 audio = subtitle_core.decode_audio_to_array(wav)
                 model = str(resolve_model_dir('FireRedASR2-AED'))
-                result = _transcribe_firered_worker(audio, duration, model)
+                result = _transcribe_firered_worker(audio, duration, model, recheck_silence=True)
                 words = flatten_segment_tokens(result, producer='firered_aed_worker', consumer='studio_candidate')
                 rows = tokens_to_reference_chunks(words, [], source='firered')
         token.raise_if_cancelled()
     except CancelledError:
         status, reason, rows = 'cancelled', 'user_cancelled', []
     except (OSError, ValueError, RuntimeError) as exc:
-        status = 'empty' if str(exc) == 'FireRed worker returned no parsed tokens' else 'failed'
+        status = 'empty' if isinstance(exc, NoRecognizedTextError) else 'failed'
         reason, rows = str(exc)[:400], []
     for row in rows:
         row['start'] += offset

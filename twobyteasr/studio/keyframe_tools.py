@@ -3,7 +3,6 @@
 - ``InfluenceRow``: AE-style 出 / 入 influence sliders (Alt drags both together).
 - ``PresetDrawer``: a popup of curve thumbnails plus the user's own saved curves.
 - ``tool_icon`` / ``curve_icon``: small vector icons drawn with the active theme.
-- ``AnchorGrid``: the 3×3 anchor picker beside 锚点 X / Y.
 - ``ModifierCard``: 无 / 回弹 / 弹跳 of the selected property with three sliders.
 
 Nothing here owns keyframes; the panel writes them through its undoable commands.
@@ -11,7 +10,6 @@ Nothing here owns keyframes; the panel writes them through its undoable commands
 from __future__ import annotations
 
 import json
-import math
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
@@ -409,12 +407,36 @@ MODIFIER_LABELS = {
     'elasticity': ('弹性', '每次弹起保留多少速度'),
     'jumps': ('次数', '最多弹几下'),
 }
+# The wiggle and the loop say some names differently.
+KIND_LABELS = {
+    ('wiggle', 'amplitude'): ('幅度', '最多偏离原来的值多少'),
+    ('wiggle', 'frequency'): ('频率', '每秒换几次方向'),
+    ('wiggle', 'octaves'): ('细节', '叠加几层更快、更小的抖动'),
+    ('loop', 'keys'): ('段数', '从最后几个关键帧开始循环；全部 = 从第一个关键帧开始'),
+}
 MODIFIER_KINDS = (('', '无', '不加物理效果'),
                   ('elastic', '回弹', '到达关键帧后像弹簧一样来回摆动、逐渐停住（只需两个关键帧）'),
-                  ('bounce', '弹跳', '把关键帧当成墙：撞上后往回弹几下，永远不会穿过目标值'))
+                  ('bounce', '弹跳', '把关键帧当成墙：撞上后往回弹几下，永远不会穿过目标值'),
+                  ('wiggle', '摆动', '在原来的值附近随机晃动，不需要关键帧；同一个种子每次都一样'),
+                  ('loop', '循环', '最后一个关键帧之后让关键帧再播：从头循环、来回往返，或按最后的速度继续'))
+MODIFIER_NAMES = {kind: label for kind, label, _tip in MODIFIER_KINDS if kind}
+LOOP_MODES = (('cycle', '重复', '播完从开头再来'), ('pingpong', '往返', '播完倒着播回去，再正着播'),
+              ('continue', '延续', '按最后一段的速度一直走下去'))
 
 
-def modifier_text(name, value):
+def modifier_label(kind, name):
+    return KIND_LABELS.get((kind, name)) or MODIFIER_LABELS[name]
+
+
+def modifier_text(name, value, kind='', group=None):
+    if kind == 'wiggle' and name == 'amplitude':
+        if group == 'rotation':
+            return f'{value:.1f}°'
+        return f'±{value * 100:.0f}%' if group == 'scale' else f'{value * 100:.1f}%'
+    if name == 'octaves':
+        return f'{int(value)} 层'
+    if name == 'keys':
+        return '全部' if value < 2 else f'{int(value)} 个'
     if name == 'elasticity':
         return f'{round(value * 100)}%'
     if name == 'jumps':
@@ -425,7 +447,7 @@ def modifier_text(name, value):
 
 
 class ModifierCard(QFrame):
-    """回弹 / 弹跳 of one property: ``changed(record or None, live)`` while editing."""
+    """回弹 / 弹跳 / 摆动 / 循环 of one property group: ``changed(record or None, live)`` while editing."""
 
     changed = Signal(object, bool)
     finished = Signal()
@@ -446,6 +468,9 @@ class ModifierCard(QFrame):
         self.title.setObjectName('keyframeInfluenceCaption')
         head.addWidget(self.title)
         head.addStretch(1)
+        outer.addLayout(head)
+        kinds = QHBoxLayout()           # five buttons: a row of their own, so a narrow panel cuts no title
+        kinds.setSpacing(4)
         self.kind_group = QButtonGroup(self)
         self.kind_buttons = {}
         for kind, label, tip in MODIFIER_KINDS:
@@ -458,8 +483,9 @@ class ModifierCard(QFrame):
             button.clicked.connect(lambda _checked=False, k=kind: self._pick_kind(k))
             self.kind_group.addButton(button)
             self.kind_buttons[kind] = button
-            head.addWidget(button)
-        outer.addLayout(head)
+            kinds.addWidget(button)
+        kinds.addStretch(1)
+        outer.addLayout(kinds)
         grid = QGridLayout()
         grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(4)
@@ -482,6 +508,29 @@ class ModifierCard(QFrame):
             grid.addWidget(value, row, 2)
             self.rows.append((caption, slider, value))
         outer.addLayout(grid)
+        extra = QHBoxLayout()
+        extra.setSpacing(4)
+        self.mode_group = QButtonGroup(self)
+        self.mode_buttons = {}
+        for mode, label, tip in LOOP_MODES:
+            button = QPushButton(label)
+            button.setObjectName('keyframeModifierKind')
+            button.setCheckable(True)
+            button.setToolTip(tip)
+            button.setMinimumHeight(24)
+            button.clicked.connect(lambda _checked=False, m=mode: self._pick_mode(m))
+            self.mode_group.addButton(button)
+            self.mode_buttons[mode] = button
+            extra.addWidget(button)
+        self.seed_button = QPushButton()
+        self.seed_button.setObjectName('keyframeModifierKind')
+        self.seed_button.setToolTip('换一个种子：另一种抖法。同一个种子在预览和导出里都一样')
+        self.seed_button.setMinimumHeight(24)
+        self.seed_button.clicked.connect(self._next_seed)
+        extra.addWidget(self.seed_button)
+        extra.addStretch(1)
+        outer.addLayout(extra)
+        self.group = None
         self.hint = QLabel()
         self.hint.setObjectName('keyframeModifierHint')
         self.hint.setWordWrap(True)
@@ -497,7 +546,11 @@ class ModifierCard(QFrame):
 
     # slider position <-> parameter value
     def _spec(self, name):
-        return self.physics.PARAMETERS[self.record['kind']][name]
+        return self.physics.parameters(self.record['kind'], self.group)[name]
+
+    def _sliders(self, kind):
+        """Names shown as sliders: the seed is a button instead."""
+        return [name for name in self.physics.parameters(kind, self.group) if name != 'seed'] if kind else []
 
     def _to_slider(self, name, value):
         default, low, high = self._spec(name)
@@ -511,15 +564,20 @@ class ModifierCard(QFrame):
             return int(number)
         return low + (high - low) * number / self.STEPS
 
-    def show_record(self, record, enabled, hint=''):
+    def show_record(self, record, enabled, hint='', *, group=None, keyless=None):
+        """``enabled``: the kinds that need two keys may be used; ``keyless``: the others (摆动, 无)."""
         self.record = dict(record) if record else None
+        self.group = group
+        keyless = enabled if keyless is None else keyless
         self._busy = True
         try:
             kind = self.record['kind'] if self.record else ''
             for key, button in self.kind_buttons.items():
                 button.setChecked(key == kind)
-                button.setEnabled(enabled)
-            names = list(self.physics.PARAMETERS[kind]) if kind else []
+                button.setEnabled(enabled if key in self.physics.NEEDS_KEYS else keyless)
+            if kind and kind not in self.physics.NEEDS_KEYS:
+                enabled = keyless
+            names = self._sliders(kind)
             for row, (caption, slider, value) in enumerate(self.rows):
                 visible = row < len(names)
                 for widget in (caption, slider, value):
@@ -527,7 +585,7 @@ class ModifierCard(QFrame):
                 if not visible:
                     continue
                 name = names[row]
-                label, tip = MODIFIER_LABELS[name]
+                label, tip = modifier_label(kind, name)
                 caption.setText(label)
                 default, low, high = self._spec(name)
                 if not slider.isSliderDown():
@@ -536,7 +594,15 @@ class ModifierCard(QFrame):
                 slider.setToolTip(tip)
                 slider.setAccessibleName(label)
                 slider.setEnabled(enabled)
-                value.setText(modifier_text(name, self.record[name]))
+                value.setText(modifier_text(name, self.record[name], kind, group))
+            for mode, button in self.mode_buttons.items():
+                button.setVisible(kind == 'loop')
+                button.setChecked(kind == 'loop' and self.record.get('mode') == mode)
+                button.setEnabled(enabled)
+            self.seed_button.setVisible(kind == 'wiggle')
+            self.seed_button.setEnabled(enabled)
+            if kind == 'wiggle':
+                self.seed_button.setText(f"换一种抖法 · #{int(self.record['seed'])}")
             self.hint.setText(hint)
             self.hint.setVisible(bool(hint))
         finally:
@@ -549,121 +615,27 @@ class ModifierCard(QFrame):
         if (self.record or {}).get('kind', '') == kind:
             self.kind_buttons[kind].setChecked(True)
             return
-        self.record = self.physics.default(kind) if kind else None
+        self.record = self.physics.default(kind, self.group) if kind else None
         self.changed.emit(self.record, False)
+
+    def _pick_mode(self, mode):
+        if self._busy or not self.record or self.record['kind'] != 'loop':
+            return
+        self.record['mode'] = mode
+        self.changed.emit(dict(self.record), False)
+
+    def _next_seed(self):
+        if self._busy or not self.record or self.record['kind'] != 'wiggle':
+            return
+        import random
+        seed = int(self.record['seed'])
+        self.record['seed'] = next(number for number in iter(lambda: random.randint(1, 9999), None) if number != seed)
+        self.changed.emit(dict(self.record), False)
 
     def _slid(self, row, number):
         if self._busy or not self.record:
             return
-        name = list(self.physics.PARAMETERS[self.record['kind']])[row]
+        name = self._sliders(self.record['kind'])[row]
         self.record[name] = self._from_slider(name, number)
-        self.rows[row][2].setText(modifier_text(name, self.record[name]))
+        self.rows[row][2].setText(modifier_text(name, self.record[name], self.record['kind'], self.group))
         self.changed.emit(dict(self.record), self.rows[row][1].isSliderDown())
-
-
-# ---------------------------------------------------------------- anchor grid
-ANCHOR_SPOTS = tuple((column / 2, row / 2) for row in range(3) for column in range(3))
-ANCHOR_NAMES = ('左上角', '上边中点', '右上角', '左边中点', '中心', '右边中点', '左下角', '下边中点', '右下角')
-ANCHOR_TIP = '一键把锚点放到四角、四边中点或中心；画面位置保持不动'
-
-
-class AnchorGrid(QWidget):
-    """3×3 dots; clicking one emits ``picked(ax, ay)``. The dot of the current anchor is lit."""
-
-    picked = Signal(float, float)
-
-    def __init__(self, parent=None, side=40):
-        super().__init__(parent)
-        self.setFixedSize(side, side)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setObjectName('videoAnchorGrid')
-        self.setAccessibleName('锚点九宫格')
-        self.setToolTip(ANCHOR_TIP)
-        self._anchor = (.5, .5)
-        self.hover = None
-        self.reader = None     # optional () -> (ax, ay): the anchor boxes the grid mirrors
-        self.setMouseTracking(True)
-
-    @property
-    def current(self):
-        if callable(self.reader):
-            return tuple(float(value) for value in self.reader())
-        return self._anchor
-
-    def set_anchor(self, ax, ay):
-        value = (float(ax), float(ay))
-        if value != self._anchor:
-            self._anchor = value
-            self.update()
-
-    def lit_index(self):
-        """Index of the dot the anchor sits on; None when it is anywhere else (then no dot is lit)."""
-        current = self.current
-        return next((index for index, spot in enumerate(ANCHOR_SPOTS)
-                     if math.isclose(spot[0], current[0], abs_tol=.005)
-                     and math.isclose(spot[1], current[1], abs_tol=.005)), None)
-
-    def tip_for(self, index):
-        """Tooltip over dot ``index`` (None: not over the grid)."""
-        if index is None:
-            current = self.current
-            if self.lit_index() is None:
-                return (f'{ANCHOR_TIP}。现在的锚点是自订位置（X {current[0] * 100:.0f}% · Y {current[1] * 100:.0f}%），'
-                        '不在九个点上')
-            return ANCHOR_TIP
-        here = '（现在就在这里）' if index == self.lit_index() else ''
-        return f'锚点放到{ANCHOR_NAMES[index]}{here}：画面位置保持不动'
-
-    def _cells(self):
-        side = self.width()
-        step = (side - 8) / 2
-        return [QPointF(4 + step * column, 4 + step * row) for row in range(3) for column in range(3)]
-
-    def _index_at(self, point):
-        cells = self._cells()
-        index = min(range(9), key=lambda i: (cells[i].x() - point.x()) ** 2 + (cells[i].y() - point.y()) ** 2)
-        return index
-
-    def paintEvent(self, _event):
-        theme = _theme()
-        lit = self.lit_index()
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        if not self.isEnabled():
-            painter.setOpacity(.45)
-        rect = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
-        painter.setPen(QPen(QColor(theme.border), 1))
-        painter.setBrush(QColor(theme.input_surface))
-        painter.drawRoundedRect(rect, 6, 6)
-        inner = QRectF(4, 4, self.width() - 8, self.height() - 8)
-        painter.setPen(QPen(QColor(theme.border), 1, Qt.DotLine))
-        painter.setBrush(Qt.NoBrush)
-        painter.drawRect(inner)
-        for index, (cell, spot) in enumerate(zip(self._cells(), ANCHOR_SPOTS)):
-            if index == lit:
-                painter.setPen(Qt.NoPen)
-                painter.setBrush(QColor(theme.warning))
-                painter.drawEllipse(cell, 3.6, 3.6)
-            else:
-                painter.setPen(QPen(QColor(theme.accent if index == self.hover else theme.text_muted), 1.2))
-                painter.setBrush(QColor(theme.surface))
-                painter.drawEllipse(cell, 2.6 if index != self.hover else 3.2, 2.6 if index != self.hover else 3.2)
-        painter.end()
-
-    def mouseMoveEvent(self, event):
-        index = self._index_at(event.position()) if self.isEnabled() else None
-        if index != self.hover:
-            self.hover = index
-            self.setToolTip(self.tip_for(index))
-            self.update()
-
-    def leaveEvent(self, event):
-        self.hover = None
-        self.setToolTip(self.tip_for(None))
-        self.update()
-        super().leaveEvent(event)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton and self.isEnabled():
-            spot = ANCHOR_SPOTS[self._index_at(event.position())]
-            self.picked.emit(*spot)

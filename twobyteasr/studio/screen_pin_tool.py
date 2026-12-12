@@ -160,10 +160,12 @@ class _Session(QObject):
         self.selection = QRect()
         self.pending_project = None
         self.pending_region = False
+        self.on_selected = None      # one-shot: called with the new pin instead of leaving it a plain pin
         self.frame_ready.connect(self._frame_result, Qt.QueuedConnection)
 
-    def show_selection(self, frames, title):
+    def show_selection(self, frames, title, then=None):
         self.end_selection()
+        self.on_selected = then
         if not frames:
             raise RuntimeError('没有可用画面。')
         for area, frame in frames:
@@ -184,11 +186,13 @@ class _Session(QObject):
     def end_selection(self, except_window=None):
         windows, self.overlays = self.overlays, []
         self.anchor, self.selection = None, QRect()
+        self.on_selected = None
         for window in windows:
             if window is not except_window:
                 window.close()
 
     def finish_selection(self):
+        then = self.on_selected
         try:
             if min(self.selection.width(), self.selection.height()) < 3:
                 return
@@ -199,9 +203,11 @@ class _Session(QObject):
         finally:
             self.end_selection()
         if not image.isNull():
-            self.pin(image, bounds)
+            pin = self.pin(image, bounds, hint=then is None)
+            if then is not None:
+                then(pin)
 
-    def pin(self, image, bounds=None):
+    def pin(self, image, bounds=None, *, hint=True):
         if bounds is None:
             area = self.page.screen().availableGeometry()
             size = image.size()
@@ -211,7 +217,8 @@ class _Session(QObject):
         pin = _PinWindow(self, image, bounds)
         self.pins.add(pin)
         pin.show()
-        _hint(self.page, '贴图已置顶。拖动移动，Shift 拖出图片；右键或点「⋯」可标注、保存、发送。')
+        if hint:
+            _hint(self.page, '贴图已置顶。拖动移动，Shift 拖出图片；右键或点「⋯」可标注、保存、发送。')
         return pin
 
     @Slot(QImage, str)
@@ -239,8 +246,11 @@ def _session(page):
     return page._screen_pin_session
 
 
-def capture_screen(page) -> bool:
-    """Start one frozen virtual-desktop selection; cancel never produces a pin."""
+def capture_screen(page, *, then=None, title='框选屏幕贴图') -> bool:
+    """Start one frozen virtual-desktop selection; cancel never produces a pin.
+
+    ``then(pin)`` receives the new pin of this one selection (框选屏幕并翻译 hangs its card on it).
+    """
     session = _session(page)
     if session.overlays:
         session.overlays[0].activateWindow()
@@ -249,7 +259,7 @@ def capture_screen(page) -> bool:
         _hint(page, '正在准备视频画面框选。')
         return False
     try:
-        session.show_selection(_screen_frames(), '框选屏幕贴图')
+        session.show_selection(_screen_frames(), title, then)
     except (RuntimeError, OSError, MemoryError) as exc:
         session.end_selection()
         _hint(page, f'无法框选屏幕：{exc}')
@@ -389,6 +399,7 @@ class _PinWindow(QWidget):
         self.home_size = bounds.size()
         self.zoom = 1.0
         self.click_through = False
+        self.companion = None        # a window that stays under this pin (the translation card)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setWindowTitle('屏幕贴图')
@@ -457,6 +468,13 @@ class _PinWindow(QWidget):
     def resizeEvent(self, event):
         self._position_button()
         super().resizeEvent(event)
+        if self.companion is not None:
+            self.companion.follow()
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        if self.companion is not None:
+            self.companion.follow()
 
     def paintEvent(self, event):
         with QPainter(self) as painter:
@@ -650,4 +668,7 @@ class _PinWindow(QWidget):
 
     def closeEvent(self, event):
         self.session.pins.discard(self)
+        companion, self.companion = self.companion, None
+        if companion is not None:
+            companion.close()
         super().closeEvent(event)

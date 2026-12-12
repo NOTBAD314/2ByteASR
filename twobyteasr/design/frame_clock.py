@@ -33,9 +33,15 @@ class _Master(QObject):
         self._timer.timeout.connect(self._beat)
         self._active: list = []
 
+    def retime(self):
+        ms=min([BEAT_MS]+[timer.interval() for timer in self._active])
+        if self._timer.interval()!=ms:
+            self._timer.setInterval(ms)
+
     def add(self, timer: 'FrameTimer') -> None:
         if timer not in self._active:
             self._active.append(timer)
+            self.retime()
         if not self._timer.isActive():
             self._timer.start()
 
@@ -44,11 +50,15 @@ class _Master(QObject):
             self._active.remove(timer)
         except ValueError:
             pass
+        self.retime()
         if not self._active and self._timer.isActive():
             self._timer.stop()
 
     def _beat(self) -> None:
         from shiboken6 import isValid
+        if any(timer.motion and timer._active for timer in self._active):
+            from ..playback.playback_gc_budget import note_gui_interaction
+            note_gui_interaction()
         now = time.perf_counter()
         for timer in list(self._active):
             if not isValid(timer):
@@ -102,6 +112,8 @@ class FrameTimer(QObject):
 
     def setInterval(self, ms: int) -> None:  # noqa: N802 - QTimer's name
         self._interval_s = max(1, int(ms)) / 1000.0
+        if self._active:
+            master().retime()
 
     def interval(self) -> int:
         return int(round(self._interval_s * 1000))

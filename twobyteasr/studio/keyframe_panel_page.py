@@ -29,8 +29,8 @@ from ..timeline.clip_time_mapper import project_to_source, source_to_project
 from ..timeline.studio_clip_edit import video_track_locked
 from .keyframe_graph import CurvePlot
 from .keyframe_live_preview import LivePreview
-from .keyframe_tools import (InfluenceRow, ModifierCard, PresetDrawer, add_custom_preset, load_custom_presets,
-                             tool_icon)
+from .keyframe_tools import (MODIFIER_NAMES, InfluenceRow, ModifierCard, PresetDrawer, add_custom_preset,
+                             load_custom_presets, tool_icon)
 from .studio_helpers import format_timeline_timecode, parse_timeline_timecode
 from .video_keyframe_editor import (CURVES, FIELD_BY_KEY, FX, MODIFIERS, MOTION, MiniTimeline, VideoKeyframeEditor,
                                     batch_command, edit_command, edited_property, lanes_for, merge_axes, property_command,
@@ -1091,7 +1091,13 @@ class KeyframePanel(VideoKeyframeEditor):
         for button in self.tool_buttons.values():
             button.setFixedSize(30 if compact else 34, 30)
         self.modifier.set_compact(compact)
-        self.restyle()                       # button padding
+        self.setProperty('compactPadding',compact)
+        # Only button padding changes at this breakpoint. Reapplying the whole
+        # palette also repolished every child and rasterized every toolbar icon.
+        for button in self.findChildren(QPushButton):
+            style=button.style()
+            style.unpolish(button);style.polish(button)
+            button.updateGeometry();button.update()
         self._labelled = object()            # ruler ticks and titles
         self.signature = None
         if self.isVisible():
@@ -1099,7 +1105,7 @@ class KeyframePanel(VideoKeyframeEditor):
 
     def restyle(self):
         theme = _theme()
-        pad = 4 if self.compact else 10
+        self.setProperty('compactPadding',self.compact)
         self.setStyleSheet(f'''
             QFrame#keyframePage {{ background: transparent; }}
             QFrame#keyframePage QLabel {{ color: {theme.text_secondary}; background: transparent; }}
@@ -1107,7 +1113,8 @@ class KeyframePanel(VideoKeyframeEditor):
             QLabel#keyframeSection {{ color: {theme.text}; font-weight: 700; }}
             QLabel#keyframeRuler {{ color: {theme.text_muted}; font-size: 11px; }}
             QFrame#keyframePage QPushButton {{ background: {theme.surface_elevated}; color: {theme.text};
-                border: 1px solid transparent; border-radius: 8px; padding: 4px {pad}px; }}
+                border: 1px solid transparent; border-radius: 8px; padding: 4px 10px; }}
+            QFrame#keyframePage[compactPadding="true"] QPushButton {{ padding: 4px 4px; }}
             QFrame#keyframePage QPushButton:hover {{ border-color: {theme.accent}; }}
             QFrame#keyframePage QPushButton:disabled {{ color: {theme.disabled}; background: {theme.surface}; }}
             QPushButton#keyframeDiamond {{ color: {theme.warning}; border-color: {theme.warning}; font-weight: 700; }}
@@ -1933,8 +1940,13 @@ class KeyframePanel(VideoKeyframeEditor):
         locked = bool(self.signature and self.signature[-1])
         title = {'position': '位置', 'scale': '缩放', 'rotation': '旋转', 'opacity': '不透明度'}[group]
         self.modifier.title.setText(f'物理 · {title}')
-        if not keyed:
-            hint = '至少要有两个关键帧，回弹 / 弹跳才有作用。'
+        kind = record['kind'] if record else ''
+        if kind == 'wiggle':
+            hint = '在原来的值附近晃动，关键帧本身不变；同一个种子，预览和导出抖法一样。'
+        elif not keyed:
+            hint = '至少要有两个关键帧，回弹 / 弹跳 / 循环才有作用；摆动不需要关键帧。'
+        elif kind == 'loop':
+            hint = '最后一个关键帧之后，关键帧按选的方式再播；关键帧本身不变，曲线图里的虚线就是结果。'
         elif record:
             weak = keyframe_modifiers.weak_arrivals(curves, group, sample)
             name = '回弹' if record['kind'] == 'elastic' else '弹跳'
@@ -1945,7 +1957,7 @@ class KeyframePanel(VideoKeyframeEditor):
                 hint = f'{name}从动画停下的那一帧开始，关键帧本身不变；曲线图里的虚线就是结果。'
         else:
             hint = ''
-        self.modifier.show_record(record, keyed and not locked, hint)
+        self.modifier.show_record(record, keyed and not locked, hint, group=group, keyless=not locked)
 
     def _clock_text(self, source_ms):
         _, clip = self.page._selected_video_clip()
@@ -2016,7 +2028,9 @@ class KeyframePanel(VideoKeyframeEditor):
         track, clip, before, after = edit
         if after == before:
             return False
-        label = '调整回弹 / 弹跳' if record else '关闭回弹 / 弹跳'
+        old = keyframe_modifiers.clean((before or {}).get(self.modifier_group()) if isinstance(before, dict) else None)
+        label = (f"调整{MODIFIER_NAMES[record['kind']]}" if record else
+                 f"关闭{MODIFIER_NAMES.get((old or {}).get('kind'), '物理效果')}")
         self.page.undo_stack.push(property_command(self.page.project, track.id, clip.id, MODIFIERS, before, after,
                                                    label, merge=merge))
         self.invalidate()

@@ -41,7 +41,7 @@
 | 想改 | 從哪裡開始 |
 | --- | --- |
 | 時間軸的外觀、滑鼠與鍵盤行為 | `studio_timeline.py` 的 `WaveformTimeline`（狀態、`paintEvent`、靜態畫面快取）；2026-12-06 起各部分拆在同目錄的 `timeline_*.py` mixin：座標 `timeline_geometry`、字幕索引 `timeline_caption_index`、視窗與跟隨 `timeline_viewport`、影音軌 `timeline_media_lanes`／`timeline_waveform_lanes`、繪製 `timeline_paint`、命中 `timeline_hit_testing`、選取 `timeline_selection`、行內改字 `timeline_inline_edit`、滑鼠 `timeline_pointer_press`／`timeline_pointer_motion`、鍵盤 `timeline_keyboard`、局部重畫 `timeline_static_damage`、平移捲動 `timeline_static_pan`、波紋後先平移再精確重畫 `timeline_static_ripple`、縮放預覽 `timeline_static_zoom`；軌道繪製在 `studio_video_track.py`、`studio_track_header.py` |
-| 字幕列表 | `studio_cue_table.py` |
+| 字幕列表 | `studio_cue_table.py`；雙擊行內改字 `cue_list_inline_edit.py` |
 | 影片畫面與字幕疊加 | `studio_video_canvas.py` 的 `MpvCanvas`（建構、播放器啟動與恢復）；2026-12-07 起其餘拆在同目錄的 `canvas_*.py` mixin：疊加層 `canvas_overlays`、載入／換源／空隙 `canvas_media_binding`、原生視窗範圍 `canvas_native_region`、播放時鐘與時間域 `canvas_clock`、跟隨播放器 `canvas_reconcile`、跳轉與逐幀 `canvas_seek`、播放／暫停／速度 `canvas_transport`；播放狀態（暫停、播放、空隙、待切、等跳轉）由 `playback/transport_coordinator.py` 統一持有 |
 | 快捷鍵 | 定義在 `shortcut_registry.py`，派送在 `studio_ui.py` 的 `_dispatch_shortcut_sequence`，Windows 原生按鍵過濾在 `studio_shortcuts.py` |
 | 工具列排版 | `studio_toolbar_layout.py` |

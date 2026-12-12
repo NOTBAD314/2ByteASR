@@ -57,14 +57,14 @@ def test_late_qc_result_cannot_cross_project_session_or_edit():
     p=fixture();runtime=state_for(p);applied=[];restarted=[]
     page=SimpleNamespace(project=p,session=SimpleNamespace(generation=2),_qc_scan_token=7,
         _qc_worker_snapshot_ms=0,_finish_chunked_qc_scan=lambda *x:applied.append(x),
-        _start_chunked_qc_scan=lambda:restarted.append(True))
+        _queue_review_publication=lambda:restarted.append(True))
     page._background_qc_current=lambda token:StudioReviewMixin._background_qc_current(page,token)
     for token in [(0,2,0,7),(id(p),1,0,7),(id(p),2,0,6)]:
         StudioReviewMixin._background_qc_ready(page,token,'result',{})
     assert not applied and not restarted
     StudioReviewMixin._background_qc_ready(page,(id(p),2,-1,7),'result',{})
     assert restarted and not applied
-    StudioReviewMixin._background_qc_ready(page,(id(p),2,runtime.playback_revision,7),'result',{})
+    StudioReviewMixin._background_qc_ready(page,(id(p),2,runtime.qc_revision,7),'result',{})
     assert applied==[(p,'result')]
 
 

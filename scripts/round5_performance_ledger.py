@@ -46,7 +46,7 @@ REUSE_PATHS = {
                              "dependencies.lock.json", "requirements-main.lock"),
     "aac_continuity": ("twobyteasr/playback/rolling_audio_cache.py",
                        "twobyteasr/playback/cut_preview.py", "twobyteasr/playback/rolling_preview.py",
-                       "twobyteasr/playback/rolling_preview_worker.py", "twobyteasr/playback/audio_graph.py",
+                       "twobyteasr/playback/rolling_preview.py", "twobyteasr/playback/audio_graph.py",
                        "twobyteasr/playback/playback_plan.py", "twobyteasr/system/processes.py",
                        "twobyteasr/system/platform_media.py", "twobyteasr/runtime_paths.py",
                        "twobyteasr/projects", "twobyteasr/timeline", "assets", "dependencies.lock.json",

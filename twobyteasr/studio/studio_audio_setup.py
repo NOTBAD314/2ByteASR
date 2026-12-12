@@ -4,7 +4,7 @@ from pathlib import Path
 import threading
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QInputDialog, QProgressDialog
+from PySide6.QtWidgets import QInputDialog
 
 from ..i18n import tr
 
@@ -53,7 +53,8 @@ def show(page):
         finally:
             done.set()
 
-    progress = QProgressDialog(tr("正在下载及核验 {model}", model=label), tr("取消"), 0, 0, page)
+    from ..app.busy_dialog import BusyDialog
+    progress = BusyDialog(tr("正在下载及核验 {model}", model=label), tr("取消"), 0, 0, page)
     progress.setWindowModality(Qt.WindowModality.NonModal)
     progress.canceled.connect(cancel.set)
     page.destroyed.connect(lambda *_: cancel.set())
@@ -86,5 +87,10 @@ def install_mix_menu(button, page):
         open_panel(page, index)
     menu.addAction('人声分离…', lambda: open_tab(0))
     menu.addAction('BGM 自动闪避与关键帧…', lambda: open_tab(1))
+    def open_dub():
+        from .dubbing_ui import open_dubbing
+        open_dubbing(page)
+    menu.addSeparator()
+    menu.addAction('AI 配音…', open_dub)
     button.setMenu(menu)
     button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)

@@ -151,5 +151,8 @@ def test_blend_mode_mapping_covers_contract():
     from twobyteasr.playback.video_compositor import _BLEND_COMPOSITION_MODES
     from PySide6.QtGui import QPainter
 
-    assert set(_BLEND_COMPOSITION_MODES) == {"normal", "screen", "multiply", "overlay", "softLight", "addition"}
+    # 2026-12-10: the six of round 45 plus twenty more (playback/blend_modes.py); the old six keep their Qt modes.
+    assert {"normal", "screen", "multiply", "overlay", "softLight", "addition"} <= set(_BLEND_COMPOSITION_MODES)
+    assert len(_BLEND_COMPOSITION_MODES) == 26
     assert _BLEND_COMPOSITION_MODES["normal"] == QPainter.CompositionMode.CompositionMode_SourceOver
+    assert _BLEND_COMPOSITION_MODES["addition"] == QPainter.CompositionMode.CompositionMode_Plus

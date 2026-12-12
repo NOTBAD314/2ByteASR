@@ -63,6 +63,10 @@ _TABLE_SEPARATOR = re.compile(r'^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$')
 _MD_MARKS = re.compile(r'\*\*|__|`|~~')
 _SENTENCE_END = re.compile(r'[。！？!?]$|[。！？][^。！？]')
 _NAME_MAX = 40
+# A line written the way term lists are pasted (``term_batch.parse_term_paste_line``): an arrow, an
+# equals sign or a list separator. A colon, brackets or a dash note keep the AI reading (name, then notes).
+_PASTE_FORM = re.compile(r'→|->|=>|[=＝]|[,，;；|｜、]')
+_NOTE_FORM = re.compile(r'[:：（()）]| [-–—] |——|[。！？]')
 
 
 def _category_hits(label: str):
@@ -252,6 +256,23 @@ def parse_ai_term_text(text: str) -> list[dict]:
             category, pending = guess_category(name), False
         records.extend(_records(name, aliases, category, pending, own_label, line_number, raw))
 
+    def emit_pasted(body, line_number, raw):
+        """``古龙 → 骨龙`` / ``米亚=蜜雅`` / ``星海, 星孩`` / ``甲、乙``: read as the batch paste reads them."""
+        from .term_batch import parse_term_paste_line
+        for row in parse_term_paste_line(body):
+            if row.get('parse_error') or not (_valid_name(row['to']) and _valid_name(row['from'])):
+                continue
+            row.update(line=line_number, raw=raw)
+            # A category cell on the line itself (``银翼, 角色, 银一``) wins; otherwise ``emit``'s rules.
+            if row.get('category', '其他') == '其他':
+                if section_label and section_category:
+                    row['category'] = section_category
+                elif section_label:
+                    row.update(category_pending=True, category_label=section_label)
+                else:
+                    row['category'] = guess_category(row['to'])
+            records.append(row)
+
     for line_number, raw_line in enumerate(str(text or '').splitlines(), 1):
         line = raw_line.strip()
         if line.startswith('```') or line.startswith('~~~'):
@@ -346,6 +367,10 @@ def parse_ai_term_text(text: str) -> list[dict]:
             continue
         name, aliases = _split_item(body)
         if not bullet and (len(name) > 20 or _is_prose(name)):
+            continue
+        # 2026-12-10: ``- 古龙 → 骨龙`` / ``- 星海, 星孩`` were one term named after the whole line.
+        if _PASTE_FORM.search(body) and not _NOTE_FORM.search(body) and not _URL.search(body):
+            emit_pasted(body, line_number, raw_line)
             continue
         emit(name, aliases, line_number, raw_line)
     return records

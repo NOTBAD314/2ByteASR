@@ -2,6 +2,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from dataclasses import replace
 from pathlib import Path
+from twobyteasr.exports.export_scratch import diagnostic_path
 import pytest
 from PySide6.QtGui import QImage
 from twobyteasr.system.processes import run_hidden_subprocess
@@ -80,9 +81,10 @@ def test_raster_export_consumes_v3_and_range(fixture, tmp_path, monkeypatch):
     assert any(p.get('stage')=='encode' for p in progress)
     assert any(row[2]=='已烧录字幕' for row in previews)
     # Two output frames, three active layers each.
-    assert (tmp_path / 'result.decode-requests.jsonl').read_text(encoding='utf-8').count('\n') == 6
-    clock = __import__('json').loads((tmp_path / 'result.composition-frame-clock.json').read_text(encoding='utf8'))
+    assert diagnostic_path(job, '.decode-requests.jsonl').read_text(encoding='utf-8').count('\n') == 6
+    clock = __import__('json').loads(diagnostic_path(job, '.composition-frame-clock.json').read_text(encoding='utf8'))
     assert clock['status'] == 'raster_written' and clock['written_frames'] == 2
+    assert not list(tmp_path.glob('result.*.json')) and not list(tmp_path.glob('result.*.jsonl'))
     assert not list(tmp_path.glob(".video-composition-*"))
 
 

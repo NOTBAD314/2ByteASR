@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QButtonGroup,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFormLayout,
@@ -178,10 +179,15 @@ def preview_term_import(text, existing=(), *, mapping_mode=False, game=None):
                 continue
             if roles is not None and len(columns) > 1:
                 records.extend(records_from_table([(line_number, columns)], roles))
-            else:
+            elif mapping_mode:
                 parsed = parse_term_line(line, mapping_mode=mapping_mode)
                 parsed['line'] = line_number
                 records.append(parsed)
+            else:   # 2026-12-10: 规范词, 别名 / 规范词：别名、… / 规范词（别名）/ 甲、乙 / 误识=规范词 too
+                from .term_batch import parse_term_paste_line
+                for parsed in parse_term_paste_line(line):
+                    parsed['line'] = line_number
+                    records.append(parsed)
     from .glossary_proofread import CATEGORIES as editor_categories
     from .multilingual_terms_ui import CATEGORIES as multilingual_categories
     kept_categories = set(editor_categories) | set(multilingual_categories)
@@ -190,7 +196,8 @@ def preview_term_import(text, existing=(), *, mapping_mode=False, game=None):
         label = str(record.get('category') or '').strip()
         if label and not record.get('category_pending') and label not in kept_categories:
             record['category'] = map_category(label) or label
-    return validate_term_records(records, existing)
+    from .term_batch import mark_risky
+    return mark_risky(validate_term_records(records, existing))
 
 
 class TermGameListRow(QFrame):
@@ -1417,6 +1424,10 @@ class TermLibraryDialog(QWidget):
         self.term_editor.setAccessibleName('规范写法 / 最终输出')
         self.term_editor.setToolTip('字幕里最终要出现的写法，大小写原样保留')
         self.term_editor.returnPressed.connect(self.add_single_term)
+        # 2026-12-10: pasting a list of several lines opens the import sheet with it, previewed.
+        from .term_import_ui import PasteToImport
+        self._term_paste_filter = PasteToImport(self.term_editor, self.open_import_with_text)
+        self.setAcceptDrops(True)   # a term file or a pasted list dropped anywhere on the page
         self.term_alias_editor = QLineEdit()
         # The names drawer reduces the content allocation. Keep fixed actions
         # reachable while the two editable fields share the remaining space.
@@ -1646,6 +1657,20 @@ class TermLibraryDialog(QWidget):
         bind_text(self.import_terms, '一次导入多条：粘贴文字，或选 CSV / Excel / JSON / 文本文件', property='toolTip')
         self.import_terms.clicked.connect(self.show_import_dialog)
         term_tools.addWidget(self.import_terms)
+        # 2026-12-09: read-only official dictionaries (corpus packs, official sources).
+        self.official_dictionary_button = AnimatedButton("官方辞典")
+        self.official_dictionary_button.setObjectName("termToolButton")
+        bind_text(self.official_dictionary_button, '只读的游戏官方名称资料：导入语料包、搜索，把常用名称加入当前词库',
+                  property='toolTip')
+        self.official_dictionary_button.clicked.connect(self.show_official_dictionary)
+        term_tools.addWidget(self.official_dictionary_button)
+        # 2026-12-09: Markdown profiles per streamer / game or project / general.
+        self.knowledge_base_button = AnimatedButton("知识库")
+        self.knowledge_base_button.setObjectName("termToolButton")
+        bind_text(self.knowledge_base_button, '主播、游戏或项目、通用的 Markdown 资料：AI 校对和翻译会带上匹配的摘要、名称和梗',
+                  property='toolTip')
+        self.knowledge_base_button.clicked.connect(self.show_knowledge_base)
+        term_tools.addWidget(self.knowledge_base_button)
         # Classification is independent of the new-word category composer.
         # Filter the complete row universe before the virtual card view paints it.
         self.filter_category = FramelessPopupCombo()
@@ -1774,6 +1799,12 @@ class TermLibraryDialog(QWidget):
         self.reference_chip.clicked.connect(lambda _c: self._choose_status_filter("reference"))
         self.reference_chip.hide()
         self.learning_panel.chip_layout.addWidget(self.reference_chip)
+        # 2026-12-10: terms that tend to pollute the library (one character, everyday words).
+        self.suspicious_chip = StripChip(tone="warning")
+        self.suspicious_chip.setToolTip(tr("只有一个字或是常用词的词条，容易把正常的话改错；点开逐条删除或停用（可撤销）"))
+        self.suspicious_chip.clicked.connect(lambda _c: self.show_suspicious_terms())
+        self.suspicious_chip.hide()
+        self.learning_panel.chip_layout.addWidget(self.suspicious_chip)
         content_body_layout.addWidget(self.learning_panel)
 
         # 选了词条才出现：确认 / 隐藏 / 删除。
@@ -3381,6 +3412,7 @@ class TermLibraryDialog(QWidget):
         self._refresh_game_item_counts()
         self._refresh_share_nudge()
         self._refresh_term_guide()
+        self._refresh_suspicious_chip()
 
     def update_remove_action(self):
         by_status = self._selected_rows_by_status()
@@ -4403,33 +4435,268 @@ class TermLibraryDialog(QWidget):
 
     @glossary_write_errors
     def remove_selected_terms(self):
-        """Delete user-confirmed mappings; builtin reference rows revert to 参考 status."""
-        identities = [self._term_model.data_for_row(i.row()).get('concept_id')
-                      for i in self.listing.selectionModel().selectedRows(0)]
-        identities = [i for i in identities if i]
+        """Delete user-confirmed mappings; builtin reference rows revert to 参考 status.
+
+        2026-12-10: one write for the whole selection, and 撤销 on the toast puts it back
+        (``term_batch.record_edit``)."""
+        from .term_batch import record_edit
+        selected = [self._term_model.data_for_row(i.row()) for i in self.listing.selectionModel().selectedRows(0)]
+        identities = [card.get('concept_id') for card in selected if card and card.get('concept_id')]
         if identities:
-            if QMessageBox.question(self, '删除概念词条', f'删除所选 {len(identities)} 个词条及其所有语言名称？') == QMessageBox.StandardButton.Yes:
+            # Deleting is undoable now: only a term with names in several languages still asks.
+            several = any(len((card.get('concept') or {}).get('names') or {}) > 1 for card in selected if card)
+            if not several or QMessageBox.question(self, '删除概念词条', f'删除所选 {len(identities)} 个词条及其所有语言名称？') == QMessageBox.StandardButton.Yes:
                 from .multilingual_terms import delete_concepts
                 from .multilingual_terms_ui import refresh
                 reader = self._card_index
                 source_hash = reader.source_hash() if reader else None
-                delete_concepts(self.legacy, self._library_key(), identities, source_hash=source_hash)
+                library = self._library_key()
+                _count, edit = record_edit(self.legacy, [library], lambda: delete_concepts(
+                    self.legacy, library, identities, source_hash=source_hash), action='delete',
+                    names=[str(card.get('target') or '') for card in selected if card and card.get('concept_id')])
                 refresh(self)
+                self._offer_term_undo(edit, tr('已删除 {count} 个词条。', count=len(identities)))
             return
         game_name = self.state["game"]
         if not game_name:
             return
-        keys = []
-        for idx in self.listing.selectionModel().selectedRows(0):
-            card = self._term_model.data_for_row(idx.row()) if hasattr(self, "_term_model") else None
+        keys, names = [], []
+        for card in selected:
             for rd in self._member_rows(card) if card else ():
                 if rd.get("status") == "confirmed" and rd.get("raw"):
                     st = (rd.get("source"), rd.get("target"))
                     if st[0] and st[1]:
                         keys.append(st)
-        if keys and self.legacy.delete_learned_mappings(self._library_key(game_name), keys):
+                        names.append(st[1])
+        library = self._library_key(game_name)
+        if not keys:
+            return
+        removed, edit = record_edit(self.legacy, [library], lambda: self.legacy.delete_learned_mappings(library, keys),
+                                    action='delete', names=names)
+        if removed:
             self._notify_library_changed()
             self.refresh_current_game()
+            self._offer_term_undo(edit, tr('已删除 {count} 个词条。', count=len(set(names))))
+
+    # 2026-12-10: undo on the term library page --------------------------------------------
+    def _offer_term_undo(self, edit, text):
+        """A toast with 撤销 for a batch edit (``term_batch.TermBatchEdit``); 12 s, or until the next one."""
+        if not edit:
+            return
+        self._term_batch_undo = edit
+        old = getattr(self, 'term_undo_toast', None)
+        if old is not None:
+            old.hide()
+            old.deleteLater()
+        toast = QFrame(self)
+        toast.setObjectName("termUndoToast")
+        theme = _sheet_theme()
+        toast.setStyleSheet(f"QFrame#termUndoToast {{ background:{theme.surface_elevated}; border:1px solid {theme.border};"
+                            f" border-radius:12px; }} QLabel {{ color:{theme.text}; background:transparent; }}")
+        row = QHBoxLayout(toast)
+        row.setContentsMargins(14, 6, 6, 6)
+        row.setSpacing(10)
+        label = bind_text(QLabel(), text)
+        row.addWidget(label)
+        undo = QPushButton(tr('撤销'))
+        undo.setObjectName('termAccentButton')
+        undo.clicked.connect(self.undo_term_batch)
+        row.addWidget(undo)
+        self.term_undo_toast, self.term_undo_button = toast, undo
+        toast.adjustSize()
+        rect = self.rect()
+        toast.move((rect.width() - toast.width()) // 2, rect.height() - toast.height() - 18)
+        toast.show()
+        toast.raise_()
+        QTimer.singleShot(12000, lambda t=toast: getattr(self, 'term_undo_toast', None) is t and self._close_undo_toast())
+
+    def _close_undo_toast(self):
+        toast = getattr(self, 'term_undo_toast', None)
+        self.term_undo_toast = None
+        if toast is not None:
+            toast.hide()
+            toast.deleteLater()
+
+    @glossary_write_errors
+    def undo_term_batch(self):
+        edit = getattr(self, '_term_batch_undo', None)
+        self._close_undo_toast()
+        if edit is None:
+            return
+        self._term_batch_undo = None
+        edit.undo(self.legacy)
+        self._notify_library_changed()
+        self.refresh_current_game()
+        self._show_toast(tr('已撤销。'))
+
+    # 2026-12-10: a list pasted into the one-line box, or a file / text dropped on the page ------
+    def open_import_with_text(self, text):
+        if not self.state.get("game"):
+            self._show_toast(tr('请先选择要导入的词库。'))
+            return
+        self.show_import_dialog()
+        if getattr(self, '_import_sheet', None) is not None:
+            self.import_editor.setPlainText(str(text))
+
+    def open_import_with_file(self, path):
+        if not self.state.get("game"):
+            self._show_toast(tr('请先选择要导入的词库。'))
+            return
+        self.show_import_dialog()
+        if getattr(self, '_import_sheet', None) is not None:
+            self.import_sources.load(path)
+
+    def _drop_payload(self, event):
+        from .term_import_ui import local_file, several_lines
+        mime = event.mimeData()
+        path = local_file(mime)
+        if path:
+            return 'file', path
+        if mime.hasText() and several_lines(mime.text()):
+            return 'text', mime.text()
+        return None
+
+    def dragEnterEvent(self, event):  # noqa: N802 - Qt API
+        if self._drop_payload(event) and self.state.get("game"):
+            event.acceptProposedAction()
+            return
+        super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):  # noqa: N802 - Qt API
+        if self._drop_payload(event) and self.state.get("game"):
+            event.acceptProposedAction()
+            return
+        super().dragMoveEvent(event)
+
+    def dropEvent(self, event):  # noqa: N802 - Qt API
+        payload = self._drop_payload(event)
+        if not payload:
+            super().dropEvent(event)
+            return
+        event.acceptProposedAction()
+        kind, value = payload
+        self.open_import_with_file(value) if kind == 'file' else self.open_import_with_text(value)
+
+    # 2026-12-10: 可疑词条 of the current library --------------------------------------------
+    def suspicious_library_terms(self):
+        """``[(LibraryTerm, reason texts)]`` of the current library's own enabled terms that may
+        pollute it (``term_batch.term_word_reasons``); cached per file state."""
+        from .term_batch import lexicon_ready, reason_texts, term_word_reasons
+        from .term_editing import library_terms
+        from .terminology import snapshot_glossaries
+        key = self._library_key() if self.state.get("game") else ''
+        if not key:
+            return []
+        try:
+            stat = os.stat(self.legacy.LEARNED_TERMS_PATH)
+            stamp = (key, stat.st_mtime_ns, stat.st_size, lexicon_ready())
+        except OSError:
+            stamp = (key, None, None, lexicon_ready())
+        held = getattr(self, '_suspicious_library', None)
+        if held is not None and held[0] == stamp:
+            return held[1]
+        found = []
+        for record in library_terms(snapshot_glossaries(self.legacy, [key])):
+            if record.builtin or not record.enabled:
+                continue
+            reasons = term_word_reasons(record.canonical, record.aliases)
+            if reasons:
+                found.append((record, reason_texts(reasons)))
+        self._suspicious_library = (stamp, found)
+        return found
+
+    def _refresh_suspicious_chip(self):
+        chip = getattr(self, 'suspicious_chip', None)
+        if chip is None:
+            return
+        try:
+            count = len(self.suspicious_library_terms())
+        except (OSError, ValueError):
+            count = 0
+        chip.setText(tr('{count} 条可疑词条', count=count))
+        chip.setVisible(bool(count))
+
+    def show_suspicious_terms(self):
+        """A sheet listing the 可疑词条, ticked; 删除所选 / 停用所选 in one write, with 撤销."""
+        from PySide6.QtWidgets import QListWidget, QListWidgetItem
+        found = self.suspicious_library_terms()
+        old = getattr(self, 'suspicious_sheet', None)
+        if old is not None:
+            old.deleteLater()
+        sheet = QFrame(self)
+        sheet.setObjectName("termSuspiciousSheet")
+        theme = _sheet_theme()
+        sheet.setStyleSheet(f"QFrame#termSuspiciousSheet {{ background:{theme.surface}; border:1px solid {theme.border};"
+                            f" border-radius:12px; }}")
+        sheet.setAutoFillBackground(True)
+        lay = QVBoxLayout(sheet)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(8)
+        title = bind_text(QLabel(), '可疑词条｜{game}', game=str(self.state.get("game") or ""))
+        title.setStyleSheet(emphasis_qss("font-weight:700; font-size:14px;"))
+        lay.addWidget(title)
+        note = bind_text(QLabel(), '这些词条只有一个字或是常用词，识别时会把正常说的话也改掉。勾选后删除或停用；'
+                                   '停用的词条留在词库里，只是不再用来纠错。都可以撤销。')
+        note.setWordWrap(True)
+        note.setObjectName("muted")
+        lay.addWidget(note)
+        listing = QListWidget()
+        listing.setObjectName("termSuspiciousList")
+        for record, reasons in found:
+            text = record.canonical + (f"  ←  {'、'.join(record.aliases)}" if record.aliases else '') + \
+                "　·　" + "；".join(reasons)
+            item = QListWidgetItem(text)
+            item.setData(Qt.ItemDataRole.UserRole, (record.library_id, record.canonical))
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked)
+            listing.addItem(item)
+        lay.addWidget(listing, 1)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        close = QPushButton(tr('关闭'))
+        close.setObjectName("workshopSecondary")
+        disable = QPushButton(tr('停用所选'))
+        disable.setObjectName("workshopSecondary")
+        delete = QPushButton(tr('删除所选'))
+        delete.setObjectName("workshopAction")
+        for button in (close, disable, delete):
+            row.addWidget(button)
+        lay.addLayout(row)
+        self.suspicious_sheet, self.suspicious_list = sheet, listing
+        self.suspicious_delete, self.suspicious_disable = delete, disable
+
+        def chosen():
+            return [listing.item(i).data(Qt.ItemDataRole.UserRole) for i in range(listing.count())
+                    if listing.item(i).checkState() == Qt.CheckState.Checked]
+
+        @glossary_write_errors(owner=self)
+        def act(enable_off):
+            from .term_batch import delete_terms, set_terms_enabled
+            terms = chosen()
+            if not terms:
+                self._show_toast(tr('请先勾选词条。'))
+                return
+            edit = set_terms_enabled(self.legacy, terms, False) if enable_off else delete_terms(self.legacy, terms)
+            sheet.deleteLater()
+            self.suspicious_sheet = None
+            self._notify_library_changed()
+            self.refresh_current_game()
+            self._offer_term_undo(edit, (tr('已停用 {count} 个可疑词条。', count=edit.count) if enable_off
+                                         else tr('已删除 {count} 个可疑词条。', count=edit.count)))
+
+        def close_sheet():
+            sheet.deleteLater()
+            self.suspicious_sheet = None
+
+        close.clicked.connect(close_sheet)
+        disable.clicked.connect(lambda: act(True))
+        delete.clicked.connect(lambda: act(False))
+        rect = self.rect()
+        width, height = min(720, max(360, rect.width() - 48)), min(560, max(320, rect.height() - 80))
+        sheet.setGeometry((rect.width() - width) // 2, max(24, (rect.height() - height) // 2), width, height)
+        sheet.show()
+        sheet.raise_()
+        return sheet
 
     # P0-5: action handlers for the table (no per-row QWidgets)
     def _on_table_double_click(self, idx: QModelIndex):
@@ -4502,6 +4769,23 @@ class TermLibraryDialog(QWidget):
         dlg.panel.committed.connect(_on_committed)
         dlg.exec()
 
+    def show_official_dictionary(self):
+        from .official_dictionary_ui import open_official_dictionary
+
+        def changed():
+            from .multilingual_terms_ui import refresh
+            refresh(self)
+            self._notify_owner_library_changed()
+        self._official_dictionary_dialog = open_official_dictionary(
+            self, legacy=self.legacy, library_id=self._library_key(), library_name=str(self.state.get('game', '')),
+            on_change=changed)
+        return self._official_dictionary_dialog
+
+    def show_knowledge_base(self):
+        from .knowledge_base_ui import open_knowledge_base
+        self._knowledge_base_dialog = open_knowledge_base(self)
+        return self._knowledge_base_dialog
+
     def show_import_dialog(self, *, mapping_mode=False):
         """P0: Warm hosted import sheet inside TermLibrary content (no native SpringDialog)."""
         game_name = self.state["game"]
@@ -4547,6 +4831,15 @@ class TermLibraryDialog(QWidget):
         hint.setWordWrap(True)
         hint.setObjectName("muted")
         lay.addWidget(hint)
+        # 2026-12-10: the ways a pasted list may be written (term_batch.parse_term_paste_line).
+        formats = bind_text(QLabel(), '一行一个：规范词 ／ 误识 → 规范词 ／ 误识=规范词 ／ 规范词，别名，别名 ／ '
+                                      '规范词：别名、别名 ／ 规范词（别名）／ 甲、乙、丙；也可以把文件拖进来')
+        formats.setWordWrap(True)
+        formats.setObjectName("muted")
+        lay.addWidget(formats)
+        self.import_formats = formats
+        mode.currentIndexChanged.connect(lambda _i: formats.setVisible(not mode.currentData()))
+        formats.setVisible(not mapping_mode)
 
         # 2026-11-16: files (any encoding, CSV / Excel / JSON), drop, AI 整理, one game of a multi-game JSON.
         from .term_import_ui import ImportEditor, attach_sources
@@ -4576,6 +4869,13 @@ class TermLibraryDialog(QWidget):
         self.import_preview = preview
 
         row = QHBoxLayout()
+        # 2026-12-10: rows that tend to pollute the library (one character, everyday words) are
+        # flagged and left out unless this is ticked.
+        risky_box = QCheckBox()
+        risky_box.setObjectName("termImportRisky")
+        risky_box.hide()
+        self.import_risky = risky_box
+        row.addWidget(risky_box)
         row.addStretch(1)
         cancel = QPushButton("取消")
         cancel.setObjectName("workshopSecondary")
@@ -4635,6 +4935,8 @@ class TermLibraryDialog(QWidget):
                 reason = record['reason'] + (
                     tr('；分类待确认（AI 写的是「{value0}」）', value0=record.get('category_label', ''))
                     if pending else '')
+                if record.get('risk'):
+                    reason = '⚠ ' + tr('可疑：{reasons}', reasons=record['risk']) + '；' + reason
                 for column, value in enumerate((record.get('line', index+1), record['from'], record['to'],
                                                 record.get('category', '其他'), reason)):
                     item = QTableWidgetItem(str(value))
@@ -4652,15 +4954,25 @@ class TermLibraryDialog(QWidget):
                             box.currentData() and _pick_category(target, box.currentData()))
                     table.setCellWidget(index, 3, combo)
             table.blockSignals(False)
-            fresh = sum(row['status'] == 'ready' for row in rows)
+            risky = sum(row['status'] == 'ready' and bool(row.get('risk')) for row in rows)
+            fresh = sum(row['status'] == 'ready' for row in rows) - risky
             known = sum(row['status'] == 'duplicate' for row in rows)
             waiting = len({row['to'] for row in rows if row.get('category_pending') and row['status'] == 'ready'})
             summary = tr('可导入 {value0} · 已有 {value1} · 分类待确认 {value2}',
                          value0=fresh, value1=known, value2=waiting)
+            # 2026-12-10: conflicts, unreadable lines and rows that may pollute are counted too.
+            conflicts = sum(row['status'] == 'conflict' for row in rows)
+            invalid = sum(row['status'] == 'invalid' for row in rows)
+            if conflicts or invalid or risky:
+                summary += ' · ' + tr('冲突 {conflicts} · 无法识别 {invalid} · 可疑 {risky}',
+                                      conflicts=conflicts, invalid=invalid, risky=risky)
             preview.setPlainText(summary + '\n' + '\n'.join(
                 f"第{row.get('line', index+1)}行：{row['from']} → {row['to']}｜{row.get('category', '其他')}｜{row['reason']}"
+                + (f"｜⚠ {row['risk']}" if row.get('risk') else '')
                 for index, row in enumerate(rows)))
-            do_imp.setEnabled(any(row['status'] == 'ready' for row in rows))
+            bind_text(risky_box, '也导入 {count} 条可疑词条（只有一个字或是常用词，容易把正常的话改错）', count=risky)
+            risky_box.setVisible(bool(risky))
+            do_imp.setEnabled(bool(fresh) or (bool(risky) and risky_box.isChecked()))
 
         def _preview():
             nonlocal preview_digest
@@ -4681,8 +4993,10 @@ class TermLibraryDialog(QWidget):
             record['from'] = table.item(item.row(), 1).text().strip()
             record['to'] = table.item(item.row(), 2).text().strip()
             record.pop('parse_error', None)
-            _render_rows(validate_term_records(records, self.legacy.learned_mappings_for_game(library_id)))
+            _render_rows(mark_risky(validate_term_records(records, self.legacy.learned_mappings_for_game(library_id))))
+        from .term_batch import add_terms, mark_risky
         table.itemChanged.connect(_edited)
+        risky_box.toggled.connect(lambda _on: _render_rows(self._import_rows))
         editor.textChanged.connect(_preview)
         mode.currentIndexChanged.connect(_preview)
         sources.games.currentIndexChanged.connect(_preview)
@@ -4697,19 +5011,25 @@ class TermLibraryDialog(QWidget):
             # the real store. Re-parsing here would silently discard edits.
             table.clearFocus()
             QApplication.processEvents()
-            _render_rows(validate_term_records(self._import_rows, self.legacy.learned_mappings_for_game(library_id)))
-            if not any(row['status'] == 'ready' for row in self._import_rows):
+            _render_rows(mark_risky(validate_term_records(self._import_rows,
+                                                          self.legacy.learned_mappings_for_game(library_id))))
+            include_risky = risky_box.isChecked()
+            ready = [r for r in self._import_rows if r["status"] == "ready" and (include_risky or not r.get('risk'))]
+            if not ready:
                 self._show_toast('没有可保存的新增内容；请检查逐行预览。')
                 return False
-            skipped = sum(row['status'] != 'ready' for row in self._import_rows)
-            ready = [r for r in self._import_rows if r["status"] == "ready"]
-            added = self.legacy.import_reviewed_mappings(library_id, ready, expected=preview_digest)
+            skipped = len(self._import_rows) - len(ready)
+            # 2026-12-10: the same reviewed write, now with 撤销 (term_batch.add_terms).
+            edit = add_terms(self.legacy, library_id, ready, expected=preview_digest, include_risky=include_risky)
+            added = edit.count
             _cleanup()
             self._notify_library_changed()
             self.refresh_current_game()
             (bind_text(self.owner.term_hint, f'Imported {added} terms into {game_name}') if current_language() == 'en' else bind_text(self.owner.term_hint, '已批量导入 {value0} 条术语到《{value1}》', value0=added, value1=game_name))
             if skipped:
                 self.owner.term_hint.setText(self.owner.term_hint.text() + f"；跳过 {skipped} 条重复或冲突")
+            self._offer_term_undo(edit, tr('已导入 {count} 条到《{game}》。', count=added, game=game_name)
+                                  + (tr('（跳过 {count} 条重复、冲突或可疑）', count=skipped) if skipped else ''))
             return True
 
         def _cancel():

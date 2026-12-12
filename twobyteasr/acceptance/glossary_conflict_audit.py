@@ -184,12 +184,14 @@ def start(window, output):
             before_scroll = page.listing.verticalScrollBar().value()
 
             def confirm_delete():
+                # 2026-12-10: a one-language term is deleted at once, with 撤销 instead of a question.
                 dialog = app.activeModalWidget()
-                check('real deletion confirmation', isinstance(dialog, QMessageBox))
-                QTest.mouseClick(dialog.button(QMessageBox.StandardButton.Yes), Qt.MouseButton.LeftButton)
+                if isinstance(dialog, QMessageBox):
+                    QTest.mouseClick(dialog.button(QMessageBox.StandardButton.Yes), Qt.MouseButton.LeftButton)
 
             QTimer.singleShot(120, confirm_delete)
             click(page.remove_terms)
+            check('deletion offers undo', getattr(page, 'term_undo_toast', None) is not None)
             wait_for('actual delete and async rebuild settled', lambda:
                      page.listing.isEnabled() and page._term_model.rowCount() == 1257)
             settle(300)

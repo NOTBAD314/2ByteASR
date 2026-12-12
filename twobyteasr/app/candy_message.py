@@ -64,7 +64,7 @@ class CandyMessage(CandyPrompt):
         colors = {'save': t.text_on_accent, 'drop': t.danger, 'back': t.text_secondary}
         self.tiles = {}
         for choice in choices:
-            tile = _Tile(choice.tone, self.icon_label(choice.icon, colors.get(choice.tone, t.text_secondary), 18),
+            tile = _Tile(choice.tone, self.icon_label(choice.icon, colors.get(choice.tone, t.text_secondary), 20),
                          str(choice.title), str(choice.note), str(choice.badge))
             tile.setObjectName('candyTile')
             tile.clicked.connect(lambda _=False, value=choice.value: self._choose(value))

@@ -16,7 +16,7 @@ def lore():
 
 def _source_text() -> str:
     root = Path(bunny_lore.__file__).resolve().parents[1]
-    skip = {'bunny_howto.py', 'bunny_lore.py', 'bunny_persona.py', 'bunny_troubleshoot.py', 'bunny_manual.py',
+    skip = {'bunny_pairings.py', 'bunny_howto.py', 'bunny_lore.py', 'bunny_persona.py', 'bunny_troubleshoot.py', 'bunny_manual.py',
             'bunny_tips.py', 'bunny_events.py'}
     return '\n'.join(path.read_text(encoding='utf-8') for path in root.rglob('*.py')
                      if path.name not in skip and 'acceptance' not in path.parts)

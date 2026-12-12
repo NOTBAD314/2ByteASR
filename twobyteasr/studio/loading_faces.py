@@ -669,8 +669,8 @@ class RecentFan(QWidget):
         key = (index, size.width(), size.height(), ratio)
         pixmap = self._covers.get(key)
         if pixmap is None:
-            path = str(self.entries[index].get('cover') or '')
-            source = QPixmap(path) if path and Path(path).is_file() else QPixmap()
+            image = self.entries[index].get('cover_image')
+            source = QPixmap.fromImage(image) if image is not None else QPixmap()
             target = QSize(round(size.width() * ratio), round(size.height() * ratio))
             if source.isNull():
                 source = cover_placeholder(target)

@@ -96,7 +96,9 @@ def test_real_export_worker_inherits_both_options(tmp_path):
     finished(task)
     assert not task.error, task.details
     txt = next(a for a in task.artifacts if a.format == 'txt')
-    assert txt.labeled_txt and txt.path.read_text(encoding='utf8').startswith('说话人 1：他说 ')
+    # 2026-12-10: the chosen 双语 layer applies to TXT too (translation first, then the original).
+    assert txt.path.name == 'worker.bilingual.txt'
+    assert txt.labeled_txt and txt.path.read_text(encoding='utf8').startswith('说话人 1：译文 甲：乙 他说 ')
     srt = next(a for a in task.artifacts if a.path.suffix == '.srt')
     assert '译文 甲：乙' in srt.path.read_text(encoding='utf8')
 

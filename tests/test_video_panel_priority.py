@@ -139,10 +139,11 @@ def test_narrow_drawer_keeps_x_and_y_side_by_side():
         panel.setFixedWidth(360)
         for _ in range(5):
             app.processEvents()
-        # 2026-12-05: X and Y sit in one row of the 变换 list by construction.
+        # 2026-12-05: X and Y sit in one row of the 变换 list by construction (12-09, A3: the row's
+        # ``NumberLine`` places its numbers by hand, in this order).
         x_box, y_box = page.video_scale_x, page.video_scale_y
-        row = x_box.parentWidget().layout()
-        assert y_box.parentWidget() is x_box.parentWidget() and row.indexOf(y_box) == row.indexOf(x_box) + 1
+        row = x_box.parentWidget()
+        assert y_box.parentWidget() is row and row.numbers.index(y_box) == row.numbers.index(x_box) + 1
         metrics = page.video_scale_x.fontMetrics()
         assert page.video_scale_x.parentWidget().width() >= 2 * metrics.horizontalAdvance("100.0")
     finally:

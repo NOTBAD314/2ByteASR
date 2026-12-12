@@ -9,7 +9,7 @@ Connects UI actions directly to real undoable Studio commands:
 """
 from __future__ import annotations
 
-from twobyteasr.projects.document_read import read_records_only, root_of
+from twobyteasr.projects.document_read import read_cues, read_records_only, root_of
 
 from typing import Any
 
@@ -21,7 +21,14 @@ from ..projects.mission_plan import (
     build_mission_plan,
     load_from_project,
 )
-from ..projects.series_store import SeriesStore, last_useful_series
+from ..projects.series_store import SeriesStore, has_saved_style, last_useful_series
+
+
+def binding_id(project: Any) -> str:
+    """The id of the scheme this project is bound to (``studio_state["series_binding"]``), or ''."""
+    state = getattr(project, "studio_state", None) if project is not None else None
+    binding = state.get("series_binding") if isinstance(state, dict) else None
+    return str(binding.get("series_id") or "") if isinstance(binding, dict) else ""
 
 
 def ensure_tracker(page: Any) -> MicroUpgradeTracker:
@@ -32,12 +39,299 @@ def ensure_tracker(page: Any) -> MicroUpgradeTracker:
     return tracker
 
 
+_MIGRATED_ROOTS: set[str] = set()
+
+
+def ensure_series_migrated(store: SeriesStore) -> None:
+    """Import old 兔白 recipes into schemes once (2026-12-09: never called).
+
+    2026-12-10: home-page recognition profiles are no longer copied in; they are a different thing."""
+    key = str(store.root)
+    if key in _MIGRATED_ROOTS:
+        return
+    _MIGRATED_ROOTS.add(key)
+    try:
+        store.migrate_legacy_sources()
+    except (OSError, ValueError, TypeError):
+        _MIGRATED_ROOTS.discard(key)
+
+
+def _legacy():
+    import subtitle_core as legacy
+    return legacy
+
+
+def project_glossaries(page: Any) -> tuple[list[str], str]:
+    """(glossary ids this episode uses, where they come from: project / global / none)."""
+    project = getattr(page, "project", None)
+    ids = list(dict.fromkeys(str(g).strip() for g in (getattr(project, "glossary_ids", None) or ()) if str(g).strip()))
+    if ids:
+        return ids, "project"
+    window = page.window() if callable(getattr(page, "window", None)) else None
+    getter = getattr(window, "_enabled_glossary_ids", None)
+    if callable(getter):
+        try:
+            ids = list(dict.fromkeys(str(g).strip() for g in getter() if str(g).strip()))
+        except Exception:  # noqa: BLE001
+            ids = []
+    return ids, ("global" if ids else "none")
+
+
+def glossary_labels(ids) -> list[tuple[str, str]]:
+    """(id, display name) for each glossary id; a missing one keeps its id as the name."""
+    try:
+        catalog = {str(row["id"]): str(row.get("name") or row["id"]) for row in _legacy().glossary_catalog()}
+    except Exception:  # noqa: BLE001
+        catalog = {}
+    return [(gid, catalog.get(gid, gid)) for gid in ids]
+
+
+def glossary_catalog_labels() -> list[tuple[str, str]]:
+    try:
+        return [(str(row["id"]), str(row.get("name") or row["id"])) for row in _legacy().glossary_catalog()]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def term_target_glossary(page: Any) -> str:
+    ids, _source = project_glossaries(page)
+    return ids[0] if ids else ""
+
+
+def current_style_visual(project: Any) -> dict[str, Any]:
+    """The style preset most of this episode's captions use, as a scheme's ``visual``."""
+    from collections import Counter
+    counts: Counter[str] = Counter()
+    for cue in read_cues(project):  # never borrow the whole caption list from the editor
+        override = getattr(cue, "appearance_override", None)
+        layer = override.get("original") if isinstance(override, dict) else None
+        preset = str(layer.get("preset_id") or "") if isinstance(layer, dict) else ""
+        if not preset:
+            for value in (getattr(cue, "base_preset_id", ""), getattr(cue, "style_id", "")):
+                if value and value != "default":
+                    preset = str(value)
+                    break
+        if preset:
+            counts[preset] += 1
+    if not counts:
+        return {}
+    preset = counts.most_common(1)[0][0]
+    name = preset
+    try:
+        from ..caption_style.style_presets import StylePresetStore
+        style = StylePresetStore().all().get(preset)
+        name = str(getattr(style, "name", "") or preset)
+    except Exception:  # noqa: BLE001
+        pass
+    return {"subtitle_style_preset": preset, "preset_name": name}
+
+
+def _named_speakers(project: Any) -> list[dict[str, Any]]:
+    rows = []
+    for sp in getattr(project, "speakers", ()) or ():
+        speaker_id = str(getattr(sp, "id", "") or "")
+        name = str(getattr(sp, "name", "") or "").strip()
+        if speaker_id in _IGNORED_SPEAKER_IDS or is_anonymous_speaker_name(name, speaker_id):
+            continue
+        rows.append({"name": name, "color": str(getattr(sp, "color", "") or ""),
+                     "role": "host" if getattr(sp, "is_host", False) else ""})
+    return rows
+
+
+_KEEP = object()
+
+
+def _project_setting_command(project: Any, text: str, before: tuple, after: tuple, changed: Any):
+    """Undoable project-level edit: the scheme binding and this episode's glossaries.
+
+    Goes through the editor's mutation commit, so the project is marked changed and autosaved."""
+    from PySide6.QtGui import QUndoCommand
+
+    class ProjectSettingCommand(QUndoCommand):
+        def _apply(self, state: tuple) -> None:
+            from ..projects.studio_runtime_state import DirtyDomain
+            from ..timeline.studio_commands import _commit_mutation
+
+            def mutate() -> None:
+                if state[0] is None:
+                    project.studio_state.pop("series_binding", None)
+                else:
+                    project.studio_state["series_binding"] = dict(state[0])
+                project.glossary_ids = list(state[1])
+
+            _commit_mutation(project, action_id=self.text(), dirty=DirtyDomain.PROJECT_METADATA | DirtyDomain.AUTOSAVE,
+                             cue_ids=(), mutate=mutate, changed=changed, studio_state_keys=("series_binding",))
+
+        def redo(self) -> None:
+            self._apply(after)
+
+        def undo(self) -> None:
+            self._apply(before)
+
+    return ProjectSettingCommand(text)
+
+
+def _set_project_setting(page: Any, text: str, *, binding: Any = _KEEP, glossary_ids: Any = None) -> None:
+    project = getattr(page, "project", None)
+    if project is None:
+        return
+    if not isinstance(getattr(project, "studio_state", None), dict):
+        project.studio_state = {}
+    old_binding = project.studio_state.get("series_binding")
+    before = (dict(old_binding) if isinstance(old_binding, dict) else None, list(getattr(project, "glossary_ids", ()) or ()))
+    after = (before[0] if binding is _KEEP else (dict(binding) if binding else None),
+             before[1] if glossary_ids is None else list(glossary_ids))
+    if after == before:
+        return
+    command = _project_setting_command(project, text, before, after, getattr(page, "_changed", None))
+    stack = getattr(page, "undo_stack", None)
+    if stack is not None:
+        stack.push(command)
+    else:
+        command.redo()
+
+
+def _bind(page: Any, rec: Any, store: SeriesStore | None = None) -> None:
+    """Write the project's ``series_binding`` (undoable), then ``_after_bind``."""
+    if getattr(page, "project", None) is None or rec is None:
+        return
+    _set_project_setting(page, f"本片使用方案「{rec.name}」",
+                         binding={"series_id": rec.id, "series_name": rec.name})
+    _after_bind(page, rec, store)
+
+
+def _after_bind(page: Any, rec: Any, store: SeriesStore | None = None) -> None:
+    """Once the project is bound to ``rec``: remember it as last used, and (2026-12-10) the scheme
+    remembers this episode (for 「这像是『X』的新一集」) and that question goes away."""
+    if store is not None:
+        store.set_last_selected(rec.id)
+    from .series_folder_flow import hide_episode_prompt, note_episode
+    try:
+        note_episode(store or SeriesStore(), rec, page.project)
+    except (OSError, ValueError):
+        pass
+    hide_episode_prompt(page)
+
+
+def _status(page: Any, text: str) -> None:
+    panel = getattr(page, "finish_checklist_panel", None)
+    show = getattr(panel, "show_status", None)
+    if callable(show):
+        show(text)
+
+
+def _harvest_dirty(page: Any) -> None:
+    harvest = getattr(page, "_term_harvest", None)
+    dirty = getattr(harvest, "dirty", None)
+    if callable(dirty):
+        dirty()
+
+
+def write_term(page: Any, source: str, target: str, glossary_id: str, category: str = "其他") -> bool:
+    """One way into a glossary for this panel (2026-12-09).
+
+    A pending learning candidate for the same pair is accepted through
+    ``GlossaryLearningStore.accept`` (so 「本片术语」 drops it too); a pair
+    nobody learned is confirmed into the glossary directly."""
+    if not source or not target or not glossary_id:
+        return False
+    store = getattr(page, "_learning_store", None)
+    if store is not None:
+        try:
+            rows = store.load()["candidates"]
+        except Exception:  # noqa: BLE001
+            rows = []
+        ids = [row["id"] for row in rows if row.get("status") == "pending"
+               and row.get("scope", "original") == "original"
+               and row.get("original_term") == source and row.get("corrected_term") == target
+               and str(row.get("glossary_id") or glossary_id) == glossary_id]
+        if ids:
+            try:
+                accepted = store.accept(ids, glossary_id, categories={identity: category for identity in ids})
+            except (OSError, ValueError, TypeError):
+                accepted = 0
+            if accepted:
+                _harvest_dirty(page)
+                return True
+    try:
+        return bool(_legacy().confirm_learning_candidate(glossary_id, source, target, category=category,
+                                                         origin="Studio 专名与方案（用户确认）"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def save_project_as_scheme(page: Any, name: str, *, store: SeriesStore | None = None):
+    """Save this project as a scheme (glossaries in use, named speakers, the style preset), then bind it."""
+    project = getattr(page, "project", None)
+    if project is None:
+        return None
+    store = store or SeriesStore()
+    name = str(name or "").strip() or scheme_name_hint(project)
+    rec = store.find_by_name(name) or store.create(name)
+    ids, _source = project_glossaries(page)
+    items = store.compute_delta(rec.id, glossary_ids=ids, speakers=_named_speakers(project),
+                                visual=current_style_visual(project))
+    rec = store.settle(rec.id, items, episode_label=_project_title(project))
+    _bind(page, rec, store)
+    refresh_finish_checklist(page)
+    counts = _scheme_counts(rec)
+    _status(page, f"已存为「{rec.name}」：词库 {counts['glossary']} 本、人名 {counts['cast']} 位、"
+                  f"样式 {counts['style']} 套，本片已绑定。")
+    return rec
+
+
+def scheme_name_hint(project: Any) -> str:
+    """The project title without a video, audio or project file extension (「洛克王国 第1集.mp4」 → 「洛克王国 第1集」)."""
+    from ..projects.series_guess import title_stem
+    for candidate in (getattr(project, "name", ""), getattr(getattr(project, "media", None), "display_name", "")):
+        clean = str(candidate or "").strip()
+        if clean:
+            return title_stem(clean)[:24]
+    return _project_title(project)
+
+
+def check_with_glossaries(page: Any) -> None:
+    """「用这些词库检查本片」: make the shown glossaries this episode's own, then open 词库校对."""
+    project = getattr(page, "project", None)
+    ids, source = project_glossaries(page)
+    if project is not None and source == "global" and ids:
+        _set_project_setting(page, "本片使用已启用的词库", glossary_ids=ids)
+    signal = getattr(page, "glossary_proofread_requested", None)
+    if signal is not None:
+        signal.emit()
+
+
+def bind_scheme(page: Any, series_id: str, *, store: SeriesStore | None = None):
+    """Choose an existing scheme for this project (nothing is applied until 「现在套用到本片」)."""
+    store = store or SeriesStore()
+    rec = store.get(series_id) if series_id else None
+    if rec is None:
+        return None
+    _bind(page, rec, store)
+    refresh_finish_checklist(page)
+    _status(page, f"本片已选「{rec.name}」，点「现在套用到本片」套用。")
+    return rec
+
+
+def toggle_project_glossary(page: Any, glossary_id: str, enabled: bool) -> list[str]:
+    """Add or remove one glossary from this episode's own list (``project.glossary_ids``)."""
+    project = getattr(page, "project", None)
+    if project is None or not glossary_id:
+        return []
+    current, source = project_glossaries(page)
+    ids = list(current) if source != "none" else []
+    if enabled and glossary_id not in ids:
+        ids.append(glossary_id)
+    if not enabled:
+        ids = [gid for gid in ids if gid != glossary_id]
+    _set_project_setting(page, "修改本片词库", glossary_ids=ids)
+    refresh_finish_checklist(page)
+    return ids
+
+
 def _active_series(page: Any) -> tuple[SeriesStore, str, str]:
     store = SeriesStore()
-    project = getattr(page, "project", None)
-    state = getattr(project, "studio_state", None) if project is not None else None
-    binding = state.get("series_binding") if isinstance(state, dict) else None
-    sid = str(binding.get("series_id") or "") if isinstance(binding, dict) else ""
+    sid = binding_id(getattr(page, "project", None))
     rec = store.get(sid) if sid else None
     if rec is None:
         # 2026-11-30: an unbound project only borrows the last scheme when it holds something;
@@ -48,11 +342,7 @@ def _active_series(page: Any) -> tuple[SeriesStore, str, str]:
 
 def _series_is_borrowed(page: Any, series_id: str) -> bool:
     """True when the shown scheme is the last-used one, not one this project is bound to."""
-    project = getattr(page, "project", None)
-    state = getattr(project, "studio_state", None) if project is not None else None
-    binding = state.get("series_binding") if isinstance(state, dict) else None
-    bound = str(binding.get("series_id") or "") if isinstance(binding, dict) else ""
-    return bool(series_id) and bound != series_id
+    return bool(series_id) and binding_id(getattr(page, "project", None)) != series_id
 
 
 def _project_review_issues(page: Any, limit: int = 30) -> list[dict[str, Any]]:
@@ -116,15 +406,13 @@ def _update_tab_chrome(page: Any, plan: MissionPlan | None) -> None:
 
 
 def _scheme_counts(rec: Any) -> dict[str, int]:
-    """What the scheme card's three stamps count (2026-11-26, draft B): term libraries, cast, style."""
+    """What a scheme holds, for ``save_project_as_scheme``'s message: term libraries, cast, style."""
     if rec is None:
         return {"glossary": 0, "cast": 0, "style": 0}
-    visual = getattr(rec, "visual", None) or {}
-    has_style = bool(visual.get("subtitle_style_preset") or visual.get("style_overrides") or visual.get("preset")) if isinstance(visual, dict) else False
     return {
         "glossary": len(getattr(rec, "glossary_ids", ()) or ()),
         "cast": len(getattr(rec, "cast", ()) or ()),
-        "style": 1 if has_style else 0,
+        "style": 1 if has_saved_style(getattr(rec, "visual", None)) else 0,
     }
 
 
@@ -139,11 +427,52 @@ def run_scheme_now(page: Any) -> str:
         return ""
     cfg = AutoPipelineConfig.from_dict(rec.pipeline)
     receipt = run_auto_pipeline(project, rec, config=cfg, store=store)
+    _bind(page, rec, store)
     changed = getattr(page, "_speaker_structure_changed", None) or getattr(page, "_changed", None)
     if callable(changed):
         changed()
+    page._scheme_receipt = scheme_receipt_rows(receipt, project)
     refresh_finish_checklist(page)
-    return receipt.one_line_summary()
+    reveal = getattr(getattr(page, "finish_checklist_panel", None), "reveal_receipt", None)
+    if callable(reveal):
+        reveal()
+    summary = receipt.one_line_summary()
+    _status(page, f"已按「{rec.name}」套用：{summary}")
+    return summary
+
+
+def scheme_receipt_rows(receipt: Any, project: Any) -> dict[str, Any]:
+    """What 「现在套用到本片」 actually did, for the panel (stage lines + replaceable words)."""
+    lines, hits = [], {}
+    titles = {"glossary": "词库", "speakers": "人名", "style": "样式"}
+    for stage in getattr(receipt, "stages", ()):
+        if stage.status == "skipped":
+            continue
+        lines.append(f"{titles.get(stage.stage, stage.title)}：{stage.summary}")
+        for hit in (stage.details or {}).get("hits", ()):
+            key = (str(hit.get("source") or ""), str(hit.get("target") or ""))
+            if key[0] and key[1] and key[0] != key[1]:
+                hits[key] = hits.get(key, 0) + 1
+    if any(getattr(stage, "stage", "") == "glossary" for stage in getattr(receipt, "stages", ())):
+        names = [name for _gid, name in glossary_labels(getattr(project, "glossary_ids", ()) or ())]
+        if names:
+            lines.insert(0, "本片词库：" + "、".join(names[:4]) + ("…" if len(names) > 4 else ""))
+    texts = [str(getattr(cue, "text", "") or "") for cue in read_records_only(project)]
+    rows = [{"from": source, "to": target, "count": sum(text.count(source) for text in texts)}
+            for (source, target) in hits]
+    return {"lines": lines, "hits": [row for row in rows if row["count"] > 0][:12]}
+
+
+def apply_glossary_hit(page: Any, source: str, target: str) -> int:
+    """Replace one glossary suggestion everywhere in this episode (undoable; the glossary already has it)."""
+    hits = _replace_everywhere(page, source, target)
+    receipt = getattr(page, "_scheme_receipt", None)
+    if isinstance(receipt, dict):
+        receipt["hits"] = [row for row in receipt.get("hits", ()) if (row["from"], row["to"]) != (source, target)]
+    refresh_finish_checklist(page)
+    _status(page, f"已把「{source}」改成「{target}」，共 {hits} 处，可 Ctrl+Z 撤回。" if hits else
+            f"本片已经没有「{source}」了。")
+    return hits
 
 
 def refresh_finish_checklist(page: Any) -> MissionPlan | None:
@@ -153,26 +482,40 @@ def refresh_finish_checklist(page: Any) -> MissionPlan | None:
     if panel is None or project is None:
         _update_tab_chrome(page, None)
         return None
+    if getattr(page, "_finish_panel_owner", None) is not project:
+        # Another project is open: the last status line and apply receipt belonged to the old one.
+        page._finish_panel_owner = project
+        page._scheme_receipt = None
+        _status(page, "")
+        from .series_folder_flow import project_opened
+        project_opened(page)
 
     try:
         from ..app.bunny_subtitle_tools import learned_pairs
-        pairs = [r for r in learned_pairs(page, limit=12, settled=False) if int(r.get("left", 0)) > 0]
+        from ..glossary.glossary_learning import dirty_term_pair
+        pairs = [r for r in learned_pairs(page, limit=12, settled=False) if int(r.get("left", 0)) > 0
+                 and not dirty_term_pair(r["source"], r["target"])]
     except Exception:  # noqa: BLE001
         pairs = []
 
     issues = _project_review_issues(page)
     store, series_id, series_name = _active_series(page)
-    save_items: list[dict[str, Any]] = []
-    if series_id:
-        speakers = [
-            {"name": str(getattr(sp, "name", "") or ""), "color": str(getattr(sp, "color", "") or "")}
-            for sp in getattr(project, "speakers", ())
-        ]
-        save_items = store.compute_delta(
-            series_id,
-            speakers=speakers,
-            pending_terms=[{"from": r["source"], "to": r["target"]} for r in pairs],
-        )
+    ensure_series_migrated(store)
+    glossary_ids, glossary_source = project_glossaries(page)
+    # 2026-12-09: an unbound project is diffed against an empty scheme, so the
+    # save card (and 「收进方案卡」) exists before the first scheme does.
+    save_items: list[dict[str, Any]] = store.compute_delta(
+        series_id,
+        glossary_ids=glossary_ids,
+        speakers=_named_speakers(project),
+        visual=current_style_visual(project),
+        pending_terms=[{"from": r["source"], "to": r["target"]} for r in pairs],
+    )
+    names = dict(glossary_labels([item["payload"]["glossary_id"] for item in save_items
+                                  if item.get("kind") == "glossary_link"]))
+    for item in save_items:
+        if item.get("kind") == "glossary_link":
+            item["label"] = f"下次自动启用词库「{names.get(item['payload']['glossary_id'], item['payload']['glossary_id'])}」"
 
     from ..projects.auto_pipeline import AutoPipelineConfig
     rec = store.get(series_id) if series_id else None
@@ -187,21 +530,55 @@ def refresh_finish_checklist(page: Any) -> MissionPlan | None:
         previous_state=prev.to_state_dict() if prev is not None else None,
     )
     attach_to_project(project, plan)
-    panel.set_plan(plan, save_items=save_items, pipeline_config=pipe_cfg, scheme_counts=_scheme_counts(rec),
-                   scheme_borrowed=_series_is_borrowed(page, series_id))
+    target = term_target_glossary(page)
+    harvest = getattr(getattr(page, "_term_harvest", None), "result", None)
+    borrowed = _series_is_borrowed(page, series_id)
+    from . import series_folder_flow as folder
+    # 2026-12-10: untouched copies of recognition profiles are not offered; the shown one stays.
+    schemes = [(item.id, item.name) for item in folder.offered_schemes(store, series_id)]
+    if rec is not None and not borrowed:
+        scheme_view, create_view = folder.scheme_view(page, rec, schemes=schemes), None
+    else:
+        # The borrowed last-used scheme is offered first, as a chip on 「给这个系列建一份方案」.
+        offered = sorted(schemes, key=lambda row: row[0] != series_id)
+        scheme_view, create_view = None, folder.create_view(page, schemes=offered, borrowed=series_id)
+    panel.set_plan(plan, save_items=save_items, pipeline_config=pipe_cfg, scheme_borrowed=borrowed,
+                   glossaries=glossary_labels(glossary_ids), glossary_source=glossary_source,
+                   term_target=(glossary_labels([target])[0][1] if target else ""),
+                   harvest_cards=tuple(getattr(harvest, "cards", ()) or ()),
+                   schemes=schemes, scheme_view=scheme_view, create_view=create_view,
+                   new_terms=sorted(folder.new_terms(page)),
+                   receipt=getattr(page, "_scheme_receipt", None) if series_id else None)
     _update_tab_chrome(page, plan)
     return plan
 
 
-def replace_all_and_add_term(page: Any, source: str, target: str) -> int:
-    """Undoably replace all occurrences of ``source`` -> ``target`` and save into active glossary."""
+def replace_all_and_add_term(page: Any, source: str, target: str, *, glossary_id: str | None = None) -> int:
+    """Undoably replace all occurrences of ``source`` -> ``target``, then write the pair into
+    ``glossary_id`` (default: the first glossary this episode uses) through ``write_term``.
+    With no glossary in use only this episode changes."""
+    hits = _replace_everywhere(page, source, target)
+    destination = term_target_glossary(page) if glossary_id is None else str(glossary_id or "")
+    written = bool(destination) and write_term(page, source, target, destination, "本片纠错")
+    page_state = getattr(page, "__dict__", None)
+    if isinstance(page_state, dict):
+        page._last_term_write = (destination, written)
+    try:
+        from ..app import newbie_tasks
+        newbie_tasks.mark("add_term")
+    except Exception:  # noqa: BLE001
+        pass
+    return hits
+
+
+def _replace_everywhere(page: Any, source: str, target: str) -> int:
     project = getattr(page, "project", None)
     if project is None or not source or not target or source == target:
         return 0
 
     values: dict[str, str] = {}
     hits = 0
-    for cue in getattr(project, "cues", ()):
+    for cue in read_records_only(project):
         if source in (cue.text or ""):
             new_text = cue.text.replace(source, target)
             if new_text.strip():
@@ -219,24 +596,6 @@ def replace_all_and_add_term(page: Any, source: str, target: str) -> int:
             undo_stack.push(cmd)
         else:
             cmd.redo()
-
-    # Best-effort add to user's active glossary (never blocks or breaks replacement)
-    try:
-        from ..glossary.quick_term_capture import QuickTermCandidate, commit_candidates
-        window = page.window() if hasattr(page, "window") else None
-        legacy = getattr(window, "legacy", None)
-        if legacy is not None:
-            enabled = getattr(window, "_enabled_glossary_ids", lambda: ())()
-            lib = enabled[0] if enabled else "通用词库"
-            commit_candidates(legacy, lib, [QuickTermCandidate(source=source, target=target, category="本片纠错")])
-    except Exception:  # noqa: BLE001
-        pass
-
-    try:
-        from ..app import newbie_tasks
-        newbie_tasks.mark("add_term")
-    except Exception:  # noqa: BLE001
-        pass
     return hits
 
 
@@ -255,11 +614,16 @@ def handle_checklist_action(page: Any, action_kind: str, item: MissionItem) -> N
     if item.station == "terms":
         src = str(item.payload.get("from") or "")
         dst = str(item.payload.get("to") or "")
-        replace_all_and_add_term(page, src, dst)
+        hits = replace_all_and_add_term(page, src, dst)
         if plan is not None:
             plan.mark_item_done(item.id, True)
             attach_to_project(project, plan)
         refresh_finish_checklist(page)
+        destination, written = getattr(page, "_last_term_write", ("", False))
+        name = glossary_labels([destination])[0][1] if destination else ""
+        _status(page, f"已改 {hits} 处，并加入「{name}」。" if written else
+                (f"已改 {hits} 处；没能写进「{name}」，词条仍在「本片术语」里。" if name
+                 else f"已改 {hits} 处（本片没有启用词库，只改了本片）。"))
     elif item.station == "review":
         cid = item.cue_ids[0] if item.cue_ids else ""
         if cid and hasattr(page, "select_cue"):
@@ -289,8 +653,17 @@ def handle_save_to_plan(page: Any, selected_items: list[dict[str, Any]]) -> None
         base_name = _project_title(project)
         rec = store.find_by_name(base_name) or store.create(base_name)
         series_id = rec.id
-    store.settle(series_id, selected_items, episode_label=_project_title(project))
+    rec = store.settle(series_id, selected_items, episode_label=_project_title(project),
+                       add_term=lambda glossary, source, target, category:
+                       write_term(page, source, target, glossary, category))
+    _bind(page, rec, store)
     refresh_finish_checklist(page)
+    report = getattr(store, "last_settle_report", {}) or {}
+    skipped = report.get("skipped") or []
+    message = f"已收进「{rec.name}」，本片已绑定这个方案。"
+    if skipped:
+        message += f" {len(skipped)} 个词没写进词库（{skipped[0][2]}）。"
+    _status(page, message)
 
 
 def on_manual_text_edited(page: Any, old_text: str, new_text: str) -> MicroUpgradeOffer | None:
@@ -482,7 +855,7 @@ def apply_series_cast_to_project(
 
 
 def handle_pipeline_quick_toggle(page: Any, cfg: Any) -> None:
-    """Persist inline 3-switch auto-pipeline changes directly to the active scheme."""
+    """The folder card's 「新片自动套用」 switch: save the auto-pipeline settings to the active scheme."""
     store, series_id, _name = _active_series(page)
     project = getattr(page, "project", None)
     rec = store.get(series_id) if series_id else None
@@ -547,6 +920,15 @@ def open_auto_pipeline_dialog(page: Any) -> None:
     dlg.exec()
 
 
+def _open_glossary_library(page: Any) -> None:
+    window = page.window() if callable(getattr(page, "window", None)) else None
+    manage = getattr(window, "_manage_terms", None)
+    if callable(manage):
+        manage()
+    else:
+        _status(page, "从主页「术语库」管理词库。")
+
+
 def install_studio_finish_wiring(page: Any) -> None:
     """Connect ``FinishChecklistPanel`` & ``MicroUpgradePill`` signals cleanly once."""
     panel = getattr(page, "finish_checklist_panel", None)
@@ -570,6 +952,15 @@ def install_studio_finish_wiring(page: Any) -> None:
         panel.open_pipeline_config_requested.connect(lambda: open_auto_pipeline_dialog(page))
         panel.pipeline_config_changed.connect(lambda cfg: handle_pipeline_quick_toggle(page, cfg))
         panel.apply_now_requested.connect(lambda: run_scheme_now(page))
+        from . import series_folder_flow as folder
+        panel.glossary_catalog_provider = glossary_catalog_labels
+        panel.check_with_glossary_requested.connect(lambda: check_with_glossaries(page))
+        panel.bind_scheme_requested.connect(lambda series_id: bind_scheme(page, series_id))
+        panel.glossary_toggle_requested.connect(lambda gid, on: toggle_project_glossary(page, gid, on))
+        panel.apply_hit_requested.connect(lambda source, target: apply_glossary_hit(page, source, target))
+        panel.open_harvest_requested.connect(lambda: folder.open_harvest(page))
+        panel.manage_glossaries_requested.connect(lambda: _open_glossary_library(page))
+        folder.install_panel_wiring(page, panel)
     if tabs is not None and panel is not None:
         tabs.currentChanged.connect(
             lambda idx: refresh_finish_checklist(page) if tabs.widget(idx) is panel else None
@@ -581,6 +972,19 @@ def install_studio_finish_wiring(page: Any) -> None:
 
 
 __all__ = [
+    "apply_glossary_hit",
+    "bind_scheme",
+    "binding_id",
+    "check_with_glossaries",
+    "current_style_visual",
+    "ensure_series_migrated",
+    "glossary_labels",
+    "project_glossaries",
+    "scheme_name_hint",
+    "save_project_as_scheme",
+    "scheme_receipt_rows",
+    "toggle_project_glossary",
+    "write_term",
     "apply_series_cast_to_project",
     "ensure_tracker",
     "handle_checklist_action",

@@ -50,7 +50,8 @@ def _settleable(mascot) -> bool:
             and (mascot.motion == 'bob' or _carried(mascot)) and mascot.mood == 'idle' and mascot.prop is None
             and mascot._prop_leaving is None and mascot._entrance is None
             and not any(name in held for name, _ in mascot._stickers)
-            and abs(mascot.stretch) < 1e-3 and mascot.impact_offset.isNull() and mascot._layers() is not None)
+            and abs(mascot.stretch) < 1e-3 and abs(mascot.zoom - 1.0) < 1e-3
+            and mascot.impact_offset.isNull() and mascot._layers() is not None)
 
 
 def loopable(mascot) -> bool:
@@ -71,6 +72,7 @@ def why_not(mascot) -> list:
         'prop': mascot.prop is not None,
         'prop_leaving': mascot._prop_leaving is not None, 'entrance': mascot._entrance is not None,
         'held_sticker': any(name in held for name, _ in mascot._stickers), 'stretch': abs(mascot.stretch) >= 1e-3,
+        'zoom': abs(mascot.zoom - 1.0) >= 1e-3,
         'impact': not mascot.impact_offset.isNull(), 'layers': mascot._layers() is None,
         'move': mascot._move is not None,
         'sticker': bool(mascot._stickers), 'hop': mascot._hop_lift(mascot.clock()) != 0, 'sway': abs(mascot._sway) >= .05}

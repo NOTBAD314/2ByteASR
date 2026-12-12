@@ -57,6 +57,9 @@ def prepare_large_scope(project, cues, stop=None):
         or needs_word_plan(project.effects.get('none', {}))
         or any(c.effect_id != 'none' or c.id.endswith('#tr') for c in cues)):
         return None
+    from ..caption_style.caption_parents import ref_of
+    if any(ref_of(project, c.id) for c in cues):
+        return None  # The workers get no video tracks, so no parents.
     from ..timeline.caption_frame_time import project_frame_rate
     from ..projects.studio_project import StudioCue
     from ..diagnostics.subtitle_export_work import checkpoint

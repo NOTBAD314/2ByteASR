@@ -724,7 +724,7 @@ def open_palette(page):
     return dialog
 
 
-TOOL_KEYS = ('quick_palette', 'ai_palette', 'screen_pin', 'operation_history', 'clipboard_history')
+TOOL_KEYS = ('quick_palette', 'ai_palette', 'screen_pin', 'screen_translate', 'operation_history', 'clipboard_history')
 GLOBAL_HOTKEYS_ENABLED = False
 
 
@@ -810,7 +810,7 @@ def install_editor_tools(page):
 
 
 def editor_callbacks(page):
-    from . import clipboard_history, history_drawer_ui, screen_pin_tool
+    from . import clipboard_history, history_drawer_ui, screen_pin_tool, screen_translate_tool
     from .ai_palette_ui import open_ai_palette
     from ..timeline import timeline_markers
 
@@ -823,6 +823,7 @@ def editor_callbacks(page):
         'operation_history': lambda: history_drawer_ui.open_history(page),
         'clipboard_history': lambda: clipboard_history.open_clipboard(page), 'copy_style': lambda: clipboard_history.copy_style(page),
         'copy_fragment': lambda: clipboard_history.copy_clip(page), 'screen_pin': lambda: screen_pin_tool.capture_screen(page),
+        'screen_translate': lambda: screen_translate_tool.translate_screen(page),
         'pin_frame': lambda: screen_pin_tool.capture_video(page),
         'pin_frame_region': lambda: screen_pin_tool.capture_video(page, region=True),
         'restore_pins': lambda: screen_pin_tool.restore_pins(page),

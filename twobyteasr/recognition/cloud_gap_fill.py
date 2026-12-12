@@ -127,7 +127,10 @@ def fill_cloud_gaps(legacy, payload: dict, *, media_path, shared_audio, speech_r
         eligible = [r for r in regions if automatic_speech(r, anomalous=True)]
         eligible_ranges = [(r['start'], r['end']) for r in eligible]
         gap_id = hashlib.sha256(f'{start}/{end}'.encode()).hexdigest()[:16]
-        gap = dict(id=gap_id, start=start, end=end, reason='content_blocked',
+        reasons = {g.get('reason', 'content_blocked') for g in originals}
+        reason = next(iter(reasons)) if len(reasons) == 1 else 'multiple_causes'
+        description = '在线服务的内容审查拦下了' if reason == 'content_blocked' else '转写未完成'
+        gap = dict(id=gap_id, start=start, end=end, reason=reason,
             first_missing_stage='raw_response', status='pending', attempts=[],
             recovered_ranges=[], remaining_ranges=[list(r) for r in union(targets)], service_gaps=originals)
         event = dict(gaps=originals, ranges=[[start, end]], language=language, filled=False,
@@ -169,7 +172,7 @@ def fill_cloud_gaps(legacy, payload: dict, *, media_path, shared_audio, speech_r
             for row in rows or ():
                 speaker = str(row.get('speaker') or 'UNKNOWN')
                 valid.append(dict(row, source=f'{backend}-gapfill',
-                    gap_fill=dict(backend=backend, reason='content_blocked', gap_id=gap_id),
+                    gap_fill=dict(backend=backend, reason=reason, gap_id=gap_id),
                     speaker=f'LOCAL_{gap_id}_{speaker}'))
             merged, rows = merge_rows(payload.get('segments', []), valid, eligible_ranges)
             payload['segments'] = merged
@@ -184,15 +187,17 @@ def fill_cloud_gaps(legacy, payload: dict, *, media_path, shared_audio, speech_r
         span = f'{_clock(start)}–{_clock(end)}'
         if event['filled']:
             legacy.add_review_item(start, '这一段由本地模型补识别',
-                f"在线服务的内容审查拦下了 {span}，由本地 {event['model']} 补识别，请核对文字和待确认说话人。",
+                f"{description} {span}，由本地 {event['model']} 补识别，请核对文字和待确认说话人。",
                 priority=2, severity='review')
         elif gap['status'] != 'non_speech':
             legacy.add_review_item(start, '这一段仍有字幕缺口' if rows else '这一段没有字幕',
-                f'在线服务的内容审查拦下了 {span}，仍有未恢复范围。', priority=3, severity='warning')
+                f'{description} {span}，仍有未恢复范围。', priority=3, severity='warning')
         outcomes.append(gap)
     payload['speech_gap_results'] = outcomes
     if not payload.get('segments'):
         from ..providers.cloud_api_worker import CONTENT_BLOCKED_ACTION, RESUBMIT_CATEGORIES
         details = ' '.join(str(g.get('detail') or '') for g in gaps)
         local = '这台电脑上没有能补识别这段语言的本地主力模型。' if chosen is None else '本地补识别未取得有效文字。'
-        raise RuntimeError(' '.join((RESUBMIT_CATEGORIES['content_blocked'], details, local, CONTENT_BLOCKED_ACTION)))
+        if all(g.get('reason', 'content_blocked') == 'content_blocked' for g in gaps):
+            raise RuntimeError(' '.join((RESUBMIT_CATEGORIES['content_blocked'], details, local, CONTENT_BLOCKED_ACTION)))
+        raise RuntimeError(' '.join(('转写未完成。', details, local)))

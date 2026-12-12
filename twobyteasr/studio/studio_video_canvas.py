@@ -198,6 +198,11 @@ class MpvCanvas(
         self._recovery_attempts = 0
         self._recovery_deadline = 0.0
         self._recovery_installing = False
+        self._graphics_outage = False
+        self._recovery_window_at = None
+        self._preview_edit_only = False
+        self._graphics_crashes = deque()
+        self._graphics_failure_label = None
         self._last_load_error = ''
         self._player_recovered.connect(self._receive_player_recovery, Qt.ConnectionType.QueuedConnection)
         # Playback truth contract: the mpv media clock is the only playback
@@ -433,6 +438,42 @@ class MpvCanvas(
         self._sync_timer.stop()
         self.error.emit(detail)
 
+    def _graphics_unavailable(self):
+        from PySide6.QtWidgets import QLabel
+        from ..i18n import tr
+        detail = tr("显卡播放已尝试硬件解码、软件解码和软件渲染，仍无法显示画面。可以继续编辑字幕。")
+        self._preview_edit_only = True
+        self._fail_player_recovery(detail)
+        self.set_presentation_blocked("player-recovery", False)
+        label = self._graphics_failure_label
+        if label is None:
+            self._graphics_failure_label = label = QLabel(self)
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setWordWrap(True)
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        label.setText(detail)
+        label.setGeometry(self.rect())
+        label.show()
+        label.raise_()
+
+    def _graphics_picture_ready(self):
+        player = self.controller
+        if (not isinstance(player, MpvController) or player.graphics_proven
+                or player.graphics_level is None):
+            return
+        player.graphics_proven = True
+        player.graphics_proven_at = time.monotonic()
+        self._graphics_outage = False
+        self._preview_edit_only = False
+        if self._graphics_failure_label is not None:
+            self._graphics_failure_label.hide()
+        if all(player.graphics_adapter) and not os.environ.get("TWOBYTEASR_DIAGNOSTIC_HWDEC"):
+            from ..playback.mpv_graphics import remember
+            args = (player.graphics_adapter, player.graphics_level, player.graphics_failure, player.graphics_probe)
+            player.graphics_probe = False
+            threading.Thread(target=remember, args=args,
+                             name="mpv-working-route", daemon=True).start()
+
     def _request_player_recovery(self, reason, *, confirmed=False):
         """One worker owns shutdown/start; only the GUI installs its result."""
         if self._recovery_request is not None:
@@ -471,13 +512,41 @@ class MpvCanvas(
             QTimer.singleShot(100, confirm)
             return True
         now = time.monotonic()
-        if self._recovery_attempts == 0:
-            self._recovery_deadline = now + self.PLAYER_RECOVERY_BUDGET_S
-        if self._recovery_attempts >= self.PLAYER_REBUILD_LIMIT or now >= self._recovery_deadline:
+        code = old.exit_code
+        crashed = isinstance(code, int) and (code & 0xffffffff) == 0xc0000005
+        if crashed:
+            self._graphics_outage = True
+        from ..playback.mpv_graphics import PROBE_AFTER_SECONDS
+        rung = old.graphics_level
+        aged = bool(rung and old.graphics_proven_at is not None and now-old.graphics_proven_at >= PROBE_AFTER_SECONDS)
+        probe = reason == "user_retry" or old.graphics_probe or aged
+        if reason == "user_retry":
+            self._graphics_outage = False
+            self._graphics_crashes.clear()
+            self._preview_edit_only = False
+            rung = 0
+        elif self._preview_edit_only:
+            return False
+        elif self._graphics_outage and (code is not None or reason == "mpv_route_start_failed"):
+            while self._graphics_crashes and now - self._graphics_crashes[0] > 60:
+                self._graphics_crashes.popleft()
+            self._graphics_crashes.append(now)
+            rung = rung - 1 if aged else (rung or 0) + 1
+            if rung > 3 or len(self._graphics_crashes) > 3:
+                self._graphics_unavailable()
+                return False
+        if self._recovery_window_at is None:
+            self._recovery_window_at = now
+        elif now - self._recovery_window_at >= 60:
+            self._recovery_window_at = now
+            self._recovery_attempts = 0
+        self._recovery_deadline = now + self.PLAYER_RECOVERY_BUDGET_S
+        if ((not self._graphics_outage or (code is None and reason != "mpv_route_start_failed"))
+                and self._recovery_attempts >= self.PLAYER_REBUILD_LIMIT):
             self._fail_player_recovery('播放器通信恢复失败。请点击重试，或返回工程库后重新打开。')
             return False
         self._recovery_attempts += 1
-        token = dict(intent=self._recovery_load_intent(), cancel=threading.Event(), previous=old)
+        token = dict(intent=self._recovery_load_intent(), cancel=threading.Event(), previous=old, graphics_level=rung)
         self._recovery_request = token
         self._submitted_load_position = None
         self._media_attached = False
@@ -510,10 +579,19 @@ class MpvCanvas(
             try:
                 emit('player.recovery_snapshot', module='mpv', result='observed',
                      diagnostic=old.recovery_diagnostics())
+                failure = None
+                if (crashed and reason not in {"user_retry", "mpv_route_start_failed"} and old.graphics_level is not None
+                        and not os.environ.get("TWOBYTEASR_DIAGNOSTIC_HWDEC")):
+                    from ..playback.mpv_graphics import record_crash
+                    failure = (old.graphics_adapter, old.graphics_level,
+                               record_crash(old.graphics_adapter, old.graphics_level))
                 old.close()
                 if token['cancel'].is_set():
                     return
                 replacement = MpvController(old.executable, process_factory=old._process_factory)
+                replacement.graphics_level = rung
+                replacement.graphics_failure = failure
+                replacement.graphics_probe = probe
                 replacement.start(hwnd, log_path=str(log_path))
                 if token['cancel'].is_set():
                     replacement.close()
@@ -541,6 +619,10 @@ class MpvCanvas(
              error_code=error or None, load_generation=getattr(self, '_load_generation', 0))
         if error:
             self.controller = token['previous']
+            if self._graphics_outage and token.get('graphics_level') is not None:
+                self.controller.graphics_level = token['graphics_level']
+                self._request_player_recovery('mpv_route_start_failed')
+                return
             self._fail_player_recovery('播放器重新初始化失败。请重试或返回工程库。')
             return
         self.controller = controller
@@ -610,6 +692,9 @@ class MpvCanvas(
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        label = getattr(self, "_graphics_failure_label", None)
+        if label is not None:
+            label.setGeometry(self.rect())
         # First: mpv's own window follows from another process (2026-12-08).
         self._follow_native_child_size()
         self._paint_surface_now()

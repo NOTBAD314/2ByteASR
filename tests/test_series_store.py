@@ -22,7 +22,7 @@ def _vec(angle_deg: float, dim: int = 8) -> list[float]:
     return v
 
 
-def test_series_crud_and_lossless_migration(tmp_path: Path):
+def test_series_crud_and_bunny_recipe_migration(tmp_path: Path):
     profiles_file = tmp_path / "profiles.json"
     profiles_file.write_text(json.dumps({
         "schema_version": 2,
@@ -55,20 +55,22 @@ def test_series_crud_and_lossless_migration(tmp_path: Path):
     }, ensure_ascii=False), encoding="utf-8")
 
     store = SeriesStore(tmp_path / "series")
-    receipt = store.migrate_legacy_sources(profiles_path=profiles_file, bunny_memory_path=bunny_file)
-    assert receipt == {"profiles": 1, "recipes": 1}
+    # 2026-12-10: profiles.json sits next to series/ (where the store used to read it) but home-page
+    # recognition profiles are no longer copied into schemes; only the 兔白 recipe is imported.
+    receipt = store.migrate_legacy_sources(bunny_memory_path=bunny_file)
+    assert receipt == {"recipes": 1}
 
     # Idempotent on second call & original files untouched
-    assert store.migrate_legacy_sources(profiles_path=profiles_file, bunny_memory_path=bunny_file) == {"profiles": 0, "recipes": 0}
+    assert store.migrate_legacy_sources(bunny_memory_path=bunny_file) == {"recipes": 0}
     assert profiles_file.is_file() and bunny_file.is_file()
 
     rec = store.find_by_name("瓦罗兰特双排")
     assert rec is not None
-    assert rec.glossary_ids == ["valorant"]
+    assert rec.glossary_ids == [] and rec.source_profile_id == "" and rec.recognition == {}
     assert rec.break_rules["zh"] == "每条不超过12字"
-    assert rec.visual["subtitle_style_preset"] == "tactical_lock"
-    assert rec.visual["style_overrides"]["font_size"] == 42
+    assert rec.visual == {"style_overrides": {"font_size": 42, "fill_color": "#FFFFFF"}}
     assert [c.name for c in rec.cast] == ["主播A", "队友B"]
+    assert [rec.name for rec in store.list()] == ["瓦罗兰特双排"]
 
 
 def test_cross_episode_ecapa_voiceprint_three_tier_and_collision_guard(tmp_path: Path):

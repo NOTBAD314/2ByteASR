@@ -921,6 +921,13 @@ class VisualContextDialog(QDialog):
         popover(self.scope_chip, SegmentedControl(self.scope_box), row('开始', self.start), row('结束', self.end))
         self.step_chip = chip('evidenceChip', '每隔多久取一帧：0.25 – 30 秒，越短越细，也越慢。')
         popover(self.step_chip, row('采样间隔', self.step))
+        # 2026-12-09 (user): 框选 ROI 与「跳过底部主字幕带」; the same area is used by the 花字 dialog.
+        self.area_chip = chip('evidenceChip', '只读画面的一部分，或跳过底部已经压好的主字幕')
+        self.area_label = _plain()
+        self.area_open = QPushButton('框选区域与花字…')
+        self.area_open.setToolTip('在播放头的画面上框选区域；试跑 1 分钟；生成带位置的花字轨')
+        self.area_open.clicked.connect(self._open_onscreen)
+        popover(self.area_chip, self.area_label, self.area_open)
         self.engine_chip = chip('evidenceScanMore')
         self.engine_chip.setText('▾')
         popover(self.engine_chip, row('引擎', SegmentedControl(self.backend)))
@@ -950,6 +957,7 @@ class VisualContextDialog(QDialog):
         self.query.setToolTip('输入画面文字、专名或场景摘要；双击结果跳到时间轴')
         bar.addWidget(self.scope_chip)
         bar.addWidget(self.step_chip)
+        bar.addWidget(self.area_chip)
         for first, second in ((self.scan, self.engine_chip), (self.deep, self.nex_chip)):
             pair = QHBoxLayout()
             pair.setSpacing(0)
@@ -1152,10 +1160,21 @@ class VisualContextDialog(QDialog):
         self.scope_chip.setText(('整个时间轴' if self.scope_box.currentIndex() else
                                  f'局部  {_brief(start)} – {_brief(end)}') + '  ▾')
         self.step_chip.setText(f'每 {self.step.value():g} 秒  ▾')
+        from .onscreen_text_ui import area_for, area_text
+        region, skip = area_for(self.page)
+        self.area_chip.setText(('整个画面' if region is None else '框选区域') + ('  · 跳过字幕带' if skip else '') + '  ▾')
+        self.area_label.setText(area_text(region, skip))
         engine = self.backend.currentText()
         self.scan.setToolTip(f'在本机抽帧识字，不联网。引擎：{engine}')
         self.engine_chip.setToolTip(f'识字引擎：{engine}。RapidOCR（PP-OCRv6）中、英、日文都能读，第一次用时下载一次；'
                                     'Windows OCR 不用下载，只读 Windows 已安装语言包的文字。')
+
+    def _open_onscreen(self):
+        from .onscreen_text_ui import open_onscreen_text
+        dialog = open_onscreen_text(self.page)
+        if dialog is not None:
+            dialog.finished.connect(self._update_chips)
+            dialog.destroyed.connect(self._update_chips)
 
     def _select_all(self, checked):
         entries = self.lists[self.tabs.currentIndex()]
@@ -1311,6 +1330,9 @@ class VisualContextDialog(QDialog):
                 return
         cues, cache = vc.snapshots(self.project), self.cache
         step, choice = round(self.step.value()*1000), self.backend.currentData()
+        from .onscreen_text_ui import area_for
+        region, skip = area_for(self.page)
+        area = dict(region=region, skip_bottom=skip) if region is not None or skip else {}
 
         def scan(stop, progress):
             if fetch:
@@ -1320,7 +1342,7 @@ class VisualContextDialog(QDialog):
                 except runtime.InstallCancelled:
                     raise ScanCancelled() from None
                 progress('RapidOCR 已准备好，开始扫描')
-            result = vc.scan_region(scope.spans, cache, step, choice, stop, progress, cache_only=cache_only)
+            result = vc.scan_region(scope.spans, cache, step, choice, stop, progress, cache_only=cache_only, **area)
             if result is None or stop.is_set():
                 return None
             index, note = result

@@ -258,8 +258,10 @@ def _make_shell(app, meta: dict, kind: str):
             painter = QPainter(self)
             motion = self.motion
             if motion is not None:
-                # The moving screen's latest frame (launch_motion), never the still picture again.
+                # The moving screen's latest frame (launch_motion), never the still picture again;
+                # brought up to now when the helper process is the one drawing (``refresh``).
                 with motion.lock:
+                    motion.refresh()
                     painter.drawImage(self.rect(), motion.frame)
                 painter.end()
                 return

@@ -271,7 +271,12 @@ class CaptionSeekPreparation(QObject):
                 return
         elif getattr(scene,'published',None) is not None:return
         intended=video.playback_intended
-        if not page._playback_buffers_ready(include_seek=False,include_audio=intended):return
+        # The target source frame and its caption have both been acknowledged above.
+        # On a real play request optional follower pictures need not hold the audio here.
+        # A paused edit still waits for the exact composed view.
+        if intended and request.get('transport_first') and getattr(page,'_settled_original_picture',lambda:False)():
+            if not page._playback_buffers_ready(include_seek=False,include_audio=True,include_overlays=False):return
+        elif not page._playback_buffers_ready(include_seek=False,include_audio=intended):return
         if self.pending is not request:return
         if self.cover is not None:
             request['phase']='reveal';request['reveal_posted']=time.perf_counter()

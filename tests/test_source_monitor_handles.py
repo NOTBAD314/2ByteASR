@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import Qt, QPoint, QPointF, QEvent
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication, QLineEdit, QLabel, QHBoxLayout, QPushButton
+from PySide6.QtWidgets import QApplication, QLineEdit, QLabel, QHBoxLayout, QPushButton, QWidget
 from PySide6.QtTest import QTest
 from twobyteasr.studio.studio_source_monitor import SourcePointButton, SourceSelectionArea, StudioSourceMonitor
 
@@ -10,33 +10,35 @@ APP=QApplication.instance() or QApplication([])
 
 @pytest.fixture
 def point():
-    clicks=[]; commits=[]
+    clicks=[]; commits=[]; jumps=[]
     field=StudioSourceMonitor.time_field(lambda:commits.append(field.text()))
-    owner=SimpleNamespace(point_layouts=[],icon_button=StudioSourceMonitor.icon_button)
-    button=StudioSourceMonitor.point(owner,'入点',field,lambda:clicks.append(True),'设置入点',letter='I')
-    button.resize(420,64);button.show();APP.processEvents()
-    yield button,field,clicks,commits
-    button.close();button.deleteLater();APP.processEvents()
+    button=StudioSourceMonitor.point(SimpleNamespace(),'入点',field,lambda:clicks.append(True),'设置入点',letter='I')
+    button.jump=lambda:jumps.append(True)
+    host=QWidget();row=QHBoxLayout(host);row.addWidget(field);row.addWidget(button)
+    host.resize(320,64);host.show();APP.processEvents()
+    yield button,field,clicks,commits,jumps
+    host.close();host.deleteLater();APP.processEvents()
 
-def test_every_part_of_point_frame_is_one_click(point):
-    button,field,clicks,_=point
-    # 2026-12-08: the pill is badge + caption + timecode; every part of it is the one button.
-    for pos in (QPoint(5,32),field.geometry().center(),button.badge.geometry().center(),
-                button.caption.geometry().center(),QPoint(button.width()-6,32)):
-        target=button.childAt(pos) or button
-        assert target is button
+def test_point_is_one_round_button_with_its_letter(point):
+    button,field,clicks,_,jumps=point
+    # 2026-12-10 (user): no lettered badge inside a pill (a frame inside a frame) -- one round button;
+    # its timecode sits beside it, outside.
+    assert button.text()=='I' and not button.findChildren(QLabel) and field.parentWidget() is not button
+    for pos in (button.rect().center(),QPoint(6,button.height()//2),QPoint(button.width()-6,button.height()//2)):
         QTest.mouseClick(button,Qt.LeftButton,pos=pos)
-    assert len(clicks)==5 and field.isReadOnly()
+    assert len(clicks)==3 and field.isReadOnly() and not jumps
 
-def test_point_timecode_double_click_edit_enter_once_and_escape(point):
-    button,field,clicks,commits=point
-    QTest.mouseDClick(button,Qt.LeftButton,pos=field.geometry().center())
+def test_point_timecode_click_jumps_double_click_edits_enter_once_and_escape(point):
+    button,field,clicks,commits,jumps=point
+    QTest.mouseClick(field,Qt.LeftButton,pos=field.rect().center())
+    assert jumps==[True] and field.isReadOnly() and not clicks and not field.selectedText()
+    QTest.mouseDClick(field,Qt.LeftButton,pos=field.rect().center())
     assert not field.isReadOnly() and field.hasFocus()
     QTest.keyClicks(field,'00:00:04.000');QTest.keyClick(field,Qt.Key_Return)
     assert commits==['00:00:04.000'] and field.isReadOnly()
-    QTest.mouseDClick(button,Qt.LeftButton,pos=field.geometry().center())
+    QTest.mouseDClick(field,Qt.LeftButton,pos=field.rect().center())
     QTest.keyClicks(field,'00:00:09.000');QTest.keyClick(field,Qt.Key_Escape)
-    assert field.text()=='00:00:04.000' and commits==['00:00:04.000']
+    assert field.text()=='00:00:04.000' and commits==['00:00:04.000'] and field.isReadOnly()
     QTest.keyClick(button,Qt.Key_Space)
     assert len(clicks)==1
 

@@ -382,6 +382,13 @@ def open_script_match_dialog(page) -> bool:
     first.addLayout(first_tip_row)
     editor = ScriptEditor('scriptMatchInput')
     left = editor.input
+    # 2026-12-09: quest dialogue tables of installed official dictionaries as the script.
+    official_dialogue = QPushButton(tr('官方剧情对话…'))
+    official_dialogue.setObjectName('scriptEditorTool')
+    official_dialogue.setToolTip(tr('用已安装官方辞典里的剧情对话作文稿，适合「参考纠错」'))
+    editor.tools.insertWidget(editor.tools.indexOf(editor.load), official_dialogue)
+    from ..glossary.official_dictionary import installed as installed_dictionaries
+    official_dialogue.setVisible(any(info.counts.get('dialogue') for info in installed_dictionaries()))
     first.addWidget(editor, 1)
     runs = QLabel(tr('不调用识别模型或 AI，也不上传；替换全部字幕后可用 Ctrl+Z 一步恢复。'))
     runs.setObjectName('homeScriptMatchRuns')
@@ -748,6 +755,13 @@ def open_script_match_dialog(page) -> bool:
     editor.term_picked.connect(term_panel.add_selected_word)
     left.textChanged.connect(text_changed)
     editor.load.clicked.connect(load_file)
+
+    def load_official_dialogue():
+        from ..glossary.official_dictionary_ui import pick_dialogue_script
+        text = pick_dialogue_script(dialog, _project_language(project))
+        if text:
+            left.setPlainText(text)
+    official_dialogue.clicked.connect(load_official_dialogue)
     ref_table.itemChanged.connect(update_ref_apply_state)
     back.clicked.connect(lambda: go(0))
     select_all.clicked.connect(toggle_select_all)

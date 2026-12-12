@@ -226,14 +226,21 @@ def set_size(widget: QWidget, **logical: int) -> None:
     _write_sizes(widget, values, current)
 
 
-def set_sheet(widget: QWidget, sheet: str) -> None:
+def set_sheet(widget: QWidget, sheet: str, *, emphasis: bool = True) -> None:
     """A widget's own style sheet written in logical px, applied at the
     current zoom right away. The first zoom pass over a lazily built page then
     finds nothing to change, instead of replacing (and re-polishing the whole
     subtree under) a large page sheet a second time (2026-10-12).
-    Weighted rules get their bundled face here too (emphasis_qss, 2026-11-13)."""
-    from ..design.typography import emphasis_qss
-    sheet = emphasis_qss(sheet)
+    Weighted rules get their bundled face here too (emphasis_qss, 2026-11-13;
+    ``emphasis=False`` keeps the sheet's text as it is, only scaled).
+
+    2026-12-10: windows that re-set their sheet on every opening (the chapter bar,
+    Looks, the problem report) wrote it unscaled, and the zoom pass at their Show
+    re-set it scaled: two re-polishes of the whole window per opening (0.47-0.63 s
+    in a user's report at 125 %). Through here an unchanged sheet costs nothing."""
+    if emphasis:
+        from ..design.typography import emphasis_qss
+        sheet = emphasis_qss(sheet)
     factor = effective_factor(widget)
     if abs(factor - 1.0) < 1e-6 and not _state["touched"]:
         if widget.styleSheet() != sheet:
@@ -246,6 +253,14 @@ def set_sheet(widget: QWidget, sheet: str) -> None:
         widget.setProperty("_uiZoomSheetLast", scaled)
     if widget.styleSheet() != scaled:
         widget.setStyleSheet(scaled)
+
+
+def logical_sheet(widget: QWidget) -> str:
+    """``widget``'s own style sheet in logical px: what code last wrote, before the zoom scaled it."""
+    sheet = widget.styleSheet()
+    if sheet and sheet == widget.property("_uiZoomSheetLast"):
+        return widget.property("_uiZoomSheetBase") or sheet
+    return sheet
 
 
 def set_layout(layout, margins=None, spacing=None) -> None:
@@ -410,13 +425,15 @@ def _fit_dialog(dialog: QWidget, factor: float) -> None:
             dialog.move(frame.topLeft())
 
 
-def apply_to(root: QWidget | None, factor: float | None = None) -> int:
+def apply_to(root: QWidget | None, factor: float | None = None, *, defer_pages=False) -> int:
     """Scale ``root``'s subtree to ``factor``; returns widgets visited."""
     if root is None:
         return 0
     factor = effective_factor(root) if factor is None else float(factor)
     if abs(factor - 1.0) < 1e-6 and not _state["touched"] and root.property("_uiZoomApplied") is None:
         return 0  # nothing was ever scaled: leave startup alone
+    previous=root.property("_uiZoomApplied")
+    defer_pages = defer_pages and previous is not None and round(factor*100)>int(previous)
     _remember(root, "_uiZoomApplied", round(factor * 100))
     visited = 0
     if isinstance(root, QDialog) and root.isWindow():
@@ -424,6 +441,7 @@ def apply_to(root: QWidget | None, factor: float | None = None) -> int:
     stack = [(root,factor)]
     while stack:
         widget,factor = stack.pop()
+        widget.__dict__.pop('_deferred_page_zoom',None)
         factor = _scope_factor(widget,factor)
         if widget.objectName() == "subtitleStudio":
             protect_studio(widget, factor)
@@ -445,7 +463,25 @@ def apply_to(root: QWidget | None, factor: float | None = None) -> int:
                 hook(factor)
             except Exception:
                 pass
-        stack.extend((child,factor) for child in widget.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly))
+        children=widget.findChildren(QWidget,options=Qt.FindChildOption.FindDirectChildrenOnly)
+        if defer_pages:
+            from PySide6.QtWidgets import QStackedWidget
+            if isinstance(widget,QStackedWidget):
+                if not widget.__dict__.get('_deferred_zoom_connected'):
+                    def scale_selected(i,stack=widget):
+                        page=stack.widget(i)
+                        pending=None if page is None else page.__dict__.pop('_deferred_page_zoom',None)
+                        if pending is not None:
+                            apply_to(page,pending,defer_pages=True)
+                    widget.currentChanged.connect(scale_selected)
+                    widget._deferred_zoom_connected=True
+                for child in children:
+                    if widget.indexOf(child)>=0 and child is not widget.currentWidget():
+                        child._deferred_page_zoom=factor
+                    else:
+                        stack.append((child,factor))
+                continue
+        stack.extend((child,factor) for child in children)
     return visited
 
 
@@ -611,7 +647,8 @@ class ZoomController(QObject):
             self._native = _NativeWheel(self)
             app.installNativeEventFilter(self._native)
         else:
-            app.installEventFilter(self)
+            from ..design.app_events import listen_types
+            listen_types(self, 'Wheel')
 
     def _key(self, percent):
         target = QApplication.focusWidget() or QApplication.activeWindow() or self._window
@@ -659,7 +696,7 @@ class ZoomController(QObject):
                 continue
             if filter_ is not None and window.parentWidget() is None and window.objectName() != "subtitleStudio":
                 filter_.apply_root(window)
-            apply_to(window, factor)
+            apply_to(window, factor, defer_pages=True)
 
     def _show_toast(self, percent: int) -> None:
         window = QApplication.activeWindow() or self._window

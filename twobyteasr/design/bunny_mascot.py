@@ -167,6 +167,7 @@ class ResidentStill(QWidget):
 
 
 ENTRANCE_WAIT_S = 4.0              # enter(): this long at most for her layers before showing anyway
+ZOOM_FEET = (455.0, 668.0)         # rig canvas, under her shoes (= BunnyPuck.FEET): ``zoom`` scales about it
 
 
 class BunnyMascot(QWidget):
@@ -190,6 +191,7 @@ class BunnyMascot(QWidget):
         self._on_resident_frame = None
         self.clock = time.perf_counter     # replaceable: rendering a move frame by frame
         self._move = None                  # (name, started)
+        self._blend = None                 # 2026-12-11: (the pose blended from, when, seconds)
         self.sfx = None                    # 2026-11-27: her chat's bunny_sfx.BunnySfx (the resident only)
         self._stickers = []                # [(name, started)]
         self.ear_bias = 0.0                # degrees: both ears lean toward something (positive: right)
@@ -200,6 +202,7 @@ class BunnyMascot(QWidget):
         self._sway_at = 0.0
         self.expression = {}               # role -> expression name (D: the user's own new layers)
         self.stretch = 0.0               # >0 taller and thinner, <0 squashed (the tutorial's puck)
+        self.zoom = 1.0                  # <1 drawn smaller about her feet while her size changes (2026-12-08)
         self.impact_offset = QPointF()  # paint-only; never changes physics or window geometry
         self.life = None                 # 2026-11-26: plush physics (enable_physics)
         self.room = QPointF()            # extra margin while she is out on her own (set_roomy)
@@ -240,7 +243,8 @@ class BunnyMascot(QWidget):
         self.set_mascot_height(height)
         from .frame_clock import FrameTimer
         self._timer = FrameTimer(self, FRAME_MS)       # on the shared beat (frame_clock, 2026-11-27)
-        self._timer.timeout.connect(self.update)
+        self.idle_suppressed = None
+        self._timer.timeout.connect(self._animate_frame)
         from .ui_motion import system_reduced_motion
         self.reduced_motion = system_reduced_motion()
 
@@ -445,6 +449,11 @@ class BunnyMascot(QWidget):
         if self._timer.isActive() and self._timer.interval() != FRAME_MS:
             self._timer.setInterval(FRAME_MS)
 
+    def _animate_frame(self):
+        if self.idle_suppressed is not None and self._timer.interval() >= self.idle_frame_ms and self.idle_suppressed():
+            return
+        self.update()
+
     def _frame_rate_for(self, now: float, pose, lift, carried) -> int:
         life = self.life
         lively = (now < self._lively_until or pose is not None or bool(self._stickers) or lift
@@ -523,14 +532,19 @@ class BunnyMascot(QWidget):
             self.update()
 
     # ------------------------------------------------------- moves and stickers (2026-11-14)
-    def play(self, name: str) -> bool:
-        """Act out ``bunny_moves.MOVES[name]`` (a looping one runs until ``stop_move``)."""
+    def play(self, name: str, blend: float = 0.0, sound: bool = True) -> bool:
+        """Act out ``bunny_moves.MOVES[name]`` (a looping one runs until ``stop_move``). ``blend`` > 0
+        (2026-12-11): ease over that many seconds from the pose she is in, for a move that does not
+        start where the current one is; ``sound`` False: without the sound it starts with."""
         from .bunny_moves import MOVES
         if name not in MOVES or self.reduced_motion:
             return False
-        if self._move is None or self._move[0] != name:
+        if sound and (self._move is None or self._move[0] != name):
             self._sound(name, move=True)       # a looping move sounds once, as it starts
-        self._move = (name, self.clock())
+        now = self.clock()
+        origin = self._pose(now) if blend > 0 and self._move is not None else None
+        self._move = (name, now)
+        self._blend = (origin, now, float(blend)) if origin is not None else None
         self._shape_check()
         self.update()
         return True
@@ -620,9 +634,17 @@ class BunnyMascot(QWidget):
             grow = grow * grow * (3 - 2 * grow)
             painter.save()
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)    # drawn shapes keep smooth edges
+            pivot = QPointF(prop.grow_about[0] * s, prop.grow_about[1] * s)
+            if prop.still is not None and not front:       # 2026-12-08: a part that stays in her body's frame
+                painter.save()
+                if grow < .999:
+                    painter.translate(pivot)
+                    painter.scale(max(.01, grow), max(.01, grow))
+                    painter.translate(-pivot)
+                prop.still(painter, t, s)
+                painter.restore()
             self._prop_frame(painter, prop, pose, s)
             if grow < .999:
-                pivot = QPointF(prop.grow_about[0] * s, prop.grow_about[1] * s)
                 painter.translate(pivot)
                 painter.scale(max(.01, grow), max(.01, grow))
                 painter.translate(-pivot)
@@ -680,6 +702,14 @@ class BunnyMascot(QWidget):
             return None
         k = (elapsed % move.seconds) / move.seconds if move.loop else elapsed / move.seconds
         pose = move.pose(k, elapsed)
+        blend = self._blend
+        if blend is not None:
+            origin, at, seconds = blend
+            if at != started or elapsed >= seconds:
+                self._blend = None
+            else:
+                from .bunny_moves import blend_poses
+                pose = blend_poses(origin, pose, elapsed / seconds)
         if not pose.valid():
             self._move = None
             bunny_performance.recovery('invalid_action_transform')
@@ -926,6 +956,8 @@ class BunnyMascot(QWidget):
             painter.translate(-q)
         # Canvas origin so the trimmed bunny sits at (pad_x, pad_top).
         painter.translate(self.pad_x - self.trim[0] * s, self.pad_top - self.trim[1] * s)
+        if not .2 <= self.zoom <= 1.0:
+            self.zoom = 1.0
         if raster.key[0] != self.mascot_height:
             # 2026-11-27 (user: switching scenes tore her apart, head, hair, ears and body each
             # somewhere else): resized (Studio makes her smaller) before her layers for the new
@@ -934,6 +966,15 @@ class BunnyMascot(QWidget):
             # whole picture is scaled to her new height.
             s = raster.key[0] / float(self.trim[3])
             painter.scale(self.scale / s, self.scale / s)
+        if self.zoom != 1.0:
+            # 2026-12-08 (user: changing pages she jerked off her place and back): her size used to
+            # change in one frame in the middle of a spin. It eases now: the pictures of the bigger
+            # size drawn smaller about the point under her shoes (``BunnyPuck.FEET``), which stays
+            # where it is when the pictures of the other size take over.
+            under = QPointF(ZOOM_FEET[0] * s, ZOOM_FEET[1] * s)
+            painter.translate(under)
+            painter.scale(self.zoom, self.zoom)
+            painter.translate(-under)
         painter.save()                       # the stickers are drawn from here, not turned with her
         lift = self._hop_lift(now)
         if lift:

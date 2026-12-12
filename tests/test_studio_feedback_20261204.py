@@ -20,7 +20,9 @@ def test_each_transform_value_has_its_own_keyframe_button_and_keyed_edits_record
     panel = show_tool_panel(page, 'keyframes')
     assert panel is page.keyframe_page and page.video_clip_controls.isAncestorOf(panel)
     assert page.context_drawer.currentIndex() == page.video_transform_tab_index
-    assert 8 not in load_tab_layout()[0] and page.context_drawer.count() == 8
+    # 2026-12-10: 素材库 is drawer page 8; 关键帧's id (9) is never a page or a saved tab.
+    from twobyteasr.studio.tool_panel_pages import page_index
+    assert page_index('keyframes') not in load_tab_layout()[0] and page.context_drawer.count() == 9
     keys = page.video_property_keys
     assert set(keys) == {'position', 'scale', 'rotation', 'opacity'}
     await_gui(lambda: keys['position'].isVisible())

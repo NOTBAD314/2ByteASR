@@ -908,6 +908,28 @@ def render_live_snapshot(
 
     highlight_path = QPainterPath()
     animated_pieces = []
+    shaped = {}
+    def row_piece(a, b):
+        """Outline of characters a..b cut from the shaped rows (never shaped again alone), and its marked glyphs."""
+        if not shaped:
+            if marked_pieces:
+                for item in marked_pieces:
+                    shaped.setdefault(item[1], []).append(item)
+            else:
+                from .marked_glyphs import shape_rows
+                for row, glyphs in enumerate(shape_rows(str(snapshot.text), font)):
+                    x = (widest-widths[row])*float(snapshot.anchor_x)+local_x
+                    y = metrics.ascent()+row*line_height+local_y
+                    for glyph, at in glyphs:
+                        shaped.setdefault(at, []).append((glyph.translated(x, y), at, ''))
+        piece, coloured = QPainterPath(), []
+        piece.setFillRule(Qt.FillRule.WindingFill)
+        for at in range(a, b):
+            for glyph, _at, color in shaped.get(at, ()):
+                piece.addPath(glyph)
+                if color:
+                    coloured.append((glyph, color))
+        return piece, coloured
     word_plan = getattr(snapshot, 'word_animation', None) or {}
     from ..caption_style.word_animation import uniform_line_unit
     uniform_unit=uniform_line_unit(word_plan)
@@ -918,17 +940,8 @@ def render_live_snapshot(
                 a, b = max(char_offset, unit['char_start']), min(char_offset+len(line), unit['char_end'])
                 if a >= b:
                     continue
-                part = QPainterPath()
-                x = (widest-widths[line_index])*float(snapshot.anchor_x)+metrics.horizontalAdvance(line[:a-char_offset])
-                part.addText(QPointF(x,metrics.ascent()+line_index*line_height),font,line[a-char_offset:b-char_offset])
-                part.translate(local_x,local_y)
+                part, colours = row_piece(a, b)
                 if marked_pieces:
-                    part = QPainterPath()
-                    colours = []
-                    for glyph, index, color in marked_pieces:
-                        if a <= index < b:
-                            part.addPath(glyph)
-                            if color: colours.append((glyph, color))
                     unit = dict(unit, _marked_colours=colours)
                 animated_pieces.append((part,unit,word_time_ms))
             char_offset += len(line)+1
@@ -943,29 +956,16 @@ def render_live_snapshot(
         char_offset = 0
         for line_index, line in enumerate(lines):
             line_end = char_offset + len(line)
-            line_x = (widest-widths[line_index])*float(snapshot.anchor_x)
             for span, state in zip(word_plan['spans'], states):
                 a, b = max(char_offset, span['char_start']), min(line_end, span['char_end'])
                 if a >= b or state != 2:
                     continue
-                x = line_x + metrics.horizontalAdvance(line[:a-char_offset])
-                partial.addText(QPointF(x, metrics.ascent()+line_index*line_height), font,
-                                line[a-char_offset:b-char_offset])
+                partial.addPath(row_piece(a, b)[0])
             char_offset = line_end+1
-        partial.translate(local_x, local_y)
         if word_plan['mode'] == 'word_reveal':
             prefix_length = word_plan.get('static_prefix_length', 0)
             if prefix_length:
-                prefix_path = QPainterPath()
-                char_offset = 0
-                for line_index, line in enumerate(lines):
-                    count = min(len(line), max(0, prefix_length-char_offset))
-                    if count:
-                        x = (widest-widths[line_index])*float(snapshot.anchor_x)
-                        prefix_path.addText(QPointF(x, metrics.ascent()+line_index*line_height), font, line[:count])
-                    char_offset += len(line)+1
-                prefix_path.translate(local_x, local_y)
-                partial.addPath(prefix_path)
+                partial.addPath(row_piece(0, prefix_length)[0])
             path = partial
         else:
             highlight_path = partial

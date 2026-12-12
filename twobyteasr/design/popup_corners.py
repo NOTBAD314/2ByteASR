@@ -73,24 +73,32 @@ def round_native_window(widget: QWidget, border_color: str | None) -> bool:
 REGION_RADIUS = 12          # logical px, the radius Windows 11 uses for its rounded windows
 
 
+_KEEPERS: dict = {}         # window's C++ address -> its _RegionKeeper
+
+
 class _RegionKeeper(QObject):
-    """Keeps a window's rounded region matching its size (a region is in pixels and fixed)."""
+    """Keeps a window's rounded region matching its size (a region is in pixels and fixed).
+
+    2026-12-10 (bug report #245, ``AttributeError`` in ``eventFilter`` on opening a project): the
+    keeper used to hold its window in ``self.widget`` while the window held the keeper. For a
+    window Qt makes itself (a menu, a combo's list) nothing else in Python holds either wrapper, so
+    the garbage collector broke that cycle by emptying the keeper's attributes, and Qt went on
+    calling its filter. Now the keeper keeps nothing that points back: it works on the window the
+    event names, and the module, not the window, keeps it alive until the window is destroyed."""
 
     def __init__(self, widget: QWidget, radius: int):
         super().__init__(widget)
-        self.widget = widget
         self.radius = radius
         self._size = None
         widget.installEventFilter(self)
 
     def eventFilter(self, watched, event):  # noqa: N802 - Qt override
-        if watched is self.widget and event.type() in (QEvent.Type.Resize, QEvent.Type.Show,
-                                                       QEvent.Type.WindowStateChange):
-            self.apply()
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.WindowStateChange) \
+                and isinstance(watched, QWidget) and watched.isWindow():
+            self.apply(watched)
         return False
 
-    def apply(self) -> bool:
-        widget = self.widget
+    def apply(self, widget: QWidget) -> bool:
         if not widget.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
             return False
         try:
@@ -127,10 +135,20 @@ def round_with_region(widget: QWidget, radius: int = REGION_RADIUS) -> bool:
     """Cut ``widget``'s window to a rounded shape that follows its size (Windows 10)."""
     if widget is None or not widget.isWindow() or widget.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground):
         return False
-    keeper = getattr(widget, '_rounded_region', None)
-    if keeper is None:
-        keeper = widget._rounded_region = _RegionKeeper(widget, radius)
-    return keeper.apply()
+    return region_keeper(widget, radius).apply(widget)
+
+
+def region_keeper(widget: QWidget, radius: int = REGION_RADIUS) -> _RegionKeeper:
+    """The one keeper of ``widget``'s window, made on first use (see ``_RegionKeeper``)."""
+    import shiboken6
+    key = shiboken6.getCppPointer(widget)[0]
+    keeper = _KEEPERS.get(key)
+    if keeper is None or not shiboken6.isValid(keeper) or keeper.parent() is not widget:
+        keeper = _KEEPERS[key] = _RegionKeeper(widget, radius)
+        widget.destroyed.connect(lambda *_args, key=key: _KEEPERS.pop(key, None))
+    # For checks (tests, acceptance audits); the window pointing at its keeper makes no cycle.
+    widget._rounded_region = keeper
+    return keeper
 
 
 def _is_plain_popup(widget: QWidget) -> bool:

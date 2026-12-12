@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from contextvars import copy_context
 import os
+import sys
 import threading
 import time
 from weakref import WeakValueDictionary
@@ -36,6 +37,18 @@ def same_content(left, right):
 def file_identity(path):
     stat = Path(path).stat()
     return stat.st_size, stat.st_mtime_ns
+
+
+def puppet_export_incomplete(path):
+    """Whether this run's latest copy of puppet documents or painted strokes next to ``path`` failed; never
+    imports the modules that copy them."""
+    paint_store = sys.modules.get('twobyteasr.playback.paint_store')
+    if paint_store is not None and paint_store.export_failures(path):
+        return True
+    if 'twobyteasr.puppet.store' not in sys.modules:
+        return False
+    from ..puppet.store import export_failures, project_folder_for
+    return bool(export_failures(project_folder_for(path)))
 
 
 def newer_recovery_exists(project_id, path, formal_mtime_ns):
@@ -212,6 +225,8 @@ class PersistenceQueue(QObject):
                                 request.revision.project_id, request.path, last_formal.identity[1]):
                             can_reuse = False
                             trace.counters['formal_rewrite_for_recovery_order'] = 1
+                        if can_reuse and puppet_export_incomplete(request.path):
+                            can_reuse = False          # write again, so the documents are copied again
                         if can_reuse:
                             outcome.path = last_formal.path
                             outcome.identity = last_formal.identity

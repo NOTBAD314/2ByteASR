@@ -106,7 +106,8 @@ class SmoothScroller(QObject):
         super().__init__(app)
         self.setObjectName('smoothScroller')
         self._glides: dict[int, _Glide] = {}
-        self._timer = QTimer(self)
+        from .frame_clock import FrameTimer
+        self._timer = FrameTimer(self, motion=True)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self._step)
         self._last = time.perf_counter()

@@ -591,8 +591,12 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
     def _position_overlay_moved(self, x: int, y: int) -> None:
         if getattr(self,'_caption_transform_retired',False):return
         if getattr(self,'_caption_layer_canvas',False):
-            self.caption_transform_panel._gesture_mode='delta'
-            self.caption_transform_panel.apply({'position_x':int(x),'position_y':int(y)})
+            panel=self.caption_transform_panel
+            panel._gesture_mode='delta'
+            place=int(x),int(y)
+            if panel.gesture is not None and (carrier:=panel.carrier(panel._gesture_reference)):
+                place=carrier.own(*place,self.timeline.playhead_ms)     # its own values, before the parent moves it
+            panel.apply({'position_x':place[0],'position_y':place[1]})
             return
         if not hasattr(self, "style_position_x"):
             return

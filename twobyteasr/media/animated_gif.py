@@ -15,6 +15,8 @@ from math import gcd
 import os
 from pathlib import Path
 import sqlite3
+
+from ..storage.sqlite_paths import read_only_uri
 import threading
 import time
 import uuid
@@ -45,6 +47,13 @@ def is_gif(path):
 
 def is_still_image(path):
     return str(path).lower().endswith(STILL_IMAGE_SUFFIXES)
+
+
+def is_one_picture(path, duration_ms, fps=None):
+    """A picture file with a single frame (``prepare_gif`` gives it ``STILL_IMAGE_DURATION_MS``), not an
+    animated WebP: playback holds its one frame for as long as the clip is, like a colour matte."""
+    return (is_still_image(path) and int(duration_ms or 0) == STILL_IMAGE_DURATION_MS
+            and (not fps or abs(float(fps) - STILL_IMAGE_FPS) < 1e-6))
 
 
 def is_frame_image(path):
@@ -79,7 +88,7 @@ def _identity(source):
 
 
 def _manifest(path):
-    with closing(sqlite3.connect(f'{path.as_uri()}?mode=ro', uri=True)) as db:
+    with closing(sqlite3.connect(read_only_uri(path), uri=True)) as db:
         data = json.loads(db.execute('select json from metadata').fetchone()[0])
         if db.execute('select count(*) from frames').fetchone()[0] != data['frame_count']:
             raise ValueError('GIF 帧缓存不完整')
@@ -207,14 +216,17 @@ class GifFrames:
     def __init__(self, path, *, cancelled=None, memory_bytes=MEMORY_BYTES):
         self.source_path = str(Path(path).resolve())
         self.cache_path, self.metadata = prepare_gif(path, cancelled=cancelled)
-        self.db = sqlite3.connect(f'{self.cache_path.as_uri()}?mode=ro', uri=True)
+        # Export opens the reader on one thread and reads its frames on another (2026-12-09: a picture
+        # above the main video failed the export with "SQLite objects created in a thread ..."); the
+        # lock keeps the read-only connection and the frame cache to one reader at a time.
+        self.db = sqlite3.connect(read_only_uri(self.cache_path), uri=True, check_same_thread=False)
+        self.lock = threading.Lock()
         self.cache = OrderedDict()
         self.memory_bytes = max(0, int(memory_bytes))
         self.cached_bytes = self.loads = 0
 
     def frame_at(self, source_ms, max_size=None):
         """Return BGRA pixels, unwrapped start/end and frame id for a demand."""
-        from PIL import Image
         meta = self.metadata
         source_ms = max(0., float(source_ms))
         cycle = int(source_ms // meta['duration_ms'])
@@ -225,6 +237,14 @@ class GifFrames:
             scale = min(1., max_size[0]/width, max_size[1]/height)
             width, height = max(1, round(width*scale)), max(1, round(height*scale))
         key = (index, width, height)
+        with self.lock:
+            pixels = self._pixels(key)
+        start = cycle*meta['duration_ms'] + meta['frame_starts_ms'][index]
+        return (width, height, pixels), start, start+meta['frame_durations_ms'][index], index
+
+    def _pixels(self, key):
+        from PIL import Image
+        index, width, height = key
         pixels = self.cache.get(key)
         if pixels is None:
             row = self.db.execute('select png from frames where id=?', (index,)).fetchone()
@@ -244,10 +264,10 @@ class GifFrames:
                 self.cached_bytes += len(pixels)
         else:
             self.cache.move_to_end(key)
-        start = cycle*meta['duration_ms'] + meta['frame_starts_ms'][index]
-        return (width, height, pixels), start, start+meta['frame_durations_ms'][index], index
+        return pixels
 
     def close(self):
-        self.cache.clear()
-        self.cached_bytes = 0
-        self.db.close()
+        with self.lock:
+            self.cache.clear()
+            self.cached_bytes = 0
+            self.db.close()

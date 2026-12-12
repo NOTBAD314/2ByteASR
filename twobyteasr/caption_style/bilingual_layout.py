@@ -314,6 +314,148 @@ def layout_layer(cue, language):
     return shown
 
 
+_STACKING: dict = {}        # hashed probe inputs -> (dx, dy) of one language drawn alone, or None
+_STACKING_LIMIT = 30_000    # about 6 MB; one compile draws one language per cue
+_MISSING = object()
+
+
+def _fingerprint(value) -> bytes:
+    import marshal
+    try:
+        return marshal.dumps(value, 4)
+    except ValueError:
+        return repr(value).encode('utf-8', 'surrogatepass')
+
+
+def _pair_memo(memo, settings, styles, speakers):
+    """Per display call: style / speaker lookups and fingerprints shared by its cues."""
+    if 'styles' not in memo:
+        from dataclasses import replace
+        memo.update(styles={item.id: item for item in styles}, fp={}, rows={},
+                    speakers={item.id: item.style_id for item in speakers},
+                    settings=repr(replace(settings, mode='bilingual')))
+    return memo
+
+
+def _anchored_line(probe, language, *, settings, styles, speakers, memo) -> bool:
+    """Whether ``language`` is the pair's anchored line, which already sits where a single line goes."""
+    _pair_memo(memo, settings, styles, speakers)
+    # Alignment comes only from the preset, a derived style and the cue's own transform.
+    signature = (str(getattr(probe, 'base_preset_id', '') or ''), probe.style_id,
+                 memo['speakers'].get(probe.speaker_id, 'default'), repr((probe.transform or {}).get('alignment')))
+    rows = memo['rows']
+    if signature not in rows:
+        from .style_resolution import resolve_cue_visual_from_records
+        rows[signature] = (int(resolve_cue_visual_from_records(styles, speakers, probe).style.alignment) - 1) // 3
+    row_index = rows[signature]                                   # 0 bottom, 1 middle, 2 top
+    upper = 'translation' if settings.order == 'translation_first' else 'original'
+    return (row_index == 0 and language != upper) or (row_index == 2 and language == upper)
+
+
+def _stacking_key(probe, text, language, *, settings, styles, speakers, style_recipes, effects,
+                  play_res_x, play_res_y, memo) -> bytes:
+    """Everything the stacking offset of ``probe`` depends on (its layer positions are stripped).
+
+    The offset is exact per text (the gap follows real glyph ink), so the key
+    keeps the text; it lets the persistent ASS compiler and the live preview
+    reuse it across edits: only edited cues are laid out again.
+    """
+    import hashlib
+    from .style_recipe import recipe_payload_for_style
+    _pair_memo(memo, settings, styles, speakers)
+    fp, by_id = memo['fp'], memo['styles']
+
+    def once(kind, name, make):
+        if (kind, name) not in fp:
+            fp[kind, name] = make()
+        return fp[kind, name]
+    speaker_style = memo['speakers'].get(probe.speaker_id, 'default')
+    base_id = str(getattr(probe, 'base_preset_id', '') or '')
+    motion = ((probe.transform or {}).get('language_motion') or {}).get('translation_effect_id', 'none')
+    recipes = style_recipes or {}
+    parts = (language, probe.text, str(text), probe.style_id, base_id, probe.speaker_id, speaker_style,
+             probe.effect_id, str(getattr(probe, 'raw_ass_override', '') or ''), memo['settings'], play_res_x,
+             play_res_y,
+             tuple(once('style', name, lambda name=name: repr(by_id.get(name)))
+                   for name in (base_id, probe.style_id, speaker_style, 'default')),
+             once('recipe', probe.style_id, lambda: repr((recipes.get(probe.style_id),
+                                                          recipe_payload_for_style(recipes, probe.style_id)))),
+             tuple(once('effect', name, lambda name=name: repr((effects or {}).get(name)))
+                   for name in (probe.effect_id, motion)),
+             _fingerprint(probe.appearance_override), _fingerprint(probe.transform))
+    return hashlib.blake2b(_fingerprint(parts), digest_size=16).digest()
+
+
+def _stacking_offset(probe, language, *, translations, settings, styles, speakers, style_recipes,
+                     play_res_x, play_res_y, effects, metrics):
+    """(dx, dy) between ``language`` in the arranged pair and drawn alone; None when nothing is stacked."""
+    from .caption_layer_transform import materialize_layer
+    from .style_resolution import resolve_cue_visual_from_records
+
+    def visual(shown):
+        return resolve_cue_visual_from_records(styles, speakers, shown).style
+    from dataclasses import replace
+    pair = _display_cues([probe], translations=translations, settings=replace(settings, mode='bilingual'),
+                         styles=styles, speakers=speakers, style_recipes=style_recipes, play_res_x=play_res_x,
+                         play_res_y=play_res_y, effects=effects, metrics=metrics)
+    target = companion_id(probe.id) if language == 'translation' else probe.id
+    arranged = next((shown for shown in pair if shown.id == target), None)
+    if arranged is None or len(pair) != 2:
+        return None         # a theme draws both languages in one block: nothing is stacked
+    alone = materialize_layer(probe, language)
+    if language == 'translation':
+        own = (probe.appearance_override.get('translation') or {}).get('style') or {}
+        alone = copy.copy(alone)
+        alone.transform = dict(alone.transform, **{k: own[k] for k in ('position_x', 'position_y') if k in own})
+    return tuple(a - b for a, b in zip(_anchor(visual(arranged), play_res_x, play_res_y),
+                                       _anchor(visual(alone), play_res_x, play_res_y)))
+
+
+def _single_language_row(row, cue, language, *, translations, settings, styles, speakers, style_recipes,
+                         play_res_x, play_res_y, effects, metrics, memo):
+    """``row`` (one language of a translated cue, drawn alone) without the bilingual stacking offset.
+
+    Absolute layer positions are written in the arranged pair (moving the pair,
+    「套用至全部」), so the line that sits above the other one carries the offset
+    that stacks it there. Drawn or exported alone it goes where a one-line
+    caption goes and keeps only the user's own move (2026-12-10 feedback:
+    a translation-only export had to be repositioned by hand).
+    """
+    from .caption_layer_transform import LAYER_KEY
+    layers = (cue.transform or {}).get(LAYER_KEY)
+    explicit = layers.get(language) if isinstance(layers, Mapping) else None
+    keys = [key for key in ('position_x', 'position_y') if isinstance(explicit, Mapping) and key in explicit]
+    if not keys or _anchored_line(cue, language, settings=settings, styles=styles, speakers=speakers, memo=memo):
+        return row
+    text = (cue.appearance_override.get('translation_group') or {}).get('text') or translation_for_cue(translations, cue.id)
+    if not str(text or '').strip():
+        return row
+    probe = copy.copy(cue)
+    probe.transform = dict(cue.transform)
+    probe.transform[LAYER_KEY] = {name: {k: v for k, v in values.items() if k not in ('position_x', 'position_y')}
+                                  for name, values in layers.items() if isinstance(values, Mapping)}
+    common = dict(settings=settings, styles=styles, speakers=speakers, style_recipes=style_recipes,
+                  play_res_x=play_res_x, play_res_y=play_res_y, effects=effects)
+    key = _stacking_key(probe, text, language, memo=memo, **common)
+    offset = _STACKING.get(key, _MISSING)
+    if offset is _MISSING:
+        offset = _stacking_offset(probe, language, translations=translations, metrics=metrics, **common)
+        if len(_STACKING) >= _STACKING_LIMIT:
+            _STACKING.clear()
+        _STACKING[key] = offset
+    if offset is None:
+        return row
+    offset = dict(zip(('position_x', 'position_y'), offset))
+    if not any(offset[key] for key in keys):
+        return row
+    row = copy.copy(row)
+    row.transform = dict(row.transform or {})
+    for key in keys:
+        if isinstance(row.transform.get(key), (int, float)) and not isinstance(row.transform[key], bool):
+            row.transform[key] = round(row.transform[key] - offset[key], 2)
+    return row
+
+
 def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], settings: BilingualSettings,
                  styles, speakers, style_recipes, play_res_x: int = 1920, play_res_y: int = 1080,
                   show_speaker_names: bool = False, cancel_check=None, effects=None, metrics=None) -> list:
@@ -323,12 +465,18 @@ def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], setti
     from .speaker_names import decorate, constrain_layout
     if show_speaker_names:
         cues=constrain_layout(cues,styles,speakers,play_res_x,play_res_y)
+    from .export_caption_metrics import ExportCaptionMetrics
+    # The stacking probes of one call share style templates (styles and canvas are fixed here).
+    alone = dict(translations=translations, settings=settings, styles=styles, speakers=speakers,
+                 style_recipes=style_recipes, play_res_x=play_res_x, play_res_y=play_res_y, effects=effects,
+                 metrics=metrics if metrics is not None else ExportCaptionMetrics(), memo={})
     if settings.mode == "original" or not translations:
         out = []
         for cue in cues:
             _check_preparation_cancelled(cancel_check)
             cue=motion_layout_layer(cue,'original',effects)
-            out.append(materialize_layer(decorate(cue, speakers) if show_speaker_names else cue, 'original'))
+            row=materialize_layer(decorate(cue, speakers) if show_speaker_names else cue, 'original')
+            out.append(_single_language_row(row, cue, 'original', **alone) if translations else row)
         return out
     from .resolved_caption_style import resolve_caption_style
     if metrics is not None:
@@ -363,7 +511,7 @@ def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], setti
                 shown.appearance_override = dict(shown.appearance_override or {}, font_family=font)
             _translation_appearance(cue, shown)
             shown=motion_layout_layer(shown,'translation',effects)
-            out.append(materialize_layer(shown,'translation'))
+            out.append(_single_language_row(materialize_layer(shown,'translation'), cue, 'translation', **alone))
             continue
         original = cue if settings.legacy else _with_transform(
             cue, font_size=cue.appearance_override.get('original', {}).get('font_size', round(base.font_size * settings.original_scale, 2)))

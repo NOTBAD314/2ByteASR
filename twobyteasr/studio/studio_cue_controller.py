@@ -57,7 +57,7 @@ class StudioCueController:
         self._table_refresh_serial = 0
         self._pending_table_activation = None
         self._smart_align_measuring = None
-        from ..glossary.glossary_harvest_ui import install
+        from .term_harvest_window import install
         install(page)
 
     def _read_runtime(self, project):

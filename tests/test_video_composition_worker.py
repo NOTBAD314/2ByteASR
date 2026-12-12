@@ -60,6 +60,22 @@ def test_single_plain_follower_keeps_owned_pixels_for_native_gpu_scaling():
     finally:worker.close();worker.thread.join(2)
 
 
+def test_a_see_through_follower_reaches_mpv_premultiplied():
+    """mpv adds the overlay's colour to what it lets through: straight alpha made soft edges solid and bright."""
+    image=QImage(160,90,QImage.Format_ARGB32);image.fill(0x40ff8040)
+    payload=memoryview(bytes(image.constBits()));delivered=[];ready=threading.Event()
+    def publish(image,rect,context):delivered.append((QImage(image),context));ready.set()
+    worker=VideoCompositionWorker(publish)
+    try:
+        layer=dict(clip_id='v2',path='fixture',generation=1,decode_epoch=3,transform={},effects={})
+        worker.configure(dict(size=(320,180),display_rect=(4,8,640,360),base=False,project_ms=1000,publication_epoch=5,layers=[layer]))
+        worker.receive('v2',PipeFrame(3,1,'fixture',1000,1000,160,90,payload))
+        assert ready.wait(2)
+        frame,context=delivered[-1]
+        assert context['direct_gpu_scale'] and tuple(bytes(frame.constBits())[:4])==(0x10,0x20,0x40,0x40)
+    finally:worker.close();worker.thread.join(2)
+
+
 def test_picture_in_picture_follower_is_placed_by_mpv_without_painting():
     image=QImage(160,90,QImage.Format_ARGB32);image.fill(0xff2468ac)
     payload=memoryview(bytes(image.constBits()));delivered=[];ready=threading.Event()

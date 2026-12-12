@@ -257,7 +257,9 @@ class HistoryStack(QUndoStack):
         caption_index=bool(delta and (delta.local_caption_state or delta.caption_revision is not None or delta.action_id=="speaker_edit")
                            and not delta.affected_sequence_ids)
         sequence_domains=SEQUENCE_DOMAINS & ~DirtyDomain.TIMELINE_INDEX if caption_index else SEQUENCE_DOMAINS
-        if fresh and delta and delta.dirty & CUE_DOMAINS and not delta.dirty & (MEDIA_DOMAINS|sequence_domains):
+        if fresh and delta and ((delta.dirty & CUE_DOMAINS and not delta.dirty & (MEDIA_DOMAINS|sequence_domains))
+                                or delta.dirty & (MEDIA_DOMAINS|DirtyDomain.VIDEO_KEYFRAMES)):
+            inspector_only = delta.dirty == DirtyDomain.VIDEO_KEYFRAMES | DirtyDomain.AUTOSAVE
             # The Qt index, journal head and project subscriptions stay synchronous.
             # These three signals rebind panels which can share the next GUI turn.
             timer=getattr(self,'_panel_timer',None)
@@ -265,14 +267,16 @@ class HistoryStack(QUndoStack):
                 timer=self._panel_timer=QTimer(self)
                 timer.setSingleShot(True)
                 def publish():
-                    p,idx=self._panel_request
+                    p,all_panels=self._panel_request
                     if self.page.project is p:
                         idx=self.index()
                         self.inspectorIndexChanged.emit(idx)
-                        self.documentIndexChanged.emit(idx)
-                        self.captionsIndexChanged.emit(idx)
+                        if all_panels:
+                            self.documentIndexChanged.emit(idx)
+                            self.captionsIndexChanged.emit(idx)
                 timer.timeout.connect(publish)
-            self._panel_request=(project,index)
+            prior=getattr(self,'_panel_request',(None,False))
+            self._panel_request=(project,not inspector_only or bool(timer.isActive() and prior[0] is project and prior[1]))
             timer.start(0)
             return
         self.inspectorIndexChanged.emit(index)
@@ -338,10 +342,15 @@ class HistoryStack(QUndoStack):
             del self.route[self.index():]
             self.route.append(target)
 
+    def _playhead(self):
+        return int(getattr(getattr(self.page, 'timeline', None), 'playhead_ms', 0))
+
     def push(self, command):
         project = self._bind()
         if not project or (self.recording and not self.macro_depth):
             return super().push(command)
+        from ..caption_style.caption_parents import keep_children
+        command = keep_children(project, command, self._playhead())
         # A command that can say exactly what it changed (``journal_delta(project, changes)``,
         # the same records a before / after comparison of the whole project gives) spares the
         # two deep copies of every caption: 30 ms on 250 captions, more on a long project.

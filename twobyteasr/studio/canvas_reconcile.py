@@ -308,6 +308,8 @@ class CanvasReconcileMixin:
             if isinstance(self.controller, MpvController):
                 from ..playback.frame_readiness import video_frame_witness
                 frame_ready = video_frame_witness(self)['ready']
+                if frame_ready:
+                    self._graphics_picture_ready()
             audio_ready = bool(
                 not self._media_has_video
                 and value is not None
@@ -325,11 +327,8 @@ class CanvasReconcileMixin:
                     if self._recovery_attempts and page is not None and hasattr(page, 'save_state'):
                         page.save_state.setText('播放器已恢复')
                         self.setToolTip('')
-                    # A newly proven usable media ends this outage. A later,
-                    # independent fault gets its own budget; a replacement
-                    # that never produces a current frame cannot reset it.
-                    self._recovery_attempts = 0
-                    self._recovery_deadline = 0.0
+                    # A frame proves this decoder route. Keep recent attempts
+                    # so a player that crashes just after READY cannot spin.
                     self.set_presentation_blocked('player-recovery', False)
                     if play_requested:
                         # Cold-open Play goes through the same PCM/frame gate
@@ -370,6 +369,12 @@ class CanvasReconcileMixin:
                 observed_at = time.monotonic()
                 source = "legacy_property_poll"
             project_actual_ms = self._source_position_to_project_ms(actual)
+            # A target time-pos can arrive before the decoder has a picture.
+            # Real mpv witnesses carry the seek epoch; legacy backends expose PTS.
+            witnessed = (video_frame_witness(self, settling_seek=True)["ready"] if
+                         self._playback_clock.exact_seek_pending else frame_ready) if isinstance(self.controller, MpvController) else (
+                frame_ready and self._last_video_frame_pts_ms is not None
+                and abs(self._last_video_frame_pts_ms - actual * 1000.) <= 50.)
             frame_boundary = getattr(page, '_frame_step_boundary_target', None) is not None
             clock_snapshot, accepted, _reason = self._playback_clock.observe(
                 project_actual_ms,
@@ -379,7 +384,7 @@ class CanvasReconcileMixin:
                 playback_rate=speed,
                 paused=paused,
                 seeking=seeking,
-                seek_completed=bool(observation.get('seek_completed',False)),
+                seek_completed=bool(observation.get('seek_completed') or witnessed or audio_ready),
                 source=source,
                 discontinuity=frame_boundary,
                 presentation_media_ms=self.visual_position() * 1000.0,

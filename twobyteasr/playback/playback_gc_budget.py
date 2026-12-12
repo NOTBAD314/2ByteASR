@@ -174,8 +174,8 @@ class GuiThreadCollector(QObject):
         self._input_until = 0.0
         self._input_started = 0.0
         self._input_baseline = None
-        self.timer = QTimer(self)
-        self.timer.setInterval(self.INTERVAL_MS)
+        from ..design.gui_heartbeat import GuiHeartbeat
+        self.timer=GuiHeartbeat(self,self.INTERVAL_MS)
         self.timer.timeout.connect(self.tick)
 
     def start(self):

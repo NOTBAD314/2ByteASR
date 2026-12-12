@@ -1,0 +1,15 @@
+[package]
+name = "tb-paint"
+description = "2ByteASR paint layers: pen strokes (ink outlines and MyPaint dab brushes) drawn into pixels on the CPU"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tb-vector.workspace = true
+hokusai.workspace = true
+kurbo.workspace = true
+libm.workspace = true
+serde_json.workspace = true

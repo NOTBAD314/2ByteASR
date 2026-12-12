@@ -173,6 +173,7 @@ class CanvasClockMixin:
             playback_rate=rate,
             paused=paused,
             seeking=False,
+            seek_completed=True,  # matching transport and a fresh sample from the PCM clock
             source="audio_engine_clock",
             discontinuity=discontinuity,
             presentation_media_ms=self.visual_position() * 1000.0,

@@ -120,6 +120,9 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         from ..caption_style.visual_snapshot import build_visual_cue_snapshot
         from ..caption_style.collision_layout import shifted_snapshot
         from ..rendering.advanced_live_renderer import render_live_snapshot
+        from ..caption_style.caption_parents import Carriers
+        from ..rendering.caption_pose import carried_still
+        carriers=Carriers(project).among(advanced)
         layers=[]; raster_cache={}
         by_id={cue.id:cue for cue in project.cues}
         from .static_caption_preparation import StaticCaptionPreparation, retain_static_failure
@@ -147,17 +150,22 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                     try:
                         snapshot = build_visual_cue_snapshot(project, cue['id'], width=width,
                             height=height, fps=fps, resolved_cue=by_id[cue['id']])
+                        carrier, authored = carriers.get(cue['id']), snapshot
                         snapshot = shifted_snapshot(snapshot, cue.get('layoutOffsetY', 0.))
                         from ..rendering.static_export_cache import cache_key, restore
-                        persistent = cache_key(snapshot, width, height)
+                        persistent = None if carrier else cache_key(snapshot, width, height)
                         key = persistent or snapshot.pixel_hash(renderer_version='qt-static-v1',
                             resolution=(width,height), device_pixel_ratio=1.)
+                        if carrier:
+                            key += ':'+repr(carrier.key)
                         cached = raster_cache.get(key)
                         if key not in submitted and cached is None:
                             cached = restore(persistent, temp/f'caption-{i}.png', width, height)
                             if cached is None:
                                 geometry = {}
-                                future = pool.submit(render_live_snapshot, snapshot,
+                                future = pool.submit(carried_still, authored, cue.get('layoutOffsetY', 0.), carrier,
+                                    origin_ms+cue['startMs'], width=width, height=height, diagnostics=geometry
+                                    ) if carrier else pool.submit(render_live_snapshot, snapshot,
                                     width=width, height=height, diagnostics=geometry)
                                 submitted[key] = (future, geometry)
                         batch.append((i, cue, (snapshot, persistent, key, cached, submitted.get(key)), None))
@@ -221,6 +229,8 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                         detail.update(image_mode=str(image.format()),image_size=[image.width(),image.height()],
                                       alpha_nonzero=nonzero,alpha_bounds=bounds)
                         empty_reason=intentional_empty_reason(snapshot) if bounds is None else None
+                        if bounds is None and cue['id'] in carriers and not geometry.get('glyph_path_empty'):
+                            empty_reason=empty_reason or 'carried_out_of_the_picture'
                         if bounds is None:
                             detail['reason_code']=empty_reason or 'unexpected_empty_raster'
                             if trace:trace('static_caption_empty',detail)
@@ -276,7 +286,9 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         filters=[];inputs=[];native_filter=None
         native=_native_segment_project(project,round(start*1000),round((start+duration)*1000))
         base='[staticfps]'
-        filters.append(f'[0:v]fps={fps:.12g}:round=near:start_time=0[staticfps]')
+        from .native_frame_windows import painter_yuv
+        convert = painter_yuv(job) + 'format=yuv444p,' if job.export_context.get('raw_video_input') else ''
+        filters.append(f'[0:v]{convert}fps={fps:.12g}:round=near:start_time=0[staticfps]')
         # The source was proved identical by prepared_video_job; non-identity
         # graphs arrive as the existing composition at the requested range.
         filters.append(f'{base}scale={width}:{height}[scaled]');base='[scaled]'

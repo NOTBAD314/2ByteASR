@@ -85,7 +85,7 @@ class CanvasTransportMixin:
         engine = getattr(page, 'audio_engine', None)
         readiness = getattr(engine, 'playback_readiness', None)
         audio = readiness() if callable(readiness) else None
-        ready = bool(callable(self.playback_ready) and self.playback_ready())
+        ready = bool(getattr(page,'_original_can_start',lambda:False)() or (callable(self.playback_ready) and self.playback_ready()))
         outcome = pending.decision(self._play_intent_owner(), time.monotonic(),
             ready=ready, failure=bool(getattr(audio, 'failed', False)))
         if outcome == 'waiting':
@@ -184,7 +184,8 @@ class CanvasTransportMixin:
         if self._startup_state != "READY":
             self._startup_play_requested = not bool(paused)
             return
-        if not paused and self._paused and callable(self.playback_ready) and not buffers_prepared:
+        if (not paused and self._paused and callable(self.playback_ready) and not buffers_prepared
+                and not getattr(page,'_original_can_start',lambda:False)()):
             if not self._buffered_play_pending:
                 self._buffered_play_started = time.monotonic()
                 if callable(self.playback_prepare):

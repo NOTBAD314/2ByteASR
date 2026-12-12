@@ -37,6 +37,43 @@ def _recheck_degenerate_audio(model, job, progress=None):
     return result
 
 
+def _result_row(value, segment_id, receipts):
+    """One decoded utterance as the worker's row: text, word times and how they were measured."""
+    timestamps=[]
+    for item in value.get('timestamp') or []:
+        if len(item)<3:continue
+        token,start,end=item[0],float(item[1]),float(item[2])
+        if str(token).strip() and end>start:timestamps.append({'text':str(token),'start':start,'end':end})
+    row={'segment_id':int(segment_id),'text':str(value.get('text') or ''),
+         'confidence':float(value.get('confidence',0.) or 0.),'timestamp':timestamps}
+    row.update(receipts.get(id(value.get('timestamp')),dict(
+        transcription_status='success',alignment_status='unknown',
+        timestamp_source='unknown',timestamp_reliability='unknown')))
+    row.update(decode_stop=value.get('decode_stop'), decode_steps=value.get('decode_steps'))
+    return row
+
+
+def _recheck_silence(model, job, row, receipts, progress):
+    """Listen again, in short pieces, to a window that came back as <sil> alone."""
+    from twobyteasr.recognition.firered_silence_recheck import merge, piece_bounds
+    from twobyteasr.recognition.worker_pcm import firered_samples
+    rate, pcm = firered_samples(job)
+    bounds = piece_bounds(pcm, rate)
+    if not bounds:
+        return row
+    def listen(indexes):
+        # transcribe() swallows a CUDA failure and returns [].
+        values = model.transcribe([str(i) for i in indexes], [(rate, pcm[slice(*bounds[i])]) for i in indexes])
+        return {int(value['uttid']): _result_row(value, value['uttid'], receipts) for value in values or ()}
+    progress(0.)
+    heard = listen(range(len(bounds)))
+    for index, (first, _) in enumerate(bounds):
+        if index not in heard:
+            progress(first/rate)
+            heard.update(listen([index]))
+    return merge(row, bounds, [heard.get(index) for index in range(len(bounds))], rate)
+
+
 def _install_timestamp_receipts(model):
     """Observe the pre-fallback hypothesis for the exact returned timestamp list.
 
@@ -320,6 +357,8 @@ def main(cache=None) -> None:
         restores.append((model,"feat_extractor",extractor))
         model.feat_extractor=TimedFeatures()
         results = list(reused.values())
+        from twobyteasr.recognition.firered_silence_recheck import silence_only
+        recheck_silence = bool(manifest.get('silence_recheck')) and not all_jobs[0].get('piece_map')
         inference_started = time.perf_counter()
         import psutil
         def available_vram():
@@ -393,25 +432,17 @@ def main(cache=None) -> None:
             batch_rows=[]
             for index,job in enumerate(batch):
                 value=by_id[str(job['segment_id'])]
-                timestamps=[]
-                for item in value.get('timestamp') or []:
-                    if len(item)<3:continue
-                    token,start,end=item[0],float(item[1]),float(item[2])
-                    if str(token).strip() and end>start:timestamps.append({'text':str(token),'start':start,'end':end})
-                row={'segment_id':int(job['segment_id']),'text':str(value.get('text') or ''),
-                     'confidence':float(value.get('confidence',0.) or 0.),'timestamp':timestamps}
-                row.update(timestamp_receipts.get(id(value.get('timestamp')),dict(
-                    transcription_status='success',alignment_status='unknown',
-                    timestamp_source='unknown',timestamp_reliability='unknown')))
-                row.update(decode_stop=value.get('decode_stop'), decode_steps=value.get('decode_steps'))
+                row=_result_row(value,job['segment_id'],timestamp_receipts)
+                def checking(seconds):
+                    heartbeat_state.update(phase='local_audio_recheck',segment_id=job['segment_id'],piece_offset=seconds)
+                    _emit('recheck_started',**{k:v for k,v in heartbeat_state.items() if k!='began'})
                 if row['decode_stop'] in {'degenerate', 'length_limit'}:
                     row['transcription_status'] = 'rejected_degenerate'
-                    def checking(seconds):
-                        heartbeat_state.update(phase='local_audio_recheck',segment_id=job['segment_id'],piece_offset=seconds)
-                        _emit('recheck_started',**{k:v for k,v in heartbeat_state.items() if k!='began'})
                     row['local_audio_recheck'] = _recheck_degenerate_audio(model, job, checking)
+                elif recheck_silence and silence_only(row):
+                    row = _recheck_silence(model, job, row, timestamp_receipts, checking)
                 results.append(row)
-                if checkpoint_root and checkpoint_identity:
+                if checkpoint_root and checkpoint_identity and 'silence_recheck' not in row:
                     saved=save_row(checkpoint_root,job,checkpoint_identity,row)
                     _emit('checkpoint_saved' if saved else 'checkpoint_not_reusable',
                         path=saved, segment_id=job['segment_id'],alignment_status=row['alignment_status'],

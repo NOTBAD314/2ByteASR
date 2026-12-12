@@ -274,3 +274,22 @@ def test_setup_gate_requires_native_blank_checks_and_downloadable_installer(tmp_
     selection=root/'artifacts/receipts/artifact-selection.json'; selection.parent.mkdir(parents=True)
     selection.write_text(json.dumps({'files':[{'path':'dmg/2ByteASR-Setup.dmg'}]}))
     assert status_main(['--qa-root', str(root), '--enforce']) == 0
+    # An app without the compositing kernel is kept for inspection, but the run is not a success.
+    for kernel, tests, code in (('failed', 'not_executed', 1), ('passed', 'failed', 1), ('passed', 'passed', 0)):
+        saved.write_text(json.dumps(dict(record, kernel=kernel, kernel_tests=tests)))
+        assert status_main(['--qa-root', str(root), '--enforce']) == code
+
+
+def test_the_kernel_status_comes_from_the_build_receipt_and_its_test_step(tmp_path, monkeypatch):
+    from scripts.macos_ci_status import summarize
+    root=tmp_path/'tmp/qa'; (root/'build').mkdir(parents=True)
+    receipt=root/'build/native-build-inputs.json'
+    monkeypatch.delenv('KERNEL_TEST_OUTCOME', raising=False)
+    receipt.write_text(json.dumps(dict(native_validation=dict(app_built=True))))
+    assert (summarize(root)['kernel'], summarize(root)['kernel_tests'])==('not_executed', 'not_executed')
+    receipt.write_text(json.dumps(dict(native_engine=dict(passed=False, error='no rustc'))))
+    monkeypatch.setenv('KERNEL_TEST_OUTCOME', 'skipped')
+    assert (summarize(root)['kernel'], summarize(root)['kernel_tests'])==('failed', 'not_executed')
+    receipt.write_text(json.dumps(dict(native_engine=dict(passed=True))))
+    monkeypatch.setenv('KERNEL_TEST_OUTCOME', 'success')
+    assert (summarize(root)['kernel'], summarize(root)['kernel_tests'])==('passed', 'passed')

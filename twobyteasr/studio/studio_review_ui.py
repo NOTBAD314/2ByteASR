@@ -9,8 +9,8 @@ import html
 from datetime import datetime, timezone
 from time import perf_counter
 
-from PySide6.QtCore import QPoint, Qt, QTimer
-from PySide6.QtWidgets import QApplication, QLabel, QToolButton
+from PySide6.QtCore import QPoint, QSignalBlocker, Qt, QTimer
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QLabel, QToolButton
 
 from .studio_cards import ReviewCandidateCard
 from ..timeline.studio_commands import AdoptReviewCandidateCommand
@@ -215,7 +215,7 @@ class StudioReviewMixin:
     def _start_firered_candidate(self, project, cue_id, backend):
         from queue import Empty, SimpleQueue
         from threading import Thread
-        from PySide6.QtWidgets import QProgressDialog
+        from ..app.busy_dialog import BusyDialog
         from ..projects.studio_runtime_state import DirtyDomain
         from ..recognition.independent_review import (KEY, capture_candidate_audio, recognize_candidate_audio,
                                                        firered_status_text)
@@ -235,7 +235,7 @@ class StudioReviewMixin:
         generation = self.session.generation
         token = self._firered_candidate_token = CancellationToken()
         messages = SimpleQueue()
-        dialog = QProgressDialog('FireRed 等待执行…', '取消', 0, 0, self)
+        dialog = BusyDialog('FireRed 等待执行…', '取消', 0, 0, self)
         dialog.setWindowTitle('独立文字识别')
         dialog.canceled.connect(token.cancel)
         dialog.show()
@@ -323,6 +323,7 @@ class StudioReviewMixin:
             self._refresh_review_risks()
             self._show_teach_hint("priority_review")
         self.cue_model.set_filter(status)
+        self._check_filter_button(status)  # leaving review above checked the earlier one
         if hasattr(self, "review_summary_strip"):
             self.review_summary_strip.setVisible(self._review_mode)
             self._refresh_review_summary_strip()
@@ -416,10 +417,13 @@ class StudioReviewMixin:
             top_left.setY(max(bounds.top(), min(top_left.y(), bounds.bottom() - menu_size.height() + 1)))
         menu.exec(top_left)
 
-    def _activate_filter(self, status: str) -> None:
+    def _check_filter_button(self, status: str) -> None:
         button = self.cue_filter_buttons.get(status)
         if button is not None:
             button.setChecked(True)
+
+    def _activate_filter(self, status: str) -> None:
+        self._check_filter_button(status)
         self._set_cue_filter(status)
 
     def _jump_to_row(self) -> None:
@@ -809,6 +813,17 @@ class StudioReviewMixin:
                 c.speaker_id != preferred, c.start_ms < ms, c.start_ms, c.id))
         return cue.id, layer
 
+    def _show_selected_cue_row(self) -> None:
+        """A model reset drops the row highlight and scroll position; the selection itself is unchanged."""
+        row = self.cue_model.row_for_cue_id(self.selected_cue_id)
+        if row < 0:
+            return
+        self.cue_table.doItemsLayout()  # until then the scroll range is still empty and scrollTo does nothing
+        blocker = QSignalBlocker(self.cue_table.selectionModel())
+        self.cue_table.selectRow(row)
+        del blocker
+        self.cue_table.scrollTo(self.cue_model.index(row, 3), QAbstractItemView.ScrollHint.EnsureVisible)
+
     def _set_review_mode(self, enabled: bool) -> None:
         if not enabled:
             self._review_local_context = None
@@ -844,6 +859,8 @@ class StudioReviewMixin:
         entry = getattr(self, '_review_entry_anchor', None)
         if entering:
             self.cue_model.review_anchor_id = entry[2] if entry and entry[:2] == identity else ''
+        # The list to give back afterwards, read before review narrows 全部.
+        return_filter = str(self.cue_model.filter_status)
         if (entering and self.project and self.cue_model.filter_status == 'all'
                 and getattr(self, '_review_all_explicit', None) != (self.project.project_id, self.session.generation)):
             # A fresh project displays All, but starting review defaults to
@@ -851,7 +868,7 @@ class StudioReviewMixin:
             from ..subtitle_rules.current_issues import current_issue_view
             mode = 'critical' if current_issue_view(self.project).counts()['critical'] else 'priority'
             self.cue_model.set_filter(mode)
-            self.cue_filter_buttons[mode].setChecked(True)
+            self._check_filter_button(mode)
             self._refresh_cue_list_summary()
         if entering or leaving:
             self._release_review_playback()
@@ -868,6 +885,7 @@ class StudioReviewMixin:
                 speaker_filter="",
                 review_severity=str(self.cue_model.filter_status),
                 visible_cue_ids=visible_ids,
+                return_filter=return_filter,
             )
             self._review_session = ReviewSession(snapshot)
             self.cue_model.set_scope_ids(visible_ids)
@@ -885,9 +903,12 @@ class StudioReviewMixin:
             self.cue_model.review_anchor_id = ''
             self.cue_model.set_scope_ids(None)
             if session is not None:
-                self.cue_model.set_filter(session.scope.filter_mode)
+                self.cue_model.set_filter(session.scope.return_filter)
                 self.cue_model.set_query(session.scope.search_query)
+                self._check_filter_button(session.scope.return_filter)
             self._review_session = None
+            self._refresh_cue_list_summary()
+            self._show_selected_cue_row()
         if not self._review_mode:
             return
         if entering and entry and entry[:2] == identity:
@@ -1120,7 +1141,10 @@ class StudioReviewMixin:
                     or identity[5] != issue_policy_version(self.project))):
             # Repeated invalidations share an idle window. Do not recapture
             # the document synchronously while the user is editing.
-            self._queue_review_publication()
+            if getattr(self,'_pending_review_start',None)==(id(self.project),self.session.generation):
+                self._start_chunked_qc_scan()
+            else:
+                self._queue_review_publication()
             return
         began = perf_counter()
         issue_cache_adopted = False

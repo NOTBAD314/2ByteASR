@@ -258,7 +258,7 @@ QUESTION_SECONDS = {'plain': 120.0, 'ui': 240.0, 'task': 480.0}
 # What her tools are doing, in words beside the thinking dots (instead of dots alone for minutes).
 TOOL_WORDS = {'look_screen': '看画面', 'ui_snapshot': '看窗口里的按钮', 'search_knowledge': '翻资料',
               'last_task': '查上次识别', 'history': '查识别记录', 'diagnostics': '查诊断', 'hardware': '查电脑配置',
-              'settings': '查设置', 'models': '查模型', 'exports': '查导出记录', 'look': '看软件状态',
+              'settings': '查设置', 'models': '查模型', 'exports': '查导出记录', 'pairings': '查模型搭配', 'look': '看软件状态',
               'web_search': '上网查', 'read_page': '读网页', 'point_at': '找按钮', 'analyze_recognition': '分析识别结果'}
 
 
@@ -529,6 +529,13 @@ SOFT_POKE_LINES = (
     ('今天也要顺顺利利出片呀～', 'happy'),
     ('兔白就在旁边守着呢，有事直接叫我。', 'comfort'),
     ('耳朵稍微垂下来一点点，说明现在很放松。', 'happy'),
+    # 2026-12-08 (user: more preset lines, more natural)
+    ('在呢在呢，怎么啦？', 'happy'),
+    ('轻一点嘛，耳朵很软的。', 'shy'),
+    ('想聊天的话，我随时都有空哦。', 'comfort'),
+    ('嘿嘿，再摸一下也可以。', 'shy'),
+    ('坐久了就站起来动一动吧。', 'comfort'),
+    ('我刚刚在数窗口上有几个按钮呢。', 'thinking'),
 )
 LIVELY_POKE_LINES = (
     ('哎呀，干嘛突然戳我呀！', 'teasing'),
@@ -546,6 +553,14 @@ LIVELY_POKE_LINES = (
     ('一直在点点点，是不是想让兔白陪你聊天啦？', 'teasing'),
     ('有正事叫我就行，我在旁边蹦跶归蹦跶，肯定听得到！', 'comfort'),
     ('只准戳一下下，再戳我可要反击去抓你光标咯～', 'teasing'),
+    # 2026-12-08 (user: more preset lines, more natural)
+    ('在！有事说事，没事……那就陪我玩会儿。', 'happy'),
+    ('戳一下一根胡萝卜，先记账上。', 'teasing'),
+    ('干嘛，我脸上有东西吗？', 'teasing'),
+    ('别闹别闹，我正盯着你的进度呢。', 'happy'),
+    ('手这么闲，不如去喝口水。', 'comfort'),
+    ('再戳耳朵要打结了！', 'surprised'),
+    ('行吧行吧，给你戳，就三下。', 'shy'),
 )
 POKE_LINES = (*SOFT_POKE_LINES, *LIVELY_POKE_LINES)
 _ORIG_POKE_LINES = POKE_LINES
@@ -2123,7 +2138,8 @@ class BunnyChat(QWidget):
             elif kind == QEvent.Type.Close:
                 self.close_chat()
         elif watched is getattr(self, 'mascot', None) and self.puck is not None and kind in (
-                QEvent.Type.MouseButtonPress, QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease):
+                QEvent.Type.MouseButtonPress, QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease,
+                QEvent.Type.MouseButtonDblClick):
             if self.puck.mouse(event):
                 return True
             if kind == QEvent.Type.MouseMove and self.touch is not None:
@@ -3258,7 +3274,7 @@ class BunnyChat(QWidget):
                 self.say(bunny_persona.BunnyReply(lines=[open_recognition(self.window_, intent)], mood='happy'))
                 return
         if not self.ready:
-            reply = bunny_persona.offline_reply(question, self.feature_entries)
+            reply = bunny_persona.offline_reply(question, self.feature_entries, self.settings)
             if not reply.offer_open and 'text_ai' in self.keys:
                 reply.offer_open = 'text_ai'
             self.say(reply)

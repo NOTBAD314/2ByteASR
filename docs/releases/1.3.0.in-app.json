@@ -1,0 +1,4 @@
+{
+  "zh": "· 形状、文字、画笔图层：直接在画面上画图形、写标题、手绘，带现成外观和一键动画。\n· 3D 图层和摄像机：片段可以转动、推拉，用画面里的手柄直接拖。\n· Looks 调色外观：43 个内置外观一点就换，也能细调后存成自己的。\n· AI 配音、框选屏幕翻译、章节进度条：都在字幕工作台里，按 Ctrl+Shift+T 就能框选翻译。\n· 播放和长工程更流畅：效果由显卡绘制，一万条字幕的工程撤销波纹删除约 0.03 秒。",
+  "en": "Draw shapes, titles and brush strokes on the picture with new layers, turn clips into 3D layers with cameras, and pick from 43 built-in color looks. AI dubbing, screen-region translation (Ctrl+Shift+T), nested sequences and a chapter progress bar are new. Effects are drawn on the GPU, and long projects edit faster."
+}

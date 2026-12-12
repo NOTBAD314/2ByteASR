@@ -97,6 +97,20 @@ def primary_video_track_id(project: SubtitleProject) -> str:
     return project.video_tracks[0].id if project.video_tracks else ""
 
 
+def lowest_new_index(tracks, primary_id: str) -> int:
+    """Lowest place in ``tracks`` (bottom first) for a new video track: 1 when the bottom one is
+    the main picture, which stays the bottom lane, else 0."""
+    return 1 if tracks and tracks[0].id == primary_id else 0
+
+
+def insert_video_track(tracks, track: VideoTrack, index: int, primary_id: str) -> None:
+    """Put ``track`` at ``index`` in ``tracks`` (0 is the bottom; never under the main picture
+    ``primary_id``) and number the stacking order again."""
+    tracks.insert(max(lowest_new_index(tracks, primary_id), min(int(index), len(tracks))), track)
+    for at, item in enumerate(tracks):
+        item.z_index = at
+
+
 def media_graph_duration_ms(project: SubtitleProject) -> int:
     """Return the editable multi-track extent, including disabled clips."""
 
@@ -310,9 +324,10 @@ def add_video_clip(
     if track.locked:
         raise ValueError(f"track {track_id} is locked")
     asset = asset_by_id(project, asset_id)
+    from .studio_clip_edit import media_edit_limit
     source_in = max(0, int(source_in_ms))
     source_out = asset.duration_ms if source_out_ms is None else int(source_out_ms)
-    source_out = min(asset.duration_ms or source_out, max(source_in, source_out))
+    source_out = min(media_edit_limit(asset) or source_out, max(source_in, source_out))
     if source_out <= source_in:
         raise ValueError("clip source range is empty")
     if timeline_in_ms is None:
@@ -350,6 +365,15 @@ def audio_lane_is_free(project: SubtitleProject, track_id: str, start_ms: int, e
     if track is None or track.locked or track.stream_ordinal >= 0:
         return False
     return not any(clip.timeline_in_ms < end_ms and start_ms < clip.timeline_out_ms for clip in track.clips)
+
+
+def free_sound_lane(project: SubtitleProject, start_ms: int, end_ms: int) -> AudioTrack | None:
+    """The first A lane not linked to a video track that is free from start to end: where a sound
+    file dragged in from outside goes (None: on a new lane). Drags from the media pool follow
+    ``source_selection.resolve_insert_targets`` instead (the lane under the pointer first)."""
+    linked = {group.audio_track_id for group in project.av_track_groups if group.linked}
+    return next((lane for lane in project.audio_tracks if lane.id not in linked
+                 and audio_lane_is_free(project, lane.id, start_ms, end_ms)), None)
 
 
 def create_audio_track(project: SubtitleProject) -> AudioTrack:
@@ -808,6 +832,23 @@ def merged_clip_effects(current: Mapping[str, object], update: Mapping[str, obje
     return normalize_clip_effects(merged)
 
 
+def set_clip_effect_keys(project: SubtitleProject, track_id: str, clip_id: str, values: Mapping[str, object]) -> None:
+    """Write some keys of ``clip.effects``; a value of None removes the key (2026-12-09)."""
+    track = track_by_id(project, track_id)
+    if track.locked:
+        raise ValueError('轨道已锁定，请先解锁')
+    clip = next((item for item in track.clips if item.id == clip_id), None)
+    if clip is None:
+        raise KeyError(clip_id)
+    effects = dict(clip.effects or {})
+    for key, value in values.items():
+        if value is None:
+            effects.pop(key, None)
+        else:
+            effects[key] = value
+    clip.effects = effects
+
+
 def set_video_clip_redactions(project: SubtitleProject, track_id: str, clip_id: str, boxes) -> None:
     """2026-11-30：写入片段的打码框列表（空列表 = 删除该键）。"""
     track = track_by_id(project, track_id)
@@ -923,17 +964,21 @@ def relink_media_asset(
         if primary:
             project.studio_state["media_time_mapping"] = media_time_mapping(identity, asset.duration_ms)
         if asset.duration_ms:
+            # The new file's end as editing sees it: a picture is held and a GIF repeats for as long as its
+            # clip is, so relinking to one cuts nothing.
+            from .studio_clip_edit import media_edit_limit
+            limit = media_edit_limit(asset)
             for track in (*project.video_tracks, *project.audio_tracks):
                 track_end = max((c.timeline_out_ms for c in track.clips), default=0)
                 for clip in list(track.clips):
                     if clip.asset_id != asset_id:
                         continue
-                    if clip.source_in_ms >= asset.duration_ms:
+                    if clip.source_in_ms >= limit:
                         track.clips.remove(clip)
                         continue
-                    end = min(clip.source_out_ms, asset.duration_ms)
+                    end = min(clip.source_out_ms, limit)
                     if clip.source_out_ms == old_duration and clip.timeline_out_ms == track_end:
-                        end = asset.duration_ms
+                        end = max(end, asset.duration_ms)
                     if end != clip.source_out_ms:
                         clip.source_out_ms = end
                         span = max(1, round((end - clip.source_in_ms) / clip.playback_rate))

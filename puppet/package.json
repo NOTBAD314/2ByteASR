@@ -1,0 +1,10 @@
+{
+  "name": "2byteasr-puppet-core",
+  "description": "Puppet animation engine for 2ByteASR, downloaded separately from the app",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "test": "node --test tests/*.test.ts"
+  }
+}

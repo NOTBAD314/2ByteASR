@@ -18,6 +18,7 @@ from PySide6.QtCore import QCoreApplication, QIODevice, QObject, QThread, QTimer
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
 from ..runtime_paths import get_runtime_paths
+from ..system.qt_threads import delete_after
 from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 from ..diagnostics.playback_probe import measured
 
@@ -204,7 +205,7 @@ def _decode_input(source, seek_ms, stream_index, decode_source):
     seek on an hour-long recording); the copy seeks in ~20 ms. Positions below
     the head threshold decode from the first sample in both files.
     """
-    if not isinstance(decode_source, Mapping) or int(stream_index or 0) != 0:
+    if not isinstance(decode_source, Mapping) or (int(stream_index or 0) != 0 and not decode_source.get('all_streams')):
         # The seek copy holds the first audio stream only (2026-10-24).
         return source, seek_ms, stream_index
     path = str(decode_source.get("path") or "")
@@ -212,7 +213,7 @@ def _decode_input(source, seek_ms, stream_index, decode_source):
         return source, seek_ms, stream_index
     if seek_ms >= 250:
         seek_ms = max(0, int(seek_ms) + int(decode_source.get("offset_ms") or 0))
-    return path, seek_ms, 0
+    return path, seek_ms, stream_index
 
 
 def stream_lead_filter(stream_start_ms, source_ms) -> str:
@@ -237,7 +238,7 @@ def _with_decode_source(layer: dict) -> dict:
         layer.setdefault('editor_source_out_ms',layer.get('source_out_ms'))
         layer['source_out_ms']=span[3]
     source = str(layer.get("source_path") or "")
-    if source.lower().endswith(".flv"):
+    if source.lower().endswith((".flv", ".ts", ".m2ts", ".mts")):
         try:
             from ..media.indexed_media import GLOBAL_INDEXED_MEDIA
             decode = GLOBAL_INDEXED_MEDIA.audio_seek_source(source)
@@ -668,6 +669,10 @@ class _AudioEngineWorker(QObject):
         self._endpoint_generation = 0
         self._last_device_check = 0.
         self._decode_recoveries = deque(maxlen=3)
+        self._audio_streams = {}
+        self._requested_audio_path = ""
+        self._mix_anchor_rate = None
+        self._no_audio_stream = False
         self._rejected_seek_copies: set[str] = set()
         self._clock_sequence = 0
         self._source_generation = 0
@@ -963,6 +968,9 @@ class _AudioEngineWorker(QObject):
             "source_path": self._source_path,
             "source_start_ms": self._source_start_ms,
             "requested_source_ms": self._requested_source_ms,
+            "requested_audio_path": self._requested_audio_path,
+            "mix_anchor_rate": self._mix_anchor_rate,
+            "no_audio_stream": self._no_audio_stream,
             "source_generation": self._source_generation,
             "ring_generation": self._ring_generation,
             "session_generation": self._session_generation,
@@ -1479,6 +1487,26 @@ class _AudioEngineWorker(QObject):
         self._feeder.start()
         self._emit("DECODING")
 
+    def _has_audio(self, layer):
+        if not layer.get("audio_unprobed"):
+            return True
+        path = str(layer.get("source_path") or "")
+        if path not in self._audio_streams:
+            # A successful empty stream list proves silence. Probe failures must
+            # still take the regular decoder/error path. Never run on the GUI thread.
+            probe = self.ffmpeg_path.with_name("ffprobe" + self.ffmpeg_path.suffix)
+            try:
+                found = subprocess.run([str(probe), "-v", "error", "-select_streams", "a",
+                    "-show_entries", "stream=index", "-of", "csv=p=0", path],
+                    capture_output=True, timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                present = bool(found.stdout.strip()) if found.returncode == 0 else None
+            except (OSError, subprocess.TimeoutExpired):
+                present = None
+            self._audio_streams[path] = present
+            if present is False:
+                GLOBAL_STUDIO_TRACE.emit("AUDIO_SOURCE_WITHOUT_STREAM", {"source_path": path})
+        return self._audio_streams[path] is not False
+
     @Slot(object)
     def synchronize(self, payload: object) -> None:
         handled_at = time.perf_counter()
@@ -1506,7 +1534,24 @@ class _AudioEngineWorker(QObject):
             transport_generation = request.get('transport_generation')
             discontinuity = transport_generation is not None and transport_generation != self._transport_generation
             self._transport_generation = transport_generation
+            if new_session:
+                self._audio_streams.clear()
+            self._requested_audio_path = str(request.get("source_path") or "")
+            self._mix_anchor_rate = None
+            self._no_audio_stream = False
             mix_layers = tuple(request.get("mix_layers") or ())
+            if request.get("audible"):
+                if mix_layers:
+                    mix_layers = tuple(layer for layer in mix_layers if self._has_audio(layer))
+                    if mix_layers and mix_layers[0].get("source_path") != self._requested_audio_path:
+                        request.update(mix_layers[0])
+                        request["clip_rate"] = mix_layers[0].get("playback_rate", 1.)
+                        self._mix_anchor_rate = request["clip_rate"] * float(request.get("transport_rate") or 1.)
+                    self._no_audio_stream = not mix_layers
+                else:
+                    self._no_audio_stream = not self._has_audio(request)
+                if self._no_audio_stream:
+                    request["audible"] = False
             mix_identity = tuple((item.get("track_id"), item.get("audio_track_id"), _decoder_owner(item), item.get("source_path"),
                                   item.get("playback_rate", 1.0), item.get("source_out_ms"), repr(item.get("audio_envelopes",())))
                                  for item in mix_layers)
@@ -1803,8 +1848,8 @@ class StudioAudioEngine(QObject):
         self._worker.telemetry.connect(self._capture_telemetry)
         self._worker.meter.connect(self._capture_meter)
         self._worker.synchronize_complete.connect(self._synchronize_complete)
-        # Finish native multimedia teardown on the audio worker thread.
-        self._thread.finished.connect(self._worker.deleteLater)
+        # ``shutdown`` takes the sink and the pipe down on the worker thread; the object itself goes in this one.
+        delete_after(self._thread, self._worker)
         self._telemetry: dict[str, Any] = {"state": "IDLE", "windows_sink_count": 0}
         self._session_generation = 0
         self._shutdown_requested = False
@@ -1867,7 +1912,10 @@ class StudioAudioEngine(QObject):
                     hint=getattr(self.parent(),'_show_studio_hint',None)
                     if callable(hint) and now-getattr(self,'_last_failure_hint',0.)>3.:
                         self._last_failure_hint=now
-                        hint(str(payload.get('decoder_error') or '音频输出设备不可用，请检查设备后暂停/继续'))
+                        GLOBAL_STUDIO_TRACE.emit("AUDIO_OUTPUT_FAILURE", {
+                            "state": payload.get("state"), "detail": str(payload.get("decoder_error") or "")[:1200]})
+                        hint("音频解码失败，请检查素材后重试。" if payload.get("state") == "DECODER_FAILED"
+                             else "音频输出设备不可用，请检查设备后暂停/继续")
                 if payload.get('system_session_muted') and not payload.get('paused',True):
                     hint=getattr(self.parent(),'_show_studio_hint',None)
                     if callable(hint) and now-getattr(self,'_last_system_mute_hint',0.)>15.:

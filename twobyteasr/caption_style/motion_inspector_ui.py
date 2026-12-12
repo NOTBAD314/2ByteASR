@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections import deque
 from time import perf_counter
 
-from PySide6.QtCore import Qt, QObject, QSignalBlocker, Signal, QRect, QSize, QPoint, QTimer
+from PySide6.QtCore import Qt, QObject, QSignalBlocker, Signal, QRect, QRectF, QSize, QPoint, QPointF, QTimer
 from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPixmap
 from PySide6.QtWidgets import (QWidget, QPushButton, QLabel, QVBoxLayout, QHBoxLayout,
                               QGridLayout, QStackedWidget, QDoubleSpinBox, QSlider, QSpinBox,
@@ -302,6 +302,34 @@ def _tile_clock():
     return _CLOCK
 
 
+class _TileStar(QWidget):
+    """The favourite star over a tile's picture (2026-12-09). The picture is a child widget, so the
+    tile cannot paint on it; the tile still takes the star's clicks (``MotionEffectTile._on_star``)."""
+
+    def __init__(self, tile):
+        super().__init__(tile.preview)
+        from ..design.card_grid import STAR
+        self.tile = tile
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setFixedSize(STAR + 8, STAR + 8)
+
+    def place(self):
+        self.move(self.parentWidget().width() - self.width(), 0)
+        self.raise_()
+
+    def paintEvent(self, event):
+        from ..design.card_grid import paint_star
+        from .motion_card_prefs import prefs
+        on = prefs().is_favourite(self.tile.card_key)
+        if not on and not self.tile.underMouse():
+            return
+        parent = self.parentWidget()
+        painter = QPainter(self)
+        paint_star(painter, QRectF(self.width() - parent.width(), 0, parent.width(), parent.height()), on,
+                   hot=self.tile._star_hot)
+        painter.end()
+
+
 class MotionEffectTile(QPushButton):
     """A card: the motion playing on the source picture, its name underneath (2026-12-04).
 
@@ -313,6 +341,13 @@ class MotionEffectTile(QPushButton):
     def __init__(self, stage, key, label, parent):
         super().__init__(parent)
         self.stage, self.key = stage, key
+        # 2026-12-09: favourites and the user's own name, words and picture (``motion_card_prefs``).
+        from .motion_card_prefs import card_key, prefs
+        self.card_key = card_key('caption', stage, key)
+        self.label = label
+        self._star_hot = self._star_pressed = False
+        self._sample_text = prefs().sample_text(self.card_key)
+        self.setMouseTracking(True)
         self.setObjectName('motionEffectTile')
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
@@ -340,7 +375,8 @@ class MotionEffectTile(QPushButton):
         box.addWidget(self.preview)
         # The name is drawn by ``paintEvent`` (``card_grid.paint_card``, as on the 画面效果 page);
         # the label keeps it for callers.
-        self.caption = caption = QLabel(tr(label), self); caption.setObjectName('motionTileLabel')
+        self.caption = caption = QLabel(prefs().shown_name(self.card_key, tr(label)), self)
+        caption.setObjectName('motionTileLabel')
         caption.setAttribute(Qt.WA_TransparentForMouseEvents)
         caption.hide()
         box.addStretch(1)
@@ -363,6 +399,7 @@ class MotionEffectTile(QPushButton):
             self.badge.ensurePolished()
             metrics = self.badge.fontMetrics()
             self.badge.setFixedSize(metrics.horizontalAdvance(self.badge.text())+12, metrics.height()+2)
+        self.star = _TileStar(self)
         self.color = None
         self.backdrop = None
         self.backdrop_generation = None
@@ -382,7 +419,7 @@ class MotionEffectTile(QPushButton):
         from .visual_snapshot import build_visual_cue_snapshot
         self._built = True
         effect = self._effect = stage_effect(self.stage, self.key, color=self.color)
-        project = demo_project(effect)
+        project = demo_project(effect, text=self._sample_text)
         self.preview.poster_ms = poster_ms(self.stage, self.key, effect)
         self.preview.snapshot = build_visual_cue_snapshot(project, 'card')
         if self.preview.rasterizer is None:
@@ -392,7 +429,7 @@ class MotionEffectTile(QPushButton):
     def _wanted_key(self):
         size = self.preview.size()
         return (size.width(), size.height(), round(float(self.devicePixelRatioF()), 2),
-                self.backdrop_generation, self.color)
+                self.backdrop_generation, self.color, self._sample_text)
 
     def frames_ready(self):
         return bool(self._frames) and self._frames_key == self._wanted_key()
@@ -484,8 +521,10 @@ class MotionEffectTile(QPushButton):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self.star.place()
         if self.badge is not None:
-            self.badge.move(self.preview.width()-self.badge.width()-5, 5)
+            # Left of the favourite star (2026-12-09), which has the corner.
+            self.badge.move(self.preview.width()-self.badge.width()-self.star.width()-2, 5)
 
     def set_selected(self, selected):
         self.setChecked(selected)
@@ -513,6 +552,60 @@ class MotionEffectTile(QPushButton):
                              font=card_grid.name_font(self.font()), room=self.width() - 4)
         painter.end()
 
+    # ---- the star and the right-click menu (2026-12-09)
+    def _on_star(self, point):
+        from ..design.card_grid import star_rect
+        return star_rect(QRectF(self.preview.geometry())).adjusted(-2, -2, 2, 2).contains(QPointF(point))
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self._on_star(event.position()):
+            from .motion_card_prefs import prefs
+            self._star_pressed = True
+            prefs().toggle_favourite(self.card_key)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.LeftButton and self._on_star(event.position()):
+            self._star_pressed = True
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self._star_pressed:
+            self._star_pressed = False
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseMoveEvent(self, event):
+        hot = self._on_star(event.position())
+        if hot != self._star_hot:
+            self._star_hot = hot
+            self.star.update()
+        super().mouseMoveEvent(event)
+
+    def contextMenuEvent(self, event):
+        from ..design.studio_theme import create_studio_menu
+        from .motion_card_prefs import add_menu_items
+        menu = create_studio_menu(self, theme_on_show=True)
+        add_menu_items(menu, self.card_key, tr(self.label), caption=True, parent=self.window())
+        menu.exec(event.globalPos())
+
+    def refresh_prefs(self):
+        """The user changed this card (or every card): its name, words and star again."""
+        from .motion_card_prefs import prefs
+        store = prefs()
+        self.caption.setText(store.shown_name(self.card_key, tr(self.label)))
+        self.setAccessibleName(self.caption.text())
+        text = store.sample_text(self.card_key)
+        if text != self._sample_text:
+            self._sample_text, self._built = text, False
+        self.update()
+        self.star.update()
+
     def play(self, on):
         """Kept for callers: every card in view plays all the time now."""
         self.showcasing = bool(on)
@@ -521,11 +614,14 @@ class MotionEffectTile(QPushButton):
         self.hovered.emit(True)
         super().enterEvent(event)
         self.update()
+        self.star.update()
 
     def leaveEvent(self, event):
         self.hovered.emit(False)
+        self._star_hot = False
         super().leaveEvent(event)
         self.update()
+        self.star.update()
 
 
 def _slim(field, width=64):
@@ -571,6 +667,8 @@ class MotionInspector(QWidget):
         self._grid_hosts, self._tiles_built, self._tiles_allowed = {}, set(), False
         self._tiles_pending = {}   # stage -> (key, label) still to create
         self.category = dict.fromkeys(STAGES, 'all')
+        self.favourites_only = dict.fromkeys(STAGES, False)       # 2026-12-09: the ★ 收藏 chip
+        self.favourite_chips, self.empty_notes = {}, {}
         self.directions = {'entry': None, 'exit': None}
         self.columns = 0
         self._showcase_row = 0
@@ -688,6 +786,11 @@ class MotionInspector(QWidget):
                 chip = _chip(text, chips)
                 chip.clicked.connect(lambda _=False, stage=stage, category=category: self.filter(stage, category))
                 flow.addWidget(chip); self.chips[stage][category] = chip
+            # 2026-12-09 (user): only the starred cards, with whichever category is picked.
+            star = _chip('★ 收藏', chips)
+            star.setToolTip(tr('只显示收藏的卡片（点卡片右上角的星标收藏）'))
+            star.toggled.connect(lambda on, stage=stage: self.show_favourites(stage, on))
+            flow.addWidget(star); self.favourite_chips[stage] = star
             column.addWidget(chips)
             slot = QWidget(); slot.setFixedHeight(INFO_HEIGHT)
             column.addWidget(slot); self.info_slots[stage] = slot
@@ -696,6 +799,9 @@ class MotionInspector(QWidget):
             self.grids[stage] = grid
             self._grid_hosts[stage] = grid_host
             column.addWidget(grid_host)
+            note = QLabel(tr('还没有收藏：点卡片右上角的星标收藏，或右键选「收藏」。'))
+            note.setObjectName('softMeta'); note.setWordWrap(True); note.hide()
+            column.addWidget(note); self.empty_notes[stage] = note
             column.addStretch(1)
             self.hosts[stage] = host
             self.stack.addWidget(host)
@@ -707,6 +813,8 @@ class MotionInspector(QWidget):
         self.page.motion_word_color.currentIndexChanged.connect(self._recolor_words)
         for stage in STAGES:
             self.chips[stage]['all'].setChecked(True)
+        from .motion_card_prefs import prefs
+        prefs().changed.connect(self._prefs_changed)
         self.refresh_theme_palette()
         self.reflow(3)
         self.stage_changed(0)
@@ -874,13 +982,43 @@ class MotionInspector(QWidget):
     def _backdrop_changed(self):
         from .motion_backdrop import still_for
         still = still_for(self.page)
-        if still is None or still.image is None:
-            return
-        sample = getattr(self.page, 'motion_sample', None)
-        if sample is not None and hasattr(sample, 'set_backdrop'):
-            sample.set_backdrop(still.image, shade=.22)
+        if still is not None and still.image is not None:
+            sample = getattr(self.page, 'motion_sample', None)
+            if sample is not None and hasattr(sample, 'set_backdrop'):
+                sample.set_backdrop(still.image, shade=.22)
         for tile in self._cards.values():
+            self._tile_backdrop(tile, still)
+
+    @staticmethod
+    def _tile_backdrop(tile, still):
+        """The tile plays on its own picture or colour when the user chose one (2026-12-09)."""
+        from .motion_card_prefs import prefs
+        store = prefs()
+        token = store.background_token(tile.card_key)
+        own = store.background_picture(tile.card_key) if token is not None else None
+        if own is not None:
+            tile.set_backdrop(own, ('own', *token))
+        elif still is not None and still.image is not None:
             tile.set_backdrop(still.image, still.generation)
+
+    def show_favourites(self, stage, on):
+        self.favourites_only[stage] = bool(on)
+        self.reflow(self.columns)
+        self.fit_stack()
+        self.cards_scroll.verticalScrollBar().setValue(0)
+
+    def _prefs_changed(self, key):
+        from .motion_card_prefs import EVERY_CARD
+        if key != EVERY_CARD and not key.startswith('caption/'):
+            return
+        still = getattr(self.page, '_motion_backdrop_still', None)
+        for tile in self._cards.values():
+            if key in (EVERY_CARD, tile.card_key):
+                tile.refresh_prefs()
+                self._tile_backdrop(tile, still)
+        if any(self.favourites_only.values()):
+            self.reflow(self.columns)
+            self.fit_stack()
 
     def _grid_width(self):
         """The width the cards share: the scroll area less the scroll bar's room (kept whether it
@@ -904,17 +1042,23 @@ class MotionInspector(QWidget):
             while grid.count():
                 grid.takeAt(0)
             made = [key for key, _ in choices if (stage, key) in self._cards]
+            from .motion_card_prefs import prefs
+            store = prefs()
+            favourites = self.favourites_only.get(stage, False)
             shown = [key for key in made
-                     if self.category[stage] in ('all', CATEGORY.get((stage, key)))]
+                     if self.category[stage] in ('all', CATEGORY.get((stage, key)))
+                     and (not favourites or store.is_favourite(self._cards[stage, key].card_key))]
             for key in made:
                 self._cards[stage, key].setVisible(key in shown)
+            note = self.empty_notes.get(stage)
+            if note is not None:
+                note.setVisible(favourites and not shown)
             width = self._tile_width(columns)
             still = getattr(self.page, '_motion_backdrop_still', None)
             for i, key in enumerate(shown):
                 tile = self._cards[stage, key]
                 tile.fit_width(width)
-                if still is not None and still.image is not None:
-                    tile.set_backdrop(still.image, still.generation)
+                self._tile_backdrop(tile, still)
                 grid.addWidget(tile, i//columns, i % columns)
             for column in range(columns):
                 grid.setColumnStretch(column, 0)         # fixed-width cards from the left, as 画面效果

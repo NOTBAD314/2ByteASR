@@ -54,6 +54,15 @@ def _local(matrix: QTransform, point: QPointF) -> QPointF:
     return inverse.map(QPointF(point)) if ok else QPointF(point)
 
 
+def screen_frame(local: QRectF, matrix: QTransform):
+    """The same box with its size in screen pixels: a parent's scale moves from the matrix into the rectangle."""
+    wide, high = math.hypot(matrix.m11(), matrix.m12()), math.hypot(matrix.m21(), matrix.m22())
+    if (abs(wide-1) < 1e-9 and abs(high-1) < 1e-9) or min(wide, high) < 1e-9:
+        return QRectF(local), QTransform(matrix)
+    return (QRectF(local.x()*wide, local.y()*high, local.width()*wide, local.height()*high),
+            QTransform(matrix.m11()/wide, matrix.m12()/wide, matrix.m21()/high, matrix.m22()/high, matrix.dx(), matrix.dy()))
+
+
 def hit_test(local: QRectF, matrix: QTransform, point: QPointF) -> Hit | None:
     """What a press at ``point`` (widget pixels) grabs. The matrix keeps pixel size."""
     if local.width() <= 0 or local.height() <= 0:

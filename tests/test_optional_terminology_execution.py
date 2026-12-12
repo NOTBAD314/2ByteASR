@@ -17,6 +17,19 @@ from twobyteasr.glossary.terminology import apply_to_segments, snapshot_glossari
 from twobyteasr.recognition.service import RunOptions
 
 
+def no_search_service(owner):
+    """A text service without a search tool (the fixture's own DeepSeek endpoint has one since 2026-12-11)."""
+    endpoint = dict(owner.provider_snapshot.endpoint(), provider='openai', base_url='https://api.openai.com/v1')
+    return replace(owner.provider_snapshot, provider='openai', _endpoint=tuple(endpoint.items()))
+
+
+def record_events(monkeypatch):
+    events = []
+    for module in (domain_terms, cache_module):
+        monkeypatch.setattr(module, 'record_run_event', lambda event, **kw: events.append((event, kw)))
+    return events
+
+
 def search_provider(context, monkeypatch, responder):
     _, owner, _ = context
     owner.provider_snapshot = replace(owner.provider_snapshot, kind='cli', transport='grok_cli', provider='grok_oauth')
@@ -37,8 +50,8 @@ def search_provider(context, monkeypatch, responder):
 def test_unsupported_search_is_one_capability_fact_with_complete_unexecuted_scope(context, monkeypatch):
     _, owner, cache = context
     owner.enable_domain_terms = True
-    events = []
-    monkeypatch.setattr(domain_terms, 'record_run_event', lambda event, **kw: events.append((event, kw)))
+    owner.provider_snapshot = no_search_service(owner)
+    events = record_events(monkeypatch)
     monkeypatch.setattr('twobyteasr.providers.ai_providers.provider_for_stage', lambda *a, **k: pytest.fail('unavailable search must not construct an executor'))
     rows = [cue(i, '未核验术语') for i in range(1, 32)]
     result = domain_terms.discover_global_domain_term_mappings(rows, '测试', [], [], [], cache_context=cache)
@@ -60,8 +73,7 @@ def test_search_with_proofreading_off_is_skipped_not_a_failed_task(context, monk
     owner.asr_settings_snapshot = {'models': {'polish_provider': 'disabled', 'group_provider': 'disabled'},
         'switches': {'enable_ai_polish': False, 'use_ai_grouping': False, 'unified_glm_processing': True}}
     owner.enable_term_search = True
-    events = []
-    monkeypatch.setattr(domain_terms, 'record_run_event', lambda event, **kw: events.append((event, kw)))
+    events = record_events(monkeypatch)
     monkeypatch.setattr(domain_terms, 'load_glossary', lambda: [])
     monkeypatch.setattr(domain_terms, 'load_verified_game_terms', lambda: [])
     monkeypatch.setattr(domain_terms, 'load_content_context', lambda *a: '')
@@ -183,7 +195,7 @@ def test_per_unit_fallback_is_persisted_without_claiming_success(context):
 
 def test_structured_output_or_advertised_capability_is_not_a_search_executor(context):
     _, owner, _ = context
-    snapshot = replace(owner.provider_snapshot, capabilities=('text', 'structured_output', 'web_search'))
+    snapshot = replace(no_search_service(owner), capabilities=('text', 'structured_output', 'web_search'))
     assert domain_terms.term_search_capability(snapshot)['status'] == 'unsupported'
     snapshot = replace(snapshot, kind='cli', transport='codex_cli')
     assert domain_terms.term_search_capability(snapshot)['status'] == 'unsupported'

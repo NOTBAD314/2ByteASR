@@ -5,7 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from uuid import uuid4
 
-from PySide6.QtCore import QEvent, QMimeData, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QMimeData, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QDrag, QImage, QPixmap
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QPushButton, QScrollArea,
@@ -116,6 +116,22 @@ def entries(project, target):
         return []
 
 
+def _push_effect(page,target,mutate,label):
+    if target is None or target.right:
+        return _push(page,mutate,label)
+    from ..timeline.clip_composition_edit import edited_clips
+    try:
+        command=edited_clips(page.project,[target.clip],label,mutate)
+    except (ValueError,KeyError) as exc:
+        page.save_state.setText(tr(str(exc)))
+        return False
+    if command is not None:
+        page.undo_stack.push(command)
+        page._sync_multitrack_preview_at(page.timeline.playhead_ms)
+        page.timeline.update()
+    return True
+
+
 def apply_preset(page, preset, target, params=None):
     if page.project is None or not target or (preset.kind == 'transition') != bool(target.right):
         raise ValueError('效果需要片段或调整图层；过渡需要同轨相邻的剪接点')
@@ -137,7 +153,7 @@ def apply_preset(page, preset, target, params=None):
             identity = record['id']
         else:
             clip.effects = dict(clip.effects, fxStack=[*clip.effects.get('fxStack', []), dict(entry, instance=identity)])
-    if not _push(page, mutate, '应用 ' + preset.title):
+    if not _push_effect(page,target,mutate,'应用 ' + preset.title):
         raise ValueError(page.save_state.text())
     if target.right:
         page.timeline.selected_transition_id = identity
@@ -176,7 +192,7 @@ def edit_entry(page, target, identity, key=None, value=None, *, at=None, remove=
         else:
             clip.effects = dict(clip.effects, fxStack=[entry if row.get('instance') == identity else row
                 for row in clip.effects.get('fxStack', []) if not (remove and row.get('instance') == identity)])
-    return _push(page, mutate, '移除效果' if remove else '调整效果参数')
+    return _push_effect(page,target,mutate,'移除效果' if remove else '调整效果参数')
 
 
 def new_adjustment(page):
@@ -213,7 +229,7 @@ def toggle_entry(page, target, identity, enabled):
                     row['enabled'] = False
             stack.append(row)
         clip.effects = dict(clip.effects, fxStack=stack)
-    return _push(page, mutate, '打开效果' if enabled else '关掉效果')
+    return _push_effect(page,target,mutate,'打开效果' if enabled else '关掉效果')
 
 
 def move_entry(page, target, identity, index):
@@ -227,7 +243,7 @@ def move_entry(page, target, identity, index):
         stack.remove(row)
         stack.insert(max(0, min(len(stack), int(index))), row)
         clip.effects = dict(clip.effects, fxStack=stack)
-    return _push(page, mutate, '调整效果顺序')
+    return _push_effect(page,target,mutate,'调整效果顺序')
 
 
 def copy_stack(page, target):
@@ -334,23 +350,39 @@ class Cards(QListWidget):
         drag.exec(Qt.DropAction.CopyAction)
 
 
+def _picture_rect(view, rect):
+    """Where a card's picture sits in its cell ``rect`` (the delegate draws it there)."""
+    from ..design import card_grid
+    size = view.iconSize() if view is not None else QSize(120, 68)
+    return QRectF(rect.x() + (rect.width() - size.width()) / 2, rect.y() + card_grid.PICTURE_TOP,
+                  size.width(), size.height())
+
+
+def _card_key(preset_id):
+    from ..caption_style.motion_card_prefs import card_key
+    preset = CATALOG.get(preset_id)
+    return card_key(preset.kind, preset.id) if preset is not None else ''
+
+
 class _CardPainter(QStyledItemDelegate):
     """2026-12-04 (user's pick C): the card is its picture and its Chinese name, drawn as the
-    字幕动效 cards are (``card_grid.paint_card``); what it does is the bar's above the grid."""
+    字幕动效 cards are (``card_grid.paint_card``); what it does is the bar's above the grid.
+    2026-12-09: the favourite star in the picture's corner."""
 
     def paint(self, painter, option, index):
+        from ..caption_style.motion_card_prefs import prefs
         from ..design import card_grid
         view = self.parent()
-        size = view.iconSize() if view is not None else QSize(120, 68)
         rect = option.rect
-        picture = QRectF(rect.x() + (rect.width() - size.width()) / 2, rect.y() + card_grid.PICTURE_TOP,
-                         size.width(), size.height())
+        picture = _picture_rect(view, rect)
         icon = index.data(Qt.ItemDataRole.DecorationRole)
         state = option.state
         card_grid.paint_card(painter, picture, index.data(NAME_ROLE) or index.data(Qt.ItemDataRole.DisplayRole),
                              hovered=bool(state & QStyle.StateFlag.State_MouseOver),
                              selected=bool(state & QStyle.StateFlag.State_Selected),
-                             font=card_grid.name_font(option.font), icon=icon, room=rect.width() - 4)
+                             font=card_grid.name_font(option.font), icon=icon, room=rect.width() - 4,
+                             favourite=prefs().is_favourite(_card_key(index.data(ROLE))),
+                             star_hot=index.row() == getattr(view, 'star_hot', -1))
 
     def sizeHint(self, option, index):
         view = self.parent()
@@ -416,6 +448,8 @@ class EffectsLibrary(QWidget):
                 border-radius:9px; padding:0 11px;}}
             QPushButton#fxQuiet:hover {{color:{theme.text}; background:{theme.surface_elevated};}}
             QPushButton#fxQuiet:disabled {{color:{theme.text_muted};}}
+            QPushButton#fxQuiet:checked {{background:{theme.accent_soft}; color:{theme.accent_text};
+                border:1px solid {theme.accent};}}
             QPushButton#fxLink {{background:transparent; border:0; color:{theme.accent_text}; padding:0 2px;}}
             QPushButton#fxLink:hover {{color:{theme.text};}}
             QPushButton#fxLink:disabled {{color:{theme.text_muted};}}
@@ -515,6 +549,14 @@ class EffectsLibrary(QWidget):
         categories.setContentsMargins(0, 0, 0, 0)
         categories.setSpacing(4)
         categories.addWidget(self.category, 1)
+        # 2026-12-09 (user): only the starred cards; works with the search and the categories.
+        self.favourite_button = QPushButton(tr('★ 收藏'))
+        self.favourite_button.setObjectName('fxQuiet')
+        self.favourite_button.setCheckable(True)
+        self.favourite_button.setFixedHeight(26)
+        self.favourite_button.setToolTip(tr('只显示收藏的卡片（点卡片右上角的星标收藏）'))
+        self.favourite_button.toggled.connect(self.refresh_cards)
+        categories.addWidget(self.favourite_button)
         categories.addWidget(self.find_button)
         content.addLayout(categories)
         # 2026-12-04 (user's pick C): the bar that tells the pointer's card (or the chosen one).
@@ -543,6 +585,10 @@ class EffectsLibrary(QWidget):
         self.cards.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
         self.cards.installEventFilter(self)
         self.cards.viewport().installEventFilter(self)
+        self.cards.star_hot = -1
+        self._star_press = -1
+        self.cards.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.cards.customContextMenuRequested.connect(self._card_menu)
         content.addWidget(self.cards)
         content.addStretch(1)
         # Kept for callers: the playing picture is the stage's, mirrored on this label.
@@ -576,6 +622,8 @@ class EffectsLibrary(QWidget):
         page.timeline.segment_selected.connect(lambda *_: self.inspect_selection())
         page.timeline.transition_selected.connect(self.inspect_seam)
         getattr(page.undo_stack, 'documentIndexChanged', page.undo_stack.indexChanged).connect(self.after_edit)
+        from ..caption_style.motion_card_prefs import prefs
+        prefs().changed.connect(self._prefs_changed)
         self.refresh_cards()
         self._arrange()
 
@@ -590,9 +638,64 @@ class EffectsLibrary(QWidget):
     def eventFilter(self, watched, event):
         if watched is self.cards and event.type() == QEvent.Type.Resize:
             self._fit_grid()
-        elif watched is self.cards.viewport() and event.type() == QEvent.Type.Leave:
-            self.rest()
+        elif watched is self.cards.viewport():
+            kind = event.type()
+            if kind == QEvent.Type.Leave:
+                self._set_star_hot(-1)
+                self.rest()
+            elif kind == QEvent.Type.MouseMove:
+                self._set_star_hot(self._star_row(event.position().toPoint()))
+            elif kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick) \
+                    and event.button() == Qt.MouseButton.LeftButton:
+                row = self._star_row(event.position().toPoint())
+                if row >= 0:
+                    # The star is a button of its own: no adding the effect, no drag.
+                    if kind == QEvent.Type.MouseButtonPress:
+                        self._star_press = row
+                        self.toggle_favourite(self.cards.item(row))
+                    return True
+            elif kind == QEvent.Type.MouseButtonRelease and self._star_press >= 0:
+                self._star_press = -1
+                return True
         return super().eventFilter(watched, event)
+
+    # ---- favourites and custom cards (2026-12-09)
+    def _star_row(self, point):
+        item = self.cards.itemAt(point)
+        if item is None:
+            return -1
+        from ..design.card_grid import star_rect
+        box = star_rect(_picture_rect(self.cards, self.cards.visualItemRect(item))).adjusted(-2, -2, 2, 2)
+        return self.cards.row(item) if box.contains(QPointF(point)) else -1
+
+    def _set_star_hot(self, row):
+        if self.cards.star_hot != row:
+            self.cards.star_hot = row
+            self.cards.viewport().update()
+
+    def toggle_favourite(self, item):
+        from ..caption_style.motion_card_prefs import prefs
+        key = _card_key(item.data(ROLE)) if item is not None else ''
+        if key:
+            prefs().toggle_favourite(key)
+
+    def _card_menu(self, point):
+        item = self.cards.itemAt(point)
+        preset = CATALOG.get(item.data(ROLE)) if item is not None else None
+        if preset is None:
+            return
+        from ..caption_style.motion_card_prefs import add_menu_items
+        from ..design.card_grid import split_title
+        from ..design.studio_theme import create_studio_menu
+        menu = create_studio_menu(self.cards, theme_on_show=True)
+        add_menu_items(menu, _card_key(preset.id), split_title(preset.title)[0], parent=self)
+        menu.exec(self.cards.viewport().mapToGlobal(point))
+
+    def _prefs_changed(self, key):
+        from ..caption_style.motion_card_prefs import EVERY_CARD
+        if key == EVERY_CARD or key.startswith(('effect/', 'transition/')):
+            self.refresh_cards()
+            self.tell()
 
     def _fit_grid(self):
         # The scroll bar's room is always kept, so the columns do not jump when the bar comes and goes.
@@ -668,14 +771,27 @@ class EffectsLibrary(QWidget):
         from PySide6.QtGui import QIcon
         from ..design.card_grid import rounded, split_title
         from ..playback.video_effects_hints import hint
+        from ..caption_style.motion_card_prefs import card_key, prefs
+        store = prefs()
         if self.query.text() and self.query.isHidden():
             self.query.show()
         self.cards.clear()
-        for preset in search(self.query.text(), kind=self.kind,
-                             category=self.category.tabData(self.category.currentIndex())):
+        category = self.category.tabData(self.category.currentIndex())
+        found = search(self.query.text(), kind=self.kind, category=category)
+        if self.query.text().strip():
+            # 2026-12-09: a name of the user's own is found too (the effect's id never changes).
+            seen = {preset.id for preset in found}
+            found += [preset for preset in CATALOG.values()
+                      if preset.id not in seen and (self.kind is None or preset.kind == self.kind)
+                      and (category is None or preset.category == category)
+                      and store.matches(card_key(preset.kind, preset.id), self.query.text())]
+        favourites_only = getattr(self, 'favourite_button', None) is not None and self.favourite_button.isChecked()
+        if favourites_only:
+            found = [preset for preset in found if store.is_favourite(card_key(preset.kind, preset.id))]
+        for preset in found:
             item = QListWidgetItem(QIcon(rounded(self.picture(preset))), preset.title)
             item.setData(ROLE, preset.id)
-            item.setData(NAME_ROLE, split_title(preset.title)[0])
+            item.setData(NAME_ROLE, store.shown_name(card_key(preset.kind, preset.id), split_title(preset.title)[0]))
             item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
             # 2026-12-04 (pick C): the bar above tells what it does; no tooltip over the cards.
             item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, hint(preset.id))
@@ -686,7 +802,8 @@ class EffectsLibrary(QWidget):
         self.cards.blockSignals(blocked)
         self._mark_current()
         if not self.cards.count():
-            self.hint.setText(tr('没有匹配的效果，换个词或分类试试。'))
+            self.hint.setText(tr('还没有收藏：点卡片右上角的星标收藏，或右键选「收藏」。') if favourites_only
+                              else tr('没有匹配的效果，换个词或分类试试。'))
         if self._trying or self.preview_id not in CATALOG:
             self._trying = False
             self.rest()
@@ -721,6 +838,10 @@ class EffectsLibrary(QWidget):
         from ..design.card_grid import split_title
         from ..playback.video_effects_hints import hint
         name, english = split_title(preset.title)
+        from ..caption_style.motion_card_prefs import prefs
+        alias = prefs().alias(_card_key(preset.id))
+        if alias:
+            name, english = alias, ' '.join(part for part in (tr(name), english) if part)
         kind = tr('过渡') if preset.kind == 'transition' else tr('效果')
         self.info.show_card(tr(name), english, tr(hint(preset.id)), f'{kind} · {tr(preset.category)}', key=preset.id)
 
@@ -892,6 +1013,9 @@ class EffectsLibrary(QWidget):
             still.attach(self)
         if self.target is None:
             self.inspect_selection()
+        elif getattr(self,'_refresh_on_show',False):
+            self.inspect(self.target,self.identity)
+        self._refresh_on_show = False
 
     def hideEvent(self, event):
         self.timer.stop()
@@ -910,10 +1034,26 @@ class EffectsLibrary(QWidget):
         self._card_frames.clear()
         self.preview_frame()
 
-    def _card_sources(self, size):
+    def _card_sources(self, size, key=None):
         """The two pictures the cards play on, at ``size``: the source video's current picture and
-        one a few seconds later (a transition's other side); the sample pictures without a video."""
+        one a few seconds later (a transition's other side); the sample pictures without a video.
+        2026-12-09: a card (``key``) or every card may play on a picture or a colour of its own."""
         from ..playback import video_effects_engine as engine
+        if key:
+            from ..caption_style.motion_card_prefs import mirrored, prefs
+            store = prefs()
+            token = store.background_token(key)
+            own = store.background_picture(key) if token is not None else None
+            if own is not None:
+                own_key = (size.width(), size.height(), token)
+                cache = self.__dict__.setdefault('_card_source_cache', {})
+                if own_key not in cache:
+                    from ..caption_style.motion_backdrop import fitted
+                    if len(cache) > 8:
+                        cache.clear()
+                    cache[own_key] = tuple(engine.from_qimage(fitted(image, size.width(), size.height()).convertToFormat(
+                        QImage.Format.Format_RGB888)) for image in (own, mirrored(own)))
+                return own_key, cache[own_key]
         still = self._still()
         key = (size.width(), size.height(), getattr(still, 'generation', None))
         cache = self.__dict__.setdefault('_card_source_cache', {})
@@ -952,13 +1092,13 @@ class EffectsLibrary(QWidget):
         size = self.cards.iconSize()
         if size.width() < 20:
             return
-        source_key, (first, second) = self._card_sources(size)
         began = perf_counter()
         self._card_tick += 1
         for item in self._visible_items():
             preset = CATALOG.get(item.data(ROLE))
             if preset is None:
                 continue
+            source_key, (first, second) = self._card_sources(size, _card_key(preset.id))
             frames = self._card_frames.get(preset.id)
             if frames is None or frames[0] != source_key:
                 if perf_counter() - began > CARD_BUDGET_S:
@@ -1072,6 +1212,9 @@ class EffectsLibrary(QWidget):
         self.inspect(target, identity)
 
     def after_edit(self, *_):
+        if not self.isVisible():
+            self._refresh_on_show = True
+            return
         self.inspect(self.target, self.identity)
 
     def step_seam(self, step):
@@ -1134,7 +1277,15 @@ class EffectsLibrary(QWidget):
         self.adjustment_button.setVisible(not seam)
         self.copy_button.setVisible(not seam)
         self.stack.setVisible(not seam)
-        self.stack.clear()
+        rows=() if seam else entries(project,target)
+        from ..i18n import current_language
+        signature=(target, current_language(), self.palette().cacheKey(), self.devicePixelRatioF(),
+                   id(getattr(self,'_real',None)),tuple((r.get('id'),r.get('instance'),r.get('enabled',True),
+                         deepcopy((r.get('params'),r.get('keyframes'),r.get('source_keys')))) for r in rows))
+        rebuild=signature!=getattr(self,'_stack_rows_signature',None)
+        if rebuild:
+            self.stack.clear()
+            self._stack_rows_signature=signature
         self.edit.setVisible(False)
         count = self.applied.count()
         if seam:
@@ -1157,10 +1308,10 @@ class EffectsLibrary(QWidget):
         self.copy_button.setEnabled(bool(count))
         self.empty.setText(tr('先在时间线上选中一个片段。'))
         self.empty.setVisible(target is None)
-        if not count:
+        if not count or not rebuild:
             return
         from . import effects_stack_ui as parts
-        for entry in entries(project, target):
+        for entry in rows:
             preset = CATALOG.get(entry.get('id'))
             if preset is None:
                 continue

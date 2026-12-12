@@ -195,6 +195,10 @@ import importlib.util
 if importlib.util.find_spec('soundcard') is not None:
     datas += collect_data_files('soundcard')
 binaries = [(str(Path(NODE).resolve()), "tools/node")]
+# 3D compositing engine (native/twobyte_engine, scripts/build_native_engine.py): ship the built
+# module when it is there; gpu_engine looks in <bundle>/native and the app draws flat without it.
+for _engine in sorted((ROOT / 'native' / 'twobyte_engine' / 'artifacts').glob('twobyte_gpu*.pyd')):
+    binaries.append((str(_engine), 'native'))
 
 excluded_modules = [
     # Photopea was the sole QtWebEngine consumer. Subtitle HTML rendering uses
@@ -291,6 +295,10 @@ if _pin_root:
             a.datas.append((relative, str(marker), 'DATA'))
 
     def pinned_entry(entry):
+        # The 3D engine module is native code built from this commit (scripts/build_native_engine.py).
+        # The baseline only holds an older build of it, so it always ships as built, never pinned.
+        if Path(entry[0]).as_posix().startswith('native/twobyte_gpu'):
+            return entry
         previous = _pin_root / entry[0]
         if not previous.is_file():
             # The timing journal now uses the pre-existing Windows orjson

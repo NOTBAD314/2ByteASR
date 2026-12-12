@@ -562,6 +562,7 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
     interval = min(10.0, max(2.0, float(state.get('retry_after') or 3)))
     submitted = float(state.get('submitted_at') or time.time())
     import requests
+    from . import poll_backoff
     network_failures = 0
     while True:
         check()
@@ -570,8 +571,7 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
         request_started = _phase_clock()
         try:
             response = client.get(task_url(endpoint['url'], state['task_id']), headers=_auth(endpoint),
-                                  timeout=(10, 60), allow_redirects=False)
-            network_failures = 0
+                                  timeout=poll_backoff.timeout(deadline), allow_redirects=False)
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
             # 2026-11-25 (真拳伝説 03): one TLS/connection failure while polling an
             # accepted task ended the whole recognition. The task ID is saved;
@@ -587,14 +587,19 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
             progress('network_retry', network_failures, POLL_NETWORK_RETRIES,
                      dict(remote_waited_seconds=round(max(0.0, time.time() - submitted), 1),
                           request_audio_seconds=round(float(duration), 1)))
-            pause = min(60.0, 5.0 * (2 ** (network_failures - 1)))
-            for _ in range(int(pause * 10)):
-                check()
-                sleep(.1)
+            poll_backoff.wait(network_failures, deadline, check, sleep)
             continue
         if timings is not None:
             timings['poll_requests'] += 1
             timings['poll_http_seconds'] += _phase_clock() - request_started
+        if poll_backoff.transient(response.status_code) and network_failures < POLL_NETWORK_RETRIES:
+            network_failures += 1
+            progress('network_retry', network_failures, POLL_NETWORK_RETRIES,
+                     dict(remote_waited_seconds=round(max(0.0, time.time() - submitted), 1),
+                          request_audio_seconds=round(float(duration), 1)))
+            poll_backoff.wait(network_failures, deadline, check, sleep, response)
+            continue
+        network_failures = 0
         body = _json(response)
         if response.status_code == 404:
             state.update(status='UNKNOWN', last_poll_at=time.time())

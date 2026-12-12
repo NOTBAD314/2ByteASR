@@ -116,6 +116,9 @@ class MediaGraphCommand(QUndoCommand):
         from .studio_edit_sequence import sequence_of
         self.old_primary_lock = sequence_of(project).video_track_locked
 
+    def video_tracks_after(self):
+        return self.after_tracks
+
     def journal_delta(self, project, changes):
         from ..projects.studio_project import borrowed_record
         from .studio_edit_sequence import sequence_of
@@ -137,6 +140,7 @@ class MediaGraphCommand(QUndoCommand):
 
     def _capture_relink(self):
         from ..projects.studio_project import _normalized_media_source
+        from .studio_clip_edit import media_edit_limit
         from .studio_edit_sequence import sequence_of
         from .studio_media_pool import primary_video_track_id
 
@@ -177,12 +181,14 @@ class MediaGraphCommand(QUndoCommand):
                     segment.source_out_ms = updated.source_out_ms
                     segment.timeline_out_ms = updated.timeline_out_ms
             elif asset.duration_ms:
-                if segment.source_in_ms >= asset.duration_ms:
+                # The rule of relink_media_asset, for a segment whose clip has another id.
+                limit = media_edit_limit(asset)
+                if segment.source_in_ms >= limit:
                     seq.segments.remove(segment)
                     continue
-                end = min(segment.source_out_ms, asset.duration_ms)
+                end = min(segment.source_out_ms, limit)
                 if segment.timeline_out_ms == tail and segment.source_out_ms == old[asset.asset_id].duration_ms:
-                    end = asset.duration_ms
+                    end = max(end, asset.duration_ms)
                 scale = segment.duration_ms / max(1, segment.source_duration_ms)
                 segment.timeline_out_ms += round((end - segment.source_out_ms) * scale)
                 segment.source_out_ms = end

@@ -5,6 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import sqlite3
+
+from .sqlite_paths import read_only_uri
 import time
 
 from ..runtime_paths import get_runtime_paths
@@ -84,7 +86,7 @@ def _read(path, key, limit):
         return []
     # A reader cannot create or modify the history database.
     try:
-        with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3) as database:
+        with sqlite3.connect(read_only_uri(path), uri=True, timeout=3) as database:
             if limit is None:
                 rows = database.execute("""SELECT stage, outcome, counts FROM project_stages
                     WHERE seq IN (SELECT MAX(seq) FROM project_stages WHERE project=? GROUP BY stage)
@@ -109,7 +111,7 @@ def _read_page(path, key, before, page_size):
     if not path.is_file():
         return [], None
     try:
-        with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3) as database:
+        with sqlite3.connect(read_only_uri(path), uri=True, timeout=3) as database:
             raw = database.execute("""SELECT seq, finished, stage, outcome, counts
                 FROM project_stages WHERE project=? AND seq<?
                 ORDER BY seq DESC LIMIT ?""", (key, before, page_size + 1)).fetchall()

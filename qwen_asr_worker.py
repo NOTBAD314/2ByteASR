@@ -193,8 +193,6 @@ def main(cache=None) -> None:
                 _atomic_write(Path(args.output).with_suffix('.partial.json'),
                               {'results': results, 'policy': policy, 'complete': False})
             _emit('batch_completed', completed=len(results), total=len(jobs))
-        if not any(item.get("text") for item in results):
-            raise RuntimeError("Qwen3-ASR returned no parsed output")
         inference_ms = (time.perf_counter() - inference_started) * 1000.0
         _atomic_write(Path(args.output), {"results": results, "policy": policy, "python": sys.executable, "pid": os.getpid(),
             "torch_version": torch.__version__, "dtype": str(model.model.dtype) if hasattr(model, "model") else "unrecorded",

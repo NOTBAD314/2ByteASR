@@ -37,7 +37,7 @@ SWITCH_SPECS = (
     (
         "run_glossary",
         "套常用词库",
-        "挂上本方案词库预检，并仅自动改「连续 3 期干净采纳且同意」的词",
+        "把本方案的词库加到本片，并列出能按词库改的词（逐条点了才改）",
     ),
     (
         "run_speakers",
@@ -125,7 +125,7 @@ class AutoPipelinePanel(QFrame):
         self.cb_glossary = QCheckBox(tr("套常用词库"))
         self.cb_glossary.setChecked(self._config.run_glossary)
         self.cb_glossary.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.cb_glossary.setToolTip(tr("挂上本方案词库预检，并仅自动改「连续 3 期干净采纳且同意」的词"))
+        self.cb_glossary.setToolTip(tr("把本方案的词库加到本片，并列出能按词库改的词（逐条点了才改）"))
         switches_col.addWidget(self.cb_glossary)
 
         self.cb_speakers = QCheckBox(tr("套常用人名"))

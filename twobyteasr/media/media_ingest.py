@@ -83,13 +83,22 @@ def ingest_media(
     project_token: str,
     probe: Callable[[str | Path], Mapping[str, object]] = probe_media_identity,
     discover_subtitles: bool = True,
+    cancelled=None, progress=None,
 ) -> MediaIngestResult:
     """Probe one media source for a background Page worker."""
     started = time.perf_counter()
     source = Path(media_path).resolve()
     try:
         stat = source.stat()
-        identity = dict(probe(source))
+        if cancelled and cancelled():
+            raise InterruptedError('素材准备已取消')
+        if probe is probe_media_identity and (cancelled or progress):
+            from .media_service import GLOBAL_MEDIA_SERVICE
+            identity = GLOBAL_MEDIA_SERVICE.metadata(source, cancelled=cancelled, progress=progress).to_dict()
+        else:
+            identity = dict(probe(source))
+        if cancelled and cancelled():
+            raise InterruptedError('素材准备已取消')
         candidates, automatic = discover_same_stem_xml(source)
         subtitle_candidates, subtitle_bundle, subtitle_error = (), None, ""
         if discover_subtitles:

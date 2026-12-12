@@ -8,17 +8,53 @@
 * 「AI 整理」 sends the editor's text to the 字幕校对 text AI (``term_import_ai``) and puts the
   table it returns back in the editor; nothing is saved until 「确认导入可用项」;
 * a game picker appears when a JSON holds several games, and only that game is imported.
+
+2026-12-10 (user: add terms more easily): ``PasteToImport`` turns a paste of several lines into
+the 术语库 page's one-line box into this sheet, filled and previewed; a file or text dropped
+anywhere on the page opens it too (``local_file``).
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
-from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton
+from PySide6.QtCore import QEvent, QObject, QThread, Signal
+from PySide6.QtGui import QKeySequence
+from PySide6.QtWidgets import QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton
 
 from ..i18n import bind_text, tr
 
 FILE_FILTER = '术语表 (*.csv *.tsv *.txt *.json *.xlsx *.xlsm);;全部文件 (*)'
+
+
+def local_file(mime) -> str:
+    """The first local file a drag carries, else ''."""
+    if mime is not None and mime.hasUrls():
+        for url in mime.urls():
+            if url.isLocalFile() and Path(url.toLocalFile()).is_file():
+                return url.toLocalFile()
+    return ''
+
+
+def several_lines(text) -> bool:
+    return sum(bool(line.strip()) for line in str(text or '').splitlines()) >= 2
+
+
+class PasteToImport(QObject):
+    """On a one-line field: pasting several lines calls ``open_with(text)`` instead of pasting
+    them squashed into one line. A one-line paste is left to the field."""
+
+    def __init__(self, field, open_with):
+        super().__init__(field)
+        self.open_with = open_with
+        field.installEventFilter(self)
+
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt API
+        if event.type() == QEvent.Type.KeyPress and event.matches(QKeySequence.StandardKey.Paste):
+            text = QApplication.clipboard().text()
+            if several_lines(text):
+                self.open_with(text)
+                return True
+        return False
 
 
 class ImportEditor(QPlainTextEdit):
@@ -27,12 +63,7 @@ class ImportEditor(QPlainTextEdit):
     file_dropped = Signal(str)
 
     def _local_file(self, event):
-        mime = event.mimeData()
-        if mime.hasUrls():
-            for url in mime.urls():
-                if url.isLocalFile() and Path(url.toLocalFile()).is_file():
-                    return url.toLocalFile()
-        return ''
+        return local_file(event.mimeData())
 
     def dragEnterEvent(self, event):  # noqa: N802 - Qt API
         if self._local_file(event):

@@ -197,7 +197,9 @@ def _dialect_controls(dialect, model, mode, api, max_tokens, has_tools):
                     return {}, "disable_not_supported"
                 return {"thinking": {"type": "between_tools"}}, "requested_unverified"
             if model.startswith(("claude-opus-5-5", "claude-fable-", "claude-mythos-5")):
-                return {}, "disable_not_supported"
+                # Thinking cannot be switched off on these models (`disabled` is a 400); the least
+                # thinking is effort "low". Set for claude-opus-5-5.
+                return {"output_config": {"effort": "low"}}, "disable_mapped_to_low_effort"
             if re.match(r"claude-(?:opus|sonnet|haiku)-(?:[45]|[34]-[57])(?:-|$)", model):
                 return {"thinking": {"type": "disabled"}}, "requested_unverified"
         elif re.match(r"claude-(?:opus|sonnet|haiku)-4(?:-[015])?(?:-|$)", model) and not re.match(
@@ -361,7 +363,7 @@ def observe_reasoning(diagnostics):
     if diagnostics.get("thinking_requested") is not False:
         return
     state = diagnostics.get("thinking_compatibility")
-    if state in {"disable_not_supported", "request_rejected"}:
+    if state in {"disable_not_supported", "request_rejected", "disable_mapped_to_low_effort"}:
         return
     if not diagnostics.get("reasoning_parameters_sent"):
         if state != "fixed_non_reasoning":

@@ -4266,7 +4266,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                     )
                 except NoRecognizedTextError:
                     # A silent chunk (in-process or the packaged app's worker).
-                    if primary_backend in {"sensevoice", "funasr_nano"}:
+                    if primary_backend in INCREMENTAL_PRIMARY_BACKENDS:
                         return []
                     raise
 
@@ -4383,9 +4383,12 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
 
     def primary_signature(regions):
         fast_mai = mai_independent_cache
+        from twobyteasr.recognition.firered_silence_recheck import VERSION as silence_recheck_version
         signature = {
             "backend": primary_backend,
             "vad": None if fast_mai else regions,
+            # A result saved before 2026-12-11 may miss windows FireRed gave up on.
+            **({"firered_silence_recheck": silence_recheck_version} if primary_backend == "firered" else {}),
             **(
                 # 三十六轮 bump v2：VAD 区间 + 10s 短块 + 切分缝
                 # 不互 pad（v1=verbose_json 25s 块），旧缓存不复活。

@@ -129,10 +129,15 @@ def formal(tmp_path, monkeypatch):
     return path, game, other
 
 
+def _accept(store, card, destination, category='角色名'):
+    """The harvest window's / scheme card's 「收下」 as they call it: the card as found."""
+    from twobyteasr.glossary.glossary_harvest_ui import accept_cards
+    return accept_cards(store, 'film', [(card, destination, category, card.aliases, card.term)])
+
+
 def test_atomic_harvest_existing_alias_category_and_stale_selection(formal, store, monkeypatch):
     import subtitle_core as legacy
     from tests.test_glossary_autosave import _rows
-    from twobyteasr.glossary.glossary_harvest_ui import accept_selected
     path, game, other = formal
     prior, writes = path.read_bytes(), []
     atomic = legacy.atomic_write_json
@@ -144,7 +149,8 @@ def test_atomic_harvest_existing_alias_category_and_stale_selection(formal, stor
         silent.capture(store, alias, '那维莱特', project_id='film', ids=(game,), origin='search_replace')
     card, = harvest(store).cards
     assert path.read_bytes() == prior and len(card.ids) == 2
-    assert '已确认 2 条' in accept_selected(store, 'film', [(card, game, '角色名')])
+    message = _accept(store, card, game)
+    assert message.startswith('已收进「') and '」2 个' in message and '未收下' not in message
     assert writes == [str(path)] and harvest(store).accepted == 1
     assert '本片收下：那维莱特' in harvest(store).summary
     assert all(row['accepted_definition'] == card.definition for row in store.load()['candidates'])
@@ -166,7 +172,8 @@ def test_atomic_harvest_existing_alias_category_and_stale_selection(formal, stor
     stale, = harvest(store).cards
     store.edit_candidate(stale.ids[0], '福宁那', '芙宁娜', other)
     before = path.read_bytes()
-    assert '证据已变化' in accept_selected(store, 'film', [(stale, game, '角色名')])
+    with pytest.raises(ValueError, match='证据已变化'):
+        _accept(store, stale, game)
     with pytest.raises(ValueError, match='证据已变化'):
         store.ignore(stale.ids, project_id='film', expected=dict(stale.expected))
     assert path.read_bytes() == before
@@ -174,18 +181,19 @@ def test_atomic_harvest_existing_alias_category_and_stale_selection(formal, stor
 
 def test_harvest_refuses_conflict_or_failed_atomic_write(formal, store, monkeypatch):
     import subtitle_core as legacy
-    from twobyteasr.glossary.glossary_harvest_ui import accept_selected
     path, game, _ = formal
     legacy.add_learned_mapping(game, '那维来特', '星见雅', origin='手动')
     before = path.read_bytes()
     for alias, target in [('那维来特', '那维莱特'), ('福宁娜', '芙宁娜')]:
         silent.capture(store, alias, target, project_id='film', ids=(game,), origin='search_replace')
     cards = {card.term: card for card in harvest(store).cards}
-    assert '冲突' in accept_selected(store, 'film', [(cards['那维莱特'], game, '角色名')])
+    message = _accept(store, cards['那维莱特'], game)
+    assert message.startswith('没有收下。') and '冲突' in message
     def fail(*args):
         raise OSError('disk full')
     monkeypatch.setattr(legacy, 'atomic_write_json', fail)
-    assert 'disk full' in accept_selected(store, 'film', [(cards['芙宁娜'], game, '角色名')])
+    message = _accept(store, cards['芙宁娜'], game)
+    assert message.startswith('没有收下。') and 'disk full' in message
     assert path.read_bytes() == before and len(harvest(store).cards) == 2
 
 
@@ -293,7 +301,7 @@ def studio(tmp_path, monkeypatch, store, formal):
 def test_real_studio_edits_badge_and_one_click_receipt(studio, store, formal):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QPushButton
+    from PySide6.QtWidgets import QApplication, QWidget
     from tests.test_glossary_autosave import _rows
     from twobyteasr.studio.studio_find_replace import replace_all
     page, flow = studio, studio._term_harvest
@@ -310,18 +318,25 @@ def test_real_studio_edits_badge_and_one_click_receipt(studio, store, formal):
     screenshot(page.studio_toolbar, 'studio-badge')
     QTest.mouseClick(flow.badge, Qt.MouseButton.LeftButton)
     panel = flow.panel
-    assert panel.isVisible() and not panel.isModal() and all(check.isChecked() for _, check, _, _ in panel.rows)
+    # 2026-12-10: the product's own rounded window (studio/term_harvest_window.py), list left, detail right.
+    wait_until(lambda: len(panel.rows) == 2)
+    assert panel.isVisible() and not panel.isModal() and panel.findChild(QWidget, 'roundedDialogRoot') is not None
     screenshot(panel, 'studio-harvest')
-    buttons = [button for button in panel.scroll.widget().findChildren(QPushButton) if button.text() == '略过']
-    skip_index = next(index for index, entry in enumerate(panel.rows) if entry[0].term == '芙宁娜')
-    QTest.mouseClick(buttons[skip_index], Qt.MouseButton.LeftButton)
-    wait_until(lambda: len(panel.rows) == 1 and '已略过 1 个' in panel.summary.text())
+    furina = next(row for row in panel.rows if row.card.term == '芙宁娜')
+    for row in panel.rows:
+        row.check.setChecked(row is furina)
+    QTest.mouseClick(panel.skip_button, Qt.MouseButton.LeftButton)
+    wait_until(lambda: len(panel.rows) == 1 and '略过 1 个' in panel.summary.text())
     assert path.read_bytes() == before
-    card, check, dest, category = panel.rows[0]
-    assert check.isChecked() and dest.currentData() == game
-    category.setCurrentText('梗词')
-    QTest.mouseClick(panel.save, Qt.MouseButton.LeftButton)
-    wait_until(lambda: '已确认 1 条' in panel.notice.text() and '本片收下：那维莱特' in panel.summary.text())
+    row = panel.rows[0]
+    row.check.setChecked(True)
+    QTest.mouseClick(row, Qt.MouseButton.LeftButton)
+    card = row.card
+    assert panel.current is card and panel.state[tuple(card.ids)]['destination'] == game
+    QTest.mouseClick(panel.category_buttons['梗词'], Qt.MouseButton.LeftButton)
+    QTest.mouseClick(panel.accept_button, Qt.MouseButton.LeftButton)
+    wait_until(lambda: '已收进「原神」1 个' in panel.notice.text() and '本片收下：那维莱特' in panel.bubble.toolTip())
+    assert panel.pages.currentIndex() == 1 and '收下 1 个，略过 1 个' in panel.bubble.text()
     assert ('那维来特', '那维莱特') in _rows(game) and ('福宁娜','芙宁娜') not in _rows(game)
     assert [cue.text for cue in page.project.cues] == ['那维莱特登场','芙宁娜登场']
     accepted = next(row for row in store.load()['candidates'] if row['status'] == 'accepted')

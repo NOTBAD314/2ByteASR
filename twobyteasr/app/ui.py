@@ -30,7 +30,6 @@ Shared widgets live in design/.
 from __future__ import annotations
 
 from ..diagnostics.navigation_timing import phase as navigation_phase, timed as navigation_timed
-from ..diagnostics.studio_events import observed
 from ..projects.document_read import read_records_only
 
 import os
@@ -157,7 +156,6 @@ from twobyteasr.local_models.model_workshop import (
     MODELS, ModelDownloadDialog, ModelPickerPanel, ModelTechnicalDialog,
     ModelWorkshopPage, _model_roles, installed_model_keys,
 )
-from twobyteasr.recognition.recognition_history import RecognitionHistoryPage
 from twobyteasr.glossary.glossary_learning import GlossaryLearningStore
 from twobyteasr.glossary.main_ui_smart_glossary import SmartGlossaryDialog, SmartGlossaryWorker
 
@@ -206,7 +204,6 @@ from twobyteasr.providers.llm_config import (
     validate_qwen_asr_endpoint,
 )
 from twobyteasr.providers.ai_providers import AITransport
-from twobyteasr.providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
 
 from ..i18n import bind_text, tr, user_text
 
@@ -282,10 +279,40 @@ from .pipeline_worker import PipelineWorker, SignalTextStream
 from .progress_widgets import append_log_html_keep_left, keep_log_view_at_left, set_log_html_keep_left
 from .update_dialog import UpdateCheckWorker, UpdateDownloadWorker, UpdateOfferDialog
 from .window_chrome_widgets import _NativeResizeHandle, BrandLabel, WindowTitleBar
-from ..glossary.ai_term_search import parse_ai_game_terms, request_ai_game_terms, TermSearchWorker
-from ..glossary.term_library_ui import (
-    build_term_library_page_qss, GlossaryPickerDialog, TERM_LIBRARY_PAGE_QSS, TermLibraryPage,
-)
+# Preserve the historic Python imports used by extensions and the page factories.
+_LAZY_UI_EXPORTS = {
+    'RecognitionHistoryPage':'twobyteasr.recognition.recognition_history',
+    'GLOBAL_PROVIDER_REGISTRY':'twobyteasr.providers.provider_registry',
+    **dict.fromkeys(('TermSearchWorker','parse_ai_game_terms','request_ai_game_terms'),'twobyteasr.glossary.ai_term_search'),
+    **dict.fromkeys(('TermLibraryPage','GlossaryPickerDialog','TERM_LIBRARY_PAGE_QSS','build_term_library_page_qss'),
+                    'twobyteasr.glossary.term_library_ui'),
+}
+
+
+def __getattr__(name):
+    from importlib import import_module
+    if name not in _LAZY_UI_EXPORTS:
+        raise AttributeError(name)
+    value=getattr(import_module(_LAZY_UI_EXPORTS[name]),name)
+    globals()[name]=value
+    return value
+
+
+def observed(action):
+    from functools import wraps
+    def decorate(function):
+        callback=None
+        @wraps(function)
+        def run(*args,**kwargs):
+            nonlocal callback
+            if callback is None:
+                from ..diagnostics.studio_events import observed as observe
+                callback=observe(action)(function)
+            return callback(*args,**kwargs)
+        return run
+    return decorate
+
+
 from ..providers.endpoint_editor_ui import (
     AsrModelsFetchWorker, ConnectionTester, EndpointEditor, PromptDialog, provider_for_stage,
     ProviderCLIUpdateWorker, ProviderConnectionTester, ProviderLoginWorker,
@@ -939,7 +966,7 @@ def persist_ai_configuration(
     )
     live_runtime = getattr(legacy, "RUNTIME_SETTINGS", None)
     if isinstance(live_runtime, dict):
-        GLOBAL_PROVIDER_REGISTRY.bind(live_runtime)
+        sys.modules[__name__].GLOBAL_PROVIDER_REGISTRY.bind(live_runtime)
         from ..providers.ai_config_state import trace_configuration
         trace_configuration('persisted', live_runtime)
     # 结构化留痕（绝不含密钥）：对照 UI 展示值与磁盘/运行时实际生效值。
@@ -1288,7 +1315,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # （识别记录随报告数增长），首页用不到。第一次进入时才构造（见
         # workshop_page / history_page / studio_page 属性）；被动检查用
         # built_page()，不会因此把整页建出来。
-        self.term_library_page = TermLibraryPage(self)
+        self.term_library_page = sys.modules[__name__].TermLibraryPage(self)
         self.term_library_page.recognition_requested.connect(self._return_to_settings)
         self.term_library_page.workshop_requested.connect(lambda: self._open_model_workshop(defer=True))
         self.term_library_page.history_requested.connect(self._open_recognition_history)
@@ -1338,6 +1365,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._apply_ui_language(refresh_all=False)
         self._encoder_capability_cancel = threading.Event()
         self._encoder_capability_worker = None
+        QTimer.singleShot(0, self, self._scan_export_encoders)
+        from ..exports.export_scratch import recover_background
+        QTimer.singleShot(0, self, recover_background)
         self._startup_background_ready_thread = None
         # P0: background preload of model install status + term index after first paint.
         # Never on click path; cheap FS/metadata only. No spinners.
@@ -1699,6 +1729,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         bind_text(self.header_status, '当前任务状态', property='accessibleName')
         self.header_status.hide()
         row.addStretch(1)
+        # 2026-12-09 (user): background exports and the export queue, shown only while there are some.
+        from ..exports.background_exports_ui import BackgroundExportButton
+        self.background_export_button = BackgroundExportButton(header_content)
+        row.addWidget(self.background_export_button)
         from ..design.presentation import button_role
         self.support_button = button_role(QPushButton(), "secondary", size="compact")
         self.support_button.setObjectName("supportEntry")
@@ -1842,6 +1876,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                      lambda: self._next_step_action("choose_plan"))
         menu.add_dots()
         menu.add_row("回报问题／导出诊断…", "遇到问题，把记录打包给我们", "fa5s.life-ring", self._open_diagnostics_dialog)
+        # 2026-12-03 / 12-10 (user): QQ 群、Discord、B 站… one click from 说明.
+        menu.add_row("加入群聊", "第一时间知道新版，问题直接找我", "fa5s.comments", self._open_community_dialog)
         menu.add_row("重新显示工作台操作提示", "工作台的小提示再出现一次", "fa5s.lightbulb", self._reset_teach_hints)
         # Right edge under the button's right edge: the button sits near the window's right side.
         from .help_menu import SHADOW
@@ -1851,6 +1887,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
     def _open_diagnostics_dialog(self):
         from ..diagnostics.diagnostics_report import open_diagnostics_dialog
         open_diagnostics_dialog(self)
+
+    def _open_community_dialog(self):
+        from .community_links import open_community_dialog
+        return open_community_dialog(self)
 
     def _anchor_header_mascot(self):
         # Retained for older audit hooks. The brand mark is now owned by the
@@ -2601,7 +2641,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 in_editor = studio is not None and self.pages.currentWidget() is studio and studio.project is not None
                 if not in_editor and enabled() and stage_cover(self) is not None:
                     session.view._entry_picture = self.grab()
-            session.recent_entries = self._loading_recent_entries()
+            session.recent_entries = self._loading_recent_entries(target)
             continuation = session.active or (session.state == 'failed' and session.path == target)
             previous_origin = session.return_target if continuation else None
             origin = previous_origin or ('hub' if self.pages.currentWidget() is self.built_page('studio') else 'home')
@@ -2616,7 +2656,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         session.present()
         return session
 
-    def _loading_recent_entries(self):
+    def _loading_recent_entries(self, target=None):
         """Recent projects for the loading page (cover, name, counts); never raises."""
         try:
             studio = self.built_page('studio')
@@ -2626,8 +2666,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 from ..projects.studio_project import studio_settings_path
                 payload = json.loads(studio_settings_path().read_text('utf-8-sig'))
                 records = payload.get('recent_projects', []) if isinstance(payload, dict) else []
-            from .home_studio_entry import recent_studio_entries
-            return recent_studio_entries(records, limit=50)
+            from .recent_project_checks import checked_entries
+            if target and all(str(r.get("path") if isinstance(r, dict) else r) != str(target) for r in records):
+                records = [dict(path=str(target), name=Path(target).stem), *records]
+            return checked_entries(self, records)
         except (OSError, ValueError, TypeError, AttributeError):
             return []
 
@@ -4034,6 +4076,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             notice = ""
         if notice:
             QTimer.singleShot(150, lambda msg=notice: self._show_startup_notice(msg))
+        try:
+            from ..projects.studio_project import studio_settings_path
+            from .settings_recovery_notice import watch_settings_recovery
+            self._settings_recovery_watch = watch_settings_recovery(self, studio_settings_path())
+        except OSError:
+            # An offline settings directory must not prevent the main window from opening.
+            pass
 
     def _show_startup_notice(self, message: str) -> None:
         """Non-blocking inline notice inside the main window for auto-recovered paths."""
@@ -4729,6 +4778,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         studio = self.built_page('studio')
         if getattr(getattr(studio, 'export_workspace', None), '_running', False):
             blockers.append(tr('视频导出正在进行'))
+        from ..exports.studio_render_queue import existing_render_queue
+        queue = existing_render_queue()
+        if queue is not None and queue.unfinished_count() and (queue.running or any(
+                row['status'] == 'Rendering' for row in queue.summaries())):
+            blockers.append(tr('后台导出正在进行'))
         workshop = self.built_page('workshop')
         active_download = getattr(workshop, '_active_download_dialog', None)
         if callable(active_download) and active_download() is not None:
@@ -5896,6 +5950,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             if not path_text or path_text in tried:
                 continue
             tried.add(path_text)
+            if record.get("cover_checked"):
+                wanted.append(record)
+                continue
             project = Path(path_text)
             cover_text = str(record.get("cover_path") or "")
             try:
@@ -5933,6 +5990,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             record_project_cover(path_text, cover)
         except OSError:
             pass
+        checks = self.__dict__.get('_recent_file_checks')
+        if checks:
+            for key in tuple(checks.cache):
+                if key[0] == path_text:
+                    checks.cache.pop(key, None)
         self._studio_recent_key = None
         self._refresh_studio_entry_card()
 
@@ -5941,7 +6003,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             return
         studio = self.built_page("studio")
         if studio is not None:
-            records = studio.recent_project_records()
+            records = studio._recent_records_unchecked()
         else:
             from ..projects.studio_project import studio_settings_path
             try:
@@ -5953,16 +6015,20 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 bind_text(self.studio_entry_recent, '工程记录读取失败：{exc}', exc=exc)
                 self.studio_entry_card.set_cover_path("")
                 return
-        from .home_studio_entry import latest_studio_entry, recent_studio_entries
-        self._request_missing_home_covers(records, studio)
-        name, cover_path = latest_studio_entry(records)
+        from .recent_project_checks import checked_entries
+        entries = checked_entries(self, records)
+        by_path = {str(r.get("path")): r for r in records if isinstance(r, dict)}
+        missing = [dict(by_path.get(e["path"], {}), path=e["path"], cover_checked=True)
+                   for e in entries[:12] if e["cover_checked"] and not e["cover"]]
+        self._request_missing_home_covers(missing, studio)
+        first = entries[0] if entries else {}
+        name = first.get("name", "")
         bind_text(self.studio_entry_recent, "最近：{name}", name=name) if name else bind_text(self.studio_entry_recent, "最近：暂无工程")
         card = getattr(self, "studio_entry_card", None)
         if card is not None:
-            card.set_cover_path(cover_path)
+            card.set_cover_image(first.get("cover_image"))
         hero = getattr(self, "studio_recent_hero", None)
         if hero is not None:
-            entries = recent_studio_entries(records, limit=50)
             key = (entries, current_language())
             if key != getattr(self, "_studio_recent_key", None):
                 self._studio_recent_key = key
@@ -6155,7 +6221,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         and clients created later observe this publication.
         """
         settings = self.legacy.RUNTIME_SETTINGS
-        GLOBAL_PROVIDER_REGISTRY.bind(settings)
+        sys.modules[__name__].GLOBAL_PROVIDER_REGISTRY.bind(settings)
         if getattr(self, '_recognition_page_deferred', False):
             return
         for editor in (self.polish_editor, self.group_editor):
@@ -6258,6 +6324,22 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         """Translation, 术语库校对 and 联网补充核验 may be used (the last _apply_ai_feature_gate answer)."""
         return _ai_unlocked(self)
 
+    SEARCH_UNSUPPORTED_LINE = "当前文字 AI 服务不能联网核验；DeepSeek 官方接口、阿里云百炼、Grok 账号、Google Antigravity 可以用"
+    SEARCH_DEEPSEEK_LINE = "仅本次任务启用；用你的 DeepSeek Key 搜索，每次最多查 30 个词，约 0.02 美元"
+
+    def _text_service_search_line(self) -> str:
+        """The note under 联网补充核验 for a service that can search; '' when it cannot."""
+        from ..glossary.domain_terms import transport_can_search
+        from ..providers.llm_config import effective_ai_identity
+        try:
+            identity = effective_ai_identity(self.legacy.RUNTIME_SETTINGS, 'polish')
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError):
+            return ''
+        if not transport_can_search(identity.get('provider'), str(identity.get('transport') or ''),
+                                    identity.get('base_url')):
+            return ''
+        return self.SEARCH_DEEPSEEK_LINE if identity.get('provider') == 'deepseek' else '仅本次任务启用；需可验证的搜索能力'
+
     def _apply_ai_feature_gate(self) -> None:
         """Grey out what needs the AI text service until it has a key and passed a test.
 
@@ -6283,15 +6365,21 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             terms.setEnabled(True)
             bind_text(terms, '使用本批已确认词库进行本地匹配；不需要启用 AI 断句。AI 校对与联网核验独立选择',
                       property='toolTip')
-        search = self.__dict__.get("term_search")
+        search, search_line = self.__dict__.get("term_search"), ''
         if search is not None:
-            if not ready:
+            # 2026-12-11: with a service that cannot search, the switch could be
+            # turned on and nothing ran; only the result said 「当前通道不支持」.
+            search_line = self._text_service_search_line() if ready else ''
+            searchable = bool(search_line)
+            if ready and not searchable:
+                line = self.SEARCH_UNSUPPORTED_LINE
+            if not searchable:
                 with QSignalBlocker(search):
                     search.setChecked(False)
-            search.setEnabled(ready)
+            search.setEnabled(searchable)
         note = self.__dict__.get("term_search_note")
         if note is not None:
-            bind_text(note, line or '仅本次任务启用；需可验证的搜索能力')
+            bind_text(note, line or search_line or '仅本次任务启用；需可验证的搜索能力')
             note.setProperty("tone", "warn" if line else "off")
             note.style().unpolish(note)
             note.style().polish(note)
@@ -9585,7 +9673,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if matcher is not None and mark_used:
             matcher.override()
         self._restore_glossary_switch()
-        GLOBAL_PROVIDER_REGISTRY.bind(settings)
+        sys.modules[__name__].GLOBAL_PROVIDER_REGISTRY.bind(settings)
         self.current_project_profile = profile
         self._applying_profile = True
         try:
@@ -10826,6 +10914,14 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
 
             api_label, _ready = _api_combo_label(models_cfg)
             primary_short["api"] = api_label
+            # 2026-12-09 (user): the card names the model, not the service it is
+            # bought through: "MAI 2.5" large, "OpenRouter" under it.
+            from ..providers.mai_transcribe import display_name as mai_display_name
+            mai_title = mai_display_name(models_cfg.get("qwen_asr_api_model"))
+            if mai_title:
+                channel = ASR_API_PRESETS.get(str(models_cfg.get("qwen_asr_api_provider") or "")) or {}
+                service = translate(str(channel.get("short") or ""), language)
+                primary_short["api"] = f"{mai_title} · {service}" if service else mai_title
         from ..recognition.recognition_choices import cloud_asr_readiness
         key_ready, block_reason = cloud_asr_readiness(models_cfg, typed_key=typed_key)
         # 2026-10-14: the timeline card names what really runs for the spoken
@@ -10934,6 +11030,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 # The sheet's thin rows name the service only; the model id stays in the tooltip.
                 preset = ASR_API_PRESETS.get(str(models_cfg.get("qwen_asr_api_provider") or "qwen31_filetrans")) or {}
                 short = str(preset.get("short") or short)
+                if role == "primary":
+                    from ..providers.mai_transcribe import display_name as mai_display_name
+                    short = mai_display_name(models_cfg.get("qwen_asr_api_model")) or short
             roles[role] = {
                 "backend": backend, "name": translate(labels.get(backend, backend), language),
                 "short": translate(short, language),
@@ -11011,6 +11110,21 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self.action_status.style().polish(self.action_status)
 
     # ------------------------------------------------------------ P0 background preload (after first paint, never on click)
+    def _scan_export_encoders(self):
+        capability_worker = None
+        try:
+            from twobyteasr.exports.studio_render import start_encoder_capability_scan
+
+            ffmpeg = APP_ROOT / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
+            if ffmpeg.is_file():
+                capability_worker = start_encoder_capability_scan(
+                    ffmpeg,
+                    cancel_event=self._encoder_capability_cancel,
+                )
+                self._encoder_capability_worker = capability_worker
+        except Exception:
+            pass
+
     def _background_preload(self):
         """Warm cheap caches so first click on ModelPicker/TermLibrary/Glossary/Technical is fast.
         - installed_model_keys FS scan (status)
@@ -11066,25 +11180,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                     pass
         except Exception:
             pass
-        capability_worker = None
-        try:
-            from twobyteasr.exports.studio_render import start_encoder_capability_scan
-
-            ffmpeg = APP_ROOT / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
-            if ffmpeg.is_file():
-                capability_worker = start_encoder_capability_scan(
-                    ffmpeg,
-                    cancel_event=self._encoder_capability_cancel,
-                )
-                self._encoder_capability_worker = capability_worker
-        except Exception:
-            pass
         _dt = (_t.perf_counter() - _t0) * 1000
         try:
             if GUI_PROFILE_ENABLED and _dt > 1:
                 print(f"[perf] _background_preload done ~{int(_dt)}ms")
         except Exception:
             pass
+        capability_worker = self._encoder_capability_worker
         if capability_worker is None:
             _startup_mark("BACKGROUND_READY", duration_ms=round(_dt, 3))
         else:
@@ -11774,7 +11876,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         import time as _t
         self._popup_click_ts = _t.perf_counter()
         self._popup_first_paint_title = "本批字幕使用的词库"
-        picker = GlossaryPickerDialog(self, self._modal_host.body)
+        picker = sys.modules[__name__].GlossaryPickerDialog(self, self._modal_host.body)
         def _after_close():
             chosen = picker.take_result()
             if chosen is not None:
@@ -14489,6 +14591,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                     QMessageBox.StandardButton.No)
                 if answer != QMessageBox.StandardButton.Yes:
                     return False
+            from ..exports.foreground_export_leave import prepare_to_leave
+            if not prepare_to_leave(getattr(studio, 'export_workspace', None), exiting=True):
+                return False
+            from ..exports.background_exports_ui import confirm_close_with_background_exports
+            if not confirm_close_with_background_exports(self):
+                return False
             guard = getattr(getattr(studio, 'project_controller', None), 'dirty_guard', None)
             prepared = getattr(self, '_pending_update', None)
             def resume_close():
@@ -14502,6 +14610,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.close()
 
     def closeEvent(self, event):
+        from ..local_models.model_removal_jobs import defer_close
+        if defer_close(self):
+            event.ignore()
+            return
         repair = self.__dict__.get('_ai_repair')
         if repair is not None and repair.state == 'running':
             worker = repair.worker
@@ -14789,8 +14901,12 @@ def run_desktop_app(
     startup_window.present()
     # 2026-10-14: a fresh install is offered the quick chooser once, after the
     # window shows; upgraded users and double-clicked projects never are.
-    if startup_page == "recognition":
-        QTimer.singleShot(600, lambda: _offer_first_run_setup(window))
+    # 2026-12-10 (user): the first start of a version (or the very first run) opens 加入群聊
+    # first, once per version; the chooser and tutorial wait until it is closed.
+    def offer_community_then_first_run():
+        from .community_links import offer_community_once
+        offer_community_once(window, (lambda: _offer_first_run_setup(window)) if startup_page == "recognition" else None)
+    QTimer.singleShot(600, offer_community_then_first_run)
     if os.environ.get("TWOBYTEASR_STARTUP_OPEN_STUDIO") == "1" or os.environ.get("TWOBYTEASR_STARTUP_RAISE") == "1":
         # Instrumented startup route: navigate to the Studio Project Library as
         # if the user clicked the workbench entry, keeping the audit on the

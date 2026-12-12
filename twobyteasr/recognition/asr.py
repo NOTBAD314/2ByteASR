@@ -1011,15 +1011,38 @@ def resolve_whisper_local_source():
     return ""
 
 
-def transcribe_whisper_reference(audio_path, speech_regions, shared_audio=None):
+def transcribe_whisper_reference(audio_path, speech_regions, shared_audio=None, *, model_dir=None):
     """Produce review chunks with the pinned local Whisper large-v3-turbo model."""
     import gc
     from ..subtitle_rules.language_rules import active_task_language, normalize_language
+    if getattr(sys, "frozen", False):
+        source = resolve_whisper_local_source()
+        if not source:
+            raise RuntimeError("Whisper large-v3-turbo 未完整安装，请先在模型工坊下载。")
+        with tempfile.TemporaryDirectory(prefix="whisper_worker_") as tmp:
+            folder = Path(tmp)
+            if shared_audio is not None:
+                audio_path = folder / "audio.wav"
+                write_pcm16_wav(str(audio_path), shared_audio)
+            manifest, output = folder / "manifest.json", folder / "result.json"
+            language = normalize_language(get_runtime_context().requested_language)
+            if language == 'auto':
+                language = normalize_language(active_task_language())
+            manifest.write_text(json.dumps(dict(path=os.path.abspath(audio_path), regions=speech_regions,
+                                               language=language)), encoding="utf-8")
+            worker = os.path.join(os.path.abspath(SCRIPT_DIR), "sensevoice_worker.py")
+            result = _run_isolated_asr_worker(
+                [_main_worker_python(), "-I", "-X", "utf8", worker, "--model-key", "whisper_turbo",
+                 "--model-dir", source, "--manifest", str(manifest), "--output", str(output)],
+                str(output), model_id="WHISPER", audio_input="shared_audio", model_path=source, entrypoint="sensevoice_worker.py")
+            if result.get("silent"):
+                raise NoRecognizedTextError("Whisper 没有生成有效文字。")
+            return result["results"]
     import torch
     from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
     from twobyteasr.model_integrity import verify_model_files
 
-    source = resolve_whisper_local_source()
+    source = model_dir or resolve_whisper_local_source()
     if not source:
         raise RuntimeError("Whisper large-v3-turbo 未完整安装，请先在模型工坊下载。")
     verify_model_files("whisper_turbo", source)
@@ -1096,7 +1119,7 @@ def transcribe_whisper_reference(audio_path, speech_regions, shared_audio=None):
                 flush=True,
             )
         if not references:
-            raise RuntimeError("Whisper 没有生成有效文字。")
+            raise NoRecognizedTextError("Whisper 没有生成有效文字。")
         print(f"   [完成] Whisper：{len(references)}/{len(chunks)} 个复核短块。")
         return references
     finally:
@@ -1168,9 +1191,10 @@ def resolve_funasr_local_source(model_key):
 
 
 class NoRecognizedTextError(RuntimeError):
-    """SenseVoice / Fun-ASR Nano answered every chunk and none held any text.
+    """The model answered every chunk and none held any text.
 
-    Incremental recognition skips such a chunk as silence. 2026-10-23 (user
+    FireRed raises it too since 2026-12-11. SenseVoice / Fun-ASR Nano:
+    incremental recognition skips such a chunk as silence. 2026-10-23 (user
     log): it matched only the in-process wording, so the packaged app's worker
     (tags such as <|BGM|> and nothing else) discarded the whole incremental run.
     """
@@ -1349,14 +1373,18 @@ def transcribe_paraformer_timeline(audio_source, *, force=False):
     model = None
     wav_path = ""
     try:
-        model, device = _load_funasr_model("paraformer")
-        handle = tempfile.NamedTemporaryFile(prefix="2byteasr_paraformer_", suffix=".wav", delete=False)
-        wav_path = handle.name
-        handle.close()
-        write_pcm16_wav(wav_path, audio)
-        print(f"   加载 Paraformer，生成中文时间戳（{device}）...")
-        rows = _funasr_generate(model, wav_path, "paraformer") or []
-        row = rows[0] if isinstance(rows, list) and rows else rows
+        if getattr(sys, "frozen", False):
+            chunk = dict(start=0., end=len(audio) / AUDIO_SAMPLE_RATE, audio=(audio, AUDIO_SAMPLE_RATE))
+            row, = _transcribe_funasr_worker("paraformer", [chunk], native=True)
+        else:
+            model, device = _load_funasr_model("paraformer")
+            handle = tempfile.NamedTemporaryFile(prefix="2byteasr_paraformer_", suffix=".wav", delete=False)
+            wav_path = handle.name
+            handle.close()
+            write_pcm16_wav(wav_path, audio)
+            print(f"   加载 Paraformer，生成中文时间戳（{device}）...")
+            rows = _funasr_generate(model, wav_path, "paraformer") or []
+            row = rows[0] if isinstance(rows, list) and rows else rows
         tokens = funasr_timestamp_tokens(row, source="paraformer")
         if not tokens and isinstance(row, dict):
             # Keep Paraformer usable across hub/model revisions which omit CIF
@@ -1388,6 +1416,8 @@ def transcribe_paraformer_timeline(audio_source, *, force=False):
     except CancelledError:
         raise
     except Exception as exc:
+        if force:
+            raise
         print(f"   [警告] Paraformer 时间轴失败，保留 MOSS 粗时间轴：{exc}")
         add_review_item(0.0, "时间轴模型失败", str(exc)[:160], priority=2)
         return []
@@ -1542,8 +1572,14 @@ def build_qwen_asr_chunks(
     for start, end in merged_ranges:
         piece_start = start
         while end - piece_start > limit_seconds:
-            pieces.append((piece_start, piece_start + limit_seconds, piece_start == start, False))
-            piece_start += limit_seconds
+            cut = piece_start + limit_seconds
+            if chunk_seconds is None and limit_seconds >= 2:
+                from .quiet_cut import quiet_offset
+                right = round(cut * sampling_rate)
+                left = max(round(piece_start * sampling_rate), right - sampling_rate)
+                cut = (left + quiet_offset(audio[left:right], sampling_rate)) / sampling_rate
+            pieces.append((piece_start, cut, piece_start == start, False))
+            piece_start = cut
         if end > piece_start:
             pieces.append((piece_start, end, piece_start == start, True))
 
@@ -1934,14 +1970,16 @@ class _AsrApiThrottle:
         self._next_allowed = 0.0
         self._success_streak = 0
 
-    def acquire(self) -> None:
+    def acquire(self, check=None, deadline=None) -> None:
         while True:
+            if check is not None:
+                check()
             with self._lock:
                 wait = self._next_allowed - time.monotonic()
                 if wait <= 0:
                     self._next_allowed = time.monotonic() + self._min_interval
                     return
-            time.sleep(min(wait, 0.5))
+            time.sleep(min(wait, .5, max(0., deadline-time.monotonic()) if deadline is not None else .5))
 
     def report_429(self, retry_after: float = 0.0) -> None:
         with self._lock:
@@ -2102,6 +2140,16 @@ def _is_credit_hold(response) -> bool:
     return "in-flight" in text.lower()
 
 
+def _save_api_evidence(root, name, value):
+    # A diagnostic write can also fail after a successful, billable POST.
+    from .speaker_evidence import save_speaker_evidence
+    try:
+        save_speaker_evidence(root, name, value)
+    except OSError as exc:
+        import logging
+        logging.getLogger(__name__).warning("ASR 诊断缓存未保存，继续处理当前响应：%s", exc)
+
+
 def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     """Call DashScope or OpenAI-compatible ASR for one short 16 kHz mono chunk."""
     import requests as requests_package
@@ -2115,8 +2163,12 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     validate_qwen_asr_endpoint(endpoint)
     requests_module = requests_module or requests_package
     wav_data = _pcm16_wav_bytes(audio)
+    from .asr_request_budget import Exhausted, RequestBudget, SubmissionUncertain
+    budget = endpoint.get("_chunk_budget")
     request_token = get_runtime_context().cancellation_token
-    def check_request_cancelled():
+    def check_request_cancelled(check_deadline=True):
+        if check_deadline and budget is not None:
+            budget.check_time()
         if request_token is not None:request_token.raise_if_cancelled()
         else:_raise_if_queue_cancelled()
     protocol = endpoint.get("protocol", "dashscope_multimodal")
@@ -2140,7 +2192,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
         context_sent=bool(context_supported and context),
         **(_qwen_context_receipt(context) if context_supported else {
             "prompt_version": "unsupported-context", "context_sha256": "", "content_scene": {}}))
-    from .speaker_evidence import save_speaker_evidence, public_request
+    from .speaker_evidence import public_request
     evidence_root = endpoint.get("audit_root", "")
     request_id = str(endpoint.get("audit_request", "request"))
     if protocol == "dashscope_multimodal":
@@ -2181,14 +2233,16 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     long_mai = fast_mai and seconds > 360 and not repair
     split_upload = long_mai or bool(endpoint.get("_mai_split_child"))
     # Keep retry payloads bounded when the encoder is missing or rejects a long upload.
-    use_mp3 = fast_mai and not repair and (is_openrouter_json or (is_vercel and seconds >= 30))
+    use_mp3 = fast_mai and not repair and (is_openrouter_json or (is_mai_direct and seconds >= 30))
     compressed = _mp3_upload_bytes(wav_data) if use_mp3 else None
-    if long_mai and use_mp3 and not compressed:
+    # Azure takes the same range as WAV (250 MB); the gateways do not.
+    if long_mai and use_mp3 and not compressed and not is_azure_speech:
         raise _MaiTransient("MP3 编码失败")
     audio_format = "mp3" if compressed else "wav"
     audio_data = compressed or wav_data
     audio_b64 = base64.b64encode(audio_data).decode("ascii") if is_openrouter_json or is_vercel else None
     speaker_limit_ok = mai.speaker_limit(endpoint.get("expected_speakers")) is not None
+    split_on_refusal = long_mai and is_mai_direct and seconds > mai.SPLIT_ON_REFUSAL_SECONDS
     # 三十五轮：verbose_json 换取 segment/word 级时间戳（MAI-Transcribe-2 等），
     # 服务商拒收时同轮降级 json；降级记忆跨重试保留。
     verbose_ok = is_transcription
@@ -2236,14 +2290,14 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     ):
         body = _openrouter_body(with_granularities, with_verbose, with_provider)
         record_request(endpoint, body)
-        save_speaker_evidence(evidence_root, f"{request_id}-sent-{time.time_ns()}",
+        _save_api_evidence(evidence_root, f"{request_id}-sent-{time.time_ns()}",
             public_request(endpoint, audio_format=audio_format, audio_base64_chars=len(audio_b64),
                            **{k:v for k,v in body.items() if k != "input_audio"}))
         if gate is not None:
             gate.check()
         from contextlib import nullcontext
         with gate.slot(check_request_cancelled) if gate is not None else nullcontext():
-            return requests_module.post(
+            return post(
                 endpoint["url"],
                 headers={
                     "Authorization": f"Bearer {endpoint['api_key']}",
@@ -2262,27 +2316,52 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
         if is_azure_speech:
             definition = mai.azure_definition(endpoint, **options)
             record_request(endpoint, definition)
-            save_speaker_evidence(evidence_root, f"{request_id}-sent-{time.time_ns()}",
+            _save_api_evidence(evidence_root, f"{request_id}-sent-{time.time_ns()}",
                 public_request(endpoint, definition=definition))
-            return requests_module.post(
+            return post(
                 endpoint["url"],
                 headers={"Ocp-Apim-Subscription-Key": endpoint["api_key"]},
-                files={"audio": ("chunk.wav", wav_data, "audio/wav"),
+                files={"audio": (("chunk.mp3", compressed, "audio/mpeg") if audio_format == "mp3"
+                                 else ("chunk.wav", wav_data, "audio/wav")),
                        "definition": (None, mai.definition_json(definition), "application/json")},
                 timeout=(20, max(180, min(300, 60 + seconds / 5))),
             )
         body = mai.vercel_body(endpoint, audio_b64, **options)
         body["mediaType"] = "audio/mpeg" if audio_format == "mp3" else "audio/wav"
         record_request(endpoint, body["providerOptions"])
-        save_speaker_evidence(evidence_root, f"{request_id}-sent-{time.time_ns()}",
+        _save_api_evidence(evidence_root, f"{request_id}-sent-{time.time_ns()}",
             public_request(endpoint, **{k: v for k, v in body.items() if k != "audio"}))
-        return requests_module.post(endpoint["url"], headers=mai.vercel_headers(endpoint), json=body,
+        return post(endpoint["url"], headers=mai.vercel_headers(endpoint), json=body,
                                     timeout=(15, 120 if fast_mai else 180))
 
     # 四十四轮：429/5xx 重试从 3 次亚秒退避改为 6 次指数退避（1.5→20s 封顶，
     # 尊重 Retry-After），且全部请求过进程级自适应节流器——并发下也不会
     # 在限流窗口内连环撞墙（用户实录 590 块大面积 429 根因）。
     bounded = fast_mai
+    if budget is None and not bounded:
+        budget = RequestBudget()
+    def post(*args, timeout, **kwargs):
+        if budget is None:
+            return requests_module.post(*args, timeout=timeout, **kwargs)
+        timeout = budget.timeout(timeout)  # refusal here is before dispatch
+        try:
+            if requests_module is requests_package and requests_module.post is requests_package.api.post:
+                from ..providers.cloud_http_post import post as bounded_post
+                response = bounded_post(*args, budget=budget, check=check_request_cancelled, timeout=timeout, **kwargs)
+            else:
+                response = requests_module.post(*args, timeout=timeout, **kwargs)
+        except requests_package.ConnectTimeout:
+            raise  # the connection was never established
+        except (Exhausted, requests_package.Timeout, TimeoutError) as exc:
+            raise SubmissionUncertain("请求已超时，服务端可能已受理，不自动重发") from exc
+        except requests_package.ConnectionError as exc:
+            # requests wraps urllib3's ReadTimeoutError while consuming a body.
+            if "read timed out" in str(exc).lower():
+                raise SubmissionUncertain("读取响应超时，服务端可能已受理，不自动重发") from exc
+            raise
+        if response.status_code in (408, 504):
+            raise SubmissionUncertain(f"HTTP {response.status_code} 超时，服务端可能已受理，不自动重发")
+        return response
     gate = endpoint.get("_mai_batch")
     attempts = 1 if repair else (4 if bounded else 6)
     transient = 0
@@ -2294,8 +2373,11 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
         check_request_cancelled()
         if gate is not None:
             gate.check()
-        _ASR_API_THROTTLE.acquire()
-        save_speaker_evidence(evidence_root, f"{request_id}-attempt{attempt}-request",
+        if budget is None:
+            _ASR_API_THROTTLE.acquire()
+        else:
+            _ASR_API_THROTTLE.acquire(check_request_cancelled, budget.deadline)
+        _save_api_evidence(evidence_root, f"{request_id}-attempt{attempt}-request",
             public_request(endpoint, audio_seconds=len(audio)/AUDIO_SAMPLE_RATE, audio_format=audio_format,
                 response_format="verbose_json" if verbose_ok else "json",
                 timestamp_granularities=["segment","word"] if is_openrouter_json and granularities_ok else [],
@@ -2303,6 +2385,8 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
         try:
             if is_mai_direct:
                 response = _post_mai_direct(phrases_ok, mai_locale_ok, mai_extras_ok)
+                if split_on_refusal and response.status_code == 400:
+                    raise _MaiTransient("HTTP 400：整段没有被接受，切开再传")
                 if not repair and response.status_code == 400 and speaker_limit_ok:
                     speaker_limit_ok = False
                     response = _post_mai_direct(phrases_ok, mai_locale_ok, mai_extras_ok)
@@ -2365,7 +2449,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 if protocol == "openai_transcription":
                     data["model"] = endpoint["model"]
                 record_request(endpoint, data)
-                response = requests_module.post(
+                response = post(
                     endpoint["url"],
                     headers=headers,
                     files={"file": ("chunk.wav", wav_data, "audio/wav")},
@@ -2375,7 +2459,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 if not repair and response.status_code == 400 and verbose_ok:
                     verbose_ok = False
                     record_request(endpoint, data)
-                    response = requests_module.post(
+                    response = post(
                         endpoint["url"],
                         headers=headers,
                         files={"file": ("chunk.wav", wav_data, "audio/wav")},
@@ -2384,7 +2468,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                     )
             else:
                 record_request(endpoint, body.get('parameters', {}).get('asr_options', {}))
-                response = requests_module.post(
+                response = post(
                     endpoint["url"],
                     headers={
                         "Authorization": f"Bearer {endpoint['api_key']}",
@@ -2393,7 +2477,9 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                     json=body,
                     timeout=(10, 180),
                 )
-            check_request_cancelled()
+            # Do not throw away a successful response that crossed the deadline
+            # on its way back from the transport process.
+            check_request_cancelled(check_deadline=response.status_code != 200)
             try:
                 payload = response.json()
             except ValueError:
@@ -2401,7 +2487,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 if response.status_code == 200:
                     raise
                 payload = {"message": str(getattr(response, "text", "") or "")[:300]}
-            save_speaker_evidence(evidence_root, f"{request_id}-attempt{attempt}-raw", payload)
+            _save_api_evidence(evidence_root, f"{request_id}-attempt{attempt}-raw", payload)
             if response.status_code == 200 and is_mai_direct:
                 payload = {**(mai.azure_to_verbose(payload) if is_azure_speech else mai.vercel_to_verbose(payload)),
                            "usage": payload.get("usage") if isinstance(payload, dict) else None}
@@ -2426,7 +2512,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                     if text:
                         return clean_subtitle_text(text)
                     raise RuntimeError("ASR API 返回成功，但没有识别文本。")
-                save_speaker_evidence(evidence_root, f"{request_id}-attempt{attempt}-raw", payload)
+                _save_api_evidence(evidence_root, f"{request_id}-attempt{attempt}-raw", payload)
                 segments = _extract_transcription_segments(payload)
                 words = _extract_transcription_words(payload)
                 text = clean_subtitle_text(str(payload.get("text", "") or ""))
@@ -2450,7 +2536,8 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
             status = response.status_code
             if bounded and not repair and (status in {408, 413, 504}
                     or (split_upload and status in {500, 502, 503})
-                    or (long_mai and audio_format == "mp3" and status in {400, 415, 422})):
+                    or (long_mai and audio_format == "mp3"
+                        and status in ({400} if is_azure_speech else {400, 415, 422}))):
                 raise _MaiTransient(last_error)
             if bounded and status in {500, 502, 503}:
                 transient += 1
@@ -2463,7 +2550,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 _ASR_API_THROTTLE.report_429(_retry_after_seconds(response))
             if not format_error and response.status_code not in {429, 500, 502, 503, 504}:
                 break
-        except (CancelledError, _MaiOutage, _MaiTransient):
+        except (CancelledError, Exhausted, _MaiOutage, _MaiTransient):
             raise
         except Exception as exc:
             last_error = exc
@@ -2531,15 +2618,15 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
 
     runtime_settings = _legacy_runtime_value("RUNTIME_SETTINGS", RUNTIME_SETTINGS)
     endpoint = dict(_endpoint or qwen_asr_endpoint_from_settings(runtime_settings))
-    from .speaker_evidence import save_speaker_evidence, scope_request_speakers
+    from .speaker_evidence import scope_request_speakers
     if not endpoint.get("audit_root") and os.path.isfile(audio_path):
         endpoint["audit_root"] = str(Path(media_cache_context(audio_path)["cache_dir"]) / "speaker-evidence")
     endpoint.setdefault("audit_root", "")
-    save_speaker_evidence(endpoint["audit_root"], "request-ranges",
+    _save_api_evidence(endpoint["audit_root"], "request-ranges",
         [{"request":i,"start":c["start"],"end":c["end"],"samples":len(c["audio"][0])} for i,c in enumerate(chunks)])
     def normalize(result, index):
         rows = _api_transcription_rows(result, chunks[index])
-        save_speaker_evidence(endpoint["audit_root"], f"chunk{index}-normalized", rows)
+        _save_api_evidence(endpoint["audit_root"], f"chunk{index}-normalized", rows)
         return scope_request_speakers(rows,index,len(chunks))
     display = asr_api_display(endpoint)
     context = _context if _context is not None else build_qwen_asr_context(audio_path)
@@ -2557,8 +2644,27 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
     bounded = uses_fast_requests(endpoint) and not endpoint.get("language_guard_repair")
     batch = _MaiBatch() if bounded and endpoint.get("protocol") == OPENROUTER_PROTOCOL else None
 
+    from .asr_request_budget import RequestBudget, SubmissionUncertain, gap as failed_gap
+    recovery_budgets = {}
+    no_replay = set()
+    paid = None
+    use_saved = not getattr(get_runtime_context(), "force_refresh_api_cache", False)
+    if bounded:
+        from .paid_asr_cache import PaidChunks
+        paid = PaidChunks(endpoint.get("audit_root") or CACHE_ROOT, endpoint, context,
+                          get_runtime_context().requested_language)
+
+    def save_paid(address, **value):
+        try:
+            paid.save(address, **value)
+        except OSError as exc:
+            import logging
+            logging.getLogger(__name__).warning("MAI 分段缓存未保存，继续使用本次结果：%s", exc)
+
     def request_chunk(index, chunk):
         options = {**endpoint, "audit_request": f"chunk{index}", "language_request_index": index}
+        if not bounded:
+            options["_chunk_budget"] = RequestBudget()
         if batch is not None:
             options["_mai_batch"] = batch
         audio = chunk["audio"][0]
@@ -2569,14 +2675,27 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
             scoped_options = {**options, "audit_request": name}
             if depth:
                 scoped_options["_mai_split_child"] = True
+            path = paid.path(audio[lo:hi], index, chunk["start"], chunk["end"], lo, hi) if paid else None
+            saved = paid.read(path) if path is not None and use_saved else {}
+            cut = saved.get("split")
+            if isinstance(cut, int) and lo < cut < hi:
+                return send(lo, cut, 2 * node + 1, depth + 1) + send(cut, hi, 2 * node + 2, depth + 1)
             try:
-                result = call_qwen_asr_api(audio[lo:hi], context, endpoint=scoped_options)
+                if "response" in saved:
+                    result = saved["response"]
+                    record_run_event("mai_paid_chunk_reused", request=name)
+                else:
+                    result = call_qwen_asr_api(audio[lo:hi], context, endpoint=scoped_options)
+                    if paid is not None:
+                        save_paid(path, response=result)
             except _MaiTransient as exc:
                 if not bounded or depth >= 2 or hi - lo < 180 * AUDIO_SAMPLE_RATE:
                     raise
                 middle = (lo + hi) // 2
                 radius = min(20 * AUDIO_SAMPLE_RATE, (hi - lo) // 8)
                 cut = quietest_cut(audio, middle - radius, middle + radius, middle)
+                if paid is not None:
+                    save_paid(path, split=int(cut))
                 record_run_event("asr_request_split", backend="api", request=name,
                     split_seconds=chunk["start"] + cut / AUDIO_SAMPLE_RATE, reason=str(exc)[:160])
                 return (send(lo, cut, 2 * node + 1, depth + 1)
@@ -2645,12 +2764,14 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                     if "HTTP 429" in str(exc):
                         rate_limited = True
                     failed_indices.add(index)
+                    if isinstance(exc, SubmissionUncertain):
+                        no_replay.add(index)
                     print(f"      [警告] {display} 短块 {index + 1}/{len(chunks)} 失败：{exc}")
                     continue
                 failed_indices.discard(index)
                 if bounded and isinstance(result, list):
                     results[index] = result
-                    save_speaker_evidence(endpoint["audit_root"], f"chunk{index}-normalized", result)
+                    _save_api_evidence(endpoint["audit_root"], f"chunk{index}-normalized", result)
                     progress.complete(index, result)
                     continue
                 if isinstance(result, dict):
@@ -2686,7 +2807,7 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
     else:
         pool.shutdown(wait=True)
     if split_failures:
-        save_speaker_evidence(endpoint["audit_root"], "failed-request-ranges",
+        _save_api_evidence(endpoint["audit_root"], "failed-request-ranges",
             [dict(request=i, start=chunks[i]["start"], end=chunks[i]["end"], reason=split_failures[i][:160])
              for i in sorted(split_failures)])
         first = min(split_failures)
@@ -2697,7 +2818,10 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
         if not failed_indices:
             break
         _raise_if_queue_cancelled()
-        pending_retry = sorted(failed_indices)
+        pending_retry = sorted(i for i in failed_indices - no_replay
+                               if i not in recovery_budgets or not recovery_budgets[i].exhausted())
+        if not pending_retry:
+            break
         print(
             f"   [补扫 {sweep + 1}/4] {display}：重试 {len(pending_retry)} 个失败短块"
             "（限流退避后串行重放）…"
@@ -2706,12 +2830,18 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                          sweep=sweep + 1, max_sweeps=4, chunks=len(pending_retry), total_batches=len(chunks))
         for index in pending_retry:
             _raise_if_queue_cancelled()
+            # Allocate when this range reaches the front of the serial recovery queue.
+            if index not in recovery_budgets:
+                recovery_budgets[index] = RequestBudget.recovery()
             try:
                 result = call_qwen_asr_api(chunks[index]["audio"][0], context,
-                    endpoint={**endpoint,"audit_request":f"chunk{index}-retry{sweep}","language_request_index":index})
+                    endpoint={**endpoint,"audit_request":f"chunk{index}-retry{sweep}","language_request_index":index,
+                              "_chunk_budget":recovery_budgets[index]})
             except CancelledError:
                 raise
             except Exception as exc:
+                if isinstance(exc, SubmissionUncertain):
+                    no_replay.add(index)
                 print(f"      [警告] {display} 短块 {index + 1}/{len(chunks)} 重试失败：{exc}")
                 continue
             failed_indices.discard(index)
@@ -2729,22 +2859,29 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                 ]
             # A recovered chunk shows at once instead of after the last sweep.
             progress.complete(index, results[index] or [])
+    if no_replay:
+        print(f"   [提示] {len(no_replay)} 个短块超时后未重发，服务端可能已受理；手动重跑前请核对用量。")
     if failed_indices:
-        missing_ms = sum(
-            int(chunks[index]["end"]) - int(chunks[index]["start"])
-            for index in failed_indices
-        )
+        if len(failed_indices) < len(chunks):
+            for index in failed_indices:
+                chunk = chunks[index]
+                results[index] = [failed_gap(chunk['start'], chunk['end'], index, len(chunks),
+                                             endpoint.get('provider') or 'api',
+                                             'submission_uncertain' if index in no_replay else 'request_failed')]
+        missing_seconds = sum(float(chunks[i]["end"])-float(chunks[i]["start"]) for i in failed_indices)
         print(
             f"   [警告] {display}：{len(failed_indices)} 个短块最终失败"
-            f"（约 {missing_ms / 1000:.0f} 秒素材无字幕，可重跑识别补齐）"
+            f"（约 {missing_seconds:.0f} 秒素材无字幕，可重跑识别补齐）"
         )
     for index, rows in enumerate(results):
         if rows and index not in progress.completed:progress.complete(index,rows,force=index==len(results)-1)
     progress.complete(max(progress.completed,default=0),[],force=True)
     references = [row for item in results if item for row in item]
-    save_speaker_evidence(endpoint["audit_root"], "merged", references)
+    _save_api_evidence(endpoint["audit_root"], "merged", references)
     if not references:
         hint = "（检测到限流 HTTP 429：请稍后重试或降低并发）" if rate_limited else ""
+        if no_replay:
+            hint += "服务端可能已受理超时的短块，未自动重发，请先核对用量。"
         raise RuntimeError(
             f"{display} 没有成功返回任何短块。请检查 API Key、余额和网络。{hint}"
         )
@@ -3269,7 +3406,8 @@ def transcribe_qwen_reference(
             return []
         try:
             audio = shared_audio if shared_audio is not None else decode_audio_to_array(audio_path)
-            return cohere_backend.transcribe(backend, audio, speech_regions, task)
+            return [row for row in cohere_backend.transcribe(backend, audio, speech_regions, task)
+                    if not row.get("cloud_gap")]
         except CancelledError:
             raise
         except Exception as exc:
@@ -3601,6 +3739,8 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
                                  **{k: v for k, v in event.items() if k != 'event'})
                 if event_handler is not None:
                     event_handler(event)
+            if event_handler is not None and line.startswith('[2BYTEASR_COHERE] '):
+                event_handler(json.loads(line[len('[2BYTEASR_COHERE] '):]))
             if line.startswith('[2BYTEASR_SPEAKER] '):
                 event=json.loads(line[len('[2BYTEASR_SPEAKER] '):])
                 record_run_event('speaker_progress',worker_pid=process.pid,**event)
@@ -3814,7 +3954,10 @@ def _parse_firered_alignment_telemetry(stdout):
     return samples[-8:]
 
 
-def _transcribe_firered_worker(audio, audio_seconds, firered_dir, *, speech_regions=None, beam_size=3, review_plan=None):
+def _transcribe_firered_worker(audio, audio_seconds, firered_dir, *, speech_regions=None, beam_size=3, review_plan=None,
+                               recheck_silence=False):
+    """``recheck_silence``: FireRed's words are the answer here, not evidence beside another
+    recognizer, so a window it gave up on is heard again (firered_silence_recheck)."""
     from .cache import media_cache_context, file_digest
     from .run_context import get_runtime_context
     from twobyteasr.model_integrity import locked_model
@@ -3868,7 +4011,7 @@ def _transcribe_firered_worker(audio, audio_seconds, firered_dir, *, speech_regi
         checkpoint_root=str(Path(cache['cache_dir'])/'firered-windows'/fingerprint(checkpoint_identity)) if cache else ''
         if context.long_pipeline is not None:context.long_pipeline.set_timeline_plan(jobs)
         Path(manifest).write_text(json.dumps({"jobs": jobs, 'checkpoint_root':checkpoint_root,
-            'checkpoint_identity':checkpoint_identity}, ensure_ascii=False), encoding="utf-8")
+            'checkpoint_identity':checkpoint_identity, 'silence_recheck':bool(recheck_silence)}, ensure_ascii=False), encoding="utf-8")
         from .cache import record_run_event
         record_run_event('firered_audio_prepared',elapsed_ms=round((time.perf_counter()-segmentation_started)*1000,3),
             chunk_count=len(jobs), audio_seconds=audio_seconds, coverage='vad_gaps' if sparse else 'full_audio',
@@ -3896,6 +4039,8 @@ def _transcribe_firered_worker(audio, audio_seconds, firered_dir, *, speech_regi
             normalized_segment_count=len(normalized["segments"]),
         )
         actual=payload.get('telemetry') or {}
+        from .firered_silence_recheck import counts
+        rechecked, recovered = counts(payload.get('results') or ())
         record_run_event('firered_review_completed',mode='gap_only' if sparse else 'full',
             full_grid_windows=len(grid),scheduled_windows=len(jobs),computed_windows=actual.get('computed_chunks',0),
             silent_windows=sum(bool(j.get('silent')) for j in jobs),reused_windows=actual.get('reused_chunks',payload.get('reused_chunks',0)),
@@ -3903,11 +4048,15 @@ def _transcribe_firered_worker(audio, audio_seconds, firered_dir, *, speech_regi
             mapped_segments=len(normalized['segments']),
             untrusted_windows=len(normalized.get('metadata',{}).get('unusable_windows',())),
             source_gap_count=len(review_plan.gaps) if sparse else None,
+            silence_rechecked_windows=rechecked, silence_recovered_windows=recovered,
             processed_seconds=round(sum(j['duration'] for j in jobs if not j.get('silent')),3))
         if jobs and all(j.get('silent') for j in jobs):
             normalized['metadata']['no_speech_windows']=True
         if not normalized["segments"] and not sparse and not all(j.get('silent') for j in jobs):
-            raise RuntimeError("FireRed worker returned no parsed tokens")
+            minutes, seconds = divmod(round(audio_seconds), 60)
+            raise NoRecognizedTextError(
+                f"FireRed 听完了{f' {minutes} 分' if minutes else ''} {seconds} 秒的音频，没有认出任何说话内容。"
+                "请确认这段音频里有人说话，并且人声没有被游戏声或音乐盖住。")
         return normalized
 
 
@@ -3989,11 +4138,14 @@ def _transcribe_qwen_worker(audio, chunks, model_path, *, context, evidence_root
                     "language": str(value.get("language") or ""),
                     "generation": value.get('generation', {}), "source_window_id":value['segment_id']})
         if not references:
+            if all(isinstance(v.get("text"), str) and not v["text"].strip()
+                   and not generation_incomplete(v.get("generation")) for v in values):
+                raise NoRecognizedTextError("Qwen3-ASR 没有生成有效文字。")
             raise RuntimeError("Qwen worker returned no parsed text")
         return references
 
 
-def _transcribe_funasr_worker(model_key, chunks):
+def _transcribe_funasr_worker(model_key, chunks, *, native=False):
     """Frozen-mode FunASR route: one main-venv subprocess for all chunks."""
     from twobyteasr.system.runtime_registry import resolve_runtime_python
 
@@ -4034,6 +4186,10 @@ def _transcribe_funasr_worker(model_key, chunks):
             entrypoint="sensevoice_worker.py",
         )
         values = payload.get("results", []) if isinstance(payload, dict) else []
+        if len(values) != len(chunks):
+            raise RuntimeError(f"{model_key} worker returned {len(values)} of {len(chunks)} results")
+        if native:
+            return values
         references = []
         for chunk, value in zip(chunks, values):
             text = _clean_funasr_text(str(value.get("text", "")))
@@ -4053,7 +4209,8 @@ def _transcribe_funasr_worker(model_key, chunks):
         return references
 
 
-def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, force=False, speech_regions=None, review_plan=None):
+def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, force=False, speech_regions=None, review_plan=None,
+                                 recheck_silence=False):
     """FireRed 提供第二份文字证据和可信边界，不直接覆盖主转写。"""
     use_firered = bool(
         _legacy_runtime_value(
@@ -4071,12 +4228,14 @@ def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, fo
             f"FireRed-AED runtime missing: source={FIRERED_SOURCE_DIR!r}, model={firered_dir!r}"
         )
     # The worker also serves a Mac run from source: it picks the Apple GPU (2026-10-14).
-    if (getattr(sys, "frozen", False) or str(_legacy_runtime_value('PRIMARY_ASR_BACKEND','')) == 'api'
+    # Only the worker can listen to a silent window again (2026-12-11).
+    if (recheck_silence or getattr(sys, "frozen", False) or str(_legacy_runtime_value('PRIMARY_ASR_BACKEND','')) == 'api'
             or sys.platform == 'darwin'):
         audio = audio_source if not isinstance(audio_source, (str, bytes, os.PathLike)) else decode_audio_to_array(audio_source)
         try:
             return _transcribe_firered_worker(audio, min(float(audio_seconds), len(audio) / AUDIO_SAMPLE_RATE),
-                                               firered_dir, speech_regions=speech_regions, beam_size=beam_size, **({'review_plan':review_plan} if review_plan is not None else {}))
+                                               firered_dir, speech_regions=speech_regions, beam_size=beam_size,
+                                               recheck_silence=recheck_silence, **({'review_plan':review_plan} if review_plan is not None else {}))
         finally:
             if isinstance(audio_source, (str, bytes, os.PathLike)):
                 del audio
@@ -4342,9 +4501,10 @@ def transcribe_primary_reference(
     if backend in {'vibevoice_1_5b','vibevoice_7b'}:
         raise RuntimeError('VibeVoice-ASR-Streaming 已移除，请在模型工坊选择现有主力模型。')
     if backend == "firered":
-        result = transcribe_firered_reference(
-            shared_audio, audio_seconds, force=True
-        )
+        try:
+            result = transcribe_firered_reference(shared_audio, audio_seconds, force=True, recheck_silence=True)
+        except NoRecognizedTextError as exc:
+            raise NoRecognizedTextError(f"{exc}如果确实有人说话，请换一个主力转写模型再试。") from exc
         from .asr_schema import flatten_segment_tokens
         tokens = flatten_segment_tokens(result,producer='firered_adapter',consumer='firered_primary_reference')
         return tokens_to_reference_chunks(tokens, speech_regions, source="firered-primary")

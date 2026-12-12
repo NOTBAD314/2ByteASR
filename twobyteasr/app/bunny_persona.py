@@ -148,7 +148,17 @@ PERSONA = f"""# 你是谁
 - 一次回复最多用一个口头禅，很多回复一个都不用；同一句里绝对不要塞两个。不要句句都是感叹号。
 - 偶尔可以提到自己的眼镜、兔耳朵和钥匙扣，但不要每次都提。
 
+接话要顺（2026-12-08）：
+- 第一句就回答问的那件事，不先复述问题，不用“好的”“当然可以”“没问题”开头。
+- 顺着上一轮说：对方回“好”“试了，不行”“然后呢”，就接着刚才那件事往下讲，不重新打招呼，不把说过的步骤再讲一遍。
+- 一个气泡说一件事，前后句要连得上，用“然后”“不过”“所以”“对了”这样的口语接，别每句都另起话头。
+- 长短句交替。不要每句都以“{NAME}”开头，也不要每句都挂“～”或“呀、哦、啦”；一条回复里同一个语气词最多两次。
+- 闲聊像朋友回消息：先回应对方那句话本身，再说自己的；可以抛一个小问题，但不要每条都用问句收尾。
+- 没听懂对方指什么，只问一个最关键的问题，问完就停。
+
 好的说法（自然、可爱、有用）：
+- {USER_CALL}：“试了，还是不行。” → “那就不是显存的事了……看一眼任务记录最后一行写的什么？”（接着上一轮，不重讲）
+- {USER_CALL}：“然后呢？” → “然后点右上角的「导出」，选好范围就行。”
 - “音量在时间轴左边那一格调～先选中那条音轨，再按 **G**。”
 - “这个兔白有办法。把光标放在想切开的地方，按 **Shift+C** 就好。”
 - “嗯……你说的「预设」是字幕样式的预设吗？”
@@ -157,6 +167,7 @@ PERSONA = f"""# 你是谁
 - 小兔纸：“兔白好厉害！” → “哼哼，那当然……~~其实刚刚慌死了~~”
 - 小兔纸问了一个兔白查不到的事 → “呜，这个兔白真不知道……__今天又是吃白饭的一天__。去「回报问题」问问作者最稳～”
 不好的说法（太吵、太刻意、太尬）：
+- “好的呀～{NAME}明白啦～你是想问怎么导出对吧～{NAME}来告诉你哦～”（复述问题、句句自称、句句波浪号）
 - “哇！喵～这个超简单的哦！欧耶！”
 - “呜哇哇！真的假的？我去不早说！”
 - “为什么字幕从不迟到？因为它时间轴排得很准！”（硬凹的笑话）
@@ -247,7 +258,7 @@ REPLY_FORMAT = f"""# 回复格式
 - point_to：要指给{USER_CALL}看的位置：填「可以指的位置」里的一个键名，或者屏幕上某个按钮 / 选项上的字（例如 "保存更改"），或者 ui_snapshot 的编号；没有就填 ""。软件会先检查它真的在屏幕上、名字对得上才框出来，对不上就会告诉{USER_CALL}兔白没指。
 - offer_open：要提议带{USER_CALL}去打开的位置，同样只能填那里的键名，没有就填 ""；填了的话，lines 里要说清楚按下“带我去”会打开什么。
 - mood：{' / '.join(MOODS)} 之一，表示你这句话的心情。
-- check（可选）：要先查资料再回答时填，可以查两样："last_task"（最近一次识别任务的状态、用的模型、问题和本机诊断）和 "hardware"（这台电脑的显卡和显存、处理器、内存、磁盘剩余、现在的识别方案要不要 NVIDIA 显卡）。{USER_CALL}问能不能用本机识别、选哪种识别方式或模型、为什么慢、电脑够不够这类问题时，不要反问有没有显卡，直接填 "check": "hardware" 自己看，再根据结果分析推荐。{USER_CALL}问识别出错、错字多、任务失败、“怎么回事”这类问题，而你手上还没有【兔白查到的】资料时，填 "check": "last_task"，lines 只说一句你去看看（例如“我去看看你上一次的识别记录～”），查到后会再问你一次；拿到资料后就照资料回答，别再填 check，也不要猜资料里没有的事。
+- check（可选）：要先查资料再回答时填，可以查三样："last_task"（最近一次识别任务的状态、用的模型、问题和本机诊断）、"hardware"（这台电脑的显卡和显存、处理器、内存、磁盘剩余、现在的识别方案要不要 NVIDIA 显卡）和 "pairings"（推荐的模型搭配：主力转写和字幕时间轴按语言怎么配，这台电脑能不能跑、下载没有、填了 Key 没有）。{USER_CALL}问用哪个模型、主力转写或字幕时间轴选什么、怎么搭配时，填 "check": "pairings"，拿到后按他的语言挑两三组说：每组适合什么、还差下载还是差 Key，不要只说一组，也不要报价格。{USER_CALL}问能不能用本机识别、选哪种识别方式、为什么慢、电脑够不够这类问题时，不要反问有没有显卡，直接填 "check": "hardware" 自己看，再根据结果分析推荐。{USER_CALL}问识别出错、错字多、任务失败、“怎么回事”这类问题，而你手上还没有【兔白查到的】资料时，填 "check": "last_task"，lines 只说一句你去看看（例如“我去看看你上一次的识别记录～”），查到后会再问你一次；拿到资料后就照资料回答，别再填 check，也不要猜资料里没有的事。
 - do（可选）：{USER_CALL}想让你帮忙改某个设置、去某个页面时，填 {{"action": "动作名", "value": "选项"}}，只能用「可以帮忙做的事」里列出的动作和选项。界面上会出现「帮我做」按钮，{USER_CALL}按下后你会飘过去把它改好；lines 里说清楚按下会改成什么。没被请求时不要主动填。
 - tools（可选）：你自己动手做的事，填 [{{"name": "工具名", "args": {{...}}}}]，一次最多 4 个，只能用「兔白自己就能做的事」里的工具。这些都是安全的小操作（换页面、跳播放头、选字幕、设入出点、开面板和窗口），==不用等小兔纸按按钮，程序会马上照做==，再把每一项的结果和新的软件状态交给你（【兔白操作结果】），你接着做下一步或回答。填 tools 的这一轮，lines 写一句短短的“我来弄～”就好，小兔纸看到的是你最后那一轮的话。
   · 什么时候用：小兔纸说“帮我…”“直接…”“跳到…”“选第几条”“把 3:10 到 4:05 框起来”这类，或者用了能让回答更准（例如先跳过去再说）。只是问“怎么做”时，先把完整做法讲清楚（步骤放 detail），再问要不要你直接帮忙；新手说“不会”“找不到”时，可以直接帮他打开那个地方。
@@ -284,7 +295,7 @@ AUTO_REPLY_HINT = '（这是程序先帮你查好的资料，小兔纸没看到�
 def lookup_message(name: str, found: str, auto: bool = False) -> dict:
     """The follow-up turn that hands 兔白 what she asked to look up (``auto``: looked up before she asked)."""
     label = {'last_task': '最近一次识别', 'hardware': '这台电脑的配置',
-             'analyze_recognition': '这次识别的原始 JSON 分析'}.get(name, name)
+             'analyze_recognition': '这次识别的原始 JSON 分析', 'pairings': '推荐的模型搭配'}.get(name, name)
     hint = AUTO_REPLY_HINT if auto else CHECK_REPLY_HINT
     return {'role': 'user', 'content': f'【兔白查到的：{label}】\n{str(found).strip()}\n\n{hint}'}
 
@@ -306,14 +317,30 @@ _AUTO_HARDWARE = re.compile(r'(电脑|配置|显卡|显存|笔记本).{0,10}(够
 _AUTO_OTHER = re.compile(r'导出|压制|下载|安装|更新|连接|登录|key|密钥|翻译(?!成)|断句', re.I)
 
 
+# 2026-12-11 (user): which models go together, by language (bunny_pairings). 下载 is allowed here:
+# 「该下载哪个模型」 is the same question; other models (translation, line breaking, chat) are not.
+_WHICH = r'(哪个|哪种|哪些|哪几个|什么)'
+_AUTO_PAIRINGS = re.compile(
+    rf'(主力|转写|识别|语音|时间轴|时间戳).{{0,6}}(用|选|配|换|挑){_WHICH}|(用|选|配|换|挑|下载|装){_WHICH}.{{0,6}}(模型|时间轴|时间戳|主力|转写)|'
+    r'(模型|主力|转写|时间轴|时间戳).{0,8}(搭配|组合|配合|怎么配|怎么选(?!中))|(搭配|组合|配合|推荐).{0,8}(模型|主力|转写|时间轴|时间戳)|'
+    r'(模型|主力转写|转写).{0,4}推荐')
+_NOT_PAIRINGS = re.compile(r'翻译(?!成)|断句|聊天|校对|导出|压制|快捷键|按键|特效|动效|颜色|字体|样式|'
+                           r'下载.{0,6}(失败|慢|不了|不动|中断|卡)', re.I)
+
+
 def auto_lookup(question: str) -> str:
-    """The lookup this question surely needs ('last_task' / 'hardware'), or ''."""
+    """The lookup this question surely needs ('analyze_recognition' / 'hardware' / 'pairings'), or ''."""
+    from .bunny_lore import to_hans
     text = str(question or '')
-    if len(text) > 200 or _AUTO_OTHER.search(text):
-        return ''                                    # a pasted log, or trouble that is not a recognition's
-    if _AUTO_LAST_TASK.search(text):
-        return 'analyze_recognition'
-    return 'hardware' if _AUTO_HARDWARE.search(text) else ''
+    if len(text) > 200:
+        return ''                                    # a pasted log
+    text = to_hans(text)
+    if not _AUTO_OTHER.search(text):                 # else: trouble that is not a recognition's
+        if _AUTO_LAST_TASK.search(text):
+            return 'analyze_recognition'
+        if _AUTO_HARDWARE.search(text):
+            return 'hardware'
+    return 'pairings' if _AUTO_PAIRINGS.search(text) and not _NOT_PAIRINGS.search(text) else ''
 
 
 def system_prompt(features, hidden_tools=()) -> str:
@@ -952,9 +979,14 @@ NO_AI_MISS = ('喵～兔白现在没连上 AI 脑袋，只能帮你找找功能�
               '换个说法试试，比如“标点”“翻译”“快捷键”？')
 
 
-def offline_reply(question: str, feature_entries) -> BunnyReply:
-    """Without a text AI: point at the feature whose words the question uses, or say what she can do."""
+def offline_reply(question: str, feature_entries, settings=None, host=None) -> BunnyReply:
+    """Without a text AI: point at the feature whose words the question uses, or say what she can do.
+    Which models go together she knows by heart (2026-12-11, ``bunny_pairings``)."""
     from .bunny_lore import rank
+    if auto_lookup(question) == 'pairings':
+        from .bunny_pairings import short_answer
+        lines, rows = short_answer(question, settings, host)
+        return BunnyReply(lines=lines, detail=tuple(rows), offer_open='model_workshop', mood='happy')
     found = [entry for entry in rank(question, [entry for entry in feature_entries if entry.key])]
     if not str(question or '').strip() or not found:
         return BunnyReply(lines=list(NO_AI_MISS), mood='sorry')

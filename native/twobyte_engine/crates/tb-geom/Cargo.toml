@@ -1,0 +1,11 @@
+[package]
+name = "tb-geom"
+description = "2ByteASR engine math: transforms, coordinate spaces, cameras and ray picking"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+glam.workspace = true

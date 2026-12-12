@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QWidget
 
 from ..glossary.quick_term_dialog import QuickTermCaptureDialog
 from ..projects.series_store import SeriesStore
@@ -73,9 +73,10 @@ def run(window, page, output, check):
     panel = page.finish_checklist_panel
     tab_bar = tabs.tabBar()
     QTest.mouseClick(tab_bar, Qt.MouseButton.LeftButton, pos=tab_bar.tabRect(tabs.indexOf(panel)).center())
-    check("scheme tab shows three category controls",
-          tabs.currentWidget() is panel and set(panel._inline_switches)
-          == {"run_glossary", "run_speakers", "run_style_preset"})
+    # 2026-12-10 (series folder): the bound scheme's card has four pages instead of three stamps.
+    check("scheme tab shows the series folder's four pages",
+          tabs.currentWidget() is panel and [tab.property("folderTab") for tab in panel.findChildren(QPushButton, "folderTab")]
+          == ["new", "terms", "cast", "style"])
     _capture(panel, output / "scheme-cards.png", check)
 
     modal = {}

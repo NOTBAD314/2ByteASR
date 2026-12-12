@@ -464,6 +464,12 @@ class SubtitleStudioPage(
 
     @observed('view.refresh', view=True)
     def _consume_state_delta(self, delta, *, _from_hidden=False) -> None:
+        cache = getattr(self, '_render_work_area', None)
+        if cache is not None:
+            from ..projects.studio_runtime_state import MEDIA_DOMAINS, SEQUENCE_DOMAINS, DirtyDomain
+            if delta.dirty & (MEDIA_DOMAINS | SEQUENCE_DOMAINS | DirtyDomain.VIDEO_KEYFRAMES
+                              | DirtyDomain.PROJECT_METADATA | DirtyDomain.ASSET_CATALOG):
+                cache.edit(delta)
         self._dispatch_state_delta(delta, _from_hidden=_from_hidden)
         if delta.action_id == "media_relink":
             from .studio_media_availability import StudioMediaAvailability
@@ -596,12 +602,15 @@ class SubtitleStudioPage(
             return
         clip, previous = change
         stamp = project_to_source(clip, self.timeline.playhead_ms)
-        if stamp is None:
+        # A changed camera or parent can affect a different visible layer.
+        # The strokes of a paint layer are no transform: taking one back redraws the picture too.
+        spatial = any(previous.get(key) is not clip.effects.get(key) for key in ('layer3d', 'camera3d', 'contentLayer'))
+        if stamp is None and not spatial:
             return
-        transform = sampled_transform(vars(clip.transform), clip.effects, stamp)
-        if sampled_transform(vars(clip.transform), previous, stamp) == transform:
+        transform = None if spatial else sampled_transform(vars(clip.transform), clip.effects, stamp)
+        if not spatial and sampled_transform(vars(clip.transform), previous, stamp) == transform:
             return
-        key = clip.id, stamp, transform
+        key = clip.id, stamp, delta.revision if spatial else transform
         if getattr(self, '_keyframe_picture_key', None) == key:
             return
         self._keyframe_picture_key = key
@@ -749,14 +758,16 @@ class SubtitleStudioPage(
                 int(getattr(getattr(self, 'video', None), '_embed_hwnd', 0) or 0)))
         from ..playback.playback_gc_budget import PlaybackGcBudget, ProjectHeapPolicy
         self._playback_gc_budget = PlaybackGcBudget(self, busy=lambda: (
-            getattr(self, '_canvas_editor', None) is not None
+            bool(getattr(getattr(self,'_render_work_area',None),'running',False))
+            or getattr(self, '_canvas_editor', None) is not None
             or self._native_keys_blocked()
             or QApplication.mouseButtons() != Qt.MouseButton.NoButton))
         self.destroyed.connect(self._playback_gc_budget.close)
         # Full collections wait while a project loads; the deferred one runs
         # when the page is idle (never while the pointer is down or media plays).
         self._project_heap = ProjectHeapPolicy(self, busy=lambda: (
-            getattr(self, '_canvas_editor', None) is not None
+            bool(getattr(getattr(self,'_render_work_area',None),'running',False))
+            or getattr(self, '_canvas_editor', None) is not None
             or self._native_keys_blocked()
             or QApplication.mouseButtons() != Qt.MouseButton.NoButton
             or bool(getattr(getattr(self, 'video', None), '_buffered_play_pending', False))
@@ -826,6 +837,7 @@ class SubtitleStudioPage(
         self._evidence_idle_check = EvidenceIdleCheck(self)
         self._autosave_profile: list[dict[str, object]] = []
         self._recovered_autosave_pending = False
+        self.undo_stack.cleanChanged.connect(self._undo_returned_to_saved)
         self._autosave_deadline = AutosaveDeadline()
         self._last_autosave_at = ""
         self._waveform_generation = 0
@@ -2023,6 +2035,9 @@ class SubtitleStudioPage(
                      reason="text_editor_or_ime_owns_command", source="shortcut",
                      project_id=getattr(getattr(self, "project", None), "project_id", None))
             return False
+        from .picture_editor_keys import picture_editor_owns
+        if picture_editor_owns(self, sequence):
+            return False  # a tool on the picture (crop shape, 形状 tools) takes this key through Qt
         source_monitor = getattr(self, 'source_monitor', None)
         if source_monitor is not None and source_monitor.dispatch(sequence):
             return True
@@ -2236,6 +2251,9 @@ class SubtitleStudioPage(
         timeline_editor = getattr(getattr(self, "timeline", None), "_inline_editor", None)
         if timeline_editor is not None and timeline_editor.isVisible():
             return True
+        list_editor = getattr(self, "_list_inline_editor", None)
+        if list_editor is not None and list_editor.owns_keyboard():
+            return True
         focus = QApplication.focusWidget()
         if focus is not None and getattr(self, '_caption_following', False) and self._caption_window_owns(focus):
             return True
@@ -2430,6 +2448,12 @@ class SubtitleStudioPage(
         elif self.cue_model.project is not None and 0 <= index.row() < self.cue_model.rowCount():
             cue = self.cue_model.cue_at(index.row())
             layer = "translation" if self.cue_model.editing_translation(cue) else "original"
+        if layer in {"original", "translation"} and not getattr(self, "_review_mode", False):
+            # 2026-12-09: a double-click edits the caption right in its list
+            # row; the canvas card stays for canvas clicks, the button and E.
+            from .cue_list_inline_edit import begin_list_inline_edit
+            if begin_list_inline_edit(self, cue_id, layer):
+                return
         self.select_cue(cue_id)
         if layer in {"original", "translation"}:
             self._syncing_layer_from_table = True
@@ -3262,6 +3286,10 @@ class SubtitleStudioPage(
         if getattr(getattr(self, "_cue_timing_preview", None), "active", False):
             self._autosave_timer.start(100)
             return
+        paint = getattr(self, 'paint_card', None)
+        if paint is not None and paint.editor.busy:      # the pen is down: writing the project can wait for its lift
+            self._autosave_timer.start(300)
+            return
         if not self.project or (
             self.undo_stack.isClean() and not self._recovered_autosave_pending
         ):
@@ -3317,6 +3345,14 @@ class SubtitleStudioPage(
             if outcome.error is not None:
                 self._autosave_failed(generation, str(outcome.error))
                 return
+            if self._discard_own_autosave_if_saved(outcome.path):
+                # Undone back to the saved version while this was written (2026-12-09).
+                self._autosave_worker_running = False
+                self._autosave_deadline.mark_succeeded()
+                self._autosave_timer.stop()
+                bind_text(self.save_state, '已保存')
+                self.save_state.setToolTip("")
+                return
             self._draft_autosave_base = (revision, outcome.path)
             lease = self._draft_recovery.lease
             if draft is not None and lease is not None and lease['valid'] is draft['valid'] and draft['valid'].is_set():
@@ -3349,6 +3385,34 @@ class SubtitleStudioPage(
         check = getattr(self, "_evidence_idle_check", None)
         if check is not None:
             check.start()
+
+    def _undo_returned_to_saved(self, clean: bool) -> None:
+        """Undo or redo back to the saved version drops this session's recovery point.
+
+        2026-12-09: it held the undone edit and was newer than the formal file, so closing
+        asked nothing and reopening restored the undone edit without asking.
+        """
+        if clean and self.undo_stack.count():
+            self._discard_own_autosave_if_saved()
+
+    def _discard_own_autosave_if_saved(self, path: Path | str | None = None) -> bool:
+        """With nothing unsaved, remove this session's recovery file; True when nothing is unsaved.
+
+        Recovery files of other sessions (a crash, another window) are left alone.
+        """
+        from ..projects.project_dirty_guard import ProjectDirtyGuard
+        if self.project is None or self.project_path is None or ProjectDirtyGuard(self).is_dirty():
+            return False
+        from ..projects.studio_project import discard_autosave, session_autosave_path
+        try:
+            target = Path(path) if path is not None else session_autosave_path(
+                self.project.project_id, self.project_path, self._autosave_session_id)
+            if target.is_file():
+                discard_autosave(target)
+                self._studio_trace("AUTOSAVE_DISCARDED_AT_SAVED_VERSION", autosave_path=str(target))
+        except Exception as exc:  # noqa: BLE001 - an undo must never fail over a recovery point
+            self._studio_trace("AUTOSAVE_DISCARD_FAILED", error=f"{type(exc).__name__}: {exc}"[:200])
+        return True
 
     def _autosave_failed(self, generation: int, message: str) -> None:
         self._autosave_worker_running = False
@@ -3895,6 +3959,8 @@ class SubtitleStudioPage(
             menu.addAction(_icon("fa5s.i-cursor"), tr("按文字位置拆分…"), lambda: self._open_text_split(cue_id))
         menu.addAction(_icon("fa5s.link"), "与下一条合并", self._merge_next)
         menu.addAction(_icon("fa5s.trash-alt"), "删除当前字幕", self._delete_current)
+        if cue_id and getattr(self, "parent_card", None) is not None:
+            self.parent_card.add_menu(menu)
         current = cue_by_id(self.project, self.selected_cue_id) if self.project and self.selected_cue_id else None
         if current is not None:
             # Role of this line's speaker (the only entry point while the
@@ -4616,9 +4682,9 @@ class SubtitleStudioPage(
         autosave_revision = None
         autosave_path = self.project_path
         try:
-            if self.project and (
-                not self.undo_stack.isClean() or self._recovered_autosave_pending
-            ):
+            stamp = (id(self.project), self._autosave_generation)
+            if (self.project and self.__dict__.get("_discarded_recovery_stamp") != stamp
+                    and (not self.undo_stack.isClean() or self._recovered_autosave_pending)):
                 self._capture_studio_state()
                 if self._revision_store is None:
                     self._revision_store = StudioRevisionStore(self.project)

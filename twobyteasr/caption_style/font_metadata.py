@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 import struct
+import sys
 import threading
 
 
@@ -170,6 +171,10 @@ def local_font_paths():
                                       ((user, system) if hive == winreg.HKEY_CURRENT_USER else (system, user))]
             except OSError:
                 pass
+    elif sys.platform == 'darwin':
+        system = Path('/System/Library')
+        directories += [system/'Fonts', system/'Fonts/Supplemental', Path('/Library/Fonts'), Path.home()/'Library/Fonts',
+                        *sorted(system.glob('AssetsV2/com_apple_MobileAsset_Font*/*.asset/AssetData'))]
     files = [path for directory in directories for path in sorted(directory.glob('*'))
              if path.suffix.lower() in ('.otf', '.ttf', '.ttc', '.otc')]
     return tuple(dict.fromkeys(files + paths))
@@ -180,7 +185,8 @@ def local_faces() -> tuple[FontMetadata, ...]:
     """Bundled bytes first; installed files supply their localized aliases too."""
     found = []
     for path in local_font_paths():
-        try: found.extend(read_faces(str(path)))
+        # macOS keeps fonts of its own interface under names that begin with a dot; no list shows those.
+        try: found.extend(face for face in read_faces(str(path)) if not face.family.startswith('.'))
         except (OSError, KeyError, struct.error, ValueError): pass
     return tuple(found)
 

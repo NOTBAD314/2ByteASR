@@ -256,3 +256,12 @@ def test_compose_propagates_cancellation_during_first_prefix(monkeypatch, tmp_pa
         video_export.compose_video(FFMPEG, job, output, cancelled=cancelled.is_set,
                                    indexes={str(long_gop.resolve()): index})
     assert counts['frames'] <= 11
+
+
+def test_persistent_pts_restores_without_opening_decoder(monkeypatch,long_gop):
+    first=export_media.probe_media(FFMPEG,long_gop)
+    monkeypatch.setattr(export_media,'_PROBE_CACHE',__import__('collections').OrderedDict())
+    def no_decode(*args):
+        raise AssertionError('a warm disk index should not decode the source')
+    monkeypatch.setattr(export_media,'_build_probe',no_decode)
+    assert export_media.probe_media(FFMPEG,long_gop)==first

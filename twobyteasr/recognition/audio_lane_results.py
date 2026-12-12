@@ -379,18 +379,18 @@ def project_path_of(outputs, run) -> str:
 
 def _forget_recent(paths, settings: Path) -> None:
     """Per-track working projects are not results the user opens by hand."""
-    try:
-        payload = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
-    except (OSError, ValueError, TypeError):
-        return
-    if not isinstance(payload, dict):
-        return
-    drop = {str(Path(path).resolve()) for path in paths}
-    records = payload.get("recent_projects") or []
-    kept = [item for item in records if not (isinstance(item, dict) and str(item.get("path", "")) in drop)]
-    if len(kept) != len(records):
-        payload["recent_projects"] = kept
-        settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    from ..storage.studio_settings import update_settings
+
+    def mutate(payload):
+        drop = {str(Path(path).resolve()) for path in paths}
+        records = payload.get("recent_projects") or []
+        kept = [item for item in records if not (isinstance(item, dict) and str(item.get("path", "")) in drop)]
+        if len(kept) != len(records):
+            payload["recent_projects"] = kept
+            return True
+        return False
+
+    update_settings(settings, mutate, required=False)
 
 
 __all__ = ["CHOICE_KEY", "SOURCES_KEY", "SUMMARY_KEY", "caption_counts", "caption_source_key",

@@ -63,7 +63,7 @@ def first_picture_seconds(project, media_path):
     return None
 
 
-def video_frame_witness(video):
+def video_frame_witness(video, *, settling_seek=False):
     controller = getattr(video, 'controller', None)
     reader = getattr(controller, 'observed_frame', None)
     if not callable(reader):
@@ -85,7 +85,7 @@ def video_frame_witness(video):
         result['status'] = 'stale_connection'
         return result
     clock = getattr(video, '_playback_clock', None)
-    if clock is not None and clock.exact_seek_pending:
+    if clock is not None and clock.exact_seek_pending and not settling_seek:
         result['status'] = 'seek_pending'
         return result
     generation = getattr(clock, 'generation', getattr(controller, 'source_epoch', None))
