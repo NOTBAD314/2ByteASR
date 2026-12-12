@@ -8,7 +8,7 @@
 
 Windows ve Mac'te çalışır. Modeller indirildikten sonra yerel yazıya dökme çevrimdışı çalışabilir.
 
-[İndir 1.2.3](#i̇ndir) · [Özellikler](#özellikler) · [SSS](#sss) · [Kullanım kılavuzu (İngilizce)](docs/product-guide.en.md)
+[İndir 1.3.0](#i̇ndir) · [Özellikler](#özellikler) · [SSS](#sss) · [Kullanım kılavuzu (İngilizce)](docs/product-guide.en.md)
 
 [English](README.md) · [中文](README_ZH.md) · [日本語](README_JA.md) · [한국어](README_KO.md) · **Türkçe**
 
@@ -102,14 +102,14 @@ Stüdyonun köşesindeki tavşan uygulama hakkındaki soruları yanıtlar. “Al
 
 ## İndir
 
-Güncel sürümler **Windows 1.2.3** (2026-12-08) ve **Apple silicon Mac 1.2.1**'dir.
+Güncel sürümler **Windows 1.3.0** (2026-12-12) ve **Apple silicon Mac 1.2.1**'dir.
 
 | Bilgisayarınız | İndir |
 | --- | --- |
-| Windows 10 1809 veya üzeri, 64-bit | [2ByteASR-Setup-1.2.3.exe](https://github.com/NOTBAD314/2ByteASR/releases/download/v1.2.3/2ByteASR-Setup-1.2.3.exe), yaklaşık 1217 MB |
+| Windows 10 1809 veya üzeri, 64-bit | [2ByteASR-Setup-1.3.0.exe](https://github.com/NOTBAD314/2ByteASR/releases/download/v1.3.0/2ByteASR-Setup-1.3.0.exe), yaklaşık 1231 MB |
 | Apple silicon Mac (M1 veya üzeri), macOS 14 veya üzeri | [2ByteASR-1.2.1-macos-arm64-Setup.dmg](https://github.com/NOTBAD314/2ByteASR/releases/download/v1.2.1/2ByteASR-1.2.1-macos-arm64-Setup.dmg), yaklaşık 593 MB; **deneysel**, Intel derlemesi yok |
 
-Mevcut sürümün üzerine kurulum yapmadan önce çalışmanızı kaydedip çıkın. Windows 0.6.5 veya üzeri uygulama içi güncellemeleri de destekler. Mac'te Uygulamalar klasöründeki uygulamayı değiştirin. [Sürüm notları](https://github.com/NOTBAD314/2ByteASR/releases/tag/v1.2.3) · [GitCode yansısı](https://gitcode.com/Notbad314/2ByteASR/releases/tag/v1.2.3) · [Windows kılavuzu (İngilizce)](docs/product-guide.en.md#installing-on-windows) · [Mac kılavuzu (İngilizce)](docs/product-guide.en.md#installing-on-mac-experimental). Windows Authenticode ile imzalanmamıştır; Mac Apple tarafından noter onaylı değildir. Kaynak, lisans, bileşen ve imza dosyaları kaynak teslimi, doğrulama ve uygulama içi güncellemeler içindir.
+Mevcut sürümün üzerine kurulum yapmadan önce çalışmanızı kaydedip çıkın. Windows 0.6.5 veya üzeri uygulama içi güncellemeleri de destekler. Mac'te Uygulamalar klasöründeki uygulamayı değiştirin. [Sürüm notları](https://github.com/NOTBAD314/2ByteASR/releases/tag/v1.3.0) · [GitCode yansısı](https://gitcode.com/Notbad314/2ByteASR/releases/tag/v1.3.0) · [Windows kılavuzu (İngilizce)](docs/product-guide.en.md#installing-on-windows) · [Mac kılavuzu (İngilizce)](docs/product-guide.en.md#installing-on-mac-experimental). Windows Authenticode ile imzalanmamıştır; Mac Apple tarafından noter onaylı değildir. Kaynak, lisans, bileşen ve imza dosyaları kaynak teslimi, doğrulama ve uygulama içi güncellemeler içindir.
 
 Linux: [Docker 0.8.1 sürümü](https://github.com/NOTBAD314/2ByteASR/releases/tag/v0.8.1-docker.1) kullanılmaya devam etmektedir; bkz. [Derleme ve çalıştırma](README.docker.md).
 
