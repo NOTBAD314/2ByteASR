@@ -246,3 +246,28 @@ def test_manual_translation_rollback_snapshots_only_translation_domains(monkeypa
     assert st.snapshot(project) == before
     command.redo()
     assert st.records_of(project)['source-a']['text'] == '修改译文'
+
+
+def test_second_loaded_page_cannot_overwrite_other_windows_save(tmp_path, monkeypatch):
+    page = make_page(tmp_path)
+    path = page.session.project_path
+    old = _Page(load_project(path), path)
+    page.project.cues[0].text = 'outer'
+    page.save()
+    drain(page)
+    old.project.cues[0].text = 'inner'
+    old.undo_stack.push(QUndoCommand('edit'))
+    old.save()
+    drain(old)
+    assert load_project(path).cues[0].text == 'outer'
+    assert old.errors and not old.undo_stack.isClean()
+    assert old.project.cues[0].text == 'inner'
+    copy_path = tmp_path/'second.2byteproj'
+    monkeypatch.setattr('PySide6.QtWidgets.QFileDialog.getSaveFileName', lambda *a: (str(copy_path), ''))
+    old.save()
+    drain(old)
+    assert old.undo_stack.isClean() and load_project(copy_path).cues[0].text == 'inner'
+    assert load_project(path).cues[0].text == 'outer'
+    page.deleteLater()
+    old.deleteLater()
+    APP.processEvents()

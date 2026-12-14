@@ -18,7 +18,7 @@ from PySide6.QtCore import QCoreApplication, QIODevice, QObject, QThread, QTimer
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
 from ..runtime_paths import get_runtime_paths
-from ..system.qt_threads import delete_after
+from ..system.qt_threads import delete_after, outlives
 from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 from ..diagnostics.playback_probe import measured
 
@@ -2167,6 +2167,8 @@ class StudioAudioEngine(QObject):
             # Quiesce the feeder immediately so the queued worker shutdown is
             # not delayed behind decode wakeups already in the event queue.
             self._worker.prepare_shutdown()
+            # The page waits 1.5 s at most; the endpoint process may take longer to go.
+            outlives(self._thread, self)
             self._shutdown_call.emit()
 
     def wait_for_shutdown(self, timeout: float = 2.0) -> bool:

@@ -522,7 +522,7 @@ def picture_of(layer, stroke, source_ms) -> str | None:
         row = layer['doc'].get('media', {}).get(source['media'])
         if row is None:
             raise PaintStoreError('missing', '画笔图层里没有这支仿制图章的源素材')
-        return frame(row, cp.media_ms(source, source_ms), layer['doc']['size'], source['rate'])
+        return frame(row, cp.media_ms(source, source_ms), source.get('fit_size') or layer['doc']['size'], source['rate'])
     except PaintStoreError as exc:
         use = _use()
         if use.exact:

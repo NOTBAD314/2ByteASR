@@ -47,7 +47,7 @@ class ToolTabSelector(QWidget):
             button.setAutoRaise(True)
             button.setCursor(Qt.PointingHandCursor)
             font=button.font(); font.setPixelSize(self.LABEL_PX); button.setFont(font)
-            button.clicked.connect(lambda _checked=False, i=index:drawer.setCurrentIndex(i))
+            button.clicked.connect(lambda _checked=False, i=index:self._select(i))
             self.group.addButton(button,index)
             self.buttons.append(button)
         self.manage_button=None
@@ -64,7 +64,7 @@ class ToolTabSelector(QWidget):
             self.manage_button.setFixedWidth(26)
             self.manage_button.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Expanding)
             self.manage_button.clicked.connect(self.manageRequested.emit)
-        drawer.currentChanged.connect(self.sync)
+        drawer.currentChanged.connect(self._selection_changed)
         self.set_layout(order, hidden, sync=False)
         self._restyle()
         self.sync()
@@ -110,12 +110,34 @@ class ToolTabSelector(QWidget):
             QToolButton#contextToolManage {{ background:transparent; border:0; border-radius:7px; }}
             QToolButton#contextToolManage:hover {{ background:{hover}; }}'''))
 
+    def _select(self, index):
+        if index == self.drawer.currentIndex():
+            return
+        # QButtonGroup has already toggled the check state. Present that small
+        # strip before first-use tools synchronously create their controls.
+        if self.isVisible():
+            self.repaint()
+        self.drawer.setCurrentIndex(index)
+
+    def _selection_changed(self, index):
+        previous = getattr(self, '_selected', -1)
+        if previous in self.hidden or index in self.hidden or min(previous, index) < 0:
+            self.sync()
+            return
+        self._sync_buttons((previous, index))
+
     def sync(self, *_args):
+        self._sync_buttons(range(len(self.buttons)))
+        self._reflow()
+
+    def _sync_buttons(self, indices):
         # A hidden page can still be opened by a command (e.g. 对象蒙版 in the
         # top bar); _shown() keeps its tab visible while it is current.
         current=self.drawer.currentIndex()
         named=self.drawer.property('_themed_tab_icons') or ()
-        for index,button in enumerate(self.buttons):
+        self._selected = current
+        for index in indices:
+            button = self.buttons[index]
             full=self.drawer.tabText(index)
             button.setText(self.label(index))
             button.setAccessibleName(full)
@@ -130,7 +152,6 @@ class ToolTabSelector(QWidget):
             button.setIcon(icon)
             button.setIconSize(QSize(self.ICON_PX,self.ICON_PX))
             button.setChecked(index==current)
-        self._reflow()
 
     def _shown(self):
         current=self.drawer.currentIndex()

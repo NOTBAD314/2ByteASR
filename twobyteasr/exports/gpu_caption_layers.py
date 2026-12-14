@@ -322,9 +322,16 @@ def route_text(route):
     from ..i18n import tr
     if not route:
         return None
+    if route.get('route') == 'card' and route.get('static'):
+        return tr('字幕：静态图片在显卡上叠加（CUDA，{count} 路）', count=route['segments'])
     if route.get('route') == 'card':
         return tr('字幕：在显卡上叠加')
     reason = {
+        'memory': tr('显存或可用内存不足'),
+        'disk': tr('临时磁盘空间不足'),
+        'clock': tr('素材尺寸、帧率或时间范围不匹配'),
+        'mixed': tr('同时有普通和高级字幕'),
+        'static_failed': tr('静态字幕显卡合成失败，已用原路线重试'),
         'off': tr('显卡叠加已关闭'),
         'recent_failure': tr('上次显卡叠加没有启动成功，十分钟内先用 CPU'),
         'encoder': tr('所选编码器不支持在显卡上叠加'),

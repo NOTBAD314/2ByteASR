@@ -57,6 +57,7 @@ PLAIN_MARKS = SENTENCE_MARKS | frozenset('“”‘’「」｢｣『』《》�
 TERMINAL_MARKS = frozenset('。！？.!?…｡')
 CLOSERS = frozenset('”’」』）)】]》〉"\'')
 SPACES = frozenset(' 　')
+_SPACE_CLEANUP = re.compile(r'^[ 　]|[ 　]$|[ 　]{2}', re.MULTILINE)
 
 _PROTECTED = (
     re.compile(r'(?:https?://|www\.)[^\s，。！？；：、“”「」（）()<>]+', re.IGNORECASE),
@@ -141,6 +142,11 @@ def strip_sentence_punctuation(text: str, *, protected_terms=(), math: bool = Fa
                                marks=PLAIN_MARKS, preserve_spacing: bool = False) -> StyledText:
     """不加标点: remove sentence marks outside protected spans."""
     text = str(text or '')
+    # Protection can only preserve an existing mark. Even an unpunctuated
+    # line still needs the normal pass for doubled or line-edge spaces.
+    if (isinstance(marks, (set, frozenset)) and marks.isdisjoint(text)
+            and (preserve_spacing or not _SPACE_CLEANUP.search(text))):
+        return _identity(text)
     mask = _protected_mask(text, protected_terms, math)
     out: list[str] = []
     mapping: list = [None] * len(text)
@@ -185,21 +191,33 @@ def _remap_after_trim(before: str, after: str, mapping: list) -> list:
     return [position.get(value) if value is not None else None for value in mapping]
 
 
-def add_pause_punctuation(text: str, *, language: str = '', protected_terms=(), math: bool = False) -> StyledText:
+def add_pause_punctuation(text: str, *, language: str = '', protected_terms=(), math: bool = False,
+                          end_mark: bool = True) -> StyledText:
     """添加标点: pause spaces between CJK characters become ，/、; a final 。 or .
 
     Korean (2026-10-19): spaces separate words, and a Korean subtitle ends
     without a period (Netflix Korean guide), so nothing is added.
+    ``end_mark`` is false for a caption whose final mark the user deleted (:func:`cue_end_mark`).
     """
+    return _add_pause(text, language, protected_terms, math, end_mark)[0]
+
+
+def _add_pause(text, language, protected_terms, math, end_mark):
+    """(styled, owner, end_at) of :func:`add_pause_punctuation`.
+
+    ``owner[i]`` is the styled index that shows manuscript character ``i``: a pause
+    space shows as its comma, a dropped space belongs to the character before it.
+    ``end_at`` is the index of the added final mark, or -1."""
     text = str(text or '')
     if not text.strip():
-        return _identity(text)
+        return _identity(text), list(range(len(text))), -1
     lang = text_language(text, language)
     comma = '、' if lang == 'ja' else '，'
     mask = _protected_mask(text, protected_terms, math)
     formula_end = math and text.rstrip(' 　\n').endswith('$') and mask[len(text.rstrip(' 　\n')) - 1]
     out: list[str] = []
     mapping: list = [None] * len(text)
+    owner = [0] * len(text)
     for index, char in enumerate(text):
         if char in SPACES and not mask[index]:
             before = next((text[k] for k in range(index - 1, -1, -1) if text[k] not in SPACES), '')
@@ -208,28 +226,34 @@ def add_pause_punctuation(text: str, *, language: str = '', protected_terms=(), 
                 if _is_cjk(before) and _is_cjk(after):
                     if not out or out[-1] != comma:
                         out.append(comma)
+                    owner[index] = len(out) - 1
                     continue
                 if before in SENTENCE_MARKS and _is_cjk(after):
+                    owner[index] = len(out) - 1
                     continue  # "好！ 我们" -> "好！我们"
-        mapping[index] = len(out)
+        mapping[index] = owner[index] = len(out)
         out.append(char)
     styled = ''.join(out)
     tail = styled.rstrip(' 　\n')
     last_source = len(text.rstrip(' 　\n')) - 1
-    if tail and last_source >= 0:
+    end_at = -1
+    if end_mark and tail and last_source >= 0:
         last = tail[-1]
         # A Latin line ending in a URL, version or e-mail gets no '.' (it would
         # read as part of it); a full-width 。 is never ambiguous.
         ambiguous = lang == 'en' and mask[last_source] and not formula_end
         if last not in SENTENCE_MARKS and last not in CLOSERS and (last.isalnum() or _is_cjk(last) or formula_end) \
-                and not ambiguous:
-            end_mark = '。' if lang in {'zh', 'ja'} else '' if lang == 'ko' else '.'
-            styled = tail + end_mark + styled[len(tail):]
-    return StyledText(styled, mapping, styled != text)
+                and not ambiguous and lang != 'ko':
+            end_at = len(tail)
+            styled = tail + ('。' if lang in {'zh', 'ja'} else '.') + styled[end_at:]
+            # Spaces and line breaks after the mark moved one place on.
+            mapping = [value + 1 if value is not None and value >= end_at else value for value in mapping]
+            owner = [value + 1 if value >= end_at else value for value in owner]
+    return StyledText(styled, mapping, styled != text), owner, end_at
 
 
 def style_text(text: str, mode: str, *, language: str = '', protected_terms=(), math: bool = False,
-               convert_math: bool = True, verbatim: bool = False) -> StyledText:
+               convert_math: bool = True, verbatim: bool = False, end_mark: bool = True) -> StyledText:
     """``math`` protects ``$…$`` formulas from punctuation changes and, unless
     ``convert_math`` is false (writing into the manuscript), shows them as Unicode."""
     mode = mode if mode in MODES else MODE_ORIGINAL
@@ -238,7 +262,8 @@ def style_text(text: str, mode: str, *, language: str = '', protected_terms=(), 
     elif mode == MODE_NONE:
         styled = strip_sentence_punctuation(text, protected_terms=protected_terms, math=math)
     elif mode == MODE_ADD:
-        styled = add_pause_punctuation(text, language=language, protected_terms=protected_terms, math=math)
+        styled = add_pause_punctuation(text, language=language, protected_terms=protected_terms, math=math,
+                                       end_mark=end_mark)
     else:
         styled = strip_sentence_punctuation(text, protected_terms=protected_terms, math=math,
                                             marks=EXPRESSIVE_MARKS, preserve_spacing=True)
@@ -331,6 +356,103 @@ def cue_verbatim(state, cue):
     return epoch == current
 
 
+# 2026-12-13 (user): under 添加标点 the editors and batch replace show the caption as the
+# picture does. Deleting the automatic final mark of one caption stores this key in its
+# appearance_override; that caption gets no final mark from then on.
+NO_END_MARK_KEY = 'punctuation_no_end_mark'
+
+
+def cue_end_mark(cue) -> bool:
+    """False when the user deleted this caption's automatic final mark."""
+    from ..projects.studio_revisions import FrozenMap
+    data = getattr(cue, 'appearance_override', None) or {}
+    if isinstance(data, FrozenMap):
+        value = next((v for k, v in data.items if k == NO_END_MARK_KEY), None)
+    else:
+        value = data.get(NO_END_MARK_KEY)
+    return not value
+
+
+def add_mode_display(text, *, language='', protected_terms=(), math=False, end_mark=True) -> str:
+    """The caption as 添加标点 shows it, formulas left as written: what an editor opens with."""
+    return add_pause_punctuation(text, language=language, protected_terms=protected_terms, math=math,
+                                 end_mark=end_mark).text
+
+
+def stored_from_display(manuscript, displayed, *, language='', protected_terms=(), math=False,
+                        end_mark=True) -> tuple[str, bool]:
+    """(manuscript, end_mark) that 添加标点 shows as ``displayed``.
+
+    ``displayed`` is :func:`add_mode_display` of ``manuscript`` after an edit. An
+    automatic comma left alone goes back to the pause space it came from; a deleted one
+    takes its space with it; a deleted automatic final mark turns the final mark off.
+    Typed text is kept as typed, except a typed final mark 添加标点 would add anyway."""
+    import bisect
+    from difflib import SequenceMatcher
+    manuscript, displayed = str(manuscript or ''), str(displayed or '')
+    options = dict(language=language, protected_terms=protected_terms, math=math)
+    shown, owner, end_at = _add_pause(manuscript, end_mark=end_mark, **options)
+    if displayed == shown.text:
+        return manuscript, bool(end_mark)
+    chars, typed = [], []
+    removed_end = False
+    for tag, i1, i2, j1, j2 in SequenceMatcher(None, shown.text, displayed, autojunk=False).get_opcodes():
+        if tag == 'equal':
+            kept = manuscript[bisect.bisect_left(owner, i1):bisect.bisect_left(owner, i2)]
+            chars.extend(kept)
+            typed.extend([False] * len(kept))
+            continue
+        removed_end = removed_end or i1 <= end_at < i2
+        chars.extend(displayed[j1:j2])
+        typed.extend([True] * (j2 - j1))
+    text = ''.join(chars)
+    candidates = []
+    last = len(text.rstrip(' 　\n')) - 1
+    if last >= 0 and typed[last] and text[last] in '。.':
+        candidates.append((text[:last] + text[last + 1:], True))
+    candidates += [(text, bool(end_mark)), (text, not end_mark)]
+    for value, flag in candidates:
+        if _add_pause(value, options['language'], protected_terms, math, flag)[0].text == displayed:
+            return value, flag
+    # 添加标点 turns a typed space between two characters into a comma; its rule wins.
+    return text, bool(end_mark) and not removed_end
+
+
+def display_position(manuscript, position, *, language='', protected_terms=(), math=False, end_mark=True) -> int:
+    """The manuscript index shown before styled index ``position`` (a caret in an editor)."""
+    import bisect
+    owner = _add_pause(manuscript, language, protected_terms, math, end_mark)[1]
+    return bisect.bisect_left(owner, int(position))
+
+
+def display_options(project) -> dict:
+    return dict(language=_language_hint(project), protected_terms=protected_terms_of(project),
+                math=math_enabled(project))
+
+
+def add_mode_editing(project) -> bool:
+    """Whether original-text editors show and take the 添加标点 text."""
+    return project is not None and project_mode(project) == MODE_ADD
+
+
+def editor_text(project, cue) -> str:
+    return add_mode_display(cue.text, end_mark=cue_end_mark(cue), **display_options(project))
+
+
+def editor_view(project, cue) -> StyledText:
+    """:func:`editor_text` with the map from manuscript indices to its characters."""
+    return add_pause_punctuation(cue.text, end_mark=cue_end_mark(cue), **display_options(project))
+
+
+def editor_value(project, cue, displayed) -> tuple[str, bool]:
+    """(cue.text, end_mark) to store for ``displayed`` typed into an editor of ``cue``."""
+    return stored_from_display(cue.text, displayed, end_mark=cue_end_mark(cue), **display_options(project))
+
+
+def editor_position(project, text, end_mark, position) -> int:
+    return display_position(text, position, end_mark=end_mark, **display_options(project))
+
+
 def manual_translation_epochs(metadata):
     records = ((metadata or {}).get('translation_records') or {}).get('records') or {}
     return {key:r.get('manual_punctuation_epoch',0) for key,r in records.items()
@@ -355,7 +477,8 @@ def _style_cue(cue, mode, language, terms, math, state=None, metadata=None):
     text = str(cue.text or '')
     changes = {}
     if mode != MODE_ORIGINAL or math or not EXPRESSIVE_MARKS.isdisjoint(text):
-        styled = style_text(text, mode, language=language, protected_terms=terms, math=math, verbatim=cue_verbatim(state,cue))
+        styled = style_text(text, mode, language=language, protected_terms=terms, math=math, verbatim=cue_verbatim(state,cue),
+                            end_mark=cue_end_mark(cue))
         if styled.changed:
             changes["text"] = styled.text
     appearance = getattr(cue, "appearance_override", None)

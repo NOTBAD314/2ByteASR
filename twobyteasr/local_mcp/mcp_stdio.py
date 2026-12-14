@@ -33,7 +33,9 @@ INSTRUCTIONS = (
     "The layer tools work on video clips the same way: call inspect_timeline_layers first, then crop, transform or "
     "keyframe, add motion presets, adjustment layers, parents, looks and grades. Each write is one undoable step "
     "under the edit permission; run_edit_plan applies several writes as one step, or none of them if any fails. "
-    "Their times are timeline seconds as numbers."
+    "Their times are timeline seconds as numbers. "
+    "The puppet_* tools make a picture or a layered character move: puppet_list_layers first, look with "
+    "puppet_observe_snapshot (it returns a picture), preview every change, then apply it; each is one undoable step."
 )
 
 
@@ -251,6 +253,10 @@ def build_server():
     register_production_tools(server, _call)
     from .production_layer_tools import register_layer_tools
     register_layer_tools(server, _call)
+    from .puppet_tools import register_puppet_tools
+    register_puppet_tools(server, _call)
+    from .production_cut_tools import register_cut_tools
+    register_cut_tools(server, _call)
     return server
 
 

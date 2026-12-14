@@ -24,7 +24,7 @@ from ..caption_style import caption_parents
 from ..design.app_events import listen, unlisten
 from ..design.rich_menu import RichMenuAction, _RichRow, add_header
 from ..i18n import bind_text, tr
-from ..playback import adjustment_transform
+from ..playback import adjustment_transform, puppet_layer
 from ..timeline import parenting
 from ..timeline.studio_clip_edit import video_track_locked
 
@@ -143,7 +143,8 @@ def found_on_canvas(page, x, y):
         for row in family.effects(clip_id).get('object_masks') or ():
             if source_ms is not None and _covers(row, source_ms, u, v):
                 return clip_id, row['id']
-        if 0 <= u <= 1 and 0 <= v <= 1:
+        part = puppet_layer.handle_box(puppet_layer.UNIT, puppet_layer.UNIT, family.effects(clip_id))
+        if part.left() <= u <= part.right() and part.top() <= v <= part.bottom():
             if adjustment_transform.is_adjustment(family.effects(clip_id)):
                 behind = behind or (clip_id, '')        # it covers everything; a picture under it is meant first
             else:
@@ -1076,13 +1077,28 @@ class ParentCard(QObject):
         panel = getattr(page, 'caption_transform_panel', None)
         if panel is None or not page.selected_cue_id:
             return 'caption', []
-        return 'caption', sorted(cue.id for cue in panel.targets())
+        # The scope already contains existing, unlocked IDs for this language.
+        # Reading panel.targets() would thaw an entire bilingual project just
+        # to throw every field except the ID away, even with the tab hidden.
+        from .presentation_scope import capture_scope
+        return 'caption', sorted(capture_scope(page).cue_ids)
 
     def _ref(self, family, kind, ids):
-        refs = [family.parent_of(key) if kind == 'clip' else family.find(caption_parents.ref_of(self.page.project, key)) for key in ids]
-        refs = [ref if ref and family.rig(ref) else None for ref in refs]
-        shared = {(ref['clip_id'], ref.get('mask_id')) if ref else None for ref in refs}
-        return refs[0] if refs else None, len(shared) > 1
+        if kind == 'clip':
+            refs = (family.parent_of(key) for key in ids)
+        else:
+            refs = (family.find(raw) if raw else None
+                    for raw in caption_parents.summary_refs(self.page.project, ids))
+        first = shared = None
+        for index, ref in enumerate(refs):
+            if ref and not family.rig(ref):
+                ref = None
+            identity = (ref['clip_id'], ref.get('mask_id')) if ref else None
+            if not index:
+                first, shared = ref, identity
+            elif identity != shared:
+                return first, True
+        return first, False
 
     def _locked(self, kind, ids):
         project = self.page.project
@@ -1090,7 +1106,11 @@ class ParentCard(QObject):
             return any(video_track_locked(project, track) for track in project.video_tracks if any(item.id in ids for item in track.clips))
         from ..timeline.studio_caption_timeline import locked_caption_speakers
         locked = locked_caption_speakers(project, self.page)
-        return bool(locked) and any(cue.speaker_id in locked for cue in project.cues if cue.id in ids)
+        if not locked:
+            return False
+        from ..projects.document_read import read_records_only
+        wanted = set(ids)
+        return any(cue.speaker_id in locked and cue.id in wanted for cue in read_records_only(project))
 
     def _shown(self, family, clip_id, mask_id='', state=None):
         """What the chip shows for a layer, or for one of its objects."""
@@ -1105,6 +1125,13 @@ class ParentCard(QObject):
 
     def refresh(self, *_args):
         kind, ids = self.target()
+        if ids:
+            # Keep one card and its connections when alternating clips and captions.
+            anchor = getattr(self.page, 'video_motion_card' if kind == 'clip' else 'caption_transform_panel', None)
+            if anchor is not None and anchor.parentWidget() is not self.card.parentWidget():
+                layout = anchor.parentWidget().layout()
+                if layout is not None and layout.indexOf(anchor) >= 0:
+                    layout.insertWidget(layout.indexOf(anchor) + 1, self.card)
         self.card.setVisible(bool(ids))
         if not ids:
             return

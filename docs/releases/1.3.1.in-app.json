@@ -1,0 +1,4 @@
+{
+  "zh": "· 木偶动画：导入分层角色自动绑骨，跟着字幕说话、按情绪排表情，兔白也能帮你做。\n· AI 拆层：一张立绘拆成头发、脸、手脚等图层并补好被挡住的部分。\n· AI 剪辑：AI 照配音写剪辑稿，镜头卡片加对话，一步编进时间轴。\n· 出错不白跑：识别出错保住字幕，设置和工程坏了自动恢复，额度用完马上停。\n· 更快更稳：描边字幕成片约快 3 倍，修正照片工程导不出、「保存当前帧」失败等问题。",
+  "en": "Puppet animation: import layered characters, rig them automatically and let them speak and act with the captions, with Tubai's help if you like. AI splits an illustration into layers, and AI Cut builds an edit from the voice-over. Recognition keeps captions when late steps fail, broken settings and projects recover on their own, outlined captions export about 3x faster, and photo-project export and frame saving are fixed."
+}

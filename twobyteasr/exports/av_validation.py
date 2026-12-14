@@ -73,7 +73,8 @@ def read_metadata(path, *, segment=False, sample_index=False, opened=None, resou
                     raise RuntimeError('导出成片检查失败：末尾数据包已截断')
                 if not stream.duration or not stream.time_base or not codec.is_decoder:
                     return None
-                row = dict(index=stream.index, codec_type=stream.type, codec_name=codec.name,
+                row = dict(index=stream.index, codec_type=stream.type,
+                           codec_name=codec.codec.canonical_name,     # av1, as ffprobe says; not the decoder, libdav1d
                            duration=str(float(stream.duration * stream.time_base)), time_base=str(stream.time_base),
                            bit_rate=str(codec.bit_rate or 0), tags=dict(stream.metadata))
                 if stream.type == 'video':

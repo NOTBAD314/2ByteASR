@@ -35,6 +35,12 @@ def user_text(widget):
     return widget
 
 
+def _says_something(text):
+    """Whether there is a word in it. ×, ›, … or a number alone is a sign: the same in every language, though a table
+    may give it as somebody's translation (次 -> ×), so the pass neither looks it up nor translates it."""
+    return any(map(str.isalpha, text))
+
+
 _REVERSE_TRANSLATIONS = None
 
 
@@ -48,7 +54,8 @@ def _reverse_translations():
     from .i18n import _KNOWN_KEYS, _TRANSLATIONS
     key = (id(_KNOWN_KEYS), tuple((language, id(table), len(table)) for language, table in _TRANSLATIONS.items()))
     if _REVERSE_TRANSLATIONS is None or _REVERSE_TRANSLATIONS[0] != key:
-        _REVERSE_TRANSLATIONS = (key, {value: source for table in _TRANSLATIONS.values() for source,value in table.items()})
+        _REVERSE_TRANSLATIONS = (key, {value: source for table in _TRANSLATIONS.values() for source,value in table.items()
+                                       if _says_something(value)})
     return _REVERSE_TRANSLATIONS[1]
 
 
@@ -139,7 +146,7 @@ def apply_steps(root, language, *, visible_only=False, nodes=None):
                 decor = body[:len(body)-len(body.lstrip("● "))]
                 prefix += decor
                 body = body[len(decor):]
-            if body not in _KNOWN_KEYS:
+            if body not in _KNOWN_KEYS or not _says_something(body):
                 state.pop(prop, None)
                 return
             value = prefix + translate(body, language) + suffix
@@ -224,7 +231,7 @@ def apply_steps(root, language, *, visible_only=False, nodes=None):
                 prior = obj.itemData(i, role)
                 current = obj.itemText(i)
                 source = prior[0] if prior and prior[1] == current else reverse.get(current,current)
-                if source in _KNOWN_KEYS:
+                if source in _KNOWN_KEYS and _says_something(source):
                     arguments = prior[2] if prior and len(prior) > 2 and prior[1] == current else {}
                     value = translate(source, language).format(**render_arguments(arguments, language)) if arguments else translate(source, language)
                     obj.setItemData(i, (source,value,arguments), role)
@@ -261,7 +268,7 @@ def _item(item, language, *, capture):
     from .i18n import _KNOWN_KEYS, translate, render_arguments
     role = Qt.ItemDataRole.UserRole + 174
     binding = item.data(role)
-    if not binding and capture and item.text() in _KNOWN_KEYS:
+    if not binding and capture and item.text() in _KNOWN_KEYS and _says_something(item.text()):
         binding = (item.text(), {})
         item.setData(role, binding)
     if binding:

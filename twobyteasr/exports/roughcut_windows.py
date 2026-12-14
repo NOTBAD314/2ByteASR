@@ -426,17 +426,22 @@ def prepared_part(part, window, original, folder, ffmpeg, cancelled):
         sharing = max(1, int(context.get('_workers') or 1))
         def feed(stdin):
             import numpy as np
-            fallback_count = 0
+            fallback_count = puppet_count = 0
             def missed():
                 nonlocal fallback_count
                 fallback_count += 1
-            for picture,guard in keyed_frames(dict(composition, picture_fallback=missed, crew=sharing),resolved,shield,cancelled,range(count)):
+            def puppet_missed():
+                nonlocal puppet_count
+                puppet_count += 1
+            for picture,guard in keyed_frames(dict(composition, picture_fallback=missed, puppet_fallback=puppet_missed, crew=sharing),
+                                              resolved,shield,cancelled,range(count)):
                 if guard is not None:
                     shape = composition['height'], composition['width'], 4
                     np.frombuffer(picture.bits(),np.uint8).reshape(shape)[:,:,3] = np.frombuffer(
                         guard.constBits(),np.uint8).reshape(shape)[:,:,3]
                 stdin.write(picture.constBits())
             part.completion_metadata["picture_fallback_frames"] = fallback_count
+            part.completion_metadata["puppet_fallback_frames"] = puppet_count
         token = uuid4().hex
         _STREAMS[token] = feed
         try:

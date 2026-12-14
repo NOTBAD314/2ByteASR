@@ -1,4 +1,4 @@
-"""Start the puppet engine of the downloaded core pack and talk to it (protocol 3, ``puppet/README.md``).
+"""Start the puppet engine of the downloaded core pack and talk to it (protocol 4, ``puppet/README.md``).
 
 The engine is ``<the app's Node> --preserve-symlinks --preserve-symlinks-main <install folder>/engine/index.ts``
 from ``puppet-core-pack`` (the flags keep Node from resolving the real path of a model folder on a network share): one
@@ -41,7 +41,7 @@ from ..local_models import optional_components
 from ..runtime_paths import detect_install_root
 
 CORE = 'puppet-core-pack'
-PROTOCOL = 3
+PROTOCOL = 4
 
 _CLOSE_GRACE = 2.0
 _EXIT_WAIT = 1.0       # an engine whose stdout ended is given this long to report its exit code
@@ -51,7 +51,7 @@ _LINE_LIMIT = 64 << 20  # this much without a line end is not a reply
 _FRAME_LIMIT = 256 << 20  # the most bytes a frame may announce (8K UHD BGRA is about 127 MiB)
 _BUFFER_LIMIT = _LINE_LIMIT + _FRAME_LIMIT + _CHUNK  # the reader waits while this much is unread
 _DIRECT_WRITE = 4096 if os.name == 'nt' else 512  # fits an empty pipe: written without a thread
-_FRAME_OPS = frozenset({'render'})
+_FRAME_OPS = frozenset({'render', 'videoUV'})
 _STDERR_TAIL = 2000
 
 

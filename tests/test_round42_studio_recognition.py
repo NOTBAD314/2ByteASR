@@ -159,6 +159,37 @@ def test_recognition_glossary_chips_toggle_and_sync(monkeypatch, tmp_path):
     page.close_page()
 
 
+def test_choosing_libraries_in_their_window_also_ticks_them_here(monkeypatch, tmp_path):
+    """2026-12-12: 这次用哪些词库 and this dropdown are one choice; a library made in the window joins the list."""
+    import subtitle_core as legacy
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QCheckBox, QComboBox
+    from twobyteasr.glossary.term_window import TermWindow
+    from twobyteasr.glossary.translation_terms_ui import TranslationTermsWidget
+
+    monkeypatch.setattr(legacy, "LEARNED_TERMS_PATH", str(tmp_path / "terms.json"))
+    made = legacy.create_learned_content("新节目")
+    page = _page(monkeypatch, tmp_path)
+    controls = _open_sheet(page, tmp_path)
+    seen = []
+
+    def choose():
+        window = _app().activeModalWidget()
+        seen.append(isinstance(window, TermWindow) and window.source_selection() == [])
+        window.rows[made].source.click()
+        window.rows[made].translate.click()
+        window.use_button.click()
+
+    QTimer.singleShot(50, choose)
+    page._recognition_sheet.findChild(TranslationTermsWidget).edit()
+    ticked = [box.text() for box in controls["glossaries"].findChildren(QCheckBox) if box.isChecked()]
+    assert seen == [True] and ticked == ["新节目"]
+    summary = page._recognition_sheet.findChild(QComboBox, "recognitionGlossaryButton")
+    assert summary.text().startswith("已选 1 个"), summary.text()
+    assert page.project.generation_metadata["translation_terminology"]["concept_library_ids"] == [made]
+    page.close_page()
+
+
 def test_recognition_glossary_filters_blank_entries(monkeypatch, tmp_path):
     """工程 glossary_ids 里的空串（用户截图 6 项 4 空白）不得生成空白行。"""
     from PySide6.QtWidgets import QCheckBox

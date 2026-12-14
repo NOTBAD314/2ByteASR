@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from tests import puppet_chain_cases as chain_cases
+from tests import puppet_rig_cases as rig_cases
 from twobyteasr.puppet import store
 from twobyteasr.puppet.document import (
     PuppetDocumentError, canonical_bytes, digest, new_document, revision, validate)
@@ -104,10 +105,10 @@ def test_stage_margin():
 
 def test_unknown_sections_survive(data_root):
     doc = _doc()
-    doc['bones'] = [{'id': 'b'}]
+    doc['physics'] = [{'id': 'b'}]
     doc['x_future'] = {'a': 1}
     checked = validate(doc)
-    assert checked['bones'] == [{'id': 'b'}]
+    assert checked['physics'] == [{'id': 'b'}]
     assert checked['x_future'] == {'a': 1}
     assert store.get_document(store.put_document(doc)) == doc
 
@@ -197,6 +198,25 @@ def test_chains_are_checked_as_the_engine_checks_them(chains, verdict):
     assert caught.value.code == code, str(caught.value)
     for word in words:
         assert word in str(caught.value), (word, str(caught.value))
+
+
+@pytest.mark.parametrize('change, verdict', [pytest.param(change, verdict, id=name)
+                                             for name, change, verdict, _shared in rig_cases.CASES])
+def test_the_rig_is_checked(change, verdict, data_root):
+    """Bones, weights, parameters, shapes and animations: a valid document comes back as it was given and from the
+    library as well; a refused one says which section and item. tests/test_puppet_engine_parity.py gives the same
+    documents to the engine."""
+    doc = rig_cases.document()
+    change(doc)
+    if verdict is None:
+        assert validate(doc) == doc
+        assert store.get_document(store.put_document(doc)) == doc
+        return
+    with pytest.raises(PuppetDocumentError) as caught:
+        validate(doc)
+    code, mentions = verdict
+    assert caught.value.code == code, str(caught.value)
+    assert all(word in str(caught.value) for word in mentions), str(caught.value)
 
 
 def _engine_ranges() -> dict:

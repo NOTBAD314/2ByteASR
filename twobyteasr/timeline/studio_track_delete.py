@@ -108,6 +108,10 @@ class DeleteTrackCommand(QUndoCommand):
         tracks = [t for t in (*project.video_tracks,*project.audio_tracks) if t.id in videos | audios]
         if not tracks:raise KeyError(track_id)
         if any(t.locked for t in tracks):raise ValueError('关联轨道已锁定，请先解锁')
+        for lane in project.audio_tracks:
+            if lane.locked and lane.stream_ordinal >= 0 and lane.linked_video_track_id in videos:
+                if clip_ids is None or any(c.linked_video_clip_id in clip_ids for c in lane.clips):
+                    raise ValueError('关联音流已锁定，请先解锁')
         from .studio_media_pool import primary_video_track_id
         if primary_video_track_id(project) in videos and self.before_sequence.video_track_locked:
             raise ValueError('视频轨道已锁定，请先解锁')
@@ -472,6 +476,6 @@ def track_menu(page, kind, track_id, pos):
         missing = {a.asset_id for a in page.project.media_pool if a.offline}
         clip = next((c for c in track.clips if c.asset_id in missing and c.timeline_in_ms <= page.timeline.playhead_ms < c.timeline_out_ms),None)
         if clip:menu.addAction('重新链接素材…',lambda:page.media_availability.choose_relink(clip.asset_id))
-    menu.addAction(delete_label(page.project,kind,track_id)+'    '+page._shortcut_key_text('delete'),
+    menu.addAction(tr(delete_label(page.project,kind,track_id))+'    '+page._shortcut_key_text('delete'),
                    lambda:delete_track(page,kind,track_id))
     menu.exec(pos)

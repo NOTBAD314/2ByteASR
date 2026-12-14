@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .studio_render import encoder_choices, hardware_encoders_for
+from ..storage import kept_copy
 
 
 PRODUCT_PRESETS: tuple[dict[str, Any], ...] = (
@@ -103,10 +104,17 @@ def _user_preset_path() -> Path:
     return root / "2ByteASR" / "SubtitleStudio" / "export-presets.json"
 
 
+def _preset_file(raw: bytes):
+    payload = json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(payload, (dict, list)):       # the first versions stored the bare list
+        raise ValueError("not a preset file")
+    return payload
+
+
 def load_user_presets() -> list[dict[str, Any]]:
     try:
-        payload = json.loads(_user_preset_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        payload = kept_copy.load(_user_preset_path(), _preset_file)
+    except (OSError, ValueError):
         return []
     items = payload.get("presets") if isinstance(payload, dict) else payload
     if not isinstance(items, list):
@@ -115,11 +123,8 @@ def load_user_presets() -> list[dict[str, Any]]:
 
 
 def save_user_presets(presets: list[dict[str, Any]]) -> None:
-    target = _user_preset_path()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_suffix(".tmp")
-    temporary.write_text(json.dumps({"presets": presets}, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temporary, target)
+    raw = json.dumps({"presets": presets}, ensure_ascii=False, indent=2).encode("utf-8")
+    kept_copy.write(_user_preset_path(), raw, _preset_file)
 
 
 def preset_available(preset: dict[str, Any], ffmpeg_path: str) -> bool:

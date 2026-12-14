@@ -149,6 +149,32 @@ def test_local_reasr_late_suggestion_is_guarded(page):
     assert task.counts()['failed'] == 1 and cue.text == '已编辑'
 
 
+def test_close_retires_running_sentence_worker_and_drops_late_reply(page, monkeypatch):
+    from threading import Event
+    from twobyteasr.studio.studio_analysis_request import cancel_analysis
+    started, release = Event(), Event()
+    def delayed(*args, **kwargs):
+        started.set()
+        release.wait(5)
+        raise RuntimeError('late reply')
+    monkeypatch.setattr('twobyteasr.studio.studio_sentence_refine_ui.refine_cues_with_llm', delayed)
+    monkeypatch.setattr('twobyteasr.providers.llm_config.text_ai_key_missing', lambda *a: False)
+    page.run_sentence_refine(whole_project=True)
+    worker = page._refine_worker
+    try:
+        assert started.wait(3)
+        cancel_analysis(page)
+        assert worker.parent() is None
+        assert worker.isInterruptionRequested() and worker in page._analysis_workers
+    finally:
+        release.set()
+        assert worker.wait(3000)
+        QApplication.processEvents()
+    assert worker not in page._analysis_workers
+    assert page._refine_worker is None
+    assert 'late reply' not in page.save_state.text()
+
+
 def test_duplicate_start_uses_one_background_job(page, monkeypatch):
     calls = []
     def complete(messages, **kwargs):

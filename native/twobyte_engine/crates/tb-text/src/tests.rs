@@ -405,6 +405,35 @@ fn a_gradient_runs_across_its_box() {
 }
 
 #[test]
+fn open_path_extends_in_both_directions_even_with_collapsed_handles() {
+    for reverse in [false, true] {
+        for offset in [-60.0, 140.0] {
+            let path = json!({"source": {"type": "path", "closed": false,
+                "pts": [[100, 100, 100, 100, 100, 100], [180, 160, 180, 160, 180, 160]]},
+                "reverse": reverse, "offset": offset});
+            let text = text_frame("字", CJK, json!({"path": path, "para": {"align": "start"}}));
+            let frame = frame::parse(&text).unwrap();
+            let layout = layout::of(&frame).unwrap();
+            let scene = place::resting(&frame, &layout);
+            let at = scene.clusters[0].matrix.unwrap() * kurbo::Point::ORIGIN;
+            let distance = if reverse { 100.0 - offset } else { offset };
+            let expected = kurbo::Point::new(100.0 + 0.8 * distance, 100.0 + 0.6 * distance);
+            assert!(at.distance(expected) < 0.01, "{at:?} for {expected:?}");
+        }
+    }
+}
+
+#[test]
+fn indent_reduces_only_the_first_line_of_each_paragraph() {
+    let text = text_frame("白白白白\n白白", CJK, json!({"style": {"font": CJK, "size": 20},
+        "frame": {"w": 61}, "para": {"indent": 24, "align": "start"}}));
+    let parsed = frame::parse(&text).unwrap();
+    let layout = layout::of(&parsed).unwrap();
+    let starts: Vec<_> = layout.lines.iter().map(|line| layout.clusters[line.clusters.start].origin).collect();
+    assert_eq!(starts, [24.0, 0.0, 24.0, 0.0]);
+}
+
+#[test]
 fn text_stands_on_a_circle() {
     let circle = json!({"source": {"type": "ellipse", "cx": 200, "cy": 100, "rx": 60, "ry": 60}});
     let frame = text_frame("圆圆圆圆", CJK, json!({"path": circle, "style": {"font": CJK, "size": 30}, "para": {"align": "start"}}));

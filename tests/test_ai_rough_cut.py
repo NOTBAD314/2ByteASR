@@ -622,3 +622,65 @@ def test_a_reason_chip_holds_that_kind_back_and_brings_back_only_those_cues():
     assert sorted(active_cut_cue_ids(project)) == ["c1", "c2", "c3"]   # c4 stays kept
     clear_rough_cut_marks(project)
     assert reason_summary(project) == []
+
+
+def test_rough_cut_undo_preserves_removed_clip_and_linked_audio(tmp_path):
+    from copy import deepcopy
+    from twobyteasr.timeline.studio_edit_commands import razor_video_command
+    p = SubtitleProject(StudioMedia('mock.mp4', duration_ms=10000),
+                        cues=[StudioCue('c1', 2000, 3500, 'remove this')])
+    p.validate()
+    set_cue_cut_mark(p, 'c1', marked=True)
+    plan = plan_project_rough_cut(p)
+    for t in plan.cut_ranges[0]:
+        razor_video_command(p, t).redo()
+    middle = p.video_tracks[0].clips[1]
+    middle.transform.rotation = 24
+    middle.transform.opacity = .6
+    middle.effects['custom'] = {'values': [1, 2]}
+    sound = next(c for c in p.audio_tracks[0].clips if c.linked_video_clip_id == middle.id)
+    sound.gain_db = -5
+    sound.enabled = False
+    before = deepcopy((p.video_tracks, p.audio_tracks))
+    cmd = rough_cut_apply_command(p, plan.cut_ranges, cue_ids=plan.marked_cue_ids)
+    for _ in range(2):
+        cmd.redo()
+        assert len(p.video_tracks[0].clips) == 2
+        cmd.undo()
+        assert (p.video_tracks, p.audio_tracks) == before
+    again = load_project(save_project(p, tmp_path/'undo.2byteproj'))
+    assert (again.video_tracks, again.audio_tracks) == before
+
+
+def test_list_mark_decisions_dirty_undo_redo_and_reopen(tmp_path):
+    from PySide6.QtGui import QUndoStack
+    from PySide6.QtWidgets import QMenu
+    from twobyteasr.studio.studio_video_flow import StudioVideoFlowMixin
+    app = _app()
+    class Page(StudioVideoFlowMixin):
+        def _rough_cut_bar(self):
+            return None
+        def _stop_rough_cut_seam_preview(self):
+            pass
+    page = Page()
+    page.undo_stack = QUndoStack()
+    page.project = project = _make_project([StudioCue('a', 0, 1000, 'sentence')])
+    set_cue_cut_mark(project, 'a', marked=True, reason=REASON_FILLER)
+    menu = QMenu()
+    page._append_rough_cut_context_actions(menu, 'a')
+    menu.actions()[0].trigger()
+    assert not is_cue_marked_for_cut(project, 'a')
+    assert not page.undo_stack.isClean()
+    page.undo_stack.undo()
+    assert page.undo_stack.isClean() and is_cue_marked_for_cut(project, 'a')
+    page.undo_stack.redo()
+    assert get_rough_cut_marks(project)['a']['keep']
+    page._clear_rough_cut_marks()
+    assert not get_rough_cut_marks(project)
+    page.undo_stack.undo()
+    assert get_rough_cut_marks(project)['a']['keep']
+    page._toggle_rough_cut_cue('a')
+    assert is_cue_marked_for_cut(project, 'a')
+    page.undo_stack.undo()
+    reopened = load_project(save_project(project, tmp_path/'keep.2byteproj'))
+    assert get_rough_cut_marks(reopened)['a']['keep']

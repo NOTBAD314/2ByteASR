@@ -2,7 +2,8 @@
 
 Run by the app (``twobyteasr.recognition.lama_inpaint.download``) with the RapidOCR runtime's
 Python when the user asks for it (2026-12-09); the file is never part of an install or an update.
-One file, checked against a pinned size and SHA-256 whichever address it came from; an
+One file (``--model``: ``lama``, or ``manga`` for the anime one the puppet layers use, 2026-12-13), checked against a
+pinned size and SHA-256 whichever address it came from; an
 interrupted download continues from ``<name>.part`` on the next run. Prints ``source <host>``,
 ``progress <done> <total>`` and finally ``ready``.
 """
@@ -28,8 +29,9 @@ def _digest(path):
     return digest.hexdigest()
 
 
-def verified(path):
-    return path.is_file() and path.stat().st_size == lama.MODEL_SIZE and _digest(path) == lama.MODEL_SHA256
+def verified(path, kind='lama'):
+    model = lama.MODELS[kind]
+    return path.is_file() and path.stat().st_size == model['size'] and _digest(path) == model['sha256']
 
 
 def _download(url, part, size):
@@ -59,27 +61,29 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--target', default='', help='where the model goes (default: the model folder)')
     parser.add_argument('--offline-file', default='', help='use this already downloaded file instead of the network')
+    parser.add_argument('--model', default='lama', choices=sorted(lama.MODELS))
     arguments = parser.parse_args()
-    target = Path(arguments.target) if arguments.target else lama.model_path()
-    if verified(target):
+    kind = arguments.model
+    target = Path(arguments.target) if arguments.target else lama.model_path(kind)
+    if verified(target, kind):
         print('ready', flush=True)
         return 0
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + '.part')
     if arguments.offline_file:
-        if not verified(Path(arguments.offline_file)):
+        if not verified(Path(arguments.offline_file), kind):
             print('The offline file does not match the published LaMa model.', file=sys.stderr)
             return 2
         import shutil
         shutil.copyfile(arguments.offline_file, part)
     else:
         failures = []
-        for url in lama.MODEL_URLS:
+        for url in lama.MODELS[kind]['urls']:
             host = url.split('/')[2]
             try:
                 print(f'source {host}', flush=True)
-                _download(url, part, lama.MODEL_SIZE)
-                if not verified(part):
+                _download(url, part, lama.MODELS[kind]['size'])
+                if not verified(part, kind):
                     part.unlink(missing_ok=True)
                     raise ValueError('digest mismatch')
                 break
@@ -88,7 +92,7 @@ def main():
         else:
             print('Could not download LaMa: ' + '; '.join(failures), file=sys.stderr)
             return 1
-    if not verified(part):
+    if not verified(part, kind):
         part.unlink(missing_ok=True)
         print('The downloaded file does not match the published LaMa model.', file=sys.stderr)
         return 3

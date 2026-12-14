@@ -16,3 +16,20 @@ def test_latest_available_and_relative_or_generated_cover(tmp_path):
 def test_missing_and_invalid_recent_records_do_not_keep_a_cover(tmp_path):
     assert latest_studio_entry(None) == ('', '')
     assert latest_studio_entry([{}, {'path': str(tmp_path/'missing')}]) == ('', '')
+
+
+def test_home_hover_updates_rounded_edge_not_cover(monkeypatch):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.app.home_studio_entry import RecentProjectHero
+    app = QApplication.instance() or QApplication([])
+    hero = RecentProjectHero()
+    hero.resize(800, 450)
+    dirty = []
+    monkeypatch.setattr(hero, 'update', dirty.append)
+    hero._update_hover()
+    region, = dirty
+    assert region.contains(QPoint(6, 6))
+    assert region.contains(QPoint(798, 230))
+    assert not region.contains(hero.rect().center())
+    hero.close()

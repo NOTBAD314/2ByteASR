@@ -230,12 +230,13 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         from ..diagnostics.studio_events import background_ticket
         self._refine_diagnostic = background_ticket(self.project,"sentence_refine",ids=(cue.id for cue in cues))
         self._refine_diagnostic['task_id'] = task.task_id
-        worker = SentenceRefineWorker(cues, self.project, settings, self)
+        from .studio_analysis_request import connect_result, retain_worker
+        worker = SentenceRefineWorker(cues, self.project, settings)
         worker._diagnostic = self._refine_diagnostic
-        worker.progress.connect(lambda event, task=task: self._subtitle_task_event(dict(task_id=task.task_id, event=event)))
-        worker.finished_ok.connect(lambda outcome, cues=cues, task=task: self._apply_sentence_refine(outcome, cues, task=task))
-        worker.failed.connect(lambda message, task=task: self._sentence_refine_failed(message, task=task))
-        worker.finished.connect(worker.deleteLater)
+        connect_result(self, worker, worker.progress, lambda event: self._subtitle_task_event(dict(task_id=task.task_id, event=event)))
+        connect_result(self, worker, worker.finished_ok, lambda outcome: self._apply_sentence_refine(outcome, cues, task=task))
+        connect_result(self, worker, worker.failed, lambda message: self._sentence_refine_failed(message, task=task))
+        retain_worker(self, worker)
         task.cancel_action = worker.requestInterruption
         self._refine_worker = worker
         bind_text(self.save_state, tr('AI 断句中… {value0} 条{value1}', value0=len(cues), value1=tr('（全工程）' if whole_project else '（选中范围）')))

@@ -49,8 +49,45 @@ def test_dictionary_warmup_waits_for_playback_and_input_then_checks_open_epoch(m
     assert len(scheduled) == 1 and not warmed
 
     input_busy[0] = False
+    # Even with no collection hold, a recent selection needs the GUI.
+    page._last_editor_input = studio_readiness.time.perf_counter()
+    scheduled.pop()()
+    assert len(scheduled) == 1 and not warmed
+    page._last_editor_input -= 2
+    page._timeline_scrub_active = True
+    scheduled.pop()()
+    assert len(scheduled) == 1 and not warmed
+    page._timeline_scrub_active = False
+    page.timeline = SimpleNamespace(_last_view_input=studio_readiness.time.perf_counter())
+    scheduled.pop()()
+    assert len(scheduled) == 1 and not warmed
+    page.timeline._last_view_input -= 2
+    page.cue_table = SimpleNamespace(_last_scroll_at=studio_readiness.time.perf_counter())
+    scheduled.pop()()
+    assert len(scheduled) == 1 and not warmed
+    page.cue_table._last_scroll_at -= 2
+    monkeypatch.setattr('twobyteasr.design.transitions.recent_transition', lambda _seconds: True)
+    scheduled.pop()()
+    assert len(scheduled) == 1 and not warmed
+    monkeypatch.setattr('twobyteasr.design.transitions.recent_transition', lambda _seconds: False)
     state.generation = 3
     scheduled.pop()()
     assert not scheduled and not warmed
     state._warm_text_analysis(3)
     assert warmed == [True]
+
+
+def test_first_scan_defers_the_dictionary_only_once_per_open(monkeypatch):
+    from twobyteasr.studio import studio_readiness
+    later, warmed = [], []
+    monkeypatch.setattr(studio_readiness.QTimer, 'singleShot', lambda ms, owner, fn: later.append(fn))
+    monkeypatch.setattr('twobyteasr.playback.playback_gc_budget.input_collection_deferred', lambda: False)
+    monkeypatch.setattr('twobyteasr.subtitle_rules.stutter_cleanup.warm_text_analysis', lambda: warmed.append(True))
+    page = SimpleNamespace(project=SimpleNamespace(cues=[SimpleNamespace(text="中文")]),
+                           _qc_worker=SimpleNamespace(submitted=1, completed=0))
+    gate = SimpleNamespace(generation=1, ready=True, page=page)
+    gate._warm_text_analysis = lambda epoch: StudioReadiness._warm_text_analysis(gate, epoch)
+    gate._warm_text_analysis(1)
+    assert len(later) == 1 and not warmed
+    later.pop()()
+    assert not later and warmed == [True]

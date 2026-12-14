@@ -18,7 +18,9 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 from . import mcp_common as common
 from .mcp_bridge import BridgeError
+from .production_cut import CUT_OPERATIONS
 from .production_layers import LAYER_OPERATIONS
+from .production_puppet import PUPPET_OPERATIONS
 
 PROTOCOL = "native-production/1"
 OPERATIONS = frozenset({
@@ -26,7 +28,7 @@ OPERATIONS = frozenset({
     "start_glossary_proofread", "start_sentence_refine", "cleanup_stutter",
     "detect_speech_pauses", "apply_pause_cuts", "export_video",
     "get_review_summary", "get_job", "cancel_job",
-}) | LAYER_OPERATIONS     # 2026-12-09: the layer tools of production_layers
+}) | LAYER_OPERATIONS | PUPPET_OPERATIONS | CUT_OPERATIONS     # production_layers, _puppet and _cut
 ACTIVE = frozenset({"queued", "running", "cancelling"})
 DEFERRED = object()
 
@@ -354,12 +356,15 @@ class ProductionCore(QObject):
 
 
 def make_production_service(bridge):
+    from .production_cut import CutOperations
     from .production_layers import LayerOperations
     from .production_media import MediaOperations
+    from .production_puppet import PuppetOperations
     from .production_recognition import RecognitionOperations
     from .production_text import TextOperations
 
-    class ProductionService(LayerOperations, MediaOperations, RecognitionOperations, TextOperations, ProductionCore):
+    class ProductionService(CutOperations, LayerOperations, PuppetOperations, MediaOperations, RecognitionOperations, TextOperations,
+                            ProductionCore):
         pass
 
     return ProductionService(bridge)

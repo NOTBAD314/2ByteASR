@@ -33,10 +33,12 @@ pub(crate) struct Frame {
     pub width: f64,
     pub height: f64,
     pub items: Vec<Item>,
+    pub shift: (f64, f64),
 }
 
 #[derive(Debug)]
 pub(crate) struct Item {
+    pub stroke_first: bool,
     pub paths: Vec<Source>,
     pub fill: Option<Fill>,
     pub stroke: Option<Stroke>,
@@ -344,6 +346,10 @@ fn stroke(value: &Value, at: &str) -> Result<Stroke, Error> {
 
 fn trim(value: &Value, at: &str) -> Result<Trim, Error> {
     let map = object(value, at, &["start", "end", "offset", "mode"])?;
+    read_trim(map, at)
+}
+
+pub(crate) fn read_trim(map: &Map<String, Value>, at: &str) -> Result<Trim, Error> {
     let mode = match choice(map, "mode", at, &["simultaneous", "individual"], "simultaneous")? {
         "individual" => TrimMode::Individual,
         _ => TrimMode::Simultaneous,
@@ -461,7 +467,7 @@ fn read_source(value: &Value, at: &str, feather: Option<&mut Vec<f64>>) -> Resul
 }
 
 fn item(value: &Value, at: &str) -> Result<Item, Error> {
-    let map = object(value, at, &["paths", "ops", "fill", "stroke", "trim", "feather"])?;
+    let map = object(value, at, &["paths", "ops", "fill", "stroke", "trim", "feather", "paint_order"])?;
     let paths_at = format!("{at}.paths");
     let list = array(map.get("paths").ok_or_else(|| invalid(at, "missing field \"paths\""))?, &paths_at)?;
     let mut factors = vec![Vec::new(); list.len()];
@@ -476,6 +482,7 @@ fn item(value: &Value, at: &str) -> Result<Item, Error> {
         return Err(invalid(&format!("{at}.feather"), format!("must be at most {MAX_FEATHER}, found {feather}")));
     }
     Ok(Item {
+        stroke_first: choice(map, "paint_order", at, &["fill_first", "stroke_first"], "fill_first")? == "stroke_first",
         feather,
         factors,
         paths,
@@ -488,7 +495,7 @@ fn item(value: &Value, at: &str) -> Result<Item, Error> {
 
 pub(crate) fn parse(text: &str) -> Result<Frame, Error> {
     let root: Value = serde_json::from_str(text).map_err(|error| Error::Json(error.to_string()))?;
-    let map = object(&root, "frame", &["v", "size", "items"])?;
+    let map = object(&root, "frame", &["v", "size", "items", "dx", "dy"])?;
     let version = map.get("v").ok_or_else(|| invalid("frame", "missing field \"v\""))?;
     if version.as_u64() != Some(u64::from(VERSION)) {
         return Err(invalid("frame.v", format!("version {version} is not supported; this engine reads version {VERSION}")));
@@ -511,5 +518,6 @@ pub(crate) fn parse(text: &str) -> Result<Frame, Error> {
             .map(|(index, value)| item(value, &format!("items[{index}]")))
             .collect::<Result<Vec<_>, _>>()?,
     };
-    Ok(Frame { width, height, items })
+    let shift = (number(map, "dx", "frame", Some(0.0))?, number(map, "dy", "frame", Some(0.0))?);
+    Ok(Frame { width, height, items, shift })
 }

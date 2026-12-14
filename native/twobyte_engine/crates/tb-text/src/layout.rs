@@ -593,7 +593,7 @@ impl Builder<'_> {
     /// Where the line that starts with piece `first` ends (exclusive).
     fn break_after(&self, pieces: &[Piece], first: usize) -> usize {
         let Some(width) = self.spec.wrap else { return pieces.len() };
-        let mut x = 0.0;
+        let mut x = if first == 0 { self.spec.indent } else { 0.0 };
         let mut opportunity = None;
         for (index, piece) in pieces.iter().enumerate().skip(first) {
             if index > first {
@@ -656,7 +656,8 @@ impl Builder<'_> {
             cluster.hangs = true;
         }
         let visual: Vec<usize> = visual_order(&levels).into_iter().map(|index| first + index).collect();
-        self.place_line(line, visual, justify);
+        let indent = if chars.start == 0 { self.spec.indent } else { 0.0 };
+        self.place_line(line, visual, justify, indent, base.is_rtl());
         self.layout.lines[line].rtl = base.is_rtl();
         self.layout.lines[line].clusters = first..first + count;
     }
@@ -838,13 +839,13 @@ impl Builder<'_> {
 
     /// Puts the clusters of a line next to each other from left to right, with the spaces that
     /// hang at its end outside 0..width.
-    fn place_line(&mut self, line: usize, visual: Vec<usize>, justify: bool) {
+    fn place_line(&mut self, line: usize, visual: Vec<usize>, justify: bool, indent: f64, rtl: bool) {
         // One gap after each cluster but the last, in visual order.
         let mut gaps: Vec<f64> = visual.windows(2).map(|pair| self.gap(pair[0], pair[1])).collect();
         let clusters = &self.layout.clusters;
         if let (true, Some(width)) = (justify, self.spec.wrap) {
             let advances: f64 = visual.iter().map(|&index| &clusters[index]).filter(|one| !one.hangs).map(|one| one.advance).sum();
-            let total = advances + gaps.iter().sum::<f64>();
+            let total = indent + advances + gaps.iter().sum::<f64>();
             let stretches: Vec<usize> = (0..gaps.len()).filter(|&at| self.stretches(visual[at], visual[at + 1])).collect();
             if total < width && !stretches.is_empty() {
                 let each = (width - total) / stretches.len() as f64;
@@ -872,10 +873,11 @@ impl Builder<'_> {
         });
         let (left, right) = edges.unwrap_or((0.0, 0.0));
         for &index in &visual {
-            clusters[index].x -= left;
-            clusters[index].origin -= left;
+            let shift = if rtl { 0.0 } else { indent } - left;
+            clusters[index].x += shift;
+            clusters[index].origin += shift;
         }
-        self.layout.lines[line].width = right - left;
+        self.layout.lines[line].width = (right - left + indent).max(0.0);
         self.layout.lines[line].visual = visual;
     }
 

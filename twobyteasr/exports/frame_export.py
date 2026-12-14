@@ -14,10 +14,26 @@ def safe_frame_name(name, milliseconds):
     return f'{name}_{ms//3600000:02}-{ms//60000%60:02}-{ms//1000%60:02}-{ms%1000:03}'
 
 
+def _picture_frame(path, seconds):
+    """``decode_frame`` of a photo or GIF, through the reader the preview and the film use: FFmpeg cannot seek
+    in most JPG files, and a still has no second frame to find."""
+    from PySide6.QtGui import QImage
+    from ..media.animated_gif import GifFrames
+    frames=GifFrames(path)
+    try:
+        (w,h,pixels),start,end,_index=frames.frame_at(float(seconds)*1000)
+    finally:
+        frames.close()
+    return QImage(pixels,w,h,w*4,QImage.Format_ARGB32).copy(),{
+        'source_seconds':float(seconds),'frame_seconds':start/1000,'next_seconds':end/1000,'path':str(path)}
+
+
 def decode_frame(path, seconds):
     import av
     from PySide6.QtGui import QImage
+    from ..media.animated_gif import is_frame_image
     from ..playback.video_decode_worker import display_bgra
+    if is_frame_image(path):return _picture_frame(path,seconds)
     with av.open(str(path)) as container:
         stream=container.streams.video[0]
         stream.thread_type='AUTO';stream.thread_count=4
@@ -52,7 +68,7 @@ def effect_still(graph, whole, windows, ms, width, height):
     for track in sorted(graph['video_tracks'],key=lambda t:(t.get('z_index',0),t['id'])):
         for clip in track['clips']:
             span=windows.get((track['id'],clip['id']),windows.get(clip['id'],{}))
-            clips.append(dict(clip,track_id=track['id'],**{k:v for k,v in span.items() if k!='id'}))
+            clips.append({**clip,**{k:v for k,v in span.items() if k!='id'},'track_id':track['id']})
     fps=Fraction(str(whole.get('fps') or 30))
     plan=dict(width=width,height=height,fps=fps,start=ms/1000,clips=clips,assets=assets,indexes={})
     picture,_=next(keyed_frames(plan,graph,False,None,range(1)))

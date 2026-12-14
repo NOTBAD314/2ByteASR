@@ -325,7 +325,7 @@ def complete(endpoint, messages, *, max_tokens, timeout, stage="", cancel_check=
         category = getattr(exc, "category", "transport_error")
         diagnostics["failure_category"] = failure = str(category)
         error = LLMRequestError(_redact(str(exc), api_key), category=category, diagnostics=diagnostics)
-        for name in ("report", "retry_after_seconds"):
+        for name in ("report", "retry_after_seconds", "status_code"):
             if hasattr(exc, name):
                 setattr(error, name, getattr(exc, name))
         raise error from exc

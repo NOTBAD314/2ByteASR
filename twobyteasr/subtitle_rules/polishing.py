@@ -1774,13 +1774,12 @@ def call_correction_api(
                         api_key=endpoint.get("api_key", ""))
                 except Exception:
                     pass
-            response = getattr(exc, "response", None)
-            status_code = getattr(response, "status_code", None)
-            if status_code in {400, 401, 403, 404}:
+            from ..providers.account_refusal import http_status, refuses_whole_task
+            if refuses_whole_task(exc):
                 if abort_event is not None:
                     abort_event.set()
                 print(
-                    f"   [警告] 云端校对配置被服务端拒绝（HTTP {status_code}），"
+                    f"   [警告] 云端校对配置被服务端拒绝（HTTP {http_status(exc)}），"
                     "本轮立即回退 ASR 原文，不再重复请求。"
                 )
                 break

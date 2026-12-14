@@ -5,12 +5,16 @@ import json
 import os
 import re
 import tempfile
+import time
+import zlib
 from pathlib import Path
 
 KEY = 'recognition_evidence_files'
 FIELDS = frozenset(('speaker_recovery', 'speech_coverage', 'independent_asr_runs',
                     'transcript_acceptance', 'segmentation_source_spans'))
 MIN_BYTES = 65536
+# What a cut-off or overwritten attachment raises while it is read.
+DAMAGED = (EOFError, zlib.error, gzip.BadGzipFile, ValueError)
 
 
 from functools import lru_cache
@@ -30,12 +34,31 @@ def _verify_existing(path,digest,length,identity):
         raise ValueError('已有识别证据损坏，工程未覆盖')
 
 
-def write_blob(folder, value):
+def encoded(value):
     try:
         import orjson
-        raw = orjson.dumps(value)
+        return orjson.dumps(value)
     except (ImportError, TypeError):
-        raw = json.dumps(value,ensure_ascii=False,separators=(',',':')).encode()
+        return json.dumps(value,ensure_ascii=False,separators=(',',':')).encode()
+
+
+def _keep_damaged(path):
+    """Move an unreadable attachment aside; its exact content is about to be written again."""
+    aside = path.with_name(f'{path.name}.damaged-{time.strftime("%Y%m%d-%H%M%S")}')
+    os.replace(path, aside)
+    _record('project.evidence_rewritten', path, aside=aside.name)
+
+
+def _record(event, path, **fields):
+    try:
+        from ..diagnostics.event_log import emit
+        emit(event, attachment=Path(path).name, **fields)
+    except Exception:  # noqa: BLE001 - logging never blocks a save or an open
+        pass
+
+
+def write_blob(folder, value):
+    raw = encoded(value)
     if len(raw) < MIN_BYTES:
         return None
     digest = hashlib.sha256(raw).hexdigest()
@@ -45,19 +68,94 @@ def write_blob(folder, value):
         raise ValueError('识别证据路径不能指向另一文件')
     if path.is_file():
         st=path.stat()
-        _verify_existing(path,digest,len(raw),(st.st_ino,st.st_mtime_ns,st.st_size))
-    else:
-        fd, temp = tempfile.mkstemp(dir=folder,prefix='.evidence-',suffix='.tmp')
         try:
-            with os.fdopen(fd,'wb') as stream:
-                with gzip.GzipFile(filename='', fileobj=stream,mode='wb',compresslevel=1,mtime=0) as compressed:
-                    compressed.write(raw)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temp,path)
-        finally:
-            Path(temp).unlink(missing_ok=True)
+            _verify_existing(path,digest,len(raw),(st.st_ino,st.st_mtime_ns,st.st_size))
+            return dict(file=name,bytes=len(raw),sha256=digest)
+        except PermissionError:
+            raise
+        except DAMAGED:
+            _keep_damaged(path)
+    fd, temp = tempfile.mkstemp(dir=folder,prefix='.evidence-',suffix='.tmp')
+    try:
+        with os.fdopen(fd,'wb') as stream:
+            with gzip.GzipFile(filename='', fileobj=stream,mode='wb',compresslevel=1,mtime=0) as compressed:
+                compressed.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp,path)
+    finally:
+        Path(temp).unlink(missing_ok=True)
     return dict(file=name,bytes=len(raw),sha256=digest)
+
+
+def publish_staged(staging, path):
+    """Put attachments written beside a staged copy where the final project looks for them.
+
+    Call this before the project file itself is moved: a file that refers to an
+    attachment nobody has cannot be opened (兔白处理, 1.2.3 and 1.3.0).
+    """
+    folder = evidence_folder(path)
+    for blob in Path(staging).glob('recognition_evidence.*.json.gz'):
+        final = folder / blob.name
+        if final.is_file() and final.stat().st_size == blob.stat().st_size:
+            continue                                   # named after its content
+        os.replace(blob, final)
+
+
+def _saved_copies(path, project_id):
+    """Other complete saves of this project that may still hold its evidence, newest first."""
+    from .studio_project import PROJECT_SUFFIX, studio_data_root
+    path = Path(path)
+    found = [path.with_name(path.name + '.bak'),
+             path.parent / 'backup' / f'{path.stem}.previous{path.suffix}']
+    name = str(project_id or '')
+    if name and Path(name).name == name and name not in ('.', '..'):
+        found += sorted((studio_data_root() / 'ai-repair' / name).glob('*/before' + PROJECT_SUFFIX), reverse=True)
+    for copy in found:
+        try:
+            if copy.is_file() and copy != path:
+                yield copy
+        except OSError:
+            continue
+
+
+def recover_missing(path, project_id, refs):
+    """Write lost attachments again from another save, only when the content is exactly the same."""
+    path, missing = Path(path), dict(refs)
+    for copy in _saved_copies(path, project_id):
+        if not missing:
+            break
+        try:
+            payload = json.loads(copy.read_text(encoding='utf-8'))
+            owner = payload.get('generation_metadata') or {}
+            for field, ref in tuple(missing.items()):
+                value = payload.get(field) if field == 'asr_evidence' else owner.get(field)
+                if not value or hashlib.sha256(encoded(value)).hexdigest() != ref.get('sha256'):
+                    continue
+                write_blob(evidence_folder(path), value)
+                del missing[field]
+                _record('project.evidence_restored', ref['file'], field=field, source=copy.name)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return missing
+
+
+def ensure_available(path, project_id, refs):
+    missing = {key: ref for key, ref in refs.items()
+               if not field_path(evidence_folder(path, ref), ref).is_file()}
+    if missing and recover_missing(path, project_id, missing):
+        raise ValueError('工程缺少识别证据附件')
+
+
+def evidence_folder(path, ref=None):
+    """A rotated project shares its parent's blobs. Accept old local blobs per field."""
+    path = Path(path)
+    folder = path.parent
+    if folder.name == 'backup' and path.name.endswith('.previous.2byteproj'):
+        if ref is not None and not field_path(folder.parent, ref).is_file():
+            return folder
+        return folder.parent
+    return folder
 
 
 def externalize(payload, path):
@@ -67,7 +165,7 @@ def externalize(payload, path):
         value = payload.get(field) if field=='asr_evidence' else meta.get(field)
         if not value:
             continue
-        ref = write_blob(path.parent,value)
+        ref = write_blob(evidence_folder(path),value)
         if ref:
             refs[field] = ref
             if field=='speaker_recovery':
@@ -106,8 +204,11 @@ def field_path(folder, ref):
 def read_field(folder, ref):
     path = field_path(folder,ref)
     digest = ref['sha256']
-    with gzip.open(path,'rb') as stream:
-        raw = stream.read(int(ref['bytes'])+1)
+    try:
+        with gzip.open(path,'rb') as stream:
+            raw = stream.read(int(ref['bytes'])+1)
+    except DAMAGED as exc:
+        raise ValueError('识别证据附件损坏') from exc
     if len(raw) != ref['bytes'] or hashlib.sha256(raw).hexdigest()!=digest:
         raise ValueError('识别证据摘要不符')
     return json.loads(raw)
@@ -119,14 +220,12 @@ def restore(payload,path):
         return payload
     if manifest.get('version') != 1:
         raise ValueError('不支持的识别证据版本')
+    ensure_available(path, payload.get('project_id'), manifest['fields'])
     for field,ref in manifest['fields'].items():
         if field not in FIELDS and field!='asr_evidence':
             raise ValueError('未知识别证据字段')
         owner = payload if field=='asr_evidence' else payload['generation_metadata']
-        folder = path.parent
-        if folder.name == 'backup' and path.name.endswith('.previous.2byteproj'):
-            folder = folder.parent
-        owner[field] = read_field(folder,ref)
+        owner[field] = read_field(evidence_folder(path, ref), ref)
     return payload
 
 from collections.abc import MutableMapping
@@ -134,12 +233,13 @@ from collections.abc import MutableMapping
 
 class EvidenceDirectory(MutableMapping):
     """Keep each metadata section private to its project until a caller reads it."""
-    def __init__(self, plain, refs, folder):
+    def __init__(self, plain, refs, folder, *, locations=None):
         self.plain, self.refs, self.folder = plain,dict(refs),folder
+        self.locations = locations or {}
 
     def __getitem__(self,key):
         if key in self.refs:
-            self.plain[key] = read_field(self.folder,self.refs[key])
+            self.plain[key] = read_field(self.locations.get(key, self.folder), self.refs[key])
             del self.refs[key]
         return self.plain[key]
 
@@ -171,15 +271,12 @@ class EvidenceDirectory(MutableMapping):
 
 
 def bind(project, manifest, path):
-    folder = path.parent
-    if folder.name=='backup' and path.name.endswith('.previous.2byteproj'):
-        folder=folder.parent
+    folder = evidence_folder(path)
     refs = dict(manifest['fields'])
     if manifest.get('version')!=1 or not refs.keys() <= FIELDS|{'asr_evidence'}:
         raise ValueError('未知识别证据版本或字段')
-    for ref in refs.values():
-        if not field_path(folder,ref).is_file():
-            raise ValueError('工程缺少识别证据附件')
+    ensure_available(path, project.project_id, refs)
+    locations = {key: evidence_folder(path, ref) for key, ref in refs.items()}
     if 'asr_evidence' in refs:
-        project._external_asr = folder,refs.pop('asr_evidence')
-    project.generation_metadata = EvidenceDirectory(project.generation_metadata,refs,folder)
+        project._external_asr = locations['asr_evidence'],refs.pop('asr_evidence')
+    project.generation_metadata = EvidenceDirectory(project.generation_metadata,refs,folder,locations=locations)

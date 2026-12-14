@@ -24,7 +24,7 @@
 | `caption_design/` | AI 字幕設計：網頁主題（HTML/CSS 字幕皮膚）的生成、候選、修訂與素材語彙 | `web_theme.py`、`studio_ai.py`、`authored_generation.py` |
 | `rendering/` | 字幕畫面渲染：LIVE 預覽、Remotion 渲染服務、ASS 編譯、像素快取、mpv 疊加層 | `advanced_renderer.py`、`ass_compiler.py`、`visual_runtime.py` |
 | `cover/` | 封面編輯 | `cover_editor.py` |
-| `puppet/` | 2D 木偶（網格變形角色）：`.2bpuppet.json` 文件的建立與校驗、按內容雜湊存放的木偶文件庫與工程內副本、片段這一刻顯示哪張木偶圖與兩條畫圖線、把一幀交給引擎畫的畫圖者、擺動鏈的取用與烘焙（不載入 Qt） | `document.py`、`store.py`、`clip_binding.py`、`project_io.py`、`picture.py`、`engine_renderer.py`、`engine_process.py`、`physics.py` |
+| `puppet/` | 2D 木偶（網格變形角色）：`.2bpuppet.json` 文件的建立與校驗、按內容雜湊存放的木偶文件庫與工程內副本、片段這一刻顯示哪張木偶圖與兩條畫圖線、把一幀交給引擎畫的畫圖者、擺動鏈的取用與烘焙；PSD / Spine / DragonBones 讀寫、自動綁骨、骨骼與參數、跟著字幕張嘴、AI 拆層（不載入 Qt） | `document.py`、`store.py`、`clip_binding.py`、`project_io.py`、`picture.py`、`engine_renderer.py`、`engine_process.py`、`physics.py` |
 | `design/` | 軟體本身的外觀與共用控制項：主題與配色、QSS、圖示、字型層級、介面動效 | `ui_theme.py`（主題定義）、`theme_manager.py`（套用） |
 | `local_models/` | 本機模型：模型清單與健康狀態、下載與儲存、模型工坊頁面、各模型支援哪些語言 | `model_registry.py`、`model_workshop.py`、`model_languages.py` |
 | `system/` | 這台電腦的執行環境：Python 執行環境登記與檢查、子程序、硬體、作業系統差異 | `processes.py`、`runtime_registry.py`、`environment.py` |

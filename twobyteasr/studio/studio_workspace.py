@@ -167,7 +167,15 @@ class ResponsiveCueTableView(QTableView):
         # lets the app-wide smooth wheel (design.smooth_scroll) glide this list; per-item
         # scrolling could only jump whole rows. scrollTo / centring on the playhead work the same.
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.verticalScrollBar().valueChanged.connect(self._note_scroll)
         self.viewport().setAttribute(Qt.WidgetAttribute.WA_StaticContents, True)   # see resizeEvent
+
+    def _note_scroll(self, _value):
+        # Smooth scrolling keeps moving after the last wheel event.
+        from time import perf_counter
+        from ..playback.playback_gc_budget import note_gui_interaction
+        self._last_scroll_at = perf_counter()
+        note_gui_interaction()
 
     def mouseDoubleClickEvent(self, event) -> None:
         self._last_double_click_pos = event.position()
@@ -1268,6 +1276,8 @@ class StudioWorkspaceBuilder:
         yield '字幕编辑区'
         page.context_panel = QFrame(page.upper_splitter)
         page.context_panel.setObjectName("contextPanel")
+        # Includes the QTabWidget's private stack and lazy, nested tool pages.
+        page.context_panel.setProperty("instantToolPages", True)
         page.context_panel.setMinimumWidth(360)
         # 2026-10-11: the splitter may widen the tool panel (clip candidates are
         # long texts); 520 left no room to drag it wider on large screens.
@@ -1333,9 +1343,16 @@ class StudioWorkspaceBuilder:
             page, self._self_scrolling_context_panel(page.motion_panel, page.motion_inspector.cards_scroll))
         page.motion_tab_index = page.context_drawer.addTab(page.motion_page, QIcon(), "动效")
         yield '动效面板'
-        page.video_transform_tab_index = page.context_drawer.addTab(
-            self._scroll_context_panel((yield from self._video_transform_panel_steps())), QIcon(), "视频"
-        )
+        # Attach the empty scroll area first. Reparenting a complete inspector
+        # repolishes hundreds of controls in a single addTab().
+        inspector = QWidget()
+        inspector.setObjectName("videoInspector")
+        QVBoxLayout(inspector)
+        video_scroll = self._scroll_context_panel(inspector)
+        page.video_transform_tab_index = page.context_drawer.addTab(video_scroll, QIcon(), "视频")
+        yield from _gui_slice.checkpoint()
+        yield from self._video_transform_panel_steps(inspector)
+        self._register_context_wheels(inspector, video_scroll)
         yield '视频面板'
         from .studio_highlight_ui import HighlightAssistantPanel
         highlight = page._highlight_surface = HighlightAssistantPanel(deferred=True)
@@ -1472,6 +1489,8 @@ class StudioWorkspaceBuilder:
             compare.setToolTip(tr('逐条看外部 SRT / ASS 和当前轨道的文字、时间差异，选中的采用，一次撤销'))
             for action in (selected, every, bridge, supplement, retime, compare):
                 action.setEnabled(page.project is not None)
+            if getattr(page, '_nested_work_path', None) is not None:
+                supplement.setEnabled(False)
 
         def stacking_menu(point):
             from PySide6.QtWidgets import QMenu
@@ -1949,6 +1968,11 @@ class StudioWorkspaceBuilder:
         pill_index = timeline_toolbar.indexOf(transport_start)
         for offset, widget in enumerate(cue_pill):
             timeline_toolbar.insertWidget(pill_index + offset, widget)
+        # 2026-12-12 (user): new layers (文字 / 形状 / 画笔 / 图层) are made from here, not only from the media pool.
+        from . import timeline_new_layer
+        new_layers = timeline_new_layer.build(page)
+        for offset, widget in enumerate(new_layers):
+            timeline_toolbar.insertWidget(pill_index + offset, widget)
         page._sync_cue_capsule()
         timeline_toolbar.setSpacing(4)
         yield from _gui_slice.checkpoint()
@@ -1978,7 +2002,11 @@ class StudioWorkspaceBuilder:
         install_command_groups(page,timeline_layout,timeline_toolbar,transport_start,view_start,
                                toggles_start=page.waveform_toggle, output_start=page.save_frame_button,
                                navigation_start=page.selection_center_toggle, cue_start=page.cue_capsule_badge,
-                               fold=("display", "cue"))
+                               layers_start=new_layers[0], shrink={'layers': new_layers[:timeline_new_layer.QUICK]},
+                               fold=("display", "layers", "cue"),
+                               # 8 px between the pills, not 16 (2026-12-14): with the shorter zoom
+                               # slider that is the room 「图层」's buttons need on a 1920 window.
+                               gap=8)
         page.clip_selection_count.hide()  # grouped while visible; shown with a count
         # The transport pill sits under the video, not the bar's middle.
         from .studio_toolbar_layout import centre_on
@@ -2111,6 +2139,7 @@ class StudioWorkspaceBuilder:
         rc_bar.apply_cut_requested.connect(page._apply_rough_cut)
         rc_bar.clear_marks_requested.connect(page._clear_rough_cut_marks)
         rc_bar.reason_toggled.connect(page._toggle_rough_cut_reason)
+        rc_bar.gap_toggled.connect(page._toggle_rough_cut_gap)
         yield from _gui_slice.checkpoint()
         page.timeline.text_edit_committed.connect(page._timeline_text_edited)
         # 2026-10-22: Ctrl+Enter in the inline editor splits at the text cursor.
@@ -2821,6 +2850,7 @@ class StudioWorkspaceBuilder:
         zero_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         zero_layout.addWidget(zero_title)
         zero_note = QLabel("可使用当前识别方案生成字幕，或导入已有字幕文件。")
+        page.cue_zero_note = zero_note
         zero_note.setObjectName("studioSaveState")
         zero_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         zero_note.setWordWrap(True)
@@ -2997,13 +3027,15 @@ class StudioWorkspaceBuilder:
         from ..design.gui_slices import finish
         return finish(self._video_transform_panel_steps())
 
-    def _video_transform_panel_steps(self):
+    def _video_transform_panel_steps(self, panel=None):
         from ..design.gui_slices import GuiSlice, GUI_YIELD
         _gui_slice = GuiSlice()
         page = self.page
-        panel = QWidget()
-        panel.setObjectName("videoInspector")
-        layout = QVBoxLayout(panel)
+        if panel is None:
+            panel = QWidget()
+            panel.setObjectName("videoInspector")
+            QVBoxLayout(panel)
+        layout = panel.layout()
         yield from _gui_slice.checkpoint()
         layout.setContentsMargins(14, 6, 14, 16)
         layout.setSpacing(10)
@@ -3032,11 +3064,6 @@ class StudioWorkspaceBuilder:
         page.video_transform_selection_label.setObjectName("videoSelectionSummary")
         page.video_transform_selection_label.setWordWrap(True)
         chip_row.addWidget(page.video_transform_selection_label, 1)
-        yield from _gui_slice.checkpoint()
-        # 2026-12-10 章节向导: the 章节进度条 card (project-wide) comes first; folded at the end of the
-        # page, under the clip cards, nobody found it.
-        from .chapter_bar_ui import build_chapter_bar_card
-        build_chapter_bar_card(page, layout)
         yield from _gui_slice.checkpoint()
         layout.addWidget(chip)
         # 2026-10-24 (user): captions move here too. A selected caption shows
@@ -3285,13 +3312,18 @@ class StudioWorkspaceBuilder:
         page.paint_card = PaintCard(page)
         for _part in page.paint_card.build(clip_layout):
             yield from _gui_slice.checkpoint()
+        # 木偶 for a clip with a puppet: an empty hidden widget until one is chosen.
+        from .puppet_card import PuppetCard
+        page.puppet_card = PuppetCard(page)
+        for _part in page.puppet_card.build(clip_layout):
+            yield from _gui_slice.checkpoint()
         # 2026-12-11 (motion workbench M4): 遮罩, another layer cutting this one out.
         from .matte_card import MatteCard
         page.matte_card = MatteCard(page, clip_layout)
         yield from _gui_slice.checkpoint()
-        # 2026-12-09: 父级 stays above both sides of the page: clips and captions use the same card.
+        # Both selection types share one parent control, after the active transform.
         from .parenting_ui import ParentCard
-        page.parent_card = ParentCard(page, layout, layout.indexOf(page.caption_transform_panel))
+        page.parent_card = ParentCard(page, layout, layout.count())
         from .camera_card import CameraCard
         page.camera_card = CameraCard(page, layout, layout.indexOf(page.caption_transform_panel))
         yield from _gui_slice.checkpoint()
@@ -3392,6 +3424,7 @@ class StudioWorkspaceBuilder:
             page.shape_card.refresh()
             page.text_card.refresh()
             page.paint_card.refresh()
+            page.puppet_card.refresh()
 
         page._refresh_video_summaries = refresh_video_summaries
         for control in page.video_transform_controls:
@@ -3444,6 +3477,8 @@ class StudioWorkspaceBuilder:
         from .studio_transition_ui import create_default_durations
         yield from _gui_slice.checkpoint()
         create_default_durations(page, clip_layout)
+        from .chapter_bar_ui import build_chapter_bar_card
+        build_chapter_bar_card(page, layout)
         # 2026-12-10 (user): the line about sound living on the A lanes is gone (it took a row).
         yield from _gui_slice.checkpoint()
         layout.addStretch(1)
@@ -3477,14 +3512,17 @@ class StudioWorkspaceBuilder:
         area.setMinimumWidth(0)
         area.setFrameShape(QFrame.Shape.NoFrame)
         area.setWidget(panel)
+        self._register_context_wheels(panel, area)
+        return area
+
+    def _register_context_wheels(self, panel, area):
+        page = self.page
         if not hasattr(page, "_wheel_scroll_owners"):
             page._wheel_scroll_owners = {}
         for control_type in (QComboBox, QAbstractSpinBox, QSlider):
             for control in panel.findChildren(control_type):
                 control.installEventFilter(page)
                 page._wheel_scroll_owners[control] = area
-        return area
-
 
     def _self_scrolling_context_panel(self, panel: QWidget, area: QScrollArea) -> QWidget:
         """A tab whose panel owns its scroll regions (no outer scroll around them).

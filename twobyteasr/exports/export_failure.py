@@ -96,6 +96,10 @@ def ffmpeg_failure(code, output, *, encoder, stage='encode', fps=None):
     elif (str(encoder).endswith('_nvenc') and any(x in text for x in (
             'nvenc', 'cuda_error', 'device lost', 'device removed', 'no capable devices', 'cannot load nvcuda'))):
         category, advice, retry = 'nvenc', '检查 NVIDIA 驱动和 GPU 占用，或选择“改用 CPU 编码重试”。', True
+    elif (str(encoder).endswith(('_qsv', '_amf', '_mf')) and any(x in text for x in (
+            'qsv', 'amf', 'mft', 'no capable', 'device setup', 'cannot load', 'device lost', 'device removed',
+            'error initializing', 'function not implemented', 'format negotiation failed'))):
+        category, advice, retry = 'hardware_encoder', '检查显卡驱动和占用，或选择“改用 CPU 编码重试”。', True
     elif any(x in text for x in ('error submitting packet to decoder', 'invalid data found', 'error during demuxing', 'corrupt decoded frame')):
         category, advice = 'input_media', '检查对应时间附近的源视频是否可完整解码，再重新导出。'
     progress=getattr(output,'progress',{})

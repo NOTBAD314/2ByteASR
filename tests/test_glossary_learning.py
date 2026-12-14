@@ -173,3 +173,11 @@ def test_legacy_v2_payload_migrates_without_inflation(tmp_path):
     store.record_manual_edit("又是那维来特", "又是那维莱特", origin="user_edit", token="tok-new")
     pending = store.pending()
     assert pending[0]["occurrence_count"] == 6
+
+
+def test_large_rewrite_never_starts_the_dictionary_for_a_rejected_term(monkeypatch):
+    from twobyteasr.subtitle_rules import stutter_cleanup
+    seen = []
+    monkeypatch.setattr(stutter_cleanup, "_tokens", lambda text: seen.append(text) or ())
+    assert extract_term_replacements("第40条测试字幕，这是一句中等长度的台词", "改过的字幕 0") == []
+    assert not seen

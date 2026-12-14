@@ -207,6 +207,43 @@ def test_a_dialog_grows_out_of_the_pressed_button_and_shrinks_back(app):
     host.deleteLater()
 
 
+def test_reverse_an_opening_dialog_uses_the_painted_size_and_alpha(app):
+    from twobyteasr.design import transitions
+    host, _button, dialog = _dialog_with_button()
+    motion = app._dialog_motion
+    key = transitions._key(dialog)
+    dialog.show()
+    _pump(app, .06)
+    opening = motion._flights[key]
+    before = opening.ghost.rect_now, opening.ghost.opacity
+    dialog.hide()
+    closing = motion._flights[key]
+    assert not closing.opening and closing.ghost is opening.ghost
+    assert (closing.start, closing.start_opacity) == before
+    _pump(app, .03)
+    dialog.show()
+    _pump(app, .05)
+    resumed = motion._flights[key]
+    assert resumed.opening and resumed.start_opacity <= resumed.ghost.opacity
+    assert resumed.start_opacity > 0
+    _pump(app, .4)
+    assert dialog.isVisible() and dialog.windowOpacity() == 1 and not motion.flying(dialog)
+    dialog.hide()
+    transitions.end_all()
+    host.deleteLater()
+
+
+def test_close_before_first_dialog_picture_has_no_flash(app):
+    from twobyteasr.design import transitions
+    host, _button, dialog = _dialog_with_button()
+    dialog.show()
+    dialog.hide()
+    _pump(app, .04)
+    assert not app._dialog_motion.flying(dialog)
+    assert dialog.windowOpacity() == 1
+    host.deleteLater()
+
+
 def test_motion_frames_keep_automatic_garbage_collection_waiting(app, monkeypatch):
     """2026-11-19 (user: animations stutter the first time a page or dialog opens): building it
     crossed the collector's thresholds and the heap scan landed inside the motion after it. Each
@@ -307,6 +344,24 @@ def test_any_stacked_page_switch_fades_by_itself(app):
     assert len(overlays) == 1 and stack.currentIndex() == 1
     _pump(app, 0.6)
     assert not stack.findChildren(transitions.PageCrossfade)
+    stack.deleteLater()
+
+
+def test_reversing_tab_replaces_only_its_own_picture(app):
+    from twobyteasr.design import transitions
+    stack = _stack()
+    _pump(app, .04)
+    stack.setCurrentIndex(1)
+    _pump(app, .052)
+    old, = [f for f in transitions._ACTIVE_FADES if getattr(f, 'target', None) is stack]
+    picture = old.grab().toImage()
+    stack.setCurrentIndex(0)
+    assert old not in transitions._ACTIVE_FADES
+    _pump(app, .04)
+    new, = [f for f in transitions._ACTIVE_FADES if getattr(f, 'target', None) is stack]
+    assert new is not old and new.pixmap.toImage() == picture
+    _pump(app, .35)
+    assert stack.currentIndex() == 0 and new not in transitions._ACTIVE_FADES
     stack.deleteLater()
 
 

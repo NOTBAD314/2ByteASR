@@ -1,4 +1,4 @@
-"""Durable per-request receipts for paid MAI transcription, including split requests."""
+"""Durable per-request receipts for paid cloud transcription, including split requests."""
 from dataclasses import dataclass
 import hashlib
 import json
@@ -19,11 +19,14 @@ class ChunkAddress:
 
 
 class PaidChunks:
-    def __init__(self, root, endpoint, context, language):
+    def __init__(self, root, endpoint, context, language, *, name='mai-paid-v1', same_account=True):
         # Hash the effective request, including account and prompt; save neither token nor prompt.
-        parameters = {k:v for k,v in endpoint.items() if not k.startswith('_') and k not in ('audit_root','audit_request')}
+        # ``same_account=False``: a new key for the same model and address may reuse what the old
+        # one paid for. Running out of money is exactly when the user changes the key.
+        ignored = ('audit_root', 'audit_request') + (() if same_account else ('api_key', 'key_source'))
+        parameters = {k:v for k,v in endpoint.items() if not k.startswith('_') and k not in ignored}
         self.scope = _digest([parameters, context, language])
-        self.root = Path(root) / 'mai-paid-v1'
+        self.root = Path(root) / name
 
     def path(self, audio, index, start, end, lo, hi):
         import numpy as np

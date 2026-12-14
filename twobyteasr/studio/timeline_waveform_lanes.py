@@ -492,7 +492,8 @@ class TimelineWaveformLanesMixin:
         if not self.audio_layers_visible:
             return
         rects = self._audio_track_rects()
-        snapshot = self._clip_drag.get('snapshot') if self._clip_drag else None
+        from .timeline_lane_target import painting_snapshot
+        snapshot = painting_snapshot(self._clip_drag)
         tracks = {track.id: track for track in (snapshot[1] if snapshot else self.project.audio_tracks)} if self.project else {}
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         video_for_audio = {

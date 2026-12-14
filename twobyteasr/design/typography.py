@@ -163,6 +163,7 @@ def install_application_fonts(app) -> None:
     app.setFont(application_font())
     for name in CONTENT_WIDGET_CLASSES:
         app.setFont(content_font(), name)
+    install_emphasis_hook()
 
 
 # --------------------------------------------------------------- emphasis
@@ -287,6 +288,38 @@ def emphasized(build):
     def wrapper(*args, **kwargs):
         return emphasis_qss(build(*args, **kwargs))
     return wrapper
+
+
+# 2026-12-14 (user: "不要全都用默认字体，要多用思源黑体 Heavy"): 53 modules set widget sheets with
+# font-weight 600+ and never passed them through emphasis_qss, so their "bold" was Medium drawn
+# thicker. Rather than wrap each call, every widget sheet goes through it on the way in. A widget
+# given its own non-interface font (a caption or font preview) keeps its sheet as written.
+_SHEET_HOOKED = False
+
+
+def _keeps_own_font(widget) -> bool:
+    from PySide6.QtCore import Qt
+    if not widget.testAttribute(Qt.WidgetAttribute.WA_SetFont):
+        return False
+    families = widget.font().families() or [widget.font().family()]
+    return bool(families) and families[0].casefold() not in _PAINT_BODY
+
+
+def install_emphasis_hook() -> None:
+    """Route every ``QWidget.setStyleSheet`` through emphasis_qss (once per process)."""
+    global _SHEET_HOOKED
+    if _SHEET_HOOKED:
+        return
+    from PySide6.QtWidgets import QWidget
+    original = QWidget.setStyleSheet
+
+    def set_style_sheet(widget, sheet):
+        if sheet and "font-weight" in sheet and not _keeps_own_font(widget):
+            sheet = emphasis_qss(sheet)
+        original(widget, sheet)
+
+    QWidget.setStyleSheet = set_style_sheet
+    _SHEET_HOOKED = True
 
 
 def heavy_font(font):

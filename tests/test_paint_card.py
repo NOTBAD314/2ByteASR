@@ -23,6 +23,78 @@ def cells(card):
     return [(cell['drawing'], cell['frames']) for cell in card.stored_layer()['doc']['sheet']['cells']]
 
 
+@pytest.mark.parametrize('custom', [False, True])
+def test_expand_small_paint_keeps_strokes_and_history(tmp_path, monkeypatch, custom):
+    import numpy as np
+    from PySide6.QtGui import QImage, QPainter
+    from twobyteasr.playback.video_compositor import layer_geometry
+    from twobyteasr.projects.studio_project import VideoTransform
+
+    def setup(clip):
+        if custom:
+            clip.transform = VideoTransform(scale_x=.82, scale_y=.74, position_x=.52, position_y=.48,
+                                            rotation=11., anchor_x=.43, anchor_y=.54)
+
+    def rendered(card):
+        clip = card.target()[1]
+        size = card.stored_layer()['doc']['size']
+        buf = pixels(card, size=size)
+        canvas = QImage(*SIZE, QImage.Format_ARGB32)
+        canvas.fill(Qt.transparent)
+        local, matrix = layer_geometry(*SIZE, dict(transform=clip.transform, effects=clip.effects), *size)
+        with QPainter(canvas) as painter:
+            painter.setRenderHint(QPainter.SmoothPixmapTransform)
+            painter.setTransform(matrix)
+            painter.drawImage(local, QImage(buf.data, *size, size[0]*4, QImage.Format_ARGB32))
+        return np.frombuffer(canvas.constBits(), np.uint8).reshape(SIZE[1], SIZE[0], 4)[..., 3].copy()
+    from tests.layer_parity import SIZE
+    with paint_page(tmp_path, monkeypatch, size=(160, 160), change=setup) as (page, card):
+        draw(page, card, [(20, 40), (50, 65), (80, 90)])
+        settle()
+        before, old_asset = card.stored_layer(), card.target()[1].asset_id
+        assert strokes(card) and card.expand_canvas.isVisibleTo(card.card)
+        initial = rendered(card)
+        points = strokes(card)[0]['samples']
+        shot(card.card, 'expand-before')
+        card.expand_canvas.click()
+        settle()
+        asset = next(a for a in page.project.media_pool if a.asset_id == card.target()[1].asset_id)
+        assert asset.asset_id != old_asset and not card.expand_canvas.isVisibleTo(card.card)
+        assert (asset.video_metadata['width'], asset.video_metadata['height']) == SIZE
+        assert strokes(card)[0]['samples'] == [[x+160*64, y+55*64, *rest] for x, y, *rest in points]
+        def centre(alpha):
+            return np.average(np.argwhere(alpha), axis=0, weights=alpha[alpha > 0])
+        final = rendered(card)
+        assert np.max(np.abs(centre(initial) - centre(final))) < .05
+        assert np.abs(initial.astype(int) - final).mean() < .02
+        assert pixels(card)[:, :, 3].max() > 0
+        shot(card.card, 'expand-after')
+        page.undo_stack.undo()
+        settle()
+        assert card.target()[1].asset_id == old_asset and card.stored_layer() == before
+        assert np.array_equal(initial, rendered(card))
+        page.undo_stack.redo()
+        settle()
+        assert card.target()[1].asset_id == asset.asset_id
+
+
+def test_expand_every_drawing_rebases_clone_sources():
+    layer = cp.new_layer(101, 103)
+    layer, key = cp.with_media(layer, 'sample.mov')
+    original = cp.clean_stroke(dict(tool='clone', source=dict(media=key), offset=[64, 0],
+                                    samples=[[3200, 3200, 1024, 0, 0, 0, 0]]))
+    layer = ps.set_strokes(layer, 'd1', [original])
+    old = layer['doc']['drawings'][0]
+    layer['doc']['drawings'].append(dict(old, id='d2'))
+    for size in ((320, 180), (640, 360)):
+        layer = ps.expanded_layer(layer, size)
+        for drawing in layer['doc']['drawings']:
+            stroke, = ps.get_strokes(drawing['strokes'])
+            assert stroke['source']['fit_size'] == [101, 103]
+            assert [v+d for v, d in zip(stroke['samples'][0], stroke['offset'])] == [3264, 3200]
+    assert ps.get_strokes(old['strokes'])[0] == original
+
+
 # ---------------------------------------------------------------- the pen
 def test_the_pen_is_the_persons_and_is_kept():
     first = PenSettings()

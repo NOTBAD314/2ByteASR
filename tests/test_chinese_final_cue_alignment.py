@@ -370,3 +370,18 @@ def test_moving_a_caption_display_time_leaves_its_acoustic_span(aligned):
     before = acoustic_span(project, project.cues[0])
     project.cues[0].start_ms, project.cues[0].end_ms = 9800, 12300   # a reading lead-in and a longer tail
     assert acoustic_span(project, project.cues[0]) == before and project.asr_evidence == evidence
+
+
+@pytest.mark.parametrize('status, value, said', [
+    ('ok', {'model': 'm'}, '已与第一个对齐器同时复核了'),
+    ('failed', RuntimeError('requires qwen-asr==0.0.6'), '没能复核，这次只按停顿判断切点：requires qwen-asr==0.0.6'),
+])
+def test_the_log_says_whether_the_second_aligner_really_checked(capsys, status, value, said):
+    """A failed second aligner was logged as 已复核 one line above 只有停顿 (2026-12-12)."""
+    from types import SimpleNamespace
+    from twobyteasr.recognition.cue_forced_alignment import second_opinion
+    legacy = SimpleNamespace(record_run_event=lambda *_a, **_k: None)
+    result = second_opinion(None, [], {'engine': 'mfa'}, legacy, attempt=(status, value))
+    printed = capsys.readouterr().out
+    assert said in printed and printed.count('复核') == 1
+    assert (result is None) == (status != 'ok')

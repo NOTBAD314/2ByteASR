@@ -75,7 +75,9 @@ KARAOKE_SUNG_COLOR = "#FFD166"
 def escape_ass_text(value: str) -> str:
     """Keep cue text out of ASS override-tag syntax."""
     text = str(value or "").replace("\r\n", "\n").replace("\r", "\n")
-    text = text.replace("\\", "\\\\")
+    # libass does not consume a doubled backslash as a single literal.
+    # A zero-width word joiner keeps it separate from N/n/h and the next tag.
+    text = text.replace("\\", "\\\u2060")
     text = text.replace("{", "｛").replace("}", "｝")
     # libass trims ordinary spaces at line edges. They belong to the shared
     # measured line advance, so encode just those edges as hard spaces.

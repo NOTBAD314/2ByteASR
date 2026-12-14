@@ -135,6 +135,71 @@ def queue_navigation_after_save(page, callback):
         page._manual_save_navigation_connected = True
 
 
+def _conflict_choice(page, path):
+    from PySide6.QtWidgets import QPushButton
+    from ..design.soft_message import SoftMessage, soft_question
+    box = SoftMessage(page, tr("工程文件已更改"),
+                      tr("当前修改仍在工作台。可以另存副本，或重新加载磁盘上已保存的工程。"),
+                      tone="warning", accept_text=tr("另存副本"), reject_text=tr("取消"))
+    box.setObjectName("studioSaveConflict")
+    reload_button = QPushButton(tr("重新加载磁盘版本"))
+    reload_button.setObjectName("softMessageSecondary")
+    reload_button.setEnabled(Path(path).is_file())
+    reload_button.setAutoDefault(False)
+    reload_button.clicked.connect(lambda: box.done(2))
+    box.card.footer_layout.insertWidget(1, reload_button)
+    box.adjustSize()
+    try:
+        choice = box.exec()
+    finally:
+        box.deleteLater()
+    if choice == 2:
+        if soft_question(page, tr("重新加载磁盘版本？"),
+                         tr("将放弃当前所有未保存的修改和编辑草稿，清空本窗口的撤销记录。此操作无法撤销。"),
+                         accept_text=tr("放弃修改并重新加载"), reject_text=tr("取消"), destructive=True):
+            return "reload"
+    return "copy" if choice == 1 else "cancel"
+
+
+def _reload_token(controller):
+    page, session = controller.page, controller.session
+    return (id(session.project), session.generation, session.project_path, session.undo_stack.index(),
+            getattr(page, '_autosave_generation', 0))
+
+
+def _reload_disk(controller, token):
+    from .project_dirty_guard import nested_navigation_pending
+    from ..i18n import bind_text
+    page = controller.page
+    if (token != _reload_token(controller) or getattr(page, '_save_conflict', None) != token[:2]
+            or nested_navigation_pending(page) or getattr(page, '_nested_work_path', None)
+            or getattr(getattr(page, '_persistence_queue', None), 'busy', False)
+            or getattr(getattr(page, '_readiness', None), 'active', False)):
+        bind_text(page.save_state, '工程状态已变化，请稍后重新选择保存方式')
+        return
+    cancel_navigation_after_save(page)
+    if page.isVisible() and QApplication.platformName() != 'offscreen':
+        from ..studio.studio_readiness import StudioReadiness
+        gate = getattr(page, '_readiness', None)
+        if gate is None:
+            gate = page._readiness = StudioReadiness(page)
+        gate.on_ready = None
+        gate.begin(token[2], skip_dirty_guard=True, disk_reload=token)
+    else:
+        previous_view = page._project_view_state
+        try:
+            for _ in controller._open_project_steps(token[2], single_shot_fn=QTimer.singleShot,
+                                                    skip_dirty_guard=True, disk_reload=token):
+                pass
+        except (OSError, RuntimeError) as error:
+            if token[:2] != _reload_token(controller)[:2]:
+                raise
+            page._project_view_state = previous_view
+            page._project_opening_path = ''
+            bind_text(page.save_state, '重新加载失败，当前修改已保留')
+            page.save_state.setToolTip(str(error))
+
+
 def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finished=None, interactive=True):
     """Capture the requested version on GUI, then acknowledge durable completion."""
     from ..diagnostics.save_trace import SaveTrace
@@ -148,17 +213,35 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
     if project is None or getattr(page, '_save_capture_in_progress', False):
         return None
     target = controller.session.project_path
-    if target is None:
+    conflict = getattr(page, '_save_conflict', None) == (id(project), controller.session.generation)
+    if target is None or conflict:
         if not interactive:
             return None
         page._save_capture_in_progress = True
         try:
-            name, _ = QFileDialog.getSaveFileName(page, tr('保存 Subtitle Project'), '', '2ByteASR Project (*.2byteproj)')
+            if conflict and callable(getattr(page, 'open_project', None)):
+                reload_token = _reload_token(controller)
+                choice = _conflict_choice(page, target)
+                if choice == "reload":
+                    _reload_disk(controller, reload_token)
+                    return None
+                if choice != "copy" or reload_token != _reload_token(controller):
+                    return None
+            suggested = str(Path(target).with_name(Path(target).stem + ' - 副本.2byteproj')) if conflict else ''
+            name, _ = QFileDialog.getSaveFileName(page, tr('另存工程副本' if conflict else '保存 Subtitle Project'), suggested, '2ByteASR Project (*.2byteproj)')
         finally:
             page._save_capture_in_progress = False
         if not name:
             return None
         target = Path(name)
+        if target.suffix.lower() != '.2byteproj':
+            target = target.with_suffix('.2byteproj')
+        if conflict and target.resolve() == Path(controller.session.project_path).resolve():
+            bind_text(page.save_state, '请为副本选择其他文件名，原工程已被更改')
+            return None
+        if conflict and target.exists():
+            bind_text(page.save_state, '请使用尚未占用的副本文件名')
+            return None
     trace = SaveTrace()
     trace.start_gc()
     page._save_capture_in_progress = True
@@ -167,6 +250,11 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
     try:
         with trace.activate(), trace.span('gui.editor_commit'):
             if interactive:
+                editor = getattr(page, '_list_inline_editor', None)
+                if editor is not None and editor.cue_id and not editor.commit_for_save():
+                    if on_finished is not None:
+                        on_finished(None, RuntimeError('列表字幕尚未提交，请先确认编辑内容'))
+                    return None
                 style = getattr(page, 'style_controller', None)
                 if style is not None and not style.flush_pending_application():
                     return None
@@ -204,6 +292,7 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                duration_ms=trace.events[-1]['duration_ms'], revision=revision_id)
         bind_text(page.save_state, '正在后台保存工程…')
         request = SaveRequest('formal', revision, Path(target), trace,
+                              exclusive=conflict,
                               writer=save_project_fn if save_project_fn is not save_project else None)
 
         def complete(outcome):
@@ -221,8 +310,14 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                 page._formal_save_error = (id(project), session_generation, str(error))
                 page._navigation_after_manual_save = None
                 page._schedule_autosave()
-                bind_text(page.save_state, '保存失败，修改仍在内存中，可按 Ctrl+S 重试')
-                page.save_state.setToolTip(str(error))
+                from .persistence_queue import SaveConflictError
+                if isinstance(error, SaveConflictError):
+                    page._save_conflict = (id(project), session_generation)
+                    bind_text(page.save_state, '保存冲突 Ctrl+S')
+                    page.save_state.setToolTip(tr('磁盘文件已更改，按 Ctrl+S 另存副本或重新加载'))
+                else:
+                    bind_text(page.save_state, '保存失败，修改仍在内存中，可按 Ctrl+S 重试')
+                    page.save_state.setToolTip(str(error))
                 record_text_save(operation_ids, kind='formal', revision=revision_id, generation=edit_generation, error=error)
                 if token:
                     page._finish_caption_manual_save(token, error=error)
@@ -232,6 +327,10 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                     message_box_fn(page, QMessageBox.Icon.Critical, '保存失败', str(error))
             else:
                 controller.session.project_path = Path(outcome.path)
+                project._studio_disk_version = outcome.disk_version
+                from .project_disk import track_open
+                track_open(project, outcome.path)
+                page._save_conflict = None
                 journal = getattr(page, '_timing_journal', None)
                 if journal is not None:
                     journal.flush(wait=interactive, timeout=2.0)
@@ -247,15 +346,16 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                 page._formal_save_error = None
                 readiness = getattr(page, '_readiness', None)
                 if readiness is not None and readiness.ready:
-                    from ..studio.studio_readiness import project_file_identity
                     readiness.path = str(Path(outcome.path).resolve())
-                    readiness.loaded_file_identity = project_file_identity(outcome.path)
+                    readiness.loaded_file_identity = outcome.disk_version[1:]
                 owner = vars(project).get('_formal_owner')
                 exposed_after_capture = False
                 if getattr(revision,'content_token',None) is not None and owner is not None:
                     exposed_after_capture = owner.legacy or (owner.studio_bound and owner.pin(project).content_token is not revision.content_token)
                 newer = (controller.session.undo_stack.index() != undo_index or exposed_after_capture
                     or getattr(page, '_autosave_generation', 0) != edit_generation or new_edits[0])
+                editor = getattr(page, '_list_inline_editor', None)
+                newer = newer or (editor is not None and editor.has_pending_changes())
                 if not interactive:
                     # A background completion cannot commit an IME candidate, close an
                     # inline editor, or clear the recovery deadline for its live draft.

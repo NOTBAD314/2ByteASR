@@ -24,6 +24,7 @@ from .studio_widgets import _icon
 from ..playback.transport_coordinator import Forwarded, TransportCoordinator, clock_domain_of, transport_of
 from ..rendering.visual_runtime import VisualOwner
 from .studio_analysis_request import begin_request, current_request, retain_worker
+from .studio_rough_cut_marks import edit_marks
 
 from ..i18n import bind_text
 
@@ -321,15 +322,23 @@ class StudioVideoFlowMixin:
             return
         from .ai_rough_cut import toggle_cue_cut_mark
 
-        toggle_cue_cut_mark(project, str(cue_id), reason=reason)
-        self._refresh_rough_cut_ui([str(cue_id)])
+        edit_marks(self, project, toggle_cue_cut_mark, str(cue_id), reason=reason, refresh_ids=[str(cue_id)])
 
     def _run_ai_rough_cut(self, tightness: str = "tight") -> None:
         project = self.project
         bar = self._rough_cut_bar()
         if project is None or bar is None:
             return
-        from .ai_rough_cut import analyze_cues_with_ai, has_text_ai_key, merge_suggested_marks
+        from .ai_rough_cut import (
+            HIGHLIGHT_PAD_MS, analyze_cues_with_ai, compute_speaker_cut_marks, has_text_ai_key, merge_analysis_result,
+        )
+        from .rough_cut_timeline import capture
+        from .studio_analysis_request import cancel_request, connect_result
+
+        if tightness == "cancel":
+            cancel_request(self, "rough_cut")
+            bar.set_busy(False, tr("已取消，保留之前的标记。"))
+            return
 
         settings = dict(getattr(self, "runtime_settings", {}) or {})
         if not has_text_ai_key(settings):
@@ -339,11 +348,17 @@ class StudioVideoFlowMixin:
             )
             return
 
-        import copy
-
-        snapshot = copy.deepcopy(project)
+        highlights_only = bar.card_hl.picked
+        background_ids = ()
+        if bar.card_bg.picked:
+            background_ids = tuple(compute_speaker_cut_marks(project, [bar._bg_target] if bar._bg_target else None))
+        pauses = None
+        if current_request(self, "autocut", getattr(self, "_autocut_preview_request", None)):
+            pauses = self._autocut_analysis
+        caches = getattr(self.timeline, "waveform_caches", {}).values()
+        snapshot = capture(project, highlight_pad=HIGHLIGHT_PAD_MS if highlights_only else 0, caches=caches)
         request = begin_request(self, "rough_cut")
-        bar.set_busy(True, tr("正在用文字 AI 筛查重录废稿与水话…"))
+        bar.set_busy(True, tr("正在分析字幕和无字幕片段…"))
 
         class _RoughCutWorker(QThread):
             finished_ok = Signal(object)
@@ -355,6 +370,9 @@ class StudioVideoFlowMixin:
                     result = analyze_cues_with_ai(
                         snapshot,
                         runtime_settings=settings,
+                        pause_analysis=pauses,
+                        highlights_only=highlights_only,
+                        background_ids=background_ids,
                         tightness=tightness,
                         cancel_check=lambda: request.is_cancelled,
                         progress=self.progress.emit,
@@ -366,37 +384,33 @@ class StudioVideoFlowMixin:
 
         worker = _RoughCutWorker()
 
-        def _done(result) -> None:
-            if not current_request(self, "rough_cut", request):
-                return
+        def _finish():
+            if getattr(self, "_rough_cut_request", None) is not request:
+                return False
+            valid = current_request(self, "rough_cut", request)
             self._rough_cut_request = None
             bar.set_busy(False)
-            if result.missing_key:
-                bar.set_note(result.message, warn=True)
+            if not valid:
+                bar.set_note(tr("工程已变化，未采用旧分析。请重新标记。"), warn=True)
+            return valid
+
+        def _done(result) -> None:
+            if not _finish():
                 return
-            if result.suggestions:
-                added = merge_suggested_marks(self.project, result.suggestions)
-                self._refresh_rough_cut_ui(list(result.suggestions.keys()))
-                bar.set_note(
-                    tr("AI 标出 {count} 句待剪（已划删除线，未切画面）", count=len(result.suggestions))
-                    if added else tr("AI 分析完成，待剪标记无新增")
-                )
-            else:
-                bar.set_note(result.message or tr("未发现明显废稿或水话"), warn=bool(result.warnings))
+            if result.ok and result.intervals:
+                self._stop_rough_cut_seam_preview()
+                edit_marks(self, project, merge_analysis_result, result)
+            bar.set_note(result.message, warn=bool(result.warnings or not result.ok))
 
         def _fail(message: str) -> None:
-            if not current_request(self, "rough_cut", request):
-                return
-            self._rough_cut_request = None
-            bar.set_busy(False)
-            bar.set_note(tr("AI 分析失败：{msg}", msg=message), warn=True)
+            if _finish():
+                bar.set_note(tr("AI 分析失败：{msg}", msg=message), warn=True)
 
-        worker.finished_ok.connect(_done)
-        worker.failed.connect(_fail)
-        worker.progress.connect(
-            lambda stage, pct: bar.set_note(f"{stage} ({pct}%)")
-            if current_request(self, "rough_cut", request) else None
-        )
+        connect_result(self, worker, worker.finished_ok, _done, owner=bar)
+        connect_result(self, worker, worker.failed, _fail, owner=bar)
+        connect_result(self, worker, worker.progress,
+                       lambda stage, pct: bar.set_note(f"{stage} ({pct}%)")
+                       if current_request(self, "rough_cut", request) else None, owner=bar)
         self._rough_cut_worker = worker
         retain_worker(self, worker)
         worker.start()
@@ -413,8 +427,7 @@ class StudioVideoFlowMixin:
             if bar is not None:
                 bar.set_note(tr("尚未检出高光段，可先在下方点「分析录播」或手动 I/O 选段"), warn=True)
             return
-        merge_suggested_marks(project, cuts)
-        self._refresh_rough_cut_ui()
+        edit_marks(self, project, merge_suggested_marks, cuts)
         if bar is not None:
             bar.set_note(
                 tr("保留 {k} 段高光（前后各留 2 秒），标灰 {n} 句待剪", k=len(keep_ranges), n=len(cuts))
@@ -429,12 +442,16 @@ class StudioVideoFlowMixin:
 
         targets = [speaker_id] if str(speaker_id or "").strip() else None
         cuts = compute_speaker_cut_marks(project, targets)
+        if bar is not None and bar.card_hl.picked and not bar.card_ai.picked and bar.card_bg.picked:
+            from .ai_rough_cut import compute_keep_highlights_marks
+            outside, protected = compute_keep_highlights_marks(project)
+            if protected:
+                cuts = {cid: reason for cid, reason in cuts.items() if cid in outside}
         if not cuts:
             if bar is not None:
                 bar.set_note(tr("当前工程没有可标记的背景声字幕"), warn=False)
             return
-        merge_suggested_marks(project, cuts)
-        self._refresh_rough_cut_ui(list(cuts.keys()))
+        edit_marks(self, project, merge_suggested_marks, cuts, refresh_ids=cuts)
         if bar is not None:
             bar.set_note(tr("已标灰 {n} 句背景/指定说话人待剪", n=len(cuts)))
 
@@ -471,20 +488,24 @@ class StudioVideoFlowMixin:
             if bar is not None:
                 bar.set_note(tr("没有可连播的剪口"), warn=True)
             return
+        first = steps[0]
+        # A head cut has no pre-roll. Don't issue a second seek while the
+        # first play intent is still buffering.
+        at_head = first.cut_start_ms == 0
+        start_ms = first.cut_end_ms if at_head else first.pre_start_ms
         self._rough_cut_seam_session = {
             "steps": steps,
             "index": 0,
-            "phase": "pre",
-            "last_seek_ms": -1,
+            "phase": "post" if at_head else "pre",
+            "last_seek_ms": start_ms,
         }
-        first = steps[0]
         if first.cue_id and hasattr(self, "select_cue"):
-            self.select_cue(first.cue_id, refresh_advanced=False)
+            self.select_cue(first.cue_id, hydrate=False)
         if bar is not None:
             bar.set_seam_preview_active(True)
             bar.set_note(tr("连播剪口 1/{total}（±1.5 秒）", total=len(steps)))
         if hasattr(self, "_seek"):
-            self._seek(first.pre_start_ms / 1000.0)
+            self._seek(start_ms / 1000.0)
         if hasattr(self, "video"):
             self.video.set_paused(False)
 
@@ -492,14 +513,13 @@ class StudioVideoFlowMixin:
         project = self.project
         if project is None:
             return ()
+        from ..projects.studio_runtime_state import state_for
+        from .rough_cut_timeline import INTERVALS
         marks = project.studio_state.get("rough_cut_marks")
-        if not isinstance(marks, Mapping) or not marks:
+        if not marks and not project.studio_state.get(INTERVALS):
             self._rough_cut_ranges_cache = None
             return ()
-        sig = (
-            id(project),
-            tuple(sorted((str(k), bool(v.get("keep", False))) for k, v in marks.items() if isinstance(v, Mapping))),
-        )
+        sig = (id(project), state_for(project).revision)
         cached = getattr(self, "_rough_cut_ranges_cache", None)
         if cached is not None and cached[0] == sig:
             return cached[1]
@@ -527,8 +547,11 @@ class StudioVideoFlowMixin:
             if session["phase"] == "pre" and pos >= step.cut_start_ms - 25:
                 session["phase"] = "post"
                 session["last_seek_ms"] = step.cut_end_ms
-                self._seek(step.cut_end_ms / 1000.0)
-                return True
+                if step.cut_end_ms < step.post_end_ms:
+                    self._seek(step.cut_end_ms / 1000.0)
+                    return True
+                # A tail cut has no post-roll; there may be no more ticks at EOF.
+                pos = step.post_end_ms
             if session["phase"] == "post" and pos >= step.post_end_ms - 25:
                 next_idx = idx + 1
                 if next_idx >= len(steps):
@@ -542,7 +565,7 @@ class StudioVideoFlowMixin:
                 nxt = steps[next_idx]
                 session["last_seek_ms"] = nxt.pre_start_ms
                 if nxt.cue_id and hasattr(self, "select_cue"):
-                    self.select_cue(nxt.cue_id, refresh_advanced=False)
+                    self.select_cue(nxt.cue_id, hydrate=False)
                 bar = self._rough_cut_bar()
                 if bar is not None:
                     bar.set_note(tr("连播剪口 {cur}/{total}（±1.5 秒）", cur=next_idx + 1, total=len(steps)))
@@ -581,19 +604,24 @@ class StudioVideoFlowMixin:
             if bar is not None:
                 bar.set_note(tr("当前没有可裁剪的有效区间（可能已受呼吸余量保护）"), warn=True)
             return
-        cmd = rough_cut_apply_command(
-            project,
-            plan.cut_ranges,
-            cue_ids=plan.marked_cue_ids,
-            changed=getattr(self, "_sequence_changed", None),
-        )
+        try:
+            cmd = rough_cut_apply_command(
+                project, plan.cut_ranges, cue_ids=plan.marked_cue_ids, page=self,
+                changed=getattr(self, "_sequence_changed", None),
+            )
+        except (ValueError, KeyError) as exc:
+            if bar is not None:
+                bar.set_note(str(exc), warn=True)
+            return
+        before = timeline_duration_ms(project)
         self.undo_stack.push(cmd)
         self._refresh_rough_cut_ui()
         if hasattr(self, "timeline"):
             self.timeline.update()
         if bar is not None:
             bar.set_note(
-                tr("已剪 {n} 处 · -{s:.1f}s · Ctrl+Z 撤销", n=len(plan.cut_ranges), s=plan.total_cut_ms / 1000.0)
+                tr("已剪 {n} 处 · 实际缩短 {s:.1f} 秒 · Ctrl+Z 撤销", n=len(plan.cut_ranges),
+                   s=(before-timeline_duration_ms(project))/1000)
             )
 
     def _clear_rough_cut_marks(self) -> None:
@@ -603,11 +631,17 @@ class StudioVideoFlowMixin:
         self._stop_rough_cut_seam_preview()
         from .ai_rough_cut import clear_rough_cut_marks
 
-        clear_rough_cut_marks(project)
-        self._refresh_rough_cut_ui()
+        edit_marks(self, project, clear_rough_cut_marks)
         bar = self._rough_cut_bar()
         if bar is not None:
             bar.set_note("")
+
+    def _toggle_rough_cut_gap(self, gap_id, marked):
+        if self.project is None:
+            return
+        from .ai_rough_cut import set_gap_cut
+        self._stop_rough_cut_seam_preview()
+        edit_marks(self, self.project, set_gap_cut, gap_id, marked)
 
     def _toggle_rough_cut_reason(self, reason: str, enabled: bool) -> None:
         """2026-11-26 (draft A): a reason chip holds that kind of cut back for now, or brings it back."""
@@ -617,8 +651,7 @@ class StudioVideoFlowMixin:
         self._stop_rough_cut_seam_preview()
         from .ai_rough_cut import set_reason_enabled
 
-        set_reason_enabled(project, reason, bool(enabled))
-        self._refresh_rough_cut_ui()
+        edit_marks(self, project, set_reason_enabled, reason, bool(enabled))
     def _append_rough_cut_context_actions(self, menu, cue_id: str) -> None:
         project = self.project
         if project is None or not cue_id:
@@ -645,15 +678,13 @@ class StudioVideoFlowMixin:
         if all_marked:
             menu.addAction(
                 tr("恢复保留"),
-                lambda: (set_cues_cut_marks(project, targets, marked=False), self._refresh_rough_cut_ui(targets)),
+                lambda: edit_marks(self, project, set_cues_cut_marks, targets, marked=False, refresh_ids=targets),
             )
         else:
             menu.addAction(
                 tr("标为待剪"),
-                lambda: (
-                    set_cues_cut_marks(project, targets, marked=True, reason=REASON_MANUAL),
-                    self._refresh_rough_cut_ui(targets),
-                ),
+                lambda: edit_marks(self, project, set_cues_cut_marks, targets, marked=True,
+                                   reason=REASON_MANUAL, refresh_ids=targets),
             )
         menu.addAction(
             tr("剪此说话人"),
@@ -888,18 +919,26 @@ class StudioVideoFlowMixin:
             self.context_drawer.setCurrentIndex(index if self.context_drawer.isTabVisible(index)
                                                 else self.video_transform_tab_index)
 
-    def _video_transform_values_from_controls(self) -> dict[str, object]:
+    def _video_transform_boxes(self) -> dict[str, tuple[object, float]]:
+        """Each transform value's number box, and how many of its units make one."""
         return {
-            "position_x": self.video_position_x.value() / 100.0,
-            "position_y": self.video_position_y.value() / 100.0,
-            "scale_x": self.video_scale_x.value() / 100.0,
-            "scale_y": self.video_scale_y.value() / 100.0,
-            "rotation": self.video_rotation.value(),
-            "opacity": self.video_opacity.value() / 100.0,
-            "anchor_x": self.video_anchor_x.value() / 100.0,
-            "anchor_y": self.video_anchor_y.value() / 100.0,
-            "fit_mode": str(self.video_fit_mode.currentData() or "contain"),
+            "position_x": (self.video_position_x, 100.0), "position_y": (self.video_position_y, 100.0),
+            "scale_x": (self.video_scale_x, 100.0), "scale_y": (self.video_scale_y, 100.0),
+            "rotation": (self.video_rotation, 1.0), "opacity": (self.video_opacity, 100.0),
+            "anchor_x": (self.video_anchor_x, 100.0), "anchor_y": (self.video_anchor_y, 100.0),
         }
+
+    def _video_transform_values_from_controls(self) -> dict[str, object]:
+        # A box shows a rounded number (scale: one decimal of a percent). Reading that back as an
+        # edit wrote a scale keyframe nobody asked for when only the rotation changed, so a box
+        # that still shows what was put in it stands for the exact value behind it.
+        shown = getattr(self, "_video_transform_shown", {})
+        values: dict[str, object] = {}
+        for key, (box, unit) in self._video_transform_boxes().items():
+            number, exact = shown.get(key, (None, 0.0))
+            values[key] = exact if box.value() == number else box.value() / unit
+        values["fit_mode"] = str(self.video_fit_mode.currentData() or "contain")
+        return values
 
     def _set_video_transform_controls(self, values: Mapping[str, object]) -> None:
         self._updating_video_transform_ui = True
@@ -911,14 +950,13 @@ class StudioVideoFlowMixin:
         for control in controls:
             control.blockSignals(True)
         try:
-            self.video_position_x.setValue(float(values.get("position_x", 0.5)) * 100.0)
-            self.video_position_y.setValue(float(values.get("position_y", 0.5)) * 100.0)
-            self.video_scale_x.setValue(float(values.get("scale_x", 1.0)) * 100.0)
-            self.video_scale_y.setValue(float(values.get("scale_y", 1.0)) * 100.0)
-            self.video_rotation.setValue(float(values.get("rotation", 0.0)))
-            self.video_opacity.setValue(float(values.get("opacity", 1.0)) * 100.0)
-            self.video_anchor_x.setValue(float(values.get("anchor_x", 0.5)) * 100.0)
-            self.video_anchor_y.setValue(float(values.get("anchor_y", 0.5)) * 100.0)
+            rest = {"scale_x": 1.0, "scale_y": 1.0, "rotation": 0.0, "opacity": 1.0}
+            self._video_transform_shown = {}
+            for key, (box, unit) in self._video_transform_boxes().items():
+                exact = float(values.get(key, rest.get(key, 0.5)))
+                box.setValue(exact * unit)
+                if box.minimum() <= exact * unit <= box.maximum():
+                    self._video_transform_shown[key] = (box.value(), exact)
             index = self.video_fit_mode.findData(str(values.get("fit_mode") or "contain"))
             self.video_fit_mode.setCurrentIndex(max(0, index))
         finally:
@@ -1076,8 +1114,14 @@ class StudioVideoFlowMixin:
                 try:
                     asset = asset_by_id(self.project, clip.asset_id)
                     from ..playback.adjustment_transform import layer_title
-                    asset_name = (layer_title(clip.effects, asset.display_name) if (asset.video_metadata or {}).get("generator")
-                                  else Path(str(asset.canonical_source)).stem)
+                    metadata = asset.video_metadata or {}
+                    if metadata.get("generator"):
+                        asset_name = layer_title(clip.effects, asset.display_name)
+                    elif metadata.get("puppet"):    # its still is a file named after its content
+                        from .puppet_entry import picture_name
+                        asset_name = picture_name(asset)
+                    else:
+                        asset_name = Path(str(asset.canonical_source)).stem
                 except (KeyError, OSError, ValueError):
                     asset_name = ""
             bind_text(self.video_transform_selection_label, f"{track.id} · {asset_name or '素材'} · {clip.timeline_in_ms / 1000:.1f}s–{clip.timeline_out_ms / 1000:.1f}s")
@@ -1286,8 +1330,9 @@ class StudioVideoFlowMixin:
         if track is None or clip is None or video_track_locked(self.project, track):
             return
         values = self._video_transform_values_from_controls()
-        values.update(position_x=.5, position_y=.5, scale_x=1., scale_y=1.,
-                      anchor_x=.5, anchor_y=.5, rotation=0.)
+        from .video_property_keys import resting_transform
+        rest = resting_transform(self, clip, values.get('fit_mode') or 'contain')
+        values.update({key: value for key, value in rest.items() if key != 'opacity'})
         self._video_transform_committed(track.id, clip.id, values)
         self._sync_video_compositor(int(self.timeline.playhead_ms))
 
@@ -1620,12 +1665,14 @@ class StudioVideoFlowMixin:
         except KeyError:
             return
         menu = create_studio_menu(self)
+        if self.timeline._puppets_open:
+            self.timeline.puppet_rows.add_to_menu(menu)
         gap=self.timeline.selected_gap
         if not clip_id and gap and gap[0]==track_id:
             menu.addAction('波纹删除空隙',self._delete_timeline_gap).setEnabled(not track.locked)
             menu.addSeparator()
         from ..timeline.studio_track_delete import delete_track, delete_clips, delete_label
-        menu.addAction(delete_label(project,'video',track_id)+"    Delete",lambda:delete_track(self,'video',track_id)).setEnabled(not track.locked)
+        menu.addAction(tr(delete_label(project,'video',track_id))+"    Delete",lambda:delete_track(self,'video',track_id)).setEnabled(not track.locked)
         primary_id = primary_video_track_id(project)
         if clip_id:
             clip = next((item for item in track.clips if item.id == clip_id), None)
@@ -1636,7 +1683,7 @@ class StudioVideoFlowMixin:
                 append_action.setEnabled(not track.locked)
                 append_action.triggered.connect(lambda: self._append_video_clips_to_primary(track_id, clip_id))
                 here = int(self.timeline.playhead_ms)
-                freeze = menu.addAction('在播放头生成静止帧    Ctrl+Shift+K')
+                freeze = menu.addAction(tr('在播放头生成静止帧') + '    Ctrl+Shift+K')
                 freeze.setToolTip('把播放头这一帧定住，放到上方轨道；默认 5 秒，可拖长，可以直接抠这一帧')
                 freeze.setEnabled(clip.timeline_in_ms <= here < clip.timeline_out_ms)
                 freeze.triggered.connect(lambda: (self._video_clip_selected(track_id, clip_id), self._freeze_frame_at_playhead()))
@@ -1695,11 +1742,9 @@ class StudioVideoFlowMixin:
                 add_nest_actions(self, menu, track_id, clip_id, chosen)        # 嵌套 / 预合成 (2026-12-09)
                 from .lottie_actions import add_export_action
                 add_export_action(self, menu, clip_id, chosen)                 # only on what Lottie can hold (2026-12-11)
-                if asset is not None and is_one_picture(asset.canonical_source, asset.duration_ms,
-                                                        (asset.video_metadata or {}).get("fps")):
+                if asset is not None and not (asset.video_metadata or {}).get("generator"):
                     from . import puppet_entry     # 2026-12-10: only while the puppet core pack can be downloaded
-                    if puppet_entry.entry_visible():
-                        menu.addAction(tr("做成木偶"), lambda: puppet_entry.open_entry(self))
+                    puppet_entry.add_menu(self, menu, track, clip, asset)
                 # 2026-10-25: picture and sound become two clips that move on their own.
                 from ..timeline.studio_media_pool import can_detach_clip_audio, detach_clip_audio, linked_audio_clip
                 if linked_audio_clip(project, track_id, clip_id) is not None:
@@ -1738,6 +1783,8 @@ class StudioVideoFlowMixin:
         )
         menu.addSeparator()
         menu.addAction(_icon("fa5s.plus"), "新建视频轨", self._add_video_track)
+        from . import puppet_entry         # 2026-12-12: a layered character, also where there is no picture yet
+        puppet_entry.add_import(self, menu)
         if track_id == primary_id and str(project.media.path or "").lower().endswith(".flv"):
             menu.addAction(_icon("fa5s.sliders-h"), "音画同步校正…", self._av_sync_manual_correction)
         menu.exec(global_pos)

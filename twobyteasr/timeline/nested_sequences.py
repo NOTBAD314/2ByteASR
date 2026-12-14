@@ -250,6 +250,8 @@ def subproject(project, sequence_id):
 
 def write_back_command(project, sequence_id, edited, *, render=None, label=EDIT_LABEL):
     """One undo step that takes the edited nest back into the main sequence and draws it again."""
+    if (edited.studio_state.get("nestedEditor") or {}).get("sequence_id") != sequence_id:
+        raise ValueError("工程不属于当前嵌套序列，未写回")
     record = record_of(project, sequence_id)
     if record is None:
         raise KeyError(sequence_id)

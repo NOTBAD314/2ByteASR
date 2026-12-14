@@ -369,6 +369,7 @@ QWidget#studioTimelineCommandBar QToolButton#rangeAction:hover {{ background: {t
 /* 2026-10-30 (user, draft B): editing / zoom / display / output are pills like the
    transport; inside them every control is a flat icon, an "on" switch takes the accent tint. */
 QWidget#studioTimelineCommandBar QWidget[commandGroup="editing"],
+QWidget#studioTimelineCommandBar QWidget[commandGroup="layers"],
 QWidget#studioTimelineCommandBar QWidget[commandGroup="view"],
 QWidget#studioTimelineCommandBar QWidget[commandGroup="display"],
 QWidget#studioTimelineCommandBar QWidget[commandGroup="output"] {{
@@ -390,6 +391,7 @@ QWidget#studioTimelineCommandBar QWidget[commandGroup="output"] QToolButton#rang
 QWidget#studioTimelineCommandBar QWidget[commandGroup="view"] QToolButton#studioTool,
 QWidget#studioTimelineCommandBar QWidget[commandGroup="output"] QToolButton#studioTool,
 QWidget#studioTimelineCommandBar QWidget[commandGroup="editing"] QToolButton#studioTool,
+QWidget#studioTimelineCommandBar QWidget[commandGroup="layers"] QToolButton#studioTool,
 QWidget#studioTimelineCommandBar QWidget[commandGroup="cue"] QToolButton#studioTool,
 QWidget#studioTimelineCommandBar QWidget[commandGroup="navigation"] QToolButton#studioTool {{
     min-height: 32px; max-height: 32px; }}

@@ -188,6 +188,8 @@ _EMPTY_FROZEN_MAP = FrozenMap()
 
 
 def freeze_json(value: Any) -> FrozenJSON:
+    if value is None or type(value) in (bool, int, float, str):
+        return value
     if type(value) is dict and not value:
         return _EMPTY_FROZEN_MAP
     if isinstance(value, Mapping):
@@ -200,6 +202,27 @@ def freeze_json(value: Any) -> FrozenJSON:
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     raise TypeError(f"unsupported revision value: {type(value).__name__}")
+
+
+def _freeze_auxiliary(value, previous=None):
+    """Detach large, opaque state fields without building a second Python tree.
+
+    Recovery captures also run the manual-save direct-write fence. Even when
+    the word receipts match, an edit journal or retained review can dwarf them.
+    Compare exact bytes, never object identity, including for in-place writes.
+    Caption receipts keep their own structural patch representation.
+    """
+    if type(value) in (dict, list, tuple):
+        try:
+            data = marshal.dumps(value, 2)
+        except (ValueError, TypeError):
+            pass  # Mapping subclasses still use the normal JSON conversion.
+        else:
+            if isinstance(previous, FrozenBlob) and previous.data == data:
+                return previous
+            if len(data) >= 8192:
+                return FrozenBlob(data)
+    return freeze_json(value)
 
 
 def thaw_json(value: FrozenJSON) -> Any:
@@ -638,7 +661,8 @@ class StudioRevisionStore:
         signatures = tuple(hashlib.sha256(marshal.dumps(state.get(key), 4)).digest() for key in heavy)
         if isinstance(memo, FrozenMap) and getattr(self, signatures_name, None) == signatures:
             previous = dict(memo.items)
-            frozen = FrozenMap(tuple((str(key), previous[key] if key in heavy and key in previous else freeze_json(value))
+            frozen = FrozenMap(tuple((str(key), previous[key] if key in heavy and key in previous
+                                      else _freeze_auxiliary(value, previous.get(str(key))))
                 for key, value in sorted(state.items(), key=lambda pair: str(pair[0]))))
             from ..diagnostics.save_trace import current as current_save_trace
             trace = current_save_trace()
@@ -648,7 +672,7 @@ class StudioRevisionStore:
                 return memo
             setattr(self, memo_name, frozen)
             return frozen
-        frozen = self._freeze_studio_state_sharing(state)
+        frozen = self._freeze_studio_state_sharing(state, memo)
         # Each heavy receipt is already compared exactly below. Marshalling
         # the complete state first duplicated all word evidence on every save.
         setattr(self, signatures_name, signatures)
@@ -672,7 +696,7 @@ class StudioRevisionStore:
         self._manual_cue_memo=current
         return tuple(result)
 
-    def _freeze_studio_state_sharing(self, state) -> FrozenJSON:
+    def _freeze_studio_state_sharing(self, state, memo=None) -> FrozenJSON:
         """``freeze_json(state)``, reusing every unchanged caption receipt.
 
         One timing/text edit changes one or two of thousands of caption
@@ -683,9 +707,10 @@ class StudioRevisionStore:
         from ..timeline.studio_caption_timeline import KEY
         timeline = state.get(KEY)
         instances = timeline.get("instances") if isinstance(timeline, Mapping) else None
+        prior_fields = dict(memo.items) if isinstance(memo, FrozenMap) else {}
         def frozen_state_item(key, item):
             if key != 'term_word_overrides' or not isinstance(item, Mapping):
-                return freeze_json(item)
+                return _freeze_auxiliary(item, prior_fields.get(str(key))) if key != KEY else freeze_json(item)
             # Word overrides are opaque JSON to render/persistence consumers.
             # Keep each cue as an immutable blob, using exact content bytes
             # rather than object identity to detect in-place edits too.
@@ -838,7 +863,7 @@ class StudioRevisionStore:
             elif name == 'term_word_overrides':
                 frozen = rows(value, before)
             else:
-                frozen = freeze_json(value)
+                frozen = _freeze_auxiliary(value, before)
             captured.append((name, frozen))
         return FrozenMap(tuple(captured))
 
@@ -1071,7 +1096,7 @@ class StudioRevisionStore:
             return self._frozen_studio_state() if state is not None else freeze_json(None)
         old=dict(previous.items)
         heavy={'caption_timeline','term_word_overrides'}
-        return FrozenMap(tuple((key, old[key] if key in heavy and key in old else freeze_json(value))
+        return FrozenMap(tuple((key, old[key] if key in heavy and key in old else _freeze_auxiliary(value, old.get(key)))
                                for key,value in sorted(state.items())))
 
     @property

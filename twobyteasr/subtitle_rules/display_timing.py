@@ -4,9 +4,7 @@ Unknown evidence is retained for review. No text, speaker, or cue is removed.
 """
 from __future__ import annotations
 
-from twobyteasr.projects.document_read import read_fields
-
-from twobyteasr.projects.document_read import read_cues
+from twobyteasr.projects.document_read import read_cues, read_fields, read_records_only
 
 import math
 import re
@@ -111,13 +109,13 @@ def independent_overlap_verified(project,left,right):
     return classify_overlap(*spans)=='acoustic' if all(spans) else False
 
 
-def _verified_overlap_pairs(project):
+def _verified_overlap_pairs(project, cues=None):
     """Overlapping cue pairs with independent simultaneous-speech evidence.
 
     Sweeps cues by start time: only time-overlapping pairs can qualify, so
     this is O(cues + overlaps) instead of checking every pair (50 million at
     10,000 captions). The check is symmetric; callers test both orders."""
-    ordered = sorted(read_cues(project), key=lambda c: (c.start_ms, c.end_ms))
+    ordered = sorted(read_cues(project) if cues is None else cues, key=lambda c: (c.start_ms, c.end_ms))
     verified = set()
     for index, a in enumerate(ordered):
         for later in range(index+1, len(ordered)):
@@ -130,10 +128,35 @@ def _verified_overlap_pairs(project):
     return verified
 
 
+def _overlapping_ids(project):
+    """A cue intersects an earlier span or reaches past the next start.
+
+    Keep the furthest end, including nested spans. A shared endpoint alone
+    does not trigger protect_intervals. Hidden cues can only overestimate
+    this set, never exclude a visible pair.
+    """
+    ordered = sorted(read_records_only(project), key=lambda row: row.start_ms)
+    wanted = set()
+    end = None
+    for index, row in enumerate(ordered):
+        if ((end is not None and end > row.start_ms)
+                or (index + 1 < len(ordered) and ordered[index + 1].start_ms < row.end_ms)):
+            wanted.add(row.id)
+        if end is None or row.end_ms > end:
+            end = row.end_ms
+    return wanted
+
+
 def project_display_tail_plan(project, *, editorial_only=False):
     from .display_continuity import visible_display_cues, boundary_blocked, continuity_successors, layout_cues
+    candidates = _overlapping_ids(project)
+    if not candidates:
+        return _tail_result({}, [])
     receipts=read_fields(project, 'studio_state').get('caption_timeline',{}).get('instances',{})
-    visible=visible_display_cues(project)
+    cues = list(read_cues(project))
+    # Non-overlapping neighbours still participate in continuity and third
+    # caption checks. Only the acoustic evidence is limited to candidates.
+    visible=visible_display_cues(project, cues)
     successors=continuity_successors(layout_cues(project,visible),positions=False)
     by_visible={c.id:c for c in visible}
     rows=[dict(continuity_successor_start_ms=by_visible[successors[c.id]].start_ms if c.id in successors else None,
@@ -142,11 +165,12 @@ def project_display_tail_plan(project, *, editorial_only=False):
                preserve_overlap=bool(c.transform.get('position_locked') or c.transform.get('preserve_overlap')
                                      or c.transform.get('protected_start') or receipts.get(c.id,{}).get('protected_start')),
                display_handoff=c.transform.get('display_handoff',{})) for c in visible]
-    by_id={c.id:c for c in read_cues(project)}
+    by_id={c.id:c for c in cues}
+    overlapping = [cue for cue in visible if cue.id in candidates]
     views = {}
-    boundaries = {} if editorial_only else {c.id: project_word_boundaries(project, c, views=views, cue_by_id=by_id) for c in by_id.values()}
-    acoustic={c.id:project_acoustics(project,c,boundaries=boundaries.get(c.id,(None,None))) for c in read_cues(project)}
-    verified = set() if editorial_only else _verified_overlap_pairs(project)
+    boundaries = {} if editorial_only else {c.id: project_word_boundaries(project, c, views=views, cue_by_id=by_id) for c in overlapping}
+    acoustic={c.id:project_acoustics(project,c,boundaries=boundaries.get(c.id,(None,None))) for c in overlapping}
+    verified = set() if editorial_only else _verified_overlap_pairs(project, overlapping)
     changes,audit=protect_intervals(rows,acoustic,word_boundaries=boundaries,verified_pairs=verified)
     frame=project_frame_ms(project)
     labels={}  # the first speaker entry with that id names it
@@ -162,6 +186,10 @@ def project_display_tail_plan(project, *, editorial_only=False):
             pair.update(classification='source_overlap_unverified', review_required=False)
         if left.id in changes:
             pair.update(boundary_ms=changes[left.id], boundary_source='incoming_cue_or_measured_speech_end')
+    return _tail_result(changes, audit)
+
+
+def _tail_result(changes, audit):
     report=dict(policy_version=5,status='applied',pairs_before=audit,changed_ends=changes,
                 counts={name:sum(p['classification']==name for p in audit) for name in
                         ('display_compensation','acoustic','uncertain','source_overlap_unverified','bounded_display_hold','editorial_handoff')},

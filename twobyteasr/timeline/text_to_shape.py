@@ -110,7 +110,8 @@ def convert(layer, outlines, boxes=()):
             raise TooLarge('有的字笔画太多，转不成形状；换一个笔画简单的字体再试')
         glyphs.append((doc['text'][cluster['start']:cluster['end']] or '字', cluster, paths))
     strokes = [stroke for stroke in paint['strokes'] if stroke['on'] and stroke['width'] > 0 and stroke['opacity'] > 0]
-    if len(glyphs) * (len(strokes) + 1) + len(boxes) > cs.MAX_ITEMS:
+    single = len(strokes) == 1
+    if len(glyphs) * (1 if single else len(strokes) + 1) + len(boxes) > cs.MAX_ITEMS:
         from ..i18n import tr
         raise TooLarge(tr('字太多：一个形状图层最多 {count} 个形状，先把文字分成几个图层', count=cs.MAX_ITEMS))
     items = []
@@ -122,7 +123,7 @@ def convert(layer, outlines, boxes=()):
                        r=min(plate['r'], width / 2, height / 2))
             items.append(_item('背景框', [box], dict(on=True, color=plate['color'], opacity=plate['opacity'])))
     reach = sum(stroke['width'] for stroke in strokes)
-    for number, stroke in reversed(list(enumerate(strokes, 1))):        # the outermost is painted first
+    for number, stroke in reversed(list(enumerate([] if single else strokes, 1))):        # the outermost is painted first
         for text, cluster, paths in glyphs:
             gradient, color, opacity = _ramp(stroke, outlines, cluster)
             items.append(_item(f'{text} 描边' + (f' {number}' if len(strokes) > 1 else ''), paths,
@@ -132,7 +133,12 @@ def convert(layer, outlines, boxes=()):
     for text, cluster, paths in glyphs:
         own = cluster.get('color')
         colours = _ramp(paint['fill'], outlines, cluster) if own is None else (None, _hex(own), own[3])
-        items.append(_item(text, paths, dict(on=paint['fill']['on'], **_colours(*colours, paint['opacity']))))
+        item = _item(text, paths, dict(on=paint['fill']['on'], **_colours(*colours, paint['opacity'])))
+        if single:
+            stroke = strokes[0]
+            item.update(paint_order='stroke_first', stroke=dict(on=True, width=2 * reach, cap='round', join=stroke['join'],
+                        **_colours(*_ramp(stroke, outlines, cluster), paint['opacity'])))
+        items.append(item)
     for part, name in (('shadow', '阴影'), ('glow', '发光')):
         if paint[part]['on'] and paint[part]['opacity'] > 0:
             lost.append(name)

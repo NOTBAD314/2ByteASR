@@ -33,6 +33,8 @@ class TimelinePointerMotionMixin:
         if gain_key:
             self.setCursor(Qt.SizeVerCursor)
             event.accept(); return
+        if self.puppet_rows is not None and self.puppet_rows.move(event):
+            event.accept(); return
         click = getattr(self, '_click_navigation', None)
         if click is not None and (event.position() - click[3]).manhattanLength() >= QApplication.startDragDistance():
             self._click_navigation = (*click[:4], True)
@@ -159,20 +161,8 @@ class TimelinePointerMotionMixin:
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             if abs(event.position().y() - float(drag["origin_y"])) >= QApplication.startDragDistance():
                 drag["moved"] = True
-            target = self._video_track_at(event.position().toPoint())
-            # 泳道几何只认视频轨 rect；音频行映射回所属视频轨。
-            if not target:
-                audio_id = self._audio_track_at(event.position().toPoint())
-                if audio_id and self.project:
-                    groups = {
-                        group.audio_track_id: group.video_track_id
-                        for group in (getattr(self.project, "av_track_groups", None) or [])
-                    }
-                    target = groups.get(audio_id, "")
-            if target and target != str(drag["track_id"]):
-                drag["target_track_id"] = target
-            elif target == str(drag["track_id"]):
-                drag["target_track_id"] = ""
+            from .timeline_lane_target import reorder_target
+            drag["target_track_id"] = reorder_target(self, drag, event.position().y())
             self.update()
             event.accept()
             return
@@ -454,6 +444,7 @@ class TimelinePointerMotionMixin:
     def cancel_selection_gesture(self) -> bool:
         from .timeline_track_gain import finish
         if finish(self, cancel=True): return True
+        if self.puppet_rows is not None and self.puppet_rows.cancel(): return True
         if self.finish_scrub():
             return True
         if self._razor_drag is not None:
@@ -514,6 +505,8 @@ class TimelinePointerMotionMixin:
             return
         from .timeline_track_gain import finish
         if event.button() == Qt.LeftButton and finish(self):
+            event.accept(); return
+        if self.puppet_rows is not None and self.puppet_rows.release(event):
             event.accept(); return
         click, self._click_navigation = getattr(self, '_click_navigation', None), None
         changed = bool(self._drag and any(value != self._drag_originals[key]

@@ -1,8 +1,6 @@
-"""Strict all-or-nothing parsing and explicit, non-destructive terminology merge."""
+"""The older one-direction translation libraries: strict parsing, and moving them into the shared glossary."""
 from __future__ import annotations
 import copy
-import csv
-import io
 import json
 import uuid
 
@@ -24,33 +22,19 @@ def unique_terms(terms):
     return result, duplicates
 
 
-def parse_libraries(text, *, is_json, name, source_language, target_language):
+def parse_libraries(text):
+    """A file exported by the translation window before 2026-12-12; all of it is valid or nothing is read."""
     from ..subtitle_rules.subtitle_translation import SOURCE_LANGUAGES, TARGETS
-    if is_json:
-        value = json.loads(text)
-        libs = value.get('libraries') if isinstance(value, dict) else None
-        if not isinstance(libs, list) or not libs:
-            raise ValueError('请选择含 libraries 和明确语言方向的翻译词库 JSON；原文校对库不能自动转换。')
-    else:
-        terms = []
-        for number, row in enumerate(csv.reader(io.StringIO(text), delimiter='\t'), 1):
-            if not row or not any(c.strip() for c in row):
-                continue
-            if len(row) != 2 or not all(c.strip() for c in row):
-                raise ValueError(f'第 {number} 行必须是两列 TSV：源语言术语、标准译名。')
-            if not terms and tuple(c.strip().casefold() for c in row) in (
-                    ('source', 'target'), ('源语言术语', '标准译名')):
-                continue
-            terms.append(dict(source=row[0].strip(), target=row[1].strip(), aliases=[], context=''))
-        if not terms:
-            raise ValueError('没有读取到源语言术语和标准译名')
-        libs = [dict(name=name, source_language=source_language, target_language=target_language, terms=terms)]
+    value = json.loads(text)
+    libs = value.get('libraries') if isinstance(value, dict) else None
+    if not isinstance(libs, list) or not libs:
+        raise ValueError('请选择含 libraries 和明确语言方向的翻译词库 JSON；原文校对库不能自动转换。')
     result = []
     for index, raw in enumerate(libs, 1):
         if not isinstance(raw, dict):
             raise ValueError(f'第 {index} 个词库不是有效对象')
         if raw.get('source_language') not in SOURCE_LANGUAGES or raw.get('target_language') not in TARGETS:
-            raise ValueError(f'第 {index} 个词库的语言方向无效，请使用窗口列出的语言代码。')
+            raise ValueError(f'第 {index} 个词库的语言方向无效。')
         terms = raw.get('terms')
         if not isinstance(terms, list):
             raise ValueError(f'第 {index} 个词库缺少 terms 列表')
@@ -63,44 +47,74 @@ def parse_libraries(text, *, is_json, name, source_language, target_language):
                 raise ValueError(f'第 {index} 个词库第 {number} 条 aliases 无效')
             if not isinstance(term.get('context', ''), str):
                 raise ValueError(f'第 {index} 个词库第 {number} 条 context 无效')
-        lib = dict(raw, id=uuid.uuid4().hex, name=str(raw.get('name') or name))
+        lib = dict(raw, id=uuid.uuid4().hex, name=str(raw.get('name') or '词库'))
         result.append(normalize(dict(libraries=[lib]))['libraries'][0])
     return result
 
 
-def merge_library(existing, imported, decisions=None):
-    """Same source may have several meanings; never overwrite without a choice.
+def direction_libraries(policy):
+    """The older one-direction libraries a project or the defaults may still carry."""
+    return [lib for lib in normalize(policy)['libraries'] if not lib.get('shared_concepts')]
 
-    Decisions are per source group: keep (default), imported, or both. Choosing
-    imported explicitly replaces the displayed existing group, including contexts.
-    """
-    if (existing['source_language'], existing['target_language']) != (imported['source_language'], imported['target_language']):
-        raise ValueError('语言方向不一致，不能追加到当前词库；请改选“导入为新词库”。')
-    incoming, duplicates = unique_terms(imported['terms'])
-    terms = copy.deepcopy(existing['terms'])
-    by_source, candidates, conflicts = {}, {}, []
-    for term in terms:
-        by_source.setdefault(term['source'].casefold(), []).append(term)
-    known = {term_key(t) for t in terms}
-    for term in incoming:
-        if term_key(term) in known:
-            duplicates += 1
+
+def own_policy(policy):
+    """What the project itself stores: shared libraries stay as ids, without the words read from the glossary."""
+    return normalize(dict(normalize(policy), libraries=direction_libraries(policy)))
+
+
+def concepts_from_direction(library):
+    """One concept per term. The ids repeat, so moving the same library out of another project adds nothing."""
+    from .multilingual_terms import locale, name_record
+    source_code, target_code = locale(library['source_language']), locale(library['target_language'])
+    result = []
+    for term in unique_terms(library['terms'])[0]:
+        # An entry that was off or unconfirmed never bound a translation; it does not start to now.
+        confirmed = bool(term.get('confirmed', True) and term.get('enabled', True))
+        source = name_record(term['source'], confirmed=confirmed, aliases=term['aliases'], user_modified=True)
+        target = name_record(term['target'], confirmed=confirmed, aliases=term.get('target_aliases', ()), user_modified=True)
+        if source_code == target_code:      # no usable direction was written: keep the words on one name
+            names = {target_code: dict(target, aliases=[*target['aliases'], term['source'], *term['aliases']])}
         else:
-            candidates.setdefault(term['source'].casefold(), []).append(term)
-    added = replaced = 0
-    for source, rows in candidates.items():
-        old = by_source.get(source, [])
-        if not old:
-            terms.extend(copy.deepcopy(rows)); added += len(rows)
+            names = {source_code: source, target_code: target}
+        key = json.dumps([source_code, target_code, *term_key(term)], ensure_ascii=False)
+        result.append(dict(id='concept:' + uuid.uuid5(uuid.NAMESPACE_URL, '2byte-direction:' + key).hex, names=names,
+                           candidates={}, category='其他', categories=['其他'], description=term['context']))
+    return result
+
+
+def _name_set(concept):
+    return frozenset((code, row['name']) for code, row in concept['names'].items())
+
+
+def settle_direction_libraries(legacy, policy, choice, ids):
+    """Return ``policy`` without these older libraries; ``'move'`` first writes their words to the shared glossary.
+
+    A shared library of the same name takes the words, and it is used for translating only if the
+    older one was. Names already there are never overwritten.
+    """
+    from .multilingual_terms import import_concepts, library_entry, read_concepts
+    if choice not in ('move', 'drop'):
+        raise ValueError('无效的处理方式')
+    value = normalize(policy)
+    for library in direction_libraries(value):
+        if library['id'] not in ids:
             continue
-        conflicts.append(dict(source=rows[0]['source'], key=source, existing=copy.deepcopy(old), incoming=copy.deepcopy(rows)))
-        choice = (decisions or {}).get(source, 'keep')
-        if choice == 'both':
-            terms.extend(copy.deepcopy(rows)); added += len(rows)
-        elif choice == 'imported':
-            replacement = [t for t in incoming if t['source'].casefold() == source]
-            terms = [t for t in terms if t['source'].casefold() != source] + copy.deepcopy(replacement)
-            replaced += len(replacement)
-    result = copy.deepcopy(existing); result['terms'] = terms
-    return result, dict(added=added, duplicates=duplicates, conflicts=sum(len(c['incoming']) for c in conflicts),
-                        replaced=replaced), conflicts
+        shared = ''
+        if choice == 'move' and library['terms']:
+            try:
+                identity = legacy.create_learned_content(library['name'])
+            except ValueError:      # two libraries already share that name: never guess which one
+                identity = legacy.create_learned_content(library['name'], create_new=True)
+            known = [_name_set(row) for row in read_concepts(legacy, identity)]
+            import_concepts(legacy, identity, [row for row in concepts_from_direction(library)
+                                               if not any(_name_set(row) <= names for names in known)])
+            shared = library_entry(legacy, identity)[0]
+            if library['id'] in value['selected_ids'] and identity not in value['concept_library_ids']:
+                value['concept_library_ids'].append(identity)
+        for surface, preferred in list(value['preferred_libraries'].items()):
+            if preferred == library['id']:
+                if shared: value['preferred_libraries'][surface] = 'concept-library:' + shared
+                else: del value['preferred_libraries'][surface]
+        value['libraries'] = [lib for lib in value['libraries'] if lib['id'] != library['id']]
+        value['selected_ids'] = [i for i in value['selected_ids'] if i != library['id']]
+    return value

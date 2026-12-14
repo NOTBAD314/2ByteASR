@@ -194,6 +194,7 @@ def paint_folder_media_clip(
     join_right: bool = False,
     flush_left: bool = False,
     flush_right: bool = False,
+    fold: bool | None = None,
 ):
     """One video clip in draft D style (2026-11-23): full-bleed 16:9 cells,
     a source-colour bottom line and the name in a frosted pill."""
@@ -226,7 +227,8 @@ def paint_folder_media_clip(
                                  cells, 0.0, mix(colors.base, colors.ink, 0.1))
             painter.restore()
     paint_video_card_finish(painter, shape, colors, palette, selected)
-    paint_name_pill(painter, shape, colors, label, format_clip_duration(duration_ms), header_width, content_right)
+    paint_name_pill(painter, shape, colors, label, format_clip_duration(duration_ms), header_width, content_right,
+                    fold=fold)
     return shape
 
 
@@ -353,7 +355,9 @@ def paint_video_track(
     damage: tuple[int,int] | None = None,
     effects: dict[str, dict] | None = None,
     mattes=None,
+    folds=None,
 ) -> None:
+    """``folds(track id, clip id, effects)``: the ``fold`` of a clip's name (``paint_name_pill``)."""
     video_fill = QColor(getattr(palette, "video_clip", "") or mix(palette.track_background, palette.clip_selected_border, 0.35))
     # The timeline already painted the empty canvas and time grid. Only the
     # actual clip shapes below may cover it.
@@ -459,6 +463,7 @@ def paint_video_track(
             thumbnails=thumbnails, join_left=split_left, join_right=split_right,
             flush_left=previous is not None and not split_left,
             flush_right=following is not None and not split_right,
+            fold=folds(track_id, segment.id, (effects or {}).get(segment.id)) if folds is not None else None,
         )
     if not dense_lod:
         paint_cut_seams(painter, palette, cuts, time_to_x, header_width, content_right,
@@ -504,6 +509,7 @@ def paint_project_video_track(
     clip_preview: dict[str, tuple[int, int]] | None = None,
     paint_stats: dict | None = None,
     mattes=None,
+    folds=None,
 ) -> None:
     paint_video_track_header(
         painter,
@@ -576,6 +582,7 @@ def paint_project_video_track(
             thumbnails=thumbnails if source else None, cutout=cutout, join_left=split_left, join_right=split_right,
             flush_left=previous is not None and not split_left,
             flush_right=following is not None and not split_right,
+            fold=folds(video_track.id, clip.id, clip.effects) if folds is not None else None,
         )
     paint_cut_seams(painter, palette, cuts, time_to_x, header_width, content_right,
                     track.top() + 4, track.height() - 8)

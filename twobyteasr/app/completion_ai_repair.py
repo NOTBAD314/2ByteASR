@@ -47,6 +47,7 @@ CATEGORIES = {
     'speaker': ('说话人需要确认', 'AI 不猜是谁说的，留给你', 'fa5s.user-tag', '项'),
     'other': ('其他要你看一眼的', '兔白不会改这些，留给你', 'fa5s.eye', '项'),
 }
+STAGE_LABELS = {'grouping': 'AI 断句没跑完', 'translation': '翻译没跑完'}
 ORDER = ('stage', 'speech', 'boundary', 'short', 'fast', 'text', 'rejected', 'speaker', 'other')
 MANUAL = frozenset({'speaker', 'other'})
 LOCAL = frozenset({'short', 'fast'})
@@ -98,7 +99,12 @@ class Category:
     capped: int = 0                                 # rows left out by the limit
 
     @property
-    def label(self): return CATEGORIES[self.key][0]
+    def label(self):
+        if self.key == 'stage':
+            kinds = {row.get('stage') for row in self.rows}
+            if kinds and 'polish' not in kinds:
+                return STAGE_LABELS.get(next(iter(kinds))) if len(kinds) == 1 else '断句和翻译没跑完'
+        return CATEGORIES[self.key][0]
 
     @property
     def method(self): return CATEGORIES[self.key][1]
@@ -312,6 +318,13 @@ def _speech_windows(ranges):
     return windows
 
 
+def _unit_requests(unit):
+    """Text AI requests one unfinished unit takes; a whole range is asked 20 captions at a time."""
+    if unit.get('status') == 'proposals_pending':
+        return 0
+    return 1 if unit.get('stage') == 'polish' else max(1, math.ceil(len(unit.get('cue_ids') or ()) / 20))
+
+
 def plan_repair(project, report, project_path, *, settings=None):
     """What 兔白 can fix in the saved project, by kind, with an estimate."""
     from ..recognition.current_review import current_review
@@ -344,7 +357,7 @@ def plan_repair(project, report, project_path, *, settings=None):
         needs = {unit.get('stage') for unit in stage.rows if unit.get('status') != 'proposals_pending'}
         if calls and not (polish_ready if 'grouping' not in needs else polish_ready and group_ready):
             stage.blocked = no_key
-        stage.requests = min(calls, LIMITS['stage'])
+        stage.requests = sum(_unit_requests(unit) for unit in stage.rows[:LIMITS['stage']])
     speech = groups['speech']
     if speech.rows:
         backend, name = speech_backend(settings)
@@ -644,22 +657,29 @@ def _fix_stage(runner, category, result):
             else:
                 result.fixed += 1
         elif status in {'completed', 'completed_no_change'}:
-            before = [_cue_row(cue) for cue in project.cues if cue.id in set(unit.get('cue_ids') or ())]
-            previous = copy.deepcopy((project.generation_metadata.get('processing_recovery') or {})
-                                     .get('units', {}).get(executed['key']))
-            _, replacements, translation = apply_unit(project, executed)
-            if replacements or translation is not None:
-                ids = {row['id'] for rows in replacements.values() for row in rows}
-                after = [_cue_row(cue) for cue in project.cues if cue.id in ids]
-                if replacements:
-                    runner.change(result, 'stage', before, after, note='AI 断句重跑结果',
-                                  meta=_meta('stage_unit', executed['key'], previous,
-                                             _stage_unit(project, executed['key'])))
+            _apply_stage(runner, result, executed, apply_unit)
             result.fixed += 1
         else:
-            apply_unit(project, executed)
+            # Part of the range may have been cut: those captions are listed like any other change.
+            _apply_stage(runner, result, executed, apply_unit)
             result.leave(1, str(executed.get('reason') or '重跑还是没成功')[:80])
         runner.emit('stage', index, len(units))
+
+
+def _apply_stage(runner, result, executed, apply_unit):
+    """Write one finished unit and list each caption it cut as its own change.
+
+    Only the captions that were cut: a kept caption on the 「before」 side alone
+    read as deleted text, asked for an approval and made 撤回 refuse (2026-12-12)."""
+    project, key = runner.project, executed['key']
+    before = {cue.id: _cue_row(cue) for cue in project.cues if cue.id in (executed.get('replacements') or {})}
+    previous = _stage_unit(project, key)
+    _, replacements, _translation = apply_unit(project, executed)
+    for cue_id, rows in replacements.items():
+        after = [_cue_row(_find(project, row['id'])) for row in rows]
+        # Undoing the only cut offers the range again; undoing one of several is a choice about that caption.
+        meta = _meta('stage_unit', key, previous, _stage_unit(project, key)) if len(replacements) == 1 else None
+        runner.change(result, 'stage', [before[cue_id]], after, note='AI 断句重跑结果', meta=meta)
 
 
 def _stage_unit(project, key):
@@ -1324,6 +1344,7 @@ def text_change_ids(result):
 
 def commit_repair(plan, result, *, approved_text_ids=()):
     """Back up the original bytes, then save the repaired copy. Returns the record."""
+    from ..projects.recognition_evidence_store import publish_staged
     from ..projects.studio_project import PROJECT_SUFFIX, save_project
     required = text_change_ids(result)
     if required != set(approved_text_ids):
@@ -1357,6 +1378,7 @@ def commit_repair(plan, result, *, approved_text_ids=()):
         _write_record(folder / 'record.json', record)
         if file_identity(path) != plan.file_identity:
             raise ValueError('兔白保存前工程被改过，结果没有写入')
+        publish_staged(staging, path)     # first: the project refers to these files
         os.replace(staged, path)
     _log('completion.ai_repair.saved', project, record)
     return record

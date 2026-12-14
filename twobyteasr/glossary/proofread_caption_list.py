@@ -8,14 +8,16 @@ still exports every name, so imports from there keep working."""
 import json
 import os
 import re
+from collections import OrderedDict
+from math import ceil
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
 from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QApplication, QLineEdit, QScrollBar, QSizePolicy, QWidget
 import bisect
-from ..i18n import tr
+from ..i18n import current_language, tr
 from ..design.typography import MONO_FONT_STACK
 from ..design.theme_manager import theme_key
 from ..design.themed_icons import paint_cached_icon
@@ -680,6 +682,8 @@ class CaptionReviewList(QWidget):
         self._painted_text = {}
         self._editing = ""
         self._layout_cache = {}
+        self._bubble_cache = OrderedDict()
+        self._bubble_pixels = 0
         self._height_cache = {}
         self._zoom = None
         self.setMouseTracking(True)
@@ -784,7 +788,7 @@ class CaptionReviewList(QWidget):
             return
         top = self.offsets[slot]
         span = max(1, self.offsets[slot + 1] - top)
-        self.bar.setValue(int(top + fraction * span))
+        self.bar.setValue(round(top + fraction * span))
 
     # model ------------------------------------------------------------
     def set_rows(self, rows, visible=None):
@@ -941,7 +945,7 @@ class CaptionReviewList(QWidget):
         needle = self.find.get("needle") or ""
         return find_spans(row["base"], needle) if needle else []
 
-    def _marks(self, row, groups=None):
+    def _marks(self, row, groups=None, visible_issues=None):
         """Inline marks: search hits, changes made here, then proposals by
         priority — one mark per real change of a proposal."""
         text = row["base"]
@@ -960,7 +964,9 @@ class CaptionReviewList(QWidget):
                 taken.append((mark["start"], max(mark["end"], mark["start"] + 1)))
         groups = self.groups(row) if groups is None else groups
         group_by_part = {index: group for group in groups for index in group["parts"]}
-        ranked = sorted(self._visible_issues(row), key=lambda pair: (PRIORITY.get(pair[1]["kind"], 8), pair[0]))
+        if visible_issues is None:
+            visible_issues = self._visible_issues(row)
+        ranked = sorted(visible_issues, key=lambda pair: (PRIORITY.get(pair[1]["kind"], 8), pair[0]))
         for index, issue in ranked:
             if issue["stale"] or issue["checked"] and issue["kind"] == "suspect":
                 continue
@@ -1010,7 +1016,9 @@ class CaptionReviewList(QWidget):
                 row.get('group_first', True), row.get('group_last', True), row.get('translation_missing', False),
                 self.paired, row["cue_id"] in getattr(self, "held_ids", ()),
                 tuple((i["kind"], i["span"], i["checked"], i["stale"], i["reviewed"], i["replacement"],
-                       i.get("default")) for i in row["issues"]))
+                       i.get("default"), i.get("proposal_id"), i.get("original"), i.get("cleanup"),
+                       i.get("lexical"), i.get("_allow_punctuation"), i.get("content_evidence_verified"),
+                       tuple(i.get("application_parts") or ())) for i in row["issues"]))
 
     def _row_layout(self, row):
         width = self._row_width(row)
@@ -1019,7 +1027,8 @@ class CaptionReviewList(QWidget):
         if cached is not None and cached[0] == key:
             return cached[1]
         groups = self.groups(row)
-        units = line_units(row["base"], self._marks(row, groups))
+        visible_issues = self._visible_issues(row)
+        units = line_units(row["base"], self._marks(row, groups, visible_issues))
         lines = wrap_units(units, width, self.body_metrics, self.below_metrics, self.MARK_PAD,
                            advances=self._layout_advances)
         heights = [self.LINE + (self.BELOW if any(u["mark"] is not None and (u["below"] or u["mark"]["style"].endswith("_delete"))
@@ -1034,12 +1043,36 @@ class CaptionReviewList(QWidget):
             entries.append(("group", group))
             if self._expansion_key(row, group['parts'][0]) in self.expanded or (row['cue_id'],group['parts'][0]) in self.expanded:
                 entries.extend(("detail", (group, line)) for line in self._detail_lines(row, group))
-        for index, issue in self._visible_issues(row):
+        for index, issue in visible_issues:
             if issue["kind"] == "suspect" and not issue["stale"]:
                 entries.append(("suspect", index))
         if row.get('translation_missing') and not self.paired:
             entries.append(('missing', None))
-        layout = dict(lines=lines, heights=heights, edit_newline=edit_newline, last_end=last_end, entries=entries)
+        # Wrap at character boundaries as before. Paint adjacent Han characters
+        # in one call when the shaped run preserves the original advances.
+        # Hit testing and selections continue to use the individual boxes.
+        paint_lines = []
+        for line in lines:
+            runs = []
+            start = 0
+            while start < len(line):
+                stop = start
+                while (stop < len(line) and line[stop]['mark'] is None
+                       and len(line[stop]['top']) == 1 and '\u4e00' <= line[stop]['top'] <= '\u9fff'):
+                    stop += 1
+                if stop - start > 1:
+                    text = ''.join(u['top'] for u in line[start:stop])
+                    run_width = line[stop-1]['x'] + line[stop-1]['w'] - line[start]['x']
+                    if self._layout_advances[0](text) == run_width:
+                        runs.append(dict(line[start], top=text, w=run_width, top_w=run_width))
+                    else:
+                        runs.extend(line[start:stop])
+                else:
+                    runs.append(line[start])
+                start = max(stop, start + 1)
+            paint_lines.append(runs)
+        layout = dict(lines=lines, paint_lines=paint_lines, heights=heights, edit_newline=edit_newline,
+                      last_end=last_end, entries=entries)
         self._layout_cache[row["cue_id"]] = (key, layout)
         while len(self._layout_cache) > 1024:
             self._layout_cache.pop(next(iter(self._layout_cache)))
@@ -1162,8 +1195,11 @@ class CaptionReviewList(QWidget):
             height = 0
             for row, _column in self._members(slot):
                 cached = self._height_cache.get(row['cue_id'])
-                key = (self._metrics_key, self._row_key(row, width))
-                height = max(height, cached[1] if cached is not None and cached[0] == key else estimate)
+                # Never shape an unseen row merely to compare against a missing
+                # estimate. The viewport checks its exact key before painting.
+                known = cached is not None and (changed_ids is not None and row['cue_id'] not in changed_ids
+                    or cached[0] == (self._metrics_key, self._row_key(row, width)))
+                height = max(height, cached[1] if known else estimate)
             heights.append(self._gap_before(slot) + self._gap_after(slot) + height)
         self.heights = heights
         self.offsets = [0]
@@ -1233,6 +1269,9 @@ class CaptionReviewList(QWidget):
         self._place_editor()
 
     def _scrolled(self, value):
+        if self.isVisible():
+            from ..playback.playback_gc_budget import note_gui_interaction
+            note_gui_interaction()
         self._serial += 1
         self._offset = int(value)
         self._place_editor()
@@ -1767,10 +1806,8 @@ class CaptionReviewList(QWidget):
                 painter.setBrush(QColor(blend_hex(theme.surface, theme.accent, 0.09)))
                 painter.drawRoundedRect(rect.adjusted(z(5), z(2), -z(5), -z(2)), z(14), z(14))
             elif slot == self._hover or waiting:
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(blend_hex(theme.surface, theme.text, 0.035) if slot == self._hover
+                painter.fillRect(rect, QColor(blend_hex(theme.surface, theme.text, 0.035) if slot == self._hover
                                         else blend_hex(theme.surface, theme.warning, 0.03)))
-                painter.drawRect(rect)
             if not current and slot and not band and not (self.current in keys_of(slot - 1)):
                 painter.fillRect(QRectF(0, top, right, 1), QColor(blend_hex(theme.surface, theme.text, 0.075)))
             y = top + self.PAD
@@ -1778,7 +1815,7 @@ class CaptionReviewList(QWidget):
             # meta: select box · number · time, then play · speaker (2026-11-13)
             x = z(14)
             box = self._box(painter, x, QRectF(x, y, self.META_W, line_h),
-                            "adopted" if keys & set(self.selected_rows) else "open", theme)
+                    "adopted" if not keys.isdisjoint(self.selected_rows) else "open", theme)
             nx = box.right() + z(8)
             # The box and its number select the caption.
             self._hit_boxes.append((QRectF(box.left() - z(5), y, nx + self.number_w - box.left() + z(5), line_h),
@@ -1836,10 +1873,11 @@ class CaptionReviewList(QWidget):
         selected = (selection[1], selection[2]) if selection is not None and selection[0] == row["cue_id"] else None
         char_lines = []
         advance = self._layout_advances[0]
-        for line, line_height in zip(layout["lines"], layout["heights"]):
+        for line, runs, line_height in zip(layout["lines"], layout["paint_lines"], layout["heights"]):
             boxes = []
-            for unit in line:
+            for unit in runs:
                 self._paint_unit(painter, unit, x0 + unit["x"], line_y, theme, colors, row)
+            for unit in line:
                 # Where each character of the caption itself was drawn
                 # (never the proposal under it): selection and hit tests.
                 left = x0 + unit["x"] + (0.0 if unit["mark"] is None else (unit["w"] - unit["top_w"]) / 2)
@@ -2278,6 +2316,46 @@ class CaptionReviewList(QWidget):
             painter.drawLine(QPointF(c.x() + 3.5 * k, c.y() - 3.5 * k), QPointF(c.x() - 3.5 * k, c.y() + 3.5 * k))
 
     def _draw_group(self, painter, row, group, rect, theme, colors):
+        """Cache only the static bubble, keeping row tint and hit tests live."""
+        dpr = self.devicePixelRatioF()
+        width, height = ceil(rect.width() * dpr), ceil(rect.height() * dpr)
+        if width <= 0 or height <= 0 or width * height > 512 * 1024:
+            return self._paint_bubble(painter, row, group, rect, theme, colors)
+        parts = tuple(group["parts"])
+        first = parts[0]
+        issues = [row["issues"][index] for index in parts]
+        opened = self._expansion_key(row, first) in self.expanded or (row["cue_id"], first) in self.expanded
+        key = (theme.key, current_language(), self._metrics_key, dpr, rect.width(), rect.height(),
+               parts, group["state"], group["reviewed"], group["pending"], group["recommended"],
+               group["options"], group["before"], group["after"], tuple(group["span"]), opened,
+               bool(self._flag_name(group, issues)),
+               tuple((i["kind"], i["original"], i["replacement"], i["checked"]) for i in issues))
+        entry = self._bubble_cache.get(key)
+        if entry is None:
+            image = QPixmap(width, height)
+            image.setDevicePixelRatio(dpr)
+            image.fill(Qt.GlobalColor.transparent)
+            boxes, self._hit_boxes = self._hit_boxes, []
+            try:
+                with QPainter(image) as layer:
+                    layer.setRenderHint(QPainter.RenderHint.Antialiasing)
+                    self._paint_bubble(layer, row, group, QRectF(0, 0, rect.width(), rect.height()), theme, colors)
+                hits = [(box, action, index) for box, action, _, index in self._hit_boxes]
+            finally:
+                self._hit_boxes = boxes
+            self._bubble_cache[key] = (image, hits)
+            self._bubble_pixels += width * height
+            while self._bubble_pixels > 4 * 1024 * 1024 or len(self._bubble_cache) > 64:
+                old = self._bubble_cache.popitem(last=False)[1][0]
+                self._bubble_pixels -= old.width() * old.height()
+        else:
+            self._bubble_cache.move_to_end(key)
+            image, hits = entry
+        painter.drawPixmap(rect.topLeft(), image)
+        self._hit_boxes.extend((box.translated(rect.topLeft()), action, row["cue_id"], index)
+                               for box, action, index in hits)
+
+    def _paint_bubble(self, painter, row, group, rect, theme, colors):
         """One rounded bubble per decision (2026-11-13, user: design B's
         bubbles in design A): source chip, the real change, its state, ✓
         adopt (again to undo) and ✕ ignore, with 详情 beside the bubble.

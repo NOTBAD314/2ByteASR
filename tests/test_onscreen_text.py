@@ -218,7 +218,7 @@ def test_lama_status_names_what_is_missing(monkeypatch, tmp_path):
     monkeypatch.setattr(lama, 'worker_script', lambda: worker)
     monkeypatch.setattr(lama, 'prepare_script', lambda: prepare)
     model = tmp_path / 'm' / lama.MODEL_NAME
-    monkeypatch.setattr(lama, 'model_path', lambda: model)
+    monkeypatch.setattr(lama, 'model_path', lambda kind='lama': model if kind == 'lama' else tmp_path / 'm' / 'other.onnx')
     monkeypatch.setattr(lama, 'runtime_python', lambda: '')
     assert lama.status() == 'unsupported'
     worker.write_text('', encoding='utf-8')
@@ -231,7 +231,7 @@ def test_lama_status_names_what_is_missing(monkeypatch, tmp_path):
     model.parent.mkdir()
     with open(model, 'wb') as file:
         file.truncate(lama.MODEL_SIZE)
-    assert lama.status() == 'ready'
+    assert lama.status() == 'ready' and lama.status('manga') == 'no-model' and lama.puppet_model() == 'lama'
     for state in ('ready', 'no-runtime', 'no-model', 'unsupported'):
         assert lama.STATUS_TEXT[state]
 
@@ -313,6 +313,24 @@ def test_prepare_script_refuses_a_file_that_is_not_the_published_model(tmp_path)
                              '--target', str(tmp_path / 'model' / lama.MODEL_NAME), '--offline-file', str(bad)],
                             capture_output=True, timeout=60)
     assert result.returncode == 2 and not (tmp_path / 'model' / lama.MODEL_NAME).exists()
+
+
+def test_prepare_script_checks_the_anime_model_against_its_own_pin(tmp_path):
+    lama_file = tmp_path / 'lama.onnx'
+    lama_file.write_bytes(b'x' * 64)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('prepare_lama_model', ROOT / 'scripts' / 'prepare_lama_model.py')
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    assert lama.MODELS['manga']['sha256'] != lama.MODELS['lama']['sha256']
+    assert lama.model_path('manga').name == 'lama-manga.onnx' and lama.model_path('manga').parent == lama.model_path().parent
+    assert all(url.startswith('https://') and '/resolve/b55497aadbfcb9740e1ed16f008268d71b4f3f79/' in url
+               for url in lama.MANGA['urls'])
+    assert not script.verified(lama_file, 'manga')
+    result = subprocess.run([sys.executable, '-X', 'utf8', str(ROOT / 'scripts' / 'prepare_lama_model.py'), '--model', 'manga',
+                             '--target', str(tmp_path / 'model' / 'lama-manga.onnx'), '--offline-file', str(lama_file)],
+                            capture_output=True, timeout=60)
+    assert result.returncode == 2 and not (tmp_path / 'model' / 'lama-manga.onnx').exists()
 
 
 def test_erase_video_lays_each_patch_over_its_time_only(tmp_path, monkeypatch):

@@ -284,6 +284,7 @@ class FieldDirectory(dict):
                         self._timeline_header=self.base,marshal.loads(self.base.timeline_header)
                     value=dict(self._timeline_header[1])
                     value['instances']=IndexedDictionary(lambda k:root.row_state(k)[0],lambda:whole().get('instances',{}))
+                    value['instances'].may_have_parents = root.may_have_parents
                 elif key=='term_word_overrides':
                     value=IndexedDictionary(lambda k:root.row_state(k)[1],whole)
                 else:

@@ -35,6 +35,8 @@ def failure_reason(code) -> str:
         return "请求出错"
     if code in ("empty", "missing", "unknown_id", "duplicate_id"):
         return "模型没有给出这一条"
+    if code.startswith("terminology_mismatch"):
+        return "没用词库里的译名"
     if code == "echo_source":
         return "模型照抄了原文"
     if code in ("too_long", "timestamp"):
@@ -217,6 +219,12 @@ class SubtitleTranslationDialog(QDialog):
         self._scroll.setMinimumHeight(160)
         self._scroll.setWidget(body)
         outer.addWidget(self._scroll, 1)
+        # 2026-12-12 (user): after a failed run the result and its 定位 sat below the fold.
+        # What happened, and where, comes before the steps.
+        self._outcome = QVBoxLayout()
+        self._outcome.setContentsMargins(0, 0, 0, 0)
+        self._outcome.setSpacing(10)
+        layout.addLayout(self._outcome)
 
         # -- 1 翻译哪些 ------------------------------------------------------
         self.scope_section = QWidget()
@@ -306,17 +314,12 @@ class SubtitleTranslationDialog(QDialog):
         bind_text(self.context, '背景（可选）：作品 / 游戏名、角色关系，帮助译名一致', property='placeholderText')
         inner.addWidget(self.context)
         from ..glossary.translation_terms_ui import project_widget
-        self.term_libraries = project_widget(page, self)
+        self.term_libraries = project_widget(page, self, choices=lambda: dict(source=self._language or '', target=self._target()))
         self.term_libraries.summary.setObjectName('translationLibText')
         self.term_libraries.manage.setObjectName('translationSecondary')
-        self.term_libraries.manage.clicked.connect(self._refresh_advanced_summary)
+        self.term_libraries.manage.clicked.connect(self._libraries_changed)
         inner.addWidget(self._library_row('ph.book-open', self.term_libraries))
-        import subtitle_core as legacy
-        catalog = {str(row['id']): str(row['name']) for row in legacy.glossary_catalog()}
-        source_names = '、'.join(catalog.get(identity, identity) for identity in self.project.glossary_ids) or tr('未选择')
-        if not self.project.generation_metadata.get('source_glossary_enabled', True):
-            source_names = tr('已关闭') + ' · ' + source_names
-        self.source_terms_label = QLabel(tr('原文校对术语库') + '：' + source_names)
+        self.source_terms_label = QLabel(self._source_terms_text())
         self.source_terms_label.setObjectName('translationLibText')
         self.source_terms_label.setWordWrap(True)
         inner.addWidget(self._library_row('ph.check-bold', self.source_terms_label))
@@ -382,7 +385,7 @@ class SubtitleTranslationDialog(QDialog):
         result.addWidget(self.status)
         result.addWidget(self.accept_suggestions_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.result_card.hide()
-        layout.addWidget(self.result_card)
+        self._outcome.addWidget(self.result_card)
 
         # -- 4 这个工程翻到哪了 -------------------------------------------------
         self.overview = QWidget()
@@ -416,6 +419,7 @@ class SubtitleTranslationDialog(QDialog):
         self.failed_note = QLabel()
         self.failed_note.setWordWrap(True)
         self.failed_note.setObjectName("translationAlertDetail")
+        self.failed_note.setTextFormat(Qt.TextFormat.PlainText)
         failed_text.addWidget(self.failed_title)
         failed_text.addWidget(self.failed_note)
         self.locate_failed_button = QPushButton(tr("定位"))
@@ -425,7 +429,7 @@ class SubtitleTranslationDialog(QDialog):
         failed_row.addWidget(alert_icon, 0, Qt.AlignmentFlag.AlignTop)
         failed_row.addLayout(failed_text, 1)
         failed_row.addWidget(self.locate_failed_button, 0, Qt.AlignmentFlag.AlignVCenter)
-        section.addWidget(self.failed_box)
+        self._outcome.addWidget(self.failed_box)
         self._failed_ids, self._failed_cursor = [], 0
         layout.addWidget(self.overview)
 
@@ -598,6 +602,18 @@ class SubtitleTranslationDialog(QDialog):
         self._refresh_advanced_summary()
         self._fit_height()
 
+    def _source_terms_text(self) -> str:
+        import subtitle_core as legacy
+        catalog = {str(row['id']): str(row['name']) for row in legacy.glossary_catalog()}
+        names = '、'.join(catalog.get(identity, identity) for identity in self.project.glossary_ids) or tr('未选择')
+        if not self.project.generation_metadata.get('source_glossary_enabled', True):
+            names = tr('已关闭') + ' · ' + names
+        return tr('原文校对术语库') + '：' + names
+
+    def _libraries_changed(self) -> None:
+        self.source_terms_label.setText(self._source_terms_text())
+        self._refresh_advanced_summary()
+
     def _refresh_advanced_summary(self) -> None:
         from ..design.themed_icons import colored_icon
         from ..glossary.translation_terms import normalize, policy_of
@@ -695,6 +711,7 @@ class SubtitleTranslationDialog(QDialog):
         running = phase == 'run'
         for widget in (self.scope_section, self.style_section, self.advanced_section, self.overview):
             widget.setVisible(not running)
+        self.failed_box.setVisible(not running and bool(self._failed_ids))
         self.run_box.setVisible(running)
         self.start_button.setVisible(not running)
         if running:
@@ -714,6 +731,7 @@ class SubtitleTranslationDialog(QDialog):
             self._repolish(child)
         self.result_card.show()
         self._fit_height()
+        self._scroll.verticalScrollBar().setValue(0)
 
     # -- state -------------------------------------------------------------
     def _target(self) -> str:
@@ -768,8 +786,10 @@ class SubtitleTranslationDialog(QDialog):
         return str(index + 1) if index is not None else str(cue_id)
 
     def _refresh_failed(self) -> None:
-        from ..subtitle_rules.subtitle_translation import ids_with_status, records_of
-        failed = ids_with_status(self.project, {"failed"}, target=self._target())
+        from ..subtitle_rules.subtitle_translation import FAILED, failed_translations, records_of
+        run = self._result if getattr(self._result, 'target', None) == self._target() else None
+        reasons = failed_translations(self.project, target=self._target(), attempted=getattr(run, 'failed', None) or ())
+        failed = list(reasons)
         if failed != self._failed_ids:
             self._failed_ids, self._failed_cursor = failed, 0
         self.failed_note.setVisible(bool(failed))
@@ -779,12 +799,19 @@ class SubtitleTranslationDialog(QDialog):
             return
         self.failed_title.setText(str(tr('{count} 条没翻成功', count=f'<b style="color:{self._theme.danger}; '
                                                                    f'font-size:15px">{len(failed)}</b>')))
-        records = records_of(self.project)
-        items = " · ".join(f"#{self._cue_number(cue_id)} {tr(failure_reason((records.get(cue_id) or {}).get('error')))}"
-                           for cue_id in failed[:3])
+        def described(cue_id):
+            text = f"#{self._cue_number(cue_id)} {tr(failure_reason(reasons[cue_id]))}"
+            kind, _, names = reasons[cue_id].partition(":")
+            names = names.strip() if kind == "terminology_mismatch" else ""
+            return f"{text}（{names if len(names) <= 40 else names[:39] + '…'}）" if names else text
+        items = " · ".join(described(cue_id) for cue_id in failed[:3])
         if len(failed) > 3:
             items += " · " + tr("等 {count} 条", count=len(failed))
-        bind_text(self.failed_note, "失败的字幕：{items}", items=items)
+        records = records_of(self.project)
+        if any((records.get(cue_id) or {}).get("status") != FAILED for cue_id in failed):
+            bind_text(self.failed_note, "失败的字幕：{items}。原来的译文还在", items=items)
+        else:
+            bind_text(self.failed_note, "失败的字幕：{items}", items=items)
         if len(failed) == 1:
             bind_text(self.locate_failed_button, "定位")
         else:
@@ -1195,7 +1222,7 @@ class SubtitleTranslationDialog(QDialog):
                 parts.append(tr("失败原因：{error}（详情见请求日志）", error=reason[:180]))
             else:
                 parts.append(tr("失败原因：{reason}（{error}，详情见请求日志）", reason=tr(failure_reason(reason)),
-                                error=reason[:180]))
+                                error=reason.removeprefix("terminology_mismatch:")[:180]))
         if result.suggestions:
             parts.append(tr("人工译文 {count} 条保留不变（AI 结果可选择替换）", count=len(result.suggestions)))
             self.accept_suggestions_button.show()

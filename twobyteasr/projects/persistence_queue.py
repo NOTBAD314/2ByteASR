@@ -1,26 +1,18 @@
 """One Studio writer and one replaceable pending explicit save request."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from contextvars import copy_context
 import os
 import sys
 import threading
 import time
-from weakref import WeakValueDictionary
 
 from PySide6.QtCore import QObject, Signal, Slot, Qt
 
 from ..diagnostics.save_trace import SaveTrace
 from .studio_project import save_project_revision, save_autosave_revision, SubtitleProject
 
-_path_locks = WeakValueDictionary()
-_path_locks_guard = threading.Lock()
-
-
-def _write_lock(path, project_id):
-    key = os.path.normcase(os.path.abspath(path)) if path else project_id
-    with _path_locks_guard:
-        return _path_locks.setdefault(key, threading.Lock())
+from .project_disk import SaveConflictError, write_lock as _write_lock, writing
 
 
 def same_content(left, right):
@@ -71,6 +63,9 @@ class SaveRequest:
     session_id: str = ''
     draft: object = None
     writer: object = None
+    exclusive: bool = False
+    discarded: threading.Event = field(default_factory=threading.Event, compare=False, repr=False)
+    retired: threading.Event = field(default_factory=threading.Event, compare=False, repr=False)
 
     @property
     def save_id(self):
@@ -84,6 +79,7 @@ class SaveOutcome:
     phases: object = None
     error: object = None
     identity: object = None
+    disk_version: object = None
     reused: bool = False
     updated_at: str = ''
     superseded: bool = False
@@ -204,6 +200,9 @@ class PersistenceQueue(QObject):
         context = copy_context()
         last_formal = self.last_formal
         save_lock = page._autosave_write_lock
+        # A pending save starts after the previous completion advanced this
+        # page's base. Never refresh that base by looking at the disk on click.
+        base = getattr(getattr(page, 'project', None), '_studio_disk_version', None)
 
         def work():
             outcome = SaveOutcome(request)
@@ -212,9 +211,12 @@ class PersistenceQueue(QObject):
                 with trace.activate(), trace.observe_gc():
                     trace.add('writer.queue', queued_at, time.perf_counter_ns())
                     lock_started = time.perf_counter_ns()
-                    with save_lock, _write_lock(request.path, request.revision.project_id):
+                    guard = (writing(request.path, base, exclusive=request.exclusive)
+                             if request.kind == 'formal' else _write_lock(request.path, request.revision.project_id))
+                    with save_lock, guard as ticket:
                         trace.add('writer.lock_wait', lock_started, time.perf_counter_ns())
                         can_reuse = (request.kind == 'formal' and last_formal is not None
+                            and base == last_formal.disk_version
                             and request.path == last_formal.request.path
                             and same_content(request.revision, last_formal.request.revision))
                         try:
@@ -255,6 +257,7 @@ class PersistenceQueue(QObject):
                             outcome.updated_at = request.revision.updated_at
                             outcome.identity = file_identity(outcome.path)
                         if request.kind == 'formal':
+                            outcome.disk_version = ticket.receipt()
                             previous = (last_formal.refinement if last_formal and request.writer is None
                                         and last_formal.request.writer is None and last_formal.path == outcome.path
                                         and last_formal.request.revision.project_id == request.revision.project_id else None)
@@ -262,6 +265,19 @@ class PersistenceQueue(QObject):
                                 last_formal.request.revision if previous else None)
             except BaseException as exc:
                 outcome.error = exc
+            # A modal prompt runs its own event loop. Discard can arrive
+            # after the writer started, even if the page is then destroyed.
+            if request.kind == 'recovery' and request.discarded.is_set():
+                from .studio_project import discard_autosave, session_autosave_path
+                try:
+                    discard_autosave(session_autosave_path(
+                        request.revision.project_id, request.path, request.session_id))
+                except OSError as error:
+                    outcome.error = error
+                outcome.superseded = True
+            if request.kind == 'recovery' and request.retired.is_set():
+                from .studio_project import release_autosave_session
+                release_autosave_session(request.session_id)
             try:
                 self.completed.emit(outcome)
             except RuntimeError:
@@ -281,6 +297,8 @@ class PersistenceQueue(QObject):
         dispatch_started = time.perf_counter_ns()
         self.active = None
         self.completing = True
+        if outcome.request.kind == 'recovery' and outcome.request.discarded.is_set():
+            outcome.superseded = True
         if outcome.error is None and outcome.request.kind == 'formal':
             self.last_formal = outcome
         self.page._manual_save_in_progress = self.saving_formal
@@ -316,6 +334,16 @@ class PersistenceQueue(QObject):
             emit('project.persistence_timeline', module=__name__, result='failed' if outcome.error else 'completed',
                  save_id=outcome.request.save_id, generation=outcome.request.revision.generation,
                  save_kind=outcome.request.kind, timeline=self.page._last_save_timeline)
+
+
+def retire_autosave_session(page):
+    """Also evict caches repopulated by a writer still in flight at close."""
+    from .studio_project import release_autosave_session
+    session_id = getattr(page, '_autosave_session_id', '')
+    active = getattr(getattr(page, '_persistence_queue', None), 'active', None)
+    if active is not None and active.kind == 'recovery' and active.session_id == session_id:
+        active.retired.set()
+    release_autosave_session(session_id)
 
 
 def queue_for(page):

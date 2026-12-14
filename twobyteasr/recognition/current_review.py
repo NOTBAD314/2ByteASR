@@ -6,6 +6,24 @@ from collections import defaultdict
 DECISIONS_KEY = 'recognition_review_decisions'
 TEXT_CATEGORIES = {'多模型争议', '术语候选', '术语候选待确认', '术语召回缺口'}
 WARNINGS = {'校对回退', '断句回退'}
+# 2026-12-12: a step of the whole task that did not finish, in plain words. These
+# rows name no caption, so they used to be filed as history and the page said
+# 「完成」 as if nothing had happened.
+TASK_STEPS = {
+    '字幕待确认': '最后核对没有做完',
+    '断句待重试': '断句没有做完',
+    '翻译未完成': '翻译没有做完',
+    '翻译未全部完成': '翻译没有做完',
+    '字级对齐失败': '逐字时间没有对齐',
+    '缺少对齐模型': '逐字时间没有对齐',
+    '时间轴模型失败': '时间轴模型没有跑完',
+    '跨片声纹待复核': '各段说话人没有核对',
+    'Whisper失败': '第二个模型没有复核',
+    'Cohere 复核失败': '第二个模型没有复核',
+    'API复核失败': '第二个模型没有复核',
+}
+# Finished or not, these steps have retry units; the units say what is left.
+UNIT_STEPS = {'断句待重试': 'grouping', '翻译未完成': 'translation', '翻译未全部完成': 'translation'}
 
 
 SHORT_SECONDS = .45
@@ -28,7 +46,14 @@ def _digest(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
-def current_review(project, report):
+def _task_step(row):
+    """A notice about the whole task, not about a caption that has since changed."""
+    return (str(row.get('category') or '') in TASK_STEPS and row.get('severity') not in ('info', 'debug')
+            and row.get('cue_id') is None and row.get('segment_id') is None
+            and not str(row.get('text') or '').strip() and not row.get('source_segment_ids'))
+
+
+def current_review(project, report, *, units=None):
     from .processing_recovery import _input_text
     from ..subtitle_rules.review_evidence_policy import evidence_only_reason, note_only
     job = str(report.get('job_id') or project.generation_metadata.get('job_id') or project.project_id)
@@ -71,9 +96,27 @@ def current_review(project, report):
             reasons.append(('阅读较快', f'约 {length/duration:.1f} 字/秒'))
         sources.extend(dict(category=category, detail=detail, cue_id=cue.id, text=cue.text,
                             timestamp=cue.start_ms/1000, severity='review') for category, detail in reasons)
+    if units is None and any(str(row.get('category') or '') in UNIT_STEPS and _task_step(row) for row in sources):
+        from .processing_recovery import recover_units
+        units = recover_units(project, report)
+    with_units = {unit.get('stage') for unit in units or ()}
     for source in sources:
         row = dict(source)
         category = str(row.get('category') or '')
+        if _task_step(row):
+            if UNIT_STEPS.get(category) in with_units:
+                historical.append(row)
+                continue
+            identity = ['task', category]
+            key = job + ':review:' + _digest([category, identity])[:24]
+            version = _digest(identity)
+            row.update(issue_id=key, cue_ids=[], input_version=version, target='task', severity='review')
+            if (decisions.get(key, {}).get('input_version') == version
+                    and decisions[key].get('status') in ('ignored', 'resolved')):
+                historical.append(row)
+            else:
+                current[key] = row
+            continue
         if evidence_only_reason(category) or note_only(row):
             row['severity'] = 'info'
             historical.append(row)

@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor, QImage, QUndoCommand
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ..i18n import bind_text, tr
-from ..playback import canvas_background as background
+from ..playback import canvas_background as background, puppet_layer
 
 MODE_LABELS = (('黑色', 'black'), ('模糊', 'blur'), ('颜色', 'color'), ('图片', 'image'))
 IMAGE_FILTER = '图片 (*.png *.jpg *.jpeg *.webp *.bmp)'
@@ -215,7 +215,7 @@ class CanvasBackground(QObject):
                     rgb = VideoFrames(path, max_side=256).at(stamp).rgb
                     height, width = rgb.shape[:2]
                     picture = QImage(rgb.tobytes(), width, height, width * 3, QImage.Format.Format_RGB888).copy()
-                colours = background.colors_from(picture)
+                colours = background.colors_from(puppet_layer.backdrop_picture(picture, layer.get('effects')))
             except Exception:
                 colours = None
             try:

@@ -11,8 +11,11 @@ from twobyteasr.subtitle_rules import display_timing as timing
 
 def legacy_plan(project):
     """Original all-pairs planner; public acoustic policies remain authoritative."""
-    rows = [dict(id=c.id, start_ms=c.start_ms, end_ms=c.end_ms, speaker=c.speaker_id)
-            for c in project.cues]
+    from twobyteasr.subtitle_rules.display_continuity import continuity_successors, layout_cues
+    links = continuity_successors(layout_cues(project, project.cues), positions=False)
+    starts = {cue.id: cue.start_ms for cue in project.cues}
+    rows = [dict(id=c.id, start_ms=c.start_ms, end_ms=c.end_ms, speaker=c.speaker_id, text=c.text,
+                 continuity_successor_start_ms=starts.get(links.get(c.id))) for c in project.cues]
     acoustic = {c.id: timing.project_acoustics(project, c) for c in project.cues}
     boundaries = {c.id: timing.project_word_boundaries(project, c) for c in project.cues}
     verified = {(a.id, b.id) for i, a in enumerate(project.cues) for b in project.cues[i+1:]
@@ -30,12 +33,13 @@ def legacy_plan(project):
                     cue_before=[[left.start_ms, left.end_ms], [right.start_ms, right.end_ms]], frame_ms=frame,
                     independently_verified=timing.independent_overlap_verified(project, left, right))
         if pair['classification'] == 'acoustic' and not pair['independently_verified']:
-            pair.update(classification='source_overlap_unverified', review_required=True)
+            pair.update(classification='source_overlap_unverified', review_required=False)
         if left.id in changes:
             pair.update(boundary_ms=changes[left.id], boundary_source='incoming_cue_or_measured_speech_end')
-    report = dict(policy_version=4, status='applied', pairs_before=audit, changed_ends=changes,
+    report = dict(policy_version=5, status='applied', pairs_before=audit, changed_ends=changes,
                   counts={name: sum(p['classification'] == name for p in audit) for name in
-                          ('display_compensation', 'acoustic', 'uncertain', 'source_overlap_unverified')},
+                          ('display_compensation', 'acoustic', 'uncertain', 'source_overlap_unverified',
+                           'bounded_display_hold', 'editorial_handoff')},
                   source='measured cue words before coarse source intervals; unknown overlap retained')
     return changes, report
 
@@ -51,7 +55,7 @@ def project_fixture(count=36, *, evidence='coarse', seed=7):
         end = start + (9000 if index % 11 == 0 else rng.randint(500, 2200))
         key = f'c{index}'
         speaker = f'S{index % 4}'
-        cue = SimpleNamespace(id=key, start_ms=start, end_ms=end, text='字幕',
+        cue = SimpleNamespace(id=key, start_ms=start, end_ms=end, text='字幕', transform={},
                               speaker_id=speaker, evidence_refs=[key])
         cues.append(cue)
         if evidence != 'unknown':
@@ -102,6 +106,26 @@ def test_measured_boundaries_are_computed_once_per_cue(monkeypatch):
     monkeypatch.setattr(cue_word_alignment, 'cue_words', counted)
     timing.project_display_tail_plan(project)
     assert sorted(observed) == sorted(c.id for c in project.cues)
+
+
+@pytest.mark.parametrize('overlap', [False, True])
+def test_sparse_intervals_match_all_pairs_and_skip_unrelated_evidence(monkeypatch, overlap):
+    project = project_fixture(90, evidence='words')
+    by_id = {c.id: c for c in project.cues}
+    for index in range(90):
+        cue = by_id[f'c{index}']
+        cue.start_ms, cue.end_ms = index * 1000, (index + 1) * 1000
+    if overlap:
+        by_id['c17'].end_ms = 21000  # c18, c19 and c20 nested, c21 only touches
+    expected = legacy_plan(project)
+    measured = []
+    original = timing.project_word_boundaries
+    def observe(project, cue, **kwargs):
+        measured.append(cue.id)
+        return original(project, cue, **kwargs)
+    monkeypatch.setattr(timing, 'project_word_boundaries', observe)
+    assert timing.project_display_tail_plan(project) == expected
+    assert sorted(measured) == (['c17', 'c18', 'c19', 'c20'] if overlap else [])
 
 
 @pytest.mark.parametrize('alignment', ['exact_token_text', 'derived_term_source_span'])

@@ -8,6 +8,10 @@ against a pinned size and SHA-256 whichever address it came from, and run by
 (``visual_ocr_runtime``), which already has ONNX Runtime, NumPy and OpenCV. The app process never
 imports ONNX Runtime. Without the runtime or the model, ``status`` says which is missing.
 
+A second model, LaMa fine-tuned on anime and manga pictures (``MANGA``: dreMaz/AnimeMangaInpainting, MIT, exported
+to ONNX by mayocream, Apache-2.0, 207 MB, same input and output), is downloaded the same way for the puppet layers' hidden
+parts (``puppet_model``, 2026-12-13); the on-screen words keep the first one.
+
 ``erase_frames`` cleans the boxes of many pictures in one worker process (the model loads once:
 4-15 s, then 1-3 s a square on a desktop CPU); ``erase_frame`` is one picture. ``erase_video``
 writes a new video file: every item's box is cleaned once on its own frame and that patch is laid
@@ -32,6 +36,13 @@ MODEL_SHA256 = '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6
 _HF = '/Carve/LaMa-ONNX/resolve/main/' + MODEL_NAME
 MODEL_URLS = ('https://hf-mirror.com' + _HF, 'https://huggingface.co' + _HF)
 LICENSE = 'Apache-2.0'
+MANGA = dict(name='lama-manga.onnx', size=207_482_644,
+             sha256='4512adab295ee5a5e02ccd1bdf8d45dccbac88309d9cff1532ffd5de876f02a4',
+             urls=tuple(host + '/mayocream/lama-manga-onnx/resolve/b55497aadbfcb9740e1ed16f008268d71b4f3f79/lama-manga.onnx'
+                        for host in ('https://hf-mirror.com', 'https://huggingface.co')),
+             license='Apache-2.0 (ONNX), MIT (weights)')
+MODELS = {'lama': dict(name=MODEL_NAME, size=MODEL_SIZE, sha256=MODEL_SHA256, urls=MODEL_URLS, license=LICENSE),
+          'manga': MANGA}
 SIDE = 512                  # the exported model's fixed input size
 FRAME_TIMEOUT_S = 240       # loading the model (cold disk, antivirus)
 PICTURE_TIMEOUT_S = 60      # each picture after that (a square takes 1-3 s on a desktop CPU)
@@ -57,8 +68,9 @@ def _paths():
     return get_runtime_paths()
 
 
-def model_path() -> Path:
-    return Path(_paths().model_root) / MODEL_FOLDER / MODEL_NAME
+def model_path(kind='lama') -> Path:
+    """Where model ``kind`` ('lama', or 'manga' for the anime one) is kept."""
+    return Path(_paths().model_root) / MODEL_FOLDER / MODELS[kind]['name']
 
 
 def worker_script() -> Path:
@@ -77,18 +89,24 @@ def runtime_python() -> str:
         return ''
 
 
-def status() -> str:
+def status(kind='lama') -> str:
     """'ready', or what is missing: 'no-runtime' (RapidOCR runtime), 'no-model', 'unsupported'."""
     if os.name != 'nt' or not worker_script().is_file() or not prepare_script().is_file():
         return 'unsupported'
     if not runtime_python():
         return 'no-runtime'
     try:
-        if model_path().stat().st_size != MODEL_SIZE:
+        if model_path(kind).stat().st_size != MODELS[kind]['size']:
             return 'no-model'
     except OSError:
         return 'no-model'
     return 'ready'
+
+
+def puppet_model():
+    """The model that remakes the seams of a puppet's hidden parts: the anime one when it is there, else the first one;
+    None when neither can run."""
+    return next((kind for kind in ('manga', 'lama') if status(kind) == 'ready'), None)
 
 
 STATUS_TEXT = {
@@ -109,12 +127,12 @@ def _environment():
     return external_python_environment()
 
 
-def download(progress=None, cancel=None, *, python=None, offline_file=''):
-    """Download and check the model. ``progress(done, total, host)``; ``cancel()`` true stops it."""
+def download(progress=None, cancel=None, *, python=None, offline_file='', kind='lama'):
+    """Download and check model ``kind``. ``progress(done, total, host)``; ``cancel()`` true stops it."""
     python = python or runtime_python()
     if not python:
         raise LamaUnavailable(STATUS_TEXT['no-runtime'])
-    command = [python, '-I', '-X', 'utf8', '-B', str(prepare_script()), '--target', str(model_path())]
+    command = [python, '-I', '-X', 'utf8', '-B', str(prepare_script()), '--target', str(model_path(kind)), '--model', kind]
     if offline_file:
         command += ['--offline-file', str(offline_file)]
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -147,10 +165,12 @@ def download(progress=None, cancel=None, *, python=None, offline_file=''):
 def erase_frames(jobs, *, cancel=None, progress=None, python=None, model=None, timeout=None):
     """Erase each job's ``boxes`` ((x, y, w, h) fractions) from its ``picture`` into its ``output`` (PNG).
 
-    ``jobs`` are (picture, boxes, output). One worker process loads the model once for all of
+    ``jobs`` are (picture, boxes, output); the path of a mask picture of the same size (white: erase) may stand for
+    the boxes, and then exactly that is erased. One worker process loads the model once for all of
     them; ``progress(done, total)`` follows each finished picture. Returns the outputs.
     """
-    jobs = [(Path(picture), [[float(v) for v in box] for box in boxes], Path(output)) for picture, boxes, output in jobs]
+    jobs = [(Path(picture), dict(mask=str(Path(hole).resolve())) if isinstance(hole, (str, Path)) else
+             dict(boxes=[[float(v) for v in box] for box in hole]), Path(output)) for picture, hole, output in jobs]
     python = python or runtime_python()
     if not python:
         raise LamaUnavailable(STATUS_TEXT['no-runtime'])
@@ -158,8 +178,8 @@ def erase_frames(jobs, *, cancel=None, progress=None, python=None, model=None, t
     if not model.is_file():
         raise LamaUnavailable(STATUS_TEXT['no-model'])
     request = dict(model=str(model), side=SIDE, grow=GROW, feather=FEATHER,
-                   jobs=[dict(picture=str(picture.resolve()), output=str(output.resolve()), boxes=boxes)
-                         for picture, boxes, output in jobs])
+                   jobs=[dict(picture=str(picture.resolve()), output=str(output.resolve()), **hole)
+                         for picture, hole, output in jobs])
     timeout = timeout or FRAME_TIMEOUT_S + PICTURE_TIMEOUT_S*len(jobs)
     work = Path(tempfile.mkdtemp(prefix='lama-'))
     (work / 'request.json').write_text(json.dumps(request, ensure_ascii=False), encoding='utf-8')

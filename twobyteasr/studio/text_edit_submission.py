@@ -27,12 +27,14 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
     result = TextEditResult(operation_id=operation_id or uuid4().hex)
     result.revision_before = state_for(project).revision
     live = entry_lookup(project, targets=[entry.target for entry in expected.values()])
+    # 添加标点: captions whose automatic final mark this edit turns off or back on.
+    end_marks = dict(command_options.pop('end_marks', None) or {})
     accepted = {}
     for key, value in values.items():
         before, now = expected.get(key), live.get(key)
         if before is None or now is None or before.target != now.target:
             result.states[key] = 'missing'
-        elif now.text == value:
+        elif now.text == value and not (now.target.storage == 'cue' and now.target.cue_id in end_marks):
             result.states[key] = 'already_target'
         elif now != before:
             result.states[key] = 'conflict'
@@ -48,6 +50,10 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
             records = options.get('proofread_records')
             if records is not None:
                 options['proofread_records'] = {key: record for key, record in records.items() if key in accepted}
+            marks = {live[key].target.cue_id: end_marks[live[key].target.cue_id] for key in accepted
+                     if live[key].target.storage == 'cue' and live[key].target.cue_id in end_marks}
+            if marks:
+                options['end_marks'] = marks
             command = BatchReplaceTextCommand(project,
                 {live[key].target.cue_id: text for key, text in accepted.items() if live[key].target.storage == 'cue'},
                 translation_values={live[key].target.cue_id: (text, live[key].target.language)

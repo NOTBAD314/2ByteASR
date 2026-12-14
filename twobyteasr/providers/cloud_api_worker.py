@@ -79,8 +79,12 @@ def run(request: dict) -> list:
         if not request.get('native_job'):
             if request.get('stream_ready_rows'):
                 context.primary_ready_callback=lambda payload:event('asr_shard_ready',payload)
+            endpoint = request['endpoint']
+            if request.get('cache_root'):
+                # A connection test brings a throwaway place: its sound must be sent every time.
+                endpoint = dict(endpoint, audit_root=request['cache_root'])
             return asr._transcribe_qwen_api(request['source_path'], chunks, publish_primary=request['publish_primary'],
-                                            _endpoint=request['endpoint'], _context=request['context'])
+                                            _endpoint=endpoint, _context=request['context'])
         from .cloud_asr_jobs import filetrans, transcribe_chunks
         from .qwen31_asr import is_filetrans_model
         from .mosi_asr import MODEL as MOSI_MODEL, transcribe as mosi_transcribe

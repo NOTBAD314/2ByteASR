@@ -26,7 +26,14 @@ class StartProofreadRoundCommand(QUndoCommand):
         notify_legacy_if_unbound(self.project, self.changed)
 
     def redo(self): self._apply(self.after)
-    def undo(self): self._apply(self.before)
+
+    def undo(self):
+        # Suggestions arrive after the round command is pushed. Redo must
+        # restore the delivered part without starting another paid request.
+        from .proofread_retention import REVIEW_KEY, review_state
+        if review_state(self.project)['round_id'] == self.after[REVIEW_KEY]['round_id']:
+            self.after = {key: _json_snapshot(self.project.studio_state.get(key)) for key in self.keys}
+        self._apply(self.before)
 
 
 class IgnoreProofreadRowCommand(QUndoCommand):

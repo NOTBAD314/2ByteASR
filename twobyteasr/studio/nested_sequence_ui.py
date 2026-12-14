@@ -26,6 +26,16 @@ from ..i18n import bind_text, tr
 from ..timeline import nested_sequences as nests
 
 
+CAPTION_NOTICE = '嵌套序列不保存字幕，请回到主序列添加或导入字幕。'
+
+
+def captions_belong_to_parent(page):
+    if getattr(page, '_nested_work_path', None) is None:
+        return False
+    bind_text(page.save_state, CAPTION_NOTICE)
+    return True
+
+
 def selection_for(page, clip_id=""):
     """(video clip ids, caption ids) to nest: the selection, or the clip that was right-clicked outside it."""
     selection = page.timeline.clip_selection()
@@ -136,6 +146,8 @@ class NestedSequenceWindow(QWidget):
         from .studio_ui import SubtitleStudioPage
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.main, self.sequence_id, self.finished = page, sequence_id, False
+        self._parent_project = page.project
+        self._parent_generation = getattr(getattr(page, 'session', None), 'generation', None)
         record = nests.record_of(page.project, sequence_id)
         self.setWindowTitle(tr("嵌套序列 · {name}", name=record["name"]))
         bar = QHBoxLayout()
@@ -160,10 +172,21 @@ class NestedSequenceWindow(QWidget):
         self.page._queue_open_project_cover = lambda *_args, **_kwargs: None
         layout.addWidget(self.page, 1)
         inner = nests.subproject(page.project, sequence_id)
+        self._child_id = inner.project_id
         folder = studio_data_root() / "nested-edit" / sequence_id
         folder.mkdir(parents=True, exist_ok=True)
         named = re.sub(r'[\\/:*?"<>|]+', "_", record["name"]).strip(" .") or "nest"   # the page shows the file's name
         self.path = save_project(inner, folder / f"{named}.2byteproj")
+        self.page._nested_work_path = self.path.resolve()
+        for button in (self.page.add_subtitle_button, self.page.add_subtitle_track_button,
+                       self.page.cue_import_subtitles_button, self.page.cue_recognize_button):
+            button.setEnabled(False)
+            bind_text(button, CAPTION_NOTICE, property='toolTip')
+        bind_text(self.page.cue_zero_note, CAPTION_NOTICE)
+        for button in (self.page.studio_open_button, self.page.studio_library_button,
+                       self.page.studio_home_button, self.page.studio_back_button):
+            button.setEnabled(False)
+            bind_text(button, '请先完成嵌套编辑，再从主序列打开工程', property='toolTip')
         self.ready = False
         self.page.open_project(self.path, skip_dirty_guard=True, on_ready=self._opened)
         # Over the main window, inside the screen it is on.
@@ -178,6 +201,8 @@ class NestedSequenceWindow(QWidget):
     def _opened(self):
         from copy import deepcopy
         project = self.page.project
+        self._child_project = project
+        self._child_generation = self.page.session.generation
         # The parent may undo nest creation while this independent window is open.
         self._opening_tracks = [asdict(track) for track in project.video_tracks if track.clips]
         self._opening_transitions = deepcopy(project.studio_state.get(nests.TRANSITIONS) or [])
@@ -197,9 +222,20 @@ class NestedSequenceWindow(QWidget):
 
     def write_back(self):
         """The edits into the main sequence, as one undo step there; False if the window must stay open."""
-        if self.finished or not self.changed():
+        if self.finished or not self.ready:
             return True
         main = self.main
+        if (main.project is not self._parent_project
+                or getattr(getattr(main, 'session', None), 'generation', None) != self._parent_generation
+                or self.page.project is not self._child_project
+                or self.page.session.generation != self._child_generation
+                or self.page.project.project_id != self._child_id
+                or self.page.project_path != self.page._nested_work_path
+                or (self.page.project.studio_state.get('nestedEditor') or {}).get('sequence_id') != self.sequence_id):
+            bind_text(self.page.save_state, '主工程或嵌套工作副本已切换，未写回。请保留当前副本。')
+            return False
+        if not self.changed():
+            return True
         if nests.record_of(main.project, self.sequence_id) is None:
             bind_text(self.page.save_state, "主序列里已没有这个嵌套，无法写回修改。")
             return False

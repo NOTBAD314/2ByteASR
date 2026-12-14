@@ -10,6 +10,14 @@ class SubmissionUncertain(Exhausted):
     """A POST timed out without proof that the server rejected it."""
 
 
+class AccountRefused(RuntimeError):
+    """The key or the balance was refused: the next request gets the same answer."""
+
+    def __init__(self, kind, message):
+        super().__init__(str(message))
+        self.kind = kind
+
+
 class RequestBudget:
     @classmethod
     def recovery(cls):

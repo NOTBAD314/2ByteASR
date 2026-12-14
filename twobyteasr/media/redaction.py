@@ -199,6 +199,12 @@ def set_keyframe(box: Mapping[str, Any], source_ms: int, rect: Sequence[float]) 
     return normalize_redaction(updated) or dict(box)
 
 
+def places(effects: object, source_ms: float) -> tuple:
+    """Where the clip's boxes are at a source time, None for one that is not there: what a picture of one frame,
+    which says nothing of the time, has to be drawn anew for."""
+    return tuple(rect_at(box, source_ms) for box in active_redactions(effects))
+
+
 def simplify_keyframes(frames: Sequence[Mapping[str, float]], tolerance: float = SIMPLIFY_TOLERANCE) -> list[dict]:
     """Douglas-Peucker over time: drop keyframes linear interpolation reproduces."""
     frames = [dict(f) for f in frames]

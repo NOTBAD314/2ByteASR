@@ -490,3 +490,28 @@ def test_a_late_streams_waveform_origin_moves_once_even_without_a_saved_origin()
     mapping = stream_time_mapping(project, SOURCE, 1)
     assert (mapping["audio_start_ms"], mapping["sample_timeline_origin_ms"]) == (3021.0, 3021.0)
     assert stream_time_mapping(project, SOURCE, 0)["sample_timeline_origin_ms"] == 21.0
+
+
+def test_deleting_primary_audio_retains_locked_follower_and_its_mix(tmp_path):
+    from copy import deepcopy
+    from twobyteasr.timeline.studio_track_delete import DeleteTrackCommand
+    project = _project_with(_three_stream_rows())
+    project.studio_state['audio_master_mode'] = 'mix_all'
+    second = project.audio_tracks[1]
+    second.muted = False
+    second.locked = True
+    second.clips[0].gain_db = -5
+    expected = deepcopy(second)
+    with pytest.raises(ValueError, match='锁定'):
+        DeleteTrackCommand(project, 'video', 'V1')
+    cmd = DeleteTrackCommand(project, 'audio', 'A1')
+    cmd.redo()
+    assert project.audio_tracks[0] == expected
+    cmd.undo()
+    assert project.audio_tracks[1] == expected
+    cmd.redo()
+    again = load_project(save_project(project, tmp_path/'separate.2byteproj'))
+    assert [lane.id for lane in again.audio_tracks] == ['A2', 'A3']
+    assert again.audio_tracks[0] == expected
+    layers = capture_audio_graph(again)['segments']
+    assert [(c['audio_track_id'], c['stream_index'], c['gain_db']) for c in layers] == [('A2', 1, -5)]

@@ -20,8 +20,9 @@ def test_legacy_primary_lock_is_visible_and_rejected_then_unlocks(tmp_path):
     try:
         ensure_edit_sequence(page.project)
         track,clip=video_graph(page)
-        # Old projects can carry the primary lock only in EditSequence.
-        track.locked=False;sequence_of(page.project).video_track_locked=True
+        # The track owns its lock; opening an old project gives the track the lock its EditSequence
+        # carried (test below).
+        track.locked=True;sequence_of(page.project).video_track_locked=True
         page.timeline.selected_video_track_id=track.id;page.timeline.selected_video_clip_id=clip.id
         page._refresh_video_transform_panel()
         assert not page.video_position_x.isEnabled() and not page.video_scale_link.isEnabled()
@@ -34,6 +35,17 @@ def test_legacy_primary_lock_is_visible_and_rejected_then_unlocks(tmp_path):
         page._unlock_selected_video_track()
         assert not sequence_of(page.project).video_track_locked and page.video_position_x.isEnabled()
     finally:close(page)
+
+
+def test_an_old_project_whose_lock_is_only_in_the_edit_sequence_opens_locked():
+    from twobyteasr.projects.studio_project import StudioMedia,SubtitleProject
+    for locked in (True,False):
+        payload=SubtitleProject(media=StudioMedia('old.mp4','old.mp4',6000)).to_dict()
+        payload.pop('video_tracks',None);payload.pop('audio_tracks',None)
+        payload['edit_sequence']={'video_track_locked':locked}
+        project=SubtitleProject.from_dict(payload)
+        assert [track.locked for track in project.video_tracks]==[locked]
+        assert sequence_of(project).video_track_locked is locked
 
 
 def test_video_link_updates_preview_before_commit_and_scrub_release_saves(tmp_path):

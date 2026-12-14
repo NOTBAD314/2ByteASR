@@ -15,6 +15,8 @@ import threading
 import time
 from dataclasses import dataclass,asdict,replace
 
+from .account_refusal import BALANCE_CATEGORIES, KEY_CATEGORIES, http_status
+
 
 @dataclass(frozen=True)
 class InputPolicy:
@@ -49,6 +51,8 @@ POLICIES={
     # 沿用 domain_terms 的 8k 输出上限，实测会让模型丢弃全部来源字段。
     'glossary_update':InputPolicy(18000,16000,49152,0,0,0,240_000),
     'group':InputPolicy(20000,262144,65536,0,0,0,180_000),
+    # 2026-12-13: 工作台「AI 剪辑」：字幕表 + 素材索引 + 现有剪辑稿进去，一整份剪辑稿 JSON 出来。
+    'ai_cut':InputPolicy(65536,32768,131072,0,0,0,2_000_000),
 }
 
 
@@ -268,10 +272,12 @@ def pack_items(items, build_messages, *, operation, max_tokens, schema=None):
     return batches, rejected
 
 
-DETERMINISTIC_FAILURES = frozenset({
+# 2026-12-12: the account's own refusals were missing under the names the adapters really use
+# (auth_error, quota_exhausted, ...), so a wrong key was sent again and translation asked every batch.
+DETERMINISTIC_FAILURES = BALANCE_CATEGORIES | KEY_CATEGORIES | frozenset({
     'tls_error', 'tls_certificate', 'tls_ca_path', 'tls_configuration',
     'request_too_large', 'payload_too_large', 'transport_length',
-    'authentication_required', 'cancelled', 'permission_denied', 'forbidden',
+    'cancelled', 'permission_denied', 'forbidden', 'model_not_supported',
     'configuration_error', 'not_installed', 'unsupported_cli', 'unsupported_search',
     'model_unavailable', 'unknown_model', 'upgrade_required', 'output_budget_unsupported', 'unsupported_parameters',
 })
@@ -293,9 +299,11 @@ def retry_delay(error, attempt):
     if failure_category(error) in DETERMINISTIC_FAILURES:
         return None
     response = getattr(error, 'response', None)
-    if getattr(response, 'status_code', None) in {400, 401, 403, 404, 426}:
+    if http_status(error) in {400, 401, 402, 403, 404, 426}:
         return None
     hint = getattr(response, 'headers', {}).get('Retry-After') if response is not None else None
+    if hint is None:                    # streamed requests keep the number, not the response (0: not given)
+        hint = getattr(error, 'retry_after_seconds', None) or None
     if hint is None and failure_category(error) in {'rate_limit', 'rate_limited'}:
         # 2026-11-25 (Ninja Spy, DeepSeek "concurrency limit of 14"): a 1-second
         # retry met the same full account. The shared account limiter halves the

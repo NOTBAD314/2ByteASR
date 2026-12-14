@@ -18,14 +18,11 @@ def write_srt_metadata(candidate: Path, project, cues, *, export_id: str,
                        layer: str = "original", source_language: str = "", target: str = "") -> Path:
     from ..subtitle_rules.language_rules import project_language
     from .subtitle_snapshot import scope_translations
-    from ..caption_style.bilingual_layout import settings_from_state
     from .studio_subtitle_export import _lookup_translation
 
     from .subtitle_json import pretty_record
     speakers = {s.id: s for s in project.speakers}
-    translations = scope_translations(project)
-    if layer == "display":
-        layer = settings_from_state(project.studio_state).mode
+    translations = None
     rows = []
     has_import_association = False
     tracks = {}
@@ -41,10 +38,16 @@ def write_srt_metadata(candidate: Path, project, cues, *, export_id: str,
             tracks[cue.speaker_id] = (sid, track_language(project, cue.speaker_id, fallback_language),
                                       track.get("role", "independent") if track else "original")
         sid, language, role = tracks[cue.speaker_id]
-        info = _lookup_translation(translations, cue.id) or {}
-        if layer == "translation" or (layer == "bilingual" and info.get("text")):
-            role = layer
-            language = (target or info.get("target", "")) if layer == "translation" else ""
+        # Plain display rows without a selected layer are original text,
+        # including the fallback shown when a translation is missing.
+        shown = getattr(cue, "_export_text_layer", layer)
+        if shown in ("translation", "bilingual"):
+            role = shown
+            language = target if shown == "translation" else ""
+            if shown == "translation" and not target:
+                if translations is None:
+                    translations = scope_translations(project)
+                language = (_lookup_translation(translations, cue.id) or {}).get("target", "")
         original = project.generation_metadata.get(IMPORT_KEY, {}).get("cues", {}).get(cue.id, {})
         has_import_association |= bool(original)
         association = original.get("association") or (

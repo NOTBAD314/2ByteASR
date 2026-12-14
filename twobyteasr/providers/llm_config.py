@@ -7,7 +7,6 @@ import ctypes
 import json
 import os
 import sys
-import tempfile
 import threading
 from functools import wraps
 import time
@@ -279,6 +278,10 @@ def _decode_payload(data: bytes) -> dict:
     return payload if isinstance(payload, dict) else {"schema": 2}
 
 
+def _decrypt(data: bytes) -> dict:
+    return _decode_payload(_dpapi("unprotect", data))
+
+
 # Decrypted store keyed by (path, mtime_ns, size). Settings pages read keys
 # hundreds of times while building; each read was a file read plus a DPAPI
 # decrypt. Any rewrite (ours or external) changes the key.
@@ -327,32 +330,14 @@ def _write_encrypted_secrets(payload: dict) -> Path:
         # Preserve the public API's return type without creating a file.
         # macOS callers display the explicit session-only storage notice.
         return path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
-    )
+    from ..storage import kept_copy
+    plaintext = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    # Saving one key rewrites all of them: never over a store that could not be read.
+    kept_copy.write(path, _dpapi("protect", plaintext), _decrypt)
     try:
-        plaintext = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        protected = _dpapi("protect", plaintext)
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(protected)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        try:
-            legacy_secrets_path().unlink()
-        except OSError:
-            pass
-    except BaseException:
-        try:
-            os.close(handle)
-        except OSError:
-            pass
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+        legacy_secrets_path().unlink()
+    except OSError:
+        pass
     return path
 
 
@@ -410,8 +395,12 @@ def _read_secret_file(path: Path) -> dict:
             cached = _DECRYPTED_SECRETS
             if cached is not None and cached[0] == key:
                 return copy.deepcopy(cached[1])
-            payload = _decode_payload(_dpapi("unprotect", path.read_bytes()))
-            _DECRYPTED_SECRETS = (key, copy.deepcopy(payload))
+            from ..storage import kept_copy
+            payload = kept_copy.load(path, _decrypt)
+            if payload is None:
+                return {"schema": 2}
+            stat = path.stat()          # a damaged store was replaced by its last good copy
+            _DECRYPTED_SECRETS = ((str(path), stat.st_mtime_ns, stat.st_size), copy.deepcopy(payload))
             return payload
         old_path = old_project_secrets_path()
         if old_path.is_file():

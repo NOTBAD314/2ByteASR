@@ -9,7 +9,7 @@ Connects UI actions directly to real undoable Studio commands:
 """
 from __future__ import annotations
 
-from twobyteasr.projects.document_read import read_cues, read_records_only, root_of
+from twobyteasr.projects.document_read import read_records_only, root_of
 
 from typing import Any
 
@@ -22,6 +22,7 @@ from ..projects.mission_plan import (
     load_from_project,
 )
 from ..projects.series_store import SeriesStore, has_saved_style, last_useful_series
+from ..projects.studio_revisions import FrozenMap, thaw_json
 
 
 def binding_id(project: Any) -> str:
@@ -98,24 +99,41 @@ def term_target_glossary(page: Any) -> str:
     return ids[0] if ids else ""
 
 
+def _original_preset(cue):
+    override = getattr(cue, "appearance_override", None)
+    if isinstance(override, FrozenMap):
+        override = thaw_json(override) if override.items else None
+    layer = override.get("original") if isinstance(override, dict) else None
+    if isinstance(layer, dict) and layer.get("preset_id"):
+        return str(layer["preset_id"])
+    for value in (getattr(cue, "base_preset_id", ""), getattr(cue, "style_id", "")):
+        if value and value != "default":
+            return str(value)
+    return ""
+
+
+def _most_used_preset(rows):
+    from collections import Counter
+    counts = Counter(key for row in rows if (key := _original_preset(row)))
+    return counts.most_common(1)[0][0] if counts else ""
+
+
+def _updated_preset(edit, previous):
+    # Text edits keep the original preset and document order. If a preset
+    # really changed, recount in order to preserve the first-in-document tie.
+    for key in edit.splice_ids:
+        if _original_preset(edit.parent.tree.get_by_id(key)) != _original_preset(edit.tree.get_by_id(key)):
+            return _most_used_preset(edit.tree)
+    return previous
+
+
 def current_style_visual(project: Any) -> dict[str, Any]:
     """The style preset most of this episode's captions use, as a scheme's ``visual``."""
-    from collections import Counter
-    counts: Counter[str] = Counter()
-    for cue in read_cues(project):  # never borrow the whole caption list from the editor
-        override = getattr(cue, "appearance_override", None)
-        layer = override.get("original") if isinstance(override, dict) else None
-        preset = str(layer.get("preset_id") or "") if isinstance(layer, dict) else ""
-        if not preset:
-            for value in (getattr(cue, "base_preset_id", ""), getattr(cue, "style_id", "")):
-                if value and value != "default":
-                    preset = str(value)
-                    break
-        if preset:
-            counts[preset] += 1
-    if not counts:
+    root = root_of(project)
+    preset = (_most_used_preset(read_records_only(project)) if root is None else
+              root._carried('_finish_preset', lambda revision: _most_used_preset(revision.tree), _updated_preset))
+    if not preset:
         return {}
-    preset = counts.most_common(1)[0][0]
     name = preset
     try:
         from ..caption_style.style_presets import StylePresetStore
@@ -477,6 +495,10 @@ def apply_glossary_hit(page: Any, source: str, target: str) -> int:
 
 def refresh_finish_checklist(page: Any) -> MissionPlan | None:
     """Rebuild ``收尾清单`` from live project learned pairs, review issues, and series delta."""
+    timer = getattr(page, '_finish_edit_timer', None)
+    if timer is not None:
+        timer.stop()
+        page._finish_edit_owner = None
     panel = getattr(page, "finish_checklist_panel", None)
     project = getattr(page, "project", None)
     if panel is None or project is None:
@@ -504,11 +526,12 @@ def refresh_finish_checklist(page: Any) -> MissionPlan | None:
     glossary_ids, glossary_source = project_glossaries(page)
     # 2026-12-09: an unbound project is diffed against an empty scheme, so the
     # save card (and 「收进方案卡」) exists before the first scheme does.
+    visual = current_style_visual(project)
     save_items: list[dict[str, Any]] = store.compute_delta(
         series_id,
         glossary_ids=glossary_ids,
         speakers=_named_speakers(project),
-        visual=current_style_visual(project),
+        visual=visual,
         pending_terms=[{"from": r["source"], "to": r["target"]} for r in pairs],
     )
     names = dict(glossary_labels([item["payload"]["glossary_id"] for item in save_items
@@ -541,7 +564,7 @@ def refresh_finish_checklist(page: Any) -> MissionPlan | None:
     else:
         # The borrowed last-used scheme is offered first, as a chip on 「给这个系列建一份方案」.
         offered = sorted(schemes, key=lambda row: row[0] != series_id)
-        scheme_view, create_view = None, folder.create_view(page, schemes=offered, borrowed=series_id)
+        scheme_view, create_view = None, folder.create_view(page, schemes=offered, borrowed=series_id, visual=visual)
     panel.set_plan(plan, save_items=save_items, pipeline_config=pipe_cfg, scheme_borrowed=borrowed,
                    glossaries=glossary_labels(glossary_ids), glossary_source=glossary_source,
                    term_target=(glossary_labels([target])[0][1] if target else ""),
@@ -684,7 +707,26 @@ def on_manual_text_edited(page: Any, old_text: str, new_text: str) -> MicroUpgra
 
     if offer is not None:
         pill.show_offer(offer)
-    refresh_finish_checklist(page)
+    panel = getattr(page, 'finish_checklist_panel', None)
+    if panel is None or panel.isVisible():
+        refresh_finish_checklist(page)
+    else:
+        # Multiple evidence replies can land in the same GUI turn. Track
+        # every edit above, but derive the hidden checklist only once. The
+        # tab's currentChanged hook refreshes immediately if opened sooner.
+        from PySide6.QtCore import QTimer
+        timer = getattr(page, '_finish_edit_timer', None)
+        if timer is None:
+            timer = page._finish_edit_timer = QTimer(panel)
+            timer.setSingleShot(True)
+            def flush():
+                owner, page._finish_edit_owner = page._finish_edit_owner, None
+                if (owner is not None and page.project is owner
+                        and not getattr(page, '_close_requested', False)):
+                    refresh_finish_checklist(page)
+            timer.timeout.connect(flush)
+        page._finish_edit_owner = page.project
+        timer.start(180)
     return offer
 
 

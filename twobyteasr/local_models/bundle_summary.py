@@ -132,7 +132,8 @@ class BundleSummaryPanel(QWidget):
             _COPIES.add(self)
             self.storage_requested.connect(self._open_storage)
             source_panel = _SOURCE() if _SOURCE is not None else None
-            if source_panel is not None:
+            from shiboken6 import isValid
+            if source_panel is not None and isValid(source_panel):
                 self.take_from(source_panel)
 
     def refresh_theme_palette(self) -> None:

@@ -1625,13 +1625,12 @@ def call_grouping_api(
             record_run_event("asr_provider_request", **diag)
             if last_category == "cancelled":
                 raise CancelledError("断句任务已取消。") from exc
-            response = getattr(exc, "response", None)
-            status_code = getattr(response, "status_code", None)
-            if status_code in {400, 401, 403, 404}:
+            from ..providers.account_refusal import http_status, refuses_whole_task
+            if refuses_whole_task(exc):
                 if abort_event is not None:
                     abort_event.set()
                 print(
-                    f"   [警告] 云端断句配置被服务端拒绝（HTTP {status_code}），"
+                    f"   [警告] 云端断句配置被服务端拒绝（HTTP {http_status(exc)}），"
                     "立即保留本地自然语句边界，不再重复请求。"
                 )
                 break

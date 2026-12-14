@@ -292,6 +292,8 @@ class TimelineFeedbackMixin:
     def _media_edge_at(self, point):
         if self.project is None or self.tool_mode != 'selection' or point.x() < self.TRACK_HEADER_WIDTH:
             return None
+        if self._puppets_open and self.puppet_rows.over(point):
+            return None
         track_id = self._video_track_at(point)
         track = next((t for t in self.project.video_tracks if t.id == track_id), None)
         if track is None:

@@ -31,6 +31,9 @@ def namespace_result(result):
         for attr in ('source_spans','forced_alignment'):
             if hasattr(cue,attr):setattr(cue,attr,remap(getattr(cue,attr)))
     result.reviews=remap(result.reviews)
+    for row in getattr(result,'grouping_pending',None) or ():
+        row['source_segment_ids']=[mapping.get(int(key),key) for key in row.get('source_segment_ids') or ()]
+        row['batch_id']=f"r{int(result.index)+1:03}-{row.get('batch_id')}"
     return any(old!=new for old,new in mapping.items())
 
 

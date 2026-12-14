@@ -288,6 +288,31 @@ def _keyed(page, card, name):
 
 
 # ---------------------------------------------------------------- what is changed
+def test_layout_tracks_without_an_animator(studio):
+    page, card, _ = studio
+    card.more_bar.setChecked(True)
+    card.card.setFixedWidth(372)
+    for name in ('style.baseline', 'style.scale_x', 'style.scale_y', 'para.space', 'para.indent', 'frame.w'):
+        page.timeline.playhead_ms = 0
+        card.refresh()
+        card.diamonds[name][0].click()
+        page.timeline.playhead_ms = 1000
+        card.refresh()
+        card._edited(lambda layer: card._with_value(layer, name, 120), 'x')
+        assert card.value(name) == pytest.approx(120)
+    page.timeline.playhead_ms = 500
+    card.refresh()
+    assert card.value('frame.w') == 60
+    assert card.value('para.indent') == 60
+    shot(card.card, 'layout-fields')
+    card.tabs[2].click()
+    settle(50)
+    shot(card.card, 'layout-tracks')
+    assert len(card.tracks.extra) == 6 and not card.ease.isHidden()
+    card._move_key('para.indent', 1000, 800)
+    assert doc(card)['keys']['para.indent'][1][0] == 800
+
+
 def test_the_chosen_characters_decide_what_is_changed(studio):
     page, card, _kernel = studio
     assert card.scope.what == '整段'
@@ -641,15 +666,15 @@ def test_the_card_in_pictures(studio):
                 assert spin.geometry().right() <= field.width(), spin.objectName()
                 assert field.mapTo(card.card, field.rect().topRight()).x() <= card.card.width(), spin.objectName()
         page_shown = card.pages.currentWidget()         # no row leaves a hole at its right (what the user rejected)
-        edge = page_shown.mapToGlobal(page_shown.rect().topRight()).x()
+        edge = page_shown.rect().right()
         controls = [widget for widget in page_shown.findChildren(QWidget) if widget.isVisible() and type(widget) is not QWidget
                     and type(widget.parentWidget()) in (QWidget, Surface)]
         for widget in controls:
-            top = widget.mapToGlobal(widget.rect().center()).y()
+            top = widget.mapTo(page_shown, widget.rect().center()).y()
             if isinstance(widget, Text) and widget.role in ('sec', 'head'):
                 continue                                # a heading may stand alone
-            reach = max(other.mapToGlobal(other.rect().topRight()).x() for other in controls
-                        if abs(other.mapToGlobal(other.rect().center()).y() - top) < 8)
+            reach = max(other.mapTo(page_shown, other.rect().topRight()).x() for other in controls
+                        if abs(other.mapTo(page_shown, other.rect().center()).y() - top) < 8)
             assert reach >= edge - 8, (index, widget.objectName(), edge - reach)
     assert _steps(page) == 0
 

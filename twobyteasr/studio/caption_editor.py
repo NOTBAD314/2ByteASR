@@ -26,6 +26,60 @@ def qt_position(text, position):
     return len(text[:position].encode("utf-16-le")) // 2
 
 
+def stored_span(index_map, start, end):
+    """(start, end) in the manuscript of a span of its 添加标点 text, or None when an edge is an
+    added mark."""
+    inverse = {shown: index for index, shown in enumerate(index_map) if shown is not None}
+    if end > start:
+        first, last = inverse.get(start), inverse.get(end - 1)
+        return None if first is None or last is None else (first, last + 1)
+    if start in inverse:
+        return inverse[start], inverse[start]
+    return (inverse[start - 1] + 1,) * 2 if start - 1 in inverse else None
+
+
+def _shown_start(index_map, index):
+    """Where manuscript position ``index`` begins on its 添加标点 text: a pause space begins at
+    its comma (or, dropped, at the next character)."""
+    if index < len(index_map) and index_map[index] is not None:
+        return index_map[index]
+    before = next((index_map[k] for k in range(min(index, len(index_map)) - 1, -1, -1)
+                   if index_map[k] is not None), None)
+    return 0 if before is None else before + 1
+
+
+def _shown_end(index_map, index, length):
+    """Where manuscript characters ``[..index)`` end on the 添加标点 text (a final pause space
+    takes its comma along)."""
+    if index <= 0:
+        return 0
+    if index_map[index - 1] is not None:
+        return index_map[index - 1] + 1
+    return next((index_map[k] for k in range(index, len(index_map)) if index_map[k] is not None), length)
+
+
+def shown_suggestion(row, stored, view, render):
+    """``row`` (offsets into the manuscript ``stored``) moved onto its 添加标点 text ``view``, with
+    each option written as the card shows it after applying; ``render(manuscript)`` is that text.
+    An option is kept only when applying it changes nothing but this span on the card.
+    Returns (row, [(shown option, option index in ``row``)]) or None."""
+    shown = view.text
+    start, end = _shown_start(view.index_map, row.start), _shown_end(view.index_map, row.end, len(shown))
+    if end < start:
+        return None
+    tail = len(shown) - end
+    options = []
+    for number, option in enumerate(row.options):
+        after = render(row.apply(stored, number))
+        middle = len(after) - tail
+        if middle < start or after[:start] != shown[:start] or after[middle:] != shown[end:]:
+            continue
+        options.append((replace(option, text=after[start:middle]), number))
+    if not options:
+        return None
+    return replace(row, start=start, end=end, original=shown[start:end], options=tuple(o for o, _ in options)), options
+
+
 @dataclass(frozen=True)
 class CaptionEditTarget:
     project_id: str
@@ -51,11 +105,12 @@ class CaptionEditTarget:
         if cue is None:
             return None
         if self.layer == "translation":
-            from ..subtitle_rules.subtitle_translation import container_target, records_of
+            from ..projects.document_read import read_records, read_value
+            from ..subtitle_rules.subtitle_translation import container_target
             if container_target(project) != self.language:
                 return None
-            record = records_of(project).get(cue.id, {})
-            rendered = project.generation_metadata.get("translations", {}).get(cue.id, "")
+            record = read_records(project).get(cue.id, {})
+            rendered = read_value(project, "generation_metadata", "translations", {}).get(cue.id, "")
             # The compatibility writer can update the render entry before
             # records are reconciled. Match the existing migration contract.
             return str(rendered if str(rendered or '').strip() else record.get('text') or '')
@@ -78,6 +133,9 @@ class CaptionDraft:
     suggestion_text: str = ""
     ignored: dict = field(default_factory=dict)
     actions: list = field(default_factory=list)
+    # 添加标点: suggestions moved onto the card text -> the manuscript row and option they came from.
+    stored_options: dict = field(default_factory=dict)
+    stored_texts: dict = field(default_factory=dict)
     session_generation: int | None = None
     edit_session_id: str = field(default_factory=lambda: 'edit-' + uuid.uuid4().hex[:16])
     opened_revision: int = 0
@@ -176,21 +234,24 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         self.caption_cancel_button = panel.cancel_button
         self.caption_confirm_button = panel.confirm_button
         self.caption_editor_tools = panel
-        panel.suggestions.activated.connect(self._apply_editor_suggestion)
-        panel.suggestions.location_requested.connect(self._locate_caption_suggestion)
-        panel.pronoun_button.clicked.connect(self._show_editor_pronouns)
-        panel.ignore_button.clicked.connect(self._ignore_editor_suggestion)
-        panel.cancel_button.clicked.connect(self._cancel_canvas_inline_edit)
+        # This card is built lazily. Connecting undecorated page methods here
+        # extends the page's Qt meta-object after it has been polished. The
+        # next layout (often the first text commit) then restyles the window.
+        panel.suggestions.activated.connect(lambda mark, option: self._apply_editor_suggestion(mark, option))
+        panel.suggestions.location_requested.connect(lambda start, end: self._locate_caption_suggestion(start, end))
+        panel.pronoun_button.clicked.connect(lambda: self._show_editor_pronouns())
+        panel.ignore_button.clicked.connect(lambda: self._ignore_editor_suggestion())
+        panel.cancel_button.clicked.connect(lambda: self._cancel_canvas_inline_edit())
         panel.confirm_button.clicked.connect(lambda: self._caption_trigger_commit('button'))
         panel.copy_draft_button.clicked.connect(lambda: QApplication.clipboard().setText(self.subtitle_edit_input.toPlainText()))
-        panel.reload_current_button.clicked.connect(self._reload_current_caption_text)
-        panel.split_button.clicked.connect(self._split_caption_at_cursor)
+        panel.reload_current_button.clicked.connect(lambda: self._reload_current_caption_text())
+        panel.split_button.clicked.connect(lambda: self._split_caption_at_cursor())
         panel.split_mode.toggled.connect(lambda checked: self._lock_caption_editor())
         panel.split_previous.clicked.connect(lambda: self._navigate_split_part(-1))
         panel.split_next.clicked.connect(lambda: self._navigate_split_part(1))
         panel.split_undo.clicked.connect(lambda: self._undo_caption_split())
         panel.split_redo.clicked.connect(lambda: self._undo_caption_split(redo=True))
-        self.subtitle_edit_input.cursorPositionChanged.connect(self._caption_body_cursor_changed)
+        self.subtitle_edit_input.cursorPositionChanged.connect(lambda: self._caption_body_cursor_changed())
         self._caption_tools_installed = True
 
     def _locate_caption_suggestion(self, start, end):
@@ -214,9 +275,20 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         timeline = self.timeline
         layer = layer or timeline.active_subtitle_layer
         cue_id = cue_id or timeline.explicit_subtitle_id or timeline.selected_id or self.selected_cue_id
-        from ..timeline.studio_commands import cue_by_id
-        try:cue=cue_by_id(self.project,str(cue_id))
-        except KeyError:return None
+        # Opening the editor is a read. Asking for a writable cue here
+        # retires the indexed document before the first keystroke.
+        from ..projects.document_read import read_cue_by_id
+        try:
+            cue = read_cue_by_id(self.project, str(cue_id))
+        except KeyError:
+            from ..timeline.studio_edit_sequence import source_cue_id_of
+            source = source_cue_id_of(str(cue_id))
+            if source == str(cue_id):
+                return None
+            try:
+                cue = read_cue_by_id(self.project, source)
+            except KeyError:
+                return None
         from ..projects.subtitle_import import imported_track
         from ..subtitle_rules.current_issues import _language
         track = imported_track(self.project, cue.speaker_id)
@@ -316,9 +388,12 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         if previous is not None:
             self._live_edit_text_overrides.pop(previous.target.render_id, None)
         manuscript = text
-        from ..subtitle_rules.punctuation_style import project_mode, MODE_ADD
-        if project_mode(self.project) != MODE_ADD:
+        from ..subtitle_rules.punctuation_style import add_mode_editing, editor_text
+        if not add_mode_editing(self.project):
             text = self.cue_model.translation_text(cue) if target.layer == 'translation' else self.cue_model.original_text(cue)
+        elif target.layer == 'original':
+            # 2026-12-13 (user): the automatic 、。 are shown, so they can be seen and deleted.
+            text = editor_text(self.project, cue)
         draft = CaptionDraft(self.project, target, manuscript, text=text)
         draft.opening_text = text
         from ..projects.studio_runtime_state import state_for
@@ -380,6 +455,15 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
 
     def _caption_owns_draft(self, draft):
         return draft is not None and draft.owns(self.project, self.session.generation)
+
+    def _caption_stored_view(self, draft, stored):
+        """The 添加标点 text of the manuscript this card shows (with its index map), or None
+        when the card shows the stored text itself."""
+        from ..subtitle_rules.punctuation_style import add_mode_editing, editor_view
+        if stored is None or draft.target.layer != 'original' or not add_mode_editing(self.project):
+            return None
+        cue = draft.target.resolve(self.project)
+        return None if cue is None else editor_view(self.project, cue)
 
     def _caption_trigger_commit(self, trigger):
         previous = getattr(self, '_caption_submit_trigger', None)
@@ -661,7 +745,7 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         if timer is None:
             timer = self._caption_suggestion_timer = QTimer(self)
             timer.setSingleShot(True)
-            timer.timeout.connect(self._deliver_caption_suggestions)
+            timer.timeout.connect(lambda: self._deliver_caption_suggestions())
         self._caption_suggestion_request = (draft, draft.revision)
         timer.start(delay)
 
@@ -684,25 +768,53 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         rows = []
         if text==draft.suggestion_text:
             rows.extend(draft.suggestions)
+        decisions = self.project.studio_state.get(DECISIONS, {})
+        from ..subtitle_rules.review_suggestions import validated_suggestion
+        from ..subtitle_rules.current_issues import unhandled_suggestion
+        stored = draft.target.read(self.project)
+        shown = self._caption_stored_view(draft, stored)
         # Stored candidates are valid only for the complete text they describe.
-        if text == draft.target.read(self.project):
+        complete = text == stored or shown is not None and text == shown.text
+        if complete:
+            kept = []
             for issue in published_issue_view(self.project).for_cue(draft.target.cue_id, layer=draft.target.layer):
-                rows.extend(issue.suggestions)
+                kept.extend(issue.suggestions)
             if draft.target.layer=='original':
                 from ..subtitle_rules.studio_qc import review_candidates
                 cue=draft.target.resolve(self.project)
                 if cue is not None:
-                    rows.extend(r for r in self._review_suggestions_for(cue,review_candidates(self.project,cue),complete=True) if r.kind!=PRONOUN)
-        if draft.target.layer!='original' or text!=draft.target.read(self.project):
+                    kept.extend(r for r in self._review_suggestions_for(cue,review_candidates(self.project,cue),complete=True) if r.kind!=PRONOUN)
+            if text == stored:
+                rows.extend(kept)
+            else:
+                # 添加标点: the card shows the automatic 、。 the manuscript lacks (2026-12-13, user).
+                # Settle each stored proposal against the manuscript, then move it onto the shown text.
+                from ..subtitle_rules.punctuation_style import add_mode_display, cue_end_mark, display_options
+                options = dict(display_options(self.project), end_mark=cue_end_mark(draft.target.resolve(self.project)))
+                render = lambda manuscript: add_mode_display(manuscript, **options)
+                draft.stored_options, draft.stored_texts = {}, {}
+                for row in kept:
+                    row = validated_suggestion(stored, row)
+                    if row is not None:
+                        row = unhandled_suggestion(self.project, draft.target.cue_id, draft.target.layer, row)
+                    if row is None or suggestion_handled(draft.target.__dict__, row, stored, decisions):
+                        continue
+                    moved = shown_suggestion(row, stored, shown, render)
+                    if moved is None:
+                        continue
+                    rows.append(moved[0])
+                    draft.stored_texts[moved[0].original] = row.original
+                    for option, number in moved[1]:
+                        draft.stored_texts[option.text] = row.options[number].text
+                        draft.stored_options[(moved[0].start, moved[0].end, moved[0].original, row.kind,
+                                              option.text, option.sources)] = (row, number)
+        if draft.target.layer!='original' or not complete:
             rows.extend(review_suggestions(text, resolver=self._review_term_resolver(), pronouns=False,max_marks=None))
-        decisions = self.project.studio_state.get(DECISIONS, {})
         combined_decisions=ChainMap(draft.ignored,decisions)
         unique = {}
-        from ..subtitle_rules.review_suggestions import validated_suggestion
-        from ..subtitle_rules.current_issues import unhandled_suggestion
         for row in rows:
             row = validated_suggestion(text, row)
-            if row is not None and text == draft.target.read(self.project):
+            if row is not None and text == stored:
                 row=unhandled_suggestion(self.project,draft.target.cue_id,draft.target.layer,row)
             if row is None: continue
             key = draft.suggestion_key(row)
@@ -762,7 +874,21 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
             if not 0 <= int(option or 0) < len(row.options): return False
             return self._replace_editor_pronoun(row.options[int(option or 0)].text,start=row.start)
         from ..recognition.asr_source_evidence import current_suggestion_option
-        if not current_suggestion_option(self.project,draft.target.resolve(self.project),row,int(option or 0)):return False
+        cue = draft.target.resolve(self.project)
+        checked, number = row, int(option or 0)
+        if cue is not None and self._caption_stored_view(draft, cue.text) is not None and text != cue.text:
+            # 添加标点: the card text has marks the manuscript lacks; the evidence is kept against the manuscript.
+            selected = row.options[number] if 0 <= number < len(row.options) else None
+            source = None if selected is None else draft.stored_options.get(
+                (row.start, row.end, row.original, row.kind, selected.text, selected.sources))
+            if source is not None:
+                checked, number = source
+            else:
+                from difflib import SequenceMatcher
+                from ..subtitle_rules.review_suggestions import _map
+                operations = SequenceMatcher(None, text, cue.text, autojunk=False).get_opcodes()
+                checked = replace(row, start=_map(operations, row.start), end=_map(operations, row.end))
+        if not current_suggestion_option(self.project,cue,checked,number):return False
         value = row.apply(text, int(option or 0))
         if value == text:
             return False
@@ -832,6 +958,34 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
                 continue
             key=patch_identity(draft.target.__dict__,action['start'],action['end'],action['expected'],action['kind'])
             changes[key]=dict(input_version=digest(text),status=action['status'],options=list(action['options']))
+        return changes
+
+    def _caption_stored_decisions(self, draft, value, stored, end_mark, cue):
+        """Accepted and ignored suggestions of a 添加标点 card, moved from the card text onto the
+        manuscript the next opening checks them against; one that cannot be placed there is dropped."""
+        from ..subtitle_rules.punctuation_style import add_pause_punctuation, cue_end_mark, display_options
+        view = add_pause_punctuation(stored, end_mark=cue_end_mark(cue) if end_mark is None else end_mark,
+                                     **display_options(self.project))
+        if view.text != value:
+            return {}
+        changes = {}
+        texts = draft.stored_texts
+        unchanged = stored == draft.target.read(self.project)
+        for action in draft.actions:
+            if action['input_text'] != value or value[action['start']:action['end']] != action['expected']:
+                continue
+            expected = texts.get(action['expected'], action['expected'])
+            span = stored_span(view.index_map, action['start'], action['end'])
+            if span is None or stored[span[0]:span[1]] != expected:
+                # An ignored suggestion across a pause: the card span starts or ends on an added comma.
+                source = next((row for key, (row, _n) in draft.stored_options.items()
+                               if key[:4] == (action['start'], action['end'], action['expected'], action['kind'])), None)
+                if source is None or not unchanged or action['status'] != 'ignored':
+                    continue
+                span, expected = (source.start, source.end), source.original
+            key = patch_identity(draft.target.__dict__, span[0], span[1], expected, action['kind'])
+            changes[key] = dict(input_version=digest(stored), status=action['status'],
+                                options=sorted({texts.get(text, text) for text in action['options']}))
         return changes
 
     def _ignore_editor_suggestion(self):
@@ -1314,9 +1468,17 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         if (cue.speaker_id in self.timeline.locked_speakers or draft.target.layer == 'translation'
                 and 'translation' in self.timeline.locked_speakers):
             return reject('track_locked', '当前字幕轨道已锁定，输入已保留；解锁后可直接重试。')
-        if current != draft.before and current != value:
+        stored, end_mark = value, None
+        from ..subtitle_rules.punctuation_style import add_mode_editing, editor_value
+        if draft.target.layer == 'original' and add_mode_editing(self.project):
+            # The editor showed the 添加标点 text; the manuscript keeps its pause spaces.
+            stored, end_mark = ((current, None) if value == getattr(draft, 'opening_text', None)
+                                else editor_value(self.project, cue, value))
+        if current != draft.before and current != stored:
             return reject('text_conflict', '同一文本已有其他修改，草稿已保留；请比较当前文本后再保存。')
         changes = self._draft_patch_decisions(draft,value)
+        if stored != value and changes:
+            changes = self._caption_stored_decisions(draft, value, stored, end_mark, cue)
         if getattr(self, '_caption_split_session', None) is not None:
             if changes:
                 from .caption_split_editor import SplitStep
@@ -1324,7 +1486,7 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
                     IssueDecisionsCommand(self.project, changes), draft.target, value,
                     self.subtitle_edit_input.textCursor().position()))
             return self._finish_split_session()
-        changed = value != getattr(draft,"opening_text",current) and (current == draft.before or current != value)
+        changed = value != getattr(draft,"opening_text",current) and (current == draft.before or current != stored)
         if not changed and not changes:
             self._finish_caption_draft()
             self._refresh_ass_preview()
@@ -1338,13 +1500,14 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
                     if draft.target.layer == "translation":
                         applied = self.cue_controller.set_translation(cue_id, value, target=draft.target.language)
                     else:
-                        applied = self.cue_controller.set_text(cue_id, value)
+                        applied = self.cue_controller.set_text(
+                            cue_id, stored, **({} if end_mark is None else {'end_mark': end_mark}))
                 if changes and applied:
                     self.undo_stack.push(IssueDecisionsCommand(self.project, changes,
                         lambda: self._caption_issue_decisions_changed(cue_id)))
             finally:
                 self.undo_stack.endMacro()
-        if not applied or draft.target.read(self.project) != value:
+        if not applied or draft.target.read(self.project) != stored:
             self._caption_editor_failed('字幕写入未成功，草稿已保留')
             return False
         self._finish_caption_draft()

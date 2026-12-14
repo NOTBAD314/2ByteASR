@@ -194,6 +194,24 @@ def test_header_hover_patch_keeps_track_titles():
         timeline.close()
 
 
+def test_published_text_repaints_the_changed_span_before_the_panels(monkeypatch):
+    timeline = _timeline(_project())
+    try:
+        _full(timeline, 1.0)
+        requests = []
+        monkeypatch.setattr(timeline, 'repaint', lambda *a: requests.append(a))
+        timeline._damage_time_span(9000, 10200)
+        timeline.repaint_published_captions()
+        region, = requests.pop()
+        assert region == timeline._static_damage
+        assert 0 < region.boundingRect().width() < timeline.width() // 4
+        timeline.set_visible_window(8000, 24000)
+        timeline.repaint_published_captions()
+        assert requests.pop() == ()  # a shifted view needs a new frame
+    finally:
+        timeline.close()
+
+
 def test_caption_tree_publication_patches_rows_that_moved():
     from twobyteasr.projects.studio_runtime_state import state_for
     from twobyteasr.timeline.caption_revision import CaptionRevision, current
@@ -266,6 +284,32 @@ def test_pan_scrolls_the_picture_and_redraws_its_edges(dpr):
         timeline.close()
 
 
+def test_pan_fractional_video_edge_does_not_expand_all_caption_rows(monkeypatch):
+    project = _project(800, 1200)
+    project.validate()  # include the pinned V1/A1 rows
+    timeline = _timeline(project, size=(2279, 264))
+    try:
+        timeline.set_visible_window(30_000, 60_000)
+        dpr = 1.75
+        _full(timeline, dpr)
+        assert timeline._track_viewport().bottom() * dpr % 1 != 0
+        counts = []
+        render = timeline._render_static
+        def observed(*args, **kwargs):
+            render(*args, **kwargs)
+            counts.append(timeline._paint_item_counts.get('cue_items', 0))
+        monkeypatch.setattr(timeline, '_render_static', observed)
+        for i in range(8):
+            timeline.set_visible_window(30_000 + (i + 1) * 1_200, 60_000)
+            panned = _picture(timeline, dpr)
+            assert timeline._last_paint_stats.get('static_pan_patch')
+        assert max(counts) < len(timeline.visible_cues()) // 2
+        timeline.visible_start_ms = timeline._static_timeline_cache[3][0]
+        assert _close(panned, _full(timeline, dpr))
+    finally:
+        timeline.close()
+
+
 def test_large_pan_zoom_and_settle_redraw_in_full():
     timeline = _timeline(_project())
     try:
@@ -281,5 +325,20 @@ def test_large_pan_zoom_and_settle_redraw_in_full():
         assert timeline._last_paint_stats.get('static_pan_patch')
         timeline._settle_static_pan()
         assert timeline._static_timeline_dirty
+    finally:
+        timeline.close()
+
+
+@pytest.mark.parametrize('height', (248, 280, 281, 420))
+@pytest.mark.parametrize('dpr', (1.0, 1.25, 1.75))
+def test_caption_only_patch_does_not_visit_filmstrip(monkeypatch, dpr, height):
+    timeline = _timeline(_project(), (1200, height))
+    try:
+        _full(timeline, dpr)
+        timeline.set_selected('c6')
+        with monkeypatch.context() as m:
+            m.setattr(timeline, '_paint_video_lanes', lambda *a, **k: pytest.fail('filmstrip'))
+            patched = _patched(timeline, dpr)
+        assert patched == _full(timeline, dpr)
     finally:
         timeline.close()

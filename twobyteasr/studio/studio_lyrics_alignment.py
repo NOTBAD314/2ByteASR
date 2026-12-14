@@ -177,6 +177,9 @@ def _current(page, request):
 
 
 def show(page, *, draft_text="", enhanced=False, scene_hint=""):
+    from .nested_sequence_ui import captions_belong_to_parent
+    if captions_belong_to_parent(page):
+        return
     project = page.project
     if project is None or getattr(page, "_local_lyrics_busy", False):
         return

@@ -414,7 +414,9 @@ class TextCanvasEditor(QObject):
             at = space.layer(spot.x(), spot.y())[1 if columns else 0]
             wide = max(layer['doc']['style']['size'] * .5, near + long - at if drag['side'] < 0 else at - near)
             frame = framed(layer['doc']['frame'], drag['box'], round(wide, 1), layer['doc']['para']['align'], drag['side'], columns)
-            drag['made'] = self.card._with(layer, 'frame', frame)
+            keys, key = self.card._keys_of(layer['doc'], 'frame.w')
+            drag['made'] = (self.card._with_value(layer, 'frame.w', round(wide, 1)) if keys.get(key)
+                            else self.card._with(layer, 'frame', frame))
             self.card.write_layer(drag['made'], '文字框', preview=True)
             self.card._show_style()
         elif self._places() is not None:
@@ -449,10 +451,7 @@ class TextCanvasEditor(QObject):
         spot = event.position()
         kind, _side = self._under(spot)
         if kind == 'width':
-            placed = self.card.map()
-            self.card._edited(lambda layer: self.card._with(layer, 'frame', unframed(layer['doc']['frame'], placed.box(), layer['doc']['para']['align'],
-                                                                                     placed.columns))
-                              if layer['doc']['frame']['h' if placed.columns else 'w'] is not None else layer, '文字框')
+            self.card._edited(lambda layer: self.card._with_value(layer, 'frame.w', 0.), '文字框')
         elif kind == 'text':
             text = self.card.layer()['doc']['text']
             self._doubled = time.monotonic(), QPointF(spot)

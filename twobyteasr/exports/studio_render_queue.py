@@ -213,7 +213,10 @@ class StudioRenderQueue:
                     "stage": progress.get("stage", ""),
                     "elapsed_seconds": (now - started) if started is not None and item.status == "Rendering" else None,
                     "picture_fallback_frames": frame_count(progress.get("picture_fallback_frames")),
+                    "puppet_fallback_frames": frame_count(progress.get("puppet_fallback_frames")),
                     "hdr_8bit": progress.get("hdr_8bit") == "1",
+                    "fallbacks": [line for line in str(progress.get("fallbacks") or "").splitlines() if line],
+                    "retry_cpu": item.status == "Failed" and bool(_software_retry(item.job)),
                     "adopted": item.id in self._adopted,
                     "created_at": item.created_at, "updated_at": item.updated_at,
                 })
@@ -248,6 +251,9 @@ class StudioRenderQueue:
             item = next((job for job in self._jobs if job.id == job_id), None)
             if item is None or item.status not in {"Failed", "Cancelled"}:
                 return False
+            # 2026-12-12: a graphics card that failed or hung once would only do it again.
+            item.job = _software_retry(item.job) or item.job
+            (item.job.export_context or {}).pop("failure", None)
             item.status, item.error, item.progress, item.updated_at = "Queued", "", {}, _now()
             self.store.save(self._jobs)
             self._ensure_worker_locked()
@@ -301,13 +307,13 @@ class StudioRenderQueue:
             if on_success is not None:
                 self._on_success[queued.id] = on_success
             self.store.save(self._jobs)
-        handle = AdoptedRender(self, queued.id, job.completion_metadata)
+        handle = AdoptedRender(self, queued.id, job.completion_metadata, context=job.export_context)
         if progress:
             handle.progress(progress)
         self._notify()
         return handle
 
-    def _adopted_finished(self, job_id: str, status: str, error: str = "", receipt=None) -> None:
+    def _adopted_finished(self, job_id: str, status: str, error: str = "", receipt=None, failure=None) -> None:
         with self._condition:
             item = next((job for job in self._jobs if job.id == job_id), None)
             self._adopted.pop(job_id, None)
@@ -317,6 +323,8 @@ class StudioRenderQueue:
             if item is None:
                 return
             item.status, item.error, item.updated_at = status, error, _now()
+            if failure:
+                item.job.export_context["failure"] = dict(failure)
             if status == "Completed":
                 from .picture_notices import progress_fields
                 item.progress = dict(item.progress, overall_percent="100", **progress_fields(receipt or {}))
@@ -394,7 +402,14 @@ class StudioRenderQueue:
         with self._condition:
             progress = {str(key): str(value) for key, value in dict(payload or {}).items()}
             if progress.get("notice"):
+                # What it had to do differently stays with the job; other remarks are for the live page.
+                if progress.get("fallback"):
+                    said = str(queued.progress.get("fallbacks") or "").splitlines()
+                    if progress["notice"] not in said:
+                        queued.progress = dict(queued.progress, fallbacks="\n".join([*said, progress["notice"]]))
                 return
+            if queued.progress.get("fallbacks"):
+                progress["fallbacks"] = queued.progress["fallbacks"]
             meter = self._progress_meters.get(queued.id)
             if meter is not None:
                 try:
@@ -476,8 +491,8 @@ class StudioRenderQueue:
 class AdoptedRender:
     """The handle a handed-over foreground export reports through (any thread)."""
 
-    def __init__(self, queue: StudioRenderQueue, job_id: str, receipt=None) -> None:
-        self.queue, self.id, self.receipt = queue, job_id, receipt
+    def __init__(self, queue: StudioRenderQueue, job_id: str, receipt=None, context=None) -> None:
+        self.queue, self.id, self.receipt, self.context = queue, job_id, receipt, context
 
     def progress(self, payload: dict) -> None:
         with self.queue._condition:
@@ -489,7 +504,7 @@ class AdoptedRender:
         self.queue._adopted_finished(self.id, "Completed", receipt=self.receipt)
 
     def failed(self, error: str) -> None:
-        self.queue._adopted_finished(self.id, "Failed", str(error))
+        self.queue._adopted_finished(self.id, "Failed", str(error), failure=(self.context or {}).get("failure"))
 
     def cancelled(self) -> None:
         self.queue._adopted_finished(self.id, "Cancelled")
@@ -504,6 +519,18 @@ class AdoptedRender:
             self.cancelled()
         elif kind == "failure":
             self.failed(str(payload or "").split("\n\n", 1)[0])  # the stack is already in the trace
+
+
+def _software_retry(job: RenderJob) -> RenderJob | None:
+    """The same export with the processor's encoder, when the graphics card's encoder failed or hung."""
+    failure = (job.export_context or {}).get("failure") or {}
+    encoder = str(failure.get("encoder") or "")
+    if not failure.get("retry_cpu") or job.settings.encoder not in {"auto", encoder}:
+        return None
+    from dataclasses import replace
+    from .studio_render import render_fallback_job
+    found = render_fallback_job(replace(job, settings=replace(job.settings, encoder=encoder)), RuntimeError(encoder))
+    return found[0] if found else None
 
 
 def _meter(duration_seconds, *, raster=False, advanced=False):

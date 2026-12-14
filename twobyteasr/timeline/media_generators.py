@@ -32,7 +32,7 @@ class GeneratorSpec:
     width: int = 1920
     height: int = 1080
     duration_ms: int = 5000
-    shape: str = ''                 # kind 'shape': rect / ellipse / star / path (an empty pen layer)
+    shape: str = ''                 # kind 'shape': rect / ellipse / polygon / star / path (an empty pen layer)
 
     def __post_init__(self):
         if self.kind not in ('adjustment', 'matte', 'shape', 'text', 'paint'):
@@ -43,7 +43,7 @@ class GeneratorSpec:
         for color in (self.first, self.second or self.first):
             if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
                 raise ValueError('颜色须为 #RRGGBB')
-        if self.shape and (self.kind != 'shape' or self.shape not in ('rect', 'ellipse', 'star', 'path')):
+        if self.shape and (self.kind != 'shape' or self.shape not in ('rect', 'ellipse', 'polygon', 'star', 'path')):
             raise ValueError('未知形状')
 
     def asset(self, directory=None):

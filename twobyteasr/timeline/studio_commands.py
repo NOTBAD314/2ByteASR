@@ -64,6 +64,7 @@ def _commit_mutation(
     sync_caption_words: bool = True,
     studio_state_keys: Iterable[str] | None = None,
     generation_metadata_keys: Iterable[str] = (),
+    replace_state_keys: Iterable[str] = (),
     prepared_geometry: dict | None = None,
     local_caption_state: bool = False,
     identified_splice: bool = False,
@@ -98,7 +99,8 @@ def _commit_mutation(
         snapshot_cues=snapshot_cues,
         studio_state_keys=(None if studio_state_keys is None else (*studio_state_keys,LEGACY_INPUTS)),
         generation_metadata_keys=generation_metadata_keys,
-        replace_state_keys=(("caption_timeline","term_word_overrides","manual_caption_text") if local_caption_state else ()),
+        replace_state_keys=(("caption_timeline","term_word_overrides","manual_caption_text")
+                            if local_caption_state else replace_state_keys),
     ) as transaction:
         if identified_splice and getattr(transaction,"_parent",None) is None:
             transaction.identified_splice=True
@@ -217,6 +219,7 @@ class SetCueFieldsCommand(QUndoCommand):
         origin: MutationOrigin = MutationOrigin.USER_EDIT,
         learning_observer: TextLearningObserver | None = None,
         learning_meta: Mapping[str, object] | None = None,
+        end_mark: bool | None = None,
     ) -> None:
         super().__init__(text)
         self.project = project
@@ -276,6 +279,17 @@ class SetCueFieldsCommand(QUndoCommand):
                 override['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
             override['text_alignment'] = {'text': str(changes['text']), 'status': 'needs_alignment'}
             changes['appearance_override'] = override
+        from ..subtitle_rules.punctuation_style import NO_END_MARK_KEY, cue_end_mark
+        if end_mark is not None and bool(end_mark) != cue_end_mark(cue):
+            # 添加标点: the user deleted (or typed back) this caption's final mark.
+            override = dict(changes['appearance_override'] if 'appearance_override' in changes
+                            else copy.deepcopy(dict(cue.appearance_override or {})))
+            if end_mark:
+                override.pop(NO_END_MARK_KEY, None)
+            else:
+                override[NO_END_MARK_KEY] = True
+            changes = dict(changes, appearance_override=override)
+            self._alignment_marker_only = False
         self.before = {key: copy.deepcopy(getattr(cue, key)) for key in changes}
         self.after = {key: copy.deepcopy(value) for key, value in changes.items()}
         self.changed = changed
@@ -1876,6 +1890,7 @@ class BatchReplaceTextCommand(QUndoCommand):
         review_receipt: Mapping[str, object] | None = None,
         proofread_records: Mapping[str, object] | None = None,
         translation_values=None,
+        end_marks: Mapping[str, bool] | None = None,
     ) -> None:
         super().__init__(f"批量替换“{needle}”" if needle else "Batch replace text")
         self.project = project
@@ -1905,6 +1920,16 @@ class BatchReplaceTextCommand(QUndoCommand):
                     from ..subtitle_rules.punctuation_style import punctuation_epoch
                     override['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
                 override['text_alignment']={'text':self.after[key],'status':'needs_alignment'}
+        if end_marks:
+            # 添加标点: a replacement that removed (or typed back) a caption's final mark.
+            from ..subtitle_rules.punctuation_style import NO_END_MARK_KEY, cue_end_mark
+            for cue in project.cues:
+                if cue.id in self.after and cue.id in end_marks and bool(end_marks[cue.id]) != cue_end_mark(cue):
+                    override = self.appearance_after[cue.id]
+                    if end_marks[cue.id]:
+                        override.pop(NO_END_MARK_KEY, None)
+                    else:
+                        override[NO_END_MARK_KEY] = True
         self.changed = changed
         self.translation_values = dict(translation_values or {})
         self.translation_before = self.translation_after = None
@@ -2054,12 +2079,16 @@ class BatchReplaceTextCommand(QUndoCommand):
                 if review_state(self.project)['round_id'] == self.proofread_round:
                     saved = review_state(self.project, create=True)
                     self.proofread_round = saved['round_id']
-                    rows = saved['rows']
+                    # The rollback fence owns the old mapping. Replace the
+                    # directory and only the rows this command actually edits.
+                    # Undo/redo data itself stays detached in the command bytes.
+                    rows = dict(saved['rows'])
                     for key, record in marshal.loads(self.proofread_after if values is self.after else self.proofread_before).items():
                         if record is None:
                             rows.pop(key, None)
                         else:
                             rows[key] = record
+                    self.project.studio_state['glossary_proofread_review'] = dict(saved, rows=rows)
             if self.translation_after is not None:
                 from ..subtitle_rules.subtitle_translation import restore_snapshot
                 restore_snapshot(self.project, self.translation_after if values is self.after else self.translation_before)
@@ -2129,6 +2158,7 @@ class BatchReplaceTextCommand(QUndoCommand):
                 cue_ids=set(values) | set(self.translation_values), mutate=mutate,
                 changed=self.changed, snapshot_cues=bool(values or self.translation_values),
                 studio_state_keys=('glossary_proofread_review','manual_caption_text','term_word_overrides'),
+                replace_state_keys=('glossary_proofread_review',),
                 generation_metadata_keys=('translations','translation_records','glossary_review_jobs'),
             )
         except Exception:

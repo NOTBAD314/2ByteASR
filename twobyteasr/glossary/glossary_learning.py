@@ -259,7 +259,6 @@ def extract_term_replacements(before: str, after: str, *, canonical_terms=()) ->
         return anchored
     matcher = difflib.SequenceMatcher(a=before, b=after, autojunk=False)
     replacements: list[tuple[str, str]] = []
-    changed_characters = 0
     opcodes = matcher.get_opcodes()
     changed = [row for row in opcodes if row[0] != "equal"]
     if len(changed) == 1:
@@ -279,12 +278,15 @@ def extract_term_replacements(before: str, after: str, *, canonical_terms=()) ->
                     and before[:old_token.start()] == after[:new_token.start()]
                     and before[old_token.end():] == after[new_token.end():]):
                 return [(source, target)]
+    # A general rewrite cannot be a single term. Check the existing limit
+    # before starting the Chinese dictionaries on the evidence worker.
+    if sum(max(b - a, d - c) for _, a, b, c, d in changed) > MAX_TERM_LENGTH:
+        return []
     for index, (tag, left_start, left_end, right_start, right_end) in enumerate(opcodes):
         if tag == "equal":
             continue
         source = before[left_start:left_end]
         target = after[right_start:right_end]
-        changed_characters += max(len(source), len(target))
         if tag == "replace":
             ordinary_rewrite = any(a < left_end and left_start < b and len(word) > 1
                 and word_frequency(word) >= ORDINARY_WORD_FREQ and word_tag(word) not in NOUN_TAGS
@@ -326,8 +328,7 @@ def extract_term_replacements(before: str, after: str, *, canonical_terms=()) ->
                         or _contains_ordinary_word(after, new_start, new_start + len(target))):
                     continue
                 replacements.append((_clean_term(source), _clean_term(target)))
-    # General rewriting is not terminology evidence even when it contains a short replacement.
-    if changed_characters > MAX_TERM_LENGTH or len(replacements) != 1:
+    if len(replacements) != 1:
         return []
     return replacements
 

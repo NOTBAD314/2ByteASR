@@ -488,8 +488,23 @@ class CaptionTransformPanel(FoldCard):
         key=(id(project),scope,language)
         shown=self._shown_summary[1] if self._shown_summary is not None and self._shown_summary[0]==key else None
         ids=[cue.id for cue in targets]
-        summary=cache.summary(project,ids,language,fallback=shown)
-        warming=(summary is MISS or cache.missing(project,ids)) and self._warm(targets)
+        # Both queries must see the same ordered snapshot. Re-reading the tree
+        # thawed every selected caption twice on each visit to the video page.
+        from ..projects.document_read import published_root, read_selected
+        root = published_root(project)
+        memo = cache.last_inspection
+        if (root is not None and memo is not None and memo[0] is root
+                and memo[1] == key and memo[2] == cache.serial and prepared is None):
+            self._shown_summary = (key, memo[3])
+            return "ready", memo[3]
+        selected = read_selected(project, ids)
+        summary = cache.summary(project, ids, language, fallback=shown, selected=selected)
+        incomplete = summary is MISS or cache.missing(project, ids, selected=selected)
+        # Only reuse a fully measured, still-published selection. Mutable lists,
+        # pending measurements and changes to layers retain their normal path.
+        if root is not None and not incomplete:
+            cache.last_inspection = (root, key, cache.serial, summary)
+        warming = incomplete and self._warm(targets)
         if summary is MISS:
             if warming:return "pending",None
             # These captions are not ones a stored layout can answer for: measured as a whole.

@@ -184,3 +184,9 @@ Remotion4.0.513已回复：**所请求覆盖GPL下游的特殊豁免已拒绝**�
 | [EffectCraft](https://github.com/storytold/effectcraft) 提交 `f6a0486b` 的 `crates/path/src/ops.rs`、`crates/render/src/shapes.rs` | `native/twobyte_engine/crates/tb-vector/src/operators.rs`：路径效果和中继器移植改写，改了什么写在文件开头 | MIT OR Apache-2.0，按 Apache-2.0 使用（原文 `licenses/materials/common/apache-2.0.txt`），Copyright (c) 2026 ArtCraft Team and the EffectCraft contributors |
 
 路径效果和文字选择器的算法另外对照过 Skottie（Skia，BSD-3-Clause）、lottie-web（MIT）和 ThorVG（MIT）的公式，没有拷它们的代码。
+
+## 2026-12-12 木偶自动绑骨的 DWPose（可选下载，不在安装包里）
+
+模型权重 `dw-ll_ucoco_384.onnx`（DWPose，以 Apache-2.0 发布，134,399,116 字节）不随安装包或更新分发：用户在「AI 拆层」窗口点「下载 DWPose」后，应用才从 hf-mirror.com 或 huggingface.co 的 `yzd-v/DWPose` 提交 `1a7144101628d69ee7a3768d1ee3a094070dc388` 下载，并核对固定的大小与 SHA-256。`scripts/puppet_pose_worker.py` 按模型的输入输出约定自己写成，没有拷它的代码。
+
+[DWPose](https://github.com/IDEA-Research/DWPose) · [权重页](https://huggingface.co/yzd-v/DWPose)

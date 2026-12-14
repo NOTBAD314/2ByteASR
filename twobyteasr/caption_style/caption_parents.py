@@ -29,13 +29,28 @@ _digests = {}                   # id(part of a rig) -> (that part, digest); the 
 
 def _receipts(project):
     timeline = read_fields(project, 'studio_state').get(TIMELINE) or {}
-    return timeline.get('instances') or {}
+    instances = timeline.get('instances')
+    # A truth test on an IndexedDictionary materializes the entire timeline.
+    return instances if instances is not None else {}
 
 
 def ref_of(project, cue_id):
     """The stored parent of a caption (or of its translation line), or None."""
     receipt = _receipts(project).get(str(cue_id).removesuffix(_COMPANION))
     return parenting.ref_of(receipt.get(parenting.KEY)) if receipt else None
+
+
+def summary_refs(project, cue_ids):
+    """An empty summary means no bindings, otherwise include every unbound row too."""
+    receipts = _receipts(project)
+    check = getattr(receipts, 'may_have_parents', None)
+    if check is not None and not check():
+        return
+    if type(receipts) is dict and not receipts:
+        return
+    for key in cue_ids:
+        receipt = receipts.get(str(key).removesuffix(_COMPANION))
+        yield parenting.ref_of(receipt.get(parenting.KEY)) if receipt else None
 
 
 def canvas_aspect(project):

@@ -127,7 +127,11 @@ def ensure_records(project, root):
     from ..subtitle_rules import subtitle_translation as tr
     if root.translation_record_header() is not None:
         return root
-    count = sum(bool(str(root.translation_at(key) or '').strip()) for key in root.translation_keys())
+    prepared = getattr(getattr(root, 'base', None) or root, '_legacy_epochs', None)
+    if prepared is not None and not root._translation_changes()[0]:
+        count = len(prepared[0])
+    else:
+        count = sum(bool(str(root.translation_at(key) or '').strip()) for key in root.translation_keys())
     if not count:
         return root
     stamp, header = tr._now(), tr._empty_container()

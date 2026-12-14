@@ -99,12 +99,21 @@ class CaptionSplitEditorMixin:
             return
         value = self.subtitle_edit_input.toPlainText()
         cue = draft.target.resolve(self.project)
-        if cue is None or value == cue.text:
+        if cue is None:
+            return
+        stored, end_mark = value, None
+        from ..subtitle_rules.punctuation_style import add_mode_editing, cue_end_mark, editor_text, editor_value
+        if draft.target.layer == 'original' and add_mode_editing(self.project):
+            if value == editor_text(self.project, cue):
+                return
+            stored, end_mark = editor_value(self.project, cue, value)
+        if stored == cue.text and end_mark in (None, cue_end_mark(cue)):
             return
         if not value.strip():
             raise ValueError('字幕需要保留文字')
         from ..timeline.studio_commands import SetCueFieldsCommand, MutationOrigin
-        command = SetCueFieldsCommand(self.project, cue.id, {'text': value}, '编辑切割草稿', origin=MutationOrigin.USER_EDIT)
+        command = SetCueFieldsCommand(self.project, cue.id, {'text': stored}, '编辑切割草稿', origin=MutationOrigin.USER_EDIT,
+                                      end_mark=end_mark)
         session.stage(SplitStep(command, draft.target, value, self.subtitle_edit_input.textCursor().position()))
 
     def _split_caption_at_cursor(self):
@@ -141,6 +150,12 @@ class CaptionSplitEditorMixin:
                 raise ValueError('请把光标移到完整字符之间')
             view = self.session.runtime.cue_by_id.get(cue.id, cue)
             playhead = self.timeline.playhead_ms if self.subtitle_edit_card.split_playhead.isChecked() else None
+            shown = text
+            from ..subtitle_rules.punctuation_style import add_mode_editing, editor_position, editor_value
+            if add_mode_editing(self.project):
+                # The editor shows the 添加标点 text: cut the manuscript at the same place.
+                text, end_mark = editor_value(self.project, cue, text)
+                position = editor_position(self.project, text, end_mark, position)
             cut = plan_caret_cut(self.project, view, text, position, playhead_ms=playhead)
             mapped = map_timing_to_source(self.project, cue, cut.split_ms, cut.split_ms + 1)
             if mapped is None:
@@ -154,12 +169,12 @@ class CaptionSplitEditorMixin:
         if session is None:
             session = self._caption_split_session = CaptionSplitSession(
                 self.project, draft.target, self.cue_model.review_anchor_id)
-        decisions = self._draft_patch_decisions(draft, text)
+        decisions = self._draft_patch_decisions(draft, shown)
         if decisions:
             from .caption_editor import IssueDecisionsCommand
             session.stage(SplitStep(IssueDecisionsCommand(self.project, decisions),
-                                   draft.target, text, cursor.position()))
-        step = SplitStep(command, draft.target, text, cursor.position(), True)
+                                   draft.target, shown, cursor.position()))
+        step = SplitStep(command, draft.target, shown, cursor.position(), True)
         self._live_edit_text_overrides.pop(draft.target.render_id, None)
         target = replace(draft.target, cue_id=command._after_cues[-1].id)
         if self._review_mode:

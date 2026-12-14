@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from ..rendering.latest_work import LatestWork
 from dataclasses import replace
+from time import perf_counter
 
 from PySide6.QtCore import QObject, Signal, QTimer
 from PySide6.QtGui import QPixmap
@@ -89,18 +90,28 @@ class CueTimingPreview(QObject):
             return
         ids=getattr(self,'_warm_ids',[])
         if not ids:return
+        # A fling may still be moving through the list after selection.
+        # Coalesce speculative neighbour work with the next warm-up only.
+        table = getattr(page, 'cue_table', None)
+        if perf_counter() - getattr(table, '_last_scroll_at', float('-inf')) < .15:
+            if not self._warm_timer.isActive():
+                self._warm_timer.start()
+            return
         cue_id=ids.pop(0)
         if cue_id not in page.timeline._timeline_cue_by_id:
-            QTimer.singleShot(0,self._warm_next);return
+            QTimer.singleShot(0, self, self._warm_next);return
         generation=self._warm_generation
         width,height=page._advanced_preview_size()
         snapshot=build_visual_cue_snapshot(page.project,cue_id,width=width,height=height,fps=30.)
         if snapshot is None:  # 派生 id 已随视图重建失效：跳过该预热项
-            QTimer.singleShot(0,self._warm_next);return
+            QTimer.singleShot(0, self, self._warm_next);return
         if snapshot.stable_hash() in self._cache:
-            QTimer.singleShot(0,self._warm_next);return
+            QTimer.singleShot(0, self, self._warm_next);return
         self._warm_busy=True
         def prepare():
+            from shiboken6 import isValid
+            if not isValid(self):
+                return
             from ..rendering.studio_live_canvas import compiled_scene_for_snapshot
             from ..rendering.advanced_live_renderer import render_live_layers
             from ..rendering.live_layer_cache import GLOBAL_LIVE_LAYER_CACHE,live_layer_cache_key
@@ -112,9 +123,14 @@ class CueTimingPreview(QObject):
                     key=live_layer_cache_key(snapshot,width=width,height=height,device_pixel_ratio=1.)
                     if GLOBAL_LIVE_LAYER_CACHE.materialize(key,snapshot=snapshot) is None:
                         GLOBAL_LIVE_LAYER_CACHE.store(key,render_live_layers(snapshot,width=width,height=height,device_pixel_ratio=1.))
-                self.ready.emit(generation,snapshot.cue_id,(image,scene),snapshot)
+                result = image, scene
             except Exception:
-                self.ready.emit(generation,snapshot.cue_id,None,snapshot)
+                result = None
+            try:
+                self.ready.emit(generation, snapshot.cue_id, result, snapshot)
+            except RuntimeError:
+                if isValid(self):
+                    raise
         self._worker.submit(prepare)
 
     def suspend_warm(self):
@@ -178,7 +194,7 @@ class CueTimingPreview(QObject):
 
     def _ready(self, generation, cue_id, image, snapshot):
         self._warm_busy=False
-        QTimer.singleShot(0,self._warm_next)
+        QTimer.singleShot(0, self, self._warm_next)
         if generation != self._warm_generation or image is None:return
         raster,scene=image
         entry=(QPixmap.fromImage(raster),snapshot,scene)

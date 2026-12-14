@@ -12,15 +12,15 @@ import traceback
 def start(window, output):
     from PySide6.QtCore import QTimer, Qt, QPoint
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QDialog, QRadioButton, QComboBox, QTableWidgetItem
+    from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox
     from ..projects.studio_project import save_project, load_project
     from ..projects.studio_runtime_state import state_for
     from ..timeline.studio_selection import ClipSelection
     from ..timeline.studio_commands import SetCueFieldsCommand
     from ..subtitle_rules import subtitle_translation as st
-    from ..glossary.translation_terms import KEY, policy_of, relevant
-    from ..glossary.translation_terms_ui import TranslationTermsDialog, project_widget
-    from ..glossary.translation_terms_import import parse_libraries
+    from ..glossary.translation_terms import policy_of, relevant
+    from ..glossary.term_window import TermWindow
+    from ..glossary.translation_terms_ui import project_widget
 
     def run():
         result = dict(passed=False, checks=[], timings_ms={}, gui_shutdown=False, frozen=bool(getattr(sys, 'frozen', False)),
@@ -53,7 +53,8 @@ def start(window, output):
             window._switch_page(page)
             page.project_controller.open_project_entry(os.environ['TWOBYTEASR_STARTUP_PROJECT'],
                 single_shot_fn=QTimer.singleShot, skip_dirty_guard=True)
-            check('normal project ready', wait(lambda: page.project is not None and page._project_view_state=='open'))
+            check('normal project ready', wait(lambda: page.project is not None and page._project_view_state=='open'
+                                                and page._readiness.ready and not page._readiness.active))
             check('page visible', page.isVisible())
             p=page.project; t=page.timeline
             result.update(cue_count=len(p.cues), translation_count=len(p.generation_metadata.get('translations', {})),
@@ -189,109 +190,33 @@ def start(window, output):
                   dict(text=editor.text(),selected=editor.selectedText(),clipboard=QApplication.clipboard().text(),
                        focus=type(QApplication.focusWidget()).__name__,count_before=count,count_after=len(p.cues)))
             editor.close(); editor.deleteLater();t.setFocus()
-            # Main project terminology widget: the caller commits only Accepted.
+            # The project still carries two older one-direction libraries: the window offers to move or
+            # delete them, and only 就用这些 commits either choice (2026-12-12).
             widget=project_widget(page); dialogs.append(widget)
             original_policy=policy_of(p)
-            def edit_terms(accept):
+            def older(choice, accept, picture=''):
                 def act():
                     d=QApplication.activeModalWidget()
-                    if not isinstance(d,TranslationTermsDialog):
+                    if not isinstance(d,TermWindow):
                         QTimer.singleShot(30,act);return
                     try:
-                        d.list.setCurrentRow(0)
-                        # Exercise the real choice dialog and its default target.
-                        def mode():
-                            modal=QApplication.activeModalWidget()
-                            radios=modal.findChildren(QRadioButton)
-                            check('append defaults to highlighted library', any(r.isChecked() and '鸣潮' in r.text() for r in radios))
-                            shot(modal,'append-choice'); modal.accept()
-                        QTimer.singleShot(50,mode)
-                        check('append mode choice', d.choose_import_mode()=='append')
-                        libs=parse_libraries('新語\t新译名',is_json=False,name='追加',source_language='ja',target_language='zh-Hans')
-                        check('append new term count',d.apply_import(libs,mode='append')['added']==1)
-                        check('repeat import duplicate count',d.apply_import(libs,mode='append')['duplicates']==1)
-                        d.add_term_button.click(); row=d.table.rowCount()-1
-                        d.table.setItem(row,0,QTableWidgetItem('手動'));d.table.setItem(row,1,QTableWidgetItem('手动'))
-                        incoming=copy.deepcopy(d.value()['libraries'][0]);incoming['terms']=[dict(source='アリス',target='艾丽丝',aliases=[],context='人物')]
-                        from ..glossary.translation_terms_import import merge_library
-                        conflicts=merge_library(d.value()['libraries'][0],incoming)[2]
-                        def resolve():
-                            modal=QApplication.activeModalWidget();boxes=modal.findChildren(QComboBox)
-                            check('conflict defaults keep existing',all(b.currentData()=='keep' for b in boxes))
-                            boxes[0].setCurrentIndex(1);shot(modal,'term-conflict');modal.accept()
-                        QTimer.singleShot(50,resolve)
-                        decisions=d.choose_conflicts(conflicts)
-                        d.apply_import([incoming],mode='append',decisions=decisions)
-                        shot(d,'terms-appended')
-                        if accept:d.accept()
-                        else:d.reject()
+                        check('strip names the older library',d.older is not None and '鸣潮' in d.older.text.text())
+                        (d.older.move_button if choice=='move' else d.older.drop_button).click()
+                        if picture: shot(d,picture)
                     except Exception:
-                        result['modal_error']=traceback.format_exc();d.reject()
+                        result['modal_error']=traceback.format_exc()
+                    d.accept() if accept else d.reject()
                 QTimer.singleShot(100,act); widget.manage.click(); pump()
                 check('term modal completed',not result.get('modal_error'),result.get('modal_error'))
-            edit_terms(False);check('Cancel never commits terminology',policy_of(p)==original_policy)
-            edit_terms(True)
-            check('Accept retains current library identity', [l['id'] for l in policy_of(p)['libraries']]==['a','b'])
-            check('manual term survives committed policy', any(r['source']=='手動' for r in policy_of(p)['libraries'][0]['terms']))
-            # Entire-library delete targets the highlight, not checked libraries.
-            def confirm_delete(d, expected_name, expected_count, screenshot):
-                def confirm():
-                    modal=QApplication.activeModalWidget()
-                    if not isinstance(modal,QMessageBox):QTimer.singleShot(20,confirm);return
-                    try:
-                        check('delete confirmation names whole selected library',expected_name in modal.text()
-                              and str(expected_count) in modal.text() and '整份' in modal.text())
-                        shot(modal,screenshot);modal.button(QMessageBox.Yes).click()
-                    except Exception:
-                        result['modal_error']=traceback.format_exc();modal.reject()
-                QTimer.singleShot(50,confirm);d.delete_button.click()
-            def delete_terms():
-                d=QApplication.activeModalWidget()
-                if not isinstance(d,TranslationTermsDialog):QTimer.singleShot(30,delete_terms);return
-                try:
-                    d.list.setCurrentRow(1)
-                    confirm_delete(d,'废案',1,'delete-confirmation')
-                    check('delete keeps other checked library', [l['id'] for l in d.value()['libraries']]==['a'])
-                    shot(d,'library-deleted');d.accept()
-                except Exception:result['modal_error']=traceback.format_exc();d.reject()
-            QTimer.singleShot(80,delete_terms);widget.manage.click();pump()
-            check('delete modal completed',not result.get('modal_error'),result.get('modal_error'))
+            older('move',False);check('Cancel never commits terminology',policy_of(p)==original_policy)
+            older('drop',True,'older-libraries-delete')
             check('deleted library absent from runtime lookup',not relevant(policy_of(p),'ja','zh-Hans','石'))
             page.undo_stack.undo();check('library delete undo restores lookup',bool(relevant(policy_of(p),'ja','zh-Hans','石')))
-            page.undo_stack.redo()
-            before_empty=policy_of(p)
-            def empty_terms():
-                d=QApplication.activeModalWidget()
-                if not isinstance(d,TranslationTermsDialog):QTimer.singleShot(25,empty_terms);return
-                try:
-                    count=len(d.value()['libraries'][0]['terms'])
-                    confirm_delete(d,'鸣潮',count,'delete-last-confirmation')
-                    check('last deleted library has normal empty editor',d.list.count()==d.table.rowCount()==0
-                          and not d.delete_button.isEnabled() and not d.add_term_button.isEnabled())
-                    shot(d,'empty-library');d.reject()
-                except Exception:result['modal_error']=traceback.format_exc();d.reject()
-            QTimer.singleShot(60,empty_terms);widget.manage.click();pump()
-            check('cancel last-library deletion preserves saved library',policy_of(p)==before_empty and not result.get('modal_error'))
-            # The same dialog also owns application defaults; read the saved
-            # isolated settings again, rather than relying on its UI draft.
+            older('move',True,'older-libraries-move')
+            moved=policy_of(p)
+            check('moved libraries left the project and their words still act',
+                  all(lib['shared_concepts'] for lib in moved['libraries']) and bool(relevant(moved,'ja','zh-Hans','石')))
             home_widget=window.translation_term_libraries
-            global_before=copy.deepcopy(home_widget.read())
-            def global_terms(accepted):
-                def act():
-                    d=QApplication.activeModalWidget()
-                    if not isinstance(d,TranslationTermsDialog):QTimer.singleShot(25,act);return
-                    d.add_library();d.name.setText('默认译文库')
-                    d.add_term_button.click();row=d.table.rowCount()-1
-                    d.table.setItem(row,0,QTableWidgetItem('追加語'));d.table.setItem(row,1,QTableWidgetItem('追加词'))
-                    if accepted:d.accept()
-                    else:d.reject()
-                QTimer.singleShot(60,act);home_widget.manage.click();pump()
-            global_terms(False);check('global library Cancel leaves settings intact',home_widget.read()==global_before)
-            global_terms(True)
-            from ..storage.settings import load_runtime_settings
-            stored=load_runtime_settings()[0].get('glossary',{}).get(KEY,{})
-            check('global accepted terminology actually saved',stored==home_widget.read()
-                  and any(lib['name']=='默认译文库' for lib in stored['libraries']))
             # Exercise the real queue boundary and Chinese self-test under Japanese task state.
             import subtitle_core as core
             from ..subtitle_rules.language_rules import language_scope, active_task_language

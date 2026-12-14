@@ -73,6 +73,8 @@ class DialogSurfaceMotion(QGraphicsEffect):
         self.arm()
 
     def arm(self):
+        from .transitions import _keep_heap_quiet
+        _keep_heap_quiet()
         self._last_paint=monotonic()
         self.clock = PaintedMotion(self.token.ms, self.frame_ms)
         if self.opening:

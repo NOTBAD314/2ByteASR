@@ -367,9 +367,19 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
     state=json.loads(state_path.read_text('utf8')) if state_path.is_file() else {}
     headers={'Authorization':'Bearer '+endpoint['api_key']}
     check()
+    repairs = None
     if raw_path.is_file():
-        payload=json.loads(raw_path.read_text('utf8'));progress('cached_result',0,1)
-    else:
+        try:
+            payload = json.loads(raw_path.read_text('utf8'))
+            repairs = validate_filetrans_result(payload, duration)
+        except (ValueError, ASRProtocolError):
+            # A bad download is still evidence. Fetch it again only by the
+            # saved task ID, never by starting a new paid transcription.
+            if not state.get('task_id'):
+                raise
+        else:
+            progress('cached_result',0,1)
+    if repairs is None:
         if state.get('status')=='SUBMITTING' and not state.get('task_id') and restart_terminal:
             # The user checked their account and explicitly chose to submit again.
             import uuid
@@ -403,7 +413,7 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
                 save(state_path,state)
             url=storage.create_download_url(state['object_key'],ttl_seconds=86400)
             storage.verify_download_url(url)
-            check();state['status']='SUBMITTING';save(state_path,state)
+            check()
             inputs={'file_urls':[url]} if spec.input_field=='file_urls' else {'file_url':url}
             if context: inputs['context'] = context
             def submission_record():
@@ -416,9 +426,17 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
             if needs_oss_resolve(url): headers={**headers,**OSS_RESOLVE_HEADER}
             from .asr_language_control import record_request
             record_request(endpoint, parameters)
-            response=client.post(endpoint['url'],headers={**headers,'X-DashScope-Async':'enable'},
-                json=dict(model=model,input=inputs,parameters=parameters),
-                timeout=(10,60),allow_redirects=False)
+            check()
+            state['status']='SUBMITTING';save(state_path,state)
+            try:
+                response=client.post(endpoint['url'],headers={**headers,'X-DashScope-Async':'enable'},
+                    json=dict(model=model,input=inputs,parameters=parameters),
+                    timeout=(10,60),allow_redirects=False)
+            except Exception as exc:
+                if getattr(exc, 'transport_not_dispatched', False):
+                    state['status']='UPLOADED'
+                    save(state_path, state)
+                raise
             if response.status_code!=200:
                 # Explicit auth/limit/validation refusal is safe to retry on a
                 # later user run. 5xx may have accepted a job: retain uncertainty.
@@ -526,7 +544,9 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
                 progress('remote_cancel_confirmed' if state.get('remote_cancel_confirmed') else
                          'local_cancel_remote_unconfirmed',0,1)
             raise
-    repairs = validate_filetrans_result(payload,duration)
+    check()
+    if repairs is None:
+        repairs = validate_filetrans_result(payload, duration)
     if any(repairs.values()):
         state['word_timing_repair'] = repairs
         save(state_path, state)

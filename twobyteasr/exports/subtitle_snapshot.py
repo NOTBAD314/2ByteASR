@@ -20,6 +20,32 @@ def _record(value):
     return result
 
 
+def _plain(value, path='document'):
+    """``value`` as the project's JSON save writes it, for marshal.
+
+    marshal takes only the exact built-in types. A subclass of one (tr()'s TranslatedText, a str
+    or int enum, OrderedDict, a lazily decoded dict) saves fine, yet failed every export with
+    "unmarshallable object" (2026-12-13). Those become the plain type through the base class's
+    own methods; anything else is not document data and is named in the error."""
+    kind = type(value)
+    if value is None or kind in (str, int, float, bool, bytes, complex):
+        return value
+    if isinstance(value, dict):
+        return {_plain(key, path): _plain(item, f'{path}.{key}') for key, item in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        items = [_plain(item, f'{path}[{index}]') for index, item in enumerate(value)]
+        return items if isinstance(value, list) else (tuple(items) if isinstance(value, tuple) else
+                                                      (set(items) if isinstance(value, set) else frozenset(items)))
+    for base, plain in ((str, str.__str__), (int, int.__index__), (float, float.__float__)):
+        if isinstance(value, base):
+            return plain(value)
+    try:
+        marshal.dumps(value, 4)         # what the first attempt accepted (buffers) stays as it was
+    except ValueError:
+        raise TypeError(f'字幕导出快照里有不是数据的值：{path}（{kind.__module__}.{kind.__qualname__}）') from None
+    return value
+
+
 def _receipt_evidence_refs(value, refs, visited):
     if type(value) not in (dict, list, tuple) or id(value) in visited:
         return
@@ -100,7 +126,11 @@ class SubtitleSnapshot:
             payload['asr_evidence'] = {key: value for key, value in project.asr_evidence.items() if key in refs}
         # marshal accepts data values and rejects Qt objects, locks and custom
         # instances without executing their copy/reduction hooks.
-        return cls(project.project_id, int(getattr(runtime, 'revision', 0)), marshal.dumps(payload, 4), len(payload['cues']))
+        try:
+            data = marshal.dumps(payload, 4)
+        except ValueError:
+            data = marshal.dumps(_plain(payload), 4)
+        return cls(project.project_id, int(getattr(runtime, 'revision', 0)), data, len(payload['cues']))
 
     def materialize(self):
         from ..projects.studio_project import (StudioCue, StudioMedia, StudioSpeaker, SubtitleProject,

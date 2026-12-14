@@ -302,6 +302,7 @@ def finalize_cues(    cues,
         from .optional_timing import finalize_streaming
         return finalize_streaming(cues,segments,firered_tokens,speech_regions,audio_seconds,timeline_fps,legacy,finalize_cues)
     import copy
+    from .last_good_result import report_flagged
     grouped_cues = copy.deepcopy(cues)
     from ..subtitle_rules.grouping_quality import QUALITY_VERSION
     ai_boundaries = any(getattr(c, 'grouping_origin', '') in {
@@ -314,17 +315,38 @@ def finalize_cues(    cues,
         return {speaker:[c.text for c in rows if c.speaker==speaker] for speaker in speakers}
     immutable_text = text_signature(grouped_cues)
     from ..subtitle_rules.display_timing import begin_display_receipts, record_display_receipts, final_display_overlaps
+    def illegal_times(rows):
+        import math
+        return [c for c in rows if not math.isfinite(c.start) or not math.isfinite(c.end)
+                or c.start < 0 or c.end <= c.start
+                or audio_seconds and c.end > audio_seconds+1/max(1,float(timeline_fps or 30))]
+    def restore_grouped_times(name, rows, broken):
+        # 2026-12-12 (Qwen-Audio 3.1, 605 finished subtitles): a display rule
+        # ended the last word past the recording and the whole result was lost.
+        # The speech time that line breaking validated is still good.
+        lanes = {}
+        for cue in grouped_cues:
+            lanes.setdefault(cue.speaker, []).append(cue)
+        sources = {id(cue): source for speaker, lane in lanes.items()
+                   for cue, source in zip([c for c in rows if c.speaker == speaker], lane)}
+        for cue in broken:
+            cue.start = sources[id(cue)].start
+            cue.end = min(sources[id(cue)].end, audio_seconds or sources[id(cue)].end)
+            legacy.add_review_item(cue.start, '显示时间已还原', '显示整理算出了不合理的时间，这一句改用断句时的语音时间。',
+                                   cue.text, cue_id=cue.cue_id, severity='review')
+        legacy.record_run_event('display_time_restored', rule=name, cues=[
+            dict(id=c.cue_id, text=c.text, start_ms=round(c.start*1000), end_ms=round(c.end*1000)) for c in broken[:20]],
+            cue_count=len(broken))
     def boundary_phase(name, rows):
-        if quality_managed:
-            import math
-            if any(not math.isfinite(c.start) or not math.isfinite(c.end)
-                   or c.start < 0 or c.end <= c.start
-                   or audio_seconds and c.end > audio_seconds+1/max(1,float(timeline_fps or 30)) for c in rows):
-                raise ValueError('显示整理产生了非法时间。')
         if quality_managed and text_signature(rows) != immutable_text:
             legacy.record_run_event('grouping_finalization_rejected',rule=name,
                 reason='validated_text_or_boundaries_changed')
             raise ValueError('显示整理改变了已通过质量验收的正文或断点。')
+        if quality_managed and (broken := illegal_times(rows)):
+            if rows is not grouped_cues:
+                restore_grouped_times(name, rows, broken)
+            if illegal_times(rows):
+                raise ValueError('显示整理产生了非法时间。')
         legacy.record_run_event('display_boundary_phase', phase=name, fps=timeline_fps,
             frame_ms=1000 / max(1, float(timeline_fps or 30)), half_open=True,
             cues=[dict(id=c.cue_id, speaker=c.speaker, text=c.text,
@@ -342,7 +364,7 @@ def finalize_cues(    cues,
             segments,
             firered_tokens,
         )
-    finalized = legacy.normalize_cue_times(finalized, timeline_fps)
+    finalized = legacy.normalize_cue_times(finalized, timeline_fps, audio_seconds)
     text_differences = legacy.final_text_conservation_differences(
         finalized,
         segments,
@@ -351,7 +373,7 @@ def finalize_cues(    cues,
         if ai_boundaries:
             from ..subtitle_rules.grouping_contract import validate_grouping_result
             validate_grouping_result(segments, grouped_cues)
-            finalized = legacy.normalize_cue_times(grouped_cues, timeline_fps)
+            finalized = legacy.normalize_cue_times(grouped_cues, timeline_fps, audio_seconds)
         else:
             print(
                 "   [文字守恒自愈] 云端断句/超限恢复发生调序，"
@@ -366,7 +388,7 @@ def finalize_cues(    cues,
                 segments,
                 firered_tokens,
             )
-            finalized = legacy.normalize_cue_times(finalized, timeline_fps)
+            finalized = legacy.normalize_cue_times(finalized, timeline_fps, audio_seconds)
     begin_display_receipts(finalized, grouped_cues)
     omitted_fillers = []
     if not quality_managed:
@@ -391,7 +413,7 @@ def finalize_cues(    cues,
             segments,
             firered_tokens,
         )
-    finalized = legacy.normalize_cue_times(finalized, timeline_fps)
+    finalized = legacy.normalize_cue_times(finalized, timeline_fps, audio_seconds)
     prior_starts = {id(cue): cue.start for cue in finalized} if quality_managed else None
     finalized = legacy.snap_cue_starts_to_vad_onsets(
         finalized,
@@ -431,6 +453,7 @@ def finalize_cues(    cues,
                        else (lambda c: (c.start, c.end, c.speaker)))
         for index,cue in enumerate(finalized,1):cue.cue_id=index
     boundary_phase('final_half_open_display', finalized)
+    report_flagged(finalized, legacy)
     overlaps = final_display_overlaps(finalized)
     legacy.record_run_event('final_display_overlap_classification', **overlaps)
     final_by_id = {cue.cue_id: cue for cue in finalized}
@@ -479,6 +502,8 @@ def finalize_english_cues(cues, segments, speech_regions, audio_seconds, timelin
     retained={}
     from bisect import bisect_right
     from math import ceil
+    from ..subtitle_rules.timing import reserve_last_display_frame
+    reserve_last_display_frame(finalized, audio_seconds, fps)
     turn_starts = sorted({max(0., float(c.start)) for c in finalized})
     source_ends = {id(c): float(c.end) for c in finalized}
     for cue in finalized:
@@ -564,8 +589,10 @@ def complete_media_run(
     """Write outputs transactionally, finish the report, and return public paths."""
     runtime_context = runtime_context or get_runtime_context()
     # Coverage uses acoustic evidence and must see the pre-handoff intervals.
+    from .last_good_result import CHECK, optional, repair_times, flag, report_flagged
     from .speech_coverage import finalize as finalize_coverage
-    finalize_coverage(runtime_context, cues, legacy)
+    optional(lambda: finalize_coverage(runtime_context, cues, legacy), cues, legacy, step='speech_coverage',
+             category=CHECK, detail='没能核对有没有漏掉的人声，字幕本身不受影响；建议通听一遍。')
     from ..subtitle_rules.timing import finish_display_handoffs
     snapshot = runtime_context.recognition_snapshot or {}
     clips = snapshot.get("sequence", {}).get("segments", ())
@@ -586,7 +613,11 @@ def complete_media_run(
     # source and every export hold the same Traditional text.
     from ..subtitle_rules.chinese_script import convert_delivered_cues, task_script
     from .language_decision import metadata as language_metadata
-    convert_delivered_cues(cues, runtime_context, legacy)
+    optional(lambda: convert_delivered_cues(cues, runtime_context, legacy), cues, legacy, step='chinese_script',
+             category=CHECK, detail='转成繁体这一步没有完成，字幕保持简体。')
+    for cue in repair_times(cues, audio_seconds):
+        flag(cue, '这一条的时间不合理，已改用识别时的语音时间，请听一下。')
+    report_flagged(cues, legacy)
     # Keep this result with the delivery checkpoint so a retry can reuse it.
     if background_lyrics is None:
         from .background_lyrics import pending_request
@@ -594,12 +625,15 @@ def complete_media_run(
         background_lyrics = dict(request=uuid4().hex,status='pending') if cues and pending_request(runtime_context) else {}
     lyrics = {(row["start_ms"], row["end_ms"], row["text"]) for row in background_lyrics.get("lines", ())}
     display_cues = [cue for cue in cues if (round(cue.start*1000), round(cue.end*1000), cue.text) not in lyrics]
-    finish_display_handoffs(display_cues, stage="delivery", protected_boundaries=cuts)
+    optional(lambda: finish_display_handoffs(display_cues, stage="delivery", protected_boundaries=cuts),
+             display_cues, legacy, step='display_handoffs', category=CHECK,
+             detail='相邻字幕之间的短空隙没有补上，播放时可能闪一下；文字和时间没有变。')
     delivery_arguments["background_lyrics"] = background_lyrics
     # Cached timing, optional aligners and delivered-script conversion can all
     # run after the initial finalizer. Refresh against the exact saved cues.
     from ..subtitle_rules.timing import refresh_final_cue_reviews
-    refresh_final_cue_reviews(cues, segments, legacy=legacy, audio_seconds=audio_seconds)
+    optional(lambda: refresh_final_cue_reviews(cues, segments, legacy=legacy, audio_seconds=audio_seconds),
+             cues, legacy, step='final_reviews')
     review_items = legacy.print_review_summary()
     save_delivery_checkpoint(runtime_context, legacy, delivery_arguments)
     output_details = {}

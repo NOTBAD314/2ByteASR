@@ -70,10 +70,17 @@ class StudioAdvancedFlowMixin:
                  and getattr(self, '_canvas_editor', None) is None and self.isVisible())
         geometry = getattr(self, '_selection_geometry', None)
         if not shown:
+            if (overlay.isHidden() and getattr(geometry, 'key', None) is None
+                    and getattr(overlay, '_measured_bounds', None) is None):
+                return
             if geometry is not None:geometry.invalidate()
             else:overlay.clear_hit_region()
             overlay.hide()
             return
+        if (panel is not None and getattr(self, '_pending_selection_overlay', None) == (id(self.project), cue.id)):
+            self._pending_selection_overlay = None
+            panel.sync_overlay()
+            geometry = getattr(self, '_selection_geometry', None)
         overlay.setVisible(True)
         overlay.sync_to_video(self.video)
         if geometry is None:

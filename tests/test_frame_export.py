@@ -94,3 +94,90 @@ def test_frame_inside_a_seam_draws_the_transition(tmp_path,look,milliseconds,che
         assert left.red()>200 and left.blue()<40 and right.blue()>200 and right.red()<40
     else:
         assert min(middle.red(),middle.green(),middle.blue())>240
+
+
+def _photo(path):
+    """A picture with the noise of a real photo: FFmpeg opens such a JPG with a reader that cannot seek."""
+    import numpy as np
+    from PIL import Image
+    Image.fromarray(np.random.default_rng(7).integers(0, 255, (300, 400, 3), np.uint8)).save(path, quality=92)
+    return path
+
+
+def _film_and_photo(tmp_path, name, effects):
+    from twobyteasr.timeline.studio_media_pool import add_media_asset, add_video_clip, create_video_track
+    QApplication.instance() or QApplication([])
+    film = tmp_path/'film.mkv'
+    run_hidden_subprocess([str(FFMPEG), '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=320x180:r=25:d=2',
+        '-c:v', 'ffv1', str(film)], check=True, timeout=20, purpose='frame photo fixture')
+    project = SubtitleProject(media=StudioMedia(str(film), duration_ms=2000, width=320, height=180))
+    project.validate()
+    asset = add_media_asset(project, _photo(tmp_path/name), duration_ms=5000,
+                            video_metadata={'has_video': True, 'width': 400, 'height': 300})
+    track = create_video_track(project, 'V2')
+    clip = add_video_clip(project, track.id, asset.asset_id, source_in_ms=0, source_out_ms=1500, timeline_in_ms=0)
+    clip.effects = effects
+    return project
+
+
+@pytest.mark.parametrize('name', ['photo.jpg', 'photo.png', 'photo.webp', 'photo.bmp'])
+@pytest.mark.parametrize('milliseconds', [0, 777])
+def test_a_photo_with_an_effect_is_in_the_saved_frame(tmp_path, name, milliseconds):
+    project = _film_and_photo(tmp_path, name, {'crop': {'left': 10., 'top': 10., 'right': 10., 'bottom': 10.}})
+    saved = save_project_frame(export_project_snapshot(project), capture_video_graph(project), milliseconds, tmp_path,
+                               'photo', subtitles=False, ffmpeg=FFMPEG)
+    middle = QImage(saved['path']).copy(140, 70, 40, 40)
+    red = [middle.pixelColor(x, y).red() - middle.pixelColor(x, y).green() for x in range(40) for y in range(40)]
+    assert abs(sum(red)/len(red)) < 40          # the noise of the photo, not the film's red under it
+
+
+def test_a_frame_with_an_effect_is_saved_in_a_project_with_a_transition(tmp_path):
+    from twobyteasr.timeline.studio_media_pool import add_video_clip
+    from twobyteasr.timeline.studio_transitions import set_transition
+    project = _film_and_photo(tmp_path, 'photo.png', {'crop': {'left': 10., 'top': 0., 'right': 0., 'bottom': 0.}})
+    track = project.video_tracks[-1]
+    first = track.clips[0]
+    first.source_out_ms = first.timeline_out_ms = 700
+    second = add_video_clip(project, track.id, first.asset_id, source_in_ms=700, source_out_ms=1500, timeline_in_ms=700)
+    set_transition(project, 'video', track.id, first.id, second.id, duration_ms=200)
+    saved = save_project_frame(export_project_snapshot(project), capture_video_graph(project), 300, tmp_path,
+                               'seam', subtitles=False, ffmpeg=FFMPEG)
+    assert QImage(saved['path']).width() == 320
+
+
+def _photo_alone(tmp_path, name, out_ms):
+    """A two second film with a photo above it that ends at ``out_ms``; no effect anywhere."""
+    project = _film_and_photo(tmp_path, name, {})
+    clip = project.video_tracks[-1].clips[0]
+    clip.source_out_ms = clip.timeline_out_ms = out_ms
+    return project
+
+
+def test_a_photo_is_in_the_saved_frame_late_in_its_clip(tmp_path):
+    """2026-12-12: from ten seconds on the film reader seeks, and FFmpeg cannot seek in most JPG files."""
+    project = _photo_alone(tmp_path, 'photo.jpg', 20000)
+    for milliseconds in (500, 11000):
+        saved = save_project_frame(export_project_snapshot(project), capture_video_graph(project), milliseconds, tmp_path,
+                                   'late', subtitles=False, ffmpeg=FFMPEG)
+        middle = QImage(saved['path']).copy(140, 70, 40, 40)
+        red = [middle.pixelColor(x, y).red() - middle.pixelColor(x, y).green() for x in range(40) for y in range(40)]
+        assert abs(sum(red)/len(red)) < 40
+
+
+@pytest.mark.parametrize('name', ['photo.jpg', 'photo.png'])
+def test_a_film_whose_photo_outlasts_the_video_can_be_exported(tmp_path, name):
+    """2026-12-12: with a picture as the lowest layer the export ended with KeyError 'source_opaque'."""
+    from twobyteasr.exports.studio_render import RenderJob, RenderSettings, run_render_job
+    from twobyteasr.rendering.ass_compiler import compile_ass
+    project = _photo_alone(tmp_path, name, 3000)
+    ass = tmp_path/'empty.ass'
+    ass.write_text(compile_ass(project), encoding='utf-8-sig')
+    made = run_render_job(FFMPEG, RenderJob(str(project.media.path), str(ass), str(tmp_path/'made.mkv'),
+        RenderSettings(container='mkv', encoder='libx264', preset='ultrafast', audio_codec='none', fps=10, quality=0,
+                       pixel_format='yuv444p'), start_seconds=1.5, duration_seconds=1., video_graph=capture_video_graph(project)))
+    last = tmp_path/'last.png'
+    run_hidden_subprocess([str(FFMPEG), '-v', 'error', '-y', '-ss', '0.8', '-i', str(made), '-frames:v', '1', str(last)],
+                          check=True, timeout=20, purpose='photo film pixels')
+    middle = QImage(str(last)).copy(140, 70, 40, 40)
+    seen = [middle.pixelColor(x, y).lightness() for x in range(40) for y in range(40)]
+    assert max(seen)-min(seen) > 60                 # the photo's noise, not black

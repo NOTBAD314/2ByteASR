@@ -58,15 +58,20 @@ def _cover(source_w, source_h, width, height, grow=1.):
     return QRectF((width - wide) / 2, (height - tall) / 2, wide, tall)
 
 
+def soft_size(source_w, source_h, blur) -> tuple[int, int]:
+    """The pixels ``soft`` first reduces a picture to: 256 across at blur 0, 34 at the default 60, 6 at 100."""
+    strength = _level(blur, DEFAULT['blur']) / 100
+    wide = round(6 + 250 * (1 - strength) ** 2.4)
+    return wide, max(4, round(wide * source_h / max(1, source_w)))
+
+
 def soft(picture: QImage, blur) -> QImage:
     """A small smooth copy that reads as a blur once stretched over the canvas.
 
     Its size depends on the blur level only, never on how large the picture was decoded, so the
     preview (a reduced frame) and the export (a full one) blur by the same amount.
     """
-    strength = _level(blur, DEFAULT['blur']) / 100
-    wide = round(6 + 250 * (1 - strength) ** 2.4)        # 256 px across at 0, 34 at the default 60, 6 at 100
-    tall = max(4, round(wide * picture.height() / max(1, picture.width())))
+    wide, tall = soft_size(picture.width(), picture.height(), blur)
     smooth = Qt.TransformationMode.SmoothTransformation
     ignore = Qt.AspectRatioMode.IgnoreAspectRatio
     small = picture.scaled(wide, tall, ignore, smooth)

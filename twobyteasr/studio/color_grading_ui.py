@@ -314,12 +314,16 @@ def _paint_layers(layers, selected, draft, look, stamp, size, *, until_selected=
                 else:adjust()
                 continue
             image,_=decode_frame(layer['source_path'],Fraction(layer['source_ms'],1000))
-            image=content_layer.layer_picture(image,effects,layer['source_ms'],purpose='preview',frame_ms=frame_of(layer))
+            view = content_layer.viewport(effects, *layer_geometry(width,height,layer,image.width(),image.height()), width,height)
+            if view is not None:
+                layer = dict(layer, vector_view=view, picture_size=(image.width(),image.height()))
+            image=content_layer.layer_picture(image,effects,layer['source_ms'],purpose='preview',frame_ms=frame_of(layer),view=view)
             image=puppet_layer.layer_picture(image,effects,layer['source_ms'],purpose='preview')
             image=redacted_frame(image,effects,layer['source_ms'],layer.get('source_w',0),layer.get('source_h',0))
             chroma=effects.get('chromaKey') or {}
-            if chroma.get('enabled'):image=apply_chroma_key(image,chroma)
-            image=image.scaled(width,height,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+            if chroma.get('enabled') and not puppet_layer.video_texture(effects):image=apply_chroma_key(image,chroma)
+            if view is None and not puppet_layer.video_texture(effects):
+                image=image.scaled(width,height,Qt.KeepAspectRatio,Qt.SmoothTransformation)
             image=layer_crop.picture(image,dict(layer,effects=effects))
             if chosen and picture is None:
                 picture=before_look(image,effects,local_ms,layer)

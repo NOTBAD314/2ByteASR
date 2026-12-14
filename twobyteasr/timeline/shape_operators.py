@@ -62,6 +62,14 @@ NUMBERS = {
     'twist': dict(angle=(60., -36000., 36000.), center_x=(0., -_FAR, _FAR), center_y=(0., -_FAR, _FAR)),
     'wiggle': dict(size=(10., 0., _FAR), detail=(4., 0., 1000.), speed=(2., 0., 100.), correlation=(.3, 0., 1.),
                    phase=(0., -36000., 36000.), seed=(0., 0., 99999.)),
+    'wave': dict(size=(10., 0., _FAR), wavelength=(80., .1, _FAR), phase=(0., -36000., 36000.), speed=(0., -100., 100.)),
+    'roughen': dict(size=(5., 0., _FAR), detail=(12., 1., 1000.), seed=(0., 0., 99999.), phase=(0., -36000., 36000.)),
+    'bend': dict(amount=(.3, -1., 1.), horizontal=(0., -1., 1.), vertical=(0., -1., 1.),
+                 center_x=(0., -_FAR, _FAR), center_y=(0., -_FAR, _FAR)),
+    'mirror': dict(angle=(0., -36000., 36000.), center_x=(0., -_FAR, _FAR), center_y=(0., -_FAR, _FAR),
+                   count=(6., 2., 100.)),
+    'scatter': dict(x=(40., 0., _FAR), y=(40., 0., _FAR), rotation=(15., 0., 36000.), scale=(.1, 0., 1.), seed=(0., 0., 99999.)),
+    'trim_op': dict(end=(.7, 0., 1.), start=(0., 0., 1.), offset=(0., -1000., 1000.)),
     'merge': {},
 }
 CHOICES = {
@@ -69,12 +77,43 @@ CHOICES = {
     'offset': dict(join=('miter', ('miter', 'round', 'bevel'))),
     'zigzag': dict(smooth=(False, (False, True))),
     'wiggle': dict(smooth=(True, (False, True))),
+    'wave': dict(direction=('horizontal', ('horizontal', 'vertical', 'path')), waveform=('sine', ('sine', 'triangle', 'square'))),
+    'roughen': dict(smooth=(False, (False, True))),
+    'mirror': dict(mode=('horizontal', ('horizontal', 'vertical', 'radial'))),
+    'trim_op': dict(mode=('simultaneous', ('simultaneous', 'individual'))),
     'merge': dict(mode=('add', MERGE_MODES)),
 }
 TYPES = tuple(NUMBERS)
 TITLES = dict(repeater='中继器', offset='偏移路径', round='圆角', zigzag='Z 字形', pucker='收缩膨胀', twist='扭转',
-              wiggle='摆动路径', merge='合并路径')
-_PINNED = ('repeater', 'twist')
+              wiggle='摆动路径', merge='合并路径', wave='波浪变形', roughen='毛边', bend='弧形弯曲',
+              mirror='镜像', scatter='随机散射', trim_op='修剪路径')
+_PINNED = ('repeater', 'twist', 'bend', 'mirror')
+_EXTENDED = frozenset(('wave', 'roughen', 'bend', 'mirror', 'scatter', 'trim_op'))
+
+
+def pack(layer):
+    """Store new effects beside ops with their indices. Older readers reject unknown ops."""
+    items = []
+    for item in layer['doc']['items']:
+        ops = item.get('ops') or []
+        extra = [[at, op] for at, op in enumerate(ops) if op['type'] in _EXTENDED]
+        if extra:
+            item = dict(item, extra_ops=extra, ops=[op for op in ops if op['type'] not in _EXTENDED])
+        items.append(item)
+    return dict(layer, doc=dict(layer['doc'], items=items))
+
+
+def unpack(ops, extra):
+    if not isinstance(extra, list) or not isinstance(ops or [], list) or len(extra)+len(ops or []) > MAX_OPS:
+        raise ValueError('路径效果格式不对')
+    merged = list(ops or [])
+    previous = -1
+    for entry in extra:
+        if not isinstance(entry, list) or len(entry) != 2 or type(entry[0]) is not int or not previous < entry[0] <= len(merged):
+            raise ValueError('路径效果次序不对')
+        previous = entry[0]
+        merged.insert(previous, entry[1])
+    return merged
 
 
 # ---------------------------------------------------------------- checking
@@ -202,7 +241,9 @@ def frame_at(ops, source_ms, paths, sample):
             found.append(dict(type=kind, angle=at['angle'], center=[cx+at['center_x'], cy+at['center_y']]))
         else:
             entry = dict(type=kind, **at, **{field: op[field] for field in CHOICES.get(kind, {})})
-            if kind == 'wiggle':
+            if kind in ('bend', 'mirror'):
+                entry['center'] = [cx + entry.pop('center_x'), cy + entry.pop('center_y')]
+            if kind in ('wiggle', 'wave'):
                 entry['time'] = source_ms/1000
             found.append(entry)
     return found
@@ -210,7 +251,7 @@ def frame_at(ops, source_ms, paths, sample):
 
 def moves(ops):
     """Whether the operators look different from one moment to the next."""
-    return any(op['on'] and (op.get('keys') or (op['type'] == 'wiggle' and op['speed'] > 0 and op['size'] > 0)) for op in ops)
+    return any(op['on'] and (op.get('keys') or (op['type'] in ('wiggle', 'wave') and op['speed'] and op['size'] > 0)) for op in ops)
 
 
 def key_times(ops):
@@ -226,6 +267,11 @@ def copies_at(ops, source_ms, sample):
             continue
         if op['type'] == 'merge':
             asked = drawn = 1
+        elif op['type'] == 'mirror':
+            count = sample((op.get('keys') or {}).get('count'), source_ms, op['count'])
+            copies = int(count+.5) if op['mode'] == 'radial' else 2
+            asked *= copies
+            drawn *= min(copies, max(1, MAX_COPIES//max(1, drawn)))
         elif op['type'] == 'repeater':
             copies = math.ceil(sample((op.get('keys') or {}).get('copies'), source_ms, op['copies']))
             asked *= copies
@@ -254,7 +300,11 @@ def new_op(kind, box=None):
         op['amount'] = part(.08)
     elif kind == 'round':
         op['radius'] = part(.2)
-    elif kind in ('zigzag', 'wiggle'):
+    elif kind == 'mirror':
+        op['center_x'] = width/2
+    elif kind == 'wave':
+        op.update(size=part(.08), wavelength=part(.6))
+    elif kind in ('zigzag', 'wiggle', 'roughen'):
         op['size'] = part(.05)
     return op
 

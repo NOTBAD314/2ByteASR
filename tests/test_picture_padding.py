@@ -222,6 +222,15 @@ def test_scale_past_the_limit_is_refused():
         assert refused.value.code == 'scale'
 
 
+def test_a_scale_that_stays_may_be_at_the_limit():
+    """A filled crop shows the same box with and without margins: nothing is written, so nothing can pass the limit."""
+    crop, shake = dict(left=10., right=10., top=10., bottom=10., zoom_to_fill=True), {'video_keyframe_modifiers': {'scale': dict(kind='wiggle', amplitude=.5, frequency=2.)}}
+    made, _effects = padded(VideoTransform(scale_x=15., scale_y=15.), dict(crop=crop, **shake), even(400, 300), (1920, 1080))
+    assert (made.scale_x, made.scale_y) == (15., 15.)
+    with pytest.raises(CannotPad):
+        padded(VideoTransform(scale_x=15., scale_y=15.), shake, even(400, 300), (1920, 1080))
+
+
 def test_an_adjustment_layer_is_the_canvas_not_a_picture():
     effects = {'fxLayer': 'adjustment', 'object_masks': [{'id': 'm'}], 'crop': dict(left=10)}
     old = VideoTransform(scale_x=2., anchor_x=.1)
@@ -333,6 +342,40 @@ def test_children_of_a_mask_stay_on_it(sized, space):
             same_place(clips, after, 'parent', pad, canvas, close=4e-6)
 
 
+AT_THE_BOTTOM = {
+    'resting': tracked((0, (.2, .3, .5, 1.)), (700, (.2, .3, .5, 1.)), feather=12.),
+    'resting in a corner': tracked((0, (.6, .5, 1., 1.)), expand=-9),
+    'resting ellipse': tracked((0, (.2, .3, .7, 1.1)), kind='ellipse', feather=20.),
+    'moving along': tracked((0, (.1, .3, .5, 1.)), (900, (.5, .1, .9, 1.)), feather=12.),
+    'moving away': tracked((100, (.1, .3, .5, 1.)), (600, (.1, .3, .5, 1.)), (1400, (.5, .1, .9, .7)), edge=-40),
+}
+
+
+@pytest.mark.parametrize('sized', (True, False))
+@pytest.mark.parametrize('space', (0, 3))
+@pytest.mark.parametrize('name', AT_THE_BOTTOM)
+def test_children_of_a_mask_that_is_drawn_on_stay_on_it(name, space, sized):
+    """The outline goes on into the margin, so its middle and size are others."""
+    canvas, rng = CANVASES['16:9'], random.Random(5)
+    row = AT_THE_BOTTOM[name]
+    clips = people(rng, PICTURES, space=space)
+    clips[1]['effects']['object_masks'] = [row]
+    hang(clips, 'parent', 'grand', 350, canvas)
+    hang(clips, 'child', 'parent', 450, canvas, mask_id='m', follow_size=sized)
+    changed_since = copy.deepcopy(clips)            # the mask was made larger after binding: the child has moved
+    for key in changed_since[1]['effects']['object_masks'][0]['keys']:
+        key['shape']['coords'][0] -= .15
+    for project in (clips, changed_since):
+        for pad in (even(*project[1]['size']), Padding(*project[1]['size'], 40, 300, 7, 11)):
+            after = pad_clip(project, 'parent', pad, canvas)
+            first, *others = after[1]['effects']['object_masks']
+            assert first['id'] == 'm' and first['keys'][0]['shape'] != padded(
+                VideoTransform(), {'object_masks': [dict(row, feather=0., expand=0, edge=0)]}, pad, canvas)[1]['object_masks'][0]['keys'][0]['shape']
+            assert [object_masks.ObjectMask.from_dict(other).use for other in others] == ['none']*name.startswith('moving')
+            assert all(not object_masks.ObjectMask.from_dict(other).active_at(ms) for other in others for ms in (0, 500, 90_000))
+            same_place(project, after, 'parent', pad, canvas, close=4e-6)
+
+
 def test_a_mask_that_moved_to_the_padded_clip():
     """``Family`` finds a mask that was cut out to a layer of its own there; the link still names the old layer."""
     canvas, rng = CANVASES['16:9'], random.Random(5)
@@ -433,11 +476,14 @@ def test_a_solid_box_is_cut_to_the_old_picture():
     for frames in (
             [(0, .5, .5, .9, .3), (1000, .9, .2, .9, .9)], [(0, -.3, .2, .4, .5), (400, -.4, .2, .4, .5), (800, .8, .7, .5, .5)],
             [(0, 1., .2, .3, .3), (300, .2, .2, .3, .3), (700, -.3, .2, .3, .3), (1300, -.3, .2, .3, .3), (1500, .4, -.2, .2, .4)],
-            [(0, -.9, -.9, 1., 1.), (977, .7, .9, 1., 1.)], [(0, 1., 0., .2, .2)]):
+            [(0, -.9, -.9, 1., 1.), (977, .7, .9, 1., 1.)], [(0, 1., 0., .2, .2)],
+            *([(500, *waiting, .3, .4), (1200, .3, .3, .3, .4)] for waiting in ((1., .3), (-.3, .3), (.3, 1.), (.3, -.4)))):
         box = dict(id='r', kind='solid', start_ms=0, end_ms=2000, keyframes=[dict(zip('txywh', row)) for row in frames])
         made = padded(VideoTransform(), {'redactions': [box]}, pad, (16, 9))[1]['redactions']
         assert len({row['id'] for row in made}) == len(made) and made[0]['id'] == 'r'
         for ms in (*range(0, 2000, 57), 399, 400, 401, 1999):
+            if not redaction.active_redactions({'redactions': [box]}) or frames[0][0] == 500 and ms < 500:
+                assert not any(redaction.rect_at(row, ms) for row in made), 'out of the picture not even a line'
             planes = [np.zeros((high, wide, 4), np.uint8) for wide, high in ((1000, 600), pad.size)]
             for plane, boxes in zip(planes, ([box], made)):
                 redaction.apply_redactions_array(plane, ms, redaction.active_redactions({'redactions': boxes}), plane.shape[1], plane.shape[0])
@@ -463,13 +509,14 @@ def test_masks_keep_their_pixels():
             shapes.append(Shape.bitmap(smaller))
         for shape in shapes:
             prompts = ((.2, .3, .4, .5), ((.25, .35, 1), (.1, .9, 0)))
-            mask = object_masks.ObjectMask('m', (Key(0, shape, prompts=prompts),), 'none', 3., 2, True, 0, 100, edge=5).to_dict()
+            mask = object_masks.ObjectMask('m', (Key(0, shape, prompts=prompts),), 'none', 3., -2, True, 0, 100, edge=5).to_dict()
             made = padded(VideoTransform(), {'object_masks': [mask]}, pad, (16, 9))[1]['object_masks'][0]
             assert {name: value for name, value in made.items() if name != 'keys'} == {name: value for name, value in mask.items() if name != 'keys'}
             new = object_masks.ObjectMask.from_dict(made).keys[0]
             first, second = object_masks.raster(shape, size), object_masks.raster(new.shape, pad.size)
             inner = second[pad.top:pad.top+size[1], pad.left:pad.left+size[0]].astype(int)
-            assert (np.abs(first-inner) > 3).mean() < 1e-4, (size, shape.kind, shape.coords)
+            away = np.abs(first-inner)          # the contour that leaves the picture is cut there: its curves get other steps
+            assert (away > 3).mean() < 1e-4 or new.shape.kind == 'pen' and away.mean() < .1, (size, shape.kind, shape.coords)
             assert new.prompts[0] == pytest.approx((pad.x(.2), pad.y(.3), pad.x(.4), pad.y(.5)))
             assert new.prompts[1] == ((pad.x(.25), pad.y(.35), 1), (pad.x(.1), pad.y(.9), 0))
 
@@ -487,6 +534,28 @@ def test_a_mask_that_only_moves_still_only_moves():
     made = padded(VideoTransform(), {'object_masks': [object_masks.ObjectMask('m', tuple(rows)).to_dict()]}, pad, (16, 9))[1]['object_masks']
     first, second = (key.shape for key in object_masks.ObjectMask.from_dict(made[0]).keys)
     assert first.data == second.data and first.crop != second.crop and first.size == pad.size
+
+
+def test_only_a_soft_or_smaller_mask_is_drawn_on():
+    """Others are cut off at the border of the picture as before, and so they keep their outline."""
+    pad = even(400, 300)
+    for values, drawn_on in ((dict(), False), (dict(expand=20), False), (dict(edge=30), False), (dict(invert=True), False),
+                             (dict(feather=.5), True), (dict(expand=-1), True), (dict(edge=-1), True)):
+        mask = tracked((0, (.2, .3, .9, 1.)), **values)
+        made, = padded(VideoTransform(), {'object_masks': [mask]}, pad, (16, 9))[1]['object_masks']
+        assert made['keys'][0]['shape']['coords'] == pytest.approx([pad.x(.2), pad.y(.3), pad.x(.9), 1. if drawn_on else pad.y(1.)])
+
+
+def test_a_drawn_on_mask_that_only_moves_still_only_moves():
+    pad, rows = even(400, 300), []
+    for ms, x in ((0, 40), (500, 120)):
+        plane = np.zeros((300, 400), np.uint8)
+        plane[180:, x:x+90] = np.linspace(0, 255, 90)
+        rows.append(object_masks.Key(ms, object_masks.Shape.bitmap(plane)))
+    mask = object_masks.ObjectMask('m', tuple(rows), feather=9.).to_dict()
+    made = padded(VideoTransform(), {'object_masks': [mask]}, pad, (16, 9))[1]['object_masks']
+    first, second = (key.shape for key in object_masks.ObjectMask.from_dict(made[0]).keys)
+    assert first.data == second.data and (first.crop[3], second.crop[3]) == (pad.size[1], pad.size[1])
 
 
 # ---- the table
@@ -543,11 +612,48 @@ def test_every_preset_and_tool_is_classified():
     from twobyteasr.playback.looks_engine import TOOLS
     from twobyteasr.playback.video_effects_catalog import CATALOG
     presets = {key for key, preset in CATALOG.items() if preset.kind == 'effect'}
-    assert presets-picture_padding.SIZED_PRESETS == {       # these work on single pixels (edge_ink, emboss: on neighbours)
+    assert presets-picture_padding.SIZED_PRESETS == {       # these work on single pixels (emboss: on neighbours)
         'exposure', 'saturation', 'mono', 'sepia', 'invert', 'warm', 'cool', 'bleach', 'teal_orange', 'duotone', 'posterize', 'solarize',
-        'shadows', 'highlights', 'fade_film', 'hue_rotate', 'cross_process', 'film_grain', 'edge_ink', 'emboss'}
+        'shadows', 'highlights', 'fade_film', 'hue_rotate', 'cross_process', 'emboss'}
     assert set(TOOLS)-picture_padding.SIZED_TOOLS == {'primary', 'qualifier', 'aberration', 'grade', 'print', 'lut', 'fade'}
     assert picture_padding.SIZED_PRESETS < presets and picture_padding.SIZED_TOOLS < set(TOOLS)
+
+
+def test_effects_that_will_look_different_are_named():
+    preset, look = dict(id='vignette', enabled=True, params={}), dict(version=1, tools=dict(radial=dict(exposure=1.), print={}, leak=dict(on=False), grain=dict(amount=0.)))
+    changed = picture_padding.changed_look
+    assert changed({}) == changed(None) == [] == changed(dict(fxStack=[dict(preset, enabled=False)], looksV1=dict(look, on=False)))
+    assert changed(dict(fxStack=[dict(id='exposure'), preset, dict(id='contrast'), preset, 'damaged', dict(id='sharpen'), dict(id='film_grain')])) == ['vignette', 'contrast']
+    assert changed(dict(looksV1=look)) == ['radial']
+    assert changed(dict(colorShadersV1=[dict(id='studio.sepia'), dict(id='studio.vignette'), dict(id='mine')], colorOfxFiltersV1=[dict(id='com.x.glow')])) \
+        == ['studio.vignette', 'mine', 'com.x.glow']
+    assert changed(dict(fxLayer='adjustment', fxStack=[preset], looksV1=look)) == [], 'an adjustment layer gets no margins'
+    assert changed(dict(redactions=[{}], object_masks=[{}], crop=dict(left=5))) == [], 'these are converted'
+
+
+def test_transitions_that_will_look_different_are_named():
+    def seam(left, right, look=None, **more):
+        return dict(edge='seam', left_clip_id=left, right_clip_id=right, **({'look': look} if look else {}), **more)
+    changed = picture_padding.changed_seams
+    assert changed('b', []) == changed('b', [seam('a', 'b'), seam('b', 'c', dict(id='push', direction='up'))]) == []
+    assert changed('b', [seam('a', 'b', dict(id='glitch')), seam('b', 'c', dict(id='film_roll')), seam('c', 'd', dict(id='glitch'))]) == ['glitch', 'film_roll']
+    assert changed('b', [seam('a', 'b', dict(id='glitch')), seam('b', 'c', dict(id='glitch'))]) == ['glitch'], 'once'
+    assert changed('b', [seam('a', 'b', dict(id='linear_wipe'))]) == ['linear_wipe']
+    assert changed('a', [seam('a', 'b', dict(id='linear_wipe'))]) == [], 'it only covers the earlier clip'
+    assert changed('b', [seam('a', 'b', dict(id='of a later version')), seam('b', 'c', 'damaged')]) == ['of a later version', 'damaged']
+    assert changed('b', [dict(edge='in', right_clip_id='b', look=dict(id='glitch')), dict(edge='out', left_clip_id='b')]) == []
+
+
+def test_every_id_that_can_be_named_has_a_label():
+    from twobyteasr.playback.looks_engine import TOOLS
+    from twobyteasr.playback.video_effects_catalog import CATALOG
+    from twobyteasr.plugins.shader_plugins import BUILTINS
+    assert picture_padding.UNSEEN_PRESETS < picture_padding.SIZED_PRESETS < set(CATALOG) and picture_padding.UNSEEN_TOOLS < picture_padding.SIZED_TOOLS < set(TOOLS)
+    assert {plugin.id for plugin in BUILTINS}-picture_padding.SINGLE_PIXEL_SHADERS == {'studio.vignette'}
+    assert set(CATALOG) & set(TOOLS) & picture_padding.SIZED_TOOLS == {'bloom', 'vignette'}
+    from twobyteasr.studio.studio_transition_ui import LOOK_TEXT
+    seams = {key for key, preset in CATALOG.items() if preset.kind == 'transition'}
+    assert not seams & set(LOOK_TEXT) and picture_padding.SAME_SEAMS < picture_padding.SAME_SEAMS_EARLIER < seams | set(LOOK_TEXT)
 
 
 def test_other_effects_are_carried_over():

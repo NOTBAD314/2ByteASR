@@ -14,7 +14,8 @@ def geometry(timeline, track_id, row, value=None):
 
 def _track_clips(timeline, track_id):
     drag = getattr(timeline, '_clip_drag', None)
-    snapshot = drag.get('snapshot') if drag else None
+    from .timeline_lane_target import painting_snapshot
+    snapshot = painting_snapshot(drag)
     tracks = snapshot[1] if snapshot else timeline.project.audio_tracks
     track = next((item for item in tracks if item.id == track_id), None)
     return list(track.clips) if track is not None else []

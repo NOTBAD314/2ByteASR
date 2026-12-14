@@ -27,7 +27,7 @@ import sys
 import threading
 import time
 
-SHOW_WAIT_S = .15            # the longest the GUI thread waits for the helper's first picture
+SHOW_WAIT_S = .025            # the longest the GUI thread waits for the helper's first picture
 ENV = 'TWOBYTEASR_BUNNY_AWAY'
 
 
@@ -72,7 +72,9 @@ class BunnyAway:
     def _next_slice(self, ms: int | None = None) -> None:
         from PySide6.QtCore import QTimer
         from ..design import bunny_loop
-        QTimer.singleShot(bunny_loop.SLICE_GAP_MS if ms is None else ms, self.puck.carrier, self._slice)
+        pending = self.render
+        QTimer.singleShot(bunny_loop.SLICE_GAP_MS if ms is None else ms, self.puck.carrier,
+                          lambda: self._slice() if pending is self.render else None)
 
     def _slice(self) -> None:
         from ..design import bunny_loop
@@ -85,6 +87,10 @@ class BunnyAway:
                 return
             if render.mascot.drawn_away or render.mascot.held_still or not bunny_loop.drawable(render.mascot):
                 self._next_slice(250)                # not while she stands still, is away or holds something
+                return
+            from ..design.transitions import recent_transition
+            if recent_transition(.1):
+                self._next_slice(110)
                 return
             loop = render.step()
         except RuntimeError:
@@ -100,15 +106,21 @@ class BunnyAway:
         self.helper.load(loop)
 
     # ------------------------------------------------------------ while a project loads
+    def ready_for(self, mascot) -> bool:
+        """Never stop the live widget for an old pose, size, DPI or pending load."""
+        from ..design import bunny_loop
+        loop, helper, carrier = self.loop, self.helper, getattr(self.puck, 'carrier', None)
+        return bool(enabled() and loop is not None and helper is not None and carrier is not None
+                    and helper.ready(loop.key) and mascot.parentWidget() is carrier
+                    and carrier.isVisible() and bunny_loop.loop_key(mascot) == loop.key
+                    and bunny_loop.drawable(mascot))
+
     def begin(self, mascot) -> bool:
         """Her loop is up in the helper's window, on her clock's frame (True), or nothing changed."""
         from ..design import bunny_loop
-        loop, helper, carrier = self.loop, self.helper, getattr(self.puck, 'carrier', None)
-        if (not enabled() or loop is None or helper is None or carrier is None
-                or not helper.ready(loop.key) or mascot.parentWidget() is not carrier
-                or not carrier.isVisible() or bunny_loop.loop_key(mascot) != loop.key
-                or not bunny_loop.settle(mascot)):          # a fidget or a turn of the ears ends here
+        if not self.ready_for(mascot) or not bunny_loop.settle(mascot):
             return False
+        loop, helper, carrier = self.loop, self.helper, self.puck.carrier
         ratio = carrier.devicePixelRatioF()
         at = mascot.mapTo(carrier, loop.crop.topLeft())
         offset = time.perf_counter() - (mascot.clock() - mascot._started)
@@ -142,6 +154,7 @@ class _Helper:
         self._loaded = None          # the key of the loop the helper holds
         self._number = 0
         self._shown = threading.Event()
+        self.last_presentation_ms = ()
         self._lock = threading.Lock()
 
     def alive(self) -> bool:
@@ -182,6 +195,8 @@ class _Helper:
                                     os.remove(os.path.join(self.folder, f'loop-{old}{suffix}'))
                                 except OSError:
                                     pass
+                    elif words[0] == 'frames':
+                        self.last_presentation_ms = tuple(map(float, words[1:]))
                     elif words[0] == 'shown':
                         self._shown.set()
             except (OSError, ValueError):
@@ -386,7 +401,10 @@ def child_main(folder: str) -> int:
     sys.stdout.flush()
 
     frames, blinks, size = [], {}, (0, 0)
-    fps, loop_s = 30, 2.4
+    fps, loop_s = 60, 2.4
+    # Diagnostic evidence for native submissions, independent of Qt timer callbacks.
+    trace = os.environ.get('TWOBYTEASR_NAVIGATION_TRACE') == '1'
+    submitted = []
     bitmap = bits = None
     playing = None                   # (owner, dx, dy, offset)
     shown = False
@@ -409,14 +427,17 @@ def child_main(folder: str) -> int:
                     base = os.path.join(folder, f'loop-{int(words[1])}')
                     with open(base + '.json', encoding='utf-8') as handle:
                         meta = json.load(handle)
-                    with open(base + '.bin', 'rb') as handle:
-                        data = handle.read()
                     width, height = int(meta['width']), int(meta['height'])
                     one = width * height * 4
                     count = int(meta['frames'])
-                    frames = [data[i * one:(i + 1) * one] for i in range(count)]
-                    blinks = {int(k): data[(count + i) * one:(count + i + 1) * one]
-                              for i, k in enumerate(meta['blinks'])}
+                    with open(base + '.bin', 'rb') as handle:
+                        def picture_bytes():
+                            picture = handle.read(one)
+                            if len(picture) != one:
+                                raise ValueError('incomplete mascot frame')
+                            return picture
+                        frames = [picture_bytes() for _ in range(count)]
+                        blinks = {int(k): picture_bytes() for k in meta['blinks']}
                     fps, loop_s = int(meta['fps']), float(meta['loop_s'])
                     if (width, height) != size:
                         if bitmap:
@@ -432,8 +453,13 @@ def child_main(folder: str) -> int:
                 elif word == 'show' and len(words) == 5 and frames:
                     playing = (int(words[1]), int(words[2]), int(words[3]), float(words[4]))
                     last, stacked_at = None, 0.0
+                    submitted.clear()
                 elif word == 'hide':
                     playing = None
+                    if trace and submitted:
+                        sys.stdout.write('frames ' + ' '.join(map(str, submitted)) + '\n')
+                        sys.stdout.flush()
+                        submitted.clear()
                     if shown:
                         user.ShowWindow(hwnd, 0)
                         shown = False
@@ -465,8 +491,14 @@ def child_main(folder: str) -> int:
                 ctypes.memmove(bits, picture, len(picture))
                 point, origin = wintypes.POINT(x, y), wintypes.POINT(0, 0)
                 extent = wintypes.SIZE(*size)
-                user.UpdateLayeredWindow(hwnd, None, ctypes.byref(point), ctypes.byref(extent), memory,
-                                         ctypes.byref(origin), 0, ctypes.byref(blend), 2)     # ULW_ALPHA
+                drawn = user.UpdateLayeredWindow(hwnd, None, ctypes.byref(point), ctypes.byref(extent), memory,
+                                                 ctypes.byref(origin), 0, ctypes.byref(blend), 2)  # ULW_ALPHA
+                if not drawn:
+                    # No picture on screen yet. Do not acknowledge the handoff.
+                    # The command queue's bounded wait paces any retries.
+                    continue
+                if trace and len(submitted) < 1800:
+                    submitted.append(round(time.perf_counter() * 1000, 3))
                 last = (index, blink, x, y)
             now = time.perf_counter()
             if not shown or now - stacked_at > .1:

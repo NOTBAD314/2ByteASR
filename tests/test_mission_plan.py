@@ -50,3 +50,27 @@ def test_finish_tab_focuses_only_on_terms_and_saved_plan():
     legacy_payload["pipeline_summary"] = "legacy banner text"
     from_legacy = MissionPlan.from_state_dict(legacy_payload)
     assert from_legacy is not None and not hasattr(from_legacy, "pipeline_summary")
+
+
+def test_queued_receipt_scroll_stops_when_panel_is_destroyed(monkeypatch):
+    import sys
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QWidget
+    from shiboken6 import isValid
+    from twobyteasr.studio.mission_strip_ui import FinishChecklistPanel
+    app = QApplication.instance() or QApplication([])
+    parent = QWidget()
+    panel = FinishChecklistPanel(parent)
+    panel.set_plan(MissionPlan([], series_id='s', series_name='sample'), receipt={'lines': ['test']})
+    parent.show()
+    app.processEvents()
+    assert panel._receipt_card is not None
+    errors = []
+    monkeypatch.setattr(sys, 'excepthook', lambda kind, exc, tb: errors.append(str(exc)))
+    panel.reveal_receipt()
+    parent.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    QTest.qWait(150)
+    assert not isValid(panel)
+    assert errors == []

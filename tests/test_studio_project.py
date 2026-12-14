@@ -98,7 +98,7 @@ def test_save_keeps_previous_valid_project_as_backup(tmp_path):
     assert load_project(path).cues[0].text == "人工修改"
 
 
-@pytest.mark.parametrize("failures", [1, 4])
+@pytest.mark.parametrize("failures", [1, 7])
 def test_formal_revision_retries_windows_share_lock_without_losing_previous_file(tmp_path, monkeypatch, failures):
     from twobyteasr.projects.studio_project import save_project_revision
     from twobyteasr.projects.studio_revisions import StudioRevisionStore
@@ -129,7 +129,7 @@ def test_formal_revision_retries_windows_share_lock_without_losing_previous_file
     else:
         with pytest.raises(PermissionError, match="sharing lock"):
             save_project_revision(revision, path, compact=True)
-        assert len(attempts) == 4
+        assert len(attempts) == 7      # 0.6 s: a virus scanner or sync tool usually lets go by then
         assert path.read_bytes() == original
     assert not list(tmp_path.glob(".2byte-*.tmp"))
 

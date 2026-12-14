@@ -274,10 +274,27 @@ def publish_fields(page,delta):
     if not install_table_root(model,delta.caption_revision,ids=ids):
         model.refresh()
     page.session._cue_lookup=runtime.read_by_id
-    if not page.timeline.publish_caption_view(runtime,ids):
+    published = page.timeline.publish_caption_view(runtime, ids)
+    if not published:
         page.timeline.refresh_media_graph(runtime=runtime)
-    if page.timeline.isVisible():page.timeline.repaint()       # the words before the panels
-    page.cue_controller.consume_state_delta(delta)
+    # A timeline text commit has already scheduled its damage with update().
+    # Let Qt combine that paint with the final row/selection refresh instead
+    # of flushing the whole window in the middle of the undo command.
+    batching = getattr(page.cue_controller, '_timeline_commit', None)
+    # A burst of commits can also be reversed in rapid succession. The
+    # committed model already invalidated the exact text span. Do not force
+    # a second synchronous window flush for each single-row text revision.
+    from ..projects.studio_runtime_state import DirtyDomain
+    single_text = (published and len(ids) == 1 and delta.dirty & DirtyDomain.CUE_CONTENT
+                   and getattr(getattr(page, '_caption_scene', None), 'active', False)
+                   and not delta.dirty & (DirtyDomain.CUE_TIMING | DirtyDomain.CUE_STYLE | DirtyDomain.CUE_MODEL))
+    if page.timeline.isVisible() and not (single_text or (published and batching and batching in ids)):
+        page.timeline.repaint_published_captions()  # the words before the panels
+    timer = getattr(page, '_caption_presentation_timer', None)
+    pending = timer is not None and timer.isActive() and not timer.interval()
+    page.cue_controller.consume_state_delta(delta, timeline_published=published)
+    if single_text and not batching and not pending:
+        page.cue_controller._coalesce_offscreen_frame(next(iter(ids)))
 
 
 def publish(page,delta):

@@ -198,6 +198,10 @@ class _ComponentCard(QFrame):
         row = QHBoxLayout(self)
         row.setContentsMargins(14, 10, 14, 10)
         row.setSpacing(16)
+        from .model_icons import component_tile_pixmap
+        self.icon = QLabel(self)
+        self.icon.setPixmap(component_tile_pixmap(component_id, 44, self.devicePixelRatioF()))
+        row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
         text = QVBoxLayout()
         text.setSpacing(4)
         self.title_label = QLabel()
@@ -452,17 +456,15 @@ def show_in_workshop(page) -> ComponentsPanel:
     elif not panel.isHidden():
         page.components_tab.setChecked(True)  # a click on the checked tab unchecked it
         return panel
-    from ..design.transitions import content_change
-    with content_change(content):
-        group = page.tab_group
-        group.setExclusive(False)  # an exclusive group cannot uncheck its checked button
-        for button in group.buttons():
-            button.setChecked(False)
-        group.setExclusive(True)
-        page.components_tab.setChecked(True)
-        scroll.hide()
-        _hide_model_tools(page)
-        panel.show()
+    group = page.tab_group
+    group.setExclusive(False)  # an exclusive group cannot uncheck its checked button
+    for button in group.buttons():
+        button.setChecked(False)
+    group.setExclusive(True)
+    page.components_tab.setChecked(True)
+    scroll.hide()
+    _hide_model_tools(page)
+    panel.show()
     if not built:
         panel.refresh()
     return panel

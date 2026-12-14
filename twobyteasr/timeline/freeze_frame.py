@@ -76,16 +76,23 @@ def freeze_asset(pixels, *, source_asset_id='', source_name='', source_ms=0, dir
                       {'has_audio': False})
 
 
-def frame_pixels(path, seconds):
-    """The exact source frame shown at ``seconds``, as BGRA pixels at its display size."""
+def frame_pixels(path, seconds, effects=None, *, clear=False):
+    """The exact source frame shown at ``seconds``, as BGRA pixels at its display size. With a puppet in
+    ``effects`` it is the frame drawn at that moment, whose margins are clear. ``clear``: the source may have
+    clear parts, and they stay clear."""
     import numpy as np
     from PySide6.QtGui import QImage
     from ..exports.frame_export import decode_frame
+    from ..media.animated_gif import is_frame_image
+    from ..playback import puppet_layer
     image, receipt = decode_frame(path, seconds)
+    if puppet_layer.has_puppet(effects):
+        image = puppet_layer.layer_picture(image, effects, float(seconds)*1000, purpose='export')
     image = image.convertToFormat(QImage.Format_ARGB32)
     plane = np.frombuffer(image.constBits(), np.uint8, image.sizeInBytes()).reshape(image.height(), image.bytesPerLine())
     pixels = plane[:, :image.width()*4].reshape(image.height(), image.width(), 4).copy()
-    pixels[:, :, 3] = 255
+    if not (clear or is_frame_image(path)):
+        pixels[:, :, 3] = 255
     return pixels, receipt
 
 
@@ -147,7 +154,8 @@ def freeze_at(project, position_ms, preferred_clip_id=None, *, directory=None, d
         raise ValueError('播放头不在这个片段里。')
     if is_freeze(asset):
         source_ms = 0                                          # a freeze of a freeze is the same picture
-    pixels, receipt = frame_pixels(asset.canonical_source, Fraction(int(source_ms), 1000))
+    pixels, receipt = frame_pixels(asset.canonical_source, Fraction(int(source_ms), 1000), clip.effects,
+                                   clear=is_freeze(asset))
     picture = freeze_asset(pixels, source_asset_id=asset.asset_id, source_name=asset.display_name,
                            source_ms=round(receipt['frame_seconds']*1000), directory=directory)
     return FreezeFrameCommand(project, picture, int(position_ms), track.id, transform=clip.transform, duration_ms=duration_ms)

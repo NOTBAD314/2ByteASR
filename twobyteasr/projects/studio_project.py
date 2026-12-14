@@ -14,6 +14,8 @@ import subprocess
 import tempfile
 import threading
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -58,7 +60,7 @@ def parse_ass_dialogue_line(line: str) -> tuple[int, int, str, str, str] | None:
     if start_ms is None or end_ms is None:
         return None
     text = re.sub(r'\\(\\|N|n|h)', lambda match: '\\' if match[1] == '\\' else ' ',
-                  _ASS_OVERRIDE_TAG_RE.sub("", fields[9])).strip()
+                  _ASS_OVERRIDE_TAG_RE.sub("", fields[9]).replace("\\\u2060", "\\\\")).strip()
     return start_ms, end_ms, fields[3].strip(), fields[4].strip(), text
 
 
@@ -710,6 +712,21 @@ def _primary_media_asset(project: SubtitleProject) -> MediaAsset | None:
     return project.media_pool[0] if project.media_pool else None
 
 
+def film_size(video_metadata: Mapping[str, Any] | None) -> tuple[int, int]:
+    """Width and height an asset gives a project that has none of its own, 0 where it does not say.
+
+    The still of a puppet is larger than its picture, by margins the picture can move into; its mark
+    remembers the picture's size (studio/puppet_make.py), so the film stays as large as it was.
+    """
+    metadata = video_metadata or {}
+    mark = metadata.get("puppet")
+    picture = mark.get("picture") if isinstance(mark, Mapping) else None
+    if (isinstance(picture, (list, tuple)) and len(picture) == 2       # a damaged mark: the still's own size
+            and all(type(side) is int and side > 0 for side in picture)):
+        return picture[0], picture[1]
+    return int(metadata.get("width") or 0), int(metadata.get("height") or 0)
+
+
 def _repair_primary_media_contract(project: SubtitleProject) -> None:
     """Repair legacy split-brain StudioMedia/MediaAsset state without changing valid edits."""
 
@@ -750,8 +767,9 @@ def _repair_primary_media_contract(project: SubtitleProject) -> None:
         video_metadata["width"] = int(project.media.width)
     if project.media.height and not int(video_metadata.get("height", 0) or 0):
         video_metadata["height"] = int(project.media.height)
-    project.media.width = max(int(project.media.width or 0), int(video_metadata.get("width", 0) or 0))
-    project.media.height = max(int(project.media.height or 0), int(video_metadata.get("height", 0) or 0))
+    width, height = film_size(video_metadata)
+    project.media.width = max(int(project.media.width or 0), width)
+    project.media.height = max(int(project.media.height or 0), height)
     asset.video_metadata = video_metadata
 
     # Only expand the zero-length migration artifact. A real user trim remains untouched.
@@ -1060,7 +1078,12 @@ def _sync_stream_lanes(project: SubtitleProject, assets: Mapping[str, MediaAsset
             mirrored = []
             for clip in video.clips:
                 asset = assets.get(clip.asset_id)
-                if asset is None or not _asset_has_audio(asset) or clip.id in silent:
+                if asset is None or not _asset_has_audio(asset):
+                    continue
+                # Disabling the primary component prevents A1 being created
+                # again. An existing follower owns its own stream and gain.
+                # A picture-only insertion still creates no audio anywhere.
+                if clip.id in silent and clip.id not in existing:
                     continue
                 if not any(row["ordinal"] == ordinal for row in asset_streams(asset)):
                     continue
@@ -1088,6 +1111,7 @@ def sync_linked_av_contract(project: SubtitleProject, *, materialize_unreference
 
 
 def _set_asset_probe_metadata(target: MediaAsset, identity: Mapping[str, Any]) -> None:
+    previous = _mapping(target.video_metadata)
     target.video_metadata = {
         "has_video": bool(identity.get("has_video")),
         "codec": str(identity.get("video_codec") or ""),
@@ -1101,6 +1125,8 @@ def _set_asset_probe_metadata(target: MediaAsset, identity: Mapping[str, Any]) -
         "best_effort_timestamp_ms": float(identity.get("video_best_effort_timestamp_ms", 0.0) or 0.0),
         "source_start_ms": float(identity.get("source_start_ms", identity.get("container_start_ms", identity.get("format_start_ms", 0.0))) or 0.0),
     }
+    if "puppet" in previous and all(previous.get(side) == target.video_metadata[side] for side in ("width", "height")):
+        target.video_metadata["puppet"] = previous["puppet"]      # the same still: it keeps the size of its picture
     previous_audio = _mapping(target.audio_metadata)
     target.audio_metadata = {
         "has_audio": bool(identity.get("has_audio")),
@@ -1181,8 +1207,7 @@ def hydrate_media_contract(
         project.media.display_name = Path(source).name
         project.media.duration_ms = target.duration_ms
         project.media.fingerprint = target.fingerprint
-        project.media.width = int(target.video_metadata.get("width", 0) or 0)
-        project.media.height = int(target.video_metadata.get("height", 0) or 0)
+        project.media.width, project.media.height = film_size(target.video_metadata)
     _repair_primary_media_contract(project)
     # Re-probing an existing asset must not restore a deliberately deleted lane.
     _ensure_linked_av_contract(project)
@@ -1783,7 +1808,7 @@ def _atomic_json_write(path: Path, payload: Mapping[str, Any], *, compact: bool 
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
-        replace_atomic(temporary, path)
+        _publish_json(temporary, path)
     except BaseException:
         try:
             temporary.unlink()
@@ -1823,7 +1848,7 @@ def _atomic_json_blob_write(path: Path, content: str | Iterable[str]) -> dict[st
                 os.fsync(stream.fileno())
             fsync_ms = (time.perf_counter() - fsync_started) * 1000.0
         with phase('file.atomic_replace'):
-            replace_atomic(temporary, path)
+            backup_ms = _publish_json(temporary, path)
     except BaseException:
         try:
             temporary.unlink()
@@ -1834,6 +1859,7 @@ def _atomic_json_blob_write(path: Path, content: str | Iterable[str]) -> dict[st
         "persist_ms": (time.perf_counter() - write_started) * 1000.0,
         "fsync_ms": fsync_ms,
         "bytes_written": bytes_written,
+        "backup_ms": backup_ms,
     }
 
 
@@ -1988,28 +2014,13 @@ def save_project(project: SubtitleProject, path: str | os.PathLike[str], *, comp
     from .recognition_evidence_store import externalize
     payload = externalize(payload,target)
     _clip_documents("export_for_save", payload, target, lambda: _journal_in(payload))
-    if target.is_file():
-        backup = project_backup_path(target)
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=".2byte-backup-", suffix=".tmp", dir=str(target.parent)
-        )
-        os.close(descriptor)
-        temporary = Path(temporary_name)
-        try:
-            _backup_copy(target, temporary)
-            replace_atomic(temporary, backup)
-        finally:
-            try:
-                temporary.unlink()
-            except OSError:
-                pass
-    if compact:
-        if owned:
+    with _saving_formal(target):
+        if compact and owned:
             _atomic_json_write(target, payload, compact=True, cooperative=cooperative)
-        else:
+        elif compact:
             _atomic_json_write(target, payload, compact=True)
-    else:
-        _atomic_json_write(target, payload)
+        else:
+            _atomic_json_write(target, payload)
     return target
 
 
@@ -2132,14 +2143,87 @@ def _media_fields(record):
 _FORMAL_TEXT_CACHES: dict[tuple[str, bool], object] = {}
 
 
-def _backup_copy(target, temporary):
-    # Writers replace the live file atomically. Its previous inode can
-    # therefore back the recovery name without copying the project bytes.
-    temporary.unlink()
+# Formal saves, autosaves and the library share the same JSON writers.
+_formal_target = ContextVar('formal_project_target', default=None)
+
+
+@contextmanager
+def _saving_formal(target):
+    from .project_disk import SaveConflictError
+    token = _formal_target.set(target)
     try:
-        os.link(target, temporary)
+        yield
+    except SaveConflictError:
+        # This file belongs to the other writer, not our recovery chain.
+        raise
     except OSError:
-        shutil.copy2(target, temporary)
+        # On a failed first overwrite, keep the original accessible via the
+        # recovery path too. A hard link cannot displace an existing backup.
+        try:
+            os.link(target, project_backup_path(target))
+        except OSError:
+            pass
+        raise
+    finally:
+        _formal_target.reset(token)
+
+
+def _pending_previous(target, incoming):
+    # A same-volume rename preserves the incoming file identity. Before C
+    # replaces B, B's staged copy cannot match the live file's identity.
+    st = incoming.stat()
+    key = (os.path.normcase(target.name), st.st_ino, st.st_size, st.st_mtime_ns)
+    digest = hashlib.sha256(os.fsencode(repr(key))).hexdigest()[:32]
+    return target.parent / f'.2byte-previous-{digest}.tmp'
+
+
+def _finish_previous(target):
+    pending = _pending_previous(target, target)
+    if pending.is_file() and not pending.is_symlink():
+        replace_atomic(pending, project_backup_path(target))
+
+
+def _publish_json(temporary, target):
+    import time
+    from ..diagnostics.save_trace import phase
+    from .project_disk import before_replace
+    if _formal_target.get() != target or not target.is_file():
+        if _formal_target.get() == target:
+            before_replace(temporary, target)
+        replace_atomic(temporary, target)
+        return 0.0
+    started = time.perf_counter()
+    _finish_previous(target)
+    backup = project_backup_path(target)
+    pending = _pending_previous(target, temporary)
+    staged = False
+    try:
+        with phase('file.backup_fsync_replace'):
+            try:
+                os.link(target, pending)
+                staged = True  # B was already synced at publication.
+            except OSError:
+                with target.open('rb') as src, pending.open('xb') as dst:
+                    staged = True
+                    shutil.copyfileobj(src, dst)
+                    dst.flush()
+                    os.fsync(dst.fileno())
+        elapsed = time.perf_counter() - started
+        before_replace(temporary, target)
+        replace_atomic(temporary, target)
+    except BaseException:
+        if staged and temporary.exists():
+            pending.unlink(missing_ok=True)
+        raise
+    # An exit here leaves both A and B intact. Reopen completes this rename
+    # only for the matching published version of C.
+    started = time.perf_counter()
+    try:
+        replace_atomic(pending, backup)
+    except FileNotFoundError:
+        if pending.exists() or not backup.is_file():
+            raise  # A concurrent reader may already have finished the rename.
+    return (elapsed + time.perf_counter() - started) * 1000.0
 
 
 def _formal_text_cache(target: Path, *, compact=False):
@@ -2310,31 +2394,9 @@ def save_project_revision(
             trace.counters['pieces_encoded'] = cache.encoded-encoded_before
             trace.counters['pieces_reused'] = cache.reused-reused_before
     target.parent.mkdir(parents=True, exist_ok=True)
-    started = time.perf_counter()
-    stage_started = time.perf_counter_ns()
-    if target.is_file():
-        backup = project_backup_path(target)
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=".2byte-backup-", suffix=".tmp", dir=str(target.parent)
-        )
-        os.close(descriptor)
-        temporary = Path(temporary_name)
-        try:
-            _backup_copy(target, temporary)
-            with temporary.open("r+b") as stream:
-                os.fsync(stream.fileno())
-            replace_atomic(temporary, backup)
-        finally:
-            try:
-                temporary.unlink()
-            except OSError:
-                pass
-    backup_ms = (time.perf_counter() - started) * 1000.0
-    if trace:
-        trace.add('file.backup_fsync_replace', stage_started, time.perf_counter_ns(),
-                  processed_bytes=target.stat().st_size if target.is_file() else 0)
-    phases = _atomic_json_blob_write(target, content)
-    phases.update(materialize_ms=materialize_ms, serialize_ms=serialize_ms, backup_ms=backup_ms)
+    with _saving_formal(target):
+        phases = _atomic_json_blob_write(target, content)
+    phases.update(materialize_ms=materialize_ms, serialize_ms=serialize_ms)
     if frozen:
         phases.update(pieces_encoded=cache.encoded-encoded_before, pieces_reused=cache.reused-reused_before)
     phases['compression_ms'] = 0.0
@@ -2345,7 +2407,13 @@ def save_project_revision(
 def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> SubtitleProject:
     project_path = Path(path)
     try:
-        from .project_read_cache import read_payload
+        from .project_read_cache import identity, read_payload
+        disk_version = identity(project_path)
+        if project_path.suffix.lower() == PROJECT_SUFFIX:
+            try:
+                _finish_previous(project_path)
+            except OSError:
+                pass  # Read-only folder or another reader completed the rename.
         evidence_rows = {}
         payload = read_payload(project_path, evidence_rows=evidence_rows)
         from .recognition_evidence_store import KEY as evidence_key, bind, restore
@@ -2410,6 +2478,7 @@ def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> Sub
             state_for(project)
         from .save_ownership import own_loaded_project
         own_loaded_project(project)
+        project._studio_disk_version = disk_version
         _clip_documents("adopt_for_open", payload, project_path, lambda: _journal_in(payload))
         return project
     except (ValueError, KeyError, TypeError) as exc:
@@ -2657,9 +2726,13 @@ def repair_project_library_metadata(
     recent: Mapping[str, Any] | None = None,
     *,
     media_metadata: Mapping[str, Any] | None = None,
+    expected_version=None,
 ) -> tuple[SubtitleProject, dict[str, object], bool]:
     """Persist one recovered Library project through the normal backup path."""
     project_path = Path(path).expanduser().resolve()
+    from .project_disk import in_use, writing
+    from .project_read_cache import identity
+    base = expected_version or identity(project_path)
     project, summary, changed = library_project_snapshot(project_path, recent)
     metadata = dict(media_metadata or {})
     if metadata:
@@ -2679,7 +2752,11 @@ def repair_project_library_metadata(
     if changed:
         project.studio_state = dict(project.studio_state or {})
         project.studio_state["library_metadata_repaired_at"] = _utc_now()
-        save_project(project, project_path)
+        with writing(project_path, base) as ticket:
+            if in_use(project_path):
+                return project, summary, False
+            save_project(project, project_path)
+            project._studio_disk_version = ticket.receipt()
     return project, summary, changed
 
 
@@ -2793,7 +2870,7 @@ def save_autosave_revision(
     serialize_ms = (time.perf_counter() - serialize_started) * 1000.0
     phases = _atomic_json_blob_write(target, content)
     if session_id:
-        _AUTOSAVE_GENERATIONS[str(target)] = max(generation, _AUTOSAVE_GENERATIONS.get(str(target), generation))
+        _remember_generation(target, generation)
     fingerprint_started = time.perf_counter()
     _write_autosave_fingerprint_sidecar(
         target, payload, fingerprint=_content_fingerprint_payload(payload, parts=parts),
@@ -2825,7 +2902,8 @@ def _autosave_target(project_id: str, project_path, base, session_id: str, gener
     # Writers from one page are serialized by its write lock. A shutdown
     # flush may win that lock before an already captured background write.
     if target.is_file():
-        previous_generation = _AUTOSAVE_GENERATIONS.get(str(target))
+        with _AUTOSAVE_TEXT_CACHES_LOCK:
+            previous_generation = _AUTOSAVE_GENERATIONS.get(str(target))
         if previous_generation is None:
             previous_generation = _autosave_generation_on_disk(target)
         if previous_generation is not None and previous_generation > generation:
@@ -2870,7 +2948,8 @@ def _save_frozen_autosave_revision(revision, project_path, base, *, session_id: 
     _prefetch_evidence(cache, revision, caption_state=True, wait=True)
     parts = persistence_parts(revision, cache)
     rows = _evidence_row_texts(revision, cache)
-    checkpoint = _AUTOSAVE_CHECKPOINTS.get(str(target))
+    with _AUTOSAVE_TEXT_CACHES_LOCK:
+        checkpoint = _AUTOSAVE_CHECKPOINTS.get(str(target))
     overlay = None
     if checkpoint is not None and rows is not None and checkpoint.matches(target):
         overlay = checkpoint.overlay_pieces(parts, rows, autosave, generation)
@@ -2892,10 +2971,10 @@ def _save_frozen_autosave_revision(revision, project_path, base, *, session_id: 
         # small pieces made one autosave take 21 s in the 2090-cue soak.
         phases = _atomic_json_blob_write(target, _text_chunks(pieces))
         _discard_autosave_overlay(target)
-        _AUTOSAVE_CHECKPOINTS[str(target)] = _AutosaveCheckpoint.after_write(
-            target, autosave["checkpoint_id"], generation, parts, rows)
+        _remember_checkpoint(target, _AutosaveCheckpoint.after_write(
+            target, autosave["checkpoint_id"], generation, parts, rows))
     if session_id:
-        _AUTOSAVE_GENERATIONS[str(target)] = max(generation, _AUTOSAVE_GENERATIONS.get(str(target), generation))
+        _remember_generation(target, generation)
     fingerprint_started = time.perf_counter()
     digest = hashlib.sha256()
     for chunk in _text_chunks(fingerprint):
@@ -2955,6 +3034,8 @@ def autosave_effective_mtime_ns(candidate: Path) -> int:
 def discard_autosave(candidate: Path) -> None:
     """Delete a recovery point: the autosave, its overlay and its sidecar."""
     candidate = Path(candidate)
+    with _AUTOSAVE_TEXT_CACHES_LOCK:
+        _forget_autosave(str(candidate))
     for path in (candidate, _autosave_overlay_path(candidate),
                  candidate.with_name(f"{candidate.stem}.fingerprint.json")):
         try:
@@ -3017,6 +3098,10 @@ class _AutosaveCheckpoint:
     """What the last full autosave of one target contained."""
 
     def __init__(self, checkpoint_id, generation, parts, rows, size, mtime_ns):
+        import sys
+        # Only on full writes. Do not rescan any text on incremental saves.
+        self.text_bytes = (sum(map(sys.getsizeof, rows.values())) +
+                           sum(sum(map(sys.getsizeof, chunks)) for chunks in parts.values()))
         self.checkpoint_id = checkpoint_id
         self.generation = generation
         self.parts = parts
@@ -3065,6 +3150,49 @@ class _AutosaveCheckpoint:
 
 
 _AUTOSAVE_CHECKPOINTS: dict[str, _AutosaveCheckpoint] = {}
+_CHECKPOINT_BUDGET = 128 * 1024 * 1024
+
+
+def _forget_autosave(key):
+    # Caller holds the cache lock. Active writers own their own references.
+    _AUTOSAVE_CHECKPOINTS.pop(key, None)
+    _AUTOSAVE_GENERATIONS.pop(key, None)
+    _AUTOSAVE_TEXT_CACHES.pop(key, None)
+
+
+def release_autosave_session(session_id):
+    """Drop all paths used by this window, including paths before Save As."""
+    if not session_id:
+        return
+    suffix = f'.{session_id}{PROJECT_SUFFIX}'
+    with _AUTOSAVE_TEXT_CACHES_LOCK:
+        keys = _AUTOSAVE_CHECKPOINTS.keys() | _AUTOSAVE_GENERATIONS.keys() | _AUTOSAVE_TEXT_CACHES.keys()
+        for key in keys:
+            if key.endswith(suffix):
+                _forget_autosave(key)
+
+
+def _remember_checkpoint(target, checkpoint):
+    key = str(target)
+    with _AUTOSAVE_TEXT_CACHES_LOCK:
+        _AUTOSAVE_CHECKPOINTS.pop(key, None)
+        if checkpoint is None:
+            return
+        _AUTOSAVE_CHECKPOINTS[key] = checkpoint
+        while (len(_AUTOSAVE_CHECKPOINTS) > 3 or
+               sum(c.text_bytes for c in _AUTOSAVE_CHECKPOINTS.values()) > _CHECKPOINT_BUDGET):
+            oldest = next(iter(_AUTOSAVE_CHECKPOINTS))
+            _AUTOSAVE_CHECKPOINTS.pop(oldest)
+            _AUTOSAVE_TEXT_CACHES.pop(oldest, None)
+
+
+def _remember_generation(target, generation):
+    key = str(target)
+    with _AUTOSAVE_TEXT_CACHES_LOCK:
+        previous = _AUTOSAVE_GENERATIONS.pop(key, generation)
+        _AUTOSAVE_GENERATIONS[key] = max(generation, previous)
+        while len(_AUTOSAVE_GENERATIONS) > 64:
+            _AUTOSAVE_GENERATIONS.pop(next(iter(_AUTOSAVE_GENERATIONS)))
 
 
 def _autosave_overlay(project_path: Path, payload: Mapping[str, Any]) -> dict | None:
@@ -3145,8 +3273,11 @@ def _autosave_generation_on_disk(target: Path) -> int | None:
     try:
         # Sidecars before 2026-10-22 carry no generation: parse once.
         previous = json.loads(target.read_text(encoding="utf-8"))
+        overlay = _autosave_overlay(target, previous)
+        if overlay is not None:
+            return int(overlay["generation"])
         return int((previous.get("autosave") or {}).get("generation", -1))
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
         return None
 
 

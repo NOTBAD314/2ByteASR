@@ -28,6 +28,8 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -229,6 +231,7 @@ class RoughCutControlBar(QWidget):
     apply_cut_requested = Signal()
     clear_marks_requested = Signal()
     fold_changed = Signal(bool)
+    gap_toggled = Signal(str, bool)
     reason_toggled = Signal(str, bool)       # 2026-11-26: a reason chip: hold that kind back / bring it back
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -308,7 +311,7 @@ class RoughCutControlBar(QWidget):
         self.card_hl = _MethodCard("fa5s.star", "只留高光", "高光前后各留 2 秒")
         self.card_bg = _MethodCard("fa5s.microphone-alt-slash", "剪背景人声", "默认剪游戏背景声")
         self.card_ai.set_picked(True)
-        self.card_ai.setToolTip(tr("复用已有文字 AI，找出重录废稿、口癖水话与冷场过渡，只标删除线不直接切画面"))
+        self.card_ai.setToolTip(tr("分析字幕和无字幕片段。人工保留和高光优先，再按选中的高光外、背景人声和 AI 建议标记。待确认片段默认保留。"))
         self.card_hl.setToolTip(tr("保留高光区间及前后各 2 秒铺垫，将高光外的其余句子标灰待剪"))
         self.card_bg.setToolTip(tr("标灰游戏背景声；点 ▾ 可选择任意说话人"))
         # The tightness lives inside the AI card.
@@ -356,7 +359,7 @@ class RoughCutControlBar(QWidget):
         self.ai_button = QPushButton(tr("标记要剪的句子"))
         self.ai_button.setObjectName("roughCutPrimaryBtn")
         self.ai_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.ai_button.setToolTip(tr("按上面挑的剪法在字幕上划删除线；还不会动画面"))
+        self.ai_button.setToolTip(tr("标记字幕和片段，试听后再剪。多选时优先保护高光、选区与人工保留。"))
         self.ai_button.clicked.connect(self._mark)
         self.step_pick.body.addWidget(self.ai_button)
         self.highlights_button = self.ai_button    # one button now runs every picked method
@@ -368,6 +371,17 @@ class RoughCutControlBar(QWidget):
         self.reason_row = _FlowRow(self.reason_host)
         self.reason_chips: dict[str, QPushButton] = {}
         self.step_listen.body.addWidget(self.reason_host)
+        self.gap_summary = QLabel()
+        self.gap_summary.setObjectName("roughCutSeamText")
+        self.gap_summary.setWordWrap(True)
+        self.step_listen.body.addWidget(self.gap_summary)
+        self.gap_list = QListWidget()
+        self.gap_list.setObjectName("roughCutGapList")
+        self.gap_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.gap_list.setFixedHeight(112)
+        self.gap_list.setUniformItemSizes(True)
+        self.gap_list.itemChanged.connect(self._gap_changed)
+        self.step_listen.body.addWidget(self.gap_list)
         seam_bar = QFrame()
         seam_bar.setObjectName("roughCutSeamBar")
         seam_row = QHBoxLayout(seam_bar)
@@ -494,13 +508,68 @@ class RoughCutControlBar(QWidget):
         self.linked_cut_toggled.emit(bool(checked))
 
     def _mark(self) -> None:
-        """Run every picked method: each only marks subtitles (the AI one in the background)."""
-        if self.card_hl.picked:
-            self.keep_highlights_requested.emit()
-        if self.card_bg.picked:
-            self.cut_background_requested.emit(self._bg_target)
-        if self.card_ai.picked:
+        if self._busy:
+            self.ai_analyze_requested.emit("cancel")
+        elif self.card_ai.picked:
+            # One analysis and one undo command for all selected methods.
             self.ai_analyze_requested.emit(self._tightness)
+        else:
+            if self.card_hl.picked:
+                self.keep_highlights_requested.emit()
+            if self.card_bg.picked:
+                self.cut_background_requested.emit(self._bg_target)
+
+    def _gap_changed(self, item):
+        key = item.data(Qt.ItemDataRole.UserRole)
+        if key:
+            self.gap_toggled.emit(key, item.checkState() == Qt.CheckState.Checked)
+
+    def _show_gaps(self, data, plan):
+        gaps = data.get("gaps", [])
+        stale = bool(plan and plan.stale)
+        self.gap_summary.setVisible(bool(data))
+        self.gap_list.setVisible(bool(gaps) and not stale)
+        self.gap_list.setEnabled(not self._busy)
+        if stale:
+            self.gap_summary.setText(tr("时间轴或字幕已改变，请重新标记。"))
+            return
+        if not data:
+            self.gap_list.clear()
+            return
+        count = sum(g["decision"] == "remove" for g in gaps)
+        summary = tr("预计保留 {keep:.1f} 秒 · 剪掉 {cut:.1f} 秒",
+                     keep=(data["duration"]-plan.total_cut_ms)/1000, cut=plan.total_cut_ms/1000)
+        if gaps:
+            summary += "\n" + tr("无字幕待剪 {n} 段 · 勾选才剪，待确认默认保留", n=count)
+        self.gap_summary.setText(summary)
+        def stamp(ms):
+            return f"{ms//60000:02}:{ms%60000/1000:06.3f}"
+        scroll = self.gap_list.verticalScrollBar()
+        old = scroll.value()
+        self.gap_list.blockSignals(True)
+        try:
+            for i, g in enumerate(gaps):
+                item = self.gap_list.item(i) or QListWidgetItem(self.gap_list)
+                state = g["decision"]
+                label = {"review": tr("待确认"), "remove": tr("待剪"), "keep": tr("保留")}[state]
+                line = f'{stamp(g["start_ms"])}–{stamp(g["end_ms"])}  {label} · {g["reason"]}'
+                item.setText(line)
+                item.setToolTip(line)
+                item.setData(Qt.ItemDataRole.UserRole, g["id"])
+                flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                if state != "keep" or g.get("restored"):
+                    flags |= Qt.ItemFlag.ItemIsUserCheckable
+                    item.setCheckState(Qt.CheckState.Checked if state == "remove" else Qt.CheckState.Unchecked)
+                else:
+                    item.setData(Qt.ItemDataRole.CheckStateRole, None)
+                item.setFlags(flags)
+            if gaps:
+                self.gap_list.setFixedHeight(3 * max(24, self.gap_list.sizeHintForRow(0)) + 2*self.gap_list.frameWidth() + 2)
+            while self.gap_list.count() > len(gaps):
+                self.gap_list.takeItem(self.gap_list.count()-1)
+        finally:
+            self.gap_list.blockSignals(False)
+        scroll.setValue(old)
 
     def _on_seam_clicked(self, checked: bool) -> None:
         self.set_seam_preview_active(bool(checked))
@@ -529,7 +598,7 @@ class RoughCutControlBar(QWidget):
 
     def set_busy(self, busy: bool, note: str = "") -> None:
         self._busy = bool(busy)
-        self._sync_buttons()
+        self.refresh_from_project()
         for btn in self.tightness_buttons.values():
             btn.setEnabled(not self._busy)
         if note:
@@ -544,6 +613,11 @@ class RoughCutControlBar(QWidget):
         self.inline_note.style().polish(self.inline_note)
 
     def set_project(self, project: Any) -> None:
+        if project is not self._project:
+            self._busy = False
+            self.set_note("")
+            for btn in self.tightness_buttons.values():
+                btn.setEnabled(True)
         self._project = project
         self.refresh_from_project(project)
 
@@ -560,19 +634,26 @@ class RoughCutControlBar(QWidget):
         self.linked_toggle.blockSignals(False)
 
         marked_ids = active_cut_cue_ids(proj)
-        plan = plan_project_rough_cut(proj) if marked_ids else None
-        self._marked = len(marked_ids)
+        from .rough_cut_timeline import INTERVALS
+        data = proj.studio_state.get(INTERVALS, {}) if has_project else {}
+        plan = plan_project_rough_cut(proj) if marked_ids or data else None
+        self._show_gaps(data, plan)
+        if plan and plan.blocked:
+            self.gap_summary.setText(tr(plan.blocked))
+            self.gap_summary.show()
+        self._marked = len(marked_ids) + sum(g["decision"] == "remove" for g in data.get("gaps", ()))
         cut_count = len(plan.cut_ranges) if plan is not None else 0
         self._cut_ms = int(plan.total_cut_ms) if plan is not None else 0
         seconds = self._cut_ms / 1000.0
 
         if self._marked > 0:
-            self.count_pill.setText(tr("待剪 {n} 句 · -{s:.1f}s", n=self._marked, s=seconds))
+            self.count_pill.setText(tr("待剪 {n} 段 · -{s:.1f}s", n=cut_count, s=seconds) if data else
+                                    tr("待剪 {n} 句 · -{s:.1f}s", n=self._marked, s=seconds))
             self.count_pill.setToolTip(
-                tr("已标 {n} 句待剪，合并为 {r} 段切口，预计缩短 {s:.1f} 秒", n=self._marked, r=cut_count, s=seconds)
+                tr("已标 {n} 项待剪，合并为 {r} 段切口，预计缩短 {s:.1f} 秒", n=self._marked, r=cut_count, s=seconds)
             )
             self.count_pill.show()
-            self.apply_button.setText(tr("剪掉 {n} 句 · −{s:.1f} 秒", n=self._marked, s=seconds))
+            self.apply_button.setText(tr("剪掉 {n} 段 · −{s:.1f} 秒", n=cut_count, s=seconds))
         else:
             self.count_pill.setText("")
             self.count_pill.hide()
@@ -580,7 +661,7 @@ class RoughCutControlBar(QWidget):
 
         held = reason_summary(proj) if has_project else []
         self._fill_reasons(held)
-        any_marks = self._marked > 0 or any(not enabled for _r, _n, enabled in held)
+        any_marks = bool(data) or self._marked > 0 or any(not enabled for _r, _n, enabled in held)
         self.step_pick.set_state("done" if any_marks else "on", tr("可以多选"))
         self.step_listen.set_state("on" if any_marks else "off",
                                    tr("点原因可暂时不剪这类") if any_marks else tr("标记后才会亮"))
@@ -601,13 +682,13 @@ class RoughCutControlBar(QWidget):
             card.setEnabled(has_project and not self._busy)
         self.background_button.setEnabled(has_project and not self._busy)
         if self._busy:
-            self.ai_button.setText(tr("正在标记…"))
+            self.ai_button.setText(tr("取消分析"))
         else:
             self.ai_button.setText(tr("重新标记") if self._marked else tr("标记要剪的句子"))
         self.ai_button.setObjectName("roughCutTintBtn" if self._marked else "roughCutPrimaryBtn")
         self.ai_button.style().unpolish(self.ai_button)
         self.ai_button.style().polish(self.ai_button)
-        self.ai_button.setEnabled(has_project and picked and not self._busy)
+        self.ai_button.setEnabled(has_project and (self._busy or picked))
 
     def _fill_reasons(self, rows) -> None:
         for chip in self.reason_chips.values():
@@ -674,6 +755,9 @@ class RoughCutControlBar(QWidget):
         self.setStyleSheet(
             f"""
             QWidget#roughCutBar {{ background: transparent; border: 0; font-family: {UI_FONT_STACK}; }}
+            QListWidget#roughCutGapList {{ color: {t.text}; background: {k.fill}; border: 0; border-radius: 8px; }}
+            QListWidget#roughCutGapList::item {{ padding: 5px; }}
+            QListWidget#roughCutGapList::item:selected {{ background: {card_on}; color: {t.text}; }}
             QLabel#roughCutTitle {{ color: {t.text}; font-family: {PLAYFUL_FONT_STACK}; font-size: 18px;
                 background: transparent; border: 0; }}
             QLabel#roughCutCountPill {{ background: {pill_bg}; color: {t.danger}; border: 0; border-radius: 10px;

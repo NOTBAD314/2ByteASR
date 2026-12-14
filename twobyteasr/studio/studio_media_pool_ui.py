@@ -48,6 +48,32 @@ from ..i18n import bind_text
 from ..i18n import tr
 
 
+def generator_size(page):
+    """Use the working canvas. An opening still may only be a placeholder for the first film."""
+    from ..media.animated_gif import is_frame_image
+    project = page.project
+    media = project.media
+    original = int(media.width or 0), int(media.height or 0)
+    overlay = getattr(page, 'position_overlay', None)
+    current = int(getattr(overlay, 'video_width', 0) or 0), int(getattr(overlay, 'video_height', 0) or 0)
+    if min(current) > 0 and current != original:
+        return current
+    if min(original) <= 0 or is_frame_image(media.path):
+        pool = {asset.asset_id: asset for asset in project.media_pool}
+        for track in project.video_tracks:
+            for clip in track.clips:
+                asset = pool.get(clip.asset_id)
+                if asset is None or not clip.enabled or not track.enabled or is_frame_image(asset.canonical_source):
+                    continue
+                info = asset.video_metadata or {}
+                if info.get('generator') or not info.get('has_video', True):
+                    continue
+                size = int(info.get('width') or 0), int(info.get('height') or 0)
+                if min(size) > 0:
+                    return size
+    return original if min(original) > 0 else (1920, 1080)
+
+
 MEDIA_FILTER = (
     "媒体文件 (*.mp4 *.mkv *.mov *.webm *.flv *.avi *.gif *.png *.jpg *.jpeg *.webp *.bmp *.wav *.mp3 "
     "*.m4a *.flac *.aac);;所有文件 (*)"
@@ -252,10 +278,12 @@ class StudioMediaPoolPanel(QWidget):
         from ..playback import paint_store
         if paint_store.available():             # 2026-12-11 (M3): drawn by the kernel; without it there is nothing to draw with
             new.addAction(themed_icon('fa5s.paint-brush', 'primary'), tr('画笔图层'), lambda: self._generate('paint')).setEnabled(enabled)
+        from . import puppet_entry                  # 2026-12-12: in the menu only while the puppet core pack can be downloaded
+        puppet_entry.add_import(self.page, new)
         shapes = self._submenu(new, themed_icon('fa5s.shapes', 'primary'), tr('形状图层'))
         shapes.setEnabled(enabled)
-        for icon, label, shape in (('fa5s.square', '矩形', 'rect'), ('fa5s.circle', '椭圆', 'ellipse'),
-                                   ('fa5s.star', '多角星', 'star'), ('fa5s.pen-nib', '钢笔路径（空白）', 'path')):
+        from .timeline_new_layer import SHAPES
+        for icon, label, shape in SHAPES:
             shapes.addAction(themed_icon(icon, 'primary'), tr(label),
                              lambda shape=shape: self._generate('shape', shape=shape)).setEnabled(enabled)
 
@@ -376,8 +404,9 @@ class StudioMediaPoolPanel(QWidget):
             if not self._pick_color(0, '渐变起始色' if gradient else '色块颜色'): return
             if gradient and not self._pick_color(1, '渐变结束色'): return
         try:
+            width, height = generator_size(self.page)
             spec = GeneratorSpec(kind, self.colors[0], self.colors[1] if gradient else '',
-                                 width=project.media.width or 1920, height=project.media.height or 1080, shape=shape)
+                                 width=width, height=height, shape=shape)
             command = CreateGeneratorCommand(project, spec, self.page.timeline.playhead_ms, self.selected_track_id())
             self.page.undo_stack.push(command)
             if hasattr(self.page, '_ensure_timeline_lane_space'): self.page._ensure_timeline_lane_space()
@@ -386,8 +415,11 @@ class StudioMediaPoolPanel(QWidget):
                 self.page.text_card.created(command.asset.asset_id)     # its words are ready to be typed over
             if kind == 'paint' and getattr(self.page, 'paint_card', None) is not None:
                 self.page.paint_card.created(command.asset.asset_id)    # the brush is in the hand
+            if kind == 'shape' and getattr(self.page, 'shape_card', None) is not None:
+                self.page.shape_card.created(command.asset.asset_id, shape)     # its handles are on the picture
         except (ValueError, OSError) as error:
             self.page.source_monitor.set_status(str(error))
+            self.page._show_studio_hint(str(error))     # also seen when the media pool is not
 
     def _set_kind(self, kind):
         self.proxy.kind = kind; self.proxy.invalidateFilter(); self.assets.timer.start()

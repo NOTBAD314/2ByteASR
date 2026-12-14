@@ -48,6 +48,7 @@ def capture_audio_graph(project):
                   for track in project.audio_tracks} if project.studio_state.get('audio_keyframes') else {}
     layers = []
     tracks = [t for t in project.video_tracks if t.id in linked or t.id not in associated]
+    primary_components = {}
 
     def append_layer(track, clip, sound, linked_clip, *, standalone):
         asset = assets.get(clip.asset_id)
@@ -73,7 +74,9 @@ def capture_audio_graph(project):
             # A linked waveform is the video's audio component, never a
             # fallback source when its owning video is disabled or has a gap.
             audio_enabled=bool(track.enabled and clip.enabled and sound.enabled and linked_clip.enabled
-                               and getattr(clip,'audio_enabled',True)),
+                               and (getattr(clip,'audio_enabled',True)
+                                    or (getattr(sound, 'stream_ordinal', -1) >= 0
+                                        and clip.id not in primary_components.get(track.id, ())))),
             track_muted=bool(track.muted or sound.muted),
             audio_only=audio_only, audio_only_source=audio_only,
             primary_media=standalone or track.id==primary_video_track_id(project)))
@@ -83,6 +86,7 @@ def capture_audio_graph(project):
         if sound is None:
             continue
         owned = {c.linked_video_clip_id:c for c in sound.clips if c.linked_video_clip_id} if track.id in linked else {}
+        primary_components[track.id] = owned
         for clip in track.clips:
             if (track.id, clip.id) in detached_owners:
                 continue

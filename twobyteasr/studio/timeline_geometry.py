@@ -59,6 +59,26 @@ def format_timeline_ruler_label(milliseconds: int, major_ms: int) -> str:
 
 
 class TimelineGeometryMixin:
+    # Puppet clips whose parts show as rows under their lane, {track id: clip
+    # id}. ``timeline_puppet_rows`` puts itself and its own dict on the
+    # timeline when the first puppet clip is drawn; with nothing open the
+    # lanes ask nothing but whether this is empty.
+    puppet_rows = None
+    _puppets_open: dict = {}
+
+    @_paint_geometry
+    def _puppet_room(self) -> dict[str, int]:
+        """Px of open puppet rows under each video lane."""
+        return self.puppet_rows.room() if self._puppets_open else {}
+
+    def _lanes_with_rows(self) -> dict[str, QRectF]:
+        """``_video_track_rects`` down to the last puppet row of each lane."""
+        rects = self._video_track_rects()
+        if not self._puppets_open:
+            return rects
+        room = self._puppet_room()
+        return {key: rect.adjusted(0, 0, 0, room.get(key, 0)) for key, rect in rects.items()}
+
     # ---------------------------------------------------- track heights (VIII)
     def _video_track_height(self) -> int:
         override = self._track_height_overrides.get("video")
@@ -86,6 +106,8 @@ class TimelineGeometryMixin:
         fixed = video_rows * self._video_track_height() + group_fixed
         if self._candidate_lane_visible():
             fixed += CANDIDATE_LANE_HEIGHT
+        if self._puppets_open:
+            fixed += sum(self._puppet_room().values())
         translation = 44 if self.bilingual else 0
         audio_override = self._track_height_overrides.get("audio")
         subtitle_override = self._track_height_overrides.get("subtitle")
@@ -186,7 +208,7 @@ class TimelineGeometryMixin:
     def _track_resize_target_at(self, point: QPoint) -> tuple[str, str, float, int, bool] | None:
         """The edge a press at ``point`` would drag, nearest first; header buttons win."""
         x, y = point.x(), point.y()
-        if y < self.RULER_HEIGHT or x < 0:
+        if y < self.RULER_HEIGHT or x < 0 or self._puppets_open and self.puppet_rows.over(point):
             return None
         in_header = x < self.TRACK_HEADER_WIDTH
         reach = self.RESIZE_EDGE_HEADER if in_header else self.RESIZE_EDGE_LANE
@@ -317,6 +339,8 @@ class TimelineGeometryMixin:
             height += self._visible_audio_lane_count() * audio
         if self._candidate_lane_visible():
             height += CANDIDATE_LANE_HEIGHT
+        if self._puppets_open:
+            height += self.puppet_rows.least() if minimum else sum(self._puppet_room().values())
         return height
 
     def _subtitle_content_height(self) -> int:
@@ -334,6 +358,9 @@ class TimelineGeometryMixin:
         content = self._subtitle_content_height() + self._pinned_bottom_height()
         return min(self._canvas_bottom(), self.RULER_HEIGHT + content)
 
+    def _subtitle_minimum_height(self) -> int:
+        return max(56, 52 + (44 if self.bilingual else 0))
+
     def _sync_track_minimum_height(self) -> None:
         # Keep every pinned video lane below the scrollable subtitle viewport.
         # Clamping each lane to the ruler made V2/V3 paint over S01/S02.
@@ -343,7 +370,7 @@ class TimelineGeometryMixin:
         # 20 speakers the old 20 x 52 px minimum pushed the preview out.
         # 2026-10-22 (user, 1080p at 125%): one row. The rows scroll, and
         # three speakers' 156 px left the workspace divider 54 px of travel.
-        subtitle_minimum = max(56, 52 + (44 if self.bilingual else 0))
+        subtitle_minimum = self._subtitle_minimum_height()
         minimum = (
             self.RULER_HEIGHT
             + self._pinned_bottom_height(minimum=True)
@@ -380,6 +407,9 @@ class TimelineGeometryMixin:
                        (1 if not self.project or track_id in paired else 0)
                        + len(self._shown_stream_lanes(track_id)))
                    for track_id in track_ids}
+        if self._puppets_open:
+            for track_id, room in self._puppet_room().items():
+                heights[track_id] += room
         y = bottom - sum(heights.values()) - standalone*self._audio_track_height()
         if y < self.RULER_HEIGHT:
             # Never collapse extra lanes onto V1. Grow downward from the ruler
@@ -407,7 +437,7 @@ class TimelineGeometryMixin:
             return {"A1": QRectF(0, primary.bottom(), self.width(), audio_height)}
         audio_by_video = self._paired_audio_lanes()
         result = {}
-        for video_id, rect in video_rects.items():
+        for video_id, rect in self._lanes_with_rows().items():
             # Only a real A lane gets a row (see _video_track_rects).
             offset = 0
             if video_id in audio_by_video:
@@ -475,7 +505,7 @@ class TimelineGeometryMixin:
         return next(iter(rects.values()), QRectF())
 
     def _video_tracks_rect(self) -> QRectF:
-        rects = list(self._video_track_rects().values())
+        rects = list(self._lanes_with_rows().values())
         if not rects:
             return QRectF()
         return QRectF(

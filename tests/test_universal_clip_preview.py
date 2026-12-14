@@ -114,6 +114,14 @@ def test_held_mouse_projects_audio_and_video_without_commit(timeline, lane, ms, 
     commits = []
     t.video_clip_move_committed.connect(lambda *v: commits.append(v))
     t.video_clip_reassign_committed.connect(lambda *v: commits.append(v))
+    from twobyteasr.studio import timeline_lane_target as lanes
+    previews = []
+    paint = lanes.paint
+
+    def seen(timeline, painter, palette, target, **options):
+        previews.append((target.track_id, options.get('ghosts')))
+        paint(timeline, painter, palette, target, **options)
+    monkeypatch.setattr(lanes, 'paint', seen)
     hold(t, lane, ms); t.repaint()
     snapshot = t._clip_drag['snapshot']; assert snapshot and not t._clip_drag['invalid']
     v = next(c for track in snapshot[0] if track.id == lane for c in track.clips if c.source_in_ms == 100000)
@@ -121,10 +129,13 @@ def test_held_mouse_projects_audio_and_video_without_commit(timeline, lane, ms, 
     a = next(c for c in audio_track.clips if c.linked_video_clip_id == v.id)
     assert abs(v.timeline_in_ms - expected) < 25
     assert (v.timeline_in_ms, v.timeline_out_ms) == (a.timeline_in_ms, a.timeline_out_ms)
+    # Move the ghosts only. The original track and its waveform must not jump to the trial graph.
+    original = next(track for track in t.project.audio_tracks if any(c.linked_video_clip_id == v.id for c in track.clips))
     assert any(Path(path).name == 'B.mp4' and sin == 100000 and sout == 105000
-               and abs(left - t._time_to_x(v.timeline_in_ms)) < 1
-               and y == t._audio_track_rects()[audio_track.id].center().y()
+               and abs(left - t._time_to_x(15000)) < 1
+               and y == t._audio_track_rects()[original.id].center().y()
                for path, sin, sout, left, y in drawn)
+    assert {key for key, spans in previews if spans and spans[0][:2] == (v.timeline_in_ms, v.timeline_out_ms)} >= {lane, audio_track.id}
     assert t.project.to_dict() == before and not commits
     QTest.mouseRelease(t, Qt.LeftButton, Qt.NoModifier, point(t, lane, ms))
     assert len(commits) == 1 and t._clip_drag is None

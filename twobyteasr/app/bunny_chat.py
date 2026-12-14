@@ -4178,6 +4178,13 @@ class BunnyChat(QWidget):
                 if bunny_permissions.load()['read_subtitles']:
                     self._history.append(self._reply_turn(reply))
                 self.say(reply)
+        if page is not None and getattr(page, '_bunny_puppet_watch', None) and not self.busy:
+            from .bunny_puppet_tools import report as puppet_report
+            lines = puppet_report(page)
+            if lines:
+                reply = bunny_persona.BunnyReply(lines=lines, mood='happy')
+                self._history.append(self._reply_turn(reply))
+                self.say(reply)
         if not self.busy and not self._pending and not self.typer.running:
             self._sync_chat_context()
 

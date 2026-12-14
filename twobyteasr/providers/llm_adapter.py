@@ -912,8 +912,8 @@ def post_chat_completion_stream(
         diagnostics['failure_category'] = category
         failure = str(category)
         error=LLMRequestError(str(exc),category=category,diagnostics=diagnostics)
-        if hasattr(exc,'report'):error.report=exc.report
-        if hasattr(exc,'retry_after_seconds'):error.retry_after_seconds=exc.retry_after_seconds
+        for name in ('report','retry_after_seconds','status_code'):
+            if hasattr(exc,name):setattr(error,name,getattr(exc,name))
         raise error from exc
     except BaseException as exc:
         failure = str(getattr(exc, 'category', type(exc).__name__))
@@ -1028,7 +1028,8 @@ def post_responses(
             category = getattr(exc, 'category', 'transport_error')
             diagnostics['failure_category'] = category
             error=LLMRequestError(str(exc), category=category, diagnostics=diagnostics)
-            if hasattr(exc,'retry_after_seconds'):error.retry_after_seconds=exc.retry_after_seconds
+            for name in ('retry_after_seconds','status_code'):
+                if hasattr(exc,name):setattr(error,name,getattr(exc,name))
             raise error from exc
         finally:
             from .reasoning_adapter import observe_reasoning

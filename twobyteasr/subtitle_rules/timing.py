@@ -276,7 +276,32 @@ def build_local_source_cues(segments, firered_tokens=()):
         cue.cue_id = cue_id
     return cues
 
-def normalize_cue_times(cues, timeline_fps=TIMELINE_FPS):
+def _last_display_frame(audio_seconds, fps):
+    from math import ceil
+    # A fractional sample beyond the last whole millisecond must not create
+    # a frame whose start and end are identical in the saved project.
+    limit = min(audio_seconds, round(audio_seconds * 1000) / 1000)
+    return max(0, ceil(limit * fps - 1e-7) - 1) / fps
+
+
+def reserve_last_display_frame(cues, audio_seconds, fps):
+    """Keep a sub-frame last reply on screen without creating an overlap."""
+    if not audio_seconds:
+        return
+    last = _last_display_frame(audio_seconds, fps)
+    onset = min((c.start for c in cues if last < c.start < audio_seconds), default=None)
+    if onset is None:
+        return
+    for cue in cues:
+        if last < cue.start < audio_seconds:
+            cue.start = last
+        elif cue.start < last < cue.end <= onset:
+            # Only move an adjacent end. Actual overlapping speech stays.
+            cue.end = last
+
+
+def normalize_cue_times(cues, timeline_fps=TIMELINE_FPS, audio_seconds=None):
+    reserve_last_display_frame(cues, audio_seconds, timeline_fps)
     minimum_frames = max(1, int(round(MIN_SUBTITLE_SECONDS * timeline_fps)))
     max_duration_frames = max(1, int(round(_max_cue_seconds() * timeline_fps)))
 
@@ -306,6 +331,8 @@ def normalize_cue_times(cues, timeline_fps=TIMELINE_FPS):
             target = max(speech_end, min(target, starts[next_index]))
         cue.start = start_frame / timeline_fps
         cue.end = target / timeline_fps
+        if audio_seconds and cue.start < audio_seconds:
+            cue.end = min(cue.end, audio_seconds)
     return cues
 
 
@@ -723,6 +750,20 @@ def relock_display_timing(cues, audio_seconds, timeline_fps=TIMELINE_FPS, *, sta
             start, end = first / 1000, last / 1000
         if end > start:
             cue.start, cue.end = start, end
+    if audio_seconds:
+        # FFmpeg samples the final frame at its truncated millisecond PTS.
+        # Round a shared cut down on both sides or the last line can vanish.
+        from math import floor
+        last_frame = _last_display_frame(audio_seconds, float(timeline_fps or TIMELINE_FPS))
+        cut = floor(last_frame * 1000 + 1e-7) / 1000
+        has_reply = any(abs(c.start - last_frame) < 1e-7 for c in cues)
+        for cue in cues:
+            if has_reply and abs(cue.start - last_frame) < 1e-7:
+                cue.start = cut
+            if has_reply and abs(cue.end - last_frame) < 1e-7 and cue.start < cut:
+                cue.end = cut
+            if cue.start < audio_seconds < cue.end:
+                cue.end = audio_seconds
     if bridge:
         finish_display_handoffs(cues, stage=stage, moved_to_frame_grid=moved)
         # Standalone callers also use the existing per-speaker reading hold

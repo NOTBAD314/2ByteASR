@@ -33,14 +33,18 @@ def text_key(project, *, mode='both', tracks=None):
     payload=(id(project),project.project_id,mode,tuple(sorted(tracks)) if tracks is not None else None,
         cues,translated,meta.get('language'),meta.get('subtitle_imports'),
         project.studio_state.get('locked_cue_ids'),project.media.path,project.media.fingerprint,
+        project.studio_state.get('punctuation'),project.studio_state.get('math_formulas'),
         [(a.asset_id,a.canonical_source,getattr(a,'fingerprint','')) for a in project.media_pool])
     count('text_dependency_scans')
     return hashlib.sha256(marshal.dumps(payload,4)).digest()
 
 
 def _caption_rows(rows, translated):
+    # The end-mark flag changes what Find sees under 添加标点 (subtitle_text_targets.displayed_entries).
+    from ..subtitle_rules.punctuation_style import cue_end_mark
     return [(c.id,c.text,c.start_ms,c.end_ms,c.speaker_id,bool(getattr(c,'locked',False)),
-             c.appearance_override.get('translation_group') if translated else None) for c in rows]
+             c.appearance_override.get('translation_group') if translated else None,
+             cue_end_mark(c)) for c in rows]
 
 
 def _root_digest(root, translated):

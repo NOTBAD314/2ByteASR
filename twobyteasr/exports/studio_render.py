@@ -1266,7 +1266,7 @@ def run_render_job(
                 from .export_run_log import note_export
                 note_export('gpu_effects_notice', dict(text=notice))
                 if progress:
-                    progress({'notice': notice})
+                    progress({'notice': notice, 'fallback': '1'})
             try:
                 with prepared_effect_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, advanced=False, ranged=graph, resolve_clean=True) as prepared:
                     return run_render_job(ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
@@ -1277,7 +1277,7 @@ def run_render_job(
                 # FFmpeg graph would silently lose effects and foreground masks.
                 recovery = replace(job, export_context=dict(job.export_context, damage_recovery=True))
                 if progress:
-                    progress({'notice': '效果压制失败，正在用逐帧合成重新压制。'})
+                    progress({'notice': '效果压制失败，已改用逐帧合成重新压制。', 'fallback': '1'})
                 with prepared_effect_job(ffmpeg_path, recovery, cancelled=cancelled, progress=progress,
                                          advanced=False, ranged=graph, resolve_clean=True) as prepared:
                     return run_render_job(ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
@@ -1336,7 +1336,7 @@ def run_render_job(
                 if trace:
                     trace('export_route_fallback', fallback)
                 if progress:
-                    progress({'notice': '直接压制遇到源视频解码错误，已改用逐帧合成路线重新压制。'})
+                    progress({'notice': '直接压制遇到源视频解码错误，已改用逐帧合成路线重新压制。', 'fallback': '1'})
         if 'windows' in (job.export_context.get('native_windows') or {}):
             raise NativeRouteUnavailable('resolved graph requires full composition')
         from .video_export import prepared_video_job
@@ -1385,7 +1385,7 @@ def run_render_job(
             from .export_acceleration import note_session_failure
             try:note_session_failure(current)
             except (OSError,ValueError,TypeError):pass
-            if progress: progress({'notice':'显卡并行编码会话不足，已改为单路重试。'})
+            if progress: progress({'notice':'显卡并行编码会话不足，已改为单路重试。', 'fallback': '1'})
             decision=current.export_context.get('parallel_decision', {})
             decision.update(segments=1,reason='NVENC concurrent session budget exhausted; single-session retry')
             current.completion_metadata['parallel_selection']=decision

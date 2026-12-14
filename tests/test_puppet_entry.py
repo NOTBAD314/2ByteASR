@@ -1,12 +1,11 @@
-"""The two puppet entries (studio/puppet_entry.py), offscreen: 「木偶图层」 in the timeline's "+"
-menu and 「做成木偶」 on a picture clip's right-click menu.
+"""The puppet entry (studio/puppet_entry.py), offscreen: 「做成木偶」 on a picture clip's right-click menu.
 
-They are in the menus only while the core pack can be downloaded. Picking one asks before anything
-is downloaded, downloads with a progress window that can be cancelled, and with the pack installed
-starts the engine once and names its version in a notice. Failures and their advice are notices
-too; the status line only gets short texts that it shows whole. The model root is in tmp_path; the
-pack is built here by scripts/build_puppet_pack.py and named by its local path in a lock override,
-so nothing needs the network.
+It is in the menu only while the core pack can be downloaded. Picking it asks before anything is
+downloaded, downloads with a progress window that can be cancelled, and with the pack installed
+starts the engine once and makes the puppet (tests/test_puppet_make.py has the making itself).
+Failures and their advice are notices; the status line only gets short texts that it shows whole.
+The model root is in tmp_path; the pack is built here by scripts/build_puppet_pack.py and named by
+its local path in a lock override, so nothing needs the network.
 """
 from __future__ import annotations
 
@@ -34,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD_SCRIPT = ROOT / 'scripts' / 'build_puppet_pack.py'
 CORE = 'puppet-core-pack'
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-LAYER, MAKE = '木偶图层', '做成木偶'
+MAKE = '做成木偶'
 
 
 @pytest.fixture(scope='module')
@@ -100,22 +99,18 @@ def _picture(page):
     return next((t, c) for t in page.project.video_tracks for c in t.clips if c.asset_id == asset.asset_id)
 
 
+def _picture_clip(page):
+    """The clip above the film, whatever it shows."""
+    return page.project.video_tracks[1].clips[0]
+
+
 def _film(page):
     track = page.project.video_tracks[0]
     return track, track.clips[0]
 
 
-def _plus_action(page, text):
-    button = page.timeline_add_track_button
-    menu = button.menu()
-    QTest.mouseClick(button, Qt.LeftButton)
-    QTest.qWait(60)
-    found = next((action for action in menu.actions() if action.text() == text), None)
-    menu.close()
-    return found
-
-
-def _clip_action(page, monkeypatch, track, clip, text):
+def _clip_menu(page, monkeypatch, track, clip):
+    """The actions of the clip's right-click menu."""
     from twobyteasr.studio import studio_video_flow
     shown = []
 
@@ -124,7 +119,16 @@ def _clip_action(page, monkeypatch, track, clip, text):
             shown.append(self)
     monkeypatch.setattr(studio_video_flow, 'create_studio_menu', lambda parent=None, **_options: Shown(parent))
     page._show_video_track_menu(track.id, clip.id, page.mapToGlobal(page.rect().center()))
-    return next((action for action in shown[-1].actions() if action.text() == text), None)
+    return shown[-1].actions()
+
+
+def _clip_action(page, monkeypatch, track, clip, text):
+    return next((action for action in _clip_menu(page, monkeypatch, track, clip) if action.text() == text), None)
+
+
+def _pick(page, monkeypatch):
+    """「做成木偶」 on the picture's menu."""
+    _clip_action(page, monkeypatch, *_picture(page), MAKE).trigger()
 
 
 def _wait(condition, seconds=30):
@@ -177,23 +181,20 @@ def _busy_dialogs(page):
     return [dialog for dialog in page.findChildren(BusyDialog) if dialog.isVisible()]
 
 
-# ---------------------------------------------------------------- whether the entries are there
+# ---------------------------------------------------------------- whether the entry is there
 
-def test_no_entries_without_a_downloadable_pack(page, monkeypatch):
+def test_no_entry_without_a_downloadable_pack(page, monkeypatch):
     assert puppet_entry.entry_visible() is False
-    assert _plus_action(page, LAYER) is None
-    assert _plus_action(page, '新建摄像机') is not None
     assert _clip_action(page, monkeypatch, *_picture(page), MAKE) is None
 
 
-def test_entries_shown_when_offered_and_only_on_still_pictures(page, monkeypatch, offered):
+def test_the_entry_shows_when_offered_on_pictures_and_movies(page, monkeypatch, offered):
     assert puppet_entry.entry_visible() is True
-    assert _plus_action(page, LAYER) is not None
     assert _clip_action(page, monkeypatch, *_picture(page), MAKE) is not None
-    assert _clip_action(page, monkeypatch, *_film(page), MAKE) is None
+    assert _clip_action(page, monkeypatch, *_film(page), MAKE).isEnabled()
 
 
-def test_a_broken_override_hides_the_entries(page, monkeypatch, tmp_path):
+def test_a_broken_override_hides_the_entry(page, monkeypatch, tmp_path):
     broken = tmp_path / 'broken.json'
     broken.write_text('{"puppet-core-pack": ', encoding='utf-8')
     monkeypatch.setenv(oc.LOCK_OVERRIDE_ENV, str(broken))
@@ -202,7 +203,7 @@ def test_a_broken_override_hides_the_entries(page, monkeypatch, tmp_path):
     monkeypatch.setenv(oc.LOCK_OVERRIDE_ENV, str(tmp_path / 'absent.json'))
     puppet_entry.forget_entry_visibility()
     assert puppet_entry.entry_visible() is False
-    assert _plus_action(page, LAYER) is None
+    assert _clip_action(page, monkeypatch, *_picture(page), MAKE) is None
 
 
 def test_visibility_is_read_once_per_run(offered, monkeypatch):
@@ -220,7 +221,7 @@ def test_visibility_is_read_once_per_run(offered, monkeypatch):
 def test_later_downloads_nothing(page, monkeypatch, offered):
     from twobyteasr.local_models.optional_components_ui import size_text
     asked = _answer(monkeypatch, 'later')
-    _plus_action(page, LAYER).trigger()
+    _pick(page, monkeypatch)
     assert len(asked) == 1
     size = size_text(json.loads(offered.read_text(encoding='utf-8'))[CORE]['archive']['size'])
     assert str(asked[0]['detail']) == (f'木偶动画要先下载核心包（约 {size}，只下载一次）：'
@@ -234,7 +235,7 @@ def test_later_downloads_nothing(page, monkeypatch, offered):
 def test_download_installs_and_says_it_is_ready(page, monkeypatch, offered):
     told = _notices(monkeypatch, page)
     asked = _answer(monkeypatch, 'download')
-    _clip_action(page, monkeypatch, *_picture(page), MAKE).trigger()
+    _pick(page, monkeypatch)
     assert len(asked) == 1
     _wait(lambda: page.save_state.text() == '木偶核心包已就绪')
     assert oc.status(CORE) == 'ready' and not _busy_dialogs(page)
@@ -255,11 +256,11 @@ def test_progress_window_cancels_and_a_second_pick_waits(page, monkeypatch, offe
             time.sleep(.01)
         raise oc.ComponentError('cancelled', '已取消安装')
     monkeypatch.setattr(oc, 'install', slow_install)
-    _plus_action(page, LAYER).trigger()
+    _pick(page, monkeypatch)
     _wait(lambda: _busy_dialogs(page) and _busy_dialogs(page)[0].value() == 10)
     [dialog] = _busy_dialogs(page)
     assert dialog.label.text() == '正在下载木偶动画核心包' and dialog.cancel_button.text() == '取消'
-    _plus_action(page, LAYER).trigger()                     # while it downloads: no second question
+    _pick(page, monkeypatch)                                # while it downloads: no second question
     assert len(asked) == 1
     dialog.cancel_button.click()
     _wait(lambda: page.save_state.text() == '已取消下载')
@@ -279,7 +280,7 @@ def test_failed_download_says_why_in_a_notice(page, monkeypatch, offered, code, 
     def failing(component_id, *, progress, cancelled):
         raise oc.ComponentError(code, 'test')
     monkeypatch.setattr(oc, 'install', failing)
-    _plus_action(page, LAYER).trigger()
+    _pick(page, monkeypatch)
     _wait(lambda: told)
     [notice] = told
     assert (notice['title'], notice['heading'], notice['detail']) == ('木偶动画', '木偶动画核心包没有下载完成', said)
@@ -287,7 +288,7 @@ def test_failed_download_says_why_in_a_notice(page, monkeypatch, offered, code, 
     assert not notice['busy'] and not notice['guarded']     # progress window gone, entry free again
     assert '木偶' not in page.save_state.text()               # the notice says it; the status line does not
     again = _answer(monkeypatch, 'later')
-    _plus_action(page, LAYER).trigger()                     # picked again after the notice: asks again
+    _pick(page, monkeypatch)                                # picked again after the notice: asks again
     assert len(asked) == 1 and len(again) == 1
 
 
@@ -301,7 +302,7 @@ def test_outdated_pack_asks_to_update(page, monkeypatch, offered, tmp_path):
     monkeypatch.setenv(oc.LOCK_OVERRIDE_ENV, str(newer))
     assert oc.status(CORE) == 'outdated'
     asked = _answer(monkeypatch, 'later')
-    _plus_action(page, LAYER).trigger()
+    _pick(page, monkeypatch)
     size = size_text(lock[CORE]['archive']['size'])
     assert str(asked[0]['detail']) == f'木偶动画核心包有新版本，要先更新（约 {size}）。不下载不影响其他功能。'
     assert [str(choice.title) for choice in asked[0]['choices']] == ['更新', '以后再说']
@@ -309,7 +310,7 @@ def test_outdated_pack_asks_to_update(page, monkeypatch, offered, tmp_path):
 
 # ---------------------------------------------------------------- installed: start the engine once
 
-def test_installed_pack_starts_the_engine_and_names_its_version(page, monkeypatch, offered):
+def test_installed_pack_starts_the_engine_once_and_makes_the_puppet(page, monkeypatch, offered):
     from twobyteasr.puppet import engine_process
     if engine_process.node_binary() is None:
         pytest.skip('the app-owned Node (tools/node) is not in this tree: no engine can be started')
@@ -326,15 +327,10 @@ def test_installed_pack_starts_the_engine_and_names_its_version(page, monkeypatc
     told = _notices(monkeypatch, page)
     asked = _answer(monkeypatch, 'later')
     try:
-        _plus_action(page, LAYER).trigger()
-        _plus_action(page, LAYER).trigger()                 # while the engine starts: nothing more
-        _wait(lambda: told)
-        version = json.loads(offered.read_text(encoding='utf-8'))[CORE]['version']
-        [notice] = told
-        assert (notice['title'], notice['heading'], notice['detail']) == (
-            '木偶动画', '木偶动画核心包已就绪', f'引擎 {version}。图钉工具还在制作中。')
-        assert notice['parent'] is page.window() and not notice['guarded']
-        assert asked == [] and len(started) == 1 and '木偶' not in page.save_state.text()
+        _pick(page, monkeypatch)
+        _pick(page, monkeypatch)                            # while the engine starts: nothing more
+        _wait(lambda: page.save_state.text() == '已做成木偶')
+        assert 'puppet' in _picture_clip(page).effects and told == [] and asked == [] and len(started) == 1
         _wait(lambda: started[0].poll() is not None, 5)
     finally:
         for process in started:
@@ -351,7 +347,7 @@ def test_installed_pack_that_cannot_start_says_why(page, monkeypatch, offered):
     entry.write_bytes(bytes(data))
     told = _notices(monkeypatch, page)
     _answer(monkeypatch, 'later')
-    _clip_action(page, monkeypatch, *_picture(page), MAKE).trigger()
+    _pick(page, monkeypatch)
     _wait(lambda: told)
     [notice] = told
     assert (notice['title'], notice['heading'], notice['detail']) == (
@@ -368,8 +364,8 @@ def test_unexpected_engine_failure_shows_a_plain_sentence_and_logs_the_traceback
     monkeypatch.setattr(engine_process, 'start', broken)
     told = _notices(monkeypatch, page)
     _answer(monkeypatch, 'later')
-    with caplog.at_level(logging.ERROR, logger='twobyteasr.studio.puppet_entry'):
-        _plus_action(page, LAYER).trigger()
+    with caplog.at_level(logging.ERROR, logger='twobyteasr.studio.puppet_make'):
+        _pick(page, monkeypatch)
         _wait(lambda: told)
     [notice] = told
     assert (notice['title'], notice['heading'], notice['detail']) == (
@@ -390,11 +386,12 @@ def test_every_puppet_string_in_the_catalogs_is_still_used():
 # ---------------------------------------------------------------- what the status line and notices show
 
 def test_short_statuses_fit_the_status_line_in_each_language(page):
-    """木偶核心包已就绪 and its translations are shown whole; 已取消下载 in Chinese (its other
-    translations are the components page's, shared and older)."""
+    """木偶核心包已就绪 and 已做成木偶 and their translations are shown whole; 已取消下载 in Chinese
+    (its other translations are the components page's, shared and older)."""
     catalogs = {name: json.loads((ROOT / 'twobyteasr' / 'locales' / f'{name}.json').read_text(encoding='utf-8'))
                 for name in ('en', 'ja')}
-    texts = ['木偶核心包已就绪', '已取消下载'] + [catalog['木偶核心包已就绪'] for catalog in catalogs.values()]
+    short = ['木偶核心包已就绪', '已做成木偶']
+    texts = [*short, '已取消下载', *(catalog[text] for catalog in catalogs.values() for text in short)]
     assert [text for text in texts if not _shown_whole(page, text)] == []
 
 
@@ -428,6 +425,6 @@ def test_a_notice_whose_window_closes_while_open_raises_nothing():
     poll.timeout.connect(close_under_it)
     poll.start()
     QTimer.singleShot(10_000, never_hang)
-    puppet_entry._notice(Page(), '木偶动画核心包不能启动', '原因')
+    puppet_entry.notice(Page(), '木偶动画核心包不能启动', '原因')
     poll.stop()
     assert seen and not isValid(window)

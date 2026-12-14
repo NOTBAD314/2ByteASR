@@ -540,12 +540,11 @@ def load_runtime_settings(project_root=None):
     if not path.is_file():
         return copy.deepcopy(DEFAULT_SETTINGS), str(path), ["settings file was not found; defaults were used"]
     try:
-        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+        from . import kept_copy
+        payload = kept_copy.load(path)
     except (OSError, ValueError) as exc:
         return copy.deepcopy(DEFAULT_SETTINGS), str(path), [f"settings file could not be read: {exc}"]
     settings, warnings = _merge_known_settings(DEFAULT_SETTINGS, payload)
-    if not isinstance(payload, dict):
-        return settings, str(path), warnings
     if payload.get("schema_version", 1) != 1:
         warnings.append("unsupported schema_version; known settings were loaded")
     return settings, str(path), warnings
@@ -556,19 +555,6 @@ def save_runtime_settings(settings, project_root=None):
     validated, warnings = _merge_known_settings(DEFAULT_SETTINGS, settings)
     validated["schema_version"] = 1
     path = project_settings_path(project_root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
-    )
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
-            json.dump(validated, stream, ensure_ascii=False, indent=2)
-            stream.write("\n")
-        os.replace(temporary, path)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    from . import kept_copy
+    kept_copy.write_json(path, validated)
     return validated, str(path), warnings

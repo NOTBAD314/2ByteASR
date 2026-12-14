@@ -1,13 +1,13 @@
 """Qt-free AI transcript rough-cut engine (任务包 4：AI 文稿粗剪).
 
 Safe, non-destructive soft-delete rough cutting ("按字剪视频"):
-  - Marks are stored purely in ``project.studio_state['rough_cut_marks']``
+  - The studio_state keys rough_cut_marks and rough_cut_intervals hold pending decisions
     (``.2byteproj`` ``schema_version = 1`` untouched).
   - Explicit ``联动剪画面`` toggle lives in
     ``project.studio_state['rough_cut_linked_video']`` (default ``False``).
   - Four complementary strategies:
       1. Local long silence detection (reuses ``studio_autocut.compute_silence_ranges_wav``)
-      2. Text AI NG retake detection (``重录废稿``) in 80-120 cue sliding windows
+      2. Text AI decisions on the edited timeline, including uncaptioned spans
       3. Text AI filler & dead-air transition detection (``口癖水话`` / ``冷场过渡``)
          with 3 tightness presets (``轻度清理`` / ``紧凑切片`` / ``只留精华``)
       4. Highlight & speaker rough-cut (``只留高光`` with ±2000ms pad, ``剪背景声``)
@@ -134,6 +134,8 @@ class RoughCutPlan:
     merged_gap_count: int = 0
     aligned_cue_count: int = 0
     skipped_protected_cues: list[str] = field(default_factory=list)
+    stale: bool = False
+    blocked: str = ""
 
 
 @dataclass(frozen=True)
@@ -146,6 +148,7 @@ class RoughCutAnalysisResult:
     message: str = ""
     batches_run: int = 0
     warnings: list[str] = field(default_factory=list)
+    intervals: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -407,10 +410,11 @@ def clear_rough_cut_marks(project: Any, *, cue_ids: Iterable[str] | None = None)
     """Clear all rough-cut marks (or only the specified ``cue_ids``)."""
     if project is None:
         return 0
+    from .rough_cut_timeline import INTERVALS
     marks = get_rough_cut_marks(project)
-    if not marks:
-        return 0
     if cue_ids is None:
+        if isinstance(getattr(project, "studio_state", None), dict):
+            project.studio_state.pop(INTERVALS, None)
         count = sum(1 for entry in marks.values() if entry.get("keep") is False)
         _write_marks(project, {})
         state = getattr(project, "studio_state", None)
@@ -529,28 +533,22 @@ def _subtract_intervals(
     if not protected:
         return list(base)
     guard = _merge_intervals(protected)
-    result: list[tuple[int, int]] = []
-    for start, end in base:
-        pieces = [(start, end)]
-        for p_start, p_end in guard:
-            if p_end <= start:
-                continue
-            if p_start >= end:
+    result = []
+    index = 0
+    for start, end in _merge_intervals(base):
+        while index < len(guard) and guard[index][1] <= start:
+            index += 1
+        while index < len(guard) and guard[index][0] < end:
+            left, right = guard[index]
+            if start < left:
+                result.append((start, left))
+            start = max(start, right)
+            if start >= end:
                 break
-            next_pieces: list[tuple[int, int]] = []
-            for a, b in pieces:
-                if p_end <= a or p_start >= b:
-                    next_pieces.append((a, b))
-                    continue
-                if a < p_start:
-                    next_pieces.append((a, p_start))
-                if p_end < b:
-                    next_pieces.append((p_end, b))
-            pieces = next_pieces
-            if not pieces:
-                break
-        result.extend(pieces)
-    return _merge_intervals(result)
+            index += 1
+        if start < end:
+            result.append((start, end))
+    return result
 
 
 def _has_overlap(intervals: Sequence[tuple[int, int]], start: int, end: int) -> bool:
@@ -604,6 +602,7 @@ def compute_rough_cut_ranges(
     *,
     project: Any = None,
     extra_cut_ranges: Sequence[tuple[int, int]] = (),
+    protected_ranges: Sequence[tuple[int, int]] = (),
     breathing_margin_ms: int = DEFAULT_BREATHING_MARGIN_MS,
     min_fragment_ms: int = MIN_KEEP_FRAGMENT_MS,
     min_cut_ms: int = MIN_CUT_SLICE_MS,
@@ -636,7 +635,7 @@ def compute_rough_cut_ranges(
     if extra_cut_ranges:
         max_end = max(max_end, max((int(b) for _a, b in extra_cut_ranges), default=0))
     if timeline_duration_ms is not None and int(timeline_duration_ms) > 0:
-        max_end = max(max_end, int(timeline_duration_ms))
+        max_end = int(timeline_duration_ms)
     elif project is not None:
         try:
             from ..timeline.studio_edit_sequence import timeline_duration_ms as _tl_dur
@@ -649,8 +648,8 @@ def compute_rough_cut_ranges(
     kept_ids: list[str] = []
     raw_cuts: list[tuple[int, int]] = []
     cue_raw_bounds: dict[str, tuple[int, int]] = {}
-    kept_core_spans: list[tuple[int, int]] = []
-    protected_zones: list[tuple[int, int]] = []
+    kept_core_spans = list(protected_ranges)
+    protected_zones = list(protected_ranges)
     aligned_count = 0
 
     for cue in ordered_cues:
@@ -658,6 +657,8 @@ def compute_rough_cut_ranges(
         entry = _lookup_mark(marks, cid)
         is_cut = bool(entry is not None and entry.get("keep") is False)
         w_bounds = bounds_lookup(cue)
+        if w_bounds is not None and (w_bounds[1] <= cue.start_ms or w_bounds[0] >= cue.end_ms):
+            w_bounds = None  # Never expand a projected cue to a disjoint source-clock word.
         if w_bounds is not None:
             w_start, w_end = max(0, int(w_bounds[0])), int(w_bounds[1])
             if w_end > w_start:
@@ -742,7 +743,7 @@ def compute_rough_cut_ranges(
             if 0 < max_end - last_end < frag and not _has_overlap(kept_core_merged, last_end, max_end) and not _has_overlap(protected_merged, last_end, max_end):
                 safe_cuts[-1] = (last_start, max_end)
 
-    final_cuts = [(a, b) for a, b in _merge_intervals(safe_cuts) if b - a >= min_slice]
+    final_cuts = [(a, min(b, max_end)) for a, b in _merge_intervals(safe_cuts) if min(b, max_end) - a >= min_slice]
 
     skipped_protected: list[str] = []
     for cid in marked_ids:
@@ -777,18 +778,47 @@ def plan_project_rough_cut(
     """Convenience wrapper computing a ``RoughCutPlan`` directly from a project."""
     if project is None:
         return RoughCutPlan()
+    from .rough_cut_timeline import INTERVALS, capture, locked_until
+    from ..timeline.studio_edit_sequence import timeline_duration_ms
+    data = project.studio_state.get(INTERVALS)
+    guards = []
+    duration = timeline_duration_ms(project)
+    if data:
+        snapshot = capture(project, highlight_pad=data.get("pad", 0))
+        if data.get("stamp") != snapshot.stamp:
+            return RoughCutPlan(stale=True)
+        duration = snapshot.duration
+        guards.extend(data["guards"])
+        gaps = [(g["start_ms"], g["end_ms"]) for g in data["gaps"] if g["decision"] == "remove"]
+        guards.extend((g["start_ms"], g["end_ms"]) for g in data["gaps"] if g["decision"] != "remove")
+        extra_cut_ranges = [*extra_cut_ranges, *gaps]
     cues = _project_timeline_cues(project)
     marks = get_rough_cut_marks(project)
-    return compute_rough_cut_ranges(
+    bound = locked_until(project, cues)
+    if bound:
+        guards.append((0, bound))
+    if data:
+        # Kept speech and review rows are never consumed by a neighbouring
+        # cut expanded to word edges. The individual mark remains reversible.
+        guards.extend((c.start_ms, c.end_ms) for c in cues
+                      if (_lookup_mark(marks, c.id) or {}).get("keep", True))
+    plan = compute_rough_cut_ranges(
         cues,
         marks,
         project=project,
+        protected_ranges=guards,
+        timeline_duration_ms=duration,
         extra_cut_ranges=extra_cut_ranges,
         breathing_margin_ms=breathing_margin_ms,
         min_fragment_ms=min_fragment_ms,
         min_cut_ms=min_cut_ms,
         word_bounds_fn=word_bounds_fn,
     )
+    if duration and plan.total_cut_ms >= duration:
+        return RoughCutPlan(blocked="合并剪口后会删掉整片，请先还原需要保留的片段。")
+    if bound and not plan.cut_ranges:
+        return RoughCutPlan(blocked="锁定字幕及其前段不能波纹删除。")
+    return plan
 
 
 # ---------------------------------------------- Strategy ①: Local long silence
@@ -1053,16 +1083,17 @@ def analyze_cues_with_ai(
     post: Callable[..., str] | None = None,
     cancel_check: Callable[[], bool] | None = None,
     progress: Callable[[str, int], None] | None = None,
+    pause_analysis: Mapping[str, Any] | None = None,
+    highlights_only: bool = False,
+    background_ids: Iterable[str] = (),
 ) -> RoughCutAnalysisResult:
-    """Strategies ② & ③: run Text AI over 80-120 cue sliding windows.
+    """Use the selected text provider. The model receives no paths or media."""
+    from .rough_cut_timeline import TimelineInput, analyze, capture
 
-    Strictly advisory: returns ``RoughCutAnalysisResult`` and NEVER mutates
-    ``EditSequence`` or ``project.cues``.
-    Gracefully degrades when no Text AI key is configured (no crash).
-    """
-    cues = _project_timeline_cues(project)
-    if not cues:
-        return RoughCutAnalysisResult(ok=False, message="当前没有字幕可分析")
+    snapshot = project if isinstance(project, TimelineInput) else capture(
+        project, highlight_pad=HIGHLIGHT_PAD_MS if highlights_only else 0)
+    if not snapshot.duration:
+        return RoughCutAnalysisResult(ok=False, message="当前时间轴为空")
 
     settings: dict[str, Any] = dict(runtime_settings) if isinstance(runtime_settings, Mapping) else {}
     if runtime_settings is None and provider is None and post is None:
@@ -1089,104 +1120,48 @@ def analyze_cues_with_ai(
 
         provider = provider_for_stage(settings, "polish", sender=post)
 
-    speaker_names: dict[str, str] = {}
-    for spk in getattr(project, "speakers", ()) or ():
-        speaker_names[str(spk.id)] = str(getattr(spk, "name", "") or spk.id)
+    return analyze(snapshot, provider, tightness, window_size, overlap, cancel_check, progress,
+                   pause_analysis, highlights_only=highlights_only, background_ids=set(background_ids))
 
-    windows = build_sliding_windows(cues, window_size=window_size, overlap=overlap)
-    valid_ids = {str(c.id) for c in cues}
-    all_suggestions: dict[str, str] = {}
-    all_warnings: list[str] = []
-    succeeded_batches = 0
 
-    for idx, batch in enumerate(windows):
-        if cancel_check is not None and cancel_check():
-            return RoughCutAnalysisResult(
-                ok=False,
-                suggestions=all_suggestions,
-                batches_run=idx,
-                warnings=all_warnings,
-                message="已取消 AI 粗剪分析",
-            )
-        if progress is not None:
-            pct = int(round(idx * 100 / max(1, len(windows))))
-            progress(f"AI 分析文稿（{idx + 1}/{len(windows)}）", pct)
+def merge_analysis_result(project, result):
+    """Replace the previous automatic pass, preserving manual restores and edits."""
+    from .rough_cut_timeline import INTERVALS
+    if not result.intervals:
+        return 0
+    state = project.studio_state
+    previous = state.get(INTERVALS, {})
+    marks = get_rough_cut_marks(project)
+    # Old projects have no automatic-pass receipt. Their non-manual suggestions
+    # must not silently override a fresh keep, review or protected highlight.
+    for cid in previous.get("auto", tuple(marks)):
+        if cid in marks and not marks[cid]["keep"] and marks[cid]["reason"] != REASON_MANUAL:
+            del marks[cid]
+    auto = {}
+    for cid, reason in result.suggestions.items():
+        if _lookup_mark(marks, cid) is None:
+            auto[cid] = reason
+            marks[cid] = {"keep": False, "reason": reason}
+    _write_marks(project, marks)
+    data = copy.deepcopy(result.intervals)
+    data["auto"] = list(auto)
+    if previous.get("media_stamp") == data["media_stamp"]:
+        restored = {r["id"] for r in previous.get("gaps", ()) if r.get("restored")}
+        for gap in data["gaps"]:
+            if gap["id"] in restored:
+                gap.update(decision="keep", restored=True, reason="手动保留")
+    state[INTERVALS] = data
+    return len(auto) + sum(g["decision"] == "remove" for g in data["gaps"])
 
-        messages = build_ai_rough_cut_messages(batch, tightness=tightness, speaker_names=speaker_names)
-        raw_response: Any = None
-        try:
-            if hasattr(provider, "complete"):
-                raw_response = provider.complete(
-                    messages,
-                    max_tokens=3000,
-                    temperature=0.1,
-                    timeout=(10, 90),
-                    enable_thinking=False,
-                    response_format={"type": "json_object"},
-                    stage="studio_rough_cut",
-                    json_schema=AI_ROUGH_CUT_SCHEMA,
-                    cancel_check=cancel_check,
-                )
-            elif hasattr(provider, "structured_complete"):
-                raw_response = provider.structured_complete(
-                    messages,
-                    AI_ROUGH_CUT_SCHEMA,
-                    max_tokens=3000,
-                    temperature=0.1,
-                    timeout=(10, 90),
-                    enable_thinking=False,
-                    stage="studio_rough_cut",
-                    cancel_check=cancel_check,
-                )
-            elif callable(provider):
-                raw_response = provider(messages)
-            else:
-                raise RuntimeError("文字 AI 接口不可用")
-        except Exception as exc:
-            err = " ".join(str(exc).split())[:160]
-            if any(token in err for token in ("API Key", "API 密钥", "凭据未配置", "没填")):
-                return RoughCutAnalysisResult(
-                    ok=False,
-                    missing_key=True,
-                    message="尚未配置文字 AI 密钥，请先在设置中填写；本地静音、只留高光和手动划除仍可直接使用。",
-                )
-            all_warnings.append(f"第 {idx + 1} 批调用失败：{err}")
-            continue
 
-        batch_valid = {str(c.id) for c in batch} & valid_ids
-        parsed, warns = parse_ai_rough_cut_response(raw_response, valid_cue_ids=batch_valid)
-        all_warnings.extend(warns)
-        succeeded_batches += 1
-        for cid, reason in parsed.items():
-            if cid not in all_suggestions or reason == REASON_RETAKE:
-                all_suggestions[cid] = reason
-
-    if progress is not None:
-        progress("AI 分析完成", 100)
-
-    count = len(all_suggestions)
-    if succeeded_batches == 0 and all_warnings:
-        return RoughCutAnalysisResult(
-            ok=False,
-            suggestions={},
-            batches_run=len(windows),
-            warnings=all_warnings,
-            message=all_warnings[0],
-        )
-    if count:
-        summary = f"AI 标出 {count} 句待剪（已划删除线，未改动视频）"
-    elif all_warnings:
-        summary = all_warnings[0]
-    else:
-        summary = "未发现明显废稿或水话"
-
-    return RoughCutAnalysisResult(
-        ok=True,
-        suggestions=all_suggestions,
-        batches_run=len(windows),
-        warnings=all_warnings,
-        message=summary,
-    )
+def set_gap_cut(project, gap_id, marked):
+    from .rough_cut_timeline import INTERVALS
+    data = project.studio_state.get(INTERVALS, {})
+    for gap in data.get("gaps", ()):
+        if gap["id"] == gap_id and (gap["decision"] != "keep" or gap.get("restored")):
+            gap.update(decision="remove" if marked else "keep", restored=not marked)
+            return True
+    return False
 
 
 # ----------------------------- Strategy ④: Highlights (±2s) & Speakers
@@ -1209,19 +1184,18 @@ def compute_keep_highlights_marks(
     if not cues:
         return {}, []
 
+    from ..timeline.studio_edit_sequence import sequence_of, timeline_duration_ms, HighlightCandidate
+    from .rough_cut_timeline import mapped_highlights
+
+    seq = sequence_of(project)
     pad = max(0, int(pad_ms))
-    raw_source_ranges: list[tuple[int, int]] = []
-    direct_timeline = False
+    raw_source_ranges = []
+    timeline_ranges = []
 
     if candidates is not None:
         picked = list(candidates)
     else:
-        try:
-            from ..timeline.studio_edit_sequence import sequence_of
-
-            seq_candidates = list(sequence_of(project).clip_candidates or ())
-        except Exception:
-            seq_candidates = []
+        seq_candidates = list(seq.clip_candidates or ())
         accepted = [c for c in seq_candidates if getattr(c, "status", "") == "accepted" and getattr(c, "clip_range", None)]
         if accepted:
             picked = accepted
@@ -1229,11 +1203,13 @@ def compute_keep_highlights_marks(
             picked = [c for c in seq_candidates if getattr(c, "status", "") != "ignored" and getattr(c, "clip_range", None)]
 
     for item in picked:
+        if isinstance(item, HighlightCandidate):
+            timeline_ranges.extend((a,b) for a,b,_ in mapped_highlights(seq, candidates=[item]))
+            continue
         if isinstance(item, (tuple, list)) and len(item) == 2:
             lo, hi = int(item[0]), int(item[1])
             if hi > lo:
-                raw_source_ranges.append((lo, hi))
-                direct_timeline = True
+                timeline_ranges.append((lo, hi))
             continue
         clip_range = getattr(item, "clip_range", None)
         if clip_range:
@@ -1244,7 +1220,7 @@ def compute_keep_highlights_marks(
         if int(hi) > int(lo):
             raw_source_ranges.append((int(lo), int(hi)))
 
-    if not raw_source_ranges and allow_local_discovery and project is not None:
+    if not picked and allow_local_discovery and project is not None:
         try:
             from .studio_highlight_analyzer import discover_local_candidates, highlight_transcript_project
 
@@ -1256,32 +1232,12 @@ def compute_keep_highlights_marks(
         except Exception:
             pass
 
-    if not raw_source_ranges:
+    if raw_source_ranges:
+        from .studio_autocut import source_ranges_to_timeline
+        timeline_ranges.extend(source_ranges_to_timeline(seq, raw_source_ranges))
+    if not timeline_ranges:
         return {}, []
-
-    timeline_ranges: list[tuple[int, int]]
-    if direct_timeline or project is None:
-        timeline_ranges = list(raw_source_ranges)
-    else:
-        try:
-            from ..timeline.studio_edit_sequence import sequence_of
-            from .studio_autocut import source_ranges_to_timeline
-
-            seq = sequence_of(project)
-            timeline_ranges = (
-                source_ranges_to_timeline(seq, raw_source_ranges)
-                if getattr(seq, "segments", None)
-                else list(raw_source_ranges)
-            )
-            if not timeline_ranges:
-                timeline_ranges = list(raw_source_ranges)
-        except Exception:
-            timeline_ranges = list(raw_source_ranges)
-
-    max_end = max((int(c.end_ms) for c in cues), default=0)
-    if project is not None:
-        max_end = max(max_end, int(getattr(getattr(project, "media", None), "duration_ms", 0) or 0))
-
+    max_end = timeline_duration_ms(project)
     expanded: list[tuple[int, int]] = []
     for lo, hi in timeline_ranges:
         start = max(0, int(lo) - pad)
@@ -1488,6 +1444,8 @@ __all__ = [
     "is_cue_marked_for_cut",
     "is_linked_video_cut_enabled",
     "make_rough_cut_seam_reel",
+    "merge_analysis_result",
+    "set_gap_cut",
     "merge_suggested_marks",
     "next_skip_target_ms",
     "normalize_reason",

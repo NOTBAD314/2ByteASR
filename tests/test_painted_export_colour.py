@@ -8,11 +8,12 @@ NAMES = {0: '无', 1: 'bt709', 2: '无', 5: 'bt470bg', 6: 'smpte170m', 9: 'bt202
 WEIGHTS = {5: (.299, .114), 6: (.299, .114), 9: (.2627, .0593)}       # every other tag: BT.709
 
 
-def decoded(path, *, planes=False):
-    """((r, g, b), matrix tag, primaries tag, transfer tag, range tag) of the first frame, 1/4 in from the corner."""
+def decoded(path, *, planes=False, last=False):
+    """((r, g, b), matrix tag, primaries tag, transfer tag, range tag) of the first (last) frame, 1/4 in from the corner."""
     import av
     with av.open(str(path)) as container:
-        frame = next(container.decode(video=0))
+        frames = container.decode(video=0)
+        frame = list(frames)[-1] if last else next(frames)
         assert frame.format.name == 'yuv420p', frame.format.name
         samples = []
         for plane, part in zip(frame.planes, (4, 8, 8)):
@@ -115,3 +116,17 @@ def test_export_colour_round_trip(tmp_path, monkeypatch):
             assert max(abs(a-b) for a,b in zip(centre, wanted)) <= 2, (title, centre, wanted)
             print(title, 'YUV', original, encoded, 'preview RGB', tuple(centre), 'encoded RGB', colour)
         assert max(abs(a - b) for a,b in zip(colour, wanted)) <= 2, (title, colour, wanted)
+
+    # 2026-12-12: painted frames for a part of the film only. They were laid on the rest of it, and where that
+    # carried no tags FFmpeg turned them from BT.709 to what it takes untagged pictures for: darker, and a jump.
+    for title, source in (('未标记 HD', unmarked), ('未标记 SD', sd), ('BT.709（对照）', green), ('BT.601（对照）', standard)):
+        graph = film([(source, 0, MILLISECONDS, plain), (source, 0, half, dict(blend, crop=dict(left=.6, right=0., top=0., bottom=0.)))])
+        if source == sd:
+            graph['height'] = 576
+            graph['media_pool'][0]['video_metadata']['height'] = 576
+        result = export(graph)
+        original, _tag = decoded(source, planes=True)
+        for part, last in (('painted', False), ('plain', True)):
+            encoded, _tag = decoded(result, planes=True, last=last)
+            print(title, part, original, encoded)
+            assert max(abs(a-b) for a, b in zip(original, encoded)) <= 2, (title, part, original, encoded)

@@ -63,7 +63,7 @@ def drawn(media, picture, transform, effects, ms, others=()):
     return exported(graph_of(movie, clips, pictures={'p': picture}), ms)
 
 
-def changes(media, transform, effects, left_out, *, pad=None, others=(), attribute=None):
+def changes(media, transform, effects, left_out, *, pad=None, others=(), moments=MOMENTS):
     """Per moment: |before - after| with everything converted, and with ``left_out`` kept as it was."""
     pad = pad or even(*PICTURE)
     held = deepcopy((transform, effects, others))
@@ -80,7 +80,7 @@ def changes(media, transform, effects, left_out, *, pad=None, others=(), attribu
         kept_effects = dict(new_effects, **{left_out: effects[left_out]})
     _movie, folder = media
     results = []
-    for ms in MOMENTS:
+    for ms in moments:
         before = drawn(media, sheet(folder), transform, effects, ms, others)
         results.append([np.abs(before-drawn(media, sheet(folder, pad), *args[:2], ms, args[2])).mean(-1)
                         for args in ((new_transform, new_effects, after), (kept_transform, kept_effects, kept_others))])
@@ -176,12 +176,150 @@ def test_solid_redaction_past_the_border(media):
     assert_unchanged(media, VideoTransform(**PLACED), dict(redactions=box), 'redactions')
 
 
+@pytest.mark.parametrize('key', (('x', 1.), ('x', -.3), ('y', 1.), ('y', -.4)), ids=('right', 'left', 'bottom', 'top'))
+def test_solid_redaction_that_waits_at_the_border(media, key):
+    """A box dragged out of the picture ends exactly at its border: nothing of it shows until it comes in."""
+    inside = dict(x=.3, y=.3, w=.3, h=.4)
+    box = [dict(redactions('solid')[0], keyframes=[dict(inside, **{'t': 500, key[0]: key[1]}), dict(inside, t=900)])]
+    transform, effects, pad = VideoTransform(**PLACED), dict(redactions=box), even(*PICTURE)
+    new_transform, new_effects = padded(transform, effects, pad, SIZE)
+    plain = drawn(media, sheet(media[1]), transform, {}, 120)
+    for ms in (120, 499, 500):
+        assert (drawn(media, sheet(media[1]), transform, effects, ms) == plain).all(), 'it was not there'
+        assert (drawn(media, sheet(media[1], pad), new_transform, new_effects, ms) == drawn(media, sheet(media[1], pad), new_transform, {}, ms)).all(), ms
+    assert_unchanged(media, transform, effects, 'redactions', moments=(560, 700))
+
+
 @pytest.mark.parametrize('use', ('cover', 'replace', 'grade', 'cutout'))
 @pytest.mark.parametrize('invert', (False, True))
 @pytest.mark.parametrize('kind', ('rect', 'ellipse', 'pen', 'bitmap'))
 def test_object_mask(media, kind, invert, use):
     record = bitmap_mask(use=use, invert=invert) if kind == 'bitmap' else box_mask(kind, use=use, invert=invert)
     assert_unchanged(media, VideoTransform(**PLACED), dict(object_masks=[record]), 'object_masks')
+
+
+def person(size=PICTURE, up=0.):
+    """A painted figure cut off by the bottom of the picture, or standing ``up`` higher."""
+    width, height = size
+    y, x = (np.mgrid[:height, :width]+.5)/np.array([height, width])[:, None, None]
+    y = y+up
+    away = np.minimum(np.hypot((x-.45)/.13, (y-.35)/.2), np.hypot((x-.45)/.3, (y-1.05)/.55))
+    return object_masks.Shape.bitmap((255*np.clip((1-away)*9, 0, 1)*(y < 1)).astype(np.uint8))
+
+
+def contour(*points):
+    return object_masks.Shape.pen([(x, y, *(last or (x, y)), *(after or (x, y))) for x, y, last, after in points])
+
+
+def at_the_border():
+    Shape = object_masks.Shape
+    return {
+        'person': person(), 'person on a smaller picture': person((208, 152)), 'lower half': Shape.box('rect', (0., .5, 1., 1.)),
+        'corner': Shape.box('rect', (.62, -.2, 1., .45)), 'whole picture': Shape.box('rect', (0., 0., 1., 1.)),
+        'ellipse': Shape.box('ellipse', (.15, .5, .75, 1.3)), 'ellipse that touches': Shape.box('ellipse', (.15, .3, .75, 1.)),
+        'pen': contour((.2, 1., None, None), (.3, .4, (.1, .6), (.5, .2)), (.8, 1., (.7, .5), None)),
+        'pen in a corner': contour((.5, 0., None, (.5, .5)), (1., .6, (.7, .6), None), (1., 0., None, None)),
+    }
+
+
+def still(shape, **values):
+    return object_masks.ObjectMask('m', (object_masks.Key(0, shape),), **dict(dict(use='cover', start_ms=0, end_ms=5000), **values)).to_dict()
+
+
+SOFT = {'feather 6': dict(feather=6.), 'feather 20': dict(feather=20.), 'expand -12': dict(expand=-12), 'edge -40': dict(edge=-40),
+        'grown and soft': dict(expand=9, feather=12.)}
+
+
+def assert_drawn_on(media, records, *, moments=MOMENTS, limit=LIMIT):
+    """Unchanged with every mask; with the plain outline in its place at least one shows."""
+    transform, pad, worst = VideoTransform(**PLACED), even(*PICTURE), 0.
+    for record in records:
+        new_transform, effects = padded(transform, dict(object_masks=[record]), pad, SIZE)
+        plain = padded(transform, dict(object_masks=[dict(record, feather=0., expand=0, edge=0)]), pad, SIZE)[1]['object_masks'][0]
+        outline = dict(object_masks=[dict(effects['object_masks'][0], keys=plain['keys'])])
+        for ms in moments:
+            before = drawn(media, sheet(media[1]), transform, dict(object_masks=[record]), ms)
+            same, short = (float(np.abs(before-drawn(media, sheet(media[1], pad), new_transform, after, ms)).mean()) for after in (effects, outline))
+            print({name: value for name, value in record.items() if name in ('use', 'feather', 'expand', 'edge', 'invert') and value}, ms, round(same, 3), round(short, 3))
+            assert same <= limit, (record['use'], record['invert'], ms, same)
+            worst = max(worst, short)
+    return worst
+
+
+@pytest.mark.parametrize('name', at_the_border())
+def test_object_mask_that_ends_at_the_border(media, name):
+    """The painter repeats a mask's last row past the picture, so a soft edge or a smaller outline spares the border."""
+    records = [still(at_the_border()[name], **style, **values) for style in SOFT.values()
+               for values in (dict(), dict(invert=True), dict(use='cutout'))]
+    # The painter blurs in three passes and repeats the last row in each. Only at the tip of an ellipse, where
+    # the rows above are much wider, is that visibly more than the last row repeated once (plain: .51).
+    worst = assert_drawn_on(media, records, moments=MOMENTS[:1], limit=.41 if name == 'ellipse that touches' else LIMIT)
+    assert worst > LIMIT or name == 'ellipse'
+
+
+def test_object_mask_that_grows_to_the_border(media):
+    """It ends six pixels above, and the nine it is grown by take it there."""
+    for shape in (object_masks.Shape.box('rect', (.2, .4, .8, .98)), person(up=.02), person((208, 152), up=.02)):
+        assert assert_drawn_on(media, [still(shape, **SOFT['grown and soft'], invert=invert) for invert in (False, True)], moments=MOMENTS[:1]) > LIMIT
+
+
+def going(*rows, **values):
+    made = tuple(object_masks.Key(ms, shape, ease=ease) for ms, shape, ease in rows)
+    return object_masks.ObjectMask('m', made, **dict(dict(use='cover', feather=20., start_ms=0, end_ms=5000), **values)).to_dict()
+
+
+def on_the_move():
+    """Masks that touch the border at some of their keys. Both moments are between keys."""
+    box = object_masks.Shape.box
+    low, high, pen = (box('rect', (.1, top, .7, bottom)) for top, bottom in ((.5, 1.), (.1, .6))), None, at_the_border()['pen']
+    low, high = low
+    return {
+        'along the border': going((0, low, 'ease-in-out'), (900, box('rect', (.4, .3, .95, 1.)), 'linear')),
+        'along the border, ellipse': going((0, box('ellipse', (.1, .5, .6, 1.3)), 'linear'), (900, box('ellipse', (.4, .3, .9, 1.2)), 'linear')),
+        'up after a rest': going((0, low, 'linear'), (400, low, 'ease-in'), (900, high, 'linear')),
+        'down to a rest': going((0, high, 'ease-out'), (200, low, 'linear'), (1500, low, 'linear')),
+        'a person up after a rest': going((0, person(), 'linear'), (400, person(), 'linear'), (900, person(up=.2), 'linear')),
+        'a person along the border': going((0, person(), 'linear'), (900, person(up=-.1), 'linear')),
+        'a pen contour up after a rest': going((0, pen, 'linear'), (400, pen, 'linear'), (900, contour((.2, .8, None, None), (.3, .2, (.1, .4), (.5, .0)), (.8, .8, (.7, .3), None)), 'linear')),
+    }
+
+
+@pytest.mark.parametrize('name', on_the_move())
+def test_moving_object_mask_at_the_border(media, name):
+    record = on_the_move()[name]
+    assert assert_drawn_on(media, [record, dict(record, feather=0., expand=-12)]) > LIMIT or 'ellipse' in name
+
+
+def waving(ms, size=PICTURE):
+    """The person, a little further on, with an arm at the left side at every other key."""
+    figure = object_masks.raster(person(size, up=-.0001*ms), size).copy()
+    wide, high = size
+    if ms % 200 == 0:
+        figure[int(.5*high):int(.6*high), :int(.45*wide)] = 255
+    return object_masks.Shape.bitmap(figure)
+
+
+@pytest.mark.parametrize('style', (dict(feather=6.), dict(feather=20.), dict(expand=-8)), ids=('feather 6', 'feather 20', 'expand -8'))
+def test_object_mask_that_touches_another_side_at_some_keys(media, style):
+    """What stands on the bottom all the time keeps it covered, on the keys and between them, whatever its other sides do."""
+    box, style = object_masks.Shape.box, dict(dict(feather=0.), **style)
+    off_the_side = going((0, box('rect', (0., .5, .6, 1.)), 'linear'), (900, box('rect', (.3, .4, .9, 1.)), 'linear'), **style)
+    along_both = going((0, box('rect', (0., .5, 1., 1.)), 'ease-in'), (900, box('rect', (.3, .5, 1., 1.)), 'linear'), **style)
+    for record, moments in ((off_the_side, (0, 300, 600, 900)), (along_both, (0, 450, 800))):
+        assert assert_drawn_on(media, [record], moments=moments) > LIMIT
+    for size in (PICTURE, (208, 152)):
+        tracked = going(*((ms, waving(ms, size), 'linear') for ms in range(0, 901, 100)), **style)
+        assert assert_drawn_on(media, [tracked], moments=(200, 300)) > LIMIT
+        # Between keys the painter melts one outline into the other by how deep inside each a pixel is. Drawn on, the
+        # bottom is no edge to measure from, so a corner beside the body is covered that was not. The strip itself never shows.
+        assert_drawn_on(media, [tracked], moments=(220, 250, 280, 450), limit=.65)
+        pad = even(*PICTURE)
+        before, after = (object_masks.ObjectMask.from_dict(record) for record in (
+            tracked, padded(VideoTransform(), dict(object_masks=[tracked]), pad, SIZE)[1]['object_masks'][0]))
+        for ms in range(0, 901, 20):
+            held = before.alpha(ms, PICTURE).astype(int)
+            now = after.alpha(ms, pad.size)[pad.top:pad.top+PICTURE[1], pad.left:pad.left+PICTURE[0]]
+            assert ((held-now)[-4:] > 64).sum() < 10, (size, ms, 'a strip along the bottom shows')
 
 
 def test_object_mask_made_on_a_smaller_picture(media):
@@ -231,6 +369,20 @@ def test_child(media):
             assert all(same.mean() <= LIMIT for same, _kept in changes(media, transform, effects, 'link', others=[child]))
         else:
             assert_unchanged(media, transform, effects, 'link', others=[child])
+
+
+@pytest.mark.parametrize('name', ('person', 'lower half', 'corner', 'pen', *on_the_move()))
+def test_child_of_a_mask_that_ends_at_the_border(media, name):
+    """The mask's outline goes on into the margin; what hangs on the mask must not go along."""
+    record = on_the_move()[name] if name in on_the_move() else still(at_the_border()[name], feather=20.)
+    transform, effects = VideoTransform(**PLACED), dict(MOVING, object_masks=[record])
+    clips = [dict(id='p', asset_id='p', transform=transform, effects=effects, timeline_in_ms=0, source_in_ms=0, playback_rate=1.)]
+    pool = [dict(asset_id='p', video_metadata=dict(width=PICTURE[0], height=PICTURE[1]))]
+    for sized in (False, True):
+        link = parenting.Family([dict(id='p', clips=clips)], pool).reference('p', 300, SIZE[0]/SIZE[1], mask_id='m', follow_size=sized)
+        child = clip('c', dict(parentRef=link), dict(position_x=.6, position_y=.4, scale_x=.3, scale_y=.3))
+        report = changes(media, transform, effects, 'link', others=[child])
+        assert all(same.mean() <= LIMIT for same, _kept in report), [float(same.mean()) for same, _kept in report]
 
 
 def test_space(media):

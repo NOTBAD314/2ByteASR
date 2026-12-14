@@ -83,6 +83,8 @@ class StudioProjectController:
         self.page = page
         self.session = session
         self._sync_recovery_request = None
+        from .project_disk import track_open
+        track_open(getattr(session, 'project', None), getattr(session, 'project_path', None))
 
     @contextmanager
     def _studio_operation(
@@ -106,6 +108,15 @@ class StudioProjectController:
     def dirty_guard(self) -> ProjectDirtyGuard:
         return ProjectDirtyGuard(self.page)
 
+    def _nested_navigation_blocked(self, path=None):
+        working = vars(self.page).get('_nested_work_path')
+        if working is None:
+            return False
+        if path is not None and self.session.project is None and Path(path).resolve() == working:
+            return False
+        bind_text(self.page.save_state, '请先完成嵌套编辑，再从主序列打开工程')
+        return True
+
     def import_media_dialog(self) -> None:
         path, _selected = QFileDialog.getOpenFileName(
             self.page,
@@ -119,6 +130,8 @@ class StudioProjectController:
     @observed('project.create')
     def create_blank_project(self, *, focus_clip_assistant: bool = False, on_ready=None) -> None:
         """Open an empty Studio: no media, no cues, no XML."""
+        if self._nested_navigation_blocked():
+            return
         page = self.page
         if not self.dirty_guard.confirm("新建工程", on_saved=lambda: self.create_blank_project(focus_clip_assistant=focus_clip_assistant,on_ready=on_ready)):
             return
@@ -144,6 +157,8 @@ class StudioProjectController:
     @observed('studio.leave')
     def show_project_hub(self, *, skip_dirty_guard: bool = False) -> bool:
         """Show the Studio entry surface without implicitly opening a project."""
+        if self._nested_navigation_blocked():
+            return False
         page = self.page
         from .studio_save import defer_navigation_until_saved
         if defer_navigation_until_saved(page, lambda: self.show_project_hub(skip_dirty_guard=skip_dirty_guard)):
@@ -182,6 +197,8 @@ class StudioProjectController:
 
     def open_project_dialog(self) -> None:
         page = self.page
+        if self._nested_navigation_blocked():
+            return
         path, _selected = QFileDialog.getOpenFileName(
             page, tr('打开 Subtitle Project'), "", "2ByteASR Project (*.2byteproj)"
         )
@@ -433,6 +450,8 @@ class StudioProjectController:
         """
         from PySide6.QtWidgets import QApplication
         page=self.page
+        if self._nested_navigation_blocked(path):
+            return
         if getattr(getattr(page, '_persistence_queue', None), 'busy', False):
             from .studio_save import defer_navigation_until_saved
             defer_navigation_until_saved(page, lambda: self.open_project_entry(
@@ -553,11 +572,16 @@ class StudioProjectController:
         loaded_project=None,
         expected_result_ref=None,
         async_recovery=False,
+        disk_reload=None,
     ) -> None:
         from ..design.gui_slices import GuiSlice, GUI_YIELD
         _gui_slice = GuiSlice()
         page = self.page
+        if self._nested_navigation_blocked(path):
+            return
         from .studio_save import defer_navigation_until_saved
+        if disk_reload and getattr(getattr(page, '_persistence_queue', None), 'busy', False):
+            raise RuntimeError(tr('工程仍在保存，请稍后重新加载'))
         if defer_navigation_until_saved(page, lambda: self.open_project(
                 path, single_shot_fn=single_shot_fn, skip_dirty_guard=skip_dirty_guard,
                 expected_result_ref=expected_result_ref)):
@@ -601,7 +625,9 @@ class StudioProjectController:
             open_stage = "DESERIALIZE"
             page._studio_trace("PROJECT_LOAD_BEGIN", official_path=str(requested_path))
             with self._studio_operation("project_deserialize", project_id=project_id):
-                project = loaded_project if loaded_project is not None else load_project(requested_path)
+                from .project_disk import read_for_studio, track_open
+                project = loaded_project if loaded_project is not None else read_for_studio(requested_path, load_project)
+            official_version = getattr(project, '_studio_disk_version', None)
             from .save_ownership import bind_studio_reader
             bind_studio_reader(project)
             if expected_result_ref:
@@ -617,7 +643,7 @@ class StudioProjectController:
                 project_id=project_id,
                 media_path=str(project.media.path or ""),
             ):
-                if expected_result_ref:
+                if expected_result_ref or disk_reload:
                     # Recognition completion names an exact committed revision.
                     # Autosave recovery belongs to explicit normal project open.
                     recovered_autosave = False
@@ -728,10 +754,13 @@ class StudioProjectController:
             page._set_hub_toolbar_mode(self.session.project is None)
             page.studio_empty.setEnabled(True)
             page.hub_loading_label.hide()
+            if disk_reload and async_recovery:
+                raise  # let the loading screen fail instead of declaring the old document ready
             from .subtitle_consistency import SubtitleConsistencyError
             if isinstance(exc, (SubtitleConsistencyError, ProjectValidationError)):
                 from .subtitle_consistency_ui import show_load_failure
-                show_load_failure(page, requested_path, exc)
+                show_load_failure(page, requested_path, exc, lambda: self.open_project(
+                    requested_path, single_shot_fn=single_shot_fn, skip_dirty_guard=skip_dirty_guard))
             else:
                 studio_message_box(page, QMessageBox.Icon.Critical, tr('无法打开项目'), str(exc))
             return
@@ -744,6 +773,18 @@ class StudioProjectController:
             page._project_view_state = previous_view_state
             page._project_opening_path = ""
             return
+        if disk_reload:
+            # Do not retire the current editor until the disk document has
+            # loaded and passed the normal consistency and media checks.
+            from .studio_save import _reload_token
+            from .project_dirty_guard import DirtyGuardChoice
+            from .project_disk import check_version
+            if (disk_reload != _reload_token(self) or nested_navigation_pending(page)
+                    or getattr(page, '_save_conflict', None) != disk_reload[:2]):
+                raise RuntimeError(tr('工程状态已变化，当前修改已保留'))
+            check_version(requested_path, official_version)
+            if not self.dirty_guard.confirm('重新加载磁盘版本', choice_provider=lambda _: DirtyGuardChoice.DISCARD):
+                raise RuntimeError(tr('工程仍在保存，请稍后重新加载'))
         if self.session.project is not None:
             page._close_project_session("project_switch")
         # Never carry a generated ASS across project boundaries.
@@ -761,6 +802,17 @@ class StudioProjectController:
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 project.generation_metadata["speaker_recovery_error"] = str(exc)
         page.project = project
+        if official_version is not None:
+            # Recovery loads a different file, but saves target the official version.
+            project._studio_disk_version = official_version
+            track_open(project, requested_path)
+        page._save_conflict = None
+        page._formal_save_error = None
+        if disk_reload:
+            page.save_state.setToolTip('')
+        # Reopening the same path on this page is a new recovery owner.
+        from uuid import uuid4
+        page._autosave_session_id = uuid4().hex
         page._subtitle_consistency_result = consistency
         page._manual_selection_hold = False
         visibility = project.studio_state.get("subtitle_track_visibility", {})
@@ -1350,6 +1402,9 @@ class StudioProjectController:
             if inspection is not None and inspection.invalid:
                 raise ProjectValidationError('自动恢复副本未通过读取检查')
             recovered = inspection.recovered if inspection is not None else load_project(candidate)
+            from .studio_project import autosave_effective_mtime_ns
+            from .project_read_cache import identity
+            loaded_source = (candidate, identity(candidate), autosave_effective_mtime_ns(candidate))
             page._studio_trace('RECOVERY_CANDIDATE_READ_END', cue_count=len(recovered.cues))
             if inspection is None and project_content_fingerprint(recovered) == official_fingerprint:
                 page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(project_path), decision="official_unchanged")
@@ -1360,6 +1415,7 @@ class StudioProjectController:
         from ..app.application_settings import effective_recovery_policy
         policy = effective_recovery_policy(page._studio_preferences())   # 2026-11-15: "auto" unless chosen
         if policy == "auto":
+            recovered._loaded_recovery_source = loaded_source
             page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(candidate), decision="auto_recover")
             single_shot_fn(100, lambda: QToolTip.showText(QCursor.pos(), "已自动恢复较新的自动保存版本", page))
             return recovered, True
@@ -1384,6 +1440,7 @@ class StudioProjectController:
                 error = str(exc)
                 page._studio_trace('RECOVERY_DELETE_FAILED', error=error)
         if choice == "recover":
+            recovered._loaded_recovery_source = loaded_source
             page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(candidate), decision="recover")
             return recovered, True
         page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(project_path), decision="official")

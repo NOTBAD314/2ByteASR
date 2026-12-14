@@ -575,6 +575,9 @@ class OnscreenTextDialog(QDialog):
         self.apply(items)
 
     def apply(self, items):
+        from .nested_sequence_ui import captions_belong_to_parent
+        if captions_belong_to_parent(self.page):
+            return
         from ..timeline.subtitle_import_command import ImportSubtitlesCommand
         plan = ot.plan_track(self.project, items, plate=self.plate.value())
         changed, tracks = getattr(self.page, '_changed', None), getattr(self.page, '_populate_speakers', None)

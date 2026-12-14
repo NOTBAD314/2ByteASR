@@ -37,6 +37,8 @@ class StudioSession:
         """Invalidate every project-owned reference without closing page services."""
         self.generation += 1
         self.close_reason = str(reason or "")
+        from .project_disk import release_open
+        release_open(self.project)
         self.project = None
         self.project_path = None
         self.selected_cue_id = ""

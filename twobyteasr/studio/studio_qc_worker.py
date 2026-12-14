@@ -10,6 +10,22 @@ from PySide6.QtCore import QObject,Signal
 from ..rendering.latest_work import LatestWork
 from ..subtitle_rules.qc_process import read_packet,write_packet
 
+
+def _read_reply(stream, stopped):
+    def obsolete(size):
+        if size >= 256 * 1024 and not stopped():
+            # Only this IPC thread waits. Let the current transition finish
+            # before allocating the issue graph; never starve a review.
+            from ..design.transitions import motion_playing
+            from ..playback.playback_gc_budget import recent_gui_interaction
+            deadline = time.monotonic() + 1.5
+            while (not stopped() and time.monotonic() < deadline
+                   and (motion_playing() or recent_gui_interaction(.2))):
+                time.sleep(.012)
+        return stopped()
+    return read_packet(stream, cooperative=True, discard_if=obsolete)
+
+
 class StudioQCWorker(QObject):
     ready=Signal(object,object,object,object)
     failed=Signal(object,str)
@@ -35,19 +51,22 @@ class StudioQCWorker(QObject):
         try:
             from ..system.resident_worker import shared_worker
             resident=shared_worker()
+            stopped=lambda:self._closed or serial!=self._serial
             if resident is not None:
                 from io import BytesIO
                 at=time.perf_counter()
                 packet=BytesIO()
                 write_packet(packet,(snapshot,config,terminology))
-                stopped=lambda:self._closed or serial!=self._serial
                 raw=resident.call('twobyteasr.subtitle_rules.qc_process:resident_packet',packet.getvalue(),
                                   discard_if=stopped)
                 if stopped():
                     self.discarded+=1
                     return
                 if raw is not None:
-                    reply=read_packet(BytesIO(raw))
+                    reply=_read_reply(BytesIO(raw), stopped)
+                    if stopped():
+                        self.discarded += 1
+                        return
                     self.completed+=1
                     self.ready.emit(token,reply['result'],dict(queue_ms=(at-submitted)*1000,
                         roundtrip_ms=(time.perf_counter()-at)*1000,compute_ms=reply['compute_ms'],
@@ -79,7 +98,7 @@ class StudioQCWorker(QObject):
                     self._job=job
             begin=time.perf_counter()
             write_packet(process.stdin,(snapshot,config,terminology))
-            reply=read_packet(process.stdout)
+            reply=_read_reply(process.stdout, stopped)
             if self._closed or serial!=self._serial:self.discarded+=1;return
             if 'error' in reply:raise RuntimeError(reply['error'])
             self.completed+=1

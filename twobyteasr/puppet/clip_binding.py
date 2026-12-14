@@ -4,8 +4,12 @@
 
 The clip names the document by its sha and never holds the document, so an undo
 step that changes the puppet stays a few hundred bytes however large the
-document is.  Other keys (keys, physics, ...) belong to later phases and are
-kept as they are.  A value of any other shape is not a binding: it is ignored,
+document is.  The other keys (keys, animation, speech, physics, ...) are the
+clip's performance and kept as they are.  Every time in them (a key's, the
+animation's ``start_ms``, the speech's ``span``) is source time, like the
+clip's other keyframes: a clip that is split, trimmed, moved or copied takes
+the whole record along and each piece goes on where the cut is, so nothing
+here has to be changed for it.  A value of any other shape is not a binding: it is ignored,
 never raised on.  Nested sequences keep their clips in
 ``studio_state['nestedSequences'][id]['video_tracks']``; those count too.
 """

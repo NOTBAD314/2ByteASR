@@ -212,6 +212,67 @@ class PaintCard(PaintCardFace):
             self.refresh()                          # a switch shows the stored state again
         return done
 
+    def expand_to_frame(self):
+        """Extend the drawing in layer pixels. Keep its strokes, other clips and the old generator intact."""
+        from ..timeline.media_generators import GeneratorSpec
+        from ..timeline.studio_media_commands import media_graph_command
+        from .studio_media_pool_ui import generator_size
+        if self.editor.busy or not self.usable():
+            return
+        page = self.page
+        _, clip = self.target()
+        layer = self.stored_layer()
+        canvas = width, height = generator_size(page)
+        old_width, old_height = layer['doc']['size']
+        # If one side already exceeds the frame, extend the shorter side to the same aspect ratio.
+        ratio = max(1., old_width / width, old_height / height)
+        width, height = round(width * ratio), round(height * ratio)
+        if [width, height] == layer['doc']['size']:
+            return
+        asset = next((item for item in page.project.media_pool if item.asset_id == clip.asset_id), None)
+        if asset is None:
+            return
+        try:
+            from ..timeline import picture_padding
+            dx, dy = (width-old_width)/2, (height-old_height)/2
+            pad = picture_padding.Padding(old_width, old_height, dx, dy, width-old_width-dx, height-old_height-dy)
+            transform, effects = picture_padding.padded(clip.transform, clip.effects, pad, canvas)
+            transform.validate()
+            expanded = ps.expanded_layer(layer, (width, height))
+            backing = GeneratorSpec('paint', width=width, height=height,
+                                    duration_ms=max(asset.duration_ms, clip.source_out_ms)).asset()
+        except picture_padding.CannotPad:
+            self.say('图片已经放大到接近上限，请先把它缩小一些')
+            return
+        except (OSError, ValueError, ps.PaintStoreError) as error:
+            self.say(str(error))
+            return
+
+        def apply(project):
+            target = next(c for track in project.video_tracks for c in track.clips if c.id == clip.id)
+            project.media_pool.append(backing)
+            from ..caption_style import caption_parents
+            from ..timeline import parenting
+            family = parenting.Family.of(project)
+            before = target.transform, target.effects
+            for child in map(family.clips.get, family.children_of(target.id)):
+                child.effects = picture_padding.padded_child(child.effects, target.id, pad, canvas, *before, leads_to=target.id)
+            captions = (project.studio_state.get(caption_parents.TIMELINE) or {}).get('instances') or {}
+            for cue_id, receipt in captions.items():
+                link = family.find(receipt.get(parenting.KEY))
+                if link is not None and link['clip_id'] == target.id:
+                    captions[cue_id] = picture_padding.padded_child(
+                        receipt, target.id, pad, (caption_parents.canvas_aspect(project), 1.), *before, leads_to=target.id)
+            target.asset_id = backing.asset_id
+            target.transform = transform
+            target.effects = {**effects, cp.KEY: expanded}
+
+        self._end_preview()
+        page._video_effects_preview_overrides.pop(clip.id, None)
+        page.undo_stack.push(media_graph_command(page.project, tr('铺满当前画面'), apply))
+        self.refresh()
+        page._sync_video_compositor(int(page.timeline.playhead_ms))
+
     def keep_stroke(self, live, stroke):
         """``stroke`` (just drawn as ``live``) becomes part of the clip it was drawn on: one undo step."""
         self.shown_after = None
@@ -731,6 +792,10 @@ class PaintCard(PaintCardFace):
         self.trouble.setVisible(bool(trouble))
         for part in (self.sheet_box, self.scope, self.pages):
             part.setEnabled(usable and ps.available())
+        from .studio_media_pool_ui import generator_size
+        width, height = generator_size(self.page)
+        w, h = doc['size']
+        self.expand_canvas.setVisible(w < width or h < height or abs(w * height - h * width) > max(width, height) / 2)
         strokes, sheet = self.strokes_here(), doc['sheet']
         self.sheet_box.setVisible(sheet is not None)
         self.scope.show_scope(len(self.chosen) if self.pages.currentIndex() != 2 else 0)

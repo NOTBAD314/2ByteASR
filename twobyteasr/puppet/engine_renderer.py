@@ -49,10 +49,11 @@ new engine instead of keeping the old one, and forgets the documents the old eng
   more than 4096, the last 1..4096 with the ``render``; a second ``need_poses`` for the frame is engine
   trouble. A request line longer than the engine reads is not sent: None, logged once per document, and
   its number of poses remembered for the document and simulation, so no request of as many poses is
-  sampled and written again. The length is told without writing the poses (each at most the clip's
-  ``_pose_bound``), the line written only when that bound is above the limit, so a request is written once,
-  by ``engine_process``. The clip's ``sim`` parts and pose bound are worked out once per (document,
-  digest, fps), and a run of poses reads the document's rest positions and the clip's channels once.
+  sampled and written again. The poses of the frames before the one drawn hold only what the sway chains go by
+  (``pose._poses``), the drawn frame's everything. The length is told without writing the poses (each at most one of
+  the clip's ``_Asked.bounds``), the line written only when that bound is above the limit, so a request is written
+  once, by ``engine_process``. The clip's ``sim`` parts, its bounds and the clip itself made ready (``pose.Clip``)
+  are worked out once per (document, digest, fps), and a run of poses makes the clip ready once.
   ``unknown_doc`` (the engine keeps 8 documents): opened again, drawn once more (its simulations went with
   it, so that ``render`` may bring ``need_poses``, from 0). The frame comes back as a read-only (H, W, 4)
   uint8 view of the bytes the engine sent (BGRA, straight alpha, top row first, like ``request.pixels``):
@@ -68,6 +69,8 @@ new engine instead of keeping the old one, and forgets the documents the old eng
   When opening one document ends the engine (``timeout``, ``crashed``) twice in a row, or drawing a frame
   of it does (each counted on its own; an open or a frame that succeeds clears its count), this painter
   never sends that document again, with one warning: one document cannot take the lane down every rest.
+- A pose is all a frame is drawn from, so a parameter that breathes by itself, a named animation or a bone that moves
+  gives another picture at another time like a key does; a clip with none of them has one pose and one picture.
 - The preview painter keeps the last ``MEMORY_FRAMES`` frames it drew, each by its document and what it was
   asked with: asked again for the same document, size, core pack, data (its digest) and time, and for a
   simulated clip the same simulation and frame (key, fps, frame, off), as a paused or repainted preview
@@ -88,12 +91,19 @@ new engine instead of keeping the old one, and forgets the documents the old eng
 
 ``simulate(binding, last_frame)``: the drawn positions of every simulated pin of the clip's active chains for
 frames 0..last_frame, ``{pin id: [x0, y0, x1, y1, ...]}`` (``physics.bake`` writes them into keys), from the
-engine's ``simulate`` in pieces of at most 4096 frames from frame 0, each going on from the state the one
+engine's ``simulate`` in pieces of at most PIECE frames from frame 0, each going on from the state the one
 before left. Called on the painter's own thread. It starts the engine (the installed core pack's) and
 opens the document as ``render`` does; a document it cannot have or the engine will not open, and a request
 too long, raise ValueError; what the engine refuses or trouble with it raises
-``engine_process.EngineUnavailable`` (trouble also lets the engine go), no engine at all
+``engine_process.EngineUnavailable`` (trouble also lets the engine go: ``running`` tells), no engine at all
 ``picture.Unavailable``: baking must never quietly get nothing.
+``simulation`` is the same as a generator that stops after every piece but the last and returns the
+positions, for a lane that draws frames between two pieces. What those frames cost the engine (the state
+the next piece goes on from, the document, the engine itself, started again by ``warm``) is made good: the
+document is opened again, and when the engine answers ``need_poses`` the frames before the piece are
+stepped through again in the same piece, which gives the same numbers. Only a core pack that changed
+meanwhile ends it, with ``picture.Unavailable('core_pack_changed')``: positions of two engines are never
+joined.
 
 Timeouts, each inside what the lane waits (``picture.START_TIMEOUT_S``, ``picture.TIMEOUT_S``):
 engine start and hello ``START_TIMEOUT_S - 1`` s (14 / 29), so the painter's own error comes before the
@@ -122,12 +132,12 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 
 import numpy as np
 
-from ..timeline import video_keyframes
-from . import clip_binding, engine_process, physics, picture, store
+from . import clip_binding, engine_process, physics, picture, rig, store
+from .pose import Clip, _number, _pose_bound, _poses, _rest_positions, _sampled, pose_at  # noqa: F401  (also used from here)
 
 DOCUMENTS = 8               # parsed documents kept by each painter, the least recently drawn let go first
 RECHECK_S = 5.0             # a document or texture that could not be had is asked for again after this long
@@ -137,6 +147,9 @@ RECHECK_S = 5.0             # a document or texture that could not be had is ask
 # 11 / 33 MB, let go with the engine.
 MEMORY_FRAMES = 4
 SIM_POSES = 4096            # the most poses one request with ``sim`` may bring (puppet/README.md, protocol 3)
+# The frames ``simulation`` works out at a time. The preview's frames wait for a piece, at most
+# ``picture.TIMEOUT_S['preview']`` before they show the source, so it is far shorter than a request may be.
+PIECE = 512
 # A frame at most this many after the last one of its simulation the engine drew or stepped is asked with the
 # poses of the frames between: a guess that the engine still holds that state, worth at most this many poses
 # sampled and written for nothing when it does not (it then answers need_poses, as for any frame).
@@ -148,6 +161,7 @@ _REQUEST_LIMIT = 64 << 20   # the longest request line the engine reads (puppet/
 _REQUEST_SLACK = 256        # the bytes of a request line besides its parameters: id, op, punctuation
 _NO_DIGEST = '-'            # the simulation key of a clip without performance data
 _MEMORY = 64               # documents refused or missing that a painter remembers
+_CLIPS = 16                # clips made ready that a painter keeps: each holds its record's keys
 _DEFORM = 'arap'
 # Engine codes that refuse this document, pose or size: the layer shows its source; the engine is fine.
 _REFUSALS = frozenset({'too_large', 'bad_document', 'newer_document', 'bad_pose', 'bad_texture', 'bad_request',
@@ -157,9 +171,6 @@ _FINAL_AT_OPEN = frozenset({'too_large', 'bad_document', 'newer_document', 'bad_
 _UNAVAILABLE = frozenset({'not_installed', 'outdated', 'entry_tampered', 'node_missing', 'protocol_mismatch'})
 _ENGINE_DOWN = frozenset({'timeout', 'crashed'})    # an open or a frame that ended the engine
 _DOWNS = 2                  # ... this many times in a row for one document: this painter stops sending it
-_FIELDS = ('x', 'y', 'rotation', 'scale')
-_REST_ROOT = {'x': 0.0, 'y': 0.0, 'rotation': 0.0, 'scale': 1.0}
-_NUMBER_BYTES = 24          # the longest a float of a pose is written: -2.2250738585072014e-308
 
 _log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -173,156 +184,6 @@ def _log_once(sha: str, code: str, text: str, *args) -> None:
             return
         _logged.add((sha, code))
     _log.warning(text, *args)
-
-
-def _number(value) -> float | None:
-    """``value`` as a finite float; None for anything else (bools, text, NaN, an int too large)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    try:
-        value = float(value)
-    except OverflowError:
-        return None
-    return value if math.isfinite(value) else None
-
-
-def _rest_positions(document) -> dict[str, tuple[float, float]]:
-    pins = document.get('pins') if isinstance(document, Mapping) else None
-    rest = {}
-    for pin in pins if isinstance(pins, (list, tuple)) else ():
-        if not isinstance(pin, Mapping):
-            continue
-        name, position = pin.get('id'), pin.get('position')
-        if isinstance(name, str) and name and isinstance(position, (list, tuple)) and len(position) == 2:
-            x, y = _number(position[0]), _number(position[1])
-            if x is not None and y is not None:
-                rest[name] = (x, y)
-    return rest
-
-
-def _target(channel, rest) -> tuple[str | None, str] | None:
-    """(pin id or None for the root, field) of a channel name M1.2 knows, else None."""
-    if not isinstance(channel, str):
-        return None
-    if channel.startswith('root.'):
-        field = channel[len('root.'):]
-        return (None, field) if field in _FIELDS else None
-    if channel.startswith('pin:'):
-        name, dot, field = channel[len('pin:'):].rpartition('.')
-        if dot and field in _FIELDS and name in rest:
-            return name, field
-    return None
-
-
-def _key_time(point) -> float | None:
-    """The time of a key [finite ms, finite value, text]; None for anything else."""
-    if not isinstance(point, (list, tuple)) or len(point) != 3 or not isinstance(point[2], str):
-        return None
-    ms = _number(point[0])
-    return None if ms is None or _number(point[1]) is None else ms
-
-
-def _sampled(points, time_ms) -> float | None:
-    """The channel's value at ``time_ms``, as ``video_keyframes.sample`` gives it; None when the channel is not
-    a non-empty list, when a key the search reads is not [finite ms, finite value, text], when the two keys
-    around the time are not in ascending time, or when the value is not finite.
-
-    It reads O(log n) keys: those a binary search for the time looks at (``bisect_right`` on the times, as
-    ``video_keyframes.sample``), and the two adjacent keys around the time (the first two before the first
-    key, the last two after the last), which it then samples alone: the same value, bit for bit, as sampling
-    the whole list, which needs only those two. A malformed or out-of-order key the search does not read is
-    not seen (M1.2 ignored such a channel as a whole at every time; each sample here sees only its own keys,
-    still a pure function of the channel and the time). Whole channels are checked where keys are written:
-    ``physics.bake`` writes only finite values at ascending times."""
-    if not isinstance(points, (list, tuple)) or not points:
-        return None
-    try:
-        low, high = 0, len(points)
-        while low < high:
-            middle = (low + high) // 2
-            ms = _key_time(points[middle])
-            if ms is None:
-                return None
-            if time_ms < ms:
-                high = middle
-            else:
-                low = middle + 1
-        first = max(0, min(low - 1, len(points) - 2))
-        pair = points[first:first + 2]
-        times = [_key_time(point) for point in pair]
-        if None in times or len(times) == 2 and not times[0] < times[1]:
-            return None
-        return _number(video_keyframes.sample(pair, time_ms, None))
-    except Exception:           # a time that cannot be compared, a curve that cannot be eased
-        return None
-
-
-def pose_at(document: Mapping, binding: Mapping, time_ms: float) -> dict:
-    """The protocol's ``pose`` for the clip's keyframes at ``time_ms``; pure, never raises.
-
-    ``binding['keys']`` is ``{channel: [[source_ms, value, curve], ...]}`` like the app's video keyframes,
-    sampled with ``video_keyframes.sample``. Channels: ``root.x``, ``root.y`` (canvas pixels, 0),
-    ``root.rotation`` (degrees, clockwise on screen, 0), ``root.scale`` (1); for each pin of the document
-    ``pin:<id>.x`` / ``.y`` (canvas pixels, absolute; the pin's rest position), ``.rotation`` (degrees, 0)
-    and ``.scale`` (1). Rotations go out in radians. Only pins with a usable channel are named (the engine
-    keeps the others at rest). Unknown channels are ignored, and so is a channel that is not such a list or
-    whose keys around ``time_ms`` cannot be sampled to a finite value (``_sampled`` says which keys it
-    reads): the value keeps its default; a scale not above 0 keeps 1. Each channel costs O(log keys).
-    Without usable keys: ``{'root': {x: 0, y: 0, rotation: 0, scale: 1}, 'pins': {}}``."""
-    return _pose(_channels(document, binding), time_ms)
-
-
-def _channels(document, binding) -> tuple[dict, list[tuple]] | None:
-    """What every pose of the clip shares, worked out once for many (``_poses``): the document's pins' rest
-    positions and (keys, pin id or None for the root, field) of each channel ``pose_at`` knows, in the keys'
-    order; None when the binding cannot be read (every pose is the rest pose)."""
-    try:
-        keys = binding.get('keys') if isinstance(binding, Mapping) else None
-        if not isinstance(keys, Mapping) or not keys:
-            return {}, []
-        rest = _rest_positions(document)
-        known = []
-        for channel, points in keys.items():
-            target = _target(channel, rest)
-            if target is not None:
-                known.append((points, *target))
-        return rest, known
-    except Exception:
-        return None
-
-
-def _pose(channels: tuple[dict, list[tuple]] | None, time_ms: float) -> dict:
-    """``pose_at`` with the clip's ``_channels``."""
-    root, pins = dict(_REST_ROOT), {}
-    try:
-        rest, known = channels
-        for points, name, field in known:
-            value = _sampled(points, time_ms)
-            if value is None:
-                continue
-            if field == 'rotation':
-                value = math.radians(value)
-            elif field == 'scale' and not value > 0:
-                continue
-            if name is None:
-                root[field] = value
-            else:
-                x, y = rest[name]
-                pins.setdefault(name, {'x': x, 'y': y, 'rotation': 0.0, 'scale': 1.0})[field] = value
-    except Exception:           # never raises: a binding it cannot read draws the rest pose
-        return {'root': dict(_REST_ROOT), 'pins': {}}
-    return {'root': root, 'pins': pins}
-
-
-def _pose_bound(document, binding) -> int:
-    """At least the bytes any pose ``pose_at(document, binding, t)`` takes in a request line, for every t:
-    each number a float at its longest, and every pin a channel names. Lets a request's length be checked
-    without writing its poses (``_sim_line_length``); worked out once per clip and frame rate."""
-    channels = _channels(document, binding)
-    names = {name for _points, name, _field in (channels or ({}, []))[1] if name is not None}
-    fields = len('{"x":,"y":,"rotation":,"scale":}') + 4 * _NUMBER_BYTES
-    return len('{"root":,"pins":{}}') + fields + sum(
-        len(json.dumps(name, ensure_ascii=False).encode('utf-8')) + len(':,') + fields for name in names)
 
 
 class _Document:
@@ -344,20 +205,26 @@ def _request_length(sha: str, entry: _Document) -> int:
     return _line_length({'doc': sha, 'document': entry.document, 'textures': entry.textures})
 
 
-def _sim_line_length(params: dict, bound: int) -> int:
+def _sim_line_length(params: dict, bound: int, drawn: int | None = None) -> int:
     """At least the bytes ``_line_length`` gives for ``params``, a request whose ``sim`` brings poses of a
-    clip whose ``_pose_bound`` is ``bound``, without writing the poses: the line without them, and the most
-    they can take. The painter writes the line itself only when this is above the engine's limit."""
+    clip whose ``_pose_bound`` is ``bound`` (``drawn``: that of the last pose, of the frame that is drawn), without
+    writing the poses: the line without them, and the most they can take. The painter writes the line itself only
+    when this is above the engine's limit."""
     sim = params['sim']
     count = len(sim['poses'])
-    return _line_length({**params, 'sim': {**sim, 'poses': []}}) + count * bound + max(count - 1, 0)
+    more = 0 if drawn is None or not count else drawn - bound
+    return _line_length({**params, 'sim': {**sim, 'poses': []}}) + count * bound + more + max(count - 1, 0)
 
 
-def _poses(document, binding, fps: float, first: int, last: int) -> list[dict]:
-    """The poses of frames first..last, each sampled at ``physics.frame_ms``; the clip's channels and the
-    document's rest positions worked out once for all of them."""
-    channels = _channels(document, binding)
-    return [_pose(channels, physics.frame_ms(n, fps)) for n in range(first, last + 1)]
+class _Asked:
+    """What every frame of a clip is asked with: ``sim`` (``_simulation``), ``bounds`` (the most bytes of a pose that
+    only a simulation goes by, and of one that is drawn) and the ``clip`` made ready."""
+    __slots__ = ('sim', 'bounds', 'clip')
+
+    def __init__(self, document, binding, fps: float, digest: str | None):
+        self.clip = Clip(document, binding)
+        self.sim = _simulation(document, binding, fps, digest)
+        self.bounds = (0, 0) if self.sim is None else self.clip.bounds()
 
 
 def _simulation(document, binding, fps: float, digest: str | None) -> dict | None:
@@ -381,6 +248,11 @@ def _whole(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+class _VideoMap(np.ndarray):
+    """Read-only UV coordinates and the opacity of their single animated part."""
+    opacity: float
+
+
 class EngineRenderer:
     """``picture.Renderer`` drawing with the core pack's engine; see the module's text."""
 
@@ -399,8 +271,8 @@ class EngineRenderer:
         self._too_many: dict[tuple, int] = {}
         # (sha, simulation key, fps) -> the last frame of that simulation this engine drew or stepped
         self._last_frames: dict[tuple, int] = {}
-        # (sha, performance digest, fps) -> (its _simulation, its poses' _pose_bound), worked out once
-        self._simulations: OrderedDict[tuple, tuple[dict | None, int]] = OrderedDict()
+        # (sha, performance digest, fps) -> its _Asked, worked out once, for the clips drawn last
+        self._simulations: OrderedDict[tuple, _Asked] = OrderedDict()
 
     def _start_timeout(self) -> float:
         return max(1.0, picture.START_TIMEOUT_S[self.purpose] - _START_MARGIN_S)
@@ -457,8 +329,10 @@ class EngineRenderer:
             return None
         height, width = request.pixels.shape[:2]
         binding = request.binding
+        video = binding.get('video') is True
         digest = clip_binding.performance_digest(binding)
-        sim, bound = self._simulation_of(sha, entry, binding, request.fps, digest)
+        asked = self._simulation_of(sha, entry, binding, request.fps, digest)
+        sim = asked.sim
         at = request.time_ms if sim is None else physics.frame_ms(request.frame, request.fps)
         if self._engine is None:
             self.warm()
@@ -472,9 +346,9 @@ class EngineRenderer:
             if kept is not None:
                 self._memory.move_to_end((sha, fast))
                 return kept[1]
-        pose = pose_at(entry.document, binding, at)
+        pose = asked.clip.pose(at)
         if self.purpose == 'preview':                           # the same pose at another time: the same frame
-            key = (width, height, _DEFORM, self._identity, json.dumps(pose, sort_keys=True), simulated)
+            key = (width, height, _DEFORM, self._identity, pose, simulated, video)
             same = next((slot for slot, (seen, _frame) in self._memory.items() if slot[0] == sha and seen == key),
                         None)
             if same is not None:
@@ -487,7 +361,7 @@ class EngineRenderer:
                 return None
             try:
                 stage = 'render'
-                drawn = self._draw(sha, entry, request, binding, width, height, pose, sim, bound)
+                drawn = self._draw(sha, entry, request, binding, width, height, pose, sim, asked.bounds)
             except engine_process.EngineUnavailable as exc:
                 if exc.code != 'remote' or exc.remote_code != 'unknown_doc':
                     raise
@@ -496,7 +370,7 @@ class EngineRenderer:
                 if not self._open(sha, entry):
                     return None
                 stage = 'render'
-                drawn = self._draw(sha, entry, request, binding, width, height, pose, sim, bound)
+                drawn = self._draw(sha, entry, request, binding, width, height, pose, sim, asked.bounds)
             if drawn is None:                                   # a request too long to send
                 return None
             result, frame = drawn
@@ -510,12 +384,15 @@ class EngineRenderer:
                 self._took_down(sha, stage, exc.code)
             raise
         self._downs.pop((sha, 'render'), None)
-        if ((result.get('width'), result.get('height'), result.get('format')) != (width, height, 'bgra8')
+        if ((result.get('width'), result.get('height'), result.get('format')) != (width, height, 'uv16le' if video else 'bgra8')
                 or len(frame) != width * height * 4):
             self._let_go()
             raise engine_process.EngineUnavailable(
                 'protocol_mismatch', f'引擎交回的帧是 {result!r}、{len(frame)} 字节，要的是 {width} × {height} BGRA')
         out = np.frombuffer(frame, np.uint8).reshape(height, width, 4)
+        if video:
+            out = out.view(_VideoMap)
+            out.opacity = max(0., min(1., float(result.get('opacity', 1.))))
         out.flags.writeable = False             # over the frame's own bytearray, read-only: safe to hand out twice
         if key is not None:
             self._memory[(sha, fast)] = (key, out)
@@ -528,37 +405,70 @@ class EngineRenderer:
         0..``last_frame`` (see the module's text); ``{}`` when it has no active chain. Raises ValueError for a
         document it cannot use, ``engine_process.EngineUnavailable`` for what the engine refuses or trouble,
         ``picture.Unavailable`` when no engine can be started (no core pack, or one being installed)."""
+        pieces = self.simulation(binding, last_frame)
+        while True:
+            try:
+                next(pieces)
+            except StopIteration as over:
+                return over.value
+
+    def simulation(self, binding: Mapping, last_frame: int) -> Iterator[None]:
+        """``simulate`` one piece at a time: each ``next`` works out at most PIECE frames, and the generator
+        returns the positions. ``render`` and ``warm`` may be called in between (see the module's text)."""
         if not _whole(last_frame) or last_frame < 0:
             raise ValueError(f'模拟要到的最后一帧必须是不小于 0 的整数（现在是 {last_frame!r}）')
         sha = binding.get('doc') if isinstance(binding, Mapping) else None
-        if self._engine is not None and picture.renderer_identity() != self._identity:
-            self._let_go()                                      # the core pack changed: warm() starts the new one's
+        entry = identity = None
+        for first in range(0, last_frame + 1, PIECE):
+            if first:
+                yield
+            installed = picture.renderer_identity()
+            if self._engine is not None and installed != self._identity:
+                self._let_go()                                  # the core pack changed: warm() starts the new one's
+            if first and installed != identity:
+                raise picture.Unavailable('core_pack_changed')
+            if self._engine is None:
+                self.warm()                                     # (forgetting what another engine would not open)
+            if not first:
+                identity = self._identity
+                entry = None if sha in self._unopenable else self._document(sha)
+                if entry is None:
+                    why = self._unopenable.get(sha, '文档库里没有、读不出来或不合法')
+                    raise ValueError(f'木偶文档 {sha} 现在用不了（{why}），不能模拟')
+                chains = physics.active_chains(entry.document, binding)
+                if not chains:
+                    return {}
+                out = {pin: [] for pin in _simulated_pins(entry.document, chains)}
+                asked = self._simulation_of(sha, entry, binding, clip_binding.frame_rate(binding),
+                                            clip_binding.performance_digest(binding))
+            nodes = self._piece(sha, entry, binding, asked.sim, asked.bounds[0], set(out), first,
+                                min(first + PIECE - 1, last_frame))
+            for pin, values in out.items():
+                values.extend(float(value) for value in nodes[pin])
+        return out
+
+    def meshes(self, binding: Mapping) -> dict[str, dict]:
+        """``{mesh id: {'vertices', 'uvs', 'triangles'}}`` of the meshes the engine generates for the clip's document, as
+        it draws them, for ``spine_export``; ``{}`` from an engine that cannot say or for a document it cannot open."""
         if self._engine is None:
-            self.warm()                                         # (forgetting what another engine would not open)
+            self.warm()
+        sha = binding.get('doc')
         entry = None if sha in self._unopenable else self._document(sha)
-        if entry is None:
-            why = self._unopenable.get(sha, '文档库里没有、读不出来或不合法')
-            raise ValueError(f'木偶文档 {sha} 现在用不了（{why}），不能模拟')
-        chains = physics.active_chains(entry.document, binding)
-        if not chains:
-            return {}
-        pins = _simulated_pins(entry.document, chains)
-        sim, bound = self._simulation_of(sha, entry, binding, clip_binding.frame_rate(binding),
-                                         clip_binding.performance_digest(binding))
-        for again in (False, True):
-            try:
-                if sha not in self._opened and not self._open(sha, entry):
-                    why = self._unopenable.get(sha, 'bad_texture 或 internal')
-                    raise ValueError(f'木偶文档 {sha} 引擎打不开（{why}），不能模拟')
-                return self._simulated(sha, entry, binding, sim, bound, pins, last_frame)
-            except engine_process.EngineUnavailable as exc:
-                if exc.code == 'remote' and exc.remote_code == 'unknown_doc' and not again:
-                    self._opened.discard(sha)                   # the engine let it go: open it again, once
-                    continue
-                if exc.code == 'remote' and exc.remote_code in _REFUSALS:
-                    raise
-                self._let_go()
-                raise
+        try:
+            if entry is None or sha not in self._opened and not self._open(sha, entry):
+                return {}
+            found = self._engine.call('meshes', timeout=self._start_timeout(), doc=sha).get('meshes')
+        except engine_process.EngineUnavailable as exc:
+            if exc.code == 'remote':            # an engine from before this was asked for
+                return {}
+            self._let_go()
+            raise
+        return dict(found) if isinstance(found, Mapping) else {}
+
+    @property
+    def running(self) -> bool:
+        """Whether this painter has an engine: after an error, whether the engine came through it."""
+        return self._engine is not None
 
     def close(self) -> None:
         """End the engine; harmless when there is none or it was closed already."""
@@ -583,21 +493,23 @@ class EngineRenderer:
             table.pop(next(iter(table)))
 
     def _simulation_of(self, sha: str, entry: _Document, binding: Mapping, fps: float,
-                       digest: str | None) -> tuple[dict | None, int]:
-        """(``_simulation``, ``_pose_bound``) of the clip, worked out once per (document, digest, fps): the
-        digest covers every part of the binding they read but its document and frame rate (the contract in
+                       digest: str | None) -> _Asked:
+        """``_Asked`` of the clip, worked out once per (document, digest, fps): the digest covers every part of
+        the binding it reads but its document and frame rate (the contract in
         ``clip_binding.performance_digest``), so each frame after the first costs a look-up."""
         slot = (sha, digest, fps)
         kept = self._simulations.get(slot)
         if kept is None:
-            sim = _simulation(entry.document, binding, fps, digest)
-            kept = (sim, 0 if sim is None else _pose_bound(entry.document, binding))
-            self._remember(self._simulations, slot, kept)
+            kept = self._simulations[slot] = _Asked(entry.document, binding, fps, digest)
+            while len(self._simulations) > _CLIPS:
+                self._simulations.popitem(last=False)
+        self._simulations.move_to_end(slot)
         return kept
 
     def _document(self, sha: str) -> _Document | None:
-        """The document and its textures' paths, from this painter's cache or the store; None when it cannot
-        be had now (logged once per sha; the store is asked again after RECHECK_S)."""
+        """The document without the parts switched off in it (``rig.drawn_document``: the engine, the poses and
+        the simulated chains all go by what is left) and its textures' paths, from this painter's cache or the
+        store; None when it cannot be had now (logged once per sha; the store is asked again after RECHECK_S)."""
         entry = self._documents.get(sha)
         if entry is not None:
             self._documents.move_to_end(sha)
@@ -606,7 +518,7 @@ class EngineRenderer:
         if now < self._missing.get(sha, now):
             return None
         try:
-            document = store.get_document(sha)
+            document = rig.drawn_document(store.get_document(sha))
             textures = [{'id': texture['id'], 'path': os.path.abspath(store.texture_path(texture['sha256'])),
                          'sha256': texture['sha256']} for texture in document['textures']]
             entry = _Document(document, textures)
@@ -665,7 +577,8 @@ class EngineRenderer:
         """``render`` with ``what`` (``pose`` or ``sim``); the frame's own timeout unless one is given."""
         if timeout is None:
             timeout = picture.TIMEOUT_S[self.purpose] + _FRAME_MARGIN_S
-        return self._engine.call_frame('render', timeout=timeout, doc=sha, width=width, height=height, deform=_DEFORM,
+        op = 'videoUV' if what.pop('video', False) else 'render'
+        return self._engine.call_frame(op, timeout=timeout, doc=sha, width=width, height=height, deform=_DEFORM,
                                        **what)
 
     def _may_send(self, sha: str, sim: dict, count: int) -> bool:
@@ -673,14 +586,14 @@ class EngineRenderer:
         already found too long."""
         return count < self._too_many.get((sha, sim['key'], sim['fps']), math.inf)
 
-    def _fits(self, sha: str, sim: dict, params: dict, bound: int, *, note: bool = True) -> bool:
-        """Whether a request line with ``params``, poses of ``sim`` whose ``_pose_bound`` is ``bound``, is short
-        enough for the engine: told by ``_sim_line_length``, without writing the poses, and only when that is
+    def _fits(self, sha: str, sim: dict, params: dict, bounds: tuple[int, int], *, note: bool = True) -> bool:
+        """Whether a request line with ``params``, poses of ``sim`` within ``bounds`` (``_Asked``; a line that asks for
+        a picture brings one that is drawn, the last), is short enough for the engine: told by ``_sim_line_length``, without writing the poses, and only when that is
         above the limit by the line itself (``engine_process`` writes it once more to send it). One that is
         not is logged once per document and its number of poses remembered (``_may_send``), so a far jump
         that cannot be sent does not sample and write the same poses again at every later frame; with
         ``note`` False neither (the frames skipped, which the frame alone may do without)."""
-        length = _sim_line_length(params, bound)
+        length = _sim_line_length(params, bounds[0], bounds[1] if 'width' in params else None)
         if length > _REQUEST_LIMIT:
             length = _line_length(params)
         if length <= _REQUEST_LIMIT:
@@ -695,13 +608,14 @@ class EngineRenderer:
         return False
 
     def _draw(self, sha: str, entry: _Document, request: picture.PuppetFrame, binding: dict, width: int, height: int,
-              pose: dict, sim: dict | None, bound: int) -> tuple[dict, bytearray] | None:
+              pose: dict, sim: dict | None, bounds: tuple[int, int]) -> tuple[dict, bytearray] | None:
         """The engine's (result, frame) for the request, from ``pose`` alone or, with ``sim``, by the frame's
         number, catching the simulation up when the engine asks (see the module's text), the poses sampled from
-        ``binding`` (the request's, ``bound`` their ``_pose_bound``); None when a request it needs is too long
+        ``binding`` (the request's, ``bounds`` its ``_Asked.bounds``); None when a request it needs is too long
         to send."""
+        video = binding.get('video') is True
         if sim is None:
-            return self._frame(sha, width, height, pose=pose)
+            return self._frame(sha, width, height, pose=pose, video=video)
         frame = request.frame
         if not self._may_send(sha, sim, 1):
             return None
@@ -712,15 +626,15 @@ class EngineRenderer:
         poses = [pose] if start == frame else _poses(entry.document, binding, sim['fps'], start, frame - 1) + [pose]
         asked = {**sim, 'frame': frame, 'from': start, 'poses': poses}
         params = {'doc': sha, 'width': width, 'height': height, 'sim': asked, 'deform': _DEFORM}
-        if not self._fits(sha, sim, params, bound, note=start == frame):
+        if not self._fits(sha, sim, params, bounds, note=start == frame):
             if start == frame:
                 return None
             start, asked = frame, {**sim, 'frame': frame, 'from': frame, 'poses': [pose]}
             params['sim'] = asked                               # the frame alone, rather than nothing
-            if not self._fits(sha, sim, params, bound):
+            if not self._fits(sha, sim, params, bounds):
                 return None
         try:
-            drawn = self._frame(sha, width, height, sim=asked)
+            drawn = self._frame(sha, width, height, sim=asked, video=video)
         except engine_process.EngineUnavailable as exc:
             if exc.code != 'remote' or exc.remote_code != 'need_poses':
                 raise
@@ -739,7 +653,7 @@ class EngineRenderer:
                     return None
                 params = {'doc': sha, 'sim': {**sim, 'frame': last, 'from': start,
                                               'poses': _poses(entry.document, binding, sim['fps'], start, last)}}
-                if not self._fits(sha, sim, params, bound):
+                if not self._fits(sha, sim, params, bounds):
                     return None
                 result = self._engine.call('step', timeout=slow, **params)
                 if not isinstance(result, Mapping) or result.get('frame') != last:
@@ -753,9 +667,9 @@ class EngineRenderer:
             asked = {**sim, 'frame': frame, 'from': start,
                      'poses': _poses(entry.document, binding, sim['fps'], start, frame - 1) + [pose]}
             if not self._fits(sha, sim, {'doc': sha, 'width': width, 'height': height, 'sim': asked,
-                                         'deform': _DEFORM}, bound):
+                                         'deform': _DEFORM}, bounds):
                 return None
-            drawn = self._frame(sha, width, height, timeout=slow, sim=asked)
+            drawn = self._frame(sha, width, height, timeout=slow, sim=asked, video=video)
             self._remember(self._last_frames, slot, frame)
             return drawn
         except engine_process.EngineUnavailable as exc:
@@ -765,36 +679,63 @@ class EngineRenderer:
                 ) from exc
             raise
 
-    def _simulated(self, sha: str, entry: _Document, binding: Mapping, sim: dict, bound: int, pins: list[str],
-                   last_frame: int) -> dict[str, list[float]]:
-        """``simulate`` in pieces of at most SIM_POSES frames from frame 0, the pieces' positions joined; each
-        request's length checked as ``_fits`` does (``bound`` the poses' ``_pose_bound``)."""
-        out = {pin: [] for pin in pins}
-        slow = self._start_timeout()
-        for first in range(0, last_frame + 1, SIM_POSES):
-            last = min(first + SIM_POSES - 1, last_frame)
-            params = {'doc': sha, 'sim': {**sim, 'frame': last, 'from': first,
-                                          'poses': _poses(entry.document, binding, sim['fps'], first, last)}}
-            length = _sim_line_length(params, bound)
-            if length > _REQUEST_LIMIT and (length := _line_length(params)) > _REQUEST_LIMIT:
-                raise ValueError(f'木偶文档 {sha} 第 {first}–{last} 帧的模拟请求有 {length} 字节，超过引擎能读的 '
-                                 f'{_REQUEST_LIMIT} 字节')
+    def _piece(self, sha: str, entry: _Document, binding: Mapping, sim: dict, bound: int, pins: set[str], first: int,
+               last: int) -> Mapping:
+        """Where ``pins`` are drawn in frames ``first..last`` (at most PIECE), the document opened when this
+        engine has it not (any more). What the engine refuses leaves it running; trouble lets it go."""
+        for again in (False, True):
             try:
-                result = self._engine.call('simulate', timeout=slow, **params)
+                if sha not in self._opened and not self._open(sha, entry):
+                    why = self._unopenable.get(sha, 'bad_texture 或 internal')
+                    raise ValueError(f'木偶文档 {sha} 引擎打不开（{why}），不能模拟')
+                return self._simulated(sha, entry, binding, sim, bound, pins, first, last)
             except engine_process.EngineUnavailable as exc:
-                if exc.code == 'remote' and exc.remote_code == 'need_poses':
+                code = exc.remote_code if exc.code == 'remote' else ''
+                if code == 'unknown_doc' and not again:
+                    self._opened.discard(sha)                   # the engine let it go: open it again, once
+                    continue
+                if code in _REFUSALS:
+                    raise
+                self._let_go()
+                if code == 'need_poses':                        # poses it was just sent, or that make no sense
                     raise engine_process.EngineUnavailable(
                         'protocol_mismatch', f'从第 {first} 帧模拟，引擎却要第 {exc.remote_detail.get("from")!r} 帧起的姿势'
                     ) from exc
                 raise
-            nodes = result.get('nodes') if isinstance(result, Mapping) else None
-            count = 2 * (last - first + 1)
-            if (not isinstance(nodes, Mapping) or (result.get('from'), result.get('frame')) != (first, last)
-                    or set(nodes) != set(pins)
-                    or any(not isinstance(nodes[pin], list) or len(nodes[pin]) != count
-                           or any(_number(value) is None for value in nodes[pin]) for pin in pins)):
-                raise engine_process.EngineUnavailable(
-                    'protocol_mismatch', f'模拟第 {first}–{last} 帧的图钉 {pins}，引擎回的不对：{str(result)[:300]}')
-            for pin in pins:
-                out[pin].extend(float(value) for value in nodes[pin])
-        return out
+
+    def _simulated(self, sha: str, entry: _Document, binding: Mapping, sim: dict, bound: int, pins: set[str],
+                   first: int, last: int) -> Mapping:
+        """``_piece`` of a document that is open. An engine that has no state to go on from is stepped once
+        through the frames it asks for, up to ``first``."""
+        slow = self._start_timeout()
+        piece = self._run(sha, entry, binding, sim, bound, first, last)
+        try:
+            result = self._engine.call('simulate', timeout=slow, **piece)
+        except engine_process.EngineUnavailable as exc:
+            start = exc.remote_detail.get('from') if exc.code == 'remote' and exc.remote_code == 'need_poses' else None
+            if not _whole(start) or not 0 <= start < first:
+                raise
+            for n in range(start, first, SIM_POSES):
+                self._engine.call('step', timeout=slow, **self._run(sha, entry, binding, sim, bound, n,
+                                                                    min(n + SIM_POSES, first) - 1))
+            result = self._engine.call('simulate', timeout=slow, **piece)
+        nodes = result.get('nodes') if isinstance(result, Mapping) else None
+        count = 2 * (last - first + 1)
+        if (not isinstance(nodes, Mapping) or (result.get('from'), result.get('frame')) != (first, last)
+                or set(nodes) != pins
+                or any(not isinstance(nodes[pin], list) or len(nodes[pin]) != count
+                       or any(_number(value) is None for value in nodes[pin]) for pin in pins)):
+            raise engine_process.EngineUnavailable(
+                'protocol_mismatch', f'模拟第 {first}–{last} 帧的图钉 {sorted(pins)}，引擎回的不对：{str(result)[:300]}')
+        return nodes
+
+    def _run(self, sha: str, entry: _Document, binding: Mapping, sim: dict, bound: int, first: int, last: int) -> dict:
+        """The parameters of a ``step`` or ``simulate`` over frames ``first..last``; ValueError when the request
+        would be longer than the engine reads, told as ``_fits`` does (``bound`` the poses' ``_pose_bound``)."""
+        params = {'doc': sha, 'sim': {**sim, 'frame': last, 'from': first,
+                                      'poses': _poses(entry.document, binding, sim['fps'], first, last)}}
+        length = _sim_line_length(params, bound)
+        if length > _REQUEST_LIMIT and (length := _line_length(params)) > _REQUEST_LIMIT:
+            raise ValueError(f'木偶文档 {sha} 第 {first}–{last} 帧的模拟请求有 {length} 字节，超过引擎能读的 '
+                             f'{_REQUEST_LIMIT} 字节')
+        return params

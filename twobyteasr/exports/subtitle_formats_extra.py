@@ -229,6 +229,7 @@ def allot_tracks(rows: Sequence[Row]) -> list[tuple[str, list[Row]]]:
             grouped[row.track] = []
         grouped[row.track].append(row)
     tracks: list[tuple[str, list[Row]]] = []
+    reserved = set(order)
     for name in order:
         lanes: list[list[Row]] = []
         for row in sorted(grouped[name], key=lambda item: (item.start_ms, item.end_ms)):
@@ -237,8 +238,14 @@ def allot_tracks(rows: Sequence[Row]) -> list[tuple[str, list[Row]]]:
                 lane = []
                 lanes.append(lane)
             lane.append(row)
-        for index, lane in enumerate(lanes):
-            tracks.append((name if index == 0 else f"{name} {index + 1}", lane))
+        tracks.append((name, lanes[0]))
+        suffix = 2
+        for lane in lanes[1:]:
+            while f"{name} {suffix}" in reserved:
+                suffix += 1
+            extra_name = f"{name} {suffix}"
+            reserved.add(extra_name)
+            tracks.append((extra_name, lane))
     return tracks
 
 
@@ -360,7 +367,11 @@ def parse_jianying(content: str) -> list[Row]:
 
 
 def speaker_track_names(project) -> dict:
-    return {speaker.id: speaker.name for speaker in getattr(project, "speakers", ())}
+    names = {speaker.id: speaker.name for speaker in getattr(project, "speakers", ())}
+    if len(set(names.values())) != len(names):
+        from ..projects.speaker_names import transcript_speaker_names
+        return transcript_speaker_names(project)
+    return names
 
 
 def speaker_rows(project, cues: Sequence) -> list[Row]:

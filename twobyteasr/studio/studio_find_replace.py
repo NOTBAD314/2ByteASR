@@ -412,6 +412,8 @@ def apply_occurrences(
         review_receipt['selected_changes'] = [dict(cue_id=hit.cue_id, target=entries[hit.target_key].target.to_dict(),
             span=list(hit.span), **{'from': hit.original, 'to': hit.replacement}, source=hit.source,
             default_selected=hit.default_selected) for hit in hits]
+    from .subtitle_text_targets import stored_values
+    values, entries, end_marks = stored_values(page.session.project, values, entries)
     translation_values = {entries[key].target.cue_id: (text, entries[key].target.language)
                           for key, text in values.items() if entries[key].target.storage == 'translation'}
     cue_values = {entries[key].target.cue_id: text for key, text in values.items()
@@ -434,6 +436,7 @@ def apply_occurrences(
         learning_meta=learning_meta,
         glossary_ids=glossary_ids,
         review_receipt=review_receipt,
+        end_marks=end_marks,
     )
     return len([hit for hit in hits if hit.target_key in result.changed]), len(result.changed)
 
@@ -1249,7 +1252,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             self.title_bar.installEventFilter(self)
             self._drag_offset = None
             self._manual_position = None
-        self.find_edit.setFocus()
+        if not defer_project:          # built ahead of use, ``present`` puts the keyboard here: a hidden
+            self.find_edit.setFocus()  # field took it from the workbench, and V / P did nothing
 
     # ---------------------------------------------------------- frame
     def present(self, text=''):
@@ -2242,7 +2246,8 @@ class GlossaryReviewDialog(_TextPreviewDialog):
         self.terms_ai_button.setEnabled(False)
         self.all_button.setEnabled(False)
         self.status_label.setText("正在按当前词库校对已有转写，完成后显示差异…")
-        worker = _GlossaryReviewThread(copied, cue_ids, snapshot, settings, self)
+        from .studio_analysis_request import connect_result, retain_worker
+        worker = _GlossaryReviewThread(copied, cue_ids, snapshot, settings, None)
         self._glossary_review_worker = worker
 
         def ready(result):
@@ -2261,13 +2266,13 @@ class GlossaryReviewDialog(_TextPreviewDialog):
             self.terms_ai_button.setEnabled(True)
             self._glossary_review_worker = None
             self._refresh_status()
-            worker.deleteLater()
             if self._review_close_pending:
                 super(GlossaryReviewDialog,self).reject()
 
-        worker.ready.connect(ready)
-        worker.failed.connect(failed)
-        worker.finished.connect(finished)
+        connect_result(self._page, worker, worker.ready, ready, owner=self)
+        connect_result(self._page, worker, worker.failed, failed, owner=self)
+        connect_result(self._page, worker, worker.finished, finished, owner=self)
+        retain_worker(self._page, worker)
         worker.start()
 
 

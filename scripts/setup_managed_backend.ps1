@@ -2,6 +2,8 @@
 [CmdletBinding()]
 # -Component ocr (2026-12-08): only uv, the private Python and the picture-text scan's RapidOCR runtime
 # (install_ocr_runtime.py); no recognition runtime is built and -ModelKey is not needed.
+# -Component see-through (2026-12-14): the same for See-through's runtime (install_see_through_runtime.py), on the
+# private Python 3.12.13 instead of 3.10.19.
 param([string[]]$ModelKey = @(), [string]$RepairRoles = '', [string]$Component = '')
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -10,7 +12,7 @@ $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 $root = Split-Path -Parent $PSScriptRoot
 $ModelKey=@($ModelKey | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | Select-Object -Unique)
-if ($Component -and $Component -ne 'ocr') { throw ('Unknown component: '+$Component) }
+if ($Component -and $Component -notin @('ocr','see-through')) { throw ('Unknown component: '+$Component) }
 if (-not $Component -and -not $ModelKey.Count) { throw 'ModelKey is required.' }
 if ($Component -and $RepairRoles) { throw '-Component cannot be combined with -RepairRoles.' }
 if (-not $env:TWOBYTEASR_DEPLOY_JOB_ID) { $env:TWOBYTEASR_DEPLOY_JOB_ID=[guid]::NewGuid().ToString('N') }
@@ -403,14 +405,22 @@ try {
     $env:UV_LINK_MODE='hardlink'
     $env:UV_NO_MODIFY_PATH='1'; $env:UV_PYTHON_NO_REGISTRY='1'
     Stage 'interpreter_preparing'
-    # Patch version is explicit; preserves the existing main cp310 ABI contract.
-    $version='3.10.19'
+    # Patch version is explicit; preserves the existing main cp310 ABI contract. See-through's runtime is cp312.
+    $version=if ($Component -eq 'see-through') { '3.12.13' } else { '3.10.19' }
     Install-ManagedPython $version
     $python=Join-Path $env:UV_PYTHON_INSTALL_DIR ('cpython-'+$version+'-windows-x86_64-none\python.exe')
     if (-not (Test-Path -LiteralPath $python)) { throw 'Managed Python missing after installation' }
     if ($Component -eq 'ocr') {
         Stage 'dependencies_installing'
         Run-Bounded $python @('-I','-X','utf8','-B',(Join-Path $PSScriptRoot 'install_ocr_runtime.py'),'--root',$root,'--uv',$script:uv) 3000
+        if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -ErrorAction Stop }
+        Stage 'runtime_ready'
+        return
+    }
+    if ($Component -eq 'see-through') {
+        Stage 'dependencies_installing'
+        # torch alone is 2.6 GB: two hours covers a slow line; the download resumes from where a stop left it.
+        Run-Bounded $python @('-I','-X','utf8','-B',(Join-Path $PSScriptRoot 'install_see_through_runtime.py'),'--root',$root,'--uv',$script:uv) 7200
         if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -ErrorAction Stop }
         Stage 'runtime_ready'
         return

@@ -325,7 +325,7 @@ class StudioReadiness(QObject):
             if running and self._owns_request():
                 self.timer.start()
 
-    def begin(self, path, *, skip_dirty_guard=False,expected_result_ref=None):
+    def begin(self, path, *, skip_dirty_guard=False,expected_result_ref=None, disk_reload=None):
         page = self.page
         intent_generation = self.loading.generation
         self.expected_result_ref = expected_result_ref
@@ -340,7 +340,7 @@ class StudioReadiness(QObject):
             # controller already replaced on_ready with the latest callback.
             return
         replacing_same_path = self.active and self.path == path
-        if (self.ready and self.path == path and page.project is not None
+        if (disk_reload is None and self.ready and self.path == path and page.project is not None
                 and not self.loading.active and page.project_path is not None
                 and (getattr(self, '_ready_project', None) is None or self._ready_project() is page.project)
                 and str(Path(page.project_path).resolve()) == path
@@ -401,8 +401,17 @@ class StudioReadiness(QObject):
         callback = self.on_ready
         def retry():
             self.on_ready = callback
-            self.begin(path, skip_dirty_guard=True, expected_result_ref=expected_result_ref)
+            if disk_reload is not None:
+                self.begin(path)  # confirmation covered only the failed attempt
+            else:
+                self.begin(path, skip_dirty_guard=True, expected_result_ref=expected_result_ref)
+        def open_restored():
+            # Another save took the damaged file's place: not the exact result this opening was for.
+            self.on_ready = callback
+            self.begin(path, skip_dirty_guard=True)
         self.loading.on_retry = retry
+        self._open_restored = open_restored
+        self._disk_reload = disk_reload
         if '创建工作台界面' not in self.loading.completed:
             self.loading.reuse('创建工作台界面','复用已建立的工作台')
         self.generation = self.loading.generation
@@ -464,9 +473,10 @@ class StudioReadiness(QObject):
             try:
                 from ..projects.studio_project import load_project
                 from ..projects.project_read_cache import take,release_open_bytes
-                value = take(path)
+                from ..projects.project_disk import read_for_studio
+                value = None if disk_reload is not None else read_for_studio(path, take)
                 reused = value is not None
-                if value is None:value = load_project(path)
+                if value is None:value = read_for_studio(path, load_project)
                 release_open_bytes(path)
                 if expected_result_ref:
                     from ..recognition.recognition_result import verify_result_reference
@@ -485,7 +495,7 @@ class StudioReadiness(QObject):
                 )
                 if epoch == self.generation and self.active:
                     from ..projects.project_open_preparation import prepare
-                    prepare(value, media_results=results, recovery_path=None if expected_result_ref else path,
+                    prepare(value, media_results=results, recovery_path=None if expected_result_ref or disk_reload else path,
                             retained=reused)
                     inspection = getattr(value, '_recovery_inspection', None)
                     if inspection is not None and inspection.recovered is not None:
@@ -555,7 +565,7 @@ class StudioReadiness(QObject):
             from ..projects.studio_project import ProjectValidationError
             if isinstance(project, ProjectValidationError):
                 from ..projects.subtitle_consistency_ui import show_load_failure
-                show_load_failure(self.page, self.path, project)
+                show_load_failure(self.page, self.path, project, getattr(self, '_open_restored', None))
             return
         self._reader_reused = bool(getattr(project,'_open_from_retained_cache',False))
         # Displaying this notice precedes binding the document to Studio.
@@ -570,7 +580,8 @@ class StudioReadiness(QObject):
             return
         contents = self.page.project_controller._open_project_steps(
             self.path, single_shot_fn=QTimer.singleShot, skip_dirty_guard=True, loaded_project=project,
-            expected_result_ref=self.expected_result_ref, async_recovery=True)
+            expected_result_ref=self.expected_result_ref, async_recovery=True,
+            disk_reload=getattr(self, '_disk_reload', None))
         def hydrate_and_settle():
             yield from contents
             from ..design.ui_motion import settle_layout_steps
@@ -923,7 +934,24 @@ class StudioReadiness(QObject):
         from ..playback.playback_gc_budget import input_collection_deferred
 
         video = getattr(self.page, 'video', None)
+        # Loading the dictionary can hold the interpreter even on its
+        # worker. The heap guard may allow collection during rapid input
+        # (e.g. a growing waveform cache). That is not an idle signal.
+        from ..design.transitions import motion_playing, recent_transition
+        last_input = max(getattr(self.page, '_last_editor_input', 0.0),
+                         getattr(getattr(self.page, 'timeline', None), '_last_view_input', 0.0))
+        last_scroll = getattr(getattr(self.page, 'cue_table', None), '_last_scroll_at', 0.0)
+        worker = getattr(self.page, '_qc_worker', None)
+        first_scan = (worker is not None and not worker.completed and worker.submitted
+                      and getattr(self, '_warmup_waited_for_scan', None) != epoch)
+        if first_scan:
+            self._warmup_waited_for_scan = epoch
         if (getattr(video, 'playback_intended', False)
+                or first_scan
+                or getattr(self.page, '_timeline_scrub_active', False)
+                or (last_input and time.perf_counter() - last_input < 1.0)
+                or (last_scroll and time.perf_counter() - last_scroll < 1.5)
+                or motion_playing() or recent_transition(1.0)
                 or getattr(video, '_startup_play_requested', False) or input_collection_deferred()):
             # Loading dictionaries on a worker still competes with Qt for the
             # interpreter while the user plays, navigates or types.

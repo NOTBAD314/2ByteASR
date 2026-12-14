@@ -141,3 +141,31 @@ def test_replaced_recognition_row_is_noticed(tmp_path):
     evidence['segment:4'] = dict(evidence['segment:4'], text='changed')
     assert owner.pin(project, deep=False) is not before
     assert available(project) is None and owner.legacy
+
+
+def test_legacy_epoch_lookup_does_not_build_the_whole_translation_history(monkeypatch):
+    import marshal
+    from twobyteasr.timeline import caption_revision
+    from twobyteasr.timeline.managed_caption_fields import with_rows
+    from twobyteasr.timeline.studio_caption_timeline import ensure_independent_captions
+    p = SubtitleProject(StudioMedia("", duration_ms=200000),
+                        cues=[StudioCue(str(i), i*1000, i*1000+900, "原文") for i in range(100)])
+    p.generation_metadata["translations"] = {str(i): f"old {i}" for i in range(100)}
+    p.generation_metadata["translations"]["4"] = " "
+    p.validate()
+    ensure_independent_captions(p)
+    root = caption_revision.CaptionRevision.capture(p)
+    updates = {"1": "new", "2": "robot", "3": None}
+    records = {"1": {"origin": "manual", "manual_punctuation_epoch": 7},
+               "2": {"origin": "machine"}, "3": None}
+    step = with_rows(root, [p.cues[1]], translations=marshal.dumps((updates, records, {"version": 1})))
+    expected = manual_translation_epochs(step.field("generation_metadata"))
+    assert expected["1"] == 7 and not {"2", "3", "4"}.intersection(expected)
+    calls = []
+    original = caption_revision._legacy_record
+    def counted(change, key, text):
+        calls.append(key)
+        return original(change, key, text)
+    monkeypatch.setattr(caption_revision, "_legacy_record", counted)
+    assert step.manual_epochs() == freeze_json(expected)
+    assert calls == []

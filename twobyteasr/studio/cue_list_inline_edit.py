@@ -197,6 +197,16 @@ class CueListInlineEditor(QFrame):
     def visible_fields(self) -> list[InlineListField]:
         return [self.fields[layer] for layer in LAYERS if layer in self._targets]
 
+    def has_pending_changes(self) -> bool:
+        return bool(self.cue_id) and any(
+            self.fields[layer].composing or self.fields[layer].toPlainText() != entry.opening
+            for layer, entry in self._targets.items())
+
+    def commit_for_save(self) -> bool:
+        if any(field.composing for field in self.visible_fields()):
+            return self._reject('输入法候选尚未确认，请先确认候选再保存')
+        return self.commit(restore_focus=False)
+
     def owns_keyboard(self) -> bool:
         """For the page's shortcut gate: typing here (IME may briefly clear focus)."""
         if not self.is_open:
@@ -237,8 +247,8 @@ class CueListInlineEditor(QFrame):
         layers = self.layers_for(cue, layer)
         layer = layer if layer in layers else layers[-1]
         locked = page.timeline.locked_speakers
-        from ..subtitle_rules.punctuation_style import project_mode, MODE_ADD
-        styled = project_mode(project) != MODE_ADD
+        from ..subtitle_rules.punctuation_style import add_mode_editing, editor_text
+        styled = not add_mode_editing(project)
         targets: dict[str, _LayerTarget] = {}
         for name in layers:
             target = page._resolve_caption_edit_target(cue.id, name)
@@ -255,6 +265,8 @@ class CueListInlineEditor(QFrame):
             shown = stored
             if styled:
                 shown = model.translation_text(cue) if name == 'translation' else model.original_text(cue)
+            elif name == 'original':
+                shown = editor_text(project, cue)  # with the automatic 、。 (2026-12-13, user)
             targets[name] = _LayerTarget(target, stored, shown)
         if layer not in targets:
             return False
@@ -491,10 +503,15 @@ class CueListInlineEditor(QFrame):
                     value = clean_translation(value)
                 if cue.speaker_id in locked or (layer == 'translation' and 'translation' in locked):
                     return self._reject('当前字幕轨道已锁定，输入已保留；解锁后可直接重试')
-                if current != entry.before and current != value:
+                stored, end_mark = value, None
+                if layer == 'original' and value != entry.opening:
+                    from ..subtitle_rules.punctuation_style import add_mode_editing, editor_value
+                    if add_mode_editing(project):
+                        stored, end_mark = editor_value(project, cue, value)
+                if current != entry.before and current != stored:
                     return self._reject('同一文本已有其他修改，输入已保留；请比较当前文本后再提交')
-                if value != entry.opening and (current == entry.before or current != value):
-                    plan.append((layer, entry, value))
+                if value != entry.opening and (current == entry.before or current != stored):
+                    plan.append((layer, entry, stored, end_mark))
             if plan and not self._apply(plan):
                 return self._reject('字幕写入未成功，输入已保留，可重试')
             layer = self.focus_layer
@@ -514,17 +531,18 @@ class CueListInlineEditor(QFrame):
         if macro:
             stack.beginMacro(tr('编辑字幕与译文'))
         try:
-            for layer, entry, value in plan:
+            for layer, entry, value, end_mark in plan:
                 if layer == 'translation':
                     done = page.cue_controller.set_translation(entry.target.cue_id, value,
                                                                target=entry.target.language)
                 else:
-                    done = page.cue_controller.set_text(entry.target.cue_id, value)
+                    done = page.cue_controller.set_text(
+                        entry.target.cue_id, value, **({} if end_mark is None else {'end_mark': end_mark}))
                 ok = bool(done) and ok
         finally:
             if macro:
                 stack.endMacro()
-        if any(entry.target.read(project) != value for _layer, entry, value in plan):
+        if any(entry.target.read(project) != value for _layer, entry, value, _mark in plan):
             ok = False
         if ok:
             from ..timeline.studio_commands import seal_undo_merge

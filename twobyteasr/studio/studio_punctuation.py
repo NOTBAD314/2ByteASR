@@ -15,7 +15,7 @@ from PySide6.QtGui import QUndoCommand
 
 from ..i18n import tr
 from ..subtitle_rules.punctuation_style import (MODE_ADD, MODE_HINTS, MODE_LABELS, MODE_NONE, MODE_ORIGINAL, MODES, mode_from_state,
-                                math_enabled, project_mode, protected_terms_of, state_value, style_text)
+                                cue_end_mark, math_enabled, project_mode, protected_terms_of, state_value, style_text)
 
 
 class SetPunctuationStyleCommand(QUndoCommand):
@@ -251,7 +251,8 @@ def permanent_changes(project, mode: str | None = None) -> list[tuple[str, str, 
     math = math_enabled(project)
     changes = []
     for cue in project.cues:
-        styled = style_text(cue.text, mode, language=hint, protected_terms=terms, math=math, convert_math=False)
+        styled = style_text(cue.text, mode, language=hint, protected_terms=terms, math=math, convert_math=False,
+                            end_mark=cue_end_mark(cue))
         if styled.changed and styled.text.strip():
             changes.append((cue.id, cue.text, styled.text))
     return changes

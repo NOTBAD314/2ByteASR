@@ -156,6 +156,23 @@ def test_every_painter_shows_the_same_title(media, transform):
     assert (np.abs(pictures['exported'] - plain).sum(-1) > 60).sum() > 300, 'the words are there'
 
 
+@pytest.mark.parametrize("kind", ["shape", "text"])
+def test_painters_keep_ink_to_the_left_of_the_source(media, kind):
+    needs()
+    if kind == 'shape':
+        from twobyteasr.timeline import content_shapes as cs
+        layer = cs.clean(dict(kind=kind, doc=dict(size=list(PICTURE), items=[
+            dict(paths=[dict(type='ellipse', cx=-16, cy=60, rx=12, ry=14)], fill=dict(on=True, color='#ffffff'))])))
+    else:
+        layer = title('白', size=22., frame=dict(x=-16, y=60))
+    transform = dict(position_x=.85, position_y=.5)
+    actual = all_painters(stacked(media, {ct.KEY: layer}, transform), 400, FILM_PAINTERS)
+    assert_same(actual)
+    plain = exported(stacked(media, None, transform), 400)
+    # The original 4:3 layer starts at 408 - 180 = 228. All measured pixels lie outside it.
+    assert (np.abs(actual['exported'][:, :225] - plain[:, :225]).sum(-1) > 60).sum() > 200
+
+
 def test_an_entrance_moves_and_a_missing_glyph_does_not_stop_the_picture(media):
     needs()
     content_layer.forget()

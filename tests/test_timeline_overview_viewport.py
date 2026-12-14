@@ -46,6 +46,77 @@ def test_markers_include_only_cues_intersecting_the_visible_interval(view):
     assert {cue.id for cue in overview._cues()[1]} == {'edge', 'local', 'right'}
 
 
+def test_indexed_overview_matches_original_marker_pixels(view, monkeypatch):
+    from PySide6.QtGui import QColor, QPainter, QPixmap
+    from twobyteasr.design.studio_theme import studio_status_colors
+    from twobyteasr.design.timeline_theme import timeline_palette
+    from twobyteasr.projects.studio_revisions import RenderCueDTO
+    from twobyteasr.studio.studio_cue_table import _cue_review_level
+    from twobyteasr.timeline.caption_interval_tree import CaptionTree
+    overview, timeline = view
+    project = overview.page.project
+    project.render_settings['_cue_domain'] = 'timeline'
+    project._review_risks_cache = risks = {'local': {'level': 'high'}, 'right': {'level': 'medium'}}
+    rows = timeline.visible_cues()
+    marker = QPixmap(int(overview._track().width()), int(overview._track().height()))
+    marker.fill(Qt.GlobalColor.transparent)
+    colors = studio_status_colors()
+    plain = QColor(timeline_palette().header_name)
+    plain.setAlpha(70)
+    with QPainter(marker) as painter:
+        for cue in rows:
+            left = max(0, int(overview._x(cue.start_ms) - overview._track().left()))
+            right = min(marker.width(), max(left + 1, int(overview._x(cue.end_ms) - overview._track().left())))
+            level = _cue_review_level(project, cue, risks)
+            if level == 'confident':
+                painter.fillRect(left, 4, right - left, 4, plain)
+            else:
+                color = QColor(colors['issue' if level == 'high' else 'pending'][1])
+                painter.fillRect(left, 0, max(2, right - left), marker.height(), color)
+    timeline._caption_tree = CaptionTree.capture(RenderCueDTO.capture(cue) for cue in project.cues)
+    monkeypatch.setattr(timeline, 'visible_cues', lambda: pytest.fail('expanded the whole caption tree'))
+    overview._build_markers(project, overview._cues()[1], overview._key(project))
+    assert marker.toImage() == overview._markers.toImage()
+    monkeypatch.setattr(timeline, 'visible_cues', lambda: rows)
+    monkeypatch.setattr(timeline, '_timing_preview', {'local': object()})
+    assert overview._cues()[1] is rows
+
+
+def test_hidden_strip_stops_polling_and_restarts_on_show(view):
+    overview, _ = view
+    assert overview._timer.isActive()
+    overview.hide()
+    assert not overview._timer.isActive()
+    overview.show()
+    assert overview._timer.isActive()
+
+
+def test_dense_follow_matches_every_pixel_of_full_marker_redraw(view, monkeypatch):
+    from twobyteasr.projects.studio_revisions import RenderCueDTO
+    from twobyteasr.timeline.caption_interval_tree import CaptionTree
+    overview, timeline = view
+    project = overview.page.project
+    project.render_settings['_cue_domain'] = 'timeline'
+    rows = [StudioCue(f'row-{i}', i * 510, i * 510 + (2300 if i % 13 == 0 else 340), '台词')
+            for i in range(1600)]
+    timeline._caption_tree = tree = CaptionTree.capture(RenderCueDTO.capture(cue) for cue in rows)
+    timeline.visible_duration_ms = 760_000
+    project._review_risks_cache = {cue.id: {'level': 'high' if i % 3 else 'suggested'}
+                                   for i, cue in enumerate(rows) if i % 7 in (0, 1)}
+    expected = TimelineOverview(overview.page, timeline)
+    expected.resize(overview.size())
+    for start in (0, 17, 18, 125, 514, 48_000, 48_017, 17_000, 180_123):
+        timeline.visible_start_ms = start
+        overview._build_markers(project, overview._cues()[1], overview._key(project))
+        assert overview._dense_rows is not None
+        with monkeypatch.context() as patch:
+            patch.setattr(timeline, '_caption_tree', None)
+            expected._build_markers(project, tree.query_range(start, start + timeline.visible_duration_ms),
+                                    expected._key(project))
+        assert overview._markers.toImage() == expected._markers.toImage(), start
+    expected.deleteLater()
+
+
 def test_marker_coordinates_match_the_timeline_ruler(view):
     overview, timeline = view
     assert overview._x(110_000) == timeline._time_to_x(110_000)

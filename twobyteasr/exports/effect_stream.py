@@ -134,6 +134,23 @@ def _with_chapter_bar(graph, count, split):
     return clean, merged, shield
 
 
+# PyAV 17 ties a frame whose side data has been read (``display_bgra`` reads its display matrix) to the side-data
+# container it keeps, so only the cycle collector frees the picture. Pictures on their way to the painters outlive a few
+# young collections and reach the oldest generation, which Python seldom collects: a 4K export decoded on the CPU grew
+# past 16 GB, and a hardware decoder ran out of surfaces (2026-12-13). Collect after so many decoded bytes instead.
+_UNCOLLECTED_BYTES = 1 << 30
+_uncollected = 0
+
+
+def _count_decoded(picture):
+    global _uncollected
+    _uncollected += picture.width * picture.height * 2
+    if _uncollected >= _UNCOLLECTED_BYTES:
+        _uncollected = 0
+        import gc
+        gc.collect()
+
+
 class WindowDecoder:
     """Seek to the preceding keyframe, then keep one current and one future PTS."""
     def __init__(self, path, cancelled, backend="cpu"):
@@ -179,6 +196,7 @@ class WindowDecoder:
         if picture is None:
             raise ValueError(f"无法读取视频帧 {float(seconds):.6f}s")
         self.current = picture
+        _count_decoded(picture)
         opaque = not picture.format.has_palette and not any(c.is_alpha for c in picture.format.components)
         pixels=display_bgra(picture,float(self.stream.sample_aspect_ratio or 1),
                             (16*picture.width,16*picture.height),copy=False)
@@ -269,6 +287,30 @@ def _input_color(path, size, mtime):
     return (1, 1, 1, 1)
 
 
+def untagged_color(path):
+    """setparams text for a film that does not say its matrix, '' for one that does (and for pictures).
+
+    The painter reads such a film by its height (``sdr_matrix``) and tags what it paints. FFmpeg does not know the
+    film's matrix: where painted frames are laid over it, it converts one of the two, and the film's colours shift."""
+    try:
+        stat = Path(path).stat()
+        return _untagged_color(str(path), stat.st_size, stat.st_mtime_ns)
+    except (OSError, ValueError, StopIteration, IndexError):
+        return ''
+
+
+@lru_cache(maxsize=128)
+def _untagged_color(path, size, mtime):
+    import av
+    from ..playback.video_decode_worker import sdr_matrix
+    with av.open(path, timeout=4) as container:
+        codec = container.streams.video[0].codec_context
+        if codec.format is None or codec.format.is_rgb or codec.colorspace != 2:
+            return ''
+        matrix = 'bt709' if sdr_matrix(codec.colorspace, codec.height) == 1 else 'bt470bg'
+        return 'setparams=' + ('range=tv:' if codec.color_range == 0 else '') + f'colorspace={matrix}'
+
+
 @contextmanager
 def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ranged=None, resolve_clean=False):
     from .timeline_media import export_range_graph, resolve_video_graph
@@ -345,11 +387,15 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
         next_update = 0.
         selected=spans if section is None else clip_spans(spans,*section)
         stopped=lambda: bool((cancelled and cancelled()) or (stop and stop()))
-        fallback_count = 0
+        fallback_count = puppet_count = 0
         def missed():
             nonlocal fallback_count
             fallback_count += 1
-        with closing(ordered_frames(dict(plan, picture_fallback=missed, crew=sharing),graph,shield,stopped,selected)) as frames:
+        def puppet_missed():
+            nonlocal puppet_count
+            puppet_count += 1
+        with closing(ordered_frames(dict(plan, picture_fallback=missed, puppet_fallback=puppet_missed, crew=sharing),
+                                    graph,shield,stopped,selected)) as frames:
             for done,(picture,guard) in enumerate(frames,1):
                 if cancelled and cancelled():
                     raise InterruptedError('已取消画面合成')
@@ -364,7 +410,9 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
                     progress(export_progress(STAGE_COMPOSE_VIDEO, percent=100*done/total,
                         frame=str(done),message=f'合成蒙版、关键帧与画面效果 {done}/{total} 帧'))
                     next_update = now+.15
-        (job.completion_metadata if metadata is None else metadata)["picture_fallback_frames"] = fallback_count
+        receipt = job.completion_metadata if metadata is None else metadata
+        receipt["picture_fallback_frames"] = fallback_count
+        receipt["puppet_fallback_frames"] = puppet_count
     _STREAMS[token] = feed
     try:
         note_export('effect_windows',dict(frames=total,windows=spans,output_frames=count,shield=shield))

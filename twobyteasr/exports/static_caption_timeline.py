@@ -33,7 +33,7 @@ def build_caption_timeline(layers, folder, *, fps, duration, cancelled=None, pro
             events.setdefault(last, []).append((index, False))
     active, cache = set(), OrderedDict()
     cache_bytes = peak_cache = 0
-    manifests, written = [], set()
+    manifests, written, spans = [], set(), []
     boundaries = sorted(events)
     last_report = time.perf_counter()
     try:
@@ -77,6 +77,8 @@ def build_caption_timeline(layers, folder, *, fps, duration, cancelled=None, pro
                     composite.save(path, compress_level=1)
                 written.add(name)
             frames = boundaries[position+1] - first
+            if ordered:
+                spans.append((first, first + frames, folder / name))
             manifests += [f"file '{name}'", f'option framerate {rate}',
                           f'duration {float(frames/rate):.12f}']
             now=time.perf_counter()
@@ -88,7 +90,7 @@ def build_caption_timeline(layers, folder, *, fps, duration, cancelled=None, pro
         timeline = folder / 'captions.ffconcat'
         timeline.write_text('ffconcat version 1.0\n' + '\n'.join(manifests) + '\n', encoding='utf8')
         return dict(path=timeline, bounds=(x, y, x+width, y+height), start=0, end=duration,
-                    sparse=True, scenes=len(written), intervals=len(boundaries)-1,
+                    sparse=True, spans=spans, scenes=len(written), intervals=len(boundaries)-1,
                     cache_peak_bytes=peak_cache)
     finally:
         for image in cache.values():

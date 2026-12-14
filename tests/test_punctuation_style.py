@@ -45,6 +45,22 @@ def test_meaningful_symbols_survive_no_punctuation(text):
         assert token in styled, (token, styled)
 
 
+def test_plain_lines_skip_mask_but_preserve_space_cleanup_and_indices(monkeypatch):
+    from twobyteasr.subtitle_rules import punctuation_style
+    clean = "Hello world\n你好　世界"
+    with monkeypatch.context() as patch:
+        def unexpected(*args, **kwargs):
+            pytest.fail("no marks to protect on a clean line")
+        patch.setattr(punctuation_style, '_protected_mask', unexpected)
+        unchanged = punctuation_style.strip_sentence_punctuation(clean)
+        assert unchanged.text == clean and not unchanged.changed
+        assert unchanged.index_map == list(range(len(clean)))
+    for text in ("甲  乙", "甲　 乙", "甲　\n乙", "甲\n 乙", " 甲", "乙　"):
+        result = punctuation_style.strip_sentence_punctuation(text)
+        assert result.changed and result.text == result.text.strip(" 　")
+        assert all(result.text[result.index_map[text.index(c)]] == c for c in "甲乙" if c in text)
+
+
 def test_no_punctuation_keeps_words_apart_and_lines():
     assert style_text("Hello,world. How are you?", MODE_NONE).text == "Hello world How are you"
     assert style_text("好，我们走。", MODE_NONE).text == "好 我们走"

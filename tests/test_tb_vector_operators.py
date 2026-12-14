@@ -420,10 +420,14 @@ EVERYTHING = [dict(type='round', radius=8), dict(type='zigzag', size=4, ridges=6
               dict(type='wiggle', size=5, detail=3, speed=2, time=1.3, seed=7), dict(type='offset', amount=3, join='round'),
               dict(type='pucker', amount=.1), dict(type='repeater', copies=3.5, position=[20, 6], rotation=8, end_opacity=.2),
               dict(type='merge', mode='add')]
+EXTRA = [dict(type='wave', size=3, wavelength=50), dict(type='roughen', size=1, detail=2),
+         dict(type='bend', amount=.2, center=[120, 120]), dict(type='mirror', center=[120, 120]),
+         dict(type='scatter', x=3, y=4), dict(type='trim_op', end=.9)]
 
 
-def test_the_same_frame_gives_the_same_bytes_on_any_thread(native):
-    text = frame([STAR, ELLIPSE], EVERYTHING, stroke=dict(color=[0, 0, 1, .5], width=3, dash=[9, 4]))
+@pytest.mark.parametrize('ops', [EVERYTHING, EXTRA])
+def test_the_same_frame_gives_the_same_bytes_on_any_thread(native, ops):
+    text = frame([STAR, ELLIPSE], ops, stroke=dict(color=[0, 0, 1, .5], width=3, dash=[9, 4]))
     first = bytes(native.render_shapes(text, 480, 480))
     assert any(first)
     results = []
@@ -435,7 +439,7 @@ def test_the_same_frame_gives_the_same_bytes_on_any_thread(native):
     [thread.join(60) for thread in threads]
     assert len(results) == 4 and all(result == first for result in results)
     for kind in native.SHAPE_OPERATORS:
-        assert kind in {op['type'] for op in EVERYTHING}
+        assert kind in {op['type'] for op in EVERYTHING + EXTRA}
 
 
 def test_a_frame_without_operators_is_drawn_as_before(native):
@@ -451,3 +455,33 @@ def test_wrong_operators_are_refused_by_name(native):
                       ([dict(type='round', radius=1), dict(type='offset')], r'ops\[1\].*missing field "amount"')):
         with pytest.raises(ValueError, match=part):
             native.render_shapes(frame([RECT], ops), 20, 20)
+
+
+def test_extra_effect_geometry(native):
+    line = dict(type='path', closed=False, pts=[[0, 50, 0, 50, 0, 50], [100, 50, 100, 50, 100, 50]])
+    def vertices(**op):
+        return contours(native, [line], [op])[0][1][:, :2]
+    wave = vertices(type='wave', size=8, wavelength=100)
+    assert wave[[0, 8, 16, 24, 32], 1] == pytest.approx([50, 58, 50, 42, 50], abs=.02)
+    bent = vertices(type='bend', center=[50, 50], amount=.4)
+    assert bent[[0, 8, 16], 1] == pytest.approx([50, 40, 50], abs=.02)
+    trimmed = vertices(type='trim_op', start=.2, end=.7, offset=.05)
+    np.testing.assert_allclose(trimmed[[0, -1]], [[25, 50], [75, 50]], atol=.02)
+    mirrored = copies(native, [line], [dict(type='mirror', center=[100, 50])])
+    assert len(mirrored) == 2 and mirrored[1]['regions'][0][0]['pts'][0][:2] == pytest.approx([200, 50])
+    for op in [dict(type='roughen', size=7, detail=10), dict(type='scatter', x=12, y=8)]:
+        a = vertices(**op, seed=3)
+        assert np.array_equal(a, vertices(**op, seed=3)) and not np.array_equal(a, vertices(**op, seed=4))
+        if op['type'] == 'roughen':
+            assert len(a) == 11 and 0 < np.abs(a[:, 1]-50).max() <= 7
+        else:
+            np.testing.assert_allclose(a[-1]-a[0], [100, 0])
+
+
+def test_trim_before_and_after_repeater(native):
+    repeat = dict(type='repeater', copies=2, position=[100, 0], above=True)
+    cut = dict(type='trim_op', start=0, end=.5, mode='individual')
+    before = copies(native, [RECT], [cut, repeat])
+    after = copies(native, [RECT], [repeat, cut])
+    assert not before[0]['regions'][0][0]['closed'] and before[1]['regions'][0]
+    assert after[0]['regions'][0][0]['closed'] and not after[1]['regions'][0]

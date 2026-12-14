@@ -118,6 +118,8 @@ class StudioMediaFlowMixin:
             cover = ""
             try:
                 project_path = Path(path_text)
+                from ..projects.project_read_cache import identity
+                version = identity(project_path)
                 snapshot, _summary, _needs_repair = library_project_snapshot(project_path, recent)
                 metadata = None
                 if (
@@ -130,6 +132,7 @@ class StudioMediaFlowMixin:
                     project_path,
                     recent,
                     media_metadata=metadata,
+                    expected_version=version,
                 )
                 result = self._ensure_project_cover(project_path, project)
                 cover = str(result or "")
@@ -827,6 +830,9 @@ class StudioMediaFlowMixin:
                           original_text=row.text) for row in parsed.rows]
 
     def _open_subtitle_import_dialog(self, *, replace_track_id: str = "") -> None:
+        from .nested_sequence_ui import captions_belong_to_parent
+        if captions_belong_to_parent(self):
+            return
         if not self.project:
             return
         title = tr('导入字幕并替换此轨道…') if replace_track_id else tr('导入字幕')
@@ -840,6 +846,9 @@ class StudioMediaFlowMixin:
             self._import_subtitle_files([Path(path) for path in paths], replace_track_id=replace_track_id)
 
     def _open_supplement_import_dialog(self) -> None:
+        from .nested_sequence_ui import captions_belong_to_parent
+        if captions_belong_to_parent(self):
+            return
         if not self.project:
             return
         directory = str(self.project_path.parent if self.project_path else Path.home())
@@ -848,6 +857,9 @@ class StudioMediaFlowMixin:
             self._import_subtitle_files([Path(path)], confirm_supplement=True)
 
     def _open_recognition_sheet(self, range_ms=None, language_recovery=None) -> None:
+        from .nested_sequence_ui import captions_belong_to_parent
+        if captions_belong_to_parent(self):
+            return
         """The 识别字幕 sheet; ``range_ms`` = (in, out) opens it for that stretch only
         (2026-10-25, studio_range_recognition)."""
         project = self.project
@@ -1159,12 +1171,17 @@ class StudioMediaFlowMixin:
         chips_grid = QVBoxLayout(chips_host)
         chips_grid.setContentsMargins(12, 8, 12, 8)
         chips_grid.setSpacing(6)
-        for identity, display_name in glossary_entries.items():
+
+        def add_glossary_choice(identity: str, display_name: str) -> QCheckBox:
             box = QCheckBox(display_name)
             bind_text(box, '识别时启用词库：{display_name}', property='toolTip', display_name=display_name)
             box.stateChanged.connect(_sync_glossary_summary)
             glossary_checks.append((box, identity))
             chips_grid.addWidget(box)
+            return box
+
+        for identity, display_name in glossary_entries.items():
+            add_glossary_choice(identity, display_name)
         list_action = QWidgetAction(glossary_menu)
         if len(glossary_entries) > 10:
             # A long library scrolls inside the dropdown instead of growing off screen.
@@ -1183,13 +1200,25 @@ class StudioMediaFlowMixin:
             list_action.defaultWidget().setMinimumWidth(glossary_button.width())
             glossary_menu.popup(glossary_button.mapToGlobal(glossary_button.rect().bottomLeft()))
 
-        if glossary_entries:
-            options.addWidget(glossary_button, 0, 1)
+        empty_glossary = QLabel("未关联词库；可继续识别。")
+        empty_glossary.setObjectName("recognitionStepHint")
+        options.addWidget(empty_glossary if not glossary_entries else glossary_button, 0, 1)
+        _sync_glossary_summary()
+
+        def choose_source_libraries(ids) -> None:
+            """这次用哪些词库 was confirmed: the same choice here, with a library it may just have made."""
+            import subtitle_core
+            boxes = {subtitle_core.resolve_glossary_identity(identity) or identity: box for box, identity in glossary_checks}
+            for row in subtitle_core.glossary_catalog():
+                if str(row["id"]) not in boxes:
+                    boxes[str(row["id"])] = add_glossary_choice(str(row["id"]), str(row["name"]))
+            for identity, box in boxes.items():
+                box.setChecked(identity in ids)
+            if options.indexOf(glossary_button) < 0:
+                options.replaceWidget(empty_glossary, glossary_button)
+                empty_glossary.hide()
+                glossary_button.show()
             _sync_glossary_summary()
-        else:
-            empty_glossary = QLabel("未关联词库；可继续识别。")
-            empty_glossary.setObjectName("recognitionStepHint")
-            options.addWidget(empty_glossary, 0, 1)
 
         # 翻译（原来说话人的位置）：和主页同一组选择，只管这一次识别；要先连上 AI。
         translation_label = field_label("翻译")
@@ -1246,7 +1275,10 @@ class StudioMediaFlowMixin:
         summary.addSpacing(2)
         summary.addLayout(options)
         from ..glossary.translation_terms_ui import project_widget
-        summary.addWidget(project_widget(self, summary_card))
+        summary.addWidget(project_widget(
+            self, summary_card, source_ids=_glossary_checked_ids, store_source=choose_source_libraries,
+            choices=lambda: dict(source=str(source_language.currentData() or ""),
+                                 target=str(translation_target.currentData() or ""))))
         translation_state = {"ready": False}
 
         def ai_gate() -> str:
@@ -1577,7 +1609,7 @@ class StudioMediaFlowMixin:
                     "review": str(review_model.currentData() or ""),
                 },
                 "enabled_glossary_ids": (
-                    _glossary_checked_ids() if glossary_entries else []
+                    _glossary_checked_ids()
                 ),
                 "enable_domain_terms": bool(project.generation_metadata.get('source_glossary_enabled', True)
                                             and _glossary_checked_ids()),
@@ -2267,6 +2299,9 @@ class StudioMediaFlowMixin:
         return self._import_subtitle_files([path])
 
     def _import_subtitle_files(self, paths, *, replace_track_id: str = "", confirm_supplement=False):
+        from .nested_sequence_ui import captions_belong_to_parent
+        if captions_belong_to_parent(self):
+            return
         if not self.project:
             studio_message_box(self, QMessageBox.Icon.Information, tr('先加载媒体'),
                                tr('请先拖入媒体或 .2byteproj，再导入字幕。'))

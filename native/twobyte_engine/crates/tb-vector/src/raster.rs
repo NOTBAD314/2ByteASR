@@ -66,6 +66,15 @@ pub(crate) fn draw(frame: &Frame, width: u32, height: u32) -> Result<Vec<u8>, Er
         if let Some(trim) = &item.trim {
             groups = trim::apply_groups(groups, trim);
         }
+        if frame.shift != (0.0, 0.0) {
+            let shift = Affine::translate(frame.shift);
+            for (group, copy) in groups.iter_mut().zip(&mut list) {
+                for segment in group.iter_mut().flat_map(|contour| &mut contour.segments) {
+                    *segment = shift * *segment;
+                }
+                copy.placed = shift * copy.placed;
+            }
+        }
         let widths = |filled: bool| (item.feather > 0.0).then(|| Widths::new(item.feather, &item.paths, &item.factors, filled, tolerance));
         let fill_widths = fill.and_then(|_| widths(true));
         let stroke_widths = stroke.and_then(|_| widths(false));
@@ -83,19 +92,23 @@ pub(crate) fn draw(frame: &Frame, width: u32, height: u32) -> Result<Vec<u8>, Er
             for contour in contours {
                 contour.push_to(&mut path);
             }
-            if let Some(fill) = fill {
+            let draw_fill = |pixmap: &mut Pixmap, mask: &mut Option<Mask>| {
+                let Some(fill) = fill else { return };
                 let rule = match fill.rule {
                     Rule::NonZero => FillRule::Winding,
                     Rule::EvenOdd => FillRule::EvenOdd,
                 };
                 if let Some(shader) = shader(&fill.paint, opacity, bounds, to_output * placed) {
                     match &fill_widths {
-                        None => fill_outline(&mut pixmap, &path, to_output, rule, shader),
+                        None => fill_outline(pixmap, &path, to_output, rule, shader),
                         Some(widths) => {
-                            fill_soft(&mut pixmap, &mut mask, &path, &soft(widths, &path, placed), (sx, sy), rule, shader);
+                            fill_soft(pixmap, mask, &path, &soft(widths, &path, placed), (sx, sy), rule, shader);
                         }
                     }
                 }
+            };
+            if !item.stroke_first {
+                draw_fill(&mut pixmap, &mut mask);
             }
             if let Some(stroke) = stroke {
                 // Across a straight line a gradient has only the line's own width to run over.
@@ -122,6 +135,9 @@ pub(crate) fn draw(frame: &Frame, width: u32, height: u32) -> Result<Vec<u8>, Er
                         first_stroke = Some((copy, outline));
                     }
                 }
+            }
+            if item.stroke_first {
+                draw_fill(&mut pixmap, &mut mask);
             }
         }
     }

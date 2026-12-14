@@ -437,11 +437,13 @@ class FinishChecklistPanel(QFrame):
 
     def _schedule_reveal(self, attempt: int = 0) -> None:
         from PySide6.QtCore import QTimer
-        QTimer.singleShot(60, lambda: self._do_reveal(attempt))
+        QTimer.singleShot(60, self, lambda: self._do_reveal(attempt))
 
     def _do_reveal(self, attempt: int = 0) -> None:
+        from shiboken6 import isValid
         card = self._receipt_card
-        if card is None or not self._reveal_pending:
+        if (card is None or not self._reveal_pending or not isValid(card)
+                or not isValid(self.scroll) or not isValid(self.cards_host)):
             return
         # The new card is laid out (and the scroll range grown) over the next few event-loop passes.
         bar = self.scroll.verticalScrollBar()

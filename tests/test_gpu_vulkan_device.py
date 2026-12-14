@@ -151,5 +151,5 @@ def test_cpu_fallback_tells_the_export_page_why(monkeypatch, tmp_path):
     heard = []
     with pytest.raises(Reached):
         studio_render.run_render_job('ffmpeg', job, progress=heard.append)
-    assert heard == [{'notice': '这台电脑的 NVIDIA 显卡没有提供 Vulkan 设备，改用 CPU 逐帧合成。'}]
+    assert heard == [{'notice': '这台电脑的 NVIDIA 显卡没有提供 Vulkan 设备，改用 CPU 逐帧合成。', 'fallback': '1'}]
     assert 'gpu_effects_notice' not in job.export_context

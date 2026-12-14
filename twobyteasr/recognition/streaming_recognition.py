@@ -146,6 +146,7 @@ class ShardResult:
     reviews: list
     error: BaseException | None = None
     polishing_summary: dict = field(default_factory=dict)
+    grouping_pending: list = field(default_factory=list)
 
 
 def aggregate_polishing(results):
@@ -655,7 +656,8 @@ class LongMediaPipeline:
                                                      input_version=version, source_rows=0)
                 result.reviews=list(reviews)
                 result.polishing_summary=copy.deepcopy(local.polishing_summary)
-                retry_categories={'校对回退','断句回退','翻译未全部完成','翻译未完成','字级对齐失败','缺少对齐模型'}
+                result.grouping_pending=copy.deepcopy(local.grouping_pending)
+                retry_categories={'校对回退','断句回退','断句待重试','字幕待确认','翻译未全部完成','翻译未完成','字级对齐失败','缺少对齐模型'}
                 records=(result.translation.get('translation_records') or {}).get('records') or {}
                 result.incomplete_roles=(any(row.get('category') in retry_categories for row in result.reviews)
                     or any(row.get('status') in {'failed','untranslated','needs_update'} for row in records.values()))
@@ -844,18 +846,22 @@ class LongMediaPipeline:
         group_kwargs = ({'max_workers': group_workers}
                         if group_workers is not None and _supports_kwarg(self.legacy.group_subtitles, 'max_workers')
                         else {})
-        cues=self._step(index,'grouped','断句',lambda:self.legacy.group_subtitles(segments,
-            firered_tokens=tokens,speech_regions=speech,protect_all_source_boundaries=False,
-            cache_context=cache,use_ai=self.text_plan.group,provider_snapshot=context.provider_snapshot,
-            **group_kwargs))
-        audit_cues(cues, segments, guard, 'ai_grouping' if self.text_plan.group else 'local_grouping',
-                   self.legacy.record_run_event)
+        from . import last_good_result
+        cues=self._step(index,'grouped','断句',lambda:last_good_result.grouped(
+            lambda:self.legacy.group_subtitles(segments,
+                firered_tokens=tokens,speech_regions=speech,protect_all_source_boundaries=False,
+                cache_context=cache,use_ai=self.text_plan.group,provider_snapshot=context.provider_snapshot,
+                **group_kwargs),segments,self.legacy,context,self.text_plan.group))
+        last_good_result.optional(lambda: audit_cues(
+            cues, segments, guard, 'ai_grouping' if self.text_plan.group else 'local_grouping',
+            self.legacy.record_run_event), cues, self.legacy, step='speaker_audit')
         if context.task_language in {'zh','ja'}:
-            cues=self._step(index,'text-stable','整理最终原文',lambda:finalize_cues(
-                cues,segments,tokens,speech,shard_end,self.fps,self.legacy))
+            finalize=lambda:finalize_cues(list(cues),segments,tokens,speech,shard_end,self.fps,self.legacy)
         else:
-            cues=self._step(index,'text-stable','整理最终原文',lambda:finalize_english_cues(
-                cues,segments,speech,shard_end,self.fps,self.legacy))
+            finalize=lambda:finalize_english_cues(list(cues),segments,speech,shard_end,self.fps,self.legacy)
+        grouped_cues=cues
+        cues=self._step(index,'text-stable','整理最终原文',lambda:last_good_result.finalized(
+            finalize,grouped_cues,segments,self.legacy,audio_seconds=shard_end,fps=self.fps))
         for number,cue in enumerate(cues,1):cue.cue_id=(index+1)*STRIDE+number
         if len(cues)>=STRIDE:raise ValueError('分片字幕数量超过稳定ID范围。')
         normalize_delivered_cue_text(cues,self.legacy)
@@ -869,7 +875,9 @@ class LongMediaPipeline:
                 from .cue_boundary_refine import apply_to_runtime_cues
                 apply_to_runtime_cues(cues,self.audio,self.legacy,fps=self.fps)
                 self.legacy.relock_display_timing(cues,shard_end,self.fps,stage='ready_shard_word_refinements',bridge=False)
-            self._step(index,'final-alignment','最终字级对齐及切点复核',final_alignment)
+            self._step(index,'final-alignment','最终字级对齐及切点复核',lambda:last_good_result.optional(
+                final_alignment,cues,self.legacy,step='final_word_timing',category='字级对齐失败',
+                detail='这一段按最终文字重新量时间没有完成，沿用断句时的时间；可以在工作台重新对齐。'))
             meta=self._step(index,'translation','等待本片翻译',lambda:translation.result(cues) if translation else {})
             if meta is None:raise ValueError('稳定原文版本已变化，拒绝旧译文。')
             return ShardResult(index,version,primary,segments,cues,meta,[])
@@ -943,7 +951,9 @@ class LongMediaPipeline:
             self.context.polishing_summary=aggregate_polishing(ordered)
             self.legacy.record_run_event('polishing_summary',**self.context.polishing_summary)
         from .shard_identity import namespace_result
-        for result in ordered:namespace_result(result)
+        for result in ordered:
+            namespace_result(result)
+            self.context.grouping_pending.extend(result.grouping_pending)
         cues=sorted([cue for result in ordered for cue in result.cues],key=lambda c:(c.start,c.end,c.cue_id))
         segments=sorted([segment for result in ordered for segment in result.segments],key=lambda s:(s.start,s.end,s.segment_id))
         if len({s.segment_id for s in segments})!=len(segments):raise ValueError('并行来源段出现重复身份。')

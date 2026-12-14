@@ -15,7 +15,7 @@ def test_pill_sits_between_editing_and_transport_and_keeps_frame_and_cover(tmp_p
     try:
         roles = [group.property('commandGroup') for group in page._timeline_group_widgets]
         groups = _groups(page)
-        assert roles.index('editing') + 1 == roles.index('cue') == roles.index('transport') - 1
+        assert roles[:4] == ['editing', 'layers', 'cue', 'transport']
         cue = groups['cue']
         assert cue[0] is page.cue_capsule_badge
         assert [w.property('commandSource') for w in cue[1:]] == [

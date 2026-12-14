@@ -9,6 +9,8 @@ Messages both ways are one JSON line followed by ``bytes`` raw bytes:
 
     {"op": "segment", "width", "height", "points": [[x, y, positive]], "box": [l, t, r, b] | null}
         + RGB bytes -> {"ok": true, "cached": bool} + soft alpha bytes (0..255)
+      with "candidates": true and one positive point alone, also every answer the multimask head had:
+        -> {"ok": true, "cached": bool, "candidates": [predicted IoU, ...]} + one alpha after another
     {"op": "seed", "width", "height"}    + RGB bytes + mask bytes  -> {"ok": true}
     {"op": "next", "width", "height"}    + RGB bytes  -> {"ok": true, "present": bool} + mask bytes
     {"op": "end"} / {"op": "quit"}
@@ -115,7 +117,37 @@ class Masks:
     def _bytes(alpha):
         return (alpha[0, 0] * 255).round().byte().cpu().numpy().tobytes()
 
-    def segment(self, rgb, width, height, points, box):
+    def segment(self, rgb, width, height, points, box, candidates=False):
+        """The alpha of the object, or with ``candidates`` for a single positive point (alphas, predicted IoUs) of all
+        the multimask head's answers: a puppet's part is often not the one it rates best (a highlight of a hand)."""
+        import numpy as np
+        caught = {}
+        if candidates:
+            heads = self.predictor._forward_sam_heads
+
+            def spy(*arguments, **keywords):
+                out = heads(*arguments, **keywords)
+                if keywords.get('multimask_output'):
+                    caught['logits'], caught['ious'] = out[1], out[2]
+                return out
+            self.predictor._forward_sam_heads = spy
+        try:
+            chosen = self._segment(rgb, width, height, points, box)
+        finally:
+            if candidates:
+                self.predictor._forward_sam_heads = heads
+        if not caught:
+            return chosen
+        torch = self.torch
+        no_grad, cast = self._run()
+        guide = self.still[2]
+        with no_grad, cast:
+            logits = torch.nn.functional.interpolate(caught['logits'].float(), size=(height, width), mode='bilinear',
+                                                     align_corners=False)
+            alphas = [self._bytes(self._guided_alpha(logits[:, index:index+1], guide)) for index in range(logits.shape[1])]
+        return alphas, [float(value) for value in caught['ious'][0].float().cpu()]
+
+    def _segment(self, rgb, width, height, points, box):
         import numpy as np
         no_grad, cast = self._run()
         # 2026-12-04: nudging the box or adding a point sends the same picture again. Its image
@@ -353,8 +385,11 @@ def main():
                 return 0
             if operation == 'segment':
                 mask = masks.segment(payload[:picture], width, height,
-                                     message.get('points') or [], message.get('box'))
-                _reply(pipe, {'ok': True, 'cached': masks.cached}, mask)
+                                     message.get('points') or [], message.get('box'), bool(message.get('candidates')))
+                if isinstance(mask, tuple):
+                    _reply(pipe, {'ok': True, 'cached': masks.cached, 'candidates': mask[1]}, b''.join(mask[0]))
+                else:
+                    _reply(pipe, {'ok': True, 'cached': masks.cached}, mask)
             elif operation == 'seed':
                 active = base
                 light_path = message.get('light')

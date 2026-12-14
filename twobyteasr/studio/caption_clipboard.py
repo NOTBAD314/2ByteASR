@@ -31,6 +31,9 @@ def paste_captions(page):
     mime = QApplication.clipboard().mimeData()
     if mime is None or not mime.hasFormat(MIME):
         return False
+    from .nested_sequence_ui import captions_belong_to_parent
+    if captions_belong_to_parent(page):
+        return True
     try:
         payload = json.loads(bytes(mime.data(MIME)).decode('utf8'))
         from ..timeline.caption_copy_command import PasteCaptionsCommand

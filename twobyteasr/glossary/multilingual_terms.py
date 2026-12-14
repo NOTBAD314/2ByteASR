@@ -285,6 +285,10 @@ def parse_import(text, column_languages=None):
     raw = str(text).lstrip('\ufeff').strip()
     if raw.startswith(('{', '[')):
         value = json.loads(raw)
+        if isinstance(value, dict) and 'concepts' not in value and value.get('libraries'):
+            # A file exported by the translation window before 2026-12-12.
+            from .translation_terms_import import concepts_from_direction, parse_libraries
+            return [row for lib in parse_libraries(raw) for row in concepts_from_direction(lib)]
         rows = value if isinstance(value, list) else value.get('concepts')
         if rows is None:
             return concepts_from_entry(value, str(value.get('library_id', 'import')))

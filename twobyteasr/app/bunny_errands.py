@@ -1297,7 +1297,8 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         self.input_at = 0.0
         self.next_at = time.monotonic() + random.uniform(*FIRST_S)
         from ..design.frame_clock import FrameTimer
-        self._frame = FrameTimer(self, FRAME_MS, motion=True)    # the shared beat (frame_clock, 2026-11-27)
+        self._frame = FrameTimer(self, FRAME_MS, motion=True)
+        self._frame.autonomous = True
         self._frame.timeout.connect(self.tick)
         self._check = QTimer(self)
         self._check.setInterval(CHECK_MS)
@@ -1593,6 +1594,14 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         mascot, puck = self.mascot, self.puck
         if mascot is None or puck is None or puck.press is not None or puck.mode != 'rest':
             return
+        # A new angle or an interrupted prop can outlive navigation. Keep the
+        # live widget drawing until the independent player has that exact pose.
+        if not mascot.held_still and not mascot.reduced_motion:
+            self._prepare_away()
+            ready = getattr(mascot.away, 'ready_for', None)
+            if ready is not None and not ready(mascot):
+                mascot.keep_lively(.4)
+                return
         mascot.hold_still(True, 'loading')
         self._still_until = math.inf               # until the card goes (_release_still)
 

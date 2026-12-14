@@ -282,13 +282,13 @@ def scheme_view(page: Any, rec: Any, *, schemes=()) -> dict[str, Any]:
     }
 
 
-def create_view(page: Any, *, schemes=(), borrowed: str = "") -> dict[str, Any]:
+def create_view(page: Any, *, schemes=(), borrowed: str = "", visual=None) -> dict[str, Any]:
     """What the 「给这个系列建一份方案」 card prefills."""
     from ..app.application_settings import series_episode_prompt_enabled
     project = getattr(page, "project", None)
     ids, _source = finish.project_glossaries(page)
     catalog = _catalog()
-    style = finish.current_style_visual(project) if project is not None else {}
+    style = finish.current_style_visual(project) if visual is None else visual
     name = series_title(_title_hint(page))
     return {
         "name": name,

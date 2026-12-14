@@ -334,15 +334,24 @@ class Engine:
             raise ValueError('expected RGB uint8 frame')
         return rgb, int(rgb.shape[1]), int(rgb.shape[0])
 
-    def segment(self, rgb, points=(), box=None):
+    def segment(self, rgb, points=(), box=None, *, candidates=False):
+        """The object's soft alpha (h, w) uint8. With ``candidates``: [(alpha, predicted IoU or None)], every answer the
+        model had for a single positive point, or the one it chose when it had no choice."""
         rgb, width, height = self._picture(rgb)
         header = dict(op='segment', width=width, height=height,
                       points=[[float(x), float(y), bool(positive)] for x, y, positive in points],
                       box=[float(value) for value in box] if box is not None else None)
+        if candidates:
+            header['candidates'] = True
         payload = (memoryview(rgb).cast('B'),)
         reply, body = self._ask(header, payload)
         self.cached = bool(reply.get('cached'))
-        return np.frombuffer(body, np.uint8).reshape(height, width)
+        scores = reply.get('candidates') if candidates else None
+        if isinstance(scores, list) and scores and len(body) == len(scores)*width*height:
+            masks = np.frombuffer(body, np.uint8).reshape(len(scores), height, width)
+            return [(masks[index], float(score)) for index, score in enumerate(scores)]
+        mask = np.frombuffer(body, np.uint8).reshape(height, width)
+        return [(mask, None)] if candidates else mask
 
     def seed(self, rgb, alpha, *, side=None, light=None):
         self._viewport = self._last_view_seed = None

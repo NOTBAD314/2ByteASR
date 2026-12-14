@@ -12,6 +12,8 @@
 //! ([`Copy::regions`]), negative scales take fractional steps, and the limits are smaller and
 //! counted over the whole item.
 
+mod effects;
+
 use std::f64::consts::PI;
 
 use kurbo::{Affine, CubicBez, Join, Line, ParamCurve, ParamCurveArclen, ParamCurveDeriv, PathSeg, Point, Vec2};
@@ -40,7 +42,9 @@ const MAX_DETAIL: f64 = 1000.0;
 const FAR: f64 = 1e9;
 
 /// Names accepted as an operator's `"type"`.
-pub const NAMES: [&str; 8] = ["repeater", "offset", "round", "zigzag", "pucker", "twist", "wiggle", "merge"];
+pub const NAMES: [&str; 14] = [
+    "repeater", "offset", "round", "zigzag", "pucker", "twist", "wiggle", "wave", "roughen", "bend", "mirror", "scatter", "trim_op", "merge",
+];
 
 #[derive(Clone, Debug)]
 pub(crate) enum Operator {
@@ -53,6 +57,12 @@ pub(crate) enum Operator {
     /// Degrees at the farthest point, about `center`.
     Twist { angle: f64, center: Point },
     Wiggle(Wiggle),
+    Wave { size: f64, wavelength: f64, phase: f64, direction: &'static str, waveform: &'static str },
+    Roughen { size: f64, detail: f64, seed: u64, phase: f64, smooth: bool },
+    Bend { amount: f64, horizontal: f64, vertical: f64, center: Point },
+    Mirror { angle: f64, center: Point, mode: &'static str, count: usize },
+    Scatter { x: f64, y: f64, rotation: f64, scale: f64, seed: u64 },
+    Trim(crate::frame::Trim),
     /// None collects the paths into one without a boolean operation.
     Merge { mode: Option<Mode> },
 }
@@ -190,6 +200,59 @@ fn operator(value: &Value, at: &str) -> Result<Operator, Error> {
                 time: number(map, "time", at, Some(0.0))?,
             })
         }
+        "wave" => {
+            let map = fields(&["size", "wavelength", "phase", "direction", "waveform", "speed", "time"])?;
+            Operator::Wave {
+                size: non_negative(map, "size", at, None)?,
+                wavelength: non_negative(map, "wavelength", at, None)?.max(0.1),
+                phase: number(map, "phase", at, Some(0.0))? / 360.0
+                    + number(map, "speed", at, Some(0.0))? * number(map, "time", at, Some(0.0))?,
+                direction: choice(map, "direction", at, &["horizontal", "vertical", "path"], "horizontal")?,
+                waveform: choice(map, "waveform", at, &["sine", "triangle", "square"], "sine")?,
+            }
+        }
+        "roughen" => {
+            let map = fields(&["size", "detail", "seed", "phase", "smooth"])?;
+            Operator::Roughen {
+                size: non_negative(map, "size", at, None)?,
+                detail: non_negative(map, "detail", at, Some(12.0))?,
+                seed: non_negative(map, "seed", at, Some(0.0))?.round() as u64,
+                phase: number(map, "phase", at, Some(0.0))? / 360.0,
+                smooth: boolean(map, "smooth", at, false)?,
+            }
+        }
+        "bend" => {
+            let map = fields(&["amount", "horizontal", "vertical", "center"])?;
+            Operator::Bend {
+                amount: number(map, "amount", at, None)?.clamp(-1.0, 1.0),
+                horizontal: number(map, "horizontal", at, Some(0.0))?.clamp(-1.0, 1.0),
+                vertical: number(map, "vertical", at, Some(0.0))?.clamp(-1.0, 1.0),
+                center: pair(map, "center", at, (0.0, 0.0))?.into(),
+            }
+        }
+        "mirror" => {
+            let map = fields(&["angle", "center", "mode", "count"])?;
+            Operator::Mirror {
+                angle: number(map, "angle", at, Some(0.0))?.to_radians(),
+                center: pair(map, "center", at, (0.0, 0.0))?.into(),
+                mode: choice(map, "mode", at, &["horizontal", "vertical", "radial"], "horizontal")?,
+                count: number(map, "count", at, Some(6.0))?.round().clamp(2.0, 100.0) as usize,
+            }
+        }
+        "scatter" => {
+            let map = fields(&["x", "y", "rotation", "scale", "seed"])?;
+            Operator::Scatter {
+                x: non_negative(map, "x", at, Some(0.0))?,
+                y: non_negative(map, "y", at, Some(0.0))?,
+                rotation: non_negative(map, "rotation", at, Some(0.0))?.to_radians(),
+                scale: fraction(map, "scale", at, 0.0)?,
+                seed: non_negative(map, "seed", at, Some(0.0))?.round() as u64,
+            }
+        }
+        "trim_op" => {
+            let map = fields(&["start", "end", "offset", "mode"])?;
+            Operator::Trim(crate::frame::read_trim(map, at)?)
+        }
         "merge" => {
             let mode = choice(fields(&["mode"])?, "mode", at, &["merge", "add", "subtract", "intersect", "exclude"], "add")?;
             Operator::Merge {
@@ -222,6 +285,14 @@ pub(crate) fn apply(regions: Vec<Vec<Contour>>, rule: Rule, operators: &[Operato
             &Operator::Pucker { amount } if amount != 0.0 => state.each_region(|region| pucker(region, amount)),
             &Operator::Twist { angle, center } => state.twist(angle, center),
             Operator::Wiggle(wiggle) if wiggle.size != 0.0 => state.wiggle(wiggle),
+            &Operator::Wave { size, wavelength, phase, direction, waveform } if size > 0.0 => {
+                state.wave(size, wavelength, phase, direction, waveform);
+            }
+            &Operator::Roughen { size, detail, seed, phase, smooth } if size > 0.0 => state.roughen(size, detail, seed, phase, smooth),
+            &Operator::Bend { amount, horizontal, vertical, center } => state.bend(amount, horizontal, vertical, center),
+            &Operator::Mirror { angle, center, mode, count } => state.mirror(angle, center, mode, count),
+            &Operator::Scatter { x, y, rotation, scale, seed } => state.scatter(x, y, rotation, scale, seed),
+            Operator::Trim(trim) => state.trim_paths(trim),
             Operator::Merge { mode } => state.merge(rule, *mode),
             _ => {}
         }

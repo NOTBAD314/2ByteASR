@@ -467,8 +467,8 @@ class OpenAICompatibleProvider(AIProvider):
                 return text
             except LLMRequestError as exc:
                 error=AIProviderError(str(exc),category=exc.category)
-                if hasattr(exc,'report'):error.report=exc.report
-                if hasattr(exc,'retry_after_seconds'):error.retry_after_seconds=exc.retry_after_seconds
+                for name in ('report','retry_after_seconds','status_code'):
+                    if hasattr(exc,name):setattr(error,name,getattr(exc,name))
                 raise error from exc
             finally:
                 from .llm_adapter import get_last_llm_response_diagnostics
@@ -586,7 +586,7 @@ class OpenAICompatibleProvider(AIProvider):
                             input_budget=getattr(self, "last_timings", {}).get("request_budget"))
         except LLMRequestError as exc:
             error = AIProviderError(str(exc), category=exc.category)
-            for name in ("report", "retry_after_seconds"):
+            for name in ("report", "retry_after_seconds", "status_code"):
                 if hasattr(exc, name):
                     setattr(error, name, getattr(exc, name))
             raise error from exc

@@ -98,6 +98,27 @@ def test_hidden_page_does_not_prepare_or_resume_warm_work(monkeypatch):
     preview.request_warm();assert not preview._warm_timer.isActive()
     preview._warm_ids=['c1'];preview._warm_next()
     assert not built and preview._warm_ids==[]
+
+
+def test_scrolling_postpones_preparation_then_uses_the_current_selection(monkeypatch):
+    preview, built = _preview(monkeypatch, 3)
+    page = preview.page
+    page._close_requested = False
+    page.cue_table = SimpleNamespace(_last_scroll_at=module.perf_counter())
+    page.timeline._timeline_cue_by_id = {c.id: c for c in page.project.cues}
+    page.timeline._cues_intersecting = lambda *args: []
+    page.timeline.selected_ids = set()
+    page.selected_cue_id = 'c0'
+    preview._warm_ids = ['c0']
+    preview._warm_next()
+    assert not built and preview._warm_timer.isActive()
+    preview._warm_timer.stop()
+    page.selected_cue_id = 'c1'
+    page.cue_table._last_scroll_at -= 1
+    preview._cache["c1:v1"] = (_Pixmap(), _Snapshot("c1"), None)
+    preview._warm()
+    assert built == ['c1']
+    preview.release()
     generation=preview._warm_generation
     preview.suspend_warm()
     assert preview._warm_generation==generation+1

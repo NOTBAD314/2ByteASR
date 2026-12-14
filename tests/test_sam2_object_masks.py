@@ -30,7 +30,15 @@ STAND_IN = textwrap.dedent(r'''
         message = json.loads(line); payload = source.read(message.get('bytes', 0))
         width, height = message.get('width', 0), message.get('height', 0)
         if message['op'] == 'quit': break
-        if message['op'] == 'segment':
+        if message['op'] == 'segment' and message.get('candidates') and len(message['points']) == 1 and not message['box']:
+            x, y = map(int, message['points'][0][:2])
+            def square(half):
+                mask = bytearray(width * height)
+                for row in range(max(0, y - half), min(height, y + half)):
+                    mask[row * width + max(0, x - half):row * width + min(width, x + half)] = bytes([255]) * (min(width, x + half) - max(0, x - half))
+                return bytes(mask)
+            reply({'ok': True, 'candidates': [.9, .8, .5, .3]}, bytes([255]) * (width * height) + square(3) + square(10) + square(20))
+        elif message['op'] == 'segment':
             mask = bytearray(width * height)
             left, top, right, bottom = map(int, message['box'] or (0, 0, width, height))
             for row in range(top, bottom): mask[row * width + left:row * width + right] = bytes([255]) * (right - left)
@@ -65,6 +73,45 @@ def stand_in(tmp_path, monkeypatch):
     for engine in engines:
         engine.close()
     monkeypatch.setattr(sam2_engine, '_refused', '')
+
+
+def test_one_click_on_a_puppet_picture_takes_the_largest_answer_rated_well_that_is_not_the_whole(stand_in):
+    """SAM's own pick for one click is often a bit of a part (a highlight on a hand): the AI split asks for all its answers."""
+    from twobyteasr.puppet import ai_layers
+    engine = stand_in()
+    rgb = np.zeros((60, 80, 3), np.uint8)
+    answers = engine.segment(rgb, [(40, 30, True)], candidates=True)
+    assert [score for _mask, score in answers] == [.9, .8, .5, .3] and answers[2][0].shape == (60, 80)
+    single = engine.segment(rgb, [(40, 30, True)], (0, 0, 10, 10), candidates=True)
+    assert len(single) == 1 and single[0][1] is None and int((single[0][0] > 127).sum()) == 100, 'no choice: the one answer'
+    assert engine.segment(rgb, [(40, 30, True)]).shape == (60, 80), 'without candidates the reply is as before'
+    rgba = np.zeros((60, 80, 4), np.uint8)
+    rgba[..., :3], rgba[..., 3] = 200, 255
+    mask = ai_layers.piece_mask(rgba, {'name': '手', 'points': [[40, 30, 1]]})
+    assert int((mask > 127).sum()) == 400, 'the 20 x 20 answer: rated .5 of .9, the 40 x 40 one only .3'
+    two = ai_layers.piece_mask(rgba, {'name': '手', 'points': [[40, 30, 1], [41, 31, 1]]})
+    assert int((two > 127).sum()) == 60*80, "a second click is the model's own answer, as before"
+    auto = ai_layers.piece_mask(rgba, {'name': '嘴', 'points': [[40, 30, 1]], 'auto': True})
+    assert int((auto > 127).sum()) == 60*80, "a piece the window proposes is the model's own answer: a mouth is no largest answer"
+
+
+def test_one_click_keeps_what_is_joined_to_it_and_an_opaque_picture_is_judged_by_its_figure():
+    """The user's full-body 兔白 on a light grey ground: a click on the face also took the hands, one on the coat the
+    whole character."""
+    from twobyteasr.puppet import ai_layers
+    rgb = np.full((60, 80, 3), 240, np.uint8)
+    rgb[10:50, 20:60] = 90
+    figure = np.zeros((60, 80), np.uint8)
+    figure[10:50, 20:60] = 255
+    face = np.zeros_like(figure)
+    face[12:20, 36:44] = 255
+    face_and_hands = face.copy()
+    face_and_hands[30:34, 21:25] = face_and_hands[30:34, 55:59] = 255
+    assert np.array_equal(ai_layers.part_of([(figure, .9), (face_and_hands, .8)], rgb, (40, 15)), face)
+    assert np.array_equal(ai_layers.part_of([(face_and_hands, .9)], rgb, (57, 31)), np.where(np.arange(80) >= 50, face_and_hands, 0)), \
+        'a click on one hand: that hand'
+    assert np.array_equal(ai_layers.part_of([(face, .9)], rgb, (5, 5)), face), 'a click outside: the bit nearest it'
+    assert ai_layers.ground(rgb).tolist() == [240, 240, 240] and ai_layers.ground(np.random.default_rng(2).integers(0, 256, (60, 80, 3))) is None
 
 
 def test_status_names_what_is_missing_and_never_claims_ready_without_the_weights(tmp_path, monkeypatch):

@@ -90,6 +90,18 @@ def motion_active() -> bool:
     return any(timer.motion and timer._active for timer in _master._active if isValid(timer))
 
 
+def may_prepare() -> bool:
+    """Long autonomous mascot errands must not starve preparation indefinitely."""
+    if not motion_active():
+        return True
+    now = time.perf_counter()
+    if now < _hold_until or _master is None:
+        return False
+    from shiboken6 import isValid
+    return all(timer.background_after is not None and now >= timer.background_after
+               for timer in _master._active if isValid(timer) and timer.motion and timer._active)
+
+
 def master() -> _Master:
     global _master
     if _master is None:
@@ -108,6 +120,8 @@ class FrameTimer(QObject):
         self._interval_s = max(1, int(interval)) / 1000.0
         self._active = False
         self._single = False
+        self.autonomous = False
+        self.background_after = None
         self._last = 0.0
 
     def setInterval(self, ms: int) -> None:  # noqa: N802 - QTimer's name
@@ -130,6 +144,8 @@ class FrameTimer(QObject):
     def start(self, ms: int | None = None) -> None:
         if ms is not None:
             self.setInterval(ms)
+        if not self._active and self.autonomous:
+            self.background_after = time.perf_counter() + 1.5
         self._active = True
         self._last = time.perf_counter()
         master().add(self)

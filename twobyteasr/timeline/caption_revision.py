@@ -229,6 +229,12 @@ class CaptionRevision:
             return None
         root.evidence = PackedRows(evidence, reader_rows=getattr(project, '_reader_evidence', None))
         root.receipts = PackedRows(timeline['instances'])
+        # The parent inspector can rule out all bindings without unpacking
+        # thousands of word receipts on each selection. Only the immutable
+        # directory gets this hint, never a borrowed, mutable state dictionary.
+        from .parenting import KEY as parent_key
+        root._may_have_parents = any(isinstance(row, dict) and parent_key in row
+                                     for row in timeline['instances'].values())
         root.timeline_header = _PACK({k:v for k,v in timeline.items() if k!='instances'})
         meta=project.generation_metadata
         if meta.get('translations') is not None and not isinstance(meta['translations'],Mapping):
@@ -241,6 +247,12 @@ class CaptionRevision:
         from ..subtitle_rules.punctuation_style import manual_translation_epochs
         epochs=manual_translation_epochs(meta) if valid else {}
         root._manual_epochs=epochs,freeze_json(epochs)
+        if not valid and root.translation_view:
+            # The reader already has the strings. First manual edit of a
+            # text-only translation bank must not unpack all those rows and
+            # then freeze the same zero epochs on the GUI thread.
+            legacy = {key: 0 for key, text in meta['translations'].items() if str(text or '').strip()}
+            root._legacy_epochs = legacy, FrozenMap(tuple((str(k), 0) for k in sorted(legacy, key=str)))
         root.overrides = PackedRows(project.studio_state.get('term_word_overrides', {}))
         root.state_blobs = MappingProxyType({k:_PACK(v) for k,v in project.studio_state.items()})
         root.metadata_blobs = MappingProxyType({k:_PACK(v) for k,v in project.generation_metadata.items()})
@@ -257,6 +269,20 @@ class CaptionRevision:
         state = {KEY:timeline, 'term_word_overrides':{identity:override} if override else {}}
         return SimpleNamespace(studio_state=state, render_settings={'_cue_domain':'timeline'},
                                asr_evidence=self.evidence)
+
+    def may_have_parents(self):
+        """A clock shift preserves parents. Only a boundary can introduce one."""
+        from .parenting import KEY as parent_key
+        node, steps = self, []
+        while node.parent is not None and '_may_have_parents' not in vars(node):
+            steps.append(node)
+            node = node.parent
+        possible = getattr(node, '_may_have_parents', True)
+        for edit in reversed(steps):
+            possible = possible or any(parent_key in (marshal.loads(blob)[0] or {})
+                                       for blob in edit.boundaries.values())
+            vars(edit)['_may_have_parents'] = possible
+        return possible
 
     def row_state(self, identity):
         """One caption's receipt and word override here: fresh objects, the caller may change them."""
@@ -515,7 +541,22 @@ class CaptionRevision:
             epochs,frozen=vars(step.parent)['_manual_epochs']
             change=step.metadata_patch
             if change is not None:
-                if change.creates_records:keys,kept=step.translation_keys(record=True),{}
+                if change.creates_records:
+                    changes, creator = step._translation_changes()
+                    base = step.base
+                    if creator is change and not base.translation_bank:
+                        prepared = getattr(base, '_legacy_epochs', None)
+                        if not changes and prepared is not None:
+                            vars(step)['_manual_epochs'] = prepared
+                            continue
+                        # An untouched nonblank legacy string always becomes a
+                        # manual record with epoch zero. No source hash, lookup
+                        # or history is needed for this render-only question.
+                        kept = {key: 0 for key, text in base.translation_view.items()
+                                if key not in changes and str(text or '').strip()}
+                        keys = changes.keys()
+                    else:
+                        keys, kept = step.translation_keys(record=True), {}
                 else:
                     keys=getattr(change,'changed_ids',change.added_ids)
                     gone={row.id for row in getattr(change,'removed',())}.union(keys)

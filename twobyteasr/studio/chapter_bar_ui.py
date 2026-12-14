@@ -400,8 +400,7 @@ def chapter_bar(page) -> ChapterBar:
 def build_chapter_bar_card(page, layout) -> None:
     """The 视频 page's entry: a switch, what the bar holds now and the button that opens the 章节向导.
 
-    2026-12-10 (章节向导): open by default and first on the 视频 page (it was folded at the bottom,
-    under 变换 / 裁剪 / 蒙版 / 绿幕); the button names the wizard and its key.
+    Open by default at the bottom of 视频, with the wizard and shortcut visible.
     """
     from ..design.soft_widgets import FoldCard
     from ..design.ui_widgets import SwitchControl

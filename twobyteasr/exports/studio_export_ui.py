@@ -3404,7 +3404,8 @@ class StudioExportWorkspace(QWidget):
                                                             route_text(receipt.get('caption_route'))) if line]
         if not audio_output:
             from .picture_notices import frame_count, warning_lines
-            routes.extend(warning_lines(frame_count(receipt.get('picture_fallback_frames')), receipt.get('hdr_sources')))
+            routes.extend(warning_lines(frame_count(receipt.get('picture_fallback_frames')), receipt.get('hdr_sources'),
+                                        frame_count(receipt.get('puppet_fallback_frames'))))
         if routes:
             # Where the picture and the captions were made: on the card (CUDA), or why not.
             from ..i18n import TranslatedText, join_text

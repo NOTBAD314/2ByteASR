@@ -203,6 +203,23 @@ def _image(pixels):
     return QImage(array.data, array.shape[1], array.shape[0], array.strides[0], QImage.Format_RGBA8888).copy()
 
 
+def _frame_image(frame):
+    """The editor's frame as the canvas shows it. The colours alone when all of it is opaque."""
+    if frame.alpha is not None:
+        return _image(np.dstack((frame.rgb, frame.alpha)))
+    rgb = np.ascontiguousarray(frame.rgb)
+    return QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], QImage.Format_RGB888).copy()
+
+
+def _alpha_of(image):
+    """How opaque each pixel of ``image`` is, or None when all of it is."""
+    if not image.hasAlphaChannel():
+        return None
+    plane = image.convertToFormat(QImage.Format_Alpha8)
+    alpha = np.frombuffer(plane.constBits(), np.uint8).reshape(plane.height(), plane.bytesPerLine())[:, :plane.width()]
+    return alpha.copy() if alpha.min() < 255 else None
+
+
 def foreground_raster(size, layers, images, mattes=None):
     """The subjects that stand in front of the captions, less what lies over them. ``mattes``: the frame's
     ``matte_paint.MatteFrame`` when layers of it are cut by others (轨道遮罩)."""
@@ -280,6 +297,7 @@ class MaskFrameWorker(VideoCompositionWorker):
         self.records = MaskRecords()
         self.edited = {}
         self.asked = {}         # clip id -> (layer, frame, decoded, picture) of this pass: one painter call each
+        self.mask_moments = None
         self.foreground_sink = None
         self.foreground_clip = None
         super().__init__(publish)
@@ -290,10 +308,17 @@ class MaskFrameWorker(VideoCompositionWorker):
             for layer in state['layers']:
                 raw = layer['effects'].get(EFFECT_KEY, ())
                 masks = self.records.get(layer['clip_id'], raw)
-                layers.append(dict(layer, picture_masks=tuple(mask for mask in masks if mask.edits_picture),
+                layers.append(dict(layer, picture_masks=tuple(mask for mask in masks if mask.edits_picture
+                                                              and not (mask.use == 'cutout' and puppet_layer.video_texture(layer['effects']))),
                                    shields=tuple(mask for mask in masks if mask.shields_text)))
             state = dict(state, layers=layers)
         with self.condition:
+            if state and state['layers'] and all(layer.get('one_frame') for layer in state['layers']):
+                # No decoded frame will wake the painter: a mask that has moved does.
+                moments = [tuple(mask.moment(layer['source_ms']) for mask in (*layer['picture_masks'], *layer['shields']))
+                           for layer in state['layers']]
+                self.dirty |= moments != self.mask_moments
+                self.mask_moments = moments
             super().configure(state)
             self.edited = {key: entry for key, entry in self.edited.items()
                            if self._same_stream(key, entry[0])}
@@ -333,7 +358,8 @@ class MaskFrameWorker(VideoCompositionWorker):
         size = QSize(*state['size'])
         patches = {}
         for layer, frame in current:
-            active = tuple(mask for mask in layer.get('shields', ()) if mask.active_at(frame.pts_ms))
+            stamp = layer.get('mask_ms', frame.pts_ms)
+            active = tuple(mask for mask in layer.get('shields', ()) if mask.active_at(stamp))
             if not active:
                 continue
             key = layer['clip_id']
@@ -346,7 +372,7 @@ class MaskFrameWorker(VideoCompositionWorker):
                     from ..playback.puppet_size import mask_at
                     active = [mask_at(mask, wide/frame.width) for mask in active]
                 # Several foreground masks form the union of their alpha.
-                alpha = np.maximum.reduce([mask.alpha(frame.pts_ms, (wide, high)) for mask in active])
+                alpha = np.maximum.reduce([mask.alpha(stamp, (wide, high)) for mask in active])
                 pixels = pixels.copy()
                 pixels.setAlphaChannel(QImage(alpha.data, wide, high, alpha.strides[0], QImage.Format_Grayscale8).copy())
                 patches[key] = pixels
@@ -362,7 +388,8 @@ class MaskFrameWorker(VideoCompositionWorker):
         if held is not None and held[0] is layer and held[1] is frame:
             return held[2], held[3]
         decoded = super()._pixels({key: value for key, value in layer.items() if key != 'puppet_ms'}, frame)     # no painter asked
-        picture = puppet_layer.layer_picture(decoded, layer['effects'], layer['puppet_ms'], scale=layer.get('puppet_scale', 1.))
+        picture = puppet_layer.layer_picture(decoded, layer['effects'], layer['puppet_ms'], scale=layer.get('puppet_scale', 1.),
+                                              source_size=(layer.get('source_w'), layer.get('source_h')))
         self.asked[layer['clip_id']] = layer, frame, decoded, picture
         return decoded, picture
 
@@ -376,12 +403,13 @@ class MaskFrameWorker(VideoCompositionWorker):
               if 'puppet_ms' in layer else None)
         if 'content_ms' in layer:
             fk = (fk, content_layer.frame_key(layer['effects'], layer['content_ms'], frame_ms=layer_shutter.frame_of(layer)))
+        fk = fk, layer.get('mask_moments')
         with self.condition:
             old = self.edited.get(key)
         if old and old[0] is frame and old[1] == masks and old[2] == fk:
             return old[3]       # only what the painter drew is kept (below), so this is the puppet's frame
         decoded, image = self._layered(layer, frame)
-        result = _picture(image, masks, frame.pts_ms, source_size=(layer.get('source_w'), layer.get('source_h')))
+        result = _picture(image, masks, layer.get('mask_ms', frame.pts_ms), source_size=(layer.get('source_w'), layer.get('source_h')))
         if puppet_layer.picture_key(layer['effects'], layer.get('puppet_ms', 0), decoded, image) is not puppet_layer.UNCACHED:
             with self.condition:
                 if self._same_stream(key, frame):
@@ -505,9 +533,7 @@ class MaskCompositionScene(VideoCompositionScene):
                     from types import SimpleNamespace
                     current = tracked.frame
                     if self._edit_still is None or self._edit_still[0] is not current:
-                        rgb = np.ascontiguousarray(current.rgb)
-                        self._edit_still = (current, QImage(rgb.data, rgb.shape[1], rgb.shape[0],
-                                                           rgb.strides[0], QImage.Format_RGB888).copy())
+                        self._edit_still = (current, _frame_image(current))
                     frozen = self._edit_still[1]
                     override = (clip_id, player)
                     self._players[clip_id] = player = SimpleNamespace(image=frozen, pts_ms=current.ms,
@@ -528,15 +554,23 @@ class MaskCompositionScene(VideoCompositionScene):
                     continue
                 if not raw or player is None or player.image.isNull():
                     continue
+                # Dynamic cutouts must travel with the decoded frame. The mask editor continues
+                # to display the original frame and its unwarped masks while editing.
+                if clip_id not in self._substituted and puppet_layer.video_texture(layer['effects']):
+                    continue
                 masks = tuple(mask for mask in self.records.get(clip_id, raw) if mask.edits_picture)
                 if masks:
                     image = player.image
-                    signature = (image.cacheKey(), int(player.pts_ms), id(raw), puppet_layer.frame_key(layer.get('effects'), layer['source_ms']))
+                    stamp, moments = player.pts_ms, int(player.pts_ms)
+                    if layer.get('one_frame') and clip_id not in self._substituted:     # its frame says nothing of the time
+                        stamp = layer['source_ms']                                      # (the editor's frame is edited at its own)
+                        moments = tuple(mask.moment(stamp) for mask in masks)
+                    signature = (image.cacheKey(), moments, id(raw), puppet_layer.frame_key(layer.get('effects'), layer['source_ms']))
                     signature += (content_layer.frame_key(layer.get('effects'), layer['source_ms'], frame_ms=layer_shutter.frame_of(layer)),)
                     cached = self._edited_images.get(clip_id)
                     if not cached or cached[0] != signature:       # only what the painter drew is kept, so a hit is that
                         shaped, hooked = self._layer_pictures(layer, image, layer['source_ms'])     # the editor's frame stays as it is
-                        cached = (signature, _picture(hooked, masks, player.pts_ms, source_size=(layer.get('source_w'), layer.get('source_h'))))
+                        cached = (signature, _picture(hooked, masks, stamp, source_size=(layer.get('source_w'), layer.get('source_h'))))
                         if (clip_id in self._substituted or puppet_layer.picture_key(
                                 layer.get('effects'), layer['source_ms'], shaped, hooked) is not puppet_layer.UNCACHED):
                             self._edited_images[clip_id] = cached
@@ -553,11 +587,18 @@ class MaskCompositionScene(VideoCompositionScene):
                 if original is None: self._players.pop(clip_id, None)
                 else: self._players[clip_id] = original
 
-    def _layer_pictures(self, layer, image, source_ms):
+    def _layer_pictures(self, layer, image, source_ms, view=None):
         """A picture already replaced for this frame (the mask editor's, a prepared or a masked one) stays as it is."""
         if str(layer['clip_id']) in self._substituted:
             return image, image
-        return super()._layer_pictures(layer, image, source_ms)
+        decoded, drawn = super()._layer_pictures(layer, image, source_ms, view)
+        effects = layer.get('effects') or {}
+        if puppet_layer.video_texture(effects) and effects.get(EFFECT_KEY):
+            remaining = [mask for mask in self.records.get(layer['clip_id'], effects[EFFECT_KEY])
+                         if mask.edits_picture and mask.use != 'cutout']
+            if remaining:
+                drawn = _picture(drawn, remaining, source_ms)
+        return decoded, drawn
 
     def suspend(self):
         if not self._feeding_masks:
@@ -1281,11 +1322,18 @@ class MaskController(QObject):
         size = self.canvas.size() if self.canvas else None
         layers = tuple(self.layers)
         selected_id = self.target[1].id if paused and self.target else None
+        timed = {layer['clip_id'] for layer in layers if layer.get('one_frame')} - {selected_id}    # masks at the clip's time, as drawn
         metadata = (self.target[2].video_metadata or {}) if self.target else {}
         still_generator_kind = (metadata.get('generator') or {}).get('kind')
         target_fps = float(metadata.get('fps') or 30)
         raw = next(((layer.get('effects') or {}).get(EFFECT_KEY) for layer in layers if layer['clip_id'] == selected_id), None)
-        edits = tuple(m for m in self.scene.records.get(selected_id, raw) if m.edits_picture) if raw else ()
+        masks_here = tuple(self.scene.records.get(selected_id, raw)) if raw else ()
+        edits = tuple(m for m in masks_here if m.edits_picture)
+        # A picture is one frame for its whole length, at 0: with a mask that moves, that frame is shown
+        # and edited at the playhead's time, not always at the first key.
+        one_picture = any(layer['clip_id'] == selected_id and layer.get('one_frame') for layer in layers)
+        follows_time = (still_generator_kind == 'adjustment'
+                        or one_picture and any(len(m.keys) > 1 for m in masks_here))
 
         def read():
             from ..media.smart_object_mask import Frame
@@ -1297,7 +1345,8 @@ class MaskController(QObject):
                     image, pts, end = stills[clip_id]
                     rgb = image.convertToFormat(QImage.Format_RGB888)
                     pixels = np.frombuffer(rgb.constBits(), np.uint8).reshape(rgb.height(), rgb.bytesPerLine())
-                    frame = Frame(pts, pixels[:, :rgb.width()*3].reshape(rgb.height(), rgb.width(), 3).copy(), end-pts)
+                    frame = Frame(pts, pixels[:, :rgb.width()*3].reshape(rgb.height(), rgb.width(), 3).copy(), end-pts,
+                                  _alpha_of(image))
                 elif clip_id in shared:
                     decoded = shared[clip_id]
                     if decoded is None or decoded.path != path or abs(decoded.pts_ms - stamp) > 120:
@@ -1318,23 +1367,25 @@ class MaskController(QObject):
                         if cache_key not in windows and len(windows) >= 2:
                             windows.pop(next(iter(windows)))
                         windows[cache_key] = (batch + fresh)[-6:]
-                if clip_id == selected_id and still_generator_kind == 'adjustment':
+                if clip_id == selected_id and follows_time:
                     from ..media.smart_object_mask import Frame
-                    frame = Frame(stamp,frame.rgb,max(1,round(1000 / target_fps)))
+                    frame = Frame(stamp,frame.rgb,max(1,round(1000 / target_fps)),frame.alpha)
                 frames[clip_id] = frame
                 if masks:
                     patch = Image.new('RGBA', frame.rgb.shape[1::-1])
                     for mask in masks:
-                        patch.alpha_composite(Image.fromarray(effect_patch(frame.rgb, mask, frame.ms)))
+                        part = effect_patch(frame.rgb, mask, stamp if clip_id in timed else frame.ms)
+                        if frame.alpha is not None and mask.use == 'cutout':    # what is cut out keeps its clear parts, as in the export
+                            left = (part[:, :, 3].astype(np.uint16)*frame.alpha+127)//255
+                            part = np.dstack((part[:, :, :3], left.astype(np.uint8)))
+                        patch.alpha_composite(Image.fromarray(part))
                     patches[clip_id] = _image(np.asarray(patch))
             raster = (foreground_raster(size, layers, patches, getattr(self.scene, 'matte_frame', None))
                       if not paused and size and patches else None)
             prepared = None
             if edits and selected_id in frames and not cancel.is_set():
                 still = frames[selected_id]
-                rgb = np.ascontiguousarray(still.rgb)
-                image = QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], QImage.Format_RGB888)
-                prepared = (still, raw, _picture(image, edits, still.ms, source_size=(metadata.get('width'),metadata.get('height'))).copy())
+                prepared = (still, raw, _picture(_frame_image(still), edits, still.ms, source_size=(metadata.get('width'),metadata.get('height'))).copy())
             return frames, patches, raster, prepared
         self._work('frame', request, read)
 

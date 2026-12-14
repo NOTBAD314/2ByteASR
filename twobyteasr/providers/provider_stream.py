@@ -399,6 +399,9 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                     category = 'quota_exhausted'
                 elif diagnostics.get('provider_error', {}).get('code') in {'model_not_found', 'model_not_supported', 'unsupported_model'}:
                     category = 'model_not_supported'
+                from .account_refusal import CONTENT_TEXT
+                if response.status_code == 403 and CONTENT_TEXT.search(message):
+                    category = 'request_rejected'        # this text was refused, the key is fine
                 if protocol == 'anthropic':  # its error type tells overload / billing / model apart (2026-10-18)
                     from .anthropic_messages import refine_error_category
                     category = refine_error_category(category, str(diagnostics.get('provider_error', {}).get('type') or ''),
@@ -409,6 +412,7 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                     category = 'reasoning_parameter_incompatible'
                     message = ''
                 error = StreamProtocolError(f'Provider HTTP {response.status_code}' + (': '+message if message else ''), category)
+                error.status_code = response.status_code
                 error.retry_after_seconds = retry_after_seconds(response.headers.get('Retry-After'))
                 diagnostics['retry_after_seconds'] = error.retry_after_seconds
                 raise error

@@ -140,7 +140,8 @@ def inner(output: Path):
     save_language(spec['lang'])
     apply_application_theme(app, spec['theme'])
     ui._register_bundled_fonts()
-    app.setFont(ui._app_font())
+    from twobyteasr.design.typography import install_application_fonts
+    install_application_fonts(app)      # as the app's own start does (fonts per class, Heavy emphasis)
     window = ui.MainWindow([], subtitle_core, moss_firered_pipeline, {'id': 'visual-tour', 'checks': 0})
     window.show()
     fixtures = Path(spec['fixtures'])
@@ -212,7 +213,7 @@ def inner(output: Path):
                                               content_min_w=content.minimumSizeHint().width(), widest=widest)
                 plan = getattr(window, 'recognition_plan_widget', None) or next(
                     (w for w in content.findChildren(QWidget) if type(w).__name__ == 'RecognitionPlanWidget'), None)
-                if plan is not None:
+                if plan is not None and all(hasattr(card, '_status_layout') for card in plan.cards.values()):
                     result['geometry'][-1]['cards'] = [dict(
                         role=role, profile=card._responsive_profile, w=card.width(), h=card.height(),
                         min_w=card.minimumSizeHint().width(), wrapped=getattr(card, '_status_wrapped', None),

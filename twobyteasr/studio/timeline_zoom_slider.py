@@ -45,7 +45,7 @@ class TimelineZoomSlider(QSlider):
         self.setObjectName("timelineZoomSlider")
         self.setRange(0, STEPS)
         self.setPageStep(STEPS // 10)
-        self.setFixedWidth(72)
+        self.setFixedWidth(48)                 # 72 until 2026-12-14: 「图层」's buttons need the room
         # Arrow keys and Space stay the Studio's shortcuts, as with the volume slider.
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         bind_text(self, '时间轴缩放', property='accessibleName')

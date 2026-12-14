@@ -100,6 +100,10 @@ def _note(page, text: str) -> None:
         save_state.setText(str(text))
 
 
+def kept_by_choice() -> str:
+    return tr("这一段识别完成；按你的选择保留了现在的字幕")
+
+
 def _translation_signature(metadata, cue_ids):
     view = metadata.get('translations') or {}
     records = (metadata.get('translation_records') or {}).get('records') or {}
@@ -181,7 +185,7 @@ def apply_range_result(page, result_path, snapshot) -> bool:
     baseline_translations = _translation_signature(baseline_metadata, plan.removed_ids)
     if current_signature != (info.get("replaced_signature") or {}) or translations != baseline_translations:
         if not ask_replace_edited(page):
-            _note(page, tr("这一段识别完成；按你的选择保留了现在的字幕"))
+            _note(page, kept_by_choice())
             return False
         # Modal confirmation runs a nested event loop. Preserve edits and
         # translations completed elsewhere while the question was visible.

@@ -1030,17 +1030,20 @@ class ReadabilityRule:
         from .punctuation_style import style_text, project_mode, math_enabled, protected_terms_of
         styled = style_text(cue.text, project_mode(context.project),
             math=math_enabled(context.project), protected_terms=protected_terms_of(context.project))
-        if styled.changed:
-            cue = copy.copy(cue)
-            cue.text = styled.text
-        duration = max(1, cue.end_ms - cue.start_ms)
         from .language_rules import project_language
         from ..projects.subtitle_import import imported_track
         language = imported_track(context.project, cue.speaker_id).get('language') or project_language(context.project)
+        yield from self.evaluate_text(cue, styled.text, context, language)
+
+    @staticmethod
+    def evaluate_text(cue, text, context, language):
+        """Measure already styled text without duplicating the caption and its metadata."""
+        duration = max(1, cue.end_ms - cue.start_ms)
+        visible = _visible_text(text)
         if language == "en":
             # 2026-10-14: English reads in characters including spaces (~17/s comfortable, 42 per line).
             from .english_text import RULES as english_rules, display_length as english_length
-            characters = english_length(_visible_text(cue.text))
+            characters = english_length(visible)
             warning, critical = english_rules.warning_cps, english_rules.critical_cps
             max_line, unit = english_rules.max_chars, "字符"
             max_lines = english_rules.max_lines
@@ -1048,25 +1051,25 @@ class ReadabilityRule:
             # 2026-10-19: European languages read like English (42 per line, Russian 39).
             from .english_text import RULES as english_rules
             from .european_text import display_length as european_length, lexicon
-            characters = european_length(_visible_text(cue.text))
+            characters = european_length(visible)
             warning, critical = english_rules.warning_cps, english_rules.critical_cps
             max_line, unit = lexicon(language).rules.max_chars, "字符"
             max_lines = lexicon(language).rules.max_lines
         elif language == "ko":
             # 2026-10-19: Korean (Netflix guide): 16 per line, a space/Latin/mark counts half, ~12/s.
             from .korean_text import RULES as korean_rules, display_length as korean_length
-            characters = korean_length(_visible_text(cue.text))
+            characters = korean_length(visible)
             warning, critical = korean_rules.warning_cps, korean_rules.critical_cps
             max_line, unit = korean_rules.max_chars, "字"
             max_lines, measure = korean_rules.max_lines, korean_length
         elif language == "ja":
             # 2026-10-21: a Japanese subtitle holds two lines (26 content characters, see
             # language_rules.JAPANESE_CUE_MAX_CHARS); a line fits 14 with its punctuation.
-            characters = _visible_characters(cue.text)
+            characters = len(re.sub(r"\s+", "", visible))
             warning, critical = context.config.max_cps_warning, context.config.max_cps_critical
             max_line, unit, max_lines = 14, "字", 2
         else:
-            characters = _visible_characters(cue.text)
+            characters = len(re.sub(r"\s+", "", visible))
             warning, critical = context.config.max_cps_warning, context.config.max_cps_critical
             max_line, unit = context.config.max_line_length, "字"
             max_lines = 0
@@ -1083,7 +1086,7 @@ class ReadabilityRule:
                 "读速过快", f"约 {cps:.1f} {unit}/秒，建议延长时间或精简文本。",
                 (QCEvidence("CPS", f"{cps:.1f}"),), source="readability_rule",
             )
-        lines = _visible_text(cue.text).splitlines() or [""]
+        lines = visible.splitlines() or [""]
         longest = max((len(line) for line in lines), default=0)
         if max_lines:
             # 2026-10-21: a word-language subtitle holds up to two lines and players wrap

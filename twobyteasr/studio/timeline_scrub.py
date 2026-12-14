@@ -75,6 +75,7 @@ class TimelineScrub(QObject):
         was_dragging = self.active
         self.pressed = self.active = self.page._timeline_scrub_active = False
         started = perf_counter()
+        self.page._last_editor_input = started
         self.page._seek(float(seconds), accurate=True)
         self.samples.append({'at':started, 'event':'precise', 'target':seconds,
             'gui_ms':(perf_counter()-started)*1000, 'pointer_replaced_total':self.replaced,

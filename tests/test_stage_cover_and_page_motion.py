@@ -57,6 +57,40 @@ def _picture(color, size=(640, 420)):
     return picture
 
 
+def test_morph_updates_only_moving_columns_and_restores_static_on_expose(window):
+    from PySide6.QtCore import QRect
+    from twobyteasr.design import transitions
+    cover = _ready_cover(window)
+    old = _picture('#823147')
+    morph = transitions.PanelMorph(window, cover, old, window.rect(), 'left', False)
+    morph.show_old()
+    morph.begin(_picture('#317ace', (120, 420)), QRect(0, 0, 120, 420),
+                QRect(120, 0, 300, 420), QRect(0, 0, 420, 420))
+    assert morph._damage == QRect(0, 0, 420, 420)
+    assert morph.grab().toImage().pixelColor(520, 210).name() == '#823147'
+    morph.finish()
+
+
+@pytest.mark.parametrize('side', ['left', 'right'])
+def test_slide_clears_the_old_edge_but_not_the_whole_window(window, monkeypatch, side):
+    from PySide6.QtCore import QRect
+    from twobyteasr.design import transitions
+    _ready_cover(window)
+    slide = transitions.PanelSlide(window, _picture('#317ace', (300, 200)),
+                                   QRect(0, 0, 300, 200), side, False, initial=.4)
+    slide.start()
+    slide._timer.stop()
+    before = slide.amount
+    monkeypatch.setattr(slide.clock, 'step', lambda: .55)
+    updates = []
+    monkeypatch.setattr(slide, 'update', lambda *args: updates.append(QRect(*args)))
+    slide._step()
+    rect, = updates
+    assert 300 * before <= rect.width() < 300
+    assert rect.left() == 0 if side == 'left' else rect.right() == 299
+    slide.finish()
+
+
 # ------------------------------------------------------------------ the kept cover
 def test_the_cover_is_only_made_on_windows_desktop(window):
     from PySide6.QtWidgets import QApplication

@@ -101,6 +101,11 @@ PROP_NUMBERS = {'x': (-FAR, FAR), 'y': (-FAR, FAR), 'scale_x': (0., 100.), 'scal
 SCALARS = {
     'size': ('style', 'size', *STYLE_NUMBERS['size']),
     'tracking': ('style', 'tracking', *STYLE_NUMBERS['tracking']),
+    **{field: ('style', field, *STYLE_NUMBERS[field]) for field in ('baseline', 'scale_x', 'scale_y')},
+    'para.space': ('para', 'space', -4000., 4000.),
+    'para.indent': ('para', 'indent', -4000., 4000.),
+    'frame.w': ('frame', 'w', 0., FAR),
+    'frame.h': ('frame', 'h', 0., FAR),
     'leading': ('para', 'leading', .1, 10.),
     'opacity': ('paint', 'opacity', 0., 1.),
     'path.offset': ('path', 'offset', -FAR, FAR),
@@ -354,7 +359,8 @@ def clean(value):
         spans=_tidy([_span(span, len(text)) for span in spans]),
         para=dict(align=_choice(para['align'], ALIGNS, '对齐'), leading=_number(para['leading'], .1, 10, '行高'),
                   space=_number(para['space'], -4000, 4000, '段后距'), kinsoku=_choice(para['kinsoku'], KINSOKU, '避头尾'),
-                  squeeze=bool(para['squeeze']), **_direction(para)),
+                  squeeze=bool(para['squeeze']), **_direction(para),
+                  **({'indent': _number(para['indent'], -4000, 4000, '首行缩进')} if para.get('indent') else {})),
         frame=dict(x=_number(frame['x'], -FAR, FAR, '位置'), y=_number(frame['y'], -FAR, FAR, '位置'),
                    w=None if frame['w'] is None else _number(frame['w'], 1, FAR, '文字框'),
                    h=None if frame['h'] is None else _number(frame['h'], 1, FAR, '文字框'),
@@ -434,6 +440,10 @@ def frame_at(layer, source_ms, font_key, fallback=()):
         return {**doc[section], **{field: values[scalar] for scalar, (where, field, _low, _high) in SCALARS.items()
                                    if where == section and scalar in values}}
 
+    frame = with_keys('frame')
+    for axis in ('w', 'h'):
+        if frame[axis] is not None and frame[axis] < 1:
+            frame[axis] = None  # zero is point text
     paint, path = with_keys('paint'), None
     if doc['path'] is not None:
         path = with_keys('path')
@@ -454,7 +464,7 @@ def frame_at(layer, source_ms, font_key, fallback=()):
     return dict(v=FRAME_VERSION, size=list(doc['size']), text=doc['text'], fallback=list(fallback),
                 style=dict(_style_frame(with_keys('style'), font_key), color=None),
                 spans=[dict(start=span['start'], end=span['end'], **_style_frame(span, font_key)) for span in doc['spans']],
-                para=with_keys('para'), frame=dict(doc['frame']), path=path,
+                para=with_keys('para'), frame=frame, path=path,
                 paint=dict(fill=_ink_frame(paint['fill']), opacity=paint['opacity'], strokes=strokes,
                            shadow=part(shadow, 'dx', 'dy', 'blur'), glow=part(glow, 'blur', 'spread'),
                            plate=part(plate, 'pad_x', 'pad_y', 'r', 'mode')),

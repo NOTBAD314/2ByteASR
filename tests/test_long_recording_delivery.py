@@ -287,7 +287,7 @@ def test_mai_native_prefix_starts_only_sealed_slices_before_last_upload(tmp_path
             assert graph.recording_identity and len(graph.collect()[0])==2
         finally:graph.close()
 
-def test_corrupt_evidence_refuses_overwrite_and_formal_save_keeps_sidecars(tmp_path):
+def test_corrupt_evidence_is_set_aside_and_rewritten_from_the_open_project(tmp_path):
     from twobyteasr.projects.studio_project import SubtitleProject,StudioMedia,StudioCue,save_project,save_project_revision,load_project
     from twobyteasr.projects.studio_revisions import StudioRevisionStore
     p=SubtitleProject(media=StudioMedia('clip',duration_ms=2000),cues=[StudioCue('a',0,900,'原文')],
@@ -297,11 +297,14 @@ def test_corrupt_evidence_refuses_overwrite_and_formal_save_keeps_sidecars(tmp_p
     path,_=save_project_revision(revision,tmp_path/'formal.2byteproj',compact=True)
     data=json.loads(path.read_bytes());fields=data['recognition_evidence_files']['fields']
     assert set(fields)=={'speech_coverage','asr_evidence'} and load_project(path).asr_evidence==p.asr_evidence
-    before=path.read_bytes()
     side=tmp_path/fields['asr_evidence']['file']
     side.write_bytes(gzip.compress(b'{}'))
-    with pytest.raises(ValueError):save_project(p,path,compact=True)
-    assert path.read_bytes()==before
+    # 2026-12-12: this used to refuse every save. The open project still holds
+    # the exact content the file is named after, so the bad file is kept aside.
+    save_project(p,path,compact=True)
+    aside,=tmp_path.glob(side.name+'.damaged-*')
+    assert gzip.decompress(aside.read_bytes())==b'{}'
+    assert load_project(path).asr_evidence==p.asr_evidence
 
 def test_history_compatibility_freezes_large_evidence_without_deepcopy(monkeypatch):
     from twobyteasr.studio import history_drawer_ui as history

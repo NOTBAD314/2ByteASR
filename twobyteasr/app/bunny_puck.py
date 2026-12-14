@@ -321,7 +321,8 @@ class BunnyPuck:
         self.hard_hits = 0
         self.shook = False
         from ..design.frame_clock import FrameTimer
-        self.timer = FrameTimer(self.carrier, 16, motion=True)   # her body moves on the beat her picture is drawn
+        self.timer = FrameTimer(self.carrier, 16, motion=True)
+        self.timer.autonomous = True
         self.timer.timeout.connect(self._step)
         self.home_timer = QTimer(self.carrier)
         self.home_timer.setSingleShot(True)

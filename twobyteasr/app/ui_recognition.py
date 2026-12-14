@@ -693,44 +693,8 @@ class RecognitionRoleCard(QFrame):
 
 
 def model_tile_pixmap(model, size: int, ratio: float = 1.0):
-    """A rounded tile with the model's logo (on white) or glyph (on its colour)."""
-    from pathlib import Path
-    import qtawesome as qta
-    from PySide6.QtCore import QRect, QRectF
-    from PySide6.QtGui import QPixmap
-
-    pixels = max(1, round(size * ratio))
-    tile = QPixmap(pixels, pixels)
-    tile.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(tile)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-    radius = pixels * 0.26
-    path = QPainterPath()
-    path.addRoundedRect(QRectF(0, 0, pixels, pixels), radius, radius)
-    logo = None
-    if model.logo_asset:
-        # From the install root (like the app icon), whatever the package layout.
-        from .main_ui_helpers import APP_ROOT
-        file = APP_ROOT / "assets" / "model_logos" / model.logo_asset
-        if file.is_file():
-            from PySide6.QtGui import QImage
-            image = QImage(str(file))
-            logo = None if image.isNull() else image
-    painter.fillPath(path, QColor("#ffffff" if logo is not None else model.icon_background))
-    painter.setClipPath(path)
-    if logo is not None:
-        inner = round(pixels * 0.78)
-        scaled = logo.scaled(inner, inner, Qt.AspectRatioMode.KeepAspectRatio,
-                             Qt.TransformationMode.SmoothTransformation)
-        painter.drawImage((pixels - scaled.width()) // 2, (pixels - scaled.height()) // 2, scaled)
-    else:
-        glyph = round(pixels * 0.5)
-        offset = (pixels - glyph) // 2
-        qta.icon(model.icon_name, color=model.icon_color).paint(painter, QRect(offset, offset, glyph, glyph))
-    painter.end()
-    tile.setDevicePixelRatio(ratio)
-    return tile
+    from ..local_models.model_icons import model_tile_pixmap as tile
+    return tile(model, size, ratio)
 
 
 class RecognitionPlanWidget(QWidget):

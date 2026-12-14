@@ -307,6 +307,8 @@ def _artifact_scopes(project, visible, mode, stem):
 
 def _lookup_translation(view: dict, cue_id: str) -> dict | None:
     """A view cue's translation info (projected ids fall back to their source cue)."""
+    if cue_id in view:
+        return view[cue_id]
     from ..caption_style.bilingual_layout import translation_for_cue
     return translation_for_cue(view, cue_id)
 
@@ -455,8 +457,9 @@ def _json_chunks(project, raw_view):
     for index, cue in enumerate(raw_view):
         info = _lookup_translation(translations, cue.id) or untranslated
         speaker_name = speakers.get(cue.speaker_id, cue.speaker_id)
-        from ..subtitle_rules.punctuation_style import cue_verbatim, translation_verbatim
-        styled = style_text(cue.text, mode, verbatim=cue_verbatim(project.studio_state,cue), language=language, protected_terms=terms, math=math)
+        from ..subtitle_rules.punctuation_style import cue_end_mark, cue_verbatim, translation_verbatim
+        styled = style_text(cue.text, mode, verbatim=cue_verbatim(project.studio_state,cue), language=language, protected_terms=terms, math=math,
+                            end_mark=cue_end_mark(cue))
         word_timing = ({"source": "", "basis": "unavailable:" + ",".join(unavailable_words[cue.id]), "pieces": []}
                        if cue.id in unavailable_words else {"source": "", "basis": "", "pieces": []}
                        if no_observations and cues_by_id.get(cue.id) is cue and not cue.transform
@@ -654,7 +657,8 @@ def _compile_format(project: SubtitleProject, format_name: str) -> str:
 
 def _atomic_text_write(path: Path, content: str | Iterable[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    # The final filename can already be close to the filesystem component limit.
+    descriptor, temporary = tempfile.mkstemp(prefix=".sub-", suffix=".tmp", dir=str(path.parent))
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
             if isinstance(content, str):
@@ -854,7 +858,7 @@ def export_subtitle_artifacts(
                 elif format_name == "txt":
                     labels = transcript_speaker_names(scoped_project) if labeled_txt else {}
                     content = ((labels[c.speaker_id] + "：" if labeled_txt else "") +
-                               txt_body(c, labeled=labeled_txt) + "\n" for c in plain) if plain else ("" if labeled_txt else "\n")
+                               txt_body(c, labeled=labeled_txt) + "\n" for c in plain)
                 elif format_name == "ass":
                     ass_project = scoped_project
                     if options.karaoke_tag:
@@ -962,7 +966,7 @@ def _verify_extra(artifact, rows):
 
 def _ass_visible_text(text: str) -> str:
     """Decode visible ASS text once, without treating escaped literals as tags."""
-    text = re.sub(r"\{[^}]*\}", "", text)
+    text = re.sub(r"\{[^}]*\}", "", text).replace("\\\u2060", "\\\\")
     escapes = {r"\\": "\\", r"\N": "\n", r"\n": "\n", r"\h": " "}
     return re.sub(r"\\\\|\\[Nnh]", lambda match: escapes[match.group()], text)
 
@@ -1203,9 +1207,10 @@ def layer_cues(
     from ..caption_style.subtitle_visibility import layer_visible
     for cue in sorted(cues, key=lambda item: (item.start_ms, item.end_ms, item.id)):
         original = _srt_lines(cue.text)
-        info = _lookup_translation(translations, cue.id) or {}
-        translated = _srt_lines((cue.appearance_override.get('translation_group') or {}).get('text') or info.get("text", ""))
+        translated = ""
         if layer != "original":
+            info = _lookup_translation(translations, cue.id) or {}
+            translated = _srt_lines((cue.appearance_override.get('translation_group') or {}).get('text') or info.get("text", ""))
             if not translated.strip():
                 missing.append(cue.id)
             elif info.get("status") == "needs_update":
@@ -1229,6 +1234,11 @@ def layer_cues(
             if not text:continue
         copied = copy.copy(cue)
         copied.text = text
+        # Only the temporary export row knows which lines survived visibility
+        # and missing translations. Carry that choice to the SRT companion.
+        copied._export_text_layer = layer
+        if layer == "bilingual" and not (original and translated):
+            copied._export_text_layer = "original" if original else "translation"
         result.append(copied)
     return result, tuple(missing), tuple(stale)
 

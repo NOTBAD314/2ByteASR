@@ -21,11 +21,14 @@ rather than leaving a layer out.
 from __future__ import annotations
 
 import itertools
+import json
+import math
 import threading
 from collections import OrderedDict
 from collections.abc import Mapping
 from contextlib import nullcontext
 
+from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage
 
 from . import layer_shutter
@@ -133,31 +136,95 @@ def _drawer(kind):
     return renderer or getattr(loaded, kind.call)
 
 
-def _render(kind, layer, source_ms, width, height):
-    return _drawer(kind)(kind.describe(layer, source_ms), width, height, LAYOUT)
+def vector(effects):
+    return has_content(effects) and effects[KEY].get('kind') in ('shape', 'text')
 
 
-def _blurred(kind, layer, source_ms, open_ms, width, height):
+def viewport(effects, local, matrix, width, height):
+    """The canvas in source fractions and its raster size. Never grow a buffer by the distance moved."""
+    if not vector(effects) or renderer is not None or local.isEmpty():
+        return None
+    # These operations own source-space pixels, including the deliberate edge of a crop.
+    from ..timeline import layer3d
+    from . import layer_crop
+    if (layer3d.enabled(effects) or layer_crop.of(effects) is not None
+            or any(effects.get(k) for k in ('object_masks', 'redactions', 'puppet'))):
+        return None
+    inverse, ok = matrix.inverted()
+    if not ok:
+        return None
+    visible = inverse.mapRect(QRectF(0, 0, width, height))
+    if local.adjusted(-.001, -.001, .001, .001).contains(visible):
+        return None
+    sx = math.hypot(matrix.m11(), matrix.m12())
+    sy = math.hypot(matrix.m21(), matrix.m22())
+    # Include the two pixels used by the final bilinear sampling. Round outwards on the pixel grid.
+    if min(sx, sy) <= 1e-8:
+        return None
+    x, y = math.floor(visible.left()*sx)-2, math.floor(visible.top()*sy)-2
+    w, h = math.ceil(visible.right()*sx)+2-x, math.ceil(visible.bottom()*sy)+2-y
+    limit = min(1., 8192/max(w, h), math.sqrt(16777216/(w*h)))
+    return ((x/sx-local.left())/local.width(), (y/sy-local.top())/local.height(),
+            w/sx/local.width(), h/sy/local.height(), max(1, round(w*limit)), max(1, round(h*limit)))
+
+
+def drawing_box(local, view):
+    if view is None:
+        return local
+    x, y, w, h, _, _ = view
+    return QRectF(local.left()+x*local.width(), local.top()+y*local.height(), w*local.width(), h*local.height())
+
+
+def _described(kind, layer, source_ms, view):
+    text = kind.describe(layer, source_ms)
+    if view is None:
+        return text
+    frame = json.loads(text)
+    wide, high = frame['size']
+    dx, dy = -view[0]*wide, -view[1]*high
+    frame['size'] = [view[2]*wide, view[3]*high]
+    if kind.name == 'shape':
+        frame.update(dx=dx, dy=dy)  # applied AFTER all geometric operators
+    else:
+        frame['frame']['x'] += dx
+        frame['frame']['y'] += dy
+        if frame.get('path'):
+            path = frame['path']['source']
+            if path['type'] == 'path':
+                path['pts'] = [[v + (dy if i % 2 else dx) for i, v in enumerate(pt)] for pt in path['pts']]
+            else:
+                path['cx'] += dx
+                path['cy'] += dy
+    return json.dumps(frame, ensure_ascii=False, separators=(',', ':'))
+
+
+def _render(kind, layer, source_ms, width, height, view=None):
+    return _drawer(kind)(_described(kind, layer, source_ms, view), width, height, LAYOUT)
+
+
+def _blurred(kind, layer, source_ms, open_ms, width, height, view=None):
     """The drawing as it moves while the shutter is open, None when it stands still."""
     draw = _drawer(kind)
     return layer_shutter.drawing(lambda text, layout: draw(text, width, height, layout),
-                                 lambda at: kind.describe(layer, at), float(source_ms), open_ms, width, height)
+                                 lambda at: _described(kind, layer, at, view), float(source_ms), open_ms, width, height)
 
 
-def _picture(found, source_ms, width, height, frame_ms=0.):
+def _picture(found, source_ms, width, height, frame_ms=0., view=None):
     """(QImage over the kernel's buffer, buffer), kept for the next look; raises when drawing fails."""
     layer, digest, _animated, kind = found
     moment = _moment(found, source_ms, frame_ms)
-    key = (digest, moment, width, height)
+    if view is not None:
+        width, height = view[-2:]
+    key = (digest, moment, width, height, view)
     with _lock:
         hit = _pictures.get(key)
         if hit is not None:
             _pictures.move_to_end(key)
             return hit
     try:
-        buffer = _blurred(kind, layer, source_ms, moment[1], width, height) if isinstance(moment, tuple) else None
+        buffer = _blurred(kind, layer, source_ms, moment[1], width, height, view) if isinstance(moment, tuple) else None
         if buffer is None:
-            buffer = _render(kind, layer, source_ms, width, height)
+            buffer = _render(kind, layer, source_ms, width, height, view)
         image = QImage(buffer, width, height, width * 4, _ARGB32)
         if image.isNull():
             raise ValueError(f'内核给的画面不能用（{width}×{height}）')
@@ -186,7 +253,7 @@ def _live_picture(found, source_ms, width, height):
     return None if source is None else source(found[0], found[1], float(source_ms), width, height)
 
 
-def layer_picture(image: QImage, effects, source_ms, *, purpose: str = 'preview', frame_ms: float = 0.) -> QImage:
+def layer_picture(image: QImage, effects, source_ms, *, purpose: str = 'preview', frame_ms: float = 0., view=None) -> QImage:
     """The layer's picture at ``source_ms``, drawn at ``image``'s size in ``image``'s format; the very
     ``image`` without a content layer, for a document that does not check out, or when drawing fails.
     ``frame_ms``: a project frame in the layer's source time, for a layer whose shutter is open."""
@@ -198,9 +265,9 @@ def layer_picture(image: QImage, effects, source_ms, *, purpose: str = 'preview'
         found = _document(effects)
         if found is None:
             return image
-        drawn = _live_picture(found, source_ms, image.width(), image.height()) if purpose == 'preview' else None
+        drawn = _live_picture(found, source_ms, image.width(), image.height()) if purpose == 'preview' and view is None else None
         if drawn is None:
-            drawn, _buffer = _picture(found, source_ms, image.width(), image.height(), frame_ms)
+            drawn, _buffer = _picture(found, source_ms, image.width(), image.height(), frame_ms, view)
         return drawn if image.format() == _ARGB32 else drawn.convertToFormat(image.format())
     except Exception as exc:
         _warn('layer_picture', exc)
@@ -212,7 +279,7 @@ def reads_films(effects) -> bool:
     return has_content(effects) and hasattr(kind_of(effects[KEY]), 'exact')
 
 
-def frame_bytes(result, effects, source_ms, *, purpose: str = 'export', frame_ms: float = 0.):
+def frame_bytes(result, effects, source_ms, *, purpose: str = 'export', frame_ms: float = 0., view=None):
     """``result`` is ``((width, height, BGRA bytes), receipt)``: the drawn picture replaces the bytes
     (a read-only buffer the size of the decoded frame). Raises ``Unavailable`` when it cannot be drawn."""
     if not has_content(effects):
@@ -223,12 +290,15 @@ def frame_bytes(result, effects, source_ms, *, purpose: str = 'export', frame_ms
         return result
     try:
         with getattr(found[3], 'exact', nullcontext)():
-            _image, buffer = _picture(found, source_ms, int(width), int(height), frame_ms)
+            _image, buffer = _picture(found, source_ms, int(width), int(height), frame_ms, view)
     except Unavailable:
         raise
     except Exception as exc:
         from ..i18n import tr
         raise Unavailable(tr('{title}这一帧画不出来：{reason}', title=tr(found[3].title), reason=tr(str(exc)))) from exc
+    if view is not None:
+        receipt = dict(receipt, vector_view=view, picture_size=(width, height))
+        width, height = view[-2:]
     return (width, height, buffer), dict(receipt, source_opaque=False, exclusive_bgra=False)
 
 

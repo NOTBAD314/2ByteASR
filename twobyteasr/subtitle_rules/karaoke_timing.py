@@ -322,7 +322,8 @@ def realign(project, cue, split: str | None = None, words: Sequence[WordTime] | 
 
 
 def _escape_piece(text: str) -> str:
-    return (text.replace("\\", "\\\\").replace("{", "｛").replace("}", "｝").replace("\r\n", "\n")
+    # A literal backslash must not escape the next karaoke unit's opening brace.
+    return (text.replace("\\", "\\\u2060").replace("{", "｛").replace("}", "｝").replace("\r\n", "\n")
             .replace("\n", "\\N"))
 
 

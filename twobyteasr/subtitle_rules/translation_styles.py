@@ -12,7 +12,6 @@ exactly what they were before styles existed.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import uuid
 from pathlib import Path
@@ -114,16 +113,16 @@ def styles_path() -> Path:
 
 
 def _load() -> dict:
+    from ..storage import kept_copy
     try:
-        payload = json.loads(styles_path().read_text(encoding="utf-8"))
+        return kept_copy.load(styles_path()) or {}
     except (OSError, ValueError):
         return {}
-    return payload if isinstance(payload, dict) else {}
 
 
 def _save(payload: Mapping) -> None:
-    from ..storage.atomic_files import write_text_atomic
-    write_text_atomic(styles_path(), json.dumps(dict(payload, version=1), ensure_ascii=False, indent=1))
+    from ..storage import kept_copy
+    kept_copy.write_json(styles_path(), dict(payload, version=1), indent=1)
 
 
 def user_styles() -> list[dict]:

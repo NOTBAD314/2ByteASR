@@ -327,8 +327,10 @@ class HistoryStack(QUndoStack):
                 delta = _diff(before, _capture(project))
             if delta:
                 target = uuid4().hex
+                # A macro's label is whatever its caller passed, often tr(...): a str subclass the
+                # export snapshot (marshal) refuses, so every export failed after it (2026-12-13).
                 item = dict(parent=head, time=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
-                            label=label, delta=delta, star=False)
+                            label=str(label), delta=delta, star=False)
                 # Nodes are append-only. Pinned saves have already frozen the
                 # dictionary, and sibling branches retain their parent links.
                 graph['nodes'][target] = compact_node(item)

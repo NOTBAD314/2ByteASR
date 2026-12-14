@@ -36,23 +36,26 @@ impl<'a> Track<'a> {
     }
 
     /// The matrix that moves the origin of a level glyph to `distance` on the path, turned to
-    /// follow it if the text does. None beyond the ends of an open path.
+    /// follow it if the text does. Open ends extend in the direction of their tangent.
     fn at(&self, distance: f64) -> Option<Affine> {
         let mut along = distance;
         if self.closed {
             along = along.rem_euclid(self.length);
-        } else if !(0.0..=self.length).contains(&along) {
-            return None;
         }
         if self.reverse {
             along = self.length - along;
         }
-        let (segment, t) = self.measured.locate(along)?;
-        let place = Affine::translate(segment.eval(t).to_vec2());
+        let on_path = along.clamp(0.0, self.length);
+        let (segment, t) = self.measured.locate(on_path)?;
+        let mut direction = tangent(segment, t);
+        let mut at = segment.eval(t).to_vec2();
+        if along != on_path && direction.hypot() > 0.0 {
+            at += direction.normalize() * (along - on_path);
+        }
+        let place = Affine::translate(at);
         if !self.perpendicular {
             return Some(place);
         }
-        let mut direction = tangent(segment, t);
         if self.reverse {
             direction = -direction;
         }

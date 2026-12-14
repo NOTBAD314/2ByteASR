@@ -234,18 +234,25 @@ class TimelineCaptionIndexMixin:
         self,
         ranges: Iterable[tuple[int, int]],
         cue_ids: Iterable[str] = (),
+        *,
+        every_row: bool = False,
     ) -> None:
+        """``every_row``: the edit may have moved captions to another speaker's row. The index
+        already has their new rows only, so all subtitle rows in the span are redrawn (else the
+        row a caption left keeps it in the cached picture until a whole repaint, 2026-12-13)."""
         with self._in_picture(self._picture_view()):
-            self._invalidate_picture_ranges(ranges, cue_ids)
+            self._invalidate_picture_ranges(ranges, cue_ids, every_row)
 
-    def _invalidate_picture_ranges(self, ranges, cue_ids) -> None:
+    def _invalidate_picture_ranges(self, ranges, cue_ids, every_row=False) -> None:
         speaker_rects, translation_rect, _waveform = self._track_layout()
-        ids = {str(item) for item in cue_ids if str(item)}
+        ids = () if every_row else {str(item) for item in cue_ids if str(item)}
         speakers = {
             self._timeline_cue_by_id[cue_id].speaker_id
             for cue_id in ids
             if cue_id in self._timeline_cue_by_id
         }
+        if every_row:
+            translation_rect = None     # the whole subtitle viewport below
         tracks = [speaker_rects[item] for item in speakers if item in speaker_rects]
         if translation_rect is not None:
             tracks.append(translation_rect)
@@ -264,7 +271,9 @@ class TimelineCaptionIndexMixin:
             left = self._time_to_x(first) - 8
             right = self._time_to_x(last) + 8
             dirty = QRectF(left, vertical.top(), right - left, vertical.height())
-        clipped = dirty.intersected(QRectF(self._picture_rect())).toAlignedRect()
+        # The translation lane can extend below the scrolled caption viewport.
+        # Its hidden rows must never damage the video and audio underneath.
+        clipped = dirty.intersected(self._track_viewport()).intersected(QRectF(self._picture_rect())).toAlignedRect()
         if not clipped.isEmpty():
             self.update(clipped)
 

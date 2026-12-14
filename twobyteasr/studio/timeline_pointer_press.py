@@ -66,7 +66,7 @@ class TimelinePointerPressMixin:
             event.accept()
             return
         from .timeline_track_gain import press
-        if press(self, event):
+        if press(self, event) or self.puppet_rows is not None and self.puppet_rows.press(event):
             event.accept()
             return
         self._click_navigation = None
@@ -538,6 +538,9 @@ class TimelinePointerPressMixin:
                 and self.waveform_timing.waveform_at(event.pos()) is not None):
             event.accept()
             return
+        if self._puppets_open and self.puppet_rows.menu(event):
+            event.accept()
+            return
         translation_track = self._track_layout()[1] if self.project else None
         if translation_track is not None and translation_track.contains(event.pos()) and self._track_viewport().contains(event.pos()):
             self.setFocus(Qt.FocusReason.MouseFocusReason)
@@ -596,6 +599,9 @@ class TimelinePointerPressMixin:
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return super().mouseDoubleClickEvent(event)
+        if self.puppet_rows is not None and self.puppet_rows.press(event):
+            event.accept()
+            return
         point = event.position().toPoint()
         clicked = getattr(self, '_last_navigation_click', None)
         if (getattr(self, 'center_playhead_mode', False) and clicked is not None

@@ -39,6 +39,7 @@ def _resolved(path: str) -> Path:
 from ..timeline import clip_matte, layer3d, parenting, space_math
 from ..timeline.clip_time_mapper import frame_tolerance_ms
 from ..timeline.layer_placement import picture_box
+from ..media import redaction
 from ..media.animated_gif import is_frame_image
 from .audio_playback_graph import AudioPlaybackDecision, AudioPlaybackGraph
 from .secondary_video import SecondaryVideoSource, SourceState
@@ -425,13 +426,14 @@ class VideoCompositionScene(QWidget):
             cache.popitem(last=False)
         return keyed
 
-    def _layer_pictures(self, layer, image: QImage, source_ms: int) -> tuple[QImage, QImage]:
+    def _layer_pictures(self, layer, image: QImage, source_ms: int, view=None) -> tuple[QImage, QImage]:
         """(the picture handed to the puppet hook, the picture the layer shows: its puppet's at ``source_ms``
         when the clip is bound to one). A content layer (``content_layer``: shapes) is drawn first, so a
         puppet would bend the drawn picture; whether the puppet drew is judged against that picture."""
         image = content_layer.layer_picture(image, layer.get("effects"), source_ms, purpose="preview",
-                                            frame_ms=layer_shutter.frame_of(layer))
-        return image, puppet_layer.layer_picture(image, layer.get("effects"), source_ms, purpose="preview")
+                                            frame_ms=layer_shutter.frame_of(layer), view=view)
+        return image, puppet_layer.layer_picture(image, layer.get("effects"), source_ms, purpose="preview",
+                                                 source_size=(layer.get("source_w"), layer.get("source_h")))
 
     _puppet_shown = False       # the last composition painted a layer bound to a puppet
 
@@ -1223,31 +1225,41 @@ class VideoCompositionScene(QWidget):
                 if within_frame or delta <= max(tolerance, 42) or pts < 0 or frame_fresh or paused_fallback or holding_seek:
                     visible = True
                     painted_overlays += 1
-                    decoded, hooked = self._layer_pictures(layer, image, requested)     # decoded: with its shapes
+                    original_size = puppet_layer.sheet_size(layer.get('effects'), image.width(), image.height())
+                    local, matrix = self._layer_geometry(layer, *original_size)
+                    view = content_layer.viewport(layer.get('effects'), local, matrix * raster_scale,
+                                                  raster_size.width(), raster_size.height())
+                    decoded, hooked = self._layer_pictures(layer, image, requested, view)     # decoded: with its shapes
                     image = hooked
                     puppet_shown = puppet_shown or puppet_layer.has_puppet(layer.get("effects"))
-                    local, matrix = self._layer_geometry(layer, image.width(), image.height())
-                    boxed = layer_crop.visible(local, layer.get("effects"))
+                    boxed = puppet_layer.handle_box(layer_crop.visible(local, layer.get("effects")), local, layer.get("effects"))
                     polygon = matrix.map(QPolygonF(boxed))
                     self._layer_polygons[clip_id] = polygon
                     self._layer_frames[clip_id] = transform_gizmo.screen_frame(boxed, matrix)
+                    local = content_layer.drawing_box(local, view)
                     transform = _transform_dict(layer.get("transform"))
                     effects = layer.get("effects") if isinstance(layer.get("effects"), Mapping) else {}
                     chroma = effects.get("chromaKey") if isinstance(effects, Mapping) else None
                     if effects.get("redactions"):
-                        image = redacted_frame(image, effects, pts if pts >= 0 else requested,
+                        # One frame for the whole clip says nothing of the time its boxes are at.
+                        image = redacted_frame(image, effects, pts if pts >= 0 and not layer.get("one_frame") else requested,
                                                layer.get("source_w") or 0, layer.get("source_h") or 0)
                     if backdrop is not None and not as_matte:
                         # Same painter as the export, under the lowest layer that has a picture.
                         from .canvas_background import paint as paint_backdrop
-                        paint_backdrop(painter, raster_size.width(), raster_size.height(), backdrop, image)
+                        paint_backdrop(painter, raster_size.width(), raster_size.height(), backdrop,
+                                       puppet_layer.backdrop_picture(image, effects))
                         backdrop = None
                         if space is not None:
                             space.backdrop_painted()
-                    if isinstance(chroma, Mapping) and chroma.get("enabled"):
-                        image = self._chroma_keyed_image(clip_id, image, chroma, pts,
-                                                         extra=content_layer.cache_key(puppet_layer.picture_key(effects, requested, decoded, hooked), effects,
-                                                                                       requested, layer_shutter.frame_of(layer)))
+                    if isinstance(chroma, Mapping) and chroma.get("enabled") and not puppet_layer.video_texture(effects):
+                        made_of = content_layer.cache_key(puppet_layer.picture_key(effects, requested, decoded, hooked), effects,
+                                                          requested, layer_shutter.frame_of(layer))
+                        if view is not None and made_of is not puppet_layer.UNCACHED:
+                            made_of = made_of, view
+                        if layer.get("one_frame") and effects.get("redactions") and made_of is not puppet_layer.UNCACHED:
+                            made_of = made_of, redaction.places(effects, requested)
+                        image = self._chroma_keyed_image(clip_id, image, chroma, pts, extra=made_of)
                     image = layer_crop.picture(image, layer)
                     blend = _BLEND_COMPOSITION_MODES.get(
                         str((effects or {}).get("blendMode") or "normal")
@@ -1329,7 +1341,7 @@ class VideoCompositionScene(QWidget):
                 local, matrix = self._layer_geometry(
                     base, float(base.get("source_w") or 0.0), float(base.get("source_h") or 0.0)
                 )
-                local = layer_crop.visible(local, base.get("effects"))
+                local = puppet_layer.handle_box(layer_crop.visible(local, base.get("effects")), local, base.get("effects"))
                 polygon = matrix.map(QPolygonF(local))
                 self._layer_polygons[self._selected_clip_id] = polygon
                 self._layer_frames[self._selected_clip_id] = transform_gizmo.screen_frame(local, matrix)
@@ -1340,6 +1352,9 @@ class VideoCompositionScene(QWidget):
             space.finish(frame)
             for clip_id, polygon in space.outlines.items():
                 # Where the picture is on screen through the camera: clicks select what is seen.
+                if puppet_shown:
+                    polygon = puppet_layer.handle_outline(polygon, next(
+                        (layer.get("effects") for layer in self._layers if str(layer.get("clip_id") or "") == clip_id), None))
                 self._layer_polygons[clip_id] = polygon
                 if clip_id == self._selected_clip_id:
                     selected_polygon = polygon
@@ -1359,24 +1374,27 @@ class VideoCompositionScene(QWidget):
             from .chapter_progress_bar import paint_on
             paint_on(frame, self._chapter_bar, float(self._project_ms))
         boxed = bool(selected_polygon) and self._paused
-        cropping = self._crop_editing()
+        cropping, facing = self._crop_editing(), self._face_editing()
         handle_key = (self.width(), self.height(), self._selected_clip_id, boxed,
                       tuple((point.x(), point.y()) for point in selected_polygon) if selected_polygon else (),
-                      self._space_handle, self._space_hot, cropping.signature() if cropping is not None else None)
+                      self._space_handle, self._space_hot, cropping.signature() if cropping is not None else None,
+                      facing.signature() if facing is not None else None)
         if handle_key != getattr(self, '_handle_raster_key', None):
             handles = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied) if boxed else QImage()
             if not handles.isNull():
                 handles.fill(Qt.GlobalColor.transparent)
                 gizmo = QPainter(handles)
                 frame_of = self._layer_frames.get(self._selected_clip_id)
-                crop_space = self.crop_space() if cropping is not None else None
+                crop_space = self.crop_space() if cropping is not None or facing is not None else None
                 if self._space_handle is not None:
                     space_gizmo.paint(gizmo, self._space_handle, self._space_hot,
                                       None if self._control_selected() else selected_polygon)
-                elif crop_space is not None:
+                elif cropping is not None and crop_space is not None:
                     cropping.paint(gizmo, *crop_space)
                 elif frame_of is not None:
                     transform_gizmo.paint(gizmo, *frame_of)
+                    if facing is not None and crop_space is not None:
+                        facing.paint(gizmo, *crop_space)
                 gizmo.end()
             self._handle_raster_key, self._handle_raster = handle_key, handles
         handles = self._handle_raster
@@ -1416,6 +1434,8 @@ class VideoCompositionScene(QWidget):
     shape_editor = None     # studio.shape_pen_editor: the 形状 card's pen, the same pointer contract (2026-12-10)
     text_editor = None      # studio.text_canvas_editor: typing on a title, the same contract and the input method (2026-12-11)
     paint_editor = None     # studio.paint_canvas: the 画笔 tools, the same contract; it takes the pen too, also while playing (2026-12-11)
+    puppet_editor = None    # studio.puppet_canvas: the 木偶 tools, the same contract, only while paused (2026-12-11)
+    face_editor = None      # studio.puppet_canvas_face: handles on a character, beside the transform box (2026-12-12)
 
     def _crop_editing(self):
         """The crop shape editor, the shape layer's pen or the text editor at work on the selected layer, else None."""
@@ -1426,12 +1446,21 @@ class VideoCompositionScene(QWidget):
         layer = self._selected_layer()
         if layer is None or bool(layer.get("track_locked")):
             return None
-        for editor in (self.crop_editor, self.shape_editor, self.text_editor, self.paint_editor):
+        for editor in (self.crop_editor, self.shape_editor, self.text_editor, self.paint_editor, self.puppet_editor):
             if not self._paused and not getattr(editor, 'while_playing', False):
                 continue
             if editor is not None and editor.wants(self._selected_clip_id):
                 return editor
         return None
+
+    def _face_editing(self):
+        """The handles on a character, which stand over the transform box and are asked before it; else None."""
+        editor = self.face_editor
+        if editor is None or editor.busy:
+            return editor
+        if not self._paused or not self._interaction_enabled or self._selected_frame()[0] is None or self._crop_editing() is not None:
+            return None
+        return editor if editor.wants(self._selected_clip_id) else None
 
     def crop_space(self):
         """(rectangle of the selected layer's whole picture, matrix to this widget), or None."""
@@ -1446,11 +1475,11 @@ class VideoCompositionScene(QWidget):
         # follow is not handled a second time (as the object mask canvas does with Esc).
         kind = event.type()
         if kind == QEvent.Type.ShortcutOverride:
-            editor = self._crop_editing()
-            if editor is not None and editor.claims_key(event):
-                event.accept()
-                self._crop_key = event.key() if editor.key(event) else None
-                return True
+            for editor in (self._face_editing(), self._crop_editing()):
+                if editor is not None and editor.claims_key(event):
+                    event.accept()
+                    self._crop_key = event.key() if editor.key(event) else None
+                    return True
         elif kind == QEvent.Type.KeyPress and getattr(self, "_crop_key", None) == event.key():
             self._crop_key = None
             event.accept()
@@ -1458,13 +1487,17 @@ class VideoCompositionScene(QWidget):
         return super().event(event)
 
     def keyPressEvent(self, event) -> None:
-        editor = self._crop_editing()
-        if editor is not None and editor.key(event):
-            event.accept()
-            return
+        for editor in (self._face_editing(), self._crop_editing()):
+            if editor is not None and editor.key(event):
+                event.accept()
+                return
         super().keyPressEvent(event)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        facing = self._face_editing()
+        if facing is not None and facing.double_click(event):
+            event.accept()
+            return
         editor = self._crop_editing()
         if editor is not None and editor.double_click(event):
             event.accept()
@@ -1559,6 +1592,10 @@ class VideoCompositionScene(QWidget):
             self._gizmo_cursor = False
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        facing = self._face_editing() if self._drag is None else None
+        if facing is not None and facing.press(event):
+            event.accept()
+            return
         editor = self._crop_editing()
         if editor is not None:                      # the transform box is not shown meanwhile
             if editor.press(event):
@@ -1601,6 +1638,10 @@ class VideoCompositionScene(QWidget):
         self._gizmo_cursor = True
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        facing = self._face_editing() if self._drag is None else None
+        if facing is not None and facing.move(event):
+            event.accept()
+            return
         editor = self._crop_editing() if self._drag is None else None
         if editor is not None:
             if editor.move(event):
@@ -1656,6 +1697,10 @@ class VideoCompositionScene(QWidget):
         super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        facing = self._face_editing() if self._drag is None else None
+        if facing is not None and facing.release(event):
+            event.accept()
+            return
         editor = self._crop_editing() if self._drag is None else None
         if editor is not None:
             if editor.release(event):

@@ -152,7 +152,7 @@ class TimelineMediaLanesMixin:
             end = start + origin_out - origin_in
             # 2026-12-10: a lane, its A rows, a seam between lanes, above the top or below the bottom one.
             from .timeline_lane_target import LaneTarget, resolve
-            drag['lane'] = lane = resolve(self, point)
+            drag['lane'] = drag['hover_lane'] = lane = resolve(self, point, drag.get('hover_lane'))
             target = lane.track_id if lane.kind == 'track' else ''
             if lane.kind == 'new' and self._drag_new_track_index(drag, point, '') is None:
                 # Its whole lane taken right beside that lane changes nothing: it moves along its own lane.
@@ -275,8 +275,17 @@ class TimelineMediaLanesMixin:
                 target = str(drag.get('target_track_id') or drag['track_id'])
                 shown = lanes.LaneTarget('track', track_id=target)
                 other = target != drag['track_id']
-                lanes.paint(self, painter, palette, shown, ghosts=ghosts if other else (),
+                lanes.paint(self, painter, palette, shown, ghosts=ghosts,
                             label=lanes.label_for(self.project, shown) if other else '')
+                # A linked sound follows as a ghost too. Its actual waveform stays in place.
+                snapshot = drag.get('snapshot')
+                if snapshot:
+                    for track in snapshot[1]:
+                        sounds = [(c.timeline_in_ms, c.timeline_out_ms, '') for c in track.clips
+                                  if c.linked_video_clip_id in spans]
+                        if sounds:
+                            lanes.paint(self, painter, palette, lanes.LaneTarget('track', track_id=track.id),
+                                        ghosts=sounds)
         preview = getattr(self, '_file_drop_preview', None)
         if preview and self.project is not None:
             lanes.paint(self, painter, palette, preview.get('lane'), ghosts=preview.get('ghosts', ()),
@@ -374,6 +383,15 @@ class TimelineMediaLanesMixin:
             self._snap_target = dict(time=target, label=label, cue_id='', edge='', moving_edge=edge)
         return start, end
 
+    def _puppet_fold(self, track_id, clip_id, effects):
+        """The arrow before a clip's name: None for no puppet, else whether its parts' rows are open."""
+        if not effects or 'puppet' not in effects or getattr(self, '_fx_page', None) is None:
+            return None
+        if self.puppet_rows is None:
+            from .timeline_puppet_rows import of
+            of(self)
+        return self.puppet_rows.fold(track_id, clip_id)
+
     def _paint_video_lanes(
         self,
         painter: QPainter,
@@ -389,7 +407,8 @@ class TimelineMediaLanesMixin:
         """
 
         video_rects = self._video_track_rects()
-        snapshot = self._clip_drag.get('snapshot') if self._clip_drag else None
+        from .timeline_lane_target import painting_snapshot
+        snapshot = painting_snapshot(self._clip_drag)
         tracks = list(snapshot[0] if snapshot else self.project.video_tracks) if self.project else []
         if snapshot:
             sequence = snapshot[3]
@@ -498,6 +517,7 @@ class TimelineMediaLanesMixin:
             damage=getattr(self, '_partition_time_window', None),
             effects={clip.id: clip.effects for clip in primary.clips},
             mattes=mattes,
+            folds=self._puppet_fold,
         )
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         for track in (item for item in tracks if item is not primary):
@@ -525,6 +545,7 @@ class TimelineMediaLanesMixin:
                 role_label=self._video_header_role(track.id),
                 paint_stats=getattr(self, '_paint_item_counts', None),
                 mattes=mattes,
+                folds=self._puppet_fold,
             )
         # Where a moved clip goes is drawn over everything by _paint_lane_feedback (2026-12-10).
         if self._track_reorder_drag and self._track_reorder_drag.get("target_track_id"):
@@ -628,3 +649,5 @@ class TimelineMediaLanesMixin:
                 ),
                 role_label=self._video_header_role(track_id),
             )
+        if self._puppets_open:
+            self.puppet_rows.paint(painter, palette)

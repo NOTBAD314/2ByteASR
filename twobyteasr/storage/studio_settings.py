@@ -1,6 +1,5 @@
 """Serialize settings changes and preserve confirmed corrupt input before recovery."""
 from contextlib import contextmanager
-from datetime import datetime
 import errno
 import json
 import logging
@@ -9,7 +8,8 @@ import sys
 from pathlib import Path
 import time
 
-from .atomic_files import write_text_atomic
+from . import kept_copy
+from .atomic_files import write_bytes_atomic
 
 _log = logging.getLogger(__name__)
 
@@ -66,25 +66,10 @@ def _read(path):
     return None, raw
 
 
-def _notice_path(path):
-    return path.with_name(path.name + '.recovery-notice')
-
-
 def take_recovery_notice(path):
     """Only the GUI consumes this notice. A worker can leave it for a later launch."""
-    path = Path(path)
-    notice = _notice_path(path)
-    try:
-        name = notice.read_text(encoding='utf-8')
-        if not name.startswith(path.name + '.damaged-') or Path(name).name != name:
-            return None
-        notice.unlink()
-        return path.with_name(name)
-    except FileNotFoundError:
-        return None
-    except OSError:
-        _log.warning('暂时无法读取设置恢复提示', exc_info=True)
-        return None
+    found = kept_copy.take_notice(path)
+    return found[0] if found else None
 
 
 def update_settings(path, mutate, *, required=True):
@@ -100,23 +85,20 @@ def update_settings(path, mutate, *, required=True):
                 if again is not None and again != damaged:
                     raise OSError('设置文件内容仍在变化，本次保留原文件')
                 damaged = again
-            backup = None
+            backup = spare = None
             if damaged is not None:
-                backup = path.with_name(path.name + '.damaged-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
-                with backup.open('xb') as saved:
-                    saved.write(damaged)
-                    saved.flush()
-                    os.fsync(saved.fileno())
-                payload = {}
+                backup = kept_copy.set_aside(path, damaged)
+                # The last content that could be read, else a new file.
+                spare = kept_copy.good_copy(path)[1]
+                payload = spare or {}
             result = mutate(payload)
             if result is not False or backup is not None:
-                write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2) + '\n')
+                raw = (json.dumps(payload, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+                write_bytes_atomic(path, raw)
+                kept_copy.remember(path, raw)
             if backup is not None:
-                _log.warning('工作台设置已重建，损坏的原件保存在 %s', backup)
-                try:
-                    write_text_atomic(_notice_path(path), backup.name)
-                except OSError:
-                    _log.warning('无法保存设置恢复提示', exc_info=True)
+                _log.warning('工作台设置已%s，损坏的原件保存在 %s', '换回上一次能用的内容' if spare else '重建', backup)
+                kept_copy.leave_notice(path, backup, restored=spare is not None)
             return result
     except OSError:
         if required:

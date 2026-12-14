@@ -132,6 +132,34 @@ def test_the_binding_lives_in_open_project_state_and_survives_saving(tmp_path):
     assert caption_parents.ref_of(again, 'a')['clip_id'] == 'null'
 
 
+@pytest.mark.parametrize('bound', [False, True])
+def test_summary_checks_only_immutable_receipts_for_absence(tmp_path, bound, monkeypatch):
+    from twobyteasr.projects.document_read import published_root, read_value
+    from twobyteasr.projects.save_ownership import bind_studio_reader
+    from twobyteasr.projects.studio_project import load_project, save_project
+    from tests.test_managed_recognition_project_20261207 import recognised
+    project = recognised(3)
+    ensure_independent_captions(project)
+    if bound:
+        project.studio_state[KEY]['instances']['c12'][parenting.KEY] = {'kind': 'clip', 'clip_id': 'null'}
+    fresh = load_project(save_project(project, tmp_path/'summary.2byteproj'))
+    bind_studio_reader(fresh)
+    root = published_root(fresh)
+    assert root is not None
+    rows = read_value(fresh, 'studio_state', KEY)['instances']
+    if not bound:
+        monkeypatch.setattr(rows, 'lookup', lambda key: pytest.fail('decoded unbound rows'))
+        assert not list(caption_parents.summary_refs(fresh, ['c12']))
+    else:
+        ref, missing = caption_parents.summary_refs(fresh, ['c12#tr', 'c13'])
+        assert ref['clip_id'] == 'null' and missing is None
+    assert rows._all is None
+    assert root.cut(900, 1100, ()).may_have_parents() == bound
+    # A live replacement, even on the same project, cannot use the hint.
+    fresh.studio_state[KEY] = {'instances': {'a': {'parentRef': {'kind': 'clip', 'clip_id': 'other'}}}}
+    assert next(caption_parents.summary_refs(fresh, ['a']))['clip_id'] == 'other'
+
+
 def test_words_and_text_of_a_caption_without_a_receipt_are_untouched():
     from twobyteasr.recognition.cue_word_alignment import cue_words
     project = film()

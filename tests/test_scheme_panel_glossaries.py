@@ -47,6 +47,20 @@ def _project(name, glossary_ids=(), *, named=True, texts=("这个蒙西技能很
                            cues=cues, glossary_ids=list(glossary_ids))
 
 
+def test_style_prefill_reads_only_preset_inputs_including_overrides(monkeypatch):
+    from twobyteasr.studio import studio_finish_flow as finish
+    from twobyteasr.projects.studio_revisions import RenderCueDTO
+    project = _project("长工程")
+    for cue in project.cues[:2]:
+        cue.appearance_override = {'original': {'preset_id': 'dialogue'}}
+    expected = finish.current_style_visual(project)
+    assert expected['subtitle_style_preset'] == 'dialogue'
+    rows = tuple(RenderCueDTO.capture(cue) for cue in project.cues)
+    monkeypatch.setattr(finish, 'read_records_only', lambda p: rows)
+    monkeypatch.setattr(RenderCueDTO, 'to_dict', lambda *a: pytest.fail('whole caption expanded'))
+    assert finish.current_style_visual(project) == expected
+
+
 def _page(env, project, *, harvest_cards=()):
     from twobyteasr.studio.mission_strip_ui import FinishChecklistPanel
     from twobyteasr.studio.studio_finish_flow import install_studio_finish_wiring

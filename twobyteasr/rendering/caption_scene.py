@@ -4,7 +4,7 @@ Track order determines compositing only. Each authored cue keeps its own
 placement, scale, theme and cue-local animation time.
 """
 
-from twobyteasr.projects.document_read import lookup_for_runtime
+from twobyteasr.projects.document_read import lookup_for_runtime, read_records_only
 from collections import OrderedDict, deque
 from dataclasses import replace
 import copy
@@ -526,7 +526,7 @@ class CaptionScene(QObject):
         overlay_folder = getattr(self.page.video, '_compositor_overlay_dir', None)
         self._raw_folder = overlay_folder / 'caption-scenes' if overlay_folder is not None else None
         self._motion_news = deque()         # from the caption process's thread to event()
-        if any(getattr(c, 'effect_id', 'none') not in ('', 'none') for c in getattr(page.project, 'cues', ())):
+        if any(getattr(c, 'effect_id', 'none') not in ('', 'none') for c in read_records_only(page.project)):
             self._motion_session()          # starting it takes a second: before the film plays
         if overlay_folder is not None:
             from .overlay_session import register_overlay_worker

@@ -785,8 +785,12 @@ class BoundaryQuality:
         severe = {"semantic_boundary","semantic_cohesion","protected_boundary_missing",
                   "connective_ownership","estimated_source_split","dependent_fragment"}
         def score(issues):
+            # A line of 900 characters is not one problem like a line of 19:
+            # count how many lines it should have been (2026-12-12).
             return (sum(i['kind'] in severe for i in issues),
-                    sum(i['kind'] in {'length','duration'} for i in issues), len(issues))
+                    sum(max(1, math.ceil(i['length'] / self.max_chars) - 1) if i['kind'] == 'length' else
+                        max(1, math.ceil(i['seconds'] / self.max_seconds) - 1)
+                        for i in issues if i['kind'] in {'length','duration'}), len(issues))
         return score(new) < score(old)
 
     def accept_change(self, before, after, *, preserve_stable=True):

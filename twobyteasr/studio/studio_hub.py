@@ -2125,7 +2125,14 @@ class StudioHubMixin:
                 project.studio_state["project_name"] = value.strip()
                 project.studio_state.pop("project_name_origin", None)
                 project.studio_state.pop("project_name_automatic", None)
-                save_project(project, path)
+                from ..projects.project_disk import in_use, writing, SaveConflictError
+                try:
+                    with writing(path, project._studio_disk_version):
+                        if in_use(path):
+                            raise SaveConflictError(tr("此工程正在编辑，请先关闭工程再重命名。"))
+                        save_project(project, path)
+                except SaveConflictError as exc:
+                    studio_message_box(self, QMessageBox.Icon.Warning, tr("重命名工程"), str(exc))
                 self._refresh_studio_empty_state()
         elif chosen is remove:
             self._remove_recent_project_metadata(str(path))

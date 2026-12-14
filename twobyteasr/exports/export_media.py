@@ -250,7 +250,8 @@ class SequentialExportDecoder:
             pixels, start, end, frame_id = self.gif.frame_at(float(seconds)*1000)
             return pixels, dict(context or {}, request_id=self.request_id, backend='gif-indexed-rgba',
                 source_ms=float(seconds)*1000, frame_pts=start, frame_seconds=start/1000,
-                frame_end_ms=end, gif_frame_id=frame_id, state='FRAME', cache_bytes=self.gif.cached_bytes)
+                frame_end_ms=end, gif_frame_id=frame_id, state='FRAME', cache_bytes=self.gif.cached_bytes,
+                source_opaque=False)     # a picture may have clear parts: the canvas is filled under it
         from ..playback.video_decode_worker import display_bgra
         self.request_id+=1;started=time.perf_counter()
         decoded_before,rejected_before=self.decoded_frames,len(self.rejected)

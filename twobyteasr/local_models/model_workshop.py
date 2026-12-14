@@ -19,8 +19,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import qtawesome as qta
-from PySide6.QtCore import QEvent, QObject, QPoint, QProcess, QProcessEnvironment, QRect, QRectF, QSettings, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QProcess, QProcessEnvironment, QRect, QRectF, QSettings, QSignalBlocker, QSize, Qt, QTimer, QUrl, Signal
 from .model_loading_surface import ModelListReveal as _CardViewport
+from .model_icons import model_icon, model_tile_pixmap
 
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPalette, QTextCursor
 from PySide6.QtWidgets import QFrame  # for dim backdrop on technical dialog
@@ -443,6 +444,7 @@ MODELS = (
         '日语专用本机语音识别', 'Windows · CPU / NVIDIA CUDA', '368 MiB–1.15 GiB',
         '固定 GGUF 权重与 CrispASR 0.8.55',
         '适合日语影片、游戏直播及文字复核。使用时请指定日语。说话人请另选分离模型，精确打轴可配 Qwen3 对齐。', (),
+        icon_name='fa5s.language',
         extra_roles=('review', 'timeline'), install_keys=('haas_ja_q8_0',), download_key='haas_ja_q8_0',
         runtime_roles=('primary', 'review', 'timeline'), languages=('日语',), platforms=('win32-x86_64',),
         asr_capabilities=('ASR_TEXT', 'TIMESTAMP'),
@@ -458,6 +460,7 @@ MODELS = (
         'Cohere 在 2026 年 12 月发布的语音识别模型。这里目前只用于日语：可以做主力转写、文字复核，'
         '也可以只给已有文字配字词时间（字幕时间轴）。使用时请指定日语。没有说话人区分，不支持热词。'
         '本机实测显存峰值约 4.8 GB。首次下载会准备独立的 Python 3.12 与 Transformers 5 运行库。', (),
+        icon_name='fa5s.microphone',
         extra_roles=('review', 'timeline'), install_keys=('cohere_transcribe',), download_key='cohere_transcribe',
         runtime_roles=('primary', 'review', 'timeline'), languages=('日语',), platforms=('win32-x86_64',),
         asr_capabilities=('ASR_TEXT', 'TIMESTAMP', 'ALIGNMENT'),
@@ -472,6 +475,7 @@ MODELS = (
         'Cohere Transcribe 2 的轻量版：下载小、速度快，官方日语测试的错字率高于 2B 版。这里目前只用于日语：'
         '可以做主力转写、文字复核，也可以只给已有文字配字词时间（字幕时间轴）。使用时请指定日语。'
         '本机实测显存峰值约 1.6 GB。与 2B 版共用同一个独立运行库。', (),
+        icon_name='fa5s.microphone',
         extra_roles=('review', 'timeline'), install_keys=('cohere_transcribe_nano',),
         download_key='cohere_transcribe_nano',
         runtime_roles=('primary', 'review', 'timeline'), languages=('日语',), platforms=('win32-x86_64',),
@@ -756,10 +760,7 @@ MODELS = (
         "可连接实现 /v1/audio/transcriptions 的第三方或自托管服务；模型名、URL 与 Key 均可配置。",
         (("灵活性", 96), ("兼容性", 82), ("易用性", 68)),
         api_preset="custom",
-        logo_asset="openai.png",
         icon_name="fa5s.code",
-        icon_color="#ffffff",
-        icon_background="#7b756d",
         languages=("多语言",),
         asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
         adapter_bindings=(("primary", "api"), ("review", "api")),
@@ -883,6 +884,7 @@ MODELS = (
         ("mfa_aligner", "mfa_aligner_ja"),
         "mfa_aligner",
         runtime_available=True,
+        logo_asset="mfa.svg",
         icon_name="fa5s.align-left",
         icon_color="#ffffff",
         icon_background="#4f7f6f",
@@ -2019,14 +2021,8 @@ def _icon(name: str, color: str | None = None) -> QIcon:
 
 
 def _model_logo(model: WorkshopModel, size: QSize) -> QIcon:
-    """Load the upstream project/vendor mark and retain a safe built-in fallback."""
-    if model.logo_asset:
-        path = Path(__file__).resolve().parents[2] / "assets" / "model_logos" / model.logo_asset
-        if path.is_file():
-            logo = QIcon(str(path))
-            if not logo.isNull():
-                return logo
-    return _icon(model.icon_name, model.icon_color)
+    """Compatibility entry point for the application icon warmup."""
+    return model_icon(model)
 
 
 def _load_lock(root: Path) -> dict:
@@ -2882,7 +2878,7 @@ QFrame#workshopTabBar {{ background: transparent; border: 0; border-bottom: 1px 
 QPushButton#workshopTab {{ background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
     color: {t.text_secondary}; font-size: 15px; {heavy} padding: 8px 40px 8px 2px; min-height: 22px; }}
 QPushButton#workshopTab:hover {{ color: {t.text}; background: transparent; }}
-QPushButton#workshopTab:checked {{ color: {t.accent}; border-bottom: 3px solid {t.accent}; background: transparent; }}
+QPushButton#workshopTab:checked {{ color: {t.accent}; border-bottom: 3px solid transparent; background: transparent; }}
 QLabel#workshopTabCount {{ background: {count_bg}; color: {t.text}; border-radius: 10px; padding: 1px 8px;
     min-width: 16px; min-height: 18px; max-height: 18px; qproperty-alignment: AlignCenter;
     font-size: 12px; {heavy} }}
@@ -3111,8 +3107,7 @@ class ModelCard(QFrame):
         self.monogram.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.monogram.setFixedSize(WORKSHOP_MONOGRAM, WORKSHOP_MONOGRAM)
         self.monogram.setToolTip(model.name)
-        logo_size = QSize(38, 38) if model.logo_asset else QSize(24, 24)
-        self._paint_monogram(logo_size)
+        self._paint_monogram()
         self._row.addWidget(self.monogram, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.info_host = QWidget(self)
@@ -3308,12 +3303,15 @@ class ModelCard(QFrame):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if event.size().width() == event.oldSize().width():
+            return  # vertical compression in a filter pass cannot change column widths
         self._compact_title_pending = True
         if not self.isVisible():
             # A hidden workshop is laid out by any grab() elsewhere; the card
             # catches up when it shows (2026-11-19, opening a project).
             self._resize_pending = True
             return
+        self._resize_pending = False
         self._apply_resize()
 
     def showEvent(self, event):
@@ -3387,36 +3385,14 @@ class ModelCard(QFrame):
     def set_uninstall_available(self, visible: bool, enabled: bool = True):
         visible = bool(visible)
         enabled = bool(enabled)
-        if self.uninstall.isVisible() != visible:
+        if self.uninstall.isHidden() == visible:
             self.uninstall.setVisible(visible)
         if self.uninstall.isEnabled() != enabled:
             self.uninstall.setEnabled(enabled)
 
-    def _paint_monogram(self, logo_size=None):
-        """Vendor logos keep their own look; the generic placeholder (models
-        without a logo or a vendor colour) follows the active theme instead of
-        a light-green tile that glares on dark themes (2026-10-07)."""
-        model = self.model
-        from ..app.ui_zoom import px
-        edge=px(38 if model.logo_asset else 24,self)
-        logo_size = logo_size or QSize(edge,edge)
-        generic = not model.logo_asset and model.icon_background == WorkshopModel.icon_background
-        if generic:
-            from ..design.theme_manager import theme_key
-            from ..design.ui_theme import theme_definition
-            theme = theme_definition(theme_key())
-            self.monogram.setPixmap(_icon(model.icon_name, theme.accent_text).pixmap(logo_size))
-            self.monogram.setStyleSheet(
-                f"background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 10px;")
-            return
-        self.monogram.setPixmap(_model_logo(model, logo_size).pixmap(logo_size))
-        if not model.logo_asset:
-            # 品牌图标卡（如 MAI 的 fa5b.microsoft）需要实心底色块；
-            # QSS 的 workshopMonogram 默认透明，白线框在深色主题下发空
-            #（三十三轮 agy）。
-            self.monogram.setStyleSheet(
-                f"background: {model.icon_background}; border-radius: 10px;"
-            )
+    def _paint_monogram(self):
+        self.monogram.setPixmap(model_tile_pixmap(
+            self.model, self.monogram.width(), self.devicePixelRatioF()))
 
     def refresh_theme_palette(self):
         self._paint_monogram()
@@ -3437,8 +3413,9 @@ class ModelCard(QFrame):
     def set_reference_role(
         self, role: str, scene: str | None = None, api_model: str | None = None
     ):
-        # role 保留给卡片其它语义；评分随「比较场景 + 实际解析型号」变化。
-        signature = (role, scene, api_model, current_language())
+        # Scores are keyed by scenario and model. Changing the browser role
+        # updates the action, but has no effect on either evidence table.
+        signature = (scene, api_model, current_language())
         if getattr(self, "_reference_signature", None) == signature:
             return  # every filter / refresh pass re-applies the same values
         self._reference_signature = signature
@@ -6169,6 +6146,56 @@ def _has_downloadable_components() -> bool:
     return bool(optional_components.downloadable())
 
 
+class _WorkshopTab(QPushButton):
+    """Only the active underline moves. Never composite the old list or a floating pet."""
+
+    def __init__(self, text=""):
+        super().__init__(text)
+        from PySide6.QtCore import QEasingCurve, QVariantAnimation
+        self.indicator = QVariantAnimation(self)
+        self.indicator.setObjectName("workshopRoleIndicator")
+        self.indicator.setStartValue(0.)
+        self.indicator.setEndValue(1.)
+        self.indicator.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.indicator.valueChanged.connect(lambda _: self.update())
+        self.toggled.connect(self._toggle)
+
+    def _toggle(self, checked):
+        self.indicator.stop()
+        if checked and self.isVisible():
+            from ..design.ui_motion import motion_duration
+            self.indicator.setDuration(motion_duration(160))
+            self.indicator.start()
+
+    def hideEvent(self, event):
+        self.indicator.stop()
+        super().hideEvent(event)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        from ..app.ui_zoom import px
+        from ..design.theme_manager import theme_key
+        from ..design.ui_theme import theme_definition
+        line = self.indicator
+        fraction = line.currentValue() if line.state() == line.State.Running else 1.
+        h = px(3, self)
+        painter = QPainter(self)
+        painter.fillRect(0, self.height() - h, round(self.width() * fraction), h,
+                         QColor(theme_definition(theme_key()).accent))
+        painter.end()
+
+
+@dataclass(frozen=True)
+class _RoleView:
+    search: str
+    chips: frozenset[str]
+    sort: str
+    detail: str
+    scroll: int
+
+
 class ModelWorkshopPage(QWidget):
     return_requested = Signal()
     terms_requested = Signal()
@@ -6237,6 +6264,8 @@ class ModelWorkshopPage(QWidget):
         if self._benchmark_scene not in _BENCHMARK_SCENES:
             self._benchmark_scene = _DEFAULT_BENCHMARK_SCENE
         self._filter_chips = set(stored.value("filter_chips", []) or [])
+        self._role_views = {}
+        self._first_view = _RoleView("", frozenset(self._filter_chips), self._sort_mode, "", 0)
         self.setObjectName("modelWorkshopRoot")
         from ..app.ui_zoom import set_sheet
         set_sheet(self, build_workshop_qss())
@@ -6314,7 +6343,8 @@ class ModelWorkshopPage(QWidget):
     def refresh_theme_palette(self) -> None:
         from ..app.ui_zoom import set_sheet
         set_sheet(self, build_workshop_qss())
-
+        if self._ui_built:
+            self._refresh_detail_logo()
 
     def _mac_cpu_runtime_checked(self, result):
         self._mac_cpu_probe_running = False
@@ -6436,12 +6466,14 @@ class ModelWorkshopPage(QWidget):
         self.role_subtitle.setVisible(self.height() >= 480)
 
     def apply_ui_zoom(self,factor):
+        self._refresh_detail_logo()
+
+    def _refresh_detail_logo(self):
         if hasattr(self,'detail_monogram'):
             model=next((m for m in MODELS if m.key==self.detail_model_key),None)
             if model is not None:
-                edge=round((38 if model.logo_asset else 24)*factor)
-                size=QSize(edge,edge)
-                self.detail_monogram.setPixmap(_model_logo(model,size).pixmap(size))
+                self.detail_monogram.setPixmap(model_tile_pixmap(
+                    model, self.detail_monogram.width(), self.devicePixelRatioF()))
 
     def _show_compact_details(self):
         if self._responsive_detail.parentWidget() is not self._responsive_split:
@@ -6597,7 +6629,7 @@ class ModelWorkshopPage(QWidget):
         self.tab_group.setExclusive(True)
         self.tab_counts: dict[str, QLabel] = {}
         for text, role in (("主力转写", "primary"), ("字幕时间轴", "timeline"), ("文字复核", "review"), ("在线 API", "api")):
-            button = QPushButton(text)
+            button = _WorkshopTab(text)
             button.setObjectName("workshopTab")
             button.setCheckable(True)
             button.setProperty("role", role)
@@ -6618,7 +6650,7 @@ class ModelWorkshopPage(QWidget):
         # them can be downloaded. Its page (optional_components_ui, loaded on the first click) takes
         # the model list's place; browser_role keeps one of the four roles above.
         if _has_downloadable_components():
-            self.components_tab = bind_text(QPushButton(), "扩展组件")
+            self.components_tab = bind_text(_WorkshopTab(), "扩展组件")
             self.components_tab.setObjectName("workshopTab")
             self.components_tab.setCheckable(True)
             self.components_tab.setSizePolicy(QSizePolicy.Policy.Fixed,
@@ -6707,18 +6739,7 @@ class ModelWorkshopPage(QWidget):
         all_chip = QPushButton("全部")
         all_chip.setCheckable(True)
         all_chip.setChecked(len(self._filter_chips) == 0)
-        def _select_all(checked=True):
-            if not checked:
-                # If user unchecks 全部, treat as "全部" still (no chips).
-                all_chip.setChecked(True)
-                return
-            for k, b in self._filter_buttons.items():
-                if k != "__all__":
-                    b.setChecked(False)
-            self._filter_chips = set()
-            QSettings("2ByteASR", "ModelWorkshop").setValue("filter_chips", [])
-            self._apply_filter()
-        all_chip.toggled.connect(_select_all)
+        all_chip.clicked.connect(lambda: self._set_chips(set()))
         self._filter_buttons["__all__"] = all_chip
         pop.addWidget(all_chip)
         for key, label in (
@@ -6730,18 +6751,7 @@ class ModelWorkshopPage(QWidget):
             chip = QPushButton(label)
             chip.setCheckable(True)
             chip.setChecked(key in self._filter_chips)
-            def _on_toggle(checked, k=key, c=chip):
-                if checked:
-                    # uncheck 全部 when a real filter is chosen
-                    if "__all__" in self._filter_buttons:
-                        self._filter_buttons["__all__"].setChecked(False)
-                    self._filter_chips.add(k)
-                else:
-                    self._filter_chips.discard(k)
-                # persist and apply
-                QSettings("2ByteASR", "ModelWorkshop").setValue("filter_chips", list(self._filter_chips))
-                self._apply_filter()
-            chip.toggled.connect(_on_toggle)
+            chip.toggled.connect(self._filters_changed)
             self._filter_buttons[key] = chip
             pop.addWidget(chip)
 
@@ -6786,7 +6796,7 @@ class ModelWorkshopPage(QWidget):
         self.card_layout.setEnabled(self.isVisible())
         scroll.setWidget(host)
         if self._async_status:
-            self._card_viewport = _CardViewport(scroll, self._cards)
+            self._card_viewport = _CardViewport(scroll, self._cards, workshop=self)
         layout.addWidget(scroll, 1)
         return content
 
@@ -7072,6 +7082,12 @@ class ModelWorkshopPage(QWidget):
                 layout.invalidate()
                 layout.activate()
             self._hidden_cards_changed = False
+        # The home picker shares this controller, but the model it just used
+        # may be filtered out of the workshop's last category.
+        if self._ui_built and self._cards[self.detail_model_key].isHidden():
+            first = next((m.key for m in self._ordered_models() if not self._cards[m.key].isHidden()), None)
+            if first:
+                self._view_model(first)
         super().showEvent(event)
         self._download_activity_timer.start()
         self._temp_cleanup_timer.start()
@@ -7299,8 +7315,14 @@ class ModelWorkshopPage(QWidget):
             self.health_summary.setText(self._registry.error)
             self.health_summary.setWordWrap(True)
         self._refresh_combo()
+        self._refresh_role_cards()
+
+    def _refresh_role_cards(self, *, navigation=False):
+        language = current_language()
         for key, card in self._cards.items():
             model = card.model
+            if navigation and self.browser_role not in _browser_groups(model):
+                continue
             state = self._model_state(model, self.browser_role)
             text, enabled = self._action_text(model, state)
             card.set_action_state(text, enabled)
@@ -7354,7 +7376,8 @@ class ModelWorkshopPage(QWidget):
                     else ("muted" if state == "downloading" else "missing"),
                 )
         self._apply_filter()
-        self._refresh_detail()
+        if not self.detail.isHidden():
+            self._refresh_detail()
         self._realize_first_cards()
 
 
@@ -7850,28 +7873,46 @@ class ModelWorkshopPage(QWidget):
         self._publish_bundle()
 
     def _set_role(self, role: str):
-        # 2026-11-18 (user: every switch inside the workshop should move): switching 主力转写 /
-        # 字幕时间轴 / 文字复核 / 在线API reorders the same cards in place, so the list's old picture
-        # fades over the new one (design.transitions.content_change); nothing waits for it.
-        from ..design.transitions import content_change
+        if role not in ("primary", "timeline", "review", "api"):
+            return
+        for button in self.tab_group.buttons():
+            if button.property("role") == role:
+                button.setChecked(True)  # also closes the optional components tab
+                break
+        if role == self.browser_role:
+            return
         scroll = getattr(getattr(self, '_drag_scroll', None), 'scroll', None)
-        changing = content_change(scroll) if scroll is not None and role != self.browser_role else None
-        if changing is not None:
-            changing.__enter__()
-        try:
-            self.browser_role = role
-            self._refresh_role_subtitle()
-            for button in self.tab_group.buttons():
-                button.setChecked(button.property("role") == role)
-            selected = self._cards.get(self.detail_model_key)
-            if selected is None or role not in _browser_groups(selected.model):
-                replacement = next((model.key for model in MODELS if role in _browser_groups(model)), None)
-                if replacement:
-                    self.detail_model_key = replacement
+        if scroll is not None:
+            self._role_views[self.browser_role] = _RoleView(
+                self.search.text(), frozenset(self._filter_chips), self._sort_mode,
+                self.detail_model_key, scroll.verticalScrollBar().value())
+            view = self._role_views.get(role, self._first_view)
+            with QSignalBlocker(self.search):
+                self.search.setText(view.search)
+            self._restore_chips(view.chips)
+            self._sort_mode = view.sort
+            for radio in self._sort_group.buttons():
+                if radio.property("sort") == view.sort:
+                    with QSignalBlocker(radio):
+                        radio.setChecked(True)
+                    break
+            self.detail_model_key = view.detail or self.detail_model_key
+        self.browser_role = role
+        if self._ui_built and scroll is not None:
+            # A view change is not an inventory change. Do not broadcast a
+            # refresh to all three retained pickers or republish the bundle.
+            from ..providers.llm_config import secrets_read_once
+            memo, self._state_memo = self._state_memo, {}
+            try:
+                with secrets_read_once():
+                    self._refresh_role_subtitle()
+                    self._refresh_role_cards(navigation=True)
+            finally:
+                self._state_memo = memo
+        else:
             self.refresh(registry=self._registry, check_status=False)
-        finally:
-            if changing is not None:
-                changing.__exit__(None, None, None)
+        if scroll is not None:
+            scroll.verticalScrollBar().setValue(view.scroll)
 
     def _refresh_role_subtitle(self):
         label = getattr(self, "role_subtitle", None)
@@ -7883,13 +7924,11 @@ class ModelWorkshopPage(QWidget):
             return
         models = self.runtime_settings.get("models", {})
         from ..app.ui import ASR_API_PRESETS
-        from ..providers.llm_config import read_asr_api_key
 
         provider = str(models.get("qwen_asr_api_provider", "qwen31_filetrans") or "qwen31_filetrans")
         preset = ASR_API_PRESETS.get(provider, {})
         model_id = str(models.get("qwen_asr_api_model", "") or "")
         (bind_text(label, '当前使用：{value0} · {value1}', value0=tr(preset.get('label', provider)), value1=model_id) if model_id else bind_text(label, '当前使用：{value0}', value0=tr(preset.get('label', provider))))
-        del read_asr_api_key
 
     def _toggle_sort_filter(self):
         if self.sort_filter_popover.isVisible():
@@ -7942,12 +7981,20 @@ class ModelWorkshopPage(QWidget):
         QSettings("2ByteASR", "ModelWorkshop").setValue("sort_mode", self._sort_mode)
         self._apply_filter()
 
-    def _filters_changed(self, _checked=False):
-        self._filter_chips = {
-            key for key, button in self._filter_buttons.items() if button.isChecked()
-        }
-        QSettings("2ByteASR", "ModelWorkshop").setValue("filter_chips", list(self._filter_chips))
+    def _restore_chips(self, chips):
+        self._filter_chips = set(chips)
+        for key, chip in self._filter_buttons.items():
+            with QSignalBlocker(chip):
+                chip.setChecked(not chips if key == "__all__" else key in chips)
+
+    def _set_chips(self, chips):
+        self._restore_chips(chips)
+        QSettings("2ByteASR", "ModelWorkshop").setValue("filter_chips", list(chips))
         self._apply_filter()
+
+    def _filters_changed(self, _checked=False):
+        self._set_chips({key for key, chip in self._filter_buttons.items()
+                         if key != "__all__" and chip.isChecked()})
 
     def _ordered_models(self):
         models = [self._cards[m.key].model if m.key in self._cards else m for m in MODELS]
@@ -7982,6 +8029,9 @@ class ModelWorkshopPage(QWidget):
         visibility = []
         for model in ordered:
             card = self._cards[model.key]
+            if self.browser_role not in _browser_groups(model):
+                visibility.append((model.key, False))
+                continue
             card.set_reference_role(
                 self.browser_role, self._benchmark_scene, self._api_model_for(model)
             )
@@ -7991,32 +8041,55 @@ class ModelWorkshopPage(QWidget):
             ).casefold()
             show = (
                 model_platform_available(model)
-                and self.browser_role in _browser_groups(model)
                 and (not needle or needle in haystack)
                 and self._card_matches_chips(model)
             )
             visibility.append((model.key, show))
-        signature = tuple(visibility)
+        signature = (self.browser_role, tuple(visibility))
         if signature == self._filter_signature:
             return
         self._filter_signature = signature
-        visible = 0
-        for model, (_key, show) in zip(ordered, visibility):
-            card = self._cards[model.key]
-            # Index 0 is the column header.
-            self.card_layout.insertWidget(1 + visible if show else self.card_layout.count() - 2, card)
-            card.setVisible(show)
-            visible += int(show)
-        self.empty_label.setVisible(visible == 0)
+        # Hidden rows already take zero space. Re-inserting every row on each
+        # tab click posts more show events and can move rows past the stretch.
+        visible = []
+        for index, (key, show) in enumerate(visibility, 1):
+            card = self._cards[key]
+            if self.card_layout.itemAt(index).widget() is not card:
+                self.card_layout.insertWidget(index, card)
+            if card.isHidden() == show:
+                card.setVisible(show)
+                if show and card.isVisible() and isinstance(card, _DeferredModelCard) and card._card is not None:
+                    # A newly visible card can change its language grid on the
+                    # first resize. Propagate its size hint up the wrapper now.
+                    card._card.layout().activate()
+                    card.layout().activate()
+            if show:
+                visible.append(key)
+        was_empty = self.detail.isHidden()
+        self.empty_label.setVisible(not visible)
+        self.detail.setVisible(bool(visible))
+        self.compact_details_button.setEnabled(bool(visible))
+        if visible and (was_empty or self.detail_model_key not in visible):
+            if self.detail_model_key not in visible:
+                self.detail_model_key = visible[0]
+            if self._state_memo is None:  # a search/filter change outside refresh()
+                self._refresh_detail()
+        if self.card_layout.isEnabled():
+            # Update the scroll range before restoring the destination offset.
+            # Do not run processEvents: a queued click must not enter halfway.
+            from PySide6.QtCore import QCoreApplication
+            self.card_layout.activate()
+            QCoreApplication.sendEvent(self._drag_scroll.scroll, QEvent(QEvent.Type.LayoutRequest))
+            self.card_layout.activate()
         viewport = getattr(self, '_card_viewport', None)
         if viewport is not None:
-            viewport.schedule()
+            viewport.content_changed()
 
     def _view_model(self, key: str):
         if not self._ui_built:
             self.detail_model_key = key
             return
-        if key not in self._cards:
+        if key not in self._cards or (self.isVisible() and self._cards[key].isHidden()):
             return
         self.detail_model_key = key
         self._refresh_detail()
@@ -8126,11 +8199,7 @@ class ModelWorkshopPage(QWidget):
         if getattr(self,'_detail_content_signature',None)!=content_signature:
             self._detail_content_signature=content_signature
             bind_text(self.detail_title, model.name)
-            card = self._cards[self.detail_model_key]
-            pixmap = card.monogram.pixmap()
-            if pixmap is not None and not pixmap.isNull():
-                self.detail_monogram.setPixmap(pixmap)
-            self.detail_monogram.setStyleSheet(emphasis_qss(card.monogram.styleSheet()))
+            self._refresh_detail_logo()
             from .model_languages import language_support
             self.detail_languages.set_support(language_support(model.key))
             is_online = model_is_online(model)
@@ -8873,17 +8942,7 @@ class ModelWorkshopPage(QWidget):
 def _paint_picker_logo(model: WorkshopModel):
     """The vendor logo (or themed placeholder) for a picker card's logo label."""
     def paint(label: QLabel, size: QSize) -> None:
-        generic = not model.logo_asset and model.icon_background == WorkshopModel.icon_background
-        if generic:
-            from ..design.theme_manager import theme_key
-            from ..design.ui_theme import theme_definition
-            theme = theme_definition(theme_key())
-            label.setPixmap(_icon(model.icon_name, theme.accent_text).pixmap(QSize(24, 24)))
-            label.setStyleSheet(f"background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 14px;")
-            return
-        label.setPixmap(_model_logo(model, size).pixmap(size))
-        if not model.logo_asset:
-            label.setStyleSheet(f"background: {model.icon_background}; border-radius: 14px;")
+        label.setPixmap(model_tile_pixmap(model, label.width(), label.devicePixelRatioF()))
     return paint
 
 
@@ -9046,7 +9105,7 @@ class ModelPickerPanel(QWidget):
         scroll.setWidget(host)
         layout.addWidget(scroll, 1)
         if getattr(self.controller, '_async_status', False):
-            self._card_viewport = _CardViewport(scroll, self.cards)
+            self._card_viewport = _CardViewport(scroll, self.cards, picker=True)
 
         footer = QHBoxLayout()
         footer.setSpacing(10)
@@ -9075,6 +9134,9 @@ class ModelPickerPanel(QWidget):
     def _set_filter(self, key: str):
         self._filter = key
         self._relayout()
+        viewport = getattr(self, '_card_viewport', None)
+        if viewport is not None:
+            viewport.content_changed()
         self.scroll.verticalScrollBar().setValue(0)
 
     def _set_qwen_diarize(self, enabled: bool):

@@ -337,6 +337,9 @@ def open_script_match_dialog(page) -> bool:
     if project is None:
         return False
 
+    from .nested_sequence_ui import captions_belong_to_parent
+    if captions_belong_to_parent(page):
+        return False
     legacy, preferred_ids, runtime_settings = _resolve_studio_context(page)
     state: dict[str, Any] = {
         'mode': 'replace',
@@ -709,7 +712,8 @@ def open_script_match_dialog(page) -> bool:
             show_message(tr('这个工程里还没有字幕'))
             return
         language = _project_language(project, parse_script(text))
-        worker = _create_ai_worker(cues, text, runtime_settings, language, dialog)
+        from .studio_analysis_request import connect_result, retain_worker
+        worker = _create_ai_worker(cues, text, runtime_settings, language)
         state['ai_worker'] = worker
         show_message(tr('正在调用文字 AI 对照参考资料校对专名…'))
         go(pages.currentIndex())
@@ -723,8 +727,9 @@ def open_script_match_dialog(page) -> bool:
             show_message(tr('AI 参考校对未完成：{reason}', reason=reason))
             go(pages.currentIndex())
 
-        worker.succeeded.connect(on_ok)
-        worker.failed.connect(on_fail)
+        connect_result(page, worker, worker.succeeded, on_ok, owner=dialog)
+        connect_result(page, worker, worker.failed, on_fail, owner=dialog)
+        retain_worker(page, worker)
         worker.start()
 
     def accept():
@@ -795,9 +800,9 @@ def open_script_match_dialog(page) -> bool:
         return dialog.exec() == QDialog.DialogCode.Accepted
     finally:
         worker = state.get('ai_worker')
-        if worker is not None:
+        if worker is not None and worker.isRunning():
+            worker._studio_retired = True
             worker.requestInterruption()
-            worker.wait(3000)
         page._script_match_dialog = None
 
 

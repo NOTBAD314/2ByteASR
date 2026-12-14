@@ -7,7 +7,7 @@ def test_animation_timer_does_not_round_up_past_refresh_period():
         assert _frame_ms(SimpleNamespace(screen=lambda: SimpleNamespace(refreshRate=lambda: rate))) == expected
 
 
-def test_workshop_does_not_build_recognition_controls_during_navigation():
+def test_workshop_finishes_the_same_page_before_taking_its_picture():
     from twobyteasr.app.ui import MainWindow
     events = []
     deferred = []
@@ -18,9 +18,8 @@ def test_workshop_does_not_build_recognition_controls_during_navigation():
                            _switch_page=lambda widget: events.append(widget),
                            _after_page_motion=lambda widget, callback: deferred.append(callback))
     MainWindow._open_model_workshop(host, defer=True)
-    assert events == ['restore', page]
-    deferred.pop()()
-    assert events[2:] == ['build', {}]
+    assert events == ['restore', 'build', {}, page]
+    assert not deferred
 
 
 def test_identical_stylesheet_does_not_repolish_widget():

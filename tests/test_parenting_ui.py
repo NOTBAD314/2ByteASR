@@ -72,6 +72,25 @@ def test_the_list_leaves_out_the_layer_itself_and_everything_below_it(page):
     assert not any(lane.name in label or other.name in label for label in labels), labels
 
 
+def test_parent_summary_never_materializes_transform_targets(page, monkeypatch):
+    page.timeline.selected_video_clip_id = ''
+    page.select_cue('cue')
+    monkeypatch.setattr(page.caption_transform_panel, 'targets', lambda: pytest.fail('materialized cues'))
+    assert page.parent_card.target() == ('caption', ['cue'])
+    page.parent_card.refresh()
+
+
+def test_parent_summary_mixed_and_translated_rows(page):
+    clip = film(page)
+    family = page._layer_family()
+    ref = family.reference(clip.id, 0, caption_parents.canvas_aspect(page.project))
+    page.project.studio_state['caption_timeline'] = {'instances': {'cue': {'parentRef': ref}}}
+    first, mixed = page.parent_card._ref(family, 'caption', ['cue#tr', 'other'])
+    assert first['clip_id'] == clip.id and mixed
+    assert page.parent_card._ref(family, 'caption', ['other', 'cue']) == (None, True)
+    assert page.parent_card._ref(family, 'caption', ['cue', 'cue#tr']) == (first, False)
+
+
 def test_captions_use_the_same_card(page):
     lane, parent = add_adjustment(page)
     page.timeline.selected_video_track_id = page.timeline.selected_video_clip_id = ''

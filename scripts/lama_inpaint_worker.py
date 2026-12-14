@@ -14,6 +14,8 @@ inside it is LaMa's and pixels far from the words are the picture's own.
 usage: python -I -X utf8 -B scripts/lama_inpaint_worker.py --request request.json
 request: {"model": ..., "jobs": [{"picture": ..., "output": ..., "boxes": [[x, y, w, h] fractions]}],
           "side": 512, "grow": 0.3, "feather": 0.15}
+A job may have "mask", the path of a picture of the same size (white: erase), in place of "boxes": the whole picture is
+then scaled into one square and only what the mask covers is replaced (the hidden parts of a puppet's layers).
 prints one JSON line per finished picture, {"done": n, "of": total}, then {"ok": true, "regions": n}
 or {"error": ...}
 """
@@ -103,6 +105,30 @@ def erase(session, picture, boxes, side, grow_share=.3, feather_share=.15):
     return image, count
 
 
+def erase_mask(session, picture, mask, side):
+    """``picture`` with what the picture ``mask`` covers made anew, in one look at all of it."""
+    import numpy as np
+    from PIL import Image
+    image, hole = picture.convert('RGB'), mask.convert('L').point(lambda value: 255 if value > 127 else 0)
+    if hole.getbbox() is None:
+        return image, 0
+    names = [item.name for item in session.get_inputs()]
+    mask_name = next((name for name in names if 'mask' in name.lower()), names[-1])
+    image_name = next(name for name in names if name != mask_name)
+    size = tuple(max(1, round(length*side/max(image.size))) for length in image.size)
+    seen, covered = np.zeros((side, side, 3), np.float32), np.ones((side, side), np.float32)
+    seen[:size[1], :size[0]] = np.asarray(image.resize(size, Image.Resampling.LANCZOS), np.float32)/255.
+    covered[:size[1], :size[0]] = np.asarray(hole.resize(size, Image.Resampling.BILINEAR)) > 0
+    result = np.asarray(session.run(None, {image_name: seen.transpose(2, 0, 1)[None], mask_name: covered[None, None]})[0])[0]
+    result = result.transpose(1, 2, 0)
+    if float(result.max()) <= 1.5:
+        result = result*255.
+    cleaned = Image.fromarray(np.clip(result[:size[1], :size[0]], 0, 255).astype(np.uint8)).resize(
+        image.size, Image.Resampling.BICUBIC)
+    image.paste(cleaned, (0, 0), hole)
+    return image, 1
+
+
 def main():
     channel = os.fdopen(os.dup(1), 'w', encoding='utf-8', newline='\n')
     os.dup2(2, 1)
@@ -125,7 +151,11 @@ def main():
         jobs, count = request['jobs'], 0
         for number, job in enumerate(jobs, 1):
             with Image.open(job['picture']) as picture:
-                cleaned, done = erase(session, picture, job['boxes'], side, **shares)
+                if job.get('mask'):
+                    with Image.open(job['mask']) as mask:
+                        cleaned, done = erase_mask(session, picture, mask, side)
+                else:
+                    cleaned, done = erase(session, picture, job['boxes'], side, **shares)
             cleaned.save(job['output'])
             count += done
             emit(dict(done=number, of=len(jobs)))

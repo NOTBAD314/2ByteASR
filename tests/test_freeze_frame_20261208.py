@@ -211,3 +211,56 @@ def test_a_frozen_frame_is_cut_out_without_tracking(studio_masks):
     page.undo_stack.undo()                                                           # the freeze
     assert not any(is_freeze(asset) for asset in page.project.media_pool)
     assert [len(track.clips) for track in page.project.video_tracks if track.clips] == [1]
+
+
+def test_a_frozen_puppet_is_the_drawn_frame_and_keeps_its_clear_margins(tmp_path):
+    """2026-12-12: it was the picture at rest in the middle of a black sheet."""
+    from PIL import Image
+    from twobyteasr.exports.frame_export import decode_frame
+    from .puppet_fakes import binding, installed
+    sheet = np.zeros((180, 240, 4), np.uint8)
+    sheet[30:150, 40:200] = 200, 60, 60, 255
+    Image.fromarray(sheet).save(tmp_path/'still.png')
+
+    class Drawn:
+        identity = 'fake-drawn:1'
+
+        def render(self, request):
+            picture = np.array(request.pixels)
+            picture[60:120, 40:120] = 10, 240, 20, 255             # BGRA: what only the engine draws
+            picture[0:10, 0:10] = 10, 240, 20, 128
+            return picture
+
+        def close(self):
+            pass
+    project, track, clip = _project(tmp_path)
+    asset = add_media_asset(project, tmp_path/'still.png', duration_ms=5000,
+                            video_metadata={'width': 240, 'height': 180, 'has_video': True}, audio_metadata={'has_audio': False})
+    clip.asset_id = asset.asset_id
+    clip.effects = binding()
+    with installed(lambda purpose: Drawn()):
+        command = freeze_at(project, 500, clip.id, directory=tmp_path/'generated')
+    picture = decode_frame(command.asset.canonical_source, 0)[0]
+    assert (picture.width(), picture.height()) == (240, 180)
+    inside = picture.pixelColor(80, 90)
+    assert inside.green() > 220 and inside.red() < 40 and inside.alpha() == 255
+    assert picture.pixelColor(5, 100).alpha() == 0
+    assert 120 < picture.pixelColor(5, 5).alpha() < 136
+    command.redo()
+    frozen = freeze_at(project, 600, command.clip_id, directory=tmp_path/'generated')       # of the frozen one
+    assert decode_frame(frozen.asset.canonical_source, 0)[0].pixelColor(5, 100).alpha() == 0
+
+
+def test_a_frozen_picture_keeps_its_clear_parts(tmp_path):
+    from PIL import Image
+    from twobyteasr.exports.frame_export import decode_frame
+    sheet = np.zeros((180, 320, 4), np.uint8)
+    sheet[30:150, 40:200] = 200, 60, 60, 255
+    Image.fromarray(sheet).save(tmp_path/'sticker.png')
+    project, _track, clip = _project(tmp_path)
+    asset = add_media_asset(project, tmp_path/'sticker.png', duration_ms=5000,
+                            video_metadata={'width': 320, 'height': 180, 'has_video': True}, audio_metadata={'has_audio': False})
+    clip.asset_id = asset.asset_id
+    command = freeze_at(project, 500, clip.id, directory=tmp_path/'generated')
+    picture = decode_frame(command.asset.canonical_source, 0)[0]
+    assert picture.pixelColor(300, 90).alpha() == 0 and picture.pixelColor(100, 90).alpha() == 255

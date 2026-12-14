@@ -1138,6 +1138,16 @@ def _run_media_queue(
                         error=error,
                         traceback=__import__("traceback").format_exc(),
                     )
+                    from ..providers.account_refusal import account_refusal, waiting_message
+                    refused = account_refusal(exc)
+                    if refused and normalized_paths[index:]:
+                        # The same key and the same balance wait for every file behind this one.
+                        waiting = waiting_message(refused)
+                        results.extend(MediaResult(path, "failed", error=waiting) for path in normalized_paths[index:])
+                        legacy.record_run_event("queue_stopped_by_account", reason=refused, error=waiting,
+                                                waiting=len(normalized_paths) - index)
+                        print(f"\n[队列] {waiting}（{len(normalized_paths) - index} 个文件）")
+                        break
 
                 if entry_streams and not token.is_cancelled:
                     publish_once(_deliver_audio_streams(legacy, runtime_context, run_options, results,

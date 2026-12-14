@@ -27,7 +27,8 @@ class TimelineHitTestingMixin:
         return action_at('audio', x, y, row)
 
     def _video_track_at(self, point: QPoint) -> str:
-        for track_id, rect in self._video_track_rects().items():
+        """The video lane under ``point``; a puppet's open rows are part of the lane above them."""
+        for track_id, rect in self._lanes_with_rows().items():
             if rect.contains(point):
                 return track_id
         return ""

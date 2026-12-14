@@ -10,9 +10,13 @@ from PySide6.QtWidgets import QHBoxLayout, QLayout, QSizePolicy, QWidget
 # (2026-10-21, user: no second row; the transport under the video). A bar
 # folds only the roles its builder names, i.e. those reachable elsewhere
 # (the Studio timeline repeats them in 时间轴选项).
-# The 当前字幕 pill goes last; its commands stay in the timeline 「…」 menu.
-FOLD_ORDER = ("display", "view", "cue")
-PILL_GROUPS = ("editing", "cue", "view", "navigation", "display", "output")
+# The 当前字幕 pill's commands stay in the timeline 「…」 menu. 「图层」 only gets
+# smaller: its last button stays and opens all of it.
+# 2026-12-14 (user: 文字、画笔、木偶 gone again): on a 1920 window the 当前字幕
+# pill went last and 「图层」 folded first, so its buttons never showed; now the
+# pill goes before them.
+FOLD_ORDER = ("display", "cue", "layers", "view")
+PILL_GROUPS = ("editing", "layers", "cue", "view", "navigation", "display", "output")
 
 
 class CommandBar(QWidget):
@@ -31,8 +35,9 @@ class CommandBar(QWidget):
         folded = fold_plan(layout, self.width(), groups)
         for role, group in groups.items():
             hidden = role in folded
-            if group.isHidden() != hidden:
-                group.setVisible(not hidden)
+            for widget in getattr(group, "_shrinks", None) or (group,):
+                if widget.isHidden() != hidden:
+                    widget.setVisible(not hidden)
 
     def minimumSizeHint(self):
         minimum = super().minimumSizeHint()
@@ -219,6 +224,12 @@ def _target_x(layout, area, width):
     return round(centre - width / 2)
 
 
+def _hint(widget):
+    """The width a layout gives ``widget`` when shown, also while it is hidden."""
+    return widget.sizeHint().expandedTo(widget.minimumSizeHint()).expandedTo(widget.minimumSize()).boundedTo(
+        widget.maximumSize()).width()
+
+
 def fold_plan(layout, width, groups):
     """Roles to fold so one row fits, preferring the transport on target.
 
@@ -238,11 +249,40 @@ def fold_plan(layout, width, groups):
             plans.append(plans[-1] + (role,))
     # All candidate folds in this pass use the same widget geometry.
     widths_by_widget = {w:w.sizeHint().expandedTo(w.minimumSizeHint()).width() for w in order}
+    small = {}                          # the widths of the groups that shrink instead of going
+    for widget in order:
+        inside = getattr(widget, "_shrinks", None)
+        if inside:
+            # Added up from the buttons, not the group's hint: right after a
+            # refit shows or hides them that hint is stale (2026-12-14).
+            inner = widget.layout()
+            parts = []
+            for index in range(inner.count()):
+                item = inner.itemAt(index)
+                child = item.widget()
+                parts.append(item.sizeHint().width() if child is None else _hint(child))
+            margins = inner.contentsMargins()
+            whole = margins.left() + margins.right() + sum(parts) + inner.spacing() * max(0, len(parts) - 1)
+            room = sum(_hint(w) + inner.spacing() for w in inside)
+            widths_by_widget[widget], small[widget] = whole, whole - room
+    def shown_widths(plan):
+        folded = {groups[role] for role in plan}
+        shown = [widget for widget in order if widget not in folded or widget in small]
+        return shown, [(small if widget in folded else widths_by_widget)[widget] for widget in shown]
+
+    def rows(plan):
+        count, used = 1, None
+        for width in shown_widths(plan)[1]:
+            if used is not None and used + spacing + width > area.width():
+                count, used = count + 1, None
+            used = width if used is None else used + spacing + width
+        return count
+
     fitting = None
     for plan in plans:
-        folded = {groups[role] for role in plan}
-        shown = [widget for widget in order if widget not in folded]
-        widths = [widths_by_widget[widget] for widget in shown]
+        if "layers" in plan and fitting is not None:
+            return fitting              # 「图层」 folds for room, never only to centre the transport
+        shown, widths = shown_widths(plan)
         if centre_widget not in shown:
             if sum(widths) + spacing * max(0, len(widths) - 1) <= area.width():
                 return set(plan)
@@ -258,7 +298,13 @@ def fold_plan(layout, width, groups):
             return set(plan)
         if fitting is None:
             fitting = set(plan)
-    return fitting if fitting is not None else set(plans[-1])
+    if fitting is not None:
+        return fitting
+    # Nothing fits one row: the flow wraps anyway. 「图层」 keeps its buttons
+    # then, unless they need a row of their own (2026-12-14).
+    deepest = plans[-1]
+    kept = tuple(role for role in deepest if role != "layers")
+    return set(kept) if kept != deepest and rows(kept) <= rows(deepest) else set(deepest)
 
 
 class _AnchorWatch(QObject):
@@ -315,19 +361,23 @@ def centre_on(page, widget):
 
 def install_command_groups(page, parent_layout, old_layout, transport_start, view_start,
                            *, diagnostics_start=None, toggles_start=None, refine_start=None, output_start=None,
-                           fold=(), navigation_start=None, cue_start=None):
-    """Keep functional groups intact, with the project range in its own row."""
+                           fold=(), navigation_start=None, cue_start=None, layers_start=None, shrink=None, gap=16):
+    """Keep functional groups intact, with the project range in its own row. ``shrink``: {role: the widgets of it
+    that go when it folds}; without an entry a folded group goes as a whole. ``gap``: between the groups."""
     bar = CommandBar()
     bar.setObjectName("studioTimelineCommandBar")
     policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
     policy.setHeightForWidth(True)
     bar.setSizePolicy(policy)
     flow = CommandFlowLayout(bar)
+    flow.setSpacing(gap)
     boundaries = {transport_start: "transport", view_start: "view"}
     if diagnostics_start is not None:
         boundaries = {transport_start: "transport", diagnostics_start: "view"}
     if navigation_start is not None:
         boundaries[navigation_start] = "navigation"
+    if layers_start is not None:
+        boundaries[layers_start] = "layers"
     if cue_start is not None:
         # The 当前字幕 pill between the editing tools and the transport.
         boundaries[cue_start] = "cue"
@@ -391,6 +441,7 @@ def install_command_groups(page, parent_layout, old_layout, transport_start, vie
             else:
                 inner.addItem(item)
         groups.append(widgets)
+        group._shrinks = [widget for widget in (shrink or {}).get(names[index], ()) if widget in widgets]
         group_widgets.append(group)
         flow.addWidget(group)
     bar._fold_groups = {names[index]: group for index, group in enumerate(group_widgets)

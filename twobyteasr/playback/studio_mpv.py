@@ -1561,14 +1561,17 @@ class MpvController:
         foreground: bool = False,
         deferred: bool = False,
         on_discard=None,
+        any_media: bool = False,
     ) -> bool:
+        """Run ``callback`` on the player's thread while it is about the film it was asked for; with ``any_media``
+        also after the next film began to load."""
         from ..diagnostics.event_log import context, current_context
         submitted_context = current_context()
         actor = self._actor
         media_epoch = self._subtitle_binding_epoch
         original_callback = callback
         def callback():
-            if self._actor is not actor or media_epoch != self._subtitle_binding_epoch:
+            if self._actor is not actor or media_epoch != self._subtitle_binding_epoch and not any_media:
                 if on_discard is not None:
                     on_discard()
                 return None
@@ -2368,7 +2371,10 @@ class MpvController:
     def post_remove_overlay(self, overlay_id: int, *, cue_id=None) -> bool:
         overlay = int(overlay_id)
         offered = self._overlay_offered.get(overlay, 0)
+        media_epoch = self._subtitle_binding_epoch
         def remove_current():
+            if media_epoch != self._subtitle_binding_epoch and offered != self._overlay_offered.get(overlay, 0):
+                return          # the next film has handed this slot a picture since: that one replaces the old
             boundary=getattr(self,'_caption_boundary_publisher',None)
             if overlay!=SEEK_COVER_OVERLAY_ID and boundary is not None and cue_id and not boundary.allows(cue_id):return
             self.remove_overlay(overlay, offered=offered)
@@ -2377,6 +2383,8 @@ class MpvController:
             coalesce_key=f"overlay:{overlay}",
             foreground=overlay in {ADVANCED_OVERLAY_ID,SEEK_COVER_OVERLAY_ID},
             deferred=overlay not in {ADVANCED_OVERLAY_ID,SEEK_COVER_OVERLAY_ID},
+            # The canvas forgets the slot when it asks: dropped, the picture would stand on the next film for good.
+            any_media=True,
         )
 
     def load(self, media_path: str | os.PathLike[str]) -> None:

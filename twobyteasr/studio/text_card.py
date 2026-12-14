@@ -46,6 +46,7 @@ NUMBERS = {
     'style.size': ('字号', 1, 4000, 0, 'px', 1., 1.), 'style.tracking': ('字距', -1000, 10000, 0, '‰', 1., 5.),
     'para.leading': ('行高', .1, 10, 2, '倍', 1., .01), 'style.baseline': ('基线', -4000, 4000, 0, 'px', 1., 1.),
     'style.scale_x': ('字宽', 5, 2000, 0, '%', 100., 1.), 'style.scale_y': ('字高', 5, 2000, 0, '%', 100., 1.),
+    'para.indent': ('首行缩进', -4000, 4000, 0, 'px', 1., 1.),
     'para.space': ('段后', -4000, 4000, 0, 'px', 1., 1.), 'frame.w': ('框宽', 0, 16384, 0, 'px', 1., 1.),
     'path.offset': ('起点', -100000, 100000, 0, 'px', 1., 1.), 'path.first': ('首留', -100000, 100000, 0, 'px', 1., 1.),
     'path.last': ('尾留', -100000, 100000, 0, 'px', 1., 1.),
@@ -70,8 +71,8 @@ NUMBERS = {
 }
 STROKE_WIDTH = [f'stroke.{index}.width' for index in range(ct.MAX_STROKES)]         # the rows; 'stroke.x' is the popover's
 # values that can have keyframes: name -> (whose ``keys``, the name there)
-KEYED = {'style.size': ('doc', 'size'), 'style.tracking': ('doc', 'tracking'), 'para.leading': ('doc', 'leading'),
-         **{f'path.{field}': ('doc', f'path.{field}') for field in ('offset', 'first', 'last')},
+KEYED = {**{f'{section}.{field}': ('doc', name) for name, (section, field, *_limits) in ct.SCALARS.items()
+            if section != 'paint' and name != 'frame.h'},
          **{f'{section}.{field}': ('animator', name) for name, (section, field, _low, _high) in ct.ANIMATOR_SCALARS.items()}}
 MAIN = {'shadow': 'shadow.blur', 'glow': 'glow.blur', 'plate': 'plate.r'}          # the one number of a style row
 PARTS = {'shadow': '阴影', 'glow': '发光', 'plate': '背景框'}
@@ -292,7 +293,8 @@ class TextCard(QObject):
         self.more.hide()
         self.more_bar.toggled.connect(self._more_toggled)
         stack.addWidget(self.more)
-        more.addWidget(row(*(self.number(name) for name in ('style.baseline', 'style.scale_x', 'style.scale_y')), spacing=5))
+        more.addWidget(row(self.number('style.baseline'), self.number('para.indent'), spacing=5))
+        more.addWidget(row(self.number('style.scale_x'), self.number('style.scale_y'), spacing=5))
         width = self.number('frame.w')
         width.spin.setSpecialValueText(tr('不限'))
         self.width_field = width
@@ -482,7 +484,14 @@ class TextCard(QObject):
             self.ease.addItem(tr(label), value)
         self.ease.activated.connect(self._ease_chosen)
         bind_text(self.ease, '播放头处的关键帧离开时用的缓动', property='toolTip')
-        inner.addWidget(self.ease)
+        from .shape_key_tracks import KeyTracks
+        self.tracks = KeyTracks()
+        self.tracks.setObjectName('video_text_tracks')
+        self.tracks.seek.connect(self._seek_key)
+        self.tracks.key_moved.connect(self._move_key)
+        self.tracks.toggled.connect(self._key_toggled)
+        stack.insertWidget(stack.indexOf(self.keys_bar), self.tracks)
+        stack.insertWidget(stack.indexOf(self.keys_bar), self.ease)
         stack.addStretch(1)
         motion_page.setObjectName('videoTextPage')
         self.pages.addWidget(motion_page)
@@ -929,6 +938,8 @@ class TextCard(QObject):
 
     def _keys_of(self, doc, name):
         """(the ``keys`` mapping, the name in it) of a value that can have keyframes, else None."""
+        if name == 'frame.w' and ct.is_vertical(dict(doc=doc)):
+            return doc['keys'], 'frame.h'
         found = KEYED.get(name)
         if found is None:
             return None
@@ -947,9 +958,7 @@ class TextCard(QObject):
         slot = self._slot(doc, name)
         if slot is None:
             return None
-        keys, stored = self._keys_of(doc, name), slot[0][slot[1]]
-        if stored is None:                          # 框宽 of point text
-            return 0.
+        keys, stored = self._keys_of(doc, name), slot[0].get(slot[1]) or 0.
         if keys is not None:
             stored = sample_number(keys[0].get(keys[1]), self.source_ms(), stored)
         return stored * scale
@@ -962,7 +971,9 @@ class TextCard(QObject):
             low, high = self.selection()
             return ct.styled(layer, low, high, dict(color=ct.style_at(layer, low)['color'], opacity=stored))
         if section == 'frame':
-            return self._wrapped(layer, stored)
+            keys, key = self._keys_of(layer['doc'], name)
+            if not keys.get(key):
+                return self._wrapped(layer, stored)
         if section == 'style' and (chosen or not layer['doc']['keys'].get(field)):
             return ct.styled(layer, *self._range_to_style(), {field: stored})
         layer = ct.deep(layer)
@@ -1023,16 +1034,36 @@ class TextCard(QObject):
         def change(layer):
             layer = ct.deep(layer)
             slot, (keys, key) = self._slot(layer['doc'], name), self._keys_of(layer['doc'], name)
-            now = sample_number(keys.get(key), ms, slot[0][slot[1]])
+            now = sample_number(keys.get(key), ms, slot[0].get(slot[1]) or 0.)
             if any(row[0] == ms for row in keys.get(key) or ()):
                 ct.remove_key(keys, key, ms)
                 if key not in keys:
-                    slot[0][slot[1]] = now
+                    slot[0][slot[1]] = None if name == 'frame.w' and now < 1 else now
             else:
                 ct.set_key(keys, key, ms, now)
             return ct.clean(layer)
         if self._slot(self.layer()['doc'], name) is None or not self._edited(change, '文字关键帧'):
             self.refresh()
+
+    def _seek_key(self, ms, _done=True):
+        from ..timeline.clip_time_mapper import source_to_project
+        _, clip = self.target()
+        at = source_to_project(clip, ms) if clip is not None else None
+        if at is not None:
+            self.page._seek(min(max(at, clip.timeline_in_ms), clip.timeline_out_ms - 1) / 1000)
+            self.refresh()
+
+    def _move_key(self, name, old, new):
+        def change(layer):
+            layer = ct.deep(layer)
+            keys, key = self._keys_of(layer['doc'], name)
+            rows = keys.get(key, ())
+            moving = next((row for row in rows if row[0] == old), None)
+            if moving and not any(row[0] == new for row in rows):
+                ct.remove_key(keys, key, old)
+                ct.set_key(keys, key, new, moving[1], moving[2])
+            return ct.clean(layer)
+        self._edited(change, '移动文字关键帧')
 
     def _ease_chosen(self, _index):
         curve, ms = self.ease.currentData(), self.source_ms()
@@ -1606,7 +1637,9 @@ class TextCard(QObject):
 
     # ---------------------------------------------------------------- showing
     def _follow_playhead(self):
-        """Refresh when the paused playhead moved over a layer with keys; nothing while playing."""
+        """Keep the key track cursor moving during playback without rebuilding the card."""
+        if self.tracks.isVisible() and QApplication.mouseButtons() == Qt.MouseButton.NoButton:
+            self.tracks.set_now(self.source_ms())
         if not self.card.isVisible() or self._updating or self._draft is not None or not getattr(self.page.video_compositor, '_paused', True):
             return
         if QApplication.mouseButtons() != Qt.MouseButton.NoButton:
@@ -1857,6 +1890,28 @@ class TextCard(QObject):
             tile.set_lit(tp.animator_of(layer, kind, self.out and kind not in tp.LOOPS) is not None)
             tile.setEnabled(usable)
         self._show_anim_rows(doc, usable)
+        ms = self.source_ms()
+        curve = next((row[2] for keys in self._key_tables(doc) for rows in keys.values() for row in rows if row[0] == ms), None)
+        self.ease.setEnabled(usable and curve is not None)
+        self.ease.setVisible(any(rows for keys in self._key_tables(doc) for rows in keys.values()))
+        if curve is not None and self.ease.findData(curve) >= 0:
+            self.ease.setCurrentIndex(self.ease.findData(curve))
+        extra = []
+        for name, (owner, _) in KEYED.items():
+            if owner != 'doc':
+                continue
+            keys, key = self._keys_of(doc, name)
+            times = tuple(row[0] for row in keys.get(key, ()))
+            if times:
+                label, _, _, digits, unit, *_ = NUMBERS[name]
+                if key == 'frame.h':
+                    label = '框高'
+                slot, field = self._slot(doc, name)
+                number = sample_number(keys[key], ms, slot.get(field) or 0.) * NUMBERS[name][5]
+                extra.append((name, label, times, 'on' if ms in times else 'anim', f'{number:.{digits}f}{unit}'))
+        self.tracks.show_keys(self.clip_source_span(), ms, {}, extra)
+        self.tracks.setEnabled(usable)
+        self.tracks.setVisible(bool(extra))
         item = self.animator(doc)
         if not self.keys_bar.isChecked():
             return
@@ -1887,12 +1942,6 @@ class TextCard(QObject):
         for widget in (self.based_on, self.cover_shape, self.random, self.cover_colour):
             widget.setEnabled(usable)
         self.wiggle_box.setVisible(item['wiggle'] is not None)
-        ms = self.source_ms()
-        curve = next((row[2] for keys in self._key_tables(doc) for rows in keys.values() for row in rows if row[0] == ms), None)
-        self.ease.setEnabled(usable and curve is not None)
-        self.ease.setVisible(any(rows for keys in self._key_tables(doc) for rows in keys.values()))
-        if curve is not None and self.ease.findData(curve) >= 0:
-            self.ease.setCurrentIndex(self.ease.findData(curve))
 
     def _show_anim_rows(self, doc, usable):
         from ..timeline.clip_time_mapper import source_to_project

@@ -114,6 +114,19 @@ def sdr_matrix(tag, source_height):
     return (1 if source_height >= 720 else 5) if tag == 2 else tag
 
 
+def display_matrix(frame):
+    """The frame's DISPLAYMATRIX as nine integers, or None, read without tying the frame into a reference cycle.
+
+    PyAV 17 caches ``frame.side_data`` on the frame and the cached container points back at the frame, so a frame
+    read that way is freed only by the cycle collector: the follower decoder held up to 146 shown 4K pictures and
+    grew from 0.4 to 2.3 GB while a 4K60 layer played (2026-12-14). A container made here is not cached, and the
+    frame goes as soon as its last user drops it.
+    """
+    from av.sidedata.sidedata import SideDataContainer
+    matrix = SideDataContainer(frame).get('DISPLAYMATRIX')
+    return struct.unpack('=9i', bytes(matrix)) if matrix is not None else None
+
+
 def display_bgra(frame, sar, max_size, *, costs=None, copy=True,
                  src_colorspace=None, src_color_range=None):
     """``copy=False`` may return a memoryview of the converted plane (in-process use)."""
@@ -128,8 +141,7 @@ def _display_bgra(frame, sar, max_size, *, costs=None, copy=True,
     Ordinary landscape frames keep the zero-array fast path. DISPLAYMATRIX also
     carries reflections, which cannot be reconstructed from frame.rotation.
     """
-    matrix = frame.side_data.get('DISPLAYMATRIX')
-    values = struct.unpack('=9i', bytes(matrix)) if matrix is not None else None
+    values = display_matrix(frame)
     a, b, c, d = ([values[i] / 65536 for i in (0, 1, 3, 4)]
                   if values else (1., 0., 0., 1.))
     source_width = max(2, round(frame.width * sar))

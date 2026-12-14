@@ -352,23 +352,19 @@ def test_migration_keeps_disabled_correction_and_emphasis(store):
 
 
 def test_conflict_choice_without_legacy_directional_library(store):
-    from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QApplication, QTableWidget, QDialog
-    from twobyteasr.glossary.translation_terms_ui import TranslationTermsDialog
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QPushButton
+    from twobyteasr.glossary.term_window import TermWindow
     app = QApplication.instance() or QApplication([])
     m.save_concept(store, 'test', multilingual())
     other = multilingual(); other['names']['en']['name'] = 'Alternative'
     m.save_concept(store, 'other', other)
-    dialog = TranslationTermsDialog({'enabled': True, 'concept_library_ids': ['test', 'other']})
-    assert dialog.source.isEnabled() and dialog.target.isEnabled()
-    dialog.source.setCurrentIndex(dialog.source.findData('zh')); dialog.target.setCurrentIndex(dialog.target.findData('en'))
-    def choose_owned_fixture():
-        popup = app.activeModalWidget(); assert isinstance(popup, QDialog)
-        table = popup.findChild(QTableWidget); assert table.rowCount() > 0
-        box = table.cellWidget(0, 1); box.setCurrentIndex(box.findData('concept-library:test'))
-        popup.accept()
-    QTimer.singleShot(0, choose_owned_fixture)
-    dialog.shared_panel.conflicts()
+    dialog = TermWindow({'enabled': True, 'concept_library_ids': ['test', 'other']}, direction=('zh-Hans', 'en'))
+    def answers(): return [b for b in dialog.findChildren(QPushButton, 'termPill') if b.text().startswith('Aria')]
+    for _ in range(250):
+        if answers(): break
+        QTest.qWait(20)
+    answers()[0].click()
     assert t.relevant(m.hydrate_policy(dialog.value(), store), 'zh', 'en', '艾莉娅')[0]['target'] == 'Aria'
     dialog.close()
 

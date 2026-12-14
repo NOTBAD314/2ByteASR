@@ -93,6 +93,7 @@ def range_key(context, index):
 
 def resume(payload, *, context, legacy, cache_context, file_index, file_total, started=None):
     """Enter the production grouping and delivery stages from the frozen source."""
+    from . import last_good_result
     from .pipeline_runtime import complete_media_run, finalize_cues
     from .speech_coverage import checkpoint
     from ..subtitle_rules.display_timing import protect_runtime_display_tails
@@ -121,22 +122,28 @@ def resume(payload, *, context, legacy, cache_context, file_index, file_total, s
                             repeated_asr_calls=0, repeated_polish_calls=0)
     legacy.record_run_event("task_audio_ready", seconds=round(seconds, 3))
     cues = legacy.run_timed_stage(stage, stage + 2, "全文断句（由校对恢复稿继续）", "断句",
-        lambda: legacy.group_subtitles(rows, tokens, regions, cache_context=cache_context, use_ai=use_ai,
-            provider_snapshot=snapshot, **({"packing_segments": packing_segments} if packing_segments else {})))
+        lambda: last_good_result.grouped(lambda: legacy.group_subtitles(
+            rows, tokens, regions, cache_context=cache_context, use_ai=use_ai,
+            provider_snapshot=snapshot, **({"packing_segments": packing_segments} if packing_segments else {})),
+            rows, legacy, context, use_ai))
     checkpoint(context.speech_coverage, "segmentation", cues)
     cues = legacy.run_timed_stage(stage + 1, stage + 2, "锁定最终字幕时间轴", "CPU+帧量化",
-        lambda: finalize_cues(list(cues), rows, tokens, regions, seconds, fps, legacy))
-    protect_runtime_display_tails(cues, rows)
+        lambda: last_good_result.finalized(lambda: finalize_cues(list(cues), rows, tokens, regions, seconds, fps, legacy),
+                                           cues, rows, legacy, audio_seconds=seconds, fps=fps))
+    last_good_result.optional(lambda: protect_runtime_display_tails(cues, rows), cues, legacy, step='display_tails')
     options = dict(payload.get("delivery") or {})
     if options.pop("local_alignment", False):
         from .cue_boundary_refine import apply_to_runtime_cues
         from .cue_forced_alignment import align_final_cues
         from .timing_evidence import FOLDER
-        audio = legacy.load_shared_audio(context.media_path, cache_context)
-        align_final_cues(cues, audio, legacy, language="Japanese", speech_regions=regions,
-                         evidence_dir=Path(cache_context["cache_dir"]) / FOLDER)
-        apply_to_runtime_cues(cues, audio, legacy, fps=fps)
-        legacy.relock_display_timing(cues, seconds, fps, stage="after_word_refinements")
+        def refine_word_times():
+            audio = legacy.load_shared_audio(context.media_path, cache_context)
+            align_final_cues(cues, audio, legacy, language="Japanese", speech_regions=regions,
+                             evidence_dir=Path(cache_context["cache_dir"]) / FOLDER)
+            apply_to_runtime_cues(cues, audio, legacy, fps=fps)
+            legacy.relock_display_timing(cues, seconds, fps, stage="after_word_refinements")
+        last_good_result.optional(refine_word_times, cues, legacy, step='final_word_timing', category='字级对齐失败',
+            detail='按最终文字重新量时间这一步没有完成，字幕沿用断句时的时间；可以在工作台重新对齐。')
     txt_path, srt_path = legacy.output_paths_for_media(context.media_path) if options else ("", "")
     options.setdefault("include_srt", False)
     return complete_media_run(cues=cues, segments=rows, file_index=file_index, file_total=file_total,

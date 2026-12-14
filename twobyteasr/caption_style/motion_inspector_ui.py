@@ -1085,7 +1085,7 @@ class MotionInspector(QWidget):
         # usual panel), from the same rule.
         from ..design import card_grid
         self.reflow(card_grid.columns_for(self._grid_width()))
-        QTimer.singleShot(0, self.fit_stack)
+        QTimer.singleShot(0, self, self.fit_stack)
 
     def filter(self, stage, category):
         self.category[stage] = category

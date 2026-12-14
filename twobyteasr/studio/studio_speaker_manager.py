@@ -830,7 +830,9 @@ class SpeakerManagerDialog(QDialog):
         if use_translation:
             body = style_translation(body, project_mode(project), **options)
         else:
-            body = style_text(body, project_mode(project), language=project_language(project) or "", **options).text
+            from ..subtitle_rules.punctuation_style import cue_end_mark
+            body = style_text(body, project_mode(project), language=project_language(project) or "",
+                              end_mark=cue_end_mark(cue), **options).text
         from html import escape
         from .speaker_name_style import name_html, name_style_of
         speaker = self._speaker(cue.speaker_id)

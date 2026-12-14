@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from ..design.typography import weighted_font
 from ..projects.document_read import read_fields
 from ..subtitle_rules.language_rules import project_language
-from ..subtitle_rules.punctuation_style import (cue_verbatim, math_enabled, mode_from_state, protected_terms_of,
+from ..subtitle_rules.punctuation_style import (cue_end_mark, cue_verbatim, math_enabled, mode_from_state, protected_terms_of,
                                                 style_text, style_translation, translation_verbatim)
 from ..timeline.acoustic_span import acoustic_span, cache_key
 from ..timeline.selection_scope import SelectionMode
@@ -120,7 +120,7 @@ class TimelinePaintMixin:
             if bottom >= viewport.top() and top <= viewport.bottom():
                 paint_header_card(painter, palette, top, bottom, color, joins)
         painter.restore()
-        rows = ([(rect, "video", key) for key, rect in self._video_track_rects().items()]
+        rows = ([(rect, "video", key) for key, rect in self._lanes_with_rows().items()]
                 + [(rect, "audio", key) for key, rect in self._audio_track_rects().items()])
         rows.sort(key=lambda item: item[0].top())
         video_of = {group.audio_track_id: group.video_track_id
@@ -389,6 +389,8 @@ class TimelinePaintMixin:
             # 本路径；此前只补画视频轨，A2 图标被背景清除后无人补画（用户截图
             # 实证：muted 在、solo+皇冠消失）。音频轨头必须一起补画。
             self._paint_linked_audio_tracks(painter, palette)
+            if self._puppets_open and not timing_only:
+                self.puppet_rows.paint(painter, palette)
             x = self._time_to_x(self.playhead_ms)
             painter.setClipRect(QRectF(self.TRACK_HEADER_WIDTH, video_rect.top(),
                                        max(1, self._content_right() - self.TRACK_HEADER_WIDTH),
@@ -500,6 +502,8 @@ class TimelinePaintMixin:
             if 0 <= rect.bottom() <= self._canvas_bottom():
                 painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
         painter.drawLine(self.TRACK_HEADER_WIDTH, 0, self.TRACK_HEADER_WIDTH, self._canvas_bottom())
+        if self._puppets_open and not timing_only and media_partition != "audio":
+            self.puppet_rows.paint(painter, palette)        # over the grid: a line must not cut a key in two
 
         if media_partition == "pinned":
             self._paint_track_overlays(painter, palette, timing_only=False)
@@ -1021,12 +1025,13 @@ class TimelinePaintMixin:
         if mode=='original' and not math and not any(c in text for c in '?!？！‼⁇⁈⁉'):return text
         manual=(translation_verbatim(state,metadata,cue.id) if translation else cue_verbatim(state,cue))
         if manual and not math and mode!='add':return text
-        key=(text,mode,math,manual,translation)
+        end_mark=translation or cue_end_mark(cue)
+        key=(text,mode,math,manual,translation,end_mark)
         cache=self.__dict__.setdefault('_caption_display_strings',{})
         if key not in cache:
             opts=dict(math=math,verbatim=manual,protected_terms=terms)
             value=(style_translation(text,mode,**opts) if translation else
-                   style_text(text,mode,language=language,**opts).text)
+                   style_text(text,mode,language=language,end_mark=end_mark,**opts).text)
             if len(cache)>2048:cache.clear()
             cache[key]=value
         return cache[key]

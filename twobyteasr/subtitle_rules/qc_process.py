@@ -4,6 +4,7 @@ The length-prefixed pickle protocol is ONLY between this app and its own child
 over inherited anonymous pipes; it is never used for files or network input.
 """
 from __future__ import annotations
+import io
 import pickle
 import struct
 import sys
@@ -27,7 +28,21 @@ def write_packet(stream, value):
     if len(payload)>MAX_PACKET:raise ValueError('QC snapshot exceeds bounded packet capacity')
     stream.write(struct.pack('<I',len(payload)|flag));stream.write(payload);stream.flush()
 
-def read_packet(stream):
+class _ReplyReader(io.BytesIO):
+    """Let the UI run between protocol-5 frames of a large worker reply."""
+    def __init__(self, data):
+        super().__init__(data)
+        self.resume = time.perf_counter()
+
+    def read(self, size=-1):
+        if time.perf_counter() - self.resume >= .004:
+            # sleep(0) on Windows can immediately reacquire the lock.
+            time.sleep(.001)
+            self.resume = time.perf_counter()
+        return super().read(size)
+
+
+def read_packet(stream, *, cooperative=False, discard_if=None):
     header=stream.read(4)
     if not header:raise EOFError('QC process pipe closed')
     if len(header)!=4:raise EOFError('incomplete QC header')
@@ -40,12 +55,21 @@ def read_packet(stream):
         part=stream.read(length-len(data))
         if not part:raise EOFError('incomplete QC payload')
         data.extend(part)
+    # Drain the entire frame first. The next request must read its own
+    # header even if a large previous result is no longer useful.
+    if discard_if is not None and discard_if(length):
+        return None
     if compressed:
         decoder=zlib.decompressobj()
         data=decoder.decompress(data,MAX_UNCOMPRESSED+1)
         if (len(data)>MAX_UNCOMPRESSED or decoder.unconsumed_tail
                 or not decoder.eof or decoder.unused_data):
             raise ValueError('invalid or oversized compressed QC packet')
+    # Only the receiving IPC thread shares its interpreter with the GUI.
+    # A single loads() held it for >200 ms on a 6,000-line QC result.
+    if cooperative and len(data) >= 256 * 1024:
+        with _ReplyReader(data) as reader:
+            return pickle.load(reader)
     return pickle.loads(data)
 
 def evaluate(snapshot, config, terminology):

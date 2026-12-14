@@ -15,7 +15,8 @@ Layout under ``<model_root>/components``::
 
 An archive is a zip with ``manifest.json`` at its root. It comes from the
 model downloader (resumable, SHA-256 checked) or, when a source is a path to a
-local file, is checked and read where it is. Every member is checked before
+local file (a relative one starts at the install folder), is checked and read
+where it is. Every member is checked before
 anything is unpacked; files are unpacked into staging and renamed into place.
 
 Something that uses a component's files (the puppet engine works in the core
@@ -445,7 +446,7 @@ def _fetch(item: Component, staging: Path, progress, cancelled) -> Path:
         if source.lower().startswith(('http://', 'https://')):
             urls.append(source)
             continue
-        local = Path(source)
+        local = get_runtime_paths().install_root / source       # an absolute path stays itself
         try:
             if local.is_absolute() and local.is_file() and _matches(local, archive):
                 progress(archive.size, archive.size)

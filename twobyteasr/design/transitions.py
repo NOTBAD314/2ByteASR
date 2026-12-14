@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import time
+import weakref
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter, QPixmap
@@ -58,6 +59,7 @@ def _frame_ms(widget) -> int:
 
 
 _heap_quiet = None
+_last_transition = float('-inf')
 
 
 def _keep_heap_quiet() -> None:
@@ -72,7 +74,8 @@ def _keep_heap_quiet() -> None:
     Called when a motion starts as well: after a long build the collector's timer is already due
     and would otherwise run before the first frame.
     """
-    global _heap_quiet
+    global _heap_quiet, _last_transition
+    _last_transition = time.perf_counter()
     if _heap_quiet is None:
         try:
             from ..playback.playback_gc_budget import note_gui_interaction
@@ -114,13 +117,32 @@ def _desktop_pixels(widget: QWidget) -> QPixmap | None:
     bounds = QRect(widget.mapToGlobal(widget.rect().topLeft()), widget.size())
     if not screen.geometry().contains(bounds):
         return None
-    at = bounds.topLeft() - screen.geometry().topLeft()
+    # Native client edges retain the fractional phase lost in mapToGlobal.
+    # Qt keeps the screen origin in desktop pixels on mixed-DPI Windows.
+    origin = screen.geometry().topLeft()
+    target = None
+    if QApplication.platformName() == 'windows':
+        from ..app.floating_anchor import client_pixels
+        client = client_pixels(widget)
+        if client is not None:
+            x, y, width, height = client
+            target = QRect(x - origin.x(), y - origin.y(), width, height)
+    if target is None:
+        target = _pixel_rect(bounds.translated(-origin), ratio)
+    area = QRectF(target.x() / ratio, target.y() / ratio,
+                  target.width() / ratio, target.height() / ratio).toAlignedRect()
+    area = area.intersected(QRect(QPoint(), screen.size()))
+    if target.isEmpty() or area.isEmpty():
+        return None
     try:
-        grabbed = screen.grabWindow(0, at.x(), at.y(), widget.width(), widget.height())
+        grabbed = screen.grabWindow(0, *area.getRect())
     except Exception:  # noqa: BLE001
         return None
-    if grabbed.isNull() or abs(grabbed.width() - widget.width() * ratio) > 2:
+    source = target.translated(-_pixel_rect(area, ratio).topLeft())
+    if grabbed.isNull() or not grabbed.rect().contains(source):
         return None
+    if source != grabbed.rect():
+        grabbed = grabbed.copy(source)
     grabbed.setDevicePixelRatio(ratio)
     return grabbed
 
@@ -457,13 +479,15 @@ class PageCrossfade(QWidget):
         _ACTIVE_FADES.add(self)
         if not hold:
             self._started_at = time.perf_counter()
+            if self.cover is not None:
+                self._last = self._started_at  # repaint above already presented frame zero
             self._timer.start(_frame_ms(self))
 
     def release(self):
         """Begin the fade of a picture started with ``hold=True``."""
         from shiboken6 import isValid
         if isValid(self) and not self._timer.isActive() and self in _ACTIVE_FADES:
-            self._last = None
+            self._last = time.perf_counter()
             self._timer.start(_frame_ms(self))
 
     def _step(self):
@@ -558,6 +582,10 @@ class PageCrossfade(QWidget):
 
     def paintEvent(self, _event):  # noqa: N802 - Qt override
         k = self.progress
+        # Start measuring at the first actual paint. Otherwise that picture
+        # waits two refresh periods before the first visible change.
+        if self._last is None and self._timer.isActive():
+            self._last = time.perf_counter()
         if k >= 1.0 and not self.enter:
             return
         painter = QPainter(self)
@@ -632,6 +660,7 @@ class PageHold(QWidget):
         self.wait = bool(wait)
         self.immediate = immediate
         self.paint_clock = None
+        self.reveal_live = False
         self.progress = 0.0
         self._capturing = False
         self._elapsed = 0.0
@@ -709,6 +738,14 @@ class PageHold(QWidget):
             elif (p := self.paint_clock.step()) is not None:
                 self.progress = p
                 self._elapsed = self.paint_clock.elapsed_ms / 1000
+                if self.reveal_live:
+                    # Expose the real destination in its own backing store. The
+                    # outgoing opaque child is translated, never resized.
+                    x = round(self.width() * self.choreo.progress(self._elapsed * 1000))
+                    if x >= self.width():
+                        self.finish()
+                        return
+                    self.move(x, 0)
                 self.update()
             return
         if self._last is None:                 # the clock starts at the first frame the GUI gets to
@@ -756,6 +793,15 @@ class PageHold(QWidget):
                     self.choreo.prepare(self)
             except Exception:  # noqa: BLE001 - use the regular page fade
                 self.choreo = None
+        self.reveal_live = bool(self.immediate and getattr(self.choreo, 'reveal_live', False))
+        if self.reveal_live:
+            # Home stays at its native client origin even at fractional DPI. Its
+            # last frame is the live widget, so there is no snapshot to swap out.
+            self.phase = 'fade'
+            self.paint_clock = PaintedMotion(self.choreo.total_ms, _frame_ms(self))
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            self.update()
+            return
         # The stack as it will look without this widget: for the render this widget draws nothing
         # and is not opaque, so everything under it is painted into the picture.
         self._capturing = True
@@ -775,7 +821,7 @@ class PageHold(QWidget):
         if callable(ready):
             ready(picture)
         self.phase = 'fade'
-        if self.immediate and self.choreo is not None:
+        if self.choreo is not None:
             self.paint_clock = PaintedMotion(self.choreo.total_ms, _frame_ms(self))
         self._began = time.perf_counter()
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)   # the page is what is seen now
@@ -817,6 +863,11 @@ class PageHold(QWidget):
         if self._capturing:
             return
         painter = QPainter(self)
+        if self.reveal_live:
+            draw_picture(painter, QPoint(), self.old)
+            painter.end()
+            self.paint_clock.painted()
+            return
         if self.choreo is not None and self.new is not None:
             self.choreo.paint(painter, self, self._elapsed * 1000)
             painter.end()
@@ -985,12 +1036,17 @@ class PageMotion:
         place = self.layout_at(ms)
         painter.save()
         painter.setClipRect(self.area)
+        # Do not paint the underlay and its dim behind the opaque arriving page.
+        painter.save()
+        painter.setClipRect(QRectF(area.left(), area.top(), max(0., place['top'][1] - area.left()),
+                                   area.height()), Qt.ClipOperation.IntersectClip)
         painter.fillRect(area, self.ground or self.background or hold.palette().window().color())
         role, x = place['under']
         picture = pictures[role]
         draw_picture(painter, QPointF(x, area.top()), picture, _source(self.area, picture.devicePixelRatio() or 1.0))
         if place['dim'] > 0.0:
             painter.fillRect(area, QColor(0, 0, 0, round(255 * place['dim'])))
+        painter.restore()
         role, x = place['top']
         if x < area.right() + 1:
             self._shadow(painter, x, place['shadow'])
@@ -1126,9 +1182,15 @@ def _logical_size(picture: QPixmap):
     return QSizeF(picture.width() / ratio, picture.height() / ratio)
 
 
+def _pixel_rect(rect: QRect, ratio: float) -> QRect:
+    """Round shared edges once (Qt nearest), not origins and widths independently."""
+    start = (QPointF(rect.topLeft()) * ratio).toPoint()
+    stop = (QPointF(rect.x() + rect.width(), rect.y() + rect.height()) * ratio).toPoint()
+    return QRect(start.x(), start.y(), stop.x() - start.x(), stop.y() - start.y())
+
+
 def _source(rect: QRect, ratio: float):
-    from PySide6.QtCore import QRectF
-    return QRectF(rect.x() * ratio, rect.y() * ratio, rect.width() * ratio, rect.height() * ratio)
+    return QRectF(_pixel_rect(rect, ratio))
 
 
 def page_parts(page: QWidget, stack: QWidget, keep: QRect | None = None, limit: int | None = None) -> list:
@@ -1395,7 +1457,9 @@ class _ShowHideFade(QObject):
             pixmap = widget.grab()
             if pixmap.isNull():
                 return False
-        overlay = PageCrossfade(host, pixmap, step_back=kind == QEvent.Type.Hide, floating=True, global_rect=rect)
+        # Keep large exits at native resolution while the video is revealed.
+        step_back = kind == QEvent.Type.Hide and widget.width() * widget.height() <= 420_000
+        overlay = PageCrossfade(host, pixmap, step_back=step_back, floating=True, global_rect=rect)
         if kind == QEvent.Type.Show and widget.property('enterMotion'):
             # The workbench's loading card: a step inside (``PageCrossfade.enter_workbench``).
             incoming = None
@@ -1631,9 +1695,13 @@ class PanelSlide(QWidget):
         if self.clock.finished:
             self.finish()
         elif (p := self.clock.step()) is not None:
+            previous = self.amount
             self.progress = self._curve.valueForProgress(p)
             self.amount = self.initial + (float(self.entering) - self.initial) * self.progress
-            self.update()
+            # The exposed backdrop is fixed. Repaint the union of the two
+            # visible strips so the trailing edge clears on a reversal too.
+            width = min(self.width(), round(max(previous, self.amount) * self.width()) + 2)
+            self.update(0 if self.side == 'left' else self.width() - width, 0, width, self.height())
 
     def finish(self):
         from shiboken6 import isValid
@@ -1736,6 +1804,8 @@ class PanelMorph(QWidget):
         self.panel_rect = QRect(panel_rect)
         self.column_old = QRect(column_old)
         self.column_new = QRect(column_new)
+        self._moving = self.column_old.united(self.column_new).united(self.panel_rect)
+        self._damage = self._moving.translated(-self.area.topLeft()).intersected(self.rect())
         native = surface_old is not None and QRect(surface_old) != QRect(column_old)
         self.surface_old = QRect(surface_old or column_old)
         self.surface_new = QRect(surface_new or column_new)
@@ -1755,7 +1825,7 @@ class PanelMorph(QWidget):
         _keep_heap_quiet()
         self.amount = self._curve.valueForProgress(self.clock.first_interval())
         self._timer.start(self.clock.refresh_ms)
-        self.repaint()
+        self.repaint(self._damage)
 
     def _step(self):
         _keep_heap_quiet()
@@ -1765,7 +1835,7 @@ class PanelMorph(QWidget):
             self.finish()
         elif (p := self.clock.step()) is not None:
             self.amount = self._curve.valueForProgress(p)
-            self.update()
+            self.update(self._damage)
 
     def finish(self):
         from shiboken6 import isValid
@@ -1794,8 +1864,12 @@ class PanelMorph(QWidget):
         painter = QPainter(self)
         origin = QPointF(-self.area.x(), -self.area.y())
         ratio = self.old.devicePixelRatio() or 1.0
-        draw_picture(painter, QPointF(0, 0), self.old, _source(self.area, ratio))
-        if self.panel_picture is None or self.clock is None:
+        initial = self.panel_picture is None or self.clock is None
+        if initial or not self._damage.contains(_event.rect()):
+            # On expose, restore the stationary columns too. The moving
+            # rectangle is fully covered by the opaque stage below.
+            draw_picture(painter, QPointF(0, 0), self.old, _source(self.area, ratio))
+        if initial:
             painter.end()
             return
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
@@ -1807,8 +1881,7 @@ class PanelMorph(QWidget):
             surface.setRight(min(surface.right(), panel_x))
         else:
             surface.setLeft(max(surface.left(), panel_x + self.panel_rect.width()))
-        span = QRectF(self.column_old).united(QRectF(self.column_new)).united(QRectF(self.panel_rect))
-        painter.fillRect(span.translated(origin), self.stage)
+        painter.fillRect(QRectF(self._moving).translated(origin), self.stage)
         # The old video picture fitted into the surface keeping its proportions, as the player
         # letterboxes it: the similarity that takes the old fitted rectangle to the current one
         # carries the detected picture, so the first frame is exactly the old screen.
@@ -2130,8 +2203,17 @@ def has_visible_native_child(widget: QWidget) -> bool:
     """A visible native child window (video) under ``widget``: an overlay could not cover it."""
     if widget is None:
         return False
-    return any(child.testAttribute(Qt.WidgetAttribute.WA_NativeWindow) and child.isVisible()
-               for child in widget.findChildren(QWidget))
+    from PySide6.QtWidgets import QStackedWidget
+    window = widget.window()
+    pages = getattr(window, 'pages', None)
+    branch = widget.currentWidget() if isinstance(widget, QStackedWidget) and widget is pages else widget
+    if branch is None:
+        return False
+    if branch is not widget and branch.testAttribute(Qt.WidgetAttribute.WA_NativeWindow) and branch.isVisible():
+        return True
+    return any(child is not pages and child.testAttribute(Qt.WidgetAttribute.WA_NativeWindow)
+               and child.isVisible() and child.window() is window
+               for child in branch.findChildren(QWidget))
 
 
 _has_visible_native_child = has_visible_native_child
@@ -2156,20 +2238,43 @@ class StackFades(QObject):
         stack = watched.parentWidget() if isinstance(watched, QWidget) else None
         if stack is None or not _is_stack_page(stack, watched):
             return False
+        # Tool pages include nested tab stacks created after the workspace.
+        # Check ownership before even capturing an outgoing surface.
+        owner = stack
+        while owner is not None and not owner.isWindow():
+            if owner.property('instantToolPages'):
+                return False
+            owner = owner.parentWidget()
         key = _key(stack)
         if kind == QEvent.Type.Hide:
             if (key in _OWNED or not stack.isVisible() or stack.property('transitionMotion') is False
-                    or key in self._pending or _ACTIVE_FADES or any(_OWNED)):
-                return False               # a page fade is already showing: one layer at a time
-            pixmap = capture_region(stack, minimum=self.MIN_SIZE)
+                    or key in self._pending or any(_OWNED)):
+                return False
+            if _ACTIVE_FADES:
+                # Reverse a tab switch from its current composite. Never
+                # interrupt the main window's hold or an unrelated panel.
+                old = next(iter(_ACTIVE_FADES))
+                if (len(_ACTIVE_FADES) != 1 or not isinstance(old, PageCrossfade)
+                        or old.target is not stack or old.floating or old.enter
+                        or not old.testAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)):
+                    return False
+                pixmap = old.grab() if enabled() else None
+                old.finish()
+            else:
+                pixmap = capture_region(stack, minimum=self.MIN_SIZE)
             if pixmap is not None:
-                self._pending[key] = (stack, pixmap, time.perf_counter())
-                QTimer.singleShot(200, lambda key=key: self._pending.pop(key, None))   # no new page came
+                at = time.perf_counter()
+                self._pending[key] = (stack, pixmap, at)
+                def expire():
+                    pending = self._pending.get(key)
+                    if pending is not None and pending[2] == at:
+                        self._pending.pop(key)
+                QTimer.singleShot(200, self, expire)
         elif kind == QEvent.Type.Show:
             pending = self._pending.pop(key, None)
             if pending is not None and time.perf_counter() - pending[2] < 0.2:
                 stack_, pixmap, _at = pending
-                QTimer.singleShot(0, lambda s=stack_, p=pixmap: _start_if_alive(s, p))
+                QTimer.singleShot(0, stack_, lambda: _start_if_alive(stack_, pixmap, watched))
         return False
 
 
@@ -2178,9 +2283,10 @@ def _is_stack_page(stack, page) -> bool:
     return isinstance(stack, QStackedWidget) and stack.indexOf(page) >= 0
 
 
-def _start_if_alive(stack, pixmap):
+def _start_if_alive(stack, pixmap, page):
     from shiboken6 import isValid
-    if isValid(stack) and stack.isVisible() and not _ACTIVE_FADES:
+    if (isValid(stack) and stack.isVisible() and not _ACTIVE_FADES and enabled()
+            and isValid(page) and stack.currentWidget() is page and _key(stack) not in _OWNED):
         start_page_crossfade(stack, pixmap)
 
 
@@ -2230,6 +2336,16 @@ class _Ghost(QWidget):
             self.setGeometry(QRect(self.cover.mapFromGlobal(area.topLeft()), area.size()))
         else:
             self.setGeometry(area)
+
+    def move_picture(self, rect: QRectF) -> None:
+        previous, self.rect_now = self.rect_now, rect
+        if self.parts:
+            self.update()
+            return
+        # Both the old edge and the new one must be flushed. The rest of
+        # the transparent flight window did not change.
+        damage = previous.united(rect).toAlignedRect().adjusted(-2, -2, 2, 2)
+        self.update(damage.translated(-self.area.topLeft()))
 
     def appear(self) -> None:
         if self.cover is not None:
@@ -2327,6 +2443,8 @@ class _Flight:
         self.k = 0.0
         self.vel = 0.0
         self.backdrop = None
+        self.start_opacity = ghost.opacity
+        self.closing_dialog = None
         self.clock = 0.0               # seconds of motion played (busy frames do not skip ahead)
 
     def bind_backdrop(self, backdrop, *, opacity=0.0):
@@ -2339,9 +2457,8 @@ class _Flight:
     def advance_settings(self, now: float) -> bool:
         p = min(1.0, (now - self.started) * 1000 / tokens.SETTINGS_TRANSITION.ms)
         k = self.curve.valueForProgress(p)
-        self.ghost.rect_now = _lerp_rect(self.start, self.end, k)
         self.ghost.opacity = self.start_opacity + (float(self.opening) - self.start_opacity) * k
-        self.ghost.update()
+        self.ghost.move_picture(_lerp_rect(self.start, self.end, k))
         alpha = self.backdrop.ALPHA if self.opening else 0
         self.backdrop.set_progress(self.start_alpha + (alpha - self.start_alpha) * k)
         return p < 1.0
@@ -2370,15 +2487,15 @@ class _Flight:
             self.k = easing_curve(tokens.DIALOG_OPEN).valueForProgress(p)
             done = p >= 1.0
             fade = easing_curve(tokens.DIALOG_FADE_IN)
-            self.ghost.opacity = fade.valueForProgress(min(1.0, self.clock * 1000 / tokens.DIALOG_FADE_IN.ms))
+            alpha = fade.valueForProgress(min(1.0, self.clock * 1000 / tokens.DIALOG_FADE_IN.ms))
+            self.ghost.opacity = self.start_opacity + (1 - self.start_opacity) * alpha
         else:
             p = min(1.0, self.clock * 1000 / tokens.DIALOG_OUT.ms)
             from .motion_tokens import easing_curve
             self.k = easing_curve(tokens.DIALOG_OUT).valueForProgress(p)
-            self.ghost.opacity = 1.0 - self.k
+            self.ghost.opacity = self.start_opacity * (1.0 - self.k)
             done = p >= 1.0
-        self.ghost.rect_now = _lerp_rect(self.start, self.end, 1.0 if done and self.opening else self.k)
-        self.ghost.update()
+        self.ghost.move_picture(_lerp_rect(self.start, self.end, 1.0 if done and self.opening else self.k))
         return not done
 
 
@@ -2505,9 +2622,13 @@ class DialogMotion(QObject):
             return True
         previous = self._flights.get(key)
         unified = bool(getattr(dialog, 'UNIFIED_TRANSITION', False))
-        if not unified or previous is None or previous.opening or not self.eligible(dialog):
+        eligible = self.eligible(dialog)
+        reversing = (previous is not None and not previous.opening and
+                     ((unified and previous.backdrop is not None) or
+                      (not unified and previous.closing_dialog is not None and previous.closing_dialog() is dialog)))
+        if not reversing or not eligible:
             self._drop(key, restore=True)
-        if not self.eligible(dialog):
+        if not eligible:
             return False
         _keep_heap_quiet()
         origin = self._origin()
@@ -2551,9 +2672,10 @@ class DialogMotion(QObject):
                 backdrop.set_progress(backdrop.ALPHA)
             return
         opacity = 0.0
-        if unified and previous is not None and not previous.opening:
+        if previous is not None and not previous.opening:
             start = QRectF(previous.ghost.rect_now)
-            backdrop.set_progress(previous.backdrop.alpha)
+            if unified and previous.backdrop is not None:
+                backdrop.set_progress(previous.backdrop.alpha)
             opacity = previous.ghost.opacity
             self._drop(key, restore=False)
         elif origin is not None:
@@ -2566,10 +2688,10 @@ class DialogMotion(QObject):
         # their parts and were see-through until they had fully appeared): no section cascade any
         # more - the window comes in as one piece.
         ghost = _Ghost(pixmap, area, _dialog_cover(dialog, area))
+        ghost.opacity = opacity
         flight = _Flight(self, dialog, ghost, start, QRectF(full), opening=True)
         ghost.rect_now = start
         if unified:
-            ghost.opacity = opacity
             flight.bind_backdrop(backdrop, opacity=ghost.opacity)
         ghost.appear()
         self._flights[key] = flight
@@ -2596,30 +2718,46 @@ class DialogMotion(QObject):
             if surface is not None:
                 surface.finish(cancelled=True)
             return False
-        self._opening_requests.pop(key, None)
+        pending = self._opening_requests.pop(key, None)
         backdrop = getattr(dialog, '_modal_backdrop', None)
         if backdrop is not None and backdrop.flight_owned:
             return self._close_settings(dialog, backdrop, key)
-        self._drop(key, restore=True)
         origin = self._origins.pop(key, None)
         owner = dialog.parentWidget().window() if dialog.parentWidget() is not None else None
         if not self.eligible(dialog) or (owner is not None and (owner.isMinimized() or not owner.isVisible())):
+            self._drop(key, restore=True)
             _restore(dialog)
             return False
         full = QRect(dialog.frameGeometry())
-        pixmap = dialog.grab()
-        _restore(dialog)
-        if pixmap.isNull():
-            return False
         end = _shrunk_into(origin, full) if origin is not None else QRectF(
             full.center().x() - full.width() * 0.48, full.center().y() - full.height() * 0.48 + 6,
             full.width() * 0.96, full.height() * 0.96)
-        area = QRectF(full).united(end).toAlignedRect().adjusted(-4, -4, 4, 4)
-        ghost = _Ghost(pixmap, area, _dialog_cover(dialog, area))
-        ghost.opacity = 1.0
-        ghost.rect_now = QRectF(full)
-        ghost.appear()
-        flight = self._flights[key] = _Flight(self, None, ghost, QRectF(full), end, opening=False)
+        previous = self._flights.get(key)
+        if previous is not None and previous.opening and previous.backdrop is None:
+            # The only picture on screen is still moving. Reverse that same
+            # picture without grabbing the live dialog at full size.
+            ghost = previous.ghost
+            if not QRectF(ghost.area).contains(end):
+                ghost.place(QRectF(ghost.area).united(end).toAlignedRect())
+            _restore(dialog)
+        elif pending is not None:
+            # Hidden before its first picture. A previous closing flight,
+            # if any, is already moving in the requested direction.
+            _restore(dialog)
+            return False
+        else:
+            self._drop(key, restore=True)
+            pixmap = dialog.grab()
+            _restore(dialog)
+            if pixmap.isNull():
+                return False
+            area = QRectF(full).united(end).toAlignedRect().adjusted(-4, -4, 4, 4)
+            ghost = _Ghost(pixmap, area, _dialog_cover(dialog, area))
+            ghost.opacity = 1.0
+            ghost.rect_now = QRectF(full)
+            ghost.appear()
+        flight = self._flights[key] = _Flight(self, None, ghost, QRectF(ghost.rect_now), end, opening=False)
+        flight.closing_dialog = weakref.ref(dialog)
         flight.owner = owner
         self._run(ghost)
         return True
@@ -2765,6 +2903,11 @@ class DialogMotion(QObject):
             return bool(self._flights or self._surfaces)
         key = _key(dialog)
         return key in self._flights or key in self._surfaces
+
+
+def recent_transition(seconds: float) -> bool:
+    """Include the quiet gaps between successive clicks on panels or tabs."""
+    return time.perf_counter() - _last_transition < seconds
 
 
 def motion_playing() -> bool:

@@ -268,6 +268,8 @@ def _run_streaming_process_impl(command, *, cwd=None, on_line=None, cancelled=No
     )
     tail: list[str] = []
     state = {"last_line": time.monotonic(), "stall_killed": False, "cancelled": False}
+    from ..exports.stuck_watch import StuckWatch, stuck_failure
+    alive = StuckWatch(getattr(process, 'pid', None), fed=bool(stdin_feeder)) if separate and not stall_timeout else None
     finished = threading.Event()
     cleanup_lock = threading.Lock()
     cleanup_done = False
@@ -309,6 +311,10 @@ def _run_streaming_process_impl(command, *, cwd=None, on_line=None, cancelled=No
                     return
                 if stall_timeout and time.monotonic() - state["last_line"] > float(stall_timeout):
                     state["stall_killed"] = True
+                    cleanup()
+                    return
+                if alive is not None and alive.stuck():
+                    state['stuck'] = True
                     cleanup()
                     return
         except BaseException as exc:
@@ -387,6 +393,8 @@ def _run_streaming_process_impl(command, *, cwd=None, on_line=None, cancelled=No
             if line:
                 if separate:
                     evidence.feed(channel, line)
+                    if alive is not None and channel == 'stdout':
+                        alive.line(line)
                 else:
                     evidence.feed('stderr',line)
                     tail.append(line)
@@ -421,6 +429,8 @@ def _run_streaming_process_impl(command, *, cwd=None, on_line=None, cancelled=No
                 feeder.join(timeout=10)
     if state['cancelled'] or (cancelled and cancelled()):
         raise InterruptedError("render cancelled")
+    if 'stuck' in state:
+        raise stuck_failure(command, alive, evidence.result())
     if 'feeder_error' in state:
         raise state['feeder_error']
     if state["stall_killed"]:
@@ -1262,7 +1272,7 @@ class AdvancedRendererBackend:
         from ..exports.export_acceleration import advanced_selection
         advanced_selection(job)
         from ..exports.parallel_video_export import requested_segments
-        if requested_segments(job) > 1:
+        if requested_segments(job) > 1 and not static_graph_project(project):
             note_export('parallel_selection', dict(requested_segments=2, segments=1,
                 reason='advanced captions use their dedicated compositor; native video partitioning is not enabled'))
             if progress: progress({'notice':'高级字幕使用专用合成路线，本次不启用双路视频加速。'})

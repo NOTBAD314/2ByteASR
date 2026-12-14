@@ -369,6 +369,16 @@ class ObjectMask:
         fraction = eased((ms-left.ms)/(right.ms-left.ms),left.ease)
         return _region(left.shape,right.shape,fraction,tuple(size),feather,expand,invert,self.edge if styled else 0)
 
+    def moment(self, ms):
+        """What of ``ms`` the mask's area depends on: None out of its range, the number of a key while it rests
+        there, ``ms`` itself on the way between two."""
+        if not self.active_at(ms):
+            return None
+        index = bisect_left(self.keys, ms, key=lambda key: key.ms)
+        if not 0 < index < len(self.keys) or self.keys[index].ms == ms or self.keys[index-1].shape == self.keys[index].shape:
+            return 'key', min(index, len(self.keys)-1)
+        return ms
+
     def alpha(self, ms, size, *, styled=True, ignore_range=False):
         bounds, alpha, outside = self.region_alpha(ms,size,styled=styled,ignore_range=ignore_range)
         x,y,r,b = bounds

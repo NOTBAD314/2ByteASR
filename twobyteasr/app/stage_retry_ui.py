@@ -56,7 +56,14 @@ def open_failed_stage_review(studio,report,options=None):
             item=layout.itemAt(index)
             if item.widget():item.widget().hide()
             elif item.layout():hide_controls(item.layout())
-    hide_controls(dialog.layout().itemAt(0).layout())
+    # The shared review dialog now starts with a text-target widget.
+    # Locate the glossary controls by their contents, not a slot number.
+    dialog.text_targets.hide()
+    for index in range(dialog.layout().count()):
+        controls = dialog.layout().itemAt(index).layout()
+        if controls is not None and controls.indexOf(dialog.terms_libraries) >= 0:
+            hide_controls(controls)
+            break
     dialog.preview_button.hide()
     tree=QTreeWidget();tree.setHeaderLabels(['阶段','状态','影响字幕','原因 / 结果']);tree.setMinimumHeight(130)
     tree.setRootIsDecorated(False);tree.setColumnWidth(0,110);tree.setColumnWidth(1,160);tree.setColumnWidth(2,90)

@@ -7,14 +7,14 @@ profiles, not Studio projects (.2byteproj).
 from __future__ import annotations
 
 import copy
-import json
 import os
-import tempfile
 import uuid
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
+
+from ..storage import kept_copy
 
 
 SCHEMA_VERSION = 2
@@ -78,20 +78,7 @@ def project_profiles_path(base: str | os.PathLike[str] | None = None) -> Path:
 
 
 def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            json.dump(payload, stream, ensure_ascii=False, indent=2)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    except Exception:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    kept_copy.write_json(path, payload)
 
 
 def _unique_strings(values: Iterable[object]) -> list[str]:
@@ -174,14 +161,10 @@ class ProjectProfileStore:
 
     def _load_payload(self) -> dict[str, Any]:
         try:
-            raw = self.path.read_text(encoding="utf-8-sig")
-        except OSError:
-            raw = ""
-        self._backup_v1_once(raw)
-        try:
-            payload = json.loads(raw)
-        except (ValueError, TypeError):
+            payload = kept_copy.load(self.path) or {}
+        except (OSError, ValueError):
             payload = {}
+        self._backup_v1_once(payload)
         profiles = payload.get("profiles", []) if isinstance(payload, dict) else []
         return {
             "schema_version": SCHEMA_VERSION,
@@ -190,23 +173,15 @@ class ProjectProfileStore:
             "last_started_profile": copy.deepcopy(payload.get("last_started_profile", {})) if isinstance(payload, dict) else {},
         }
 
-    def _backup_v1_once(self, raw: str) -> None:
+    def _backup_v1_once(self, existing: dict) -> None:
         """v1→v2（新增 asr_config 快照）迁移留痕：首次读到旧版本文件时做一次性备份。"""
-        if not raw:
-            return
-        try:
-            existing = json.loads(raw)
-        except (ValueError, TypeError):
-            return
-        if not isinstance(existing, dict) or existing.get("schema_version", 1) >= 2:
-            return
-        if not existing.get("profiles"):
+        if existing.get("schema_version", 1) >= 2 or not existing.get("profiles"):
             return
         backup = self.path.with_name(self.path.stem + ".v1.json")
         if backup.exists():
             return
         try:
-            backup.write_text(raw, encoding="utf-8")
+            backup.write_bytes(self.path.read_bytes())
         except OSError:
             pass
 

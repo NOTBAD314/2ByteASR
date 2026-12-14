@@ -408,10 +408,14 @@ QPushButton {{ min-height: 26px; padding: 0 10px; font-size: 12px; }}
             bar.setValue(0)
         elif state == "Completed":
             from .picture_notices import warning_lines
-            text = "\n".join([tr("已完成"), *warning_lines(row.get("picture_fallback_frames", 0), row.get("hdr_8bit"))])
+            text = "\n".join([tr("已完成"), *map(tr, row.get("fallbacks", ())),
+                              *warning_lines(row.get("picture_fallback_frames", 0), row.get("hdr_8bit"),
+                                             row.get("puppet_fallback_frames", 0))])
         elif state == "Failed":
             first = (row["error"] or "").strip().splitlines()[0] if (row["error"] or "").strip() else ""
             text = tr("失败：{reason}", reason=first[:160])
+            if row.get("retry_cpu"):
+                text += "\n" + tr("点「重试」会改用 CPU 编码重做，时间会长一些，画质和文件大小可能略有不同。")
             status.setToolTip(row["error"] or "")
             tone = "danger"
         else:

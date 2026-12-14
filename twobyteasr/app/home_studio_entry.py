@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, Signal, QTimer
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QImage, QImageReader, QLinearGradient, QPainter,
-                           QPainterPath, QPen)
+                           QPainterPath, QPen, QRegion)
 from PySide6.QtWidgets import QFrame, QSizePolicy, QToolButton, QWidget
 
 from .ui_zoom import px as _zpx  # painted text follows the interface zoom
@@ -108,13 +108,16 @@ class _HoverButton(QToolButton):
 
     def enterEvent(self, event):
         self._hovered = True
-        self.update()
+        self._update_hover()
         super().enterEvent(event)
 
     def leaveEvent(self, event):
         self._hovered = False
-        self.update()
+        self._update_hover()
         super().leaveEvent(event)
+
+    def _update_hover(self):
+        self.update()
 
 
 def _entry_meta(entry):
@@ -144,6 +147,12 @@ class RecentProjectHero(_HoverButton):
 
     def minimumSizeHint(self):
         return QSize(200, 150)
+
+    def _update_hover(self):
+        # Only the rounded outline changes. Leave the cover, scrim and
+        # project name in the backing store, including on a 4K desktop.
+        r = self.rect()
+        self.update(QRegion(r) - QRegion(r.adjusted(8, 8, -8, -8)))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

@@ -251,7 +251,7 @@ def test_engine_answers_hello_over_stdio(tmp_path, parent_package):
                         + process.stderr.read().decode('utf-8', 'replace')[-3000:])
         reply = json.loads(line.decode('utf-8'))
         assert reply == {'id': 1, 'ok': True,
-                         'result': {'engine': _engine_version(), 'protocol': 3, 'formats': [1]}}
+                         'result': {'engine': _engine_version(), 'protocol': 4, 'formats': [1]}}
         process.stdin.close()
         assert process.wait(timeout=5) == 0
         assert process.stderr.read() == b''
@@ -309,7 +309,7 @@ def test_engine_started_from_the_installed_pack_draws_a_deformed_frame(tmp_path,
         with engine_process.start() as engine:
             assert Path(engine_process.optional_components.entry_path(engine_process.CORE)).is_relative_to(
                 oc.install_dir(engine_process.CORE))
-            assert engine.info['engine'] == _engine_version() and engine.info['protocol'] == 3
+            assert engine.info['engine'] == _engine_version() and engine.info['protocol'] == 4
             opened = engine.call('open', doc=doc, document=document,
                                  textures=[{'id': 't0', 'path': str(texture), 'sha256': _sha256(png)}])
             assert opened['meshes'] == 1 and opened['pins'] == 3 and opened['triangles'] > 20

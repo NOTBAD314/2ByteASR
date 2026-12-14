@@ -139,6 +139,7 @@ class LayerGeometry:
         self.project = None
         self.entries = {}          # cue id -> (transform object, signature, {layer: values | None})
         self.serial = 0            # changes whenever the stored answers do
+        self.last_inspection = None
 
     # --- keeping it true ---------------------------------------------------------------------
     def bind(self, project):
@@ -148,6 +149,7 @@ class LayerGeometry:
         return self
 
     def clear(self):
+        self.last_inspection = None
         if self.entries:
             self.entries = {}
         self.serial += 1
@@ -173,6 +175,7 @@ class LayerGeometry:
         for cue in read_selected(project, snapshot):
             if (layers := snapshot[cue.id]) is not None:
                 self.entries[cue.id] = (cue.transform, _signature(cue), layers)
+        self.last_inspection = None
         self.serial += 1
 
     def relink(self, project, transforms, known):
@@ -185,6 +188,7 @@ class LayerGeometry:
                     self.entries[cue.id] = (transforms[cue.id], _signature(cue), layers)
                 else:
                     self.entries.pop(cue.id, None)
+        self.last_inspection = None
         self.serial += 1
 
     def known(self, cue):
@@ -225,12 +229,12 @@ class LayerGeometry:
     def usable(self, project):
         return _World(project).direct
 
-    def missing(self, project, cue_ids):
+    def missing(self, project, cue_ids, *, selected=None):
         """Whether a measurement would tell something new about these captions."""
         world = _World(project)
         if not world.direct:
             return False
-        for cue in read_selected(project, cue_ids):
+        for cue in (read_selected(project, cue_ids) if selected is None else selected):
             if not world.plain(cue):
                 continue
             for layer in LAYERS:
@@ -239,7 +243,7 @@ class LayerGeometry:
                     return True
         return False
 
-    def summary(self, project, cue_ids, language, fallback=None):
+    def summary(self, project, cue_ids, language, fallback=None, *, selected=None):
         """The inspector's (first values, mixed keys) of these captions, or MISS.
 
         A value that is not known yet is taken from ``fallback`` (the summary
@@ -252,7 +256,7 @@ class LayerGeometry:
             return MISS
         layer = 'original' if language == 'linked' else language
         first, mixed, unknown = None, set(), set()
-        for cue in read_selected(project, cue_ids):
+        for cue in (read_selected(project, cue_ids) if selected is None else selected):
             if not world.plain(cue):
                 return MISS
             value = self.everything(cue, layer, world)

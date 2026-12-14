@@ -1197,6 +1197,7 @@ def _tools() -> dict:
     from .bunny_actions import PAGES
     from .bunny_subtitle_tools import tools as subtitle_tools
     from .bunny_fx_tools import tools as fx_tools
+    from .bunny_puppet_tools import tools as puppet_tools
     color_tools = (
         Tool('open_color_panel', '{}', '工作台：打开平铺的调色、LUT 和双示波器面板', lambda w,a:_color_tool(w,a,'color'), acts=True),
         Tool('list_studio_plugins', '{"query":"", "offset":0}', '查询本机已启用目录中的 OpenFX、着色器、LUT 和 Premiere 预设；返回挂载 ID', lambda w,a:_color_tool(w,a,'list')),
@@ -1234,6 +1235,7 @@ def _tools() -> dict:
         Tool('forget', '{"id": 3}', '忘掉一条记忆（编号见「兔白记住的小兔纸」）', _forget),
         *subtitle_tools(),
         *fx_tools(),
+        *puppet_tools(),
         Tool('read_cues', '{"from": 37, "count": 10}', f'工作台：读字幕（第几条开始、几条，最多 {READ_LIMIT} 条；不填 from 就读播放头附近）：时间、说话人、原文、译文、是否待检查', _read_cues),
         Tool('find_cues', '{"text": "派门"}', '工作台：找包含某些字的字幕（原文或译文），列出第几条', _find_cues),
         Tool('project_info', '{}', '工作台：工程概况：说话人和各自条数、译文有多少、待检查几条、素材和音轨、词库、有没有没保存的修改', _project_info),
@@ -1580,7 +1582,8 @@ COMPACT = frozenset({'propose_change', 'disable_change', 'list_changes', 'ui_wid
                      'term_task', 'check_library', 'import_terms_file', 'list_folder', 'read_file', 'write_file',
                      'save_recipe', 'use_recipe', 'learned_edits', 'estimate_cost', 'usage', 'start_task',
                      'recent_results', 'recent_projects',
-                     'edit_file', 'export_subtitles', 'script_guide', 'read_change', 'edit_script'})
+                     'edit_file', 'export_subtitles', 'script_guide', 'read_change', 'edit_script',
+                     'puppet_import', 'puppet_face', 'puppet_clear_faces'})
 SHORT_SUMMARY = 34
 
 

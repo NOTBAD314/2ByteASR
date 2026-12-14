@@ -283,6 +283,25 @@ def test_install_ready_remove(model_root, tmp_path, monkeypatch, pack_server, ki
     assert oc.installed_size(CORE) == 0
 
 
+def test_a_relative_source_starts_at_the_install_folder(model_root, tmp_path, monkeypatch):
+    import dataclasses
+    pack = build_pack(tmp_path / 'packs' / 'core.zip')
+    app = tmp_path / 'dist' / 'app'
+    app.mkdir(parents=True)
+    (app / 'dependencies.lock.json').write_text('{}', 'utf-8')
+    paths = dataclasses.replace(oc.get_runtime_paths(), install_root=app)
+    monkeypatch.setattr(oc, 'get_runtime_paths', lambda: paths)
+    monkeypatch.chdir(tmp_path)                         # the current folder plays no part
+    missing = f'packs/{pack.path.name}'
+    use_lock(tmp_path, monkeypatch, {CORE: core_entry(pack, [missing])})
+    with pytest.raises(oc.ComponentError) as caught:
+        oc.install(CORE)
+    assert caught.value.code == 'download_failed'
+    use_lock(tmp_path, monkeypatch, {CORE: core_entry(pack, [missing, f'../../{missing}'])})
+    oc.install(CORE)
+    assert oc.status(CORE) == 'ready' and oc.entry_path(CORE) is not None
+
+
 def test_without_a_main_python_the_download_says_what_to_do(model_root, tmp_path, monkeypatch):
     """The downloader command is the model downloader's (repository_download.downloader_command,
     2026-12-10); without a main Python it still ends as this module's own download_failed."""

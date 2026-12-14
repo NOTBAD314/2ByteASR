@@ -41,6 +41,8 @@ def park(path,project,store,consistency):
     if runtime is None or runtime.has_subscribers or runtime._active is not None:return
     try:key=identity(path)
     except OSError:return
+    if getattr(project, '_studio_disk_version', key) != key:
+        return  # never park a stale view under another writer's file identity
     estimate=key[3]*8
     if estimate>budget()*2:return
     with _lock:

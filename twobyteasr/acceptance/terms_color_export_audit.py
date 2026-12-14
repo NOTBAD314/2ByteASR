@@ -13,7 +13,7 @@ def start(window, output):
     from PySide6.QtCore import QObject,QTimer,Qt,QPoint
     from PySide6.QtGui import QGuiApplication,QColor,QImage
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication,QDialogButtonBox,QScrollArea,QTableWidgetItem
+    from PySide6.QtWidgets import QApplication,QDialogButtonBox,QScrollArea
     from ..projects.studio_project import load_project,save_project
     from ..caption_style.bilingual_layout import project_display_cues
     from ..caption_style.visual_snapshot import build_visual_cue_snapshot
@@ -157,29 +157,28 @@ def start(window, output):
             yield .5
             home_terms=window.translation_term_libraries
             errors=[]
+            from ..glossary import multilingual_terms
+            made=legacy.create_learned_content('主页日→中术语库')
+            name=multilingual_terms.concept('アリス','ja');name['names']['ja']['aliases']=['アリヌ']
+            name['names']['zh-Hans']=multilingual_terms.name_record('爱丽丝')
+            multilingual_terms.save_concept(legacy,made,name)
             def configure_home_terms():
                 try:
                     manager=QApplication.activeModalWidget()
-                    manager.name.setText('主页日→中术语库')
-                    manager.source.setCurrentIndex(manager.source.findData('ja'))
-                    manager.target.setCurrentIndex(manager.target.findData('zh-Hans'))
-                    manager.enabled.setChecked(True)
-                    manager.table.setRowCount(1)
-                    for column,value in enumerate(('アリス','爱丽丝','アリヌ','')):
-                        manager.table.setItem(0,column,QTableWidgetItem(value))
+                    self.click(manager.rows[made].translate)
                     self.shot('01b-home-translation-library',manager)
-                    self.click(manager.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok))
+                    self.click(manager.use_button)
                 except Exception:
                     errors.append(traceback.format_exc())
                     modal=QApplication.activeModalWidget()
                     if modal is not None:modal.reject()
             QTimer.singleShot(180,configure_home_terms)
-            self.click(home_terms.manage)
+            home_terms.edit()
             self.check('home_library_editor_confirmed',not errors,errors)
             saved_settings,_,_=load_runtime_settings()
             home_policy=saved_settings['glossary'].get('translation_terminology',{})
             self.check('home_directional_defaults_survive_settings_reload',home_policy.get('enabled')
-                and home_policy['libraries'][0]['terms'][0]['target']=='爱丽丝')
+                and home_policy['concept_library_ids']==[made])
             self.check('home_defaults_do_not_replace_source_library_ids',saved_settings['glossary']['enabled_glossary_ids']==old_home_ids)
             window.open_studio_project(os.environ['TWOBYTEASR_STARTUP_PROJECT'])
             yield from self.wait(lambda:page.isVisible() and page._readiness.ready and not page._readiness.active,'return_to_owned_project')
@@ -200,10 +199,9 @@ def start(window, output):
                 try:
                     manager=QApplication.activeModalWidget()
                     self.check('directional_library_editor_has_ja_zh_controls',
-                               manager.source.currentData()=='ja' and manager.target.currentData()=='zh-Hans')
-                    manager.name.setText(manager.name.text()+'（本工程）')
+                               (manager.source_language,manager.target_language)==('ja','zh-Hans'))
                     self.shot('02b-directional-library-editor',manager)
-                    self.click(manager.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok))
+                    self.click(manager.use_button)
                 except Exception:
                     manager_errors.append(traceback.format_exc())
                     modal=QApplication.activeModalWidget()

@@ -22,16 +22,9 @@ from ..i18n import tr
 # Loaded with the watch (the run's first log line), not when the alert has to appear: the window
 # then opens in about 0.1-0.2 s instead of paying for these imports first.
 from ..projects.save_changes_dialog import _Tile
+from ..providers.account_refusal import BALANCE_CATEGORIES as QUOTA_CATEGORIES, BALANCE_TEXT as _QUOTA_TEXT
 from .candy_prompt import CandyPrompt
 
-QUOTA_CATEGORIES = frozenset({'balance', 'insufficient_credits', 'quota_exhausted', 'free_tier_only'})
-
-# Words providers (and our own explanations of them) use for "out of money". Deliberately no bare
-# "402": a log line may say "402 条" or carry a timestamp.
-_QUOTA_TEXT = re.compile(
-    r'Arrearage|欠费|欠費|余额不足|餘額不足|积分不足|積分不足|额度不足|額度不足|免费额度已用完|免費額度已用完'
-    r'|insufficient[ _-]?(?:balance|credits?|quota|funds)|billing_error|good standing'
-    r'|HTTP\s*402|\b402\s+Payment|Payment Required', re.IGNORECASE)
 _MOSS = re.compile(r'\bMOS[SI]\b|MOSI|mosi|moss[_-]', re.IGNORECASE)
 _QWEN = re.compile(r'Arrearage|DashScope|千问|千問|Qwen|百炼|百煉|免费额度|免費額度|good standing', re.IGNORECASE)
 

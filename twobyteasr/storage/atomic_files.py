@@ -11,15 +11,15 @@ import uuid
 
 
 def replace_atomic(temporary, target):
-    """Publish complete bytes, retrying only a brief Windows share lock."""
-    for attempt in range(4):
+    """Publish complete bytes, waiting out a Windows share lock (virus scanner, sync tool) for 0.6 s."""
+    for attempt in range(7):
         try:
             from .guarded_publish import publish_if_guarded
             if not publish_if_guarded(temporary, target):
                 os.replace(temporary, target)
             return
         except PermissionError as exc:
-            if getattr(exc, 'winerror', None) not in (5, 32) or attempt == 3:
+            if getattr(exc, 'winerror', None) not in (5, 32) or attempt == 6:
                 raise
             time.sleep(.01 * (2 ** attempt))
 

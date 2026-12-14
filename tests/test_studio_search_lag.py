@@ -370,3 +370,24 @@ def test_unversioned_edit_and_rollback_between_slices_cannot_mix_snapshot_rows()
         assert d._preview_hits==[]
         assert d._preview_binding is not None and d._preview_binding.matches(p)
     finally:d.reject();page.deleteLater();APP.processEvents()
+
+
+def test_building_the_card_ahead_of_use_leaves_the_keyboard_where_it_was(tmp_path):
+    """Opening the workbench builds the card in the background; V and P then did nothing (2026-12-12)."""
+    from PySide6.QtWidgets import QWidget
+    from tests.test_motion_workflow_ui import close, make_page
+    app, page = make_page(tmp_path)
+    try:
+        page.show(); page.activateWindow(); app.processEvents()
+        page.timeline.setFocus(); app.processEvents()
+        before = app.focusWidget()
+        assert isinstance(before, QWidget)
+        dialog = FindReplaceDialog(page, page, defer_project=True)
+        app.processEvents()
+        assert app.focusWidget() is before and not dialog.isVisible()
+        dialog.present()
+        app.processEvents()
+        assert app.focusWidget() is dialog.find_edit
+        dialog.reject()
+    finally:
+        close(page)

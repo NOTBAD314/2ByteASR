@@ -1066,6 +1066,10 @@ class SubtitleStudioPage(
         from ..diagnostics.navigation_timing import phase
         if self._workspace_ready or self._workspace_steps is None:
             return
+        idle_allowed = getattr(self, '_idle_build_allowed', None)
+        if idle_allowed is not None and not idle_allowed():
+            self._workspace_build_timer.start(180)
+            return
         from ..design.gui_slices import GUI_YIELD
         turn = perf_counter()
         try:
@@ -1078,7 +1082,7 @@ class SubtitleStudioPage(
                     self.workspace_build_progress.emit(stage)
                 if perf_counter() - turn >= 0.004 or self._workspace_steps is None or self._close_requested:
                     break
-            self._workspace_build_timer.start(1)
+            self._workspace_build_timer.start(12 if idle_allowed is not None else 1)
         except StopIteration:
             try:
                 self._finish_workspace_initialization()
@@ -1675,6 +1679,7 @@ class SubtitleStudioPage(
             self._cancel_frame_step(all_pending=True)
         if event_type == QEvent.Type.MouseMove:
             if event.buttons():
+                self._last_editor_input = perf_counter()
                 from ..playback.playback_gc_budget import note_gui_interaction
                 note_gui_interaction()
             return False
@@ -1687,6 +1692,7 @@ class SubtitleStudioPage(
             return False
         if event_type in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick,
                           QEvent.Type.KeyPress, QEvent.Type.Wheel, QEvent.Type.InputMethod):
+            self._last_editor_input = perf_counter()
             from ..playback.playback_gc_budget import note_gui_interaction
             note_gui_interaction()
         if (event_type in (QEvent.Type.KeyPress,QEvent.Type.InputMethod,QEvent.Type.FocusIn)
@@ -2982,7 +2988,8 @@ class SubtitleStudioPage(
         previous = getattr(self,'_caption_presentation_request',None)
         same = previous and previous[0] is self.project
         self._caption_presentation_request = (self.project,advanced or bool(same and previous[1]),force or bool(same and previous[2]))
-        if not timer.isActive(): timer.start(0)
+        if not timer.isActive() or timer.interval():
+            timer.start(0)
 
     def _flush_caption_presentation(self):
         project, advanced, force = self._caption_presentation_request
@@ -3007,7 +3014,13 @@ class SubtitleStudioPage(
                 self.position_overlay.sync_to_video(self.video)
                 self._sync_transform_visual_overlay()
                 self._overlay_cue_id = cue.id
-        if not self._preview_timer.isActive():self._preview_timer.start()
+        if cue_id and getattr(getattr(self, 'cue_controller', None), '_timeline_commit', None) == cue_id:
+            # Opening media calls start(0), which also overwrites QTimer's
+            # interval. Keep the visible scene immediate below, but coalesce
+            # whole-document ASS preparation across a burst of text edits.
+            self._preview_timer.start(80)
+        elif not self._preview_timer.isActive():
+            self._preview_timer.start()
         # Independent/bilingual captions are owned by CaptionScene, so an ASS
         # reload alone cannot refresh their paused pixels. Request this revision
         # now; the existing cache-ready signal publishes the completed scene.
@@ -3180,6 +3193,7 @@ class SubtitleStudioPage(
 
     def _delete_current(self) -> None:
         if self._editing_has_focus():return
+        if self.timeline.puppet_rows is not None and self.timeline.puppet_rows.delete():return
         if self.timeline.active_subtitle_layer == "translation":
             from .studio_translation_edit import clear_translation
             clear_translation(self)
@@ -3469,7 +3483,8 @@ class SubtitleStudioPage(
                 "timeline_track_heights": self.timeline.track_heights(),
                 "layout": {
                     "upper_sizes": self.upper_splitter.sizes(),
-                    "workspace_sizes": self.workspace_splitter.sizes(),
+                    "workspace_sizes": (self.timeline.puppet_rows.divided() if self.timeline.puppet_rows is not None
+                                        else self.workspace_splitter.sizes()),
                     "center_sizes": self.center_splitter.sizes(),
                     "context_collapsed": not self.context_panel.isVisible(),
                     # Keep the legacy numeric meaning for older readers; new
@@ -3496,23 +3511,9 @@ class SubtitleStudioPage(
         """Open the tool panel now for callers that use it immediately."""
         from ..design.transitions import stop_panel_motion
         stop_panel_motion(self.context_panel)
-        self._show_context_panel_now(reveal=False)
-
-    def _show_context_panel_animated(self) -> None:
-        from ..design.transitions import transfer_panel_visibility
-        transfer_panel_visibility(self.context_panel, 'right', True, self._show_context_panel_now)
-        self._mark_context_shown()
-
-    def _mark_context_shown(self) -> None:
-        self.context_expand_button.setChecked(True)
-        action = getattr(self, "workspace_actions", {}).get("context")
-        if action is not None:
-            action.blockSignals(True)
-            action.setChecked(True)
-            action.blockSignals(False)
+        self._show_context_panel_now()
 
     def _show_context_panel_now(self, reveal: bool = False) -> None:
-        was_hidden = not self.context_panel.isVisible()
         self.context_panel.show()
         self.context_drawer.setCurrentIndex(self._last_context_tab)
         self.context_expand_button.setChecked(True)
@@ -3527,18 +3528,10 @@ class SubtitleStudioPage(
             left = max(380, sizes[0])
             context = min(430, max(380, round(total * 0.22)))
             self.upper_splitter.setSizes([left, max(420, total - left - context), context])
-        from ..design.ui_motion import reveal_cue
-        if reveal and was_hidden and getattr(self, '_project_view_state', '') == 'open':
-            reveal_cue(self.context_panel)
 
     def _collapse_context_panel(self, animate: bool = True) -> None:
-        from ..design.transitions import stop_panel_motion, transfer_panel_visibility
         self._last_context_tab = self.context_drawer.currentIndex()
-        if animate:
-            transfer_panel_visibility(self.context_panel, 'right', False, self.context_panel.hide)
-        else:
-            stop_panel_motion(self.context_panel)
-            self.context_panel.hide()
+        self.context_panel.hide()
         self.context_expand_button.setChecked(False)
         action = getattr(self, "workspace_actions", {}).get("context")
         if action is not None:
@@ -3548,7 +3541,7 @@ class SubtitleStudioPage(
 
     def _toggle_context_panel(self, checked: bool | None = None) -> None:
         show = bool(checked) if checked is not None else not self.context_panel.isVisible()
-        self._show_context_panel_animated() if show else self._collapse_context_panel()
+        self._show_context_panel() if show else self._collapse_context_panel()
 
     @property
     def highlight_panel(self):
@@ -3645,7 +3638,7 @@ class SubtitleStudioPage(
                 self.source_tabs.setVisible(visible)
         elif panel == "context":
             if visible:
-                self._show_context_panel_animated() if animate else self._show_context_panel()
+                self._show_context_panel()
             else:
                 self._collapse_context_panel(animate)
         action = self.workspace_actions.get(panel)
@@ -4411,6 +4404,8 @@ class SubtitleStudioPage(
         if getattr(self, '_caption_split_session', None) is not None:
             self._cancel_bound_caption_editor(trigger='page_close')
         self._close_requested = True
+        from ..projects.persistence_queue import retire_autosave_session
+        retire_autosave_session(self)
         # 2026-12-04 (user): the SAM 2.1 object mask worker is NOT stopped here any more. This runs
         # when a project is switched or the user goes home, and stopping it meant another ten-second
         # model load on the next selection. It goes when the application quits
@@ -4519,6 +4514,8 @@ class SubtitleStudioPage(
                     phases["autosave_status"] = "lock_timeout"
             else:
                 phases["autosave_status"] = "clean"
+            from ..projects.studio_project import release_autosave_session
+            release_autosave_session(self._autosave_session_id)
             phase("autosave_shutdown_ms", phase_started)
 
             phase_started = perf_counter()

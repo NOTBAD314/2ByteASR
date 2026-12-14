@@ -282,6 +282,10 @@ def main() -> int:
         from twobyteasr.local_mcp.mcp_stdio import main as mcp_stdio_main
         return mcp_stdio_main(sys.argv[2:])
     _tolerant_console()
+    if len(sys.argv) >= 2 and sys.argv[1] == '--ai-cut':
+        # AI 剪辑命令行（2026-12-13）：素材索引、编剪辑稿、读回、导出、渲染，不开窗口。
+        from twobyteasr.timeline.cut_cli import main as ai_cut_main
+        return ai_cut_main(sys.argv[2:])
     if len(sys.argv) == 3 and sys.argv[1] == '--data-roots-inspect':
         from twobyteasr.diagnostics.data_roots_inspect import main as inspect_data_roots
         return inspect_data_roots(sys.argv[2])

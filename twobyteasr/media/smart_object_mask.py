@@ -712,6 +712,7 @@ class Frame:
     ms: int
     rgb: np.ndarray
     duration_ms: int = 1
+    alpha: np.ndarray | None = None     # how opaque each pixel is, when some are not: for the canvas, nothing else reads it
 
 
 class _DeferredFrame:
@@ -734,7 +735,8 @@ class VideoFrames:
     def __init__(self, path, max_side=800):
         self.path, self.max_side = str(path), max_side
 
-    def _decode(self, start, stop, *, preceding=False, cancel=lambda:False, container=None, seek_ms=None, lazy=False, clip_floor=False):
+    def _decode(self, start, stop, *, preceding=False, cancel=lambda:False, container=None, seek_ms=None, lazy=False, clip_floor=False,
+                alpha=False):
         import av
         with (av.open(self.path, timeout=(4., 4.)) if container is None else nullcontext(container)) as container:
             stream = container.streams.video[0]
@@ -777,8 +779,8 @@ class VideoFrames:
                         video.colorspace = stream.codec_context.colorspace
                     if video.color_range == 0 and stream.codec_context.color_range:
                         video.color_range = stream.codec_context.color_range
-                if sar != 1 or video.side_data.get('DISPLAYMATRIX') is not None:
-                    from ..playback.video_decode_worker import display_bgra
+                from ..playback.video_decode_worker import display_bgra, display_matrix
+                if sar != 1 or display_matrix(video) is not None:
                     w, h, bgra = display_bgra(video, sar, (self.max_side, self.max_side))
                     rgb = np.frombuffer(bgra, np.uint8).reshape(h, w, 4)[:, :, 2::-1].copy()
                 else:
@@ -787,12 +789,24 @@ class VideoFrames:
                                          height=max(1, round(video.height*scale)), format='rgb24').to_ndarray()
                 return rgb
 
+            def alpha_of(video, size):
+                if not (video.format.name == 'pal8' or any(part.is_alpha for part in video.format.components)):
+                    return None
+                from ..playback.video_decode_worker import display_bgra, display_matrix
+                if sar != 1 or display_matrix(video) is not None:
+                    w, h, bgra = display_bgra(video, sar, (self.max_side, self.max_side))
+                    plane = np.frombuffer(bgra, np.uint8).reshape(h, w, 4)[:, :, 3]
+                else:
+                    plane = video.reformat(width=size[0], height=size[1], format='rgba').to_ndarray()[:, :, 3]
+                return plane.copy() if plane.min() < 255 else None
+
             def convert(stamp, video, following=None):
                 duration = (getattr(video, 'duration', 0) or 0)*tick
                 length = max(1, following-stamp if following is not None else round(duration or nominal))
                 if lazy:
                     return _DeferredFrame(stamp, length, lambda: rgb_of(video))
-                return Frame(stamp, rgb_of(video), length)
+                rgb = rgb_of(video)
+                return Frame(stamp, rgb, length, alpha_of(video, rgb.shape[1::-1]) if alpha else None)
 
             for video in chain((first,), frames):
                 if cancel():
@@ -832,7 +846,7 @@ class VideoFrames:
     def preview_window(self, ms, max_frames=6, *, cancel=lambda: False, container=None):
         """Decode the displayed frame plus a bounded lookahead in one seek."""
         start = max(0, ms)
-        iterator = self._decode(start, start+240, preceding=True, cancel=cancel, container=container)
+        iterator = self._decode(start, start+240, preceding=True, cancel=cancel, container=container, alpha=True)
         try:
             frames = tuple(islice(iterator, max(1, max_frames)))
             if not frames:

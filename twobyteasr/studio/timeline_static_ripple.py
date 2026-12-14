@@ -98,7 +98,7 @@ class TimelineStaticRippleMixin:
         edges = self._media_row_edges()
         drawn = self._static_media_edges
         boxes, resting = [], []
-        rows = {**self._video_track_rects(), **self._audio_track_rects()}
+        rows = {**self._lanes_with_rows(), **self._audio_track_rects()}
         window_end = self.visible_start_ms + self.visible_duration_ms
         for key, rect in rows.items():
             row = rect.toAlignedRect()
@@ -112,6 +112,8 @@ class TimelineStaticRippleMixin:
             resting.append((row.top(), row.bottom() + 1))
             if old != new:
                 boxes.append(QRect(header, row.top(), right - header, row.height()))
+        if self._puppets_open:
+            boxes += self.puppet_rows.boxes()
         if cut < right and start < window_end:
             left = max(header, cut)
             column = [left - 8, left + RIPPLE_LABEL_PX]

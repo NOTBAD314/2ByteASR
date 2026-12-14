@@ -461,6 +461,31 @@ def begin_stroke(layer, source_ms, brush, record=None, layout='bgra_premul', med
     return LiveStroke(layer, source_ms, brush, record, layout, media)
 
 
+def expanded_layer(layer, size):
+    """Translate every distinct drawing once, without changing the old stroke files or timing."""
+    old = layer['doc']['size']
+    shift = tuple(round((n - o) * 32) for n, o in zip(size, old))
+
+    def move(stroke):
+        dx, dy = shift
+        made = dict(stroke, samples=[[x+dx, y+dy, *rest] for x, y, *rest in stroke['samples']])
+        if stroke['tool'] == 'clone':
+            # The clone reads p + offset in the source. Its destination p moved, its source did not.
+            made['offset'] = [pos-delta for pos, delta in zip(stroke['offset'], shift)]
+            source = stroke['source']
+            if 'media' in source and 'fit_size' not in source:
+                made['source'] = dict(source, fit_size=list(old))
+        return cp.clean_stroke(made)
+
+    mapped, drawings = {None: None}, []
+    for drawing in layer['doc']['drawings']:
+        sha = drawing['strokes']
+        if sha not in mapped:
+            mapped[sha] = put_strokes(move(stroke) for stroke in get_strokes(sha))
+        drawings.append(dict(drawing, strokes=mapped[sha]))
+    return cp.clean(dict(layer, doc=dict(layer['doc'], size=list(size), drawings=drawings)))
+
+
 def set_strokes(layer, drawing_id, strokes):
     """Stores ``strokes`` as the drawing's and returns the new layer value for ``effects['contentLayer']``."""
     strokes = tuple(strokes)

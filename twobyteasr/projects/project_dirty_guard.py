@@ -35,6 +35,9 @@ class ProjectDirtyGuard:
     def is_dirty(self) -> bool:
         if getattr(self.page, "project", None) is None:
             return False
+        editor = vars(self.page).get('_list_inline_editor')
+        if editor is not None and editor.has_pending_changes():
+            return True
         draft = getattr(self.page, "_draft_recovery", None)
         if draft is not None and draft.snapshot() is not None:
             return True
@@ -64,10 +67,18 @@ class ProjectDirtyGuard:
             return
         trace = getattr(self.page, "_studio_trace", lambda *args, **kwargs: None)
         try:
-            from .studio_project import autosave_path, discard_autosave, PROJECT_SUFFIX
+            from .studio_project import session_autosave_path, discard_autosave, autosave_effective_mtime_ns
+            from .project_read_cache import identity
             path = getattr(self.page, "project_path", None) or None
-            canonical = autosave_path(project, path)
-            for candidate in {canonical, *canonical.parent.glob(f"{canonical.stem}.*{PROJECT_SUFFIX}")}:
+            session_id = vars(self.page).get('_autosave_session_id')
+            candidates = ([session_autosave_path(project.project_id, path, session_id)]
+                          if session_id else [])
+            loaded = vars(project).get('_loaded_recovery_source')
+            if loaded and getattr(self.page, '_recovered_autosave_pending', False):
+                source, version, stamp = loaded
+                if source.is_file() and identity(source) == version and autosave_effective_mtime_ns(source) == stamp:
+                    candidates.append(source)
+            for candidate in candidates:
                 if candidate.is_file():
                     discard_autosave(candidate)
                     trace("AUTOSAVE_DISCARDED_WITH_CHANGES", autosave_path=str(candidate))
@@ -119,6 +130,17 @@ class ProjectDirtyGuard:
         if choice == DirtyGuardChoice.CANCEL:
             return False
         if choice == DirtyGuardChoice.DISCARD:
+            active = getattr(getattr(self.page, '_persistence_queue', None), 'active', None)
+            if (active is not None and active.kind == 'recovery'
+                    and active.session_id == getattr(self.page, '_autosave_session_id', None)
+                    and active.revision.project_id == self.page.project.project_id):
+                active.discarded.set()
+            deadline = getattr(self.page, '_autosave_deadline', None)
+            if deadline is not None:
+                deadline.mark_succeeded()
+            editor = vars(self.page).get('_list_inline_editor')
+            if editor is not None:
+                editor.cancel()
             if getattr(self.page, "_canvas_editor", None) is not None:
                 self.page._cancel_canvas_inline_edit()
             timer = getattr(self.page, "_autosave_timer", None)

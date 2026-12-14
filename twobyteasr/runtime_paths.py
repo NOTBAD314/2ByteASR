@@ -381,17 +381,15 @@ def _cross_drive_model_candidates(missing_root: Path | None = None) -> list[Path
 
 def _read_persisted_payload(data_root: Path) -> dict | None:
     path = _config_path(data_root)
+    from .storage import kept_copy
     try:
-        payload = json.loads(path.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError, TypeError) as exc:
+        return kept_copy.load(path)
+    except (OSError, ValueError) as exc:
         raise CorruptRuntimePathsError(
             f"无法读取路径登记 {path}：{exc}。原文件未被覆盖。",
             config_path=path,
             reason="corrupt_runtime_paths",
         ) from exc
-    return payload if isinstance(payload, dict) else None
 
 
 def _read_saved_dict_best_effort(data_root: Path) -> dict:
@@ -964,16 +962,8 @@ def persist_runtime_paths(paths: RuntimePaths) -> Path:
     if runtime[0] is not None:
         payload["runtime_root"] = str(runtime[0])
         payload["runtime_root_source"] = runtime[1]
-    import tempfile
-    fd, temporary = tempfile.mkstemp(prefix='.runtime-paths-', suffix='.tmp', dir=destination.parent)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-            json.dump(payload, stream, ensure_ascii=False, indent=2)
-            stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
-        os.replace(temporary, destination)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    from .storage import kept_copy
+    kept_copy.write_json(destination, payload)
     os.environ[MODEL_ROOT_ENV] = str(paths.model_root)
     return destination
 

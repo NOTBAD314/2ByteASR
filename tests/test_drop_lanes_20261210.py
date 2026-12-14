@@ -88,6 +88,41 @@ def drag(timeline, start, *moves, release=True):
 
 # ---------------------------------------------------------------- which lane a point means
 
+def test_generated_layers_prefer_canvas_then_film_over_opening_picture(tmp_path):
+    from types import SimpleNamespace
+    from twobyteasr.studio.studio_media_pool_ui import generator_size
+    project = project_with_pool(tmp_path)
+    page = SimpleNamespace(project=project)
+    assert generator_size(page) == (1920, 1080)
+    project.media.path, project.media.width, project.media.height = 'photo.png', 300, 300
+    project.media_pool[0].video_metadata.update(width=1280, height=720)
+    assert generator_size(page) == (1280, 720)
+    page.position_overlay = SimpleNamespace(video_width=1080, video_height=1920)
+    assert generator_size(page) == (1080, 1920)
+
+
+def test_groups_with_unequal_heights_hold_the_seam_and_centre(tmp_path, monkeypatch):
+    from PySide6.QtCore import QRectF
+    timeline = timeline_for(project_with_pool(tmp_path))
+    groups = [('V3', QRectF(0, 100, 800, 44), 144), ('V2', QRectF(0, 144, 800, 44), 254),
+              ('V1', QRectF(0, 254, 800, 44), 334)]
+    monkeypatch.setattr(lanes, 'lane_groups', lambda _: groups)
+    at = lambda y, last=None: lanes.resolve(timeline, QPointF(300, y), last)
+    high = at(184)
+    assert high.index == 2 and at(205, high) == high
+    low = at(208, high)
+    assert low.index == 1 and at(193, low) == low
+    seam = at(254, low)
+    assert seam.kind == 'new' and at(254 - lanes.edge_px(timeline) - 2, seam) == seam
+    assert at(220, seam).kind == 'track'
+    drag_state = {'track_id': 'V3'}
+    assert lanes.reorder_target(timeline, drag_state, 205) == ''
+    assert lanes.reorder_target(timeline, drag_state, 208) == 'V2'
+    drag_state['target_track_id'] = 'V2'
+    assert lanes.reorder_target(timeline, drag_state, 193) == 'V2'
+    assert lanes.reorder_target(timeline, drag_state, 190) == ''
+
+
 def test_points_mean_above_between_on_and_below_the_lanes(tmp_path):
     project = project_with_pool(tmp_path)
     timeline = timeline_for(project)

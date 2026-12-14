@@ -305,6 +305,10 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
                 boxes, int(metadata.get('width') or graph['width']), int(metadata.get('height') or graph['height']),
                 in_label=f'{index}:v:0', out_label=f'redacted{index}', tag=f'r{index}x', time_offset_s=float(seek)))
             stream = f'[redacted{index}]'
+        if job.export_context.get('effect_stream'):
+            from .effect_stream import untagged_color
+            told = untagged_color(source_path)
+            stream += told and told + ','
         # A container/clip can outlast its video stream while real audio and
         # captions remain. Hold this input's last decoded frame before trimming
         # so a range starting in that tail still has a frame. The finite window

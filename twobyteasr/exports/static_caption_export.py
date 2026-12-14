@@ -308,6 +308,18 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         timings.update(caption_schedule=time.perf_counter()-schedule_start,
                        sparse_scenes=sparse['scenes'],caption_cache_peak_bytes=sparse['cache_peak_bytes'],
                        source_captions=len(layers))
+        encoder=select_encoder(ffmpeg,job.settings)
+        if not native.cues:
+            from .static_caption_cuda import attempt
+            result = attempt(job, ffmpeg, sparse, encoder, width, height, fps, duration, progress, cancelled, trace)
+            if result is not None:
+                from .export_run_log import note_export
+                timings.update(wall=time.perf_counter()-started, encoder=encoder, temporary_png_bytes=total_png)
+                note_export('static_caption_timings', timings)
+                notify_after_publication(job, trace, 'static_caption_timings', timings)
+                return result
+        else:
+            job.completion_metadata['caption_route'] = dict(route='cpu', reason='mixed')
         layers=[sparse]
         box=sparse['bounds']
         inputs=caption_input(sparse)
@@ -316,7 +328,6 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         from .caption_composite_region import append_region_overlay
         base=append_region_overlay(filters,base,label,bounds=box,width=width,height=height,
             pixel_format=job.settings.pixel_format,tag='captioned')
-        encoder=select_encoder(ffmpeg,job.settings)
         command=[str(ffmpeg),'-hide_banner','-loglevel','level+info','-xerror','-y','-benchmark','-filter_complex_threads','2']
         if job.direct_video_graph:
             from dataclasses import replace

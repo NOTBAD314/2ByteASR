@@ -157,10 +157,17 @@ class ShapeDiagram(QWidget):
     # ---- what is shown
     def show_source(self, kind, source, style, *, path=None, others=(), vertex=None):
         """``source`` (a rectangle, ellipse, star or pen path), its ``style`` (the item: fill and stroke), ``path``:
-        a pen path at the playhead, ``others``: the shape's other paths, drawn faint."""
+        a pen path at the playhead, ``others``: the shape's other contours."""
         self.kind, self.source, self.style = kind, source, style
         self.path = path if path is not None else cs.source_to_path(source) if source is not None else None
         self.others, self.vertex = others, vertex
+        self.figure = QPainterPath()
+        if self.path is not None:
+            for contour in (self.path, *others):
+                drawn = geo.qpath(contour)
+                self.figure.addPath(drawn.toReversed() if contour.get('reverse') else drawn)
+            rule = (style or {}).get('fill', {}).get('rule')
+            self.figure.setFillRule(Qt.OddEvenFill if rule == 'evenodd' else Qt.WindingFill)
         shown = self.SHOWN.get(kind, ())
         for name, pill in self.pills.items():
             pill.setVisible(name in shown)
@@ -181,6 +188,9 @@ class ShapeDiagram(QWidget):
 
     def _bounds(self):
         source = self.source
+        if self.others:
+            box = self.figure.boundingRect()
+            return box.center().x(), box.center().y(), box.width(), box.height()
         if self.kind in ('rect', 'ellipse'):
             cx, cy, w, h = geo.box_of(source)
         elif self.kind in ('star', 'polygon'):
@@ -201,7 +211,7 @@ class ShapeDiagram(QWidget):
         if max(w, h) < 1e-6:
             scale = 1.
         across, down = max(scale, LEAST/max(w, 1e-6)), max(scale, LEAST/max(h, 1e-6))
-        if self.kind == 'path':                             # a straight pen line stays straight
+        if self.kind == 'path' or self.others:              # a straight pen line stays straight
             across = down = scale
         elif w < 1e-6 or h < 1e-6:
             across, down = scale, scale
@@ -358,11 +368,19 @@ class ShapeDiagram(QWidget):
     def _paint_shape(self, painter, outline, to, c):
         style = self.style or {}
         fill, stroke = style.get('fill', {}), style.get('stroke', {})
-        closed = bool(self.path['closed'])
-        painter.setPen(Qt.NoPen)
-        if fill.get('on') and closed:
-            painter.setBrush(ramp_of(fill['gradient'], outline.boundingRect()) if fill.get('gradient') else QColor(fill['color']))
-            painter.drawPath(outline)
+        closed = self.path['closed'] or any(path['closed'] for path in self.others)
+
+        def paint_fill():
+            if fill.get('on') and closed:
+                painter.save()
+                painter.setOpacity(painter.opacity() * fill.get('opacity', 1.))
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(ramp_of(fill['gradient'], outline.boundingRect()) if fill.get('gradient') else QColor(fill['color']))
+                painter.drawPath(outline)
+                painter.restore()
+        behind = style.get('paint_order') == 'stroke_first'
+        if not behind:
+            paint_fill()
         if stroke.get('on'):
             width = min(9., max(1.6, stroke['width']*min(to.m11(), to.m22())))
             brush = ramp_of(stroke['gradient'], outline.boundingRect()) if stroke.get('gradient') else QColor(stroke['color'])
@@ -371,9 +389,14 @@ class ShapeDiagram(QWidget):
             if dash and max(dash) > 0:
                 dash = dash if len(dash) % 2 == 0 else dash*2
                 pen.setDashPattern([max(.01, value/max(.1, stroke['width'])) for value in dash])
+            painter.save()
+            painter.setOpacity(painter.opacity() * stroke.get('opacity', 1.))
             painter.setPen(pen)
             painter.setBrush(Qt.NoBrush)
             painter.drawPath(outline)
+            painter.restore()
+        if behind:
+            paint_fill()
         if not (fill.get('on') and closed) and not stroke.get('on'):
             painter.setPen(QPen(QColor(c.bd2), 1.4, Qt.DashLine))
             painter.setBrush(Qt.NoBrush)
@@ -421,7 +444,9 @@ class ShapeDiagram(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(c.input))
+        fill = (self.style or {}).get('fill', {})
+        white = fill.get('on') and QColor(fill['color']).lightness() > 218
+        painter.setBrush(QColor('#33363e') if white and self.kind == 'path' else QColor(c.input))
         painter.drawRoundedRect(QRectF(self.rect()), 10, 10)
         if self.source is None or not self.path['pts']:
             painter.end()
@@ -440,11 +465,7 @@ class ShapeDiagram(QWidget):
             self._dimensions(painter, box, c)
         elif self.kind != 'path':
             self._leaders(painter, spots, c)
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QColor(mix(c.input, c.tx2, .3)), 1.3))
-        for other in self.others:
-            painter.drawPath(to.map(geo.qpath(other)))
-        self._paint_shape(painter, outline, to, c)
+        self._paint_shape(painter, to.map(self.figure), to, c)
         if boxed:
             painter.setPen(QPen(QColor(c.g), 1.2))
             painter.setBrush(Qt.NoBrush)

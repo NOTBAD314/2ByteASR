@@ -2,10 +2,12 @@
 
 Coordinates are rest-pose canvas pixels, origin top left, y down.  Version 1
 interprets ``format``, ``version``, ``id``, ``name``, ``canvas``, ``stage``,
-``textures``, ``parts``, ``meshes``, ``pins`` and ``chains``; every other
-top-level section (bones, parameters, physics, provenance, ...) is kept
-exactly as given so later versions and the TypeScript engine can read it.
-The full shape is in docs/exec-plans/active/2026-12-09-puppet-animation.md.
+``textures``, ``parts``, ``meshes``, ``pins`` and ``chains``, and the optional
+rig sections ``RIG_LISTS`` (a document without them is as valid as ever); every
+other top-level section (provenance, ...) and every field nobody here knows is
+kept exactly as given. The shape of the rig sections and of the optional fields
+``bone``, ``opacity`` and ``warp`` of a part and ``weights`` of a mesh is in
+docs/exec-plans/active/2026-12-12-puppet-phase2-3.md, section 一.
 
 Sway chains are checked as the engine checks them at ``open`` (puppet/README.md,
 ``open``): ``kind`` ``pins`` or ``bones`` (a bones chain is not looked into);
@@ -16,6 +18,22 @@ when given, an object of the fields in ``PARAM_RANGES`` / ``NESTED_PARAM_RANGES`
 within their ranges. A pin is moved by at most one chain and a moved pin is no
 chain's root. tests/test_puppet_engine_parity.py hands the same chains to the
 engine, which must give the same verdict.
+
+A pin and a pins chain may also carry, for the app alone (the engine does not
+read them): ``name``, one that is no text reads as none; ``off``, true: left
+out of the drawing (``rig.drawn_document``), false as absent; ``follow``, the
+pin it goes with (``pose.py``): a ``bend`` pin, or a ``position`` pin that is no
+chain's node, never round in a ring; ``follow_by``, ``'user'`` or absent:
+whether a person chose that (or that it follows nothing). A fixed pin follows
+nothing; what a chain's nodes follow and whether they are off is the chain's to
+say, so such a pin has neither.
+
+Of the rig the engine reads the parts' ``opacity`` and ``warp``, the meshes'
+``weights``, ``shapes`` and the ids of ``bones``, and refuses in them what is
+refused here (tests/puppet_rig_cases.py, the same parity test); bones' places,
+``ik``, ``parameters``, ``keyforms``, ``expressions`` and ``animations`` are the
+app's alone. A track of an animation whose pin, bone, parameter, part or shape
+the document no longer has is valid and moves nothing, like a clip's own keys.
 """
 from __future__ import annotations
 
@@ -26,6 +44,7 @@ import math
 import re
 from collections.abc import Mapping
 
+from ..timeline import easing
 from .physics import MAX_CHAIN_NODES, PRESET_IDS
 
 FORMAT = '2bpuppet'
@@ -50,6 +69,16 @@ NESTED_PARAM_RANGES = {
     'breath': {'period_s': (0.5, 60, 0), 'amplitude': (0, 0.5, None)},
 }
 _SAFE_INTEGER = 2 ** 53 - 1                 # JavaScript's Number.MAX_SAFE_INTEGER
+# The rig: sections a document may have. Each item has an id of its own, but for keyforms.
+RIG_LISTS = ('bones', 'ik', 'parameters', 'keyforms', 'expressions', 'shapes', 'animations')
+MAX_BONES = 256                             # the engine's too (puppet/engine/render.ts)
+DEFAULT_WARP = 4, 4                         # the cells (cols, rows) of a part's warp that names none
+MAX_WARP = 32                               # cells a side, the engine's too
+AUTO_KINDS = ('breath', 'blink', 'sway')
+KEYFORM_NUMBERS = ('x', 'y', 'rotation', 'scale_x', 'scale_y', 'opacity')
+# The fields of each kind of channel; a kind without fields is a channel of its own ("param:<id>").
+CHANNEL_FIELDS = {'pin': ('x', 'y', 'rotation', 'scale'), 'bone': ('rotation', 'x', 'y', 'scale_x', 'scale_y'),
+                  'part': ('opacity',), 'param': (), 'shape': ()}
 
 
 class PuppetDocumentError(ValueError):
@@ -232,6 +261,8 @@ def validate(data: Mapping) -> dict:
             _fail('bad_value', 'pins', qid, 'stiffness 必须是有限数字')
 
     _check_chains(doc, known['pins'])
+    _check_app_fields(doc)
+    _check_rig(doc, known)
     return doc
 
 
@@ -317,6 +348,284 @@ def _check_chains(doc, pin_ids):
     for cid, nodes in moving:
         if nodes[0] in moved_by:
             _fail('bad_value', 'chains', cid, f'链的根 {nodes[0]} 被链 {moved_by[nodes[0]]} 带动；被带动的图钉不能当根')
+
+
+def _check_app_fields(doc):
+    """``off``, ``follow`` and ``follow_by`` of the pins and the pins chains (see the module's text)."""
+    chains = [chain for chain in doc['chains'] if chain['kind'] == 'pins']
+    pins = {pin['id']: pin for pin in doc['pins']}
+    chain_of = {node: chain['id'] for chain in chains for node in chain['nodes']}
+    links = {}
+    for section, item in [('pins', pin) for pin in doc['pins']] + [('chains', chain) for chain in chains]:
+        iid = item['id']
+        if not isinstance(item.get('off', False), bool):
+            _fail('bad_value', section, iid, f'off 只能是 true、false 或不写（现在是 {_show(item["off"])}）')
+        if 'follow_by' in item and item['follow_by'] != 'user':
+            _fail('bad_value', section, iid, f'follow_by 只能是 "user" 或不写（现在是 {_show(item["follow_by"])}）')
+        if section == 'pins' and iid in chain_of and (item.get('off') or 'follow' in item):
+            _fail('bad_value', section, iid, f'链 {chain_of[iid]} 上的图钉没有自己的 off 和 follow，要写在链上')
+        if 'follow' not in item:
+            continue
+        followed = item['follow']
+        if not isinstance(followed, str) or followed not in pins:
+            _fail('bad_reference', section, iid, f'follow 指向不存在的图钉 {_show(followed)}')
+        kind = pins[followed]['kind']
+        if kind != 'bend' and (kind != 'position' or followed in chain_of):
+            _fail('bad_value', section, iid, f'follow 指向 {followed}；能被跟的只有 bend 图钉和不在链上的 position 图钉')
+        if section == 'pins' and item['kind'] == 'fixed':
+            _fail('bad_value', section, iid, 'fixed 图钉没有 follow，它不动')
+        for node in item['nodes'] if section == 'chains' else (iid,):
+            links.setdefault(node, followed)
+    clear = set()                               # pins whose following is known to end
+    for start in links:
+        seen, at = set(), start
+        while at in links and at not in clear:
+            if at in seen:
+                _fail('bad_value', 'pins', at, 'follow 绕成了一圈')
+            seen.add(at)
+            at = links[at]
+        clear |= seen
+
+
+# ---------------------------------------------------------------- the rig: bones, weights, parameters, shapes, animations
+
+def warp_grid(part: Mapping) -> tuple[int, int]:
+    """(cols, rows) of the part's warp: its offsets are those of (cols + 1) x (rows + 1) points, rows first."""
+    warp = part.get('warp')
+    return DEFAULT_WARP if warp is None else (int(warp['cols']), int(warp['rows']))
+
+
+def channel_parts(channel) -> tuple[str, str, str] | None:
+    """('pin' | 'bone' | 'part' | 'param' | 'shape' | 'root', the id, the field) of a channel name, '' for what it
+    has not; None for a name that is no channel. Whether the document has that id is not looked at."""
+    if not isinstance(channel, str):
+        return None
+    if channel.startswith('root.'):
+        field = channel[len('root.'):]
+        return ('root', '', field) if field in CHANNEL_FIELDS['pin'] else None
+    kind, colon, rest = channel.partition(':')
+    if not colon or kind not in CHANNEL_FIELDS:
+        return None
+    if not CHANNEL_FIELDS[kind]:
+        return (kind, rest, '') if rest else None
+    name, _dot, field = rest.rpartition('.')
+    return (kind, name, field) if name and field in CHANNEL_FIELDS[kind] else None
+
+
+def _whole(value, low, high):
+    """A whole number within low..high; 2.0 is one, as it is for the engine."""
+    return _finite(value) and value == int(value) and low <= value <= high
+
+
+def _between(value, low, high, section, item_id, field):
+    if not _finite(value) or not low <= value <= high:
+        _fail('bad_value', section, item_id, f'{field} 必须是 {low} 到 {high} 的数字（现在是 {_show(value)}）')
+
+
+def _texts(value, section, item_id, field):
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        _fail('bad_value', section, item_id, f'{field} 必须是文字列表')
+
+
+def _check_rig(doc, known):
+    for section in RIG_LISTS:
+        if section in doc and not isinstance(doc[section], list):
+            _fail('bad_format', section, '', '必须是列表')
+    known = dict(known)
+    for section in RIG_LISTS:
+        if section == 'keyforms' or section not in doc:
+            known[section] = set()
+            continue
+        known[section] = _ids(doc, section)
+        for item in doc[section]:
+            _check_finite(item, section, item['id'])
+    _check_bones(doc, known['bones'])
+    _check_part_fields(doc, known['bones'])
+    counts = {}                                 # stored mesh id -> its vertices
+    for mesh in doc['meshes']:
+        count = len(mesh['vertices']) // 2
+        if count:
+            counts[mesh['id']] = count
+        _check_weights(mesh, count, known['bones'])
+    for shape in doc.get('shapes', ()):
+        sid = shape['id']
+        _reference(shape, 'mesh', known['meshes'], 'shapes', sid, '网格')
+        if shape['mesh'] not in counts:
+            _fail('bad_value', 'shapes', sid, f'网格 {shape["mesh"]} 没有存着的顶点，形状只能配存着顶点的网格')
+        _numbers(shape.get('offsets'), 2 * counts[shape['mesh']], 'shapes', sid, 'offsets')
+    _check_parameters(doc, known)
+    _check_animations(doc)
+
+
+def _check_bones(doc, bone_ids):
+    bones = {bone['id']: bone for bone in doc.get('bones', ())}
+    if len(bones) > MAX_BONES:
+        _fail('bad_value', 'bones', '', f'有 {len(bones)} 根骨骼，最多 {MAX_BONES} 根')
+    for bid, bone in bones.items():
+        _text(bone, 'name', 'bones', bid)
+        for field in ('head', 'tail'):
+            _numbers(bone.get(field), 2, 'bones', bid, field)
+        if 'tags' in bone:
+            _texts(bone['tags'], 'bones', bid, 'tags')
+        if bone.get('parent') is not None:
+            _reference(bone, 'parent', bone_ids, 'bones', bid, '骨骼')
+    clear = set()                               # bones whose parents are known to end
+    for start in bones:
+        seen, at = set(), start
+        while at is not None and at not in clear:
+            if at in seen:
+                _fail('bad_value', 'bones', at, 'parent 绕成了一圈')
+            seen.add(at)
+            at = bones[at].get('parent')
+        clear |= seen
+    for item in doc.get('ik', ()):
+        iid = item['id']
+        _text(item, 'name', 'ik', iid)
+        pair = item.get('bones')
+        _texts(pair, 'ik', iid, 'bones')
+        if len(pair) not in (1, 2) or len(set(pair)) < len(pair):
+            _fail('bad_value', 'ik', iid, f'bones 必须是一根骨骼，或者上、下两根（现在是 {_show(pair)}）')
+        for bone in pair:
+            if bone not in bones:
+                _fail('bad_reference', 'ik', iid, f'bones 指向不存在的骨骼 {bone}')
+        _reference(item, 'target', bone_ids, 'ik', iid, '骨骼')
+        if item['target'] in pair:
+            _fail('bad_value', 'ik', iid, f'target 不能是它自己带动的骨骼 {item["target"]}')
+        if not _finite(item.get('bend')) or item['bend'] not in (1, -1):
+            _fail('bad_value', 'ik', iid, f'bend 必须是 1 或 -1（现在是 {_show(item.get("bend"))}）')
+        _between(item.get('mix'), 0, 1, 'ik', iid, 'mix')
+
+
+def _check_part_fields(doc, bone_ids):
+    for part in doc['parts']:
+        pid = part['id']
+        if part.get('bone') is not None:
+            _reference(part, 'bone', bone_ids, 'parts', pid, '骨骼')
+        if 'opacity' in part:
+            _between(part['opacity'], 0, 1, 'parts', pid, 'opacity')
+        if 'warp' in part:
+            warp = part['warp']
+            if not isinstance(warp, Mapping) or not all(_whole(warp.get(key), 1, MAX_WARP) for key in ('cols', 'rows')):
+                _fail('bad_value', 'parts', pid, f'warp 必须是 {{"cols", "rows"}}，各是 1 到 {MAX_WARP} 的整数'
+                                                 f'（现在是 {_show(warp)}）')
+
+
+def _check_weights(mesh, count, bone_ids):
+    """``weights`` as the engine reads it: per vertex how many bones hold it, then (index into bones, weight) each."""
+    mid, weights = mesh['id'], mesh.get('weights')
+    if weights is None:
+        return
+    if not isinstance(weights, Mapping):
+        _fail('bad_value', 'meshes', mid, 'weights 必须是 {"bones", "data"}')
+    if not count:
+        _fail('bad_value', 'meshes', mid, '没有存着的顶点，不能有 weights')
+    names, data = weights.get('bones'), weights.get('data')
+    _texts(names, 'meshes', mid, 'weights 的 bones')
+    for name in names:
+        if name not in bone_ids:
+            _fail('bad_reference', 'meshes', mid, f'weights 指向不存在的骨骼 {name}')
+    if len(set(names)) != len(names):
+        _fail('bad_value', 'meshes', mid, 'weights 的 bones 里有重复的骨骼')
+    if not isinstance(data, list) or not all(_finite(value) for value in data):
+        _fail('bad_value', 'meshes', mid, 'weights 的 data 必须是有限数字列表')
+    at = 0
+    for vertex in range(count):
+        held = data[at] if at < len(data) else None
+        if not _whole(held, 0, len(names)) or at + 1 + 2 * int(held) > len(data):
+            _fail('bad_value', 'meshes', mid, f'weights 的 data 在第 {vertex + 1} 个顶点处不对：个数是 {_show(held)}，'
+                                              f'后面要有这么多对（骨骼序号, 权重）')
+        for pair in range(at + 1, at + 1 + 2 * int(held), 2):
+            if not _whole(data[pair], 0, len(names) - 1):
+                _fail('bad_value', 'meshes', mid, f'weights 里的骨骼序号 {_show(data[pair])} 无效（只有 {len(names)} 根骨骼）')
+            if data[pair + 1] < 0:
+                _fail('bad_value', 'meshes', mid, f'weights 里的权重 {_show(data[pair + 1])} 是负的')
+        at += 1 + 2 * int(held)
+    if at != len(data):
+        _fail('bad_value', 'meshes', mid, f'weights 的 data 多出 {len(data) - at} 个数字（网格只有 {count} 个顶点）')
+
+
+def _check_parameters(doc, known):
+    for item in doc.get('parameters', ()):
+        pid = item['id']
+        _text(item, 'name', 'parameters', pid)
+        if 'group' in item:
+            _text(item, 'group', 'parameters', pid)
+        low, high, default = (item.get(key) for key in ('min', 'max', 'default'))
+        if not all(_finite(value) for value in (low, high, default)) or not low <= default <= high:
+            _fail('bad_value', 'parameters', pid, f'必须 min ≤ default ≤ max（现在是 {_show(low)}、{_show(default)}、{_show(high)}）')
+        auto = item.get('auto')
+        if auto is None:
+            continue
+        if not isinstance(auto, Mapping) or auto.get('kind') not in AUTO_KINDS:
+            _fail('bad_value', 'parameters', pid, f'auto 必须是 null 或 kind 为 {"、".join(AUTO_KINDS)} 之一的对象（现在是 {_show(auto)}）')
+        _size(auto.get('period_s'), 'parameters', pid, 'auto 的 period_s')
+        if not _finite(auto.get('amount')):
+            _fail('bad_value', 'parameters', pid, f'auto 的 amount 必须是有限数字（现在是 {_show(auto.get("amount"))}）')
+        if not _safe_integer(auto.get('seed')):
+            _fail('bad_value', 'parameters', pid, f'auto 的 seed 必须是整数（现在是 {_show(auto.get("seed"))}）')
+
+    parts = {part['id']: part for part in doc['parts']}
+    for index, keyform in enumerate(doc.get('keyforms', ())):
+        label = f'第 {index + 1} 项'
+        if not isinstance(keyform, Mapping):
+            _fail('bad_format', 'keyforms', label, '每一项都必须是对象')
+        _check_finite(keyform, 'keyforms', label)
+        _reference(keyform, 'param', known['parameters'], 'keyforms', label, '参数')
+        target = _text(keyform, 'target', 'keyforms', label)
+        kind, _colon, name = target.partition(':')
+        if kind not in ('part', 'bone'):
+            _fail('bad_value', 'keyforms', label, f'target 必须是 "part:零件" 或 "bone:骨骼"（现在是 {_show(target)}）')
+        if name not in known[kind + 's']:
+            _fail('bad_reference', 'keyforms', label, f'target 指向不存在的{"零件" if kind == "part" else "骨骼"} {name}')
+        cols, rows = warp_grid(parts[name]) if kind == 'part' else (0, 0)
+        steps = keyform.get('at')
+        if not isinstance(steps, list) or not steps or not all(isinstance(step, Mapping) for step in steps):
+            _fail('bad_value', 'keyforms', label, 'at 必须是至少一项的列表，每一项是一档')
+        values = [step.get('value') for step in steps]
+        if not all(_finite(value) for value in values) or any(a >= b for a, b in zip(values, values[1:])):
+            _fail('bad_value', 'keyforms', label, f'at 各档的 value 必须从小到大（现在是 {_show(values)}）')
+        for step in steps:
+            for field in KEYFORM_NUMBERS:
+                if field in step and not _finite(step[field]):
+                    _fail('bad_value', 'keyforms', label, f'{field} 必须是有限数字（现在是 {_show(step[field])}）')
+            if kind == 'bone' and ('warp' in step or 'opacity' in step):
+                _fail('bad_value', 'keyforms', label, '骨骼没有 warp 和 opacity')
+            if step.get('opacity', 1) < 0:
+                _fail('bad_value', 'keyforms', label, f'opacity 不能是负的（现在是 {_show(step["opacity"])}）')
+            if 'warp' in step:
+                _numbers(step['warp'], 2 * (cols + 1) * (rows + 1), 'keyforms', label, f'warp（{cols} × {rows} 格）')
+
+    for item in doc.get('expressions', ()):
+        eid = item['id']
+        _text(item, 'name', 'expressions', eid)
+        params = item.get('params')
+        if not isinstance(params, Mapping):
+            _fail('bad_value', 'expressions', eid, 'params 必须是 {参数: 值}')
+        for name, value in params.items():
+            if name not in known['parameters']:
+                _fail('bad_reference', 'expressions', eid, f'params 指向不存在的参数 {_show(name)}')
+            if not _finite(value):
+                _fail('bad_value', 'expressions', eid, f'参数 {name} 的值必须是有限数字（现在是 {_show(value)}）')
+
+
+def _check_animations(doc):
+    for item in doc.get('animations', ()):
+        aid = item['id']
+        _text(item, 'name', 'animations', aid)
+        if not _finite(item.get('duration_ms')) or item['duration_ms'] < 0:
+            _fail('bad_value', 'animations', aid, f'duration_ms 必须是不小于 0 的有限数字（现在是 {_show(item.get("duration_ms"))}）')
+        tracks = item.get('tracks')
+        if not isinstance(tracks, Mapping):
+            _fail('bad_value', 'animations', aid, 'tracks 必须是 {通道: 关键帧列表}')
+        for channel, keys in tracks.items():
+            if channel_parts(channel) is None:
+                _fail('bad_value', 'animations', aid, f'不认识的通道 {_show(channel)}')
+            if not isinstance(keys, list) or not all(
+                    isinstance(key, list) and len(key) == 3 and _finite(key[0]) and _finite(key[1])
+                    and isinstance(key[2], str) and easing.is_valid(key[2]) for key in keys):
+                _fail('bad_value', 'animations', aid, f'通道 {channel} 的每个关键帧必须是 [毫秒, 值, 曲线]，曲线要用程序已有的名字')
+            if any(a[0] >= b[0] for a, b in zip(keys, keys[1:])):
+                _fail('bad_value', 'animations', aid, f'通道 {channel} 的关键帧时间必须从早到晚，不能重复')
 
 
 def canonical_bytes(data: Mapping) -> bytes:

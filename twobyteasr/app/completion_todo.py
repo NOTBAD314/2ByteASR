@@ -18,6 +18,7 @@ from ..design.themed_icons import install_themed_icon
 from ..design.typography import application_font
 from ..design.ui_theme import blend_hex, theme_definition
 from ..i18n import bind_text, tr
+from ..recognition.current_review import TASK_STEPS
 from .completion_widgets import COMPLETION_RADIUS_MAIN, COMPLETION_RADIUS_SMALL
 from .ui_zoom import logical
 from ..design.typography import emphasis_qss
@@ -38,6 +39,7 @@ CATEGORY_LABELS = {
     '术语候选待确认': '术语写法待确认',
     '主力转写提前结束': '结尾可能漏了一段',
     'MOSS提前结束': '结尾可能漏了一段',
+    **TASK_STEPS,
 }
 CHIP_LIMIT = 3
 BAR_HEIGHT = 36  # buttons and chips inside the bar

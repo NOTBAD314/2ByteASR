@@ -74,3 +74,27 @@ def test_worker_issue_cache_does_not_overwrite_new_review_decisions():
     p.studio_state[issues.DECISIONS]={'new-decision':{'status':'ignored','input_version':'new'}}
     assert not issues.adopt_issue_cache(p,p._qc_result,prepared)
     assert p.studio_state[issues.DECISIONS]['new-decision']['status']=='ignored'
+
+
+def test_translation_readability_agrees_with_full_caption_and_preserves_decision_keys():
+    from types import SimpleNamespace
+    from twobyteasr.subtitle_rules.studio_qc import QCConfig, ReadabilityRule
+    for language in ("zh-Hans", "en", "ja", "ko"):
+        p = project(2)
+        p.studio_state["punctuation"] = {"mode": "none"}
+        p.generation_metadata["translation_records"] = {"target": language, "records": {}}
+        cue = p.cues[0]
+        cue.end_ms = 250
+        text = "文字！！" * 13 + " example " * 14
+        p.generation_metadata["translations"][cue.id] = text
+        proxy = SimpleNamespace(generation_metadata={"language": {"code": language}},
+                                studio_state=p.studio_state, cues=())
+        expected = tuple(ReadabilityRule().evaluate(replace(cue, text=text),
+                         SimpleNamespace(project=proxy, config=QCConfig())))
+        view = issues.current_issue_view(p)
+        assert len(expected) >= 2
+        assert p._translation_issue_measurements[cue.id][1] == expected
+        for item in view.records:
+            if item.cue_id == cue.id and item.layer == "translation":
+                assert item.input_version == issues.digest([text, cue.start_ms, cue.end_ms])
+        assert cue.text == "第0条已有字幕"

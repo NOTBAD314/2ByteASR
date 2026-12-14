@@ -36,20 +36,17 @@ def looks_secret(text: str) -> bool:
 
 
 def load() -> list[dict]:
+    from ..storage import kept_copy
     try:
-        data = json.loads(store_path().read_text('utf-8'))
+        rows = (kept_copy.load(store_path()) or {}).get('entries')
     except (OSError, ValueError):
         return []
-    rows = data.get('entries') if isinstance(data, dict) else None
     return [row for row in rows or [] if isinstance(row, dict) and row.get('kind') in KINDS and row.get('text')]
 
 
 def _write(rows: list[dict]) -> None:
-    path = store_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps({'version': 1, 'entries': rows}, ensure_ascii=False, indent=1), 'utf-8')
-    temp.replace(path)
+    from ..storage import kept_copy
+    kept_copy.write_json(store_path(), {'version': 1, 'entries': rows}, indent=1)
 
 
 def add(text: str, kind: str = 'memory', source: str = 'bunny', data: dict | None = None) -> dict:

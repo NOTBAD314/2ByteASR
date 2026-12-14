@@ -47,6 +47,52 @@ def test_failed_or_cancelled_load_restores_policy_without_collecting(app):
         policy.close()
 
 
+@pytest.mark.parametrize('due,available,expected', [(False, 2**31, 0), (True, 2**31, 1), (False, 2**29, 1)])
+def test_settle_defers_to_active_collector_only_below_growth_and_pressure(app, monkeypatch, due, available, expected):
+    from twobyteasr.playback import playback_gc_budget as budget
+    collector = budget.GuiThreadCollector(memory_reader=lambda: 100)
+    collector.active = True
+    calls = []
+    monkeypatch.setattr(budget, '_collector', collector)
+    monkeypatch.setattr(budget.gc, 'isenabled', lambda: False)
+    monkeypatch.setattr(collector, 'full_due', lambda: due)
+    monkeypatch.setattr(budget, 'recent_gui_interaction', lambda seconds: False)
+    monkeypatch.setattr(budget, '_collect_observed', lambda **kw: calls.append(kw))
+    monkeypatch.setattr('twobyteasr.system.memory_budget.memory_status', lambda: {'available': available})
+    thresholds = gc.get_threshold()
+    policy = ProjectHeapPolicy()
+    try:
+        policy.load_started()
+        policy.load_finished()
+        policy.settle()
+        assert len(calls) == expected == policy.settles
+        assert gc.get_threshold() == thresholds and not policy.settle_timer.isActive()
+    finally:
+        policy.close()
+
+
+def test_first_settle_avoids_a_panel_frame_even_if_growth_ended_the_input_hold(app, monkeypatch):
+    from twobyteasr.playback import playback_gc_budget as budget
+    monkeypatch.setattr(budget, "input_collection_deferred", lambda: False)
+    monkeypatch.setattr(budget, "recent_gui_interaction", lambda seconds: True, raising=False)
+    monkeypatch.setattr(budget, "_collect_observed", lambda **kw: None)
+    monkeypatch.setattr('twobyteasr.system.memory_budget.memory_status', lambda: {'available': 2**31})
+    policy = ProjectHeapPolicy()
+    try:
+        policy.load_started()
+        policy.load_finished()
+        policy.settle()
+        assert policy.settles == 0
+        assert policy.settle_timer.interval() < policy.SETTLE_MS
+        policy.settle()
+        assert policy.settles == 0
+        policy._frame_grace_until = 0  # bounded even if a control keeps moving
+        policy.settle()
+        assert policy.settles == 1
+    finally:
+        policy.close()
+
+
 def test_playback_and_loading_share_one_deferral(app):
     before = gc.get_threshold()
     budget = PlaybackGcBudget(memory_reader=lambda: 1000)
@@ -63,3 +109,25 @@ def test_playback_and_loading_share_one_deferral(app):
         policy.close()
     assert hold_full_collections("probe") and release_full_collections("probe")
     assert gc.get_threshold() == before
+
+
+def test_recent_text_commit_does_not_shift_load_collection_into_undo(app, monkeypatch):
+    from twobyteasr.playback import playback_gc_budget as budget
+    monkeypatch.setattr(budget, "input_collection_deferred", lambda: False)
+    monkeypatch.setattr(budget, "recent_gui_interaction", lambda seconds: False)
+    monkeypatch.setattr(budget, "_collect_observed", lambda **kw: None)
+    monkeypatch.setattr('twobyteasr.system.memory_budget.memory_status', lambda: {'available': 2**31})
+    policy = ProjectHeapPolicy()
+    try:
+        policy.load_started()
+        policy.load_finished()
+        policy._frame_grace_until = budget.time.monotonic() - .1
+        policy.note_caption_commit()
+        policy.settle()
+        assert policy.settles == 0 and policy.settle_timer.isActive()
+        policy._frame_grace_until -= 1
+        policy.note_caption_commit()
+        policy.settle()
+        assert policy.settles == 1
+    finally:
+        policy.close()

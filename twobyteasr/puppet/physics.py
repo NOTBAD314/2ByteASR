@@ -9,8 +9,9 @@ performance data, so ``clip_binding.performance_digest`` (the key of the engine'
 changes with it.
 
 ``active_chains(document, binding)``: the ids of the chains the engine simulates for the clip, in document
-order: kind ``pins``, on a part that is visible (the engine keeps a chain on a hidden part but does not
-simulate it), not named in ``baked``. Junk of any shape gives no chain; it never raises.
+order: kind ``pins``, not switched off (``off``: the engine is not given it, ``rig.drawn_document``), on a
+part that is visible (the engine keeps a chain on a hidden part but does not simulate it), not named in
+``baked``. Junk of any shape gives no chain; it never raises.
 
 ``bake(document, binding, positions, first_frame, last_frame, *, chains=None)``: a new binding in which
 every simulated pin (each node but the first) of the chains baked (``chains``, default every active chain)
@@ -18,15 +19,20 @@ has ``pin:<id>.x`` and ``pin:<id>.y`` keyed at every frame ``n`` of ``first_fram
 ``[frame_ms(n, fps), value, 'linear']``, replacing those two channels' keys; ``baked`` becomes the sorted
 union of the old list and these chains (when no chain is baked, the record is a copy of the binding as it
 was: no ``baked`` is added). ``positions`` is ``{pin id: [x0, y0, x1, y1, ...]}`` for frames
-from 0 up to at least ``last_frame`` (``EngineRenderer.simulate``), ``fps`` the binding's
-(``clip_binding.frame_rate``). A key falls exactly on each frame's time, and a linear segment sampled at
-its left key is that key's value, so the pose sampled at a baked frame names each pin at exactly the
-position the engine drew it at. Every value written is a finite number of ``positions`` (checked), at
-strictly ascending times. A bake from a ``first_frame`` after 0 leaves the frames before it with each
-pin held at its ``first_frame`` position (sampling before a channel's first key gives that key's
-value): the chain is baked for the whole clip, so those frames do not sway, and keys those two channels
-had before ``first_frame`` are gone with the rest; after ``last_frame`` each pin holds its last
-position. Nothing given is changed; what is wrong raises ValueError. The record returned is a new one
+from 0 up to at least ``last_frame``, ``fps`` the binding's (``clip_binding.frame_rate``). They are what the
+keys are to say, and a key of a pin that follows another says where it is before following. So for a chain
+that follows nothing they are the positions drawn (``EngineRenderer.simulate``); for one that follows a pin,
+``pose.unfollowed`` takes the following out of those first. On a layer that a bone or a parameter moves they are
+places in the layer itself, before it is moved, which is what a ``pin:`` key means there too. The pose then carries the baked chain along with
+that pin like any part that follows, also when the pin is given other keys afterwards.
+A key falls exactly on each frame's time, and a linear segment sampled at its left key is that key's value, so
+at a baked frame the keys say exactly what was given: the pose names a pin that follows nothing at exactly the
+position the engine drew it at, and one that follows there to rounding. Every value written is a finite number
+of ``positions`` (checked), at strictly ascending times. A bake from a ``first_frame`` after 0 leaves the
+frames before it with each pin's keys at their ``first_frame`` value (as sampling before a channel's first key
+gives it): the chain is baked for the whole clip, so those frames do not sway, and keys those two channels had
+before ``first_frame`` are gone with the rest; after ``last_frame`` the keys hold their last value. Nothing
+given is changed; what is wrong raises ValueError. The record returned is a new one
 (a deep copy) to put in the clip in place of the old: writers replace a clip's puppet record, never change it
 or the lists inside it in place, because ``clip_binding.performance_digest`` (the engine's simulation key and
 every cache key of the clip's pictures) sees an in-place change only once the record is replaced.
@@ -42,6 +48,14 @@ from collections.abc import Mapping
 PRESET_IDS = ('breeze', 'gale', 'long_hair', 'ahoge', 'skirt', 'breath', 'inertia')   # puppet/engine/presets.ts
 MAX_CHAIN_NODES = 10        # the most nodes a chain may have, its root included (puppet/engine/presets.ts)
 BAKED = 'baked'             # the key of a clip's puppet record listing its baked chains
+
+
+DRIVE_MAX = {'wind': 1., 'depth': .5}
+
+
+def drive_field(chain):
+    """A chain has exactly one active excitation slider, in the card's stored units."""
+    return 'depth' if chain.get('preset') == 'breath' else 'wind'
 
 
 def frame_ms(frame: int, fps: float) -> float:
@@ -73,14 +87,14 @@ def _named(document, section: str) -> dict:
 
 
 def _simulated(document) -> dict[str, list[str]]:
-    """``{chain id: its node pin ids}`` of the chains the engine simulates: kind 'pins', nodes a list of at
-    least two strings, the first a pin on a mesh of a part whose ``visible`` is true; document order."""
+    """``{chain id: its node pin ids}`` of the chains the engine simulates: kind 'pins', not switched off, nodes a
+    list of at least two strings, the first a pin on a mesh of a part whose ``visible`` is true; document order."""
     pins, meshes, parts = _named(document, 'pins'), _named(document, 'meshes'), _named(document, 'parts')
     out = {}
     for name, chain in _named(document, 'chains').items():
         nodes = chain.get('nodes')
-        if (chain.get('kind') != 'pins' or not isinstance(nodes, (list, tuple)) or len(nodes) < 2
-                or not all(isinstance(node, str) for node in nodes)):
+        if (chain.get('kind') != 'pins' or chain.get('off') is True or not isinstance(nodes, (list, tuple))
+                or len(nodes) < 2 or not all(isinstance(node, str) for node in nodes)):
             continue
         root = pins.get(nodes[0], {})
         mesh = meshes.get(root.get('mesh')) if isinstance(root.get('mesh'), str) else None
@@ -121,7 +135,8 @@ def _track(positions, pin: str, last_frame: int) -> list:
 
 def bake(document, binding, positions, first_frame, last_frame, *, chains=None) -> dict:
     """The clip's puppet record with these chains' motion baked into its keys (see the module's text: frames
-    before ``first_frame`` hold each baked pin at its ``first_frame`` position, without sway). A new record:
+    before ``first_frame`` hold each baked pin's keys at their ``first_frame`` value, without sway;
+    ``positions`` of a chain that follows a pin come from ``pose.unfollowed``). A new record:
     put it in the clip in place of ``binding``, never copy its keys into ``binding`` in place."""
     from .clip_binding import frame_rate
     first, last = _frame_number(first_frame, '第一帧'), _frame_number(last_frame, '最后一帧')
@@ -141,7 +156,7 @@ def bake(document, binding, positions, first_frame, last_frame, *, chains=None) 
         if name not in known:
             raise ValueError(f'木偶文档里没有摆动链 {name!r}')
         if name not in simulated:
-            raise ValueError(f'摆动链 {name!r} 不被模拟（不是图钉链，或在隐藏的部件上），没有可以烘焙的位置')
+            raise ValueError(f'摆动链 {name!r} 不被模拟（不是图钉链，关着，或在隐藏的部件上），没有可以烘焙的位置')
     pins = [pin for name in names for pin in simulated[name][1:]]
     tracks = {pin: _track(positions, pin, last) for pin in pins}
     fps = frame_rate(binding)

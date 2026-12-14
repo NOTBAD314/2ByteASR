@@ -175,3 +175,15 @@ def test_whole_index_checks_interior_extents_and_decode_order():
     streams[1].index_entries[0].pos=10
     streams[0].index_entries[1].timestamp=0
     with pytest.raises(RuntimeError,match='时间戳'):_checked_index(mux,50,None)
+
+
+def test_the_receipt_names_the_format_not_the_decoder(tmp_path):
+    """压制完成页 showed "LIBDAV1D" for an AV1 film and "MP3FLOAT" for an MP3 (2026-12-12)."""
+    from twobyteasr.exports.av_validation import read_metadata
+    output = tmp_path / 'av1.mp4'
+    run_hidden_subprocess([str(ffmpeg_tool()), '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24:d=1',
+        '-f', 'lavfi', '-i', 'sine=duration=1:sample_rate=48000', '-c:v', 'libsvtav1', '-preset', '10',
+        '-pix_fmt', 'yuv420p', '-c:a', 'libmp3lame', str(output)],
+        purpose='validation fixture', check=True, capture_output=True, timeout=60)
+    streams = read_metadata(output)['streams']
+    assert [row['codec_name'] for row in streams] == ['av1', 'mp3']

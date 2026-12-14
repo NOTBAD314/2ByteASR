@@ -1,4 +1,4 @@
-"""Real-window check of the puppet animation entries (2026-12-10, phase 0).
+"""Real-window check of 「做成木偶」 and the core pack behind it (2026-12-10).
 
   C:/Users/Tubai2/2ByteASR-dev/.venv-main/Scripts/python.exe -X utf8 scripts/verify_puppet_entry_headed.py --out Z:/2ByteASR/tmp/puppet-animation/headed/shots
 
@@ -6,22 +6,26 @@ Builds the puppet core pack with scripts/build_puppet_pack.py (its local lock ov
 network), then starts a Studio page from this source tree twice, each time on a private Windows
 desktop with its own data, model and settings folders under ``<--out>/../runs/<time>/``. The
 user's desktop, mouse and keyboard are never touched: menus, questions and buttons are driven with
-Qt's own events and pictures are taken with ``QWidget.grab()``.
+Qt's own events. Pictures are taken with ``QWidget.grab()``, those of the making with PrintWindow, which
+also sees mpv's film.
 
-  offered  TWOBYTEASR_OPTIONAL_COMPONENTS_LOCK names the local lock. Both menus have their entry;
-           picking one asks; 以后再说 leaves the pack 'missing'; picked again, 下载 shows the
+  offered  TWOBYTEASR_OPTIONAL_COMPONENTS_LOCK names the local lock. The picture on V2 has 做成木偶 on
+           its menu, the picture on the main track has it off with the reason, the film has none.
+           Picking it asks; 以后再说 leaves the pack 'missing'; picked again, 下载 shows the
            progress window and ends with 木偶核心包已就绪 shown whole on the status line and no
-           notice; picked once more, a notice names the engine version (知道了 closes it); with
-           the installed entry file changed, a notice says it cannot start and to download it
-           again; no node process is left. The local install takes a fraction of a second, so it
-           is held 1.5 s before it starts to photograph the window.
+           notice; picked once more, the picture is made a puppet: 已做成木偶 on the status line, one
+           undo step, and the film's area of the window looks as before (CHANGED at most, mean of
+           255, without the selection's outline), right away and once the real engine draws, and
+           after undo. With the installed entry file changed, a notice says it cannot start and to
+           download it again; no node process is left. The local install takes a fraction of a
+           second, so it is held 1.5 s before it starts to photograph the window.
   workshop The same override, the model workshop alone at 1600 px: 扩展组件 shows one card per
            offered component (未安装, 下载); the search box, 排序与筛选, 模型详情 and the detail
            column are hidden while it shows and come back as they were with the first speech tab;
            下载 on the card installs the pack (已就绪, 卸载).
   storage  The same override with the pack installed first: storage management lists it as
            扩展组件 with its size; 卸载 asks, then the pack is gone from the disk and the list.
-  shipped  No override: neither menu has an entry, nothing of twobyteasr.puppet is loaded, and
+  shipped  No override: the menus have no entry, nothing of twobyteasr.puppet is loaded, and
            the model workshop has no 扩展组件 tab.
 
 Prints ``PASS|FAIL <check>`` per check, saves PNGs into --out and exits 0 only when every check
@@ -42,7 +46,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECKOUT = ROOT.parents[1] if ROOT.parent.name == 'sources' else ROOT
 CORE = 'puppet-core-pack'
 LOCK_ENV = 'TWOBYTEASR_OPTIONAL_COMPONENTS_LOCK'
-LAYER, MAKE = '木偶图层', '做成木偶'
+MAKE, MADE = '做成木偶', '已做成木偶'
+CHANGED = .35           # as tests/test_puppet_make.py
 PHASES = ('offered', 'workshop', 'storage', 'shipped')
 
 
@@ -129,9 +134,9 @@ def run_window(phase: str, work: Path, out: Path) -> dict:
         return result
     page.video.set_paused(True)
     picture = next(a for a in page.project.media_pool if a.canonical_source.endswith('portrait.png'))
-    picture_track, picture_clip = next((t, c) for t in page.project.video_tracks for c in t.clips
-                                       if c.asset_id == picture.asset_id)
-    film_track = page.project.video_tracks[0]
+    film_track, picture_track = page.project.video_tracks
+    picture_clip = picture_track.clips[0]
+    main_picture = next(c for c in film_track.clips if c.asset_id == picture.asset_id)
 
     def plus_menu(name):
         button = page.timeline_add_track_button
@@ -170,10 +175,9 @@ def run_window(phase: str, work: Path, out: Path) -> dict:
         actions = seen.get('actions', {})
         return list(actions), actions
 
-    lock_text = os.environ.get(LOCK_ENV, '')
     if phase == 'shipped':
         actions = plus_menu('11-plus-menu-without-pack')
-        check('shipped: the "+" menu has no 木偶图层', LAYER not in actions and '新建摄像机' in actions, sorted(actions))
+        check('shipped: the "+" menu has nothing of puppets', bool(actions) and not any('木偶' in text for text in actions), sorted(actions))
         texts, _actions = clip_menu(picture_track, picture_clip, '12-picture-menu-without-pack')
         check('shipped: the picture clip menu has no 做成木偶', bool(texts) and MAKE not in texts, texts)
         loaded = sorted(name for name in sys.modules if name.startswith('twobyteasr.puppet'))
@@ -190,21 +194,25 @@ def run_window(phase: str, work: Path, out: Path) -> dict:
         _close(page, app)
         return result
 
-    version = json.loads(Path(lock_text).read_text(encoding='utf-8'))[CORE]['version']
     actions = plus_menu('01-plus-menu')
-    check('offered: the "+" menu has 木偶图层', LAYER in actions, sorted(actions))
+    check('offered: the "+" menu has nothing of puppets', bool(actions) and not any('木偶' in text for text in actions), sorted(actions))
     texts, _actions = clip_menu(picture_track, picture_clip, '02-picture-menu')
     check('offered: the picture clip menu has 做成木偶', MAKE in texts, texts)
     film, _actions = clip_menu(film_track, film_track.clips[0], '')
     check('offered: the film clip menu has no 做成木偶', bool(film) and MAKE not in film, film)
 
+    texts, actions = clip_menu(film_track, main_picture, '09-main-track-picture-menu')
+    off = next((action for text, action in actions.items() if text.startswith(MAKE)), None)
+    check('offered: on the main track 做成木偶 is off and says why', off is not None and not off.isEnabled()
+          and off.text() == '做成木偶（先把图片移到上层轨道）', texts)
+
     notes = {}
+    texts, actions = clip_menu(picture_track, picture_clip, '')
     poll = answer_question('later', '03-question', notes)
-    actions = plus_menu('')
-    if LAYER in actions:
-        actions[LAYER].trigger()                   # blocks while the question is open
+    if MAKE in actions:
+        actions[MAKE].trigger()                    # blocks while the question is open
     poll.stop()
-    check('offered: picking 木偶图层 asks first', notes.get('answered') and notes.get('tiles') == ['下载', '以后再说']
+    check('offered: picking 做成木偶 asks first', notes.get('answered') and notes.get('tiles') == ['下载', '以后再说']
           and '木偶动画要先下载核心包' in notes.get('detail', ''), notes)
     app.processEvents()
     check('offered: after 以后再说 the pack is still missing', oc.status(CORE) == 'missing'
@@ -255,19 +263,95 @@ def run_window(phase: str, work: Path, out: Path) -> dict:
           dict(line=label.text(), room=room, needed=label.fontMetrics().horizontalAdvance(label.text()),
                notice=unexpected, status=oc.status(CORE)))
 
-    notes = {}
-    poll = answer_question('ok', '07-engine-ready-notice', notes)
-    actions = plus_menu('')
-    if LAYER in actions:
-        actions[LAYER].trigger()
-    wait(lambda: notes.get('answered'), 30)
-    QTest.qWait(200)
+    import numpy as np
+    import psutil
+    compositor, shown = page.video_compositor, {}
+
+    def nodes():
+        return [child.pid for child in psutil.Process().children(recursive=True) if 'node' in child.name().lower()]
+
+    def window(name=''):
+        """(the window with mpv's film, the film's area in it), by PrintWindow; saved when named."""
+        import ctypes
+        from ctypes import wintypes
+        from PySide6.QtCore import QPoint
+        from scripts.capture_process_window import print_window
+        box, hwnd = wintypes.RECT(), int(page.window().winId())
+        ctypes.windll.user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(box))
+        picture = print_window(hwnd, (box.left, box.top, box.right, box.bottom)).convert('RGB')
+        if name:
+            picture.save(out / f'{name}.png')
+            result['screenshots'].append(str(out / f'{name}.png'))
+        corner = compositor.mapToGlobal(QPoint(0, 0))
+        x, y = corner.x() - box.left, corner.y() - box.top
+        return np.asarray(picture.crop((x, y, x + compositor.width(), y + compositor.height()))).astype(np.int16)
+
+    def settled(name):
+        """The film's area without the selection's outline, whose size follows the clip's sheet."""
+        QTest.qWait(400)
+        window(name)
+        compositor.set_selected_clip('')
+        compositor._render_composition()
+        QTest.qWait(250)
+        shown[name] = window()
+        compositor.set_selected_clip(page.timeline.selected_video_clip_id)
+        app.processEvents()
+
+    def differs(name):
+        return round(float(np.abs(shown[name] - shown['07-before-making']).mean()), 3)
+
+    def clip_now():
+        return next(c for t in page.project.video_tracks for c in t.clips if c.id == picture_clip.id)
+    from twobyteasr.puppet.engine_renderer import EngineRenderer
+    drawn, render = [], EngineRenderer.render
+
+    def noting_render(self, request):
+        frame = render(self, request)
+        if frame is not None:
+            drawn.append(request.purpose)
+        return frame
+    EngineRenderer.render = noting_render
+    page._video_clip_selected(picture_track.id, picture_clip.id)
+    page._seek(.4)
+    QTest.qWait(1500)                                          # mpv's frame at 400 ms, for good
+    settled('07-before-making')
+    plain = shown['07-before-making']
+    unexpected = {}
+    poll = answer_question('ok', 'unexpected-notice-after-making', unexpected)
+    steps, started = page.undo_stack.count(), time.monotonic()
+    texts, actions = clip_menu(picture_track, clip_now(), '')
+    if MAKE in actions:
+        actions[MAKE].trigger()
+    made = wait(lambda: page.save_state.text() == MADE, 30)
+    took = round(time.monotonic() - started, 2)
+    label = page.save_state
+    shot(label, '07-status-line')
+    whole = label.fontMetrics().elidedText(label.text(), Qt.TextElideMode.ElideRight, label.contentsRect().width()) == label.text()
+    check('offered: picked with the pack installed, the picture is a puppet, in one undo step, said on the status line',
+          made and whole and not unexpected and 'puppet' in clip_now().effects and page.undo_stack.count() == steps + 1
+          and page.undo_stack.undoText() == MAKE, dict(line=label.text(), seconds=took, notice=unexpected))
+    settled('07-made')
+    wait(lambda: drawn, 15)                                    # the engine's own frame, given to the preview
+    QTest.qWait(500)
+    asked = len(drawn)
+    settled('07-made-engine-draws')
+    asked = len(drawn) - asked
+    check('offered: the picture stays as it was, from the still and from the engine, and the clip stays selected',
+          plain.std() > 10 and asked and max(differs('07-made'), differs('07-made-engine-draws')) <= CHANGED
+          and page.timeline.selected_video_clip_id == picture_clip.id,
+          dict(still=differs('07-made'), engine=differs('07-made-engine-draws'), engine_frames_for_the_last_picture=asked, limit=CHANGED))
+    result['measured'] = dict(seconds_from_menu_to_done=took, still=differs('07-made'), engine=differs('07-made-engine-draws'),
+                              engine_frames_for_the_last_picture=asked)
+    texts, _actions = clip_menu(picture_track, clip_now(), '07-puppet-menu')
+    check('offered: the puppet has no 做成木偶 any more', bool(texts) and not any(text.startswith(MAKE) for text in texts), texts)
+    page.undo_stack.undo()
+    settled('07-undone')
     poll.stop()
-    from twobyteasr.app.candy_message import CandyMessage
-    still_open = [w for w in QApplication.topLevelWidgets() if isinstance(w, CandyMessage) and w.isVisible()]
-    check('offered: picked with the pack installed, a notice names the engine version and 知道了 closes it',
-          notes.get('heading') == '木偶动画核心包已就绪' and notes.get('detail') == f'引擎 {version}。图钉工具还在制作中。'
-          and notes.get('tiles') == ['知道了'] and not still_open, notes)
+    check('offered: one undo brings the picture back', 'puppet' not in clip_now().effects and differs('07-undone') <= CHANGED,
+          dict(changed=differs('07-undone')))
+    result['measured'].update(undone=differs('07-undone'))
+    from twobyteasr.puppet import picture as puppet_picture
+    puppet_picture.close_all()                                 # the app does it when it ends
 
     entry = oc.install_dir(CORE) / 'engine' / 'index.ts'
     data = bytearray(entry.read_bytes())
@@ -275,7 +359,7 @@ def run_window(phase: str, work: Path, out: Path) -> dict:
     entry.write_bytes(bytes(data))                 # the installed engine no longer matches the registry
     notes = {}
     poll = answer_question('ok', '08-cannot-start-notice', notes)
-    texts, actions = clip_menu(picture_track, picture_clip, '')
+    texts, actions = clip_menu(picture_track, clip_now(), '')
     if MAKE in actions:
         actions[MAKE].trigger()
     wait(lambda: notes.get('answered'), 30)
@@ -283,9 +367,8 @@ def run_window(phase: str, work: Path, out: Path) -> dict:
     poll.stop()
     check('offered: a changed engine file gives a notice that says to download it again',
           notes.get('heading') == '木偶动画核心包不能启动' and '请重新下载' in notes.get('detail', ''), notes)
-    import psutil
     QTest.qWait(300)
-    left = [child.pid for child in psutil.Process().children(recursive=True) if 'node' in child.name().lower()]
+    left = nodes()
     check('offered: no node process is left', left == [], left)
     result['passed'] = all(item['passed'] for item in result['checks'])
     _close(page, app)
@@ -412,7 +495,7 @@ def _storage_window(app, check, shot, wait, answer_question) -> None:
 
 
 def _project(folder: Path) -> Path:
-    """A short generated film on V1 and a still picture above it on V2."""
+    """A short generated film on V1 with a still picture after it, and the picture above the film on V2."""
     from PIL import Image, ImageDraw
     from tests.layer_parity import FPS, SIZE, write_movie
     from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject
@@ -434,7 +517,9 @@ def _project(folder: Path) -> Path:
     still = pool.add_media_asset(project, picture, fingerprint='portrait', duration_ms=5000,
                                  video_metadata=dict(has_video=True, width=240, height=320, fps=30.),
                                  audio_metadata=dict(has_audio=False), materialize_audio=False)
-    SourceInsertCommand(project, SourceSelection(still.asset_id, 0, 3000, 'video'), 0, 'new').redo()
+    selection = SourceSelection(still.asset_id, 0, 3000, 'video')
+    SourceInsertCommand(project, selection, 0, 'new').redo()
+    SourceInsertCommand(project, selection, 3000, project.video_tracks[0].id).redo()
     project.validate()
     return save_project(project, folder / 'puppet-entry.2byteproj')
 
@@ -546,6 +631,8 @@ def main() -> int:
         if result.get('error'):
             lines.append(f"FAIL {phase}: {result['error']}")
             lines.append(result.get('traceback', '')[-3000:])
+        if result.get('measured'):
+            lines.append(f"     measured: {json.dumps(result['measured'])}")
         for path in result.get('screenshots', []):
             lines.append(f'     picture: {path}')
     print('\n'.join(lines))

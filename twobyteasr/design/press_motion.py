@@ -52,6 +52,11 @@ def eligible(button) -> bool:
     if button.testAttribute(Qt.WidgetAttribute.WA_NativeWindow):
         return False
     window = button.window()
+    owner = button.parentWidget()
+    while owner is not None and owner is not window:
+        if owner.property('instantToolPages'):
+            return False
+        owner = owner.parentWidget()
     if window is not None and window.windowType() == Qt.WindowType.Popup:
         return False
     return True

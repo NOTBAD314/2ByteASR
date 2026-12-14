@@ -555,8 +555,11 @@ def test_every_effect_has_a_working_row(tmp_path, monkeypatch, kernel):
                 assert op[name]*scale == pytest.approx(min(value, field.spin.maximum())), (row.kind, name)
             # the slider is the main value's, whatever else the row holds
             before, main = next(op for op in _ops(card) if op['id'] == op_id), sw.MAIN[row.kind][0]
-            count, middle = page.undo_stack.count(), QPointF(row.slider.width()*.7, row.slider.height()/2)
-            _pull(row.slider, middle, QPointF(-8, 0))
+            # Aim away from the current value: the expanded set of effects can
+            # put the knob precisely at the old, fixed destination on some DPIs.
+            left = row.slider.value() > (row.slider.minimum()+row.slider.maximum())/2
+            count, middle = page.undo_stack.count(), QPointF(row.slider.width()*.5, row.slider.height()/2)
+            _pull(row.slider, middle, QPointF(row.slider.width()*(-.35 if left else .35), 0))
             after = next(op for op in _ops(card) if op['id'] == op_id)
             assert {name for name in row.fields if after[name] != before[name]} == {main} and page.undo_stack.count() == count+1
         assert kernel.render_shapes(cs.frame_json(card.stored_layer(), 0), 96, 54)
@@ -718,3 +721,39 @@ def test_more_copies_than_can_be_drawn_are_said_on_the_card(tmp_path, monkeypatc
         assert '1600' in card.effects.note.text() and '1000' in card.effects.note.text()
         _type_into(_row(card).fields['copies'][0].spin, 4.)
         assert card.effects.note.text() == ''
+
+
+
+def test_converted_letter_diagram_and_wave_controls(tmp_path, monkeypatch, kernel):
+    from tests.test_text_layer_hooks import title
+    from twobyteasr.timeline import content_text as ct
+    from twobyteasr.timeline.text_to_shape import convert
+    from twobyteasr.playback import text_fonts
+    with shape_page(tmp_path, monkeypatch, shape='rect') as (page, card):
+        made = title('题', 84., paint=dict(fill=dict(color='#ffffff'), strokes=[dict(width=2, color='#171717')]))
+        frame = ct.frame_json(made, 0, text_fonts.registered_key, text_fonts.registered_fallback(made))
+        layer, lost = convert(made, kernel.outline_text(frame))
+        assert len(layer['doc']['items']) == 1 and not lost
+        layer['doc']['size'] = card.stored_layer()['doc']['size']
+        assert card.write_layer(layer, '转成形状图层')
+        card.refresh()
+        QTest.qWait(80)
+        diagram = card.diagram
+        assert len(diagram.others) >= 2 and diagram.isVisible()
+        box = diagram.figure.boundingRect()
+        assert box.width() > 50 and box.height() > 50
+        assert diagram._bounds() == pytest.approx([box.center().x(), box.center().y(), box.width(), box.height()])
+        _shots(card, 'compound-glyph')
+        _add(card, 'wave')
+        row = _row(card)
+        row.open(True)
+        row.options['waveform'].buttons['triangle'].click()
+        row.options['direction'].buttons['path'].click()
+        row.keys['phase'].click()
+        wave = _ops(card)[0]
+        assert wave['waveform'] == 'triangle' and wave['direction'] == 'path' and wave['keys']['phase']
+        assert card.tabs[2].count == 1
+        QTest.qWait(80)
+        _shots(card, 'wave-controls')
+        page.undo_stack.undo()
+        assert not _ops(card)[0].get('keys')

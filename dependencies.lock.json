@@ -2014,6 +2014,30 @@
           "bytes": 41424981
         }
       }
+    },
+    "see_through": {
+      "kind": "component",
+      "platform": "win-64",
+      "purpose": "See-through, the heavy way of AI 拆层 (2026-12-14): installed only when the user clicks its download, never with the installer; every file with its size and SHA-256 is in files",
+      "python": "3.12.13",
+      "torch": "2.11.0+cu128",
+      "torchvision": "0.26.0+cu128",
+      "packages": {
+        "diffusers": "0.37.0",
+        "transformers": "5.0.0",
+        "accelerate": "1.13.0",
+        "huggingface-hub": "1.7.2",
+        "safetensors": "0.7.0",
+        "tokenizers": "0.22.2",
+        "numpy": "2.2.6",
+        "opencv-python": "4.13.0.92",
+        "kornia": "0.8.2",
+        "psd-tools": "1.14.2",
+        "pycocotools": "2.0.11"
+      },
+      "files": "scripts/see_through_runtime_packages.json",
+      "files_sha256": "7a73f14cf71d5d9c2c189c81cbfb8b55014c2ee27e4a18efd0f77798c32de510",
+      "download_bytes": 2922004262
     }
   },
   "managed_bootstrap": {
@@ -2026,10 +2050,19 @@
     "puppet-core-pack": {
       "title": "木偶动画核心包",
       "summary": "给立绘放图钉、让头发和衣摆摆动，以及骨骼与参数变形用的引擎和编辑器",
-      "version": "0.1.0",
+      "version": "0.5.0",
       "license": "GPL-3.0-only",
       "entry": "engine/index.ts",
-      "entry_sha256": ""
+      "entry_sha256": "83095feabcbe6682c3e73662bc4f013f500e3631ed0f87e96f67dd305bd80a7a",
+      "archive": {
+        "file": "puppet-core-pack-0.5.0.zip",
+        "sha256": "24a9f611ab4fa1eafbd7f7ea71fe0ea17488fac6ab60339c4f91568d3eb38790",
+        "size": 374331,
+        "sources": [
+          "https://gitcode.com/Notbad314/2ByteASR/releases/download/v1.3.1/puppet-core-pack-0.5.0.zip",
+          "https://github.com/NOTBAD314/2ByteASR/releases/download/v1.3.1/puppet-core-pack-0.5.0.zip"
+        ]
+      }
     },
     "puppet-ai-decompose": {
       "title": "木偶 AI 拆层",

@@ -40,10 +40,11 @@ def capture_video_graph(project) -> dict:
     from ..timeline.studio_edit_sequence import timeline_duration_ms
     validate_media_graph(project)
     from ..playback.playback_plan import project_fps
+    from ..projects.studio_project import film_size
     used_video = {c.asset_id for t in project.video_tracks for c in t.clips}
     reference = next((a for a in project.media_pool if a.canonical_source == project.media.path), None)
     reference = reference or next((a for a in project.media_pool if a.asset_id in used_video), None)
-    metadata = reference.video_metadata if reference else {}
+    width, height = film_size(reference.video_metadata if reference else None)
     return dict(media_pool=[asdict(x) for x in project.media_pool],
                 audio_mix=capture_audio_mix(project),
                 clip_transitions=__import__("copy").deepcopy(project.studio_state.get("clip_transitions", [])),
@@ -51,8 +52,8 @@ def capture_video_graph(project) -> dict:
                 **_chapter_bar(project),
                 video_tracks=export_tracks([asdict(x) for x in project.video_tracks], project.media_pool),
                 audio_tracks=[asdict(x) for x in project.audio_tracks],
-                width=project.media.width or metadata.get('width') or 1920,
-                height=project.media.height or metadata.get('height') or 1080,
+                width=project.media.width or width or 1920,
+                height=project.media.height or height or 1080,
                 fps=project_fps(project),
                 duration_ms=timeline_duration_ms(project))
 
@@ -160,6 +161,9 @@ def paint_layer(painter: QPainter, width: int, height: int, image: QImage, clip:
     transform = clip.get("transform") or {}
     # ``picture_size``: what the layer is placed by when its picture was drawn smaller (a puppet).
     local, matrix = layer_geometry(width, height, clip, *(clip.get('picture_size') or (image.width(), image.height())))
+    if clip.get('vector_view') is not None:
+        from ..playback.content_layer import drawing_box
+        local = drawing_box(local, clip['vector_view'])
     mode = _BLEND_COMPOSITION_MODES.get(effects.get("blendMode", "normal"),
                                         QPainter.CompositionMode.CompositionMode_SourceOver)
     if mattes is not None and mattes.paint(painter, clip, as_matte, image, local, matrix, mode=mode, fx=fx, source_ms=source_ms,

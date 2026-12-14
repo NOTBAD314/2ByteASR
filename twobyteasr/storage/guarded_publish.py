@@ -45,7 +45,9 @@ def _exchange(new, target, backup):
         replace = api.ReplaceFileW
         replace.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_wchar_p,
                             ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p]
-        if not replace(str(target), str(new), str(backup), 0, None, None):
+        # 6 = ignore what cannot be merged (attributes, permissions): a network share refuses to copy
+        # the old file's permissions, and without this the whole replacement fails with "access denied".
+        if not replace(str(target), str(new), str(backup), 6, None, None):
             raise ctypes.WinError(ctypes.get_last_error())
     else:
         libc = ctypes.CDLL(None, use_errno=True)

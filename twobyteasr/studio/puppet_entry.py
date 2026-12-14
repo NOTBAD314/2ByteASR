@@ -1,32 +1,31 @@
-"""The ways into puppet animation: 「木偶图层」 in the timeline's "+" menu and 「做成木偶」 on a
-still picture's right-click menu (2026-12-10, phase 0).
+"""The ways into puppet animation: 「做成木偶」 on a still picture's right-click menu (2026-12-10), and
+「导入分层角色…」 on every video track's and in the media pool's 新建 menu (2026-12-12, ``puppet_import``).
 
-Both are in their menus only while the core pack can be downloaded or is installed
-(``entry_visible``). No build ships the pack's archive yet, so without the local lock override
-(``optional_components.LOCK_OVERRIDE_ENV``) neither shows. The menus import this module only
-while they are built, and it imports nothing of ``twobyteasr.puppet`` and starts nothing until
-the user picks an entry.
+They are in the menus only while the core pack can be downloaded or is installed (``entry_visible``). No
+build ships the pack's archive yet, so without the local lock override
+(``optional_components.LOCK_OVERRIDE_ENV``) they do not show. The menu imports this module only
+while it is built, and it imports nothing of ``twobyteasr.puppet`` and starts nothing until the
+user picks an entry.
 
-Picking one: with the pack installed, the engine is started on a thread and closed again and a
-notice says it is ready (the pin tool comes later) or why it cannot start. Otherwise the app asks
-once and downloads only on 下载 / 更新, with a progress window that can cancel, as the SAM 2.1
-download does (studio/sam2_setup.py). A pick while either is running does nothing.
+Picking one: with the pack installed, the picture is made a puppet (``puppet_make``) or the file is
+asked for. Otherwise the app asks once and downloads only on 下载 / 更新, with a progress window that can
+cancel, as the SAM 2.1 download does (studio/sam2_setup.py). A pick while either is running starts nothing; one of another
+picture than the one being made says why.
 
-What the user has to read (a failure and its advice, the engine's version) is a notice; the
-status line, 110-220 px wide and eliding, only gets the short 木偶核心包已就绪 / 已取消下载.
+What the user has to read (a failure and its advice) is a notice; the status line, 110-220 px wide
+and eliding, only gets the short 木偶核心包已就绪 / 已取消下载 / 已做成木偶.
 """
 from __future__ import annotations
 
 import logging
-import threading
 
-from PySide6.QtCore import QObject, Qt, QTimer, Slot
+from PySide6.QtCore import QObject, Qt, Slot
 
 from ..i18n import tr
 from ..local_models import optional_components
 
 CORE = 'puppet-core-pack'   # puppet/engine_process.CORE; not imported, so building a menu never loads the puppet package
-_RUNNING = '_puppet_entry_running'
+RUNNING = '_puppet_entry_running'     # on the page: True while the pack is asked for or loaded, a clip's id while it is made
 _log = logging.getLogger(__name__)
 _visible: bool | None = None
 
@@ -37,8 +36,8 @@ def entry_visible() -> bool:
     if _visible is None:
         try:
             _visible = optional_components.status(CORE) != 'unavailable'
-        except Exception as exc:  # a broken lock or override hides the entries and never breaks a menu
-            _log.warning('puppet animation entries are hidden: %s', exc)
+        except Exception as exc:  # a broken lock or override hides the entry and never breaks a menu
+            _log.warning('the puppet animation entry is hidden: %s', exc)
             _visible = False
     return _visible
 
@@ -49,27 +48,98 @@ def forget_entry_visibility() -> None:
     _visible = None
 
 
-def open_entry(page) -> None:
-    """What both menu entries do."""
-    if getattr(page, _RUNNING, False):
+def located(project, clip_id):
+    """(track, clip, its media) of a clip on the timeline, or None."""
+    for track in project.video_tracks:
+        for clip in track.clips:
+            if clip.id == clip_id:
+                asset = next((asset for asset in project.media_pool if asset.asset_id == clip.asset_id), None)
+                return None if asset is None else (track, clip, asset)
+    return None
+
+
+def picture_name(asset) -> str:
+    """What a picture is called, without the ending of its file. A name the user gave it may have a dot of its own."""
+    from ..media.animated_gif import is_still_image
+    return asset.display_name.rpartition('.')[0] if is_still_image(asset.display_name) else asset.display_name
+
+
+def refusal(project, track, asset) -> str:
+    """Why a picture cannot be made a puppet where it is now; '' when it can."""
+    if track.locked:
+        return tr('轨道已锁定')
+    return tr('素材离线') if asset.offline else ''
+
+
+def add_menu(page, menu, track, clip, asset) -> None:
+    """The entry on a still picture's menu, off with the reason when it cannot be used here; a puppet only 「AI 拆层…」."""
+    if not entry_visible():
         return
+    if 'puppet' not in clip.effects:
+        why, clip_id = refusal(page.project, track, asset), clip.id
+        action = menu.addAction(tr('做成木偶（{reason}）', reason=why) if why else tr('做成木偶'), lambda: open_entry(page, clip_id))
+        action.setEnabled(not why)
+    else:
+        from . import puppet_export
+        puppet_export.add_menu(page, menu, clip)                   # 「导出木偶…」
+    from . import puppet_decompose
+    puppet_decompose.add_menu(page, menu, track, clip, asset)      # 「AI 拆层…」, also on a puppet that is one picture
+
+
+def add_import(page, menu) -> None:
+    """「导入分层角色…」: a character in layers comes from a file, so it needs no picture on the timeline."""
+    if entry_visible():
+        menu.addAction(tr('导入分层角色…'), lambda: open_import(page)).setEnabled(page.project is not None)
+
+
+def open_entry(page, clip_id) -> None:
+    """What 「做成木偶」 does."""
+    running = getattr(page, RUNNING, False)
+    if running:
+        if running not in (True, clip_id):
+            page._show_studio_hint(tr('上一个木偶还没做好'))
+        return
+    found = located(page.project, clip_id)
+    if not found or 'puppet' in found[1].effects:
+        return
+    why = refusal(page.project, found[0], found[2])
+    if why:
+        page._show_studio_hint(why)
+        return
+    if _core_ready(page):
+        from . import puppet_make
+        puppet_make.start(page, clip_id)
+
+
+def open_import(page) -> None:
+    """What 「导入分层角色…」 does."""
+    if getattr(page, RUNNING, False):
+        page._show_studio_hint(tr('上一个木偶还没做好'))
+    elif _core_ready(page):
+        from . import puppet_import
+        puppet_import.start(page)
+
+
+def _core_ready(page) -> bool:
+    """Whether the core pack is installed; when it is not, the user is asked or told what to do."""
     from ..local_models.optional_components_ui import failure_text
     try:
         item = optional_components.component(CORE)
         state = optional_components.status(CORE)
     except Exception as exc:
         _log.warning('puppet animation entry: the component registry cannot be read: %s', exc)
-        _notice(page, tr('木偶动画核心包'), failure_text('unavailable'))
-        return
+        notice(page, tr('木偶动画核心包'), failure_text('unavailable'))
+        return False
     if state == 'ready':
-        _check_engine(page)
-    elif state == 'unavailable' or item.archive is None:
-        _notice(page, tr('木偶动画核心包'), failure_text('unavailable'))
+        return True
+    if state == 'unavailable' or item.archive is None:
+        notice(page, tr('木偶动画核心包'), failure_text('unavailable'))
     else:
         _offer_download(page, item, state)
+    return False
 
 
-def _notice(page, heading, detail) -> None:
+def notice(page, heading, detail) -> None:
     """A message the user has to read, as a notice on the page's window (GUI thread only).
 
     Always the caller's last step: the page may be closed while the notice is open, so nothing of
@@ -96,14 +166,14 @@ def _offer_download(page, item, state: str) -> None:
         detail = tr('木偶动画要先下载核心包（约 {size}，只下载一次）：给立绘放图钉，让头发和衣摆摆动。不下载不影响其他功能。',
                     size=size)
         action = tr('下载')
-    setattr(page, _RUNNING, True)
+    setattr(page, RUNNING, True)
     try:
         answer = ask_candy(page, title=tr('木偶动画'), heading=tr(item.title), detail=detail,
                            icon='fa5s.puzzle-piece', default='download', cancel_value='later',
                            choices=[CandyChoice('download', str(action), tone='save', icon='fa5s.download'),
                                     CandyChoice('later', str(tr('以后再说')), tone='back', icon='fa5s.clock')])
     finally:
-        setattr(page, _RUNNING, False)
+        setattr(page, RUNNING, False)
     if answer == 'download':
         _Download(page)
 
@@ -116,7 +186,7 @@ class _Download(QObject):
         from ..app.busy_dialog import BusyDialog
         from ..local_models.optional_components_ui import InstallThread
         self.page = page
-        setattr(page, _RUNNING, True)
+        setattr(page, RUNNING, True)
         thread = self.install = InstallThread(CORE)   # no parent: the components module keeps it until it ends
         self.progress = BusyDialog(tr('正在下载木偶动画核心包'), tr('取消'), 0, 100, page)
         self.progress.setWindowModality(Qt.WindowModality.NonModal)
@@ -143,52 +213,11 @@ class _Download(QObject):
             self.progress.deleteLater()
             self.deleteLater()
         finally:
-            setattr(page, _RUNNING, False)
+            setattr(page, RUNNING, False)
         if not code:
             page._show_studio_hint(tr('木偶核心包已就绪'))   # no notice: picking the entry again goes on
         elif code == 'cancelled':
             page._show_studio_hint(tr('已取消下载'))
         else:
             _log.warning('puppet core pack install failed (%s): %s', code, self.install.message)
-            _notice(page, tr('木偶动画核心包没有下载完成'), failure_text(code))
-
-
-def _check_engine(page) -> None:
-    """Start the engine on a thread, close it again, and say in a notice how it went."""
-    setattr(page, _RUNNING, True)
-    outcome = {}
-
-    def work():
-        try:
-            from ..puppet import engine_process
-            try:
-                with engine_process.start() as engine:
-                    outcome['version'] = str(engine.info.get('engine') or '?')
-            except engine_process.EngineUnavailable as exc:
-                outcome['error'] = str(exc)            # already a translated sentence
-        except Exception:  # never raised on a thread: the notice gets a plain sentence, the log the traceback
-            _log.exception('puppet engine check failed')
-            outcome['unexpected'] = True
-
-    worker = threading.Thread(target=work, name='puppet-engine-check', daemon=True)
-    timer = QTimer(page)
-    timer.setInterval(50)
-
-    def collect():
-        if worker.is_alive():
-            return
-        try:
-            timer.stop()
-            timer.deleteLater()
-        finally:
-            setattr(page, _RUNNING, False)
-        if outcome.get('unexpected'):
-            _notice(page, tr('木偶动画核心包不能启动'), tr('检查引擎时出了意外的问题，详细情况已写进程序日志'))
-        elif 'error' in outcome:
-            _notice(page, tr('木偶动画核心包不能启动'), outcome['error'])
-        else:
-            _notice(page, tr('木偶动画核心包已就绪'), tr('引擎 {version}。图钉工具还在制作中。', version=outcome['version']))
-
-    timer.timeout.connect(collect)
-    worker.start()
-    timer.start()
+            notice(page, tr('木偶动画核心包没有下载完成'), failure_text(code))

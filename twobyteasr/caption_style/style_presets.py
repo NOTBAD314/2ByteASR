@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import uuid
 from dataclasses import asdict, fields
 from datetime import datetime, timezone
@@ -12,6 +11,7 @@ from pathlib import Path
 from typing import Iterable
 
 from ..projects.studio_project import SubtitleProject, SubtitleStyle, default_style, studio_data_root
+from ..storage import kept_copy
 
 
 BUILTIN_PRESETS = {
@@ -37,6 +37,17 @@ def _validated_stored_recipe(recipe, style_id):
     return recipe
 
 
+def _stored_style(item) -> SubtitleStyle | None:
+    """One stored preset, or None: a preset this version cannot read hid all the others (2026-12-12)."""
+    names = {field.name for field in fields(SubtitleStyle)}
+    try:
+        style = SubtitleStyle(**{key: value for key, value in item.items() if key in names})
+        style.validate()
+        return style if str(style.id or "") else None
+    except (AttributeError, ValueError, TypeError, KeyError):
+        return None
+
+
 class StylePresetStore:
     def __init__(self, base: str | os.PathLike[str] | None = None) -> None:
         self.path = studio_data_root(base) / "style-presets.json"
@@ -45,18 +56,11 @@ class StylePresetStore:
         if not self.path.is_file():
             return {}
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
-            names = {field.name for field in fields(SubtitleStyle)}
-            styles = {
-                str(item["id"]): SubtitleStyle(**{key: value for key, value in item.items() if key in names})
-                for item in payload.get("presets", [])
-                if isinstance(item, dict) and str(item.get("id") or "") not in BUILTIN_PRESETS
-            }
-            for style in styles.values():
-                style.validate()
-            return styles
-        except (OSError, ValueError, TypeError, KeyError):
+            payload = kept_copy.load(self.path) or {}
+        except (OSError, ValueError):
             return {}
+        found = (_stored_style(item) for item in payload.get("presets") or ())
+        return {style.id: style for style in found if style is not None and style.id not in BUILTIN_PRESETS}
 
     def load_patch(self, style_id: str) -> dict:
         if style_id in BUILTIN_PRESETS:
@@ -68,7 +72,7 @@ class StylePresetStore:
         if not self.path.is_file():
             return {}
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
+            payload = kept_copy.load(self.path) or {}
             return payload if isinstance(payload, dict) else {}
         except (OSError, ValueError, TypeError):
             return {}
@@ -76,7 +80,7 @@ class StylePresetStore:
     def _catalog_for_update(self) -> dict:
         if not self.path.exists():
             return {'schema_version': 3, 'presets': []}
-        payload = json.loads(self.path.read_text('utf-8'))
+        payload = kept_copy.load(self.path) or {}
         if not isinstance(payload, dict) or not isinstance(payload.setdefault('presets', []), list):
             raise ValueError("Invalid style preset catalog")
         return payload
@@ -150,7 +154,7 @@ class StylePresetStore:
         if not self.path.is_file():
             return {}
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
+            payload = kept_copy.load(self.path) or {}
             return {
                 str(item["id"]): dict(item["recipe"])
                 for item in payload.get("presets", [])
@@ -172,7 +176,7 @@ class StylePresetStore:
         if not self.path.is_file():
             return builtin_metadata
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
+            payload = kept_copy.load(self.path) or {}
             return {
                 **builtin_metadata,
                 **{
@@ -206,6 +210,10 @@ class StylePresetStore:
                 item["recipe"] = _validated_stored_recipe(recipes[style.id], style.id)
             item.update(metadata.get(style.id, {}))
             clean.append(item)
+        # A preset only a newer version can read stays in the file as it is.
+        kept = {item["id"] for item in clean}
+        clean += [item for item in self._load_payload().get("presets") or () if isinstance(item, dict)
+                  and item.get("id") and item["id"] not in kept and _stored_style(item) is None]
         self._write_payload({
             "schema_version": 3,
             "hidden_builtin_preset_ids": sorted(self.hidden_builtin_ids()),
@@ -215,22 +223,7 @@ class StylePresetStore:
         })
 
     def _write_payload(self, payload: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary = tempfile.mkstemp(
-            prefix=".style-presets.", suffix=".tmp", dir=str(self.path.parent)
-        )
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-                json.dump(payload, stream, ensure_ascii=False, indent=2)
-                stream.write("\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
-        finally:
-            try:
-                os.unlink(temporary)
-            except OSError:
-                pass
+        kept_copy.write_json(self.path, payload)
 
     def upsert(self, style: SubtitleStyle, recipe: dict | None = None, *, source: str = "") -> None:
         if style.id in BUILTIN_PRESETS:

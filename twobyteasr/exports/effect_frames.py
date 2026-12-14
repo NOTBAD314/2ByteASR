@@ -5,6 +5,11 @@ from PySide6.QtGui import QImage, QPainter
 from ..timeline.object_masks import EFFECT_KEY, ObjectMask
 from ..playback.masked_picture import masked_picture
 
+# A frame's fallback is a bit set. True: a layer or pass drew with a fallback. PUPPET: a puppet the installed core pack
+# should have drawn shows its plain picture (the engine was starting, failed, resting or too slow); with
+# ``plan['puppet_fallback']`` such frames are counted there, else with ``plan['picture_fallback']`` like the rest.
+PUPPET = 2
+
 
 def drawn_flat(report):
     return bool(report and (report.get("reason") or report.get("missing")
@@ -18,7 +23,8 @@ def keyed_frames(plan, graph, protect, cancelled, indices):
     from threading import Event
     from fractions import Fraction
     from pathlib import Path
-    from ..exports.export_media import SequentialExportDecoder
+    from ..exports.export_media import SequentialExportDecoder, probe_media
+    from ..media.animated_gif import is_frame_image
     from ..exports.video_export import _redacted_read, paint_layer
     from . import frame_crew
     from ..playback.video_effects_engine import _recover_opaque_edge, _portrait_stack, known_seams, stage_effects
@@ -104,8 +110,11 @@ def keyed_frames(plan, graph, protect, cancelled, indices):
             source = project_to_source_exact(clip, clock)
             if key not in decoders:
                 from .effect_stream import WindowDecoder
-                decoder = (SequentialExportDecoder(plan['indexes'][path], cancelled=cancelled)
-                                           if path in plan['indexes'] else WindowDecoder(path,cancelled,plan.get('window_decode_backend','cpu')))
+                known = plan['indexes'].get(path)
+                if known is None and is_frame_image(path):
+                    known = probe_media(None, path, cancelled=cancelled)    # FFmpeg cannot seek in most JPG files
+                decoder = (SequentialExportDecoder(known, cancelled=cancelled) if known is not None
+                           else WindowDecoder(path, cancelled, plan.get('window_decode_backend','cpu')))
                 lease = stack.enter_context(ExitStack())
                 lease.callback(decoder.close)
                 decoders[key] = decoder, lease
@@ -116,31 +125,39 @@ def keyed_frames(plan, graph, protect, cancelled, indices):
             result = _recover_opaque_edge(result, decoder)
             decoded[key] = layer = [clip, source, result]
             if puppet_layer.has_puppet(effects) or content_layer.reads_films(effects) or painters == 1 and hands is None:
-                layer.append(draw(*layer))
+                layer.append(draw(*layer, clock))
             elif hands is not None:
-                layer.append(hands.submit(draw, *layer).result)
+                layer.append(hands.submit(draw, *layer, clock).result)
             if (clock + 1/rate)*1000 >= clip['timeline_out_ms']:
                 lease.close()
                 decoders.pop(key)
         return index, clock, decoded
 
-    def draw(clip, source, result):
+    def draw(clip, source, result, clock):
         """One layer's picture with what the layer itself draws, its receipt, and whether that failed."""
         effects, key, fallback = clip.get('effects') or {}, (clip['track_id'], clip['id']), False
         before_content = result
-        result = content_layer.frame_bytes(result, effects, float(source*1000),
+        view = None
+        if content_layer.vector(effects):
+            sampled = sampled_effects(effects, source*1000)
+            pose = parenting.at(sampled_transform(clip.get('transform') or {}, sampled, source*1000), clock*1000)
+            geometry = layer_geometry(width, height, dict(clip, transform=pose, effects=sampled), *result[0][:2])
+            view = content_layer.viewport(sampled, *geometry, width, height)
+        result = content_layer.frame_bytes(result, effects, float(source*1000), view=view,
                                            frame_ms=frame_ms*float(clip.get('playback_rate') or 1.))
         fallback |= result is before_content and content_layer.has_content(effects)
-        whole = result[0][:2]
+        whole = puppet_layer.sheet_size(effects, *result[0][:2])
         if puppet_layer.has_puppet(effects) and key not in puppet_scales:
             from ..playback.puppet_size import export_scale
-            puppet_scales[key] = export_scale(clip, *whole, width, height)
+            puppet_scales[key] = export_scale(clip, *whole, width, height, backdrop and backdrop.setting)
         pictured = puppet_layer.frame_bytes(result, effects, float(source*1000), cancelled=cancelled,
                                             scale=puppet_scales.get(key, 1.))
         if pictured[0][:2] != whole:        # drawn smaller: it stands where the whole picture would
             pictured = pictured[0], dict(pictured[1], picture_size=whole)
-        if (plan.get('picture_fallback') or plan.get('strict_preview')) and puppet_layer.has_puppet(effects):
-            fallback |= puppet_layer.picture_key(effects, float(source*1000), result, pictured) is puppet_layer.UNCACHED
+        if (plan.get('picture_fallback') or plan.get('puppet_fallback') or plan.get('strict_preview')) and puppet_layer.has_puppet(effects) and not puppet_layer.video_texture(effects):
+            if puppet_layer.picture_key(effects, float(source*1000), result, pictured) is puppet_layer.UNCACHED:
+                from ..puppet import picture as puppet_picture
+                fallback |= PUPPET if puppet_picture.can_draw() else True
         return (*_redacted_read(pictured, clip, plan['assets'][clip['asset_id']], float(source*1000)), fallback)
 
     def paint(number, frame):
@@ -149,7 +166,7 @@ def keyed_frames(plan, graph, protect, cancelled, indices):
         for key, layer in layers.items():
             if stopped():
                 raise InterruptedError('已取消画面合成')
-            made = layer[3] if len(layer) > 3 else draw(*layer)
+            made = layer[3] if len(layer) > 3 else draw(*layer, clock)
             *decoded[key], failed = made() if callable(made) else made
             fallback |= failed
         color_errors = color.paint_failures()
@@ -237,15 +254,23 @@ def keyed_frames(plan, graph, protect, cancelled, indices):
                 whole = receipt.get('picture_size')     # a puppet drawn smaller than its picture
                 if whole:
                     layer = dict(layer, picture_size=whole)
+                if receipt.get('vector_view') is not None:
+                    layer = dict(layer, vector_view=receipt['vector_view'])
+                video = puppet_layer.video_texture(effects)
+                if video and (effects.get('chromaKey') or {}).get('enabled'):
+                    # paint_layer and the coverage pass must not key the already deformed foreground again.
+                    effects = dict(effects, chromaKey={})
+                    layer = dict(layer, effects=effects)
                 if masks[key]:
                     # A converted PyAV plane belongs exclusively to this frame.
                     # Indexed sources and immutable buffers retain copy-on-write isolation.
                     writable = receipt.get('exclusive_bgra', False) and not memoryview(pixels).readonly and not as_matte
-                    image = masked_picture(image, [mask for mask in masks[key] if mask.use != 'foreground'],
+                    image = masked_picture(image, [mask for mask in masks[key] if mask.use != 'foreground'
+                                                   and not (video and mask.use == 'cutout')],
                                            source_ms, owned=writable, source_size=whole)
                 if under is not None and not as_matte:
                     # As in the monitor: the backdrop comes from the picture before keying, crop and grade.
-                    under.lay(painter, width, height, image)
+                    under.lay(painter, width, height, puppet_layer.backdrop_picture(image, effects))
                     under = None
                     if space is not None:
                         space.backdrop_painted()
@@ -309,6 +334,9 @@ def keyed_frames(plan, graph, protect, cancelled, indices):
             hands = stack.enter_context(ThreadPoolExecutor(frame_crew.HANDS, thread_name_prefix='effect-layers'))
         with closing(frame_crew.ordered(indices, decode, paint, painters, over)) as frames:
             for picture, guard, fallback in frames:
+                if fallback & PUPPET and plan.get("puppet_fallback"):
+                    plan["puppet_fallback"]()  # once per output picture, however many puppets fell back
+                    fallback &= ~PUPPET
                 if fallback and plan.get("picture_fallback"):
                     plan["picture_fallback"]()  # once per output picture, however many layers or passes failed
                 yield picture, guard

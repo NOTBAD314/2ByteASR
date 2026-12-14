@@ -109,5 +109,10 @@ def test_nested_overlap_does_not_relax_text_or_number_validation(text):
                              display_length=core.display_length,
                              build_local_source_cues=lambda *_: copy.deepcopy(bad),
                              record_run_event=lambda *_a, **_kw: None)
-    with language_scope("zh"), pytest.raises(ValueError, match="字幕保真检查未通过"):
-        recover_final_content(bad, copy.deepcopy(bad), source, [], legacy)
+    # 2026-12-12: the wrong text used to end the task. It is still never
+    # exported: the recognized sentences are, and a person is asked to listen.
+    with language_scope("zh"):
+        result = recover_final_content(bad, copy.deepcopy(bad), source, [], legacy)
+    assert [c.text for c in result] == [s.text for s in source]
+    assert [(c.start, c.end) for c in result] == [(s.start, s.end) for s in source]
+    assert all(getattr(c, "kept_unchecked", "") for c in result)

@@ -489,6 +489,36 @@ def ids_with_status(project, wanted: Iterable[str], *, target: str | None = None
     return [cue.id for cue in ordered if cue.id in eligible and states[cue.id] in wanted]
 
 
+def _kept_failure(record: Mapping | None, text: str) -> str:
+    """Why the last attempt at this caption failed, when its earlier translation was kept.
+
+    apply_translation_result leaves such a record's status alone and only notes ``last_error``.
+    The note is about the text of that attempt: an edited caption has not failed yet.
+    """
+    if not isinstance(record, Mapping) or record.get("source_sha") != source_sha(text):
+        return ""
+    return str(record.get("last_error") or "")
+
+
+def failed_translations(project, *, target: str | None = None, attempted: Iterable[str] = ()) -> dict[str, str]:
+    """Cue id -> error of every caption whose last translation attempt failed, in timeline order.
+
+    Wider than the FAILED status: a retry that failed on a caption which needs an update keeps the old
+    text and stays NEEDS_UPDATE. ``attempted`` adds captions of a run just made whose old text is still good.
+    """
+    records, attempted = records_of(project), set(attempted)
+    texts = {cue.id: cue.text for cue in project.cues}
+    states = statuses(project, target=target)
+    wanted = {cue_id for cue_id, state in states.items()
+              if state == FAILED or ((state == NEEDS_UPDATE or cue_id in attempted)
+                                     and _kept_failure(records.get(cue_id), texts[cue_id]))}
+    eligible = _source_cue_ids(project)
+    ordered = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+    return {cue.id: str((records[cue.id].get("error") if states[cue.id] == FAILED
+                         else records[cue.id].get("last_error")) or "")
+            for cue in ordered if cue.id in wanted and cue.id in eligible}
+
+
 def status_counts(project, *, target: str | None = None) -> dict[str, int]:
     counts = {name: 0 for name in STATUSES}
     states = statuses(project, target=target)
@@ -2299,9 +2329,10 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                 result.problems.append({"batch": batch_no, "id": cue_id, "reason": reason})
 
     batch_counter = [0]
-    validation_repairs = {cue_id:{'reason':str(source.records[cue_id].get('error') or 'previous_validation_failed'),
+    kept_failures = {cue_id:_kept_failure(source.records.get(cue_id), result.sources[cue_id]) for cue_id in work}
+    validation_repairs = {cue_id:{'reason':str(source.records[cue_id].get('error') or kept_failures[cue_id] or 'previous_validation_failed'),
         'rejected_translation':str((source.records[cue_id].get('rejected_response') or {}).get('rejected_translation') or '')}
-        for cue_id in work if source.records.get(cue_id,{}).get('status')==FAILED}
+        for cue_id in work if source.records.get(cue_id,{}).get('status')==FAILED or kept_failures[cue_id]}
 
     def run(batch: TranslationBatch, retries_left: int, output_floor: int = 0) -> None:
         if result.cancelled or result.fatal_error:

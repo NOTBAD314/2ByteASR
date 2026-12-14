@@ -30,6 +30,7 @@ from PySide6.QtWidgets import QApplication
 from tests.layer_parity import SIZE, clip, decoded, graph_of, paused, playing, preview_layers, rgb_of, write_movie, write_picture
 from tests.puppet_fakes import (Counting, Flaky, Hanging, Mirror, Stepper, Warming, baked, binding,  # noqa: F401
                                 hooks_may_warn, installed, quiet_hooks)
+from twobyteasr.media.smart_object_mask import Frame
 
 ROOT = Path(__file__).resolve().parents[1]
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
@@ -275,7 +276,7 @@ def test_mask_editor_frames_skip_the_puppet(media, masks):
     with Image.open(picture) as image:
         rgb = np.ascontiguousarray(np.asarray(image.convert('RGB'))[:, ::-1])     # the editor's own frame
     editor = SimpleNamespace(opened=True, paused=True, live_frame=None, current=lambda: None,
-                             frame=SimpleNamespace(ms=0, duration_ms=5000, rgb=rgb),
+                             frame=Frame(0, rgb, 5000),
                              target=(None, SimpleNamespace(id='p')), target_token=(None, 0))
     effects = with_mask() if masks else {}
     fake = Counting(Mirror())
@@ -401,7 +402,7 @@ def test_chroma_cache_never_swaps_the_puppet_and_the_mask_editor_frame(media):
     with Image.open(picture) as image:
         rgb = np.ascontiguousarray(np.asarray(image.convert('RGB')))
     editor = SimpleNamespace(opened=True, paused=True, live_frame=None, current=lambda: None,
-                             frame=SimpleNamespace(ms=0, duration_ms=5000, rgb=rgb),
+                             frame=Frame(0, rgb, 5000),
                              target=(None, SimpleNamespace(id='p')), target_token=(None, 0))
     graph = lone(movie, picture, dict(binding(fps=25), **CHROMA))
     with installed(lambda purpose: Mirror()):

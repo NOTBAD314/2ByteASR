@@ -177,7 +177,9 @@ class ModalHost(QFrame):
         from ..design.dialog_surface_motion import DialogSurfaceMotion
         def retired():
             self._card_motion = None
-            self.backdrop.release()        # Home under the dim is live again
+            # Keep the same dimmed scene through close. Release on resize or detach.
+            if not self._animate_card:
+                self.backdrop.release()
 
         motion = DialogSurfaceMotion(self.card, None, _frame_ms(self.card), retired)
         self._card_motion = motion
@@ -234,6 +236,7 @@ class ModalHost(QFrame):
         ``handoff``: ``on_closed`` shows another content in this host (a sheet that opened this
         one comes back); the dim stays up between the two.
         """
+        self.backdrop.release()
         if self._card_motion is not None:
             closing = self._card_motion.result is not None
             self._card_motion.finish(cancelled=True)
@@ -311,11 +314,10 @@ class ModalHost(QFrame):
         held = None
         if animate_card and parent is not None and not self.isVisible():
             from ..design.transitions import enabled
+            # Home's page stack is a native QWidget, not an external video.
+            # Rendering that Qt tree once also excludes the floating mascot HWND.
             if enabled() and not self._native_surface_under(parent):
-                from ..design.transitions import _screen_pixels
-                held = _screen_pixels(parent)
-                if held is None or held.isNull():
-                    held = parent.grab(parent.rect())
+                held = parent.grab(parent.rect())
 
         # Card is already at its final geometry and remains fully opaque.
         self.show()
@@ -354,11 +356,19 @@ class ModalHost(QFrame):
         under the host: a picture of the window would show it black. The page stack is native on
         Windows but drawn by Qt, so it does not count."""
         pages = getattr(parent, 'pages', None)
-        for child in parent.findChildren(QWidget):
-            if (child is self or child is pages or child.isWindow() or self.isAncestorOf(child)
-                    or not child.testAttribute(Qt.WidgetAttribute.WA_NativeWindow) or not child.isVisible()):
-                continue
-            return True
+        # Inspect only exposed branches. A prepared, hidden Studio adds thousands
+        # of descendants which cannot own pixels under this host.
+        pending = [parent]
+        direct = Qt.FindChildOption.FindDirectChildrenOnly
+        native = Qt.WidgetAttribute.WA_NativeWindow
+        while pending:
+            branch = pending.pop()
+            for child in branch.findChildren(QWidget, options=direct):
+                if child is self or child.isWindow() or not child.isVisible():
+                    continue
+                if child is not pages and child.testAttribute(native):
+                    return True
+                pending.append(child)
         return False
 
     def paintEvent(self, event):
@@ -422,8 +432,7 @@ class ModalHost(QFrame):
             # vacated card/backdrop area to repaint so no stale dialog pixels
             # remain over the Studio preview.
             parent.update(dirty_rect)
-            from ..design.transitions import has_visible_native_child
-            if has_visible_native_child(parent):
+            if self._native_surface_under(parent):
                 parent.repaint(dirty_rect)
         self._retain_current_content = False
         self._close_click_ts = None
@@ -442,6 +451,8 @@ class ModalHost(QFrame):
             self._current_content = None
 
     def resize_to_parent(self):
+        if self.parentWidget() is not None and self.size() != self.parentWidget().size():
+            self.backdrop.release()
         parent = self.parentWidget()
         if not parent:
             return

@@ -30,7 +30,8 @@ from .shape_style_popover import JOINS
 
 WHAT = dict(repeater='复制成一排或一圈，每份可以转一点、缩一点、淡一点', offset='把轮廓往外扩或往里收', round='把所有尖角磨圆',
             zigzag='把边变成锯齿或波浪', pucker='把边往里吸成尖刺，或往外鼓成花瓣', twist='绕着中心拧一拧',
-            wiggle='让边缘随意抖动', merge='几条路径相加、相减、相交')
+            wiggle='让边缘随意抖动', merge='几条路径相加、相减、相交', wave='沿水平、垂直或路径方向起伏', roughen='让边缘变得粗糙',
+            bend='把整组轮廓弯成弧形', mirror='沿轴翻转复制或绕中心排成一圈', scatter='打散中继器的每一份', trim_op='在这一步修剪路径')
 # One number of an effect: (field, label, lowest, highest, decimals, unit, shown / stored, what it is).
 MAIN = {
     'repeater': ('copies', '份数', 0, so.MAX_COPIES, 0, '', 1., '一共几份，最多 1000'),
@@ -39,12 +40,20 @@ MAIN = {
     'zigzag': ('size', '大小', -10000, 10000, 1, 'px', 1., '锯齿有多高'),
     'pucker': ('amount', '程度', -100, 100, 0, '%', 100., '负数往里吸，正数往外鼓'),
     'twist': ('angle', '角度', -36000, 36000, 0, '°', 1., '中心拧过多少度，越往外越少'),
+    'wave': ('size', '振幅', 0, 10000, 1, 'px', 1., '波峰有多高'),
+    'roughen': ('size', '大小', 0, 10000, 1, 'px', 1., '边缘起伏的幅度'),
+    'bend': ('amount', '弯曲', -100, 100, 1, '%', 100., '正值向上拱，负值向下弯'),
+    'mirror': ('angle', '角度', -36000, 36000, 1, '°', 1., '对称轴的旋转角度'),
+    'scatter': ('x', '横向', 0, 100000, 1, 'px', 1., '左右散布的最远距离'),
+    'trim_op': ('end', '终点', 0, 100, 1, '%', 100., '路径结束的位置'),
     'wiggle': ('size', '大小', 0, 10000, 1, 'px', 1., '最多抖出去多远'),
 }
 # what the slider of the main value covers (shown units); the number takes any value
-SLIDES = dict(repeater=(0, 20), offset=(-100, 100), round=(0, 200), zigzag=(0, 100), pucker=(-100, 100), twist=(-360, 360), wiggle=(0, 100))
+SLIDES = dict(repeater=(0, 20), offset=(-100, 100), round=(0, 200), zigzag=(0, 100), pucker=(-100, 100), twist=(-360, 360), wiggle=(0, 100),
+              wave=(0, 100), roughen=(0, 100), bend=(-100, 100), mirror=(-180, 180), scatter=(0, 300), trim_op=(0, 100))
 # an effect's name before a value's, where room is short (the keyframe tracks)
-SHORT = dict(repeater='中继', offset='偏移', round='圆角', zigzag='锯齿', pucker='胀缩', twist='扭转', wiggle='摆动', merge='合并')
+SHORT = dict(repeater='中继', offset='偏移', round='圆角', zigzag='锯齿', pucker='胀缩', twist='扭转', wiggle='摆动', merge='合并',
+             wave='波浪', roughen='毛边', bend='弯曲', mirror='镜像', scatter='散射', trim_op='修剪')
 REST = {
     'repeater': (('x', '右移', -100000, 100000, 1, 'px', 1., '每一份比前一份往右多少'),
                  ('y', '下移', -100000, 100000, 1, 'px', 1., '每一份比前一份往下多少'),
@@ -67,11 +76,31 @@ REST = {
                ('phase', '相位', -36000, 36000, 0, '°', 1., '从抖动的哪一处开始；快慢是 0 时可以自己打关键帧'),
                ('seed', '花样', 0, 99999, 0, '', 1., '换一个数就换一种抖法')),
 }
+_CENTRE = (('center_x', '中心右', -100000, 100000, 1, 'px', 1., '从形状中间往右多少'),
+           ('center_y', '中心下', -100000, 100000, 1, 'px', 1., '从形状中间往下多少'))
+_SEED = ('seed', '种子', 0, 99999, 0, '', 1., '用同一个种子可以重现相同效果')
+_PHASE = ('phase', '相位', -36000, 36000, 1, '°', 1., '改变起始相位')
+REST.update(
+    wave=(('wavelength', '波长', .1, 100000, 1, 'px', 1., '两个波峰之间的距离'), _PHASE,
+          ('speed', '速度', -100, 100, 1, '次/秒', 1., '每秒移动几个波长')),
+    roughen=(('detail', '密度', 1, 1000, 0, '', 1., '每段边上的采样点数'), _SEED, _PHASE),
+    bend=(('horizontal', '水平', -100, 100, 1, '%', 100., '水平畸变'), ('vertical', '垂直', -100, 100, 1, '%', 100., '垂直畸变'), *_CENTRE),
+    mirror=(*_CENTRE, ('count', '径向份数', 2, 100, 0, '', 1., '径向模式下一圈有几份')),
+    scatter=(('y', '纵向', 0, 100000, 1, 'px', 1., '上下散布的最远距离'),
+             ('rotation', '旋转', 0, 36000, 1, '°', 1., '随机旋转角度范围'),
+             ('scale', '缩放', 0, 100, 1, '%', 100., '随机缩放变化范围'), _SEED),
+    trim_op=(('start', '起点', 0, 100, 1, '%', 100., '路径开始的位置'),
+             ('offset', '偏移', -360000, 360000, 1, '°', 360., '沿路径移动，360 度是一圈')))
 # One choice of an effect: (field, label, ((value, words, what it is), ...)).
 CHOICES = {
     'repeater': ('above', '次序', ((False, '新的在下', '后面的份画在原来的下面'), (True, '新的在上', '后面的份画在原来的上面'))),
     'offset': ('join', '拐角', tuple((value, '', tip) for value, tip in JOINS)),
     'zigzag': ('smooth', '折角', ((False, '尖', '锯齿'), (True, '圆', '波浪'))),
+    'wave': ('direction', '方向', (('horizontal', '水平', '沿水平方向'), ('vertical', '垂直', '沿垂直方向'), ('path', '路径', '沿路径方向'))),
+    'waveform': ('waveform', '波形', (('sine', '正弦', '正弦波'), ('triangle', '三角', '三角波'), ('square', '方波', '方波'))),
+    'roughen': ('smooth', '线条', ((False, '尖', '折线'), (True, '圆', '平滑的曲线'))),
+    'mirror': ('mode', '模式', (('horizontal', '左右', '左右镜像'), ('vertical', '上下', '上下镜像'), ('radial', '径向', '径向旋转复制'))),
+    'trim_op': ('mode', '模式', (('simultaneous', '同时', '同时修剪'), ('individual', '逐条', '按顺序逐条修剪'))),
     'wiggle': ('smooth', '线条', ((False, '尖', '折线'), (True, '圆', '平滑的曲线'))),
 }
 MODES = (('add', '相加：连成一片'), ('subtract', '相减：第一条减去后面的'), ('intersect', '相交：只留都盖住的地方'),
@@ -152,6 +181,33 @@ def paint_effect(painter, kind):
             path.quadTo(point, (point+points[(index+1) % len(points)])/2)
         painter.setPen(_pen(YELLOW, 2.8))
         painter.drawPath(path)
+    elif kind in ('wave', 'roughen', 'bend'):
+        painter.setPen(_pen(DIM, 2.))
+        painter.drawLine(QPointF(7, 20), QPointF(57, 20))
+        painter.setPen(_pen(YELLOW, 2.8))
+        if kind == 'bend':
+            painter.drawArc(QRectF(8, 7, 48, 40), 0, 180*16)
+        elif kind == 'wave':
+            painter.drawPath(_through([(6+i, 17+9*math.sin(i*.24)) for i in range(53)], closed=False))
+        else:
+            painter.drawPath(_through([(6+4*i, y) for i, y in enumerate((19, 10, 16, 12, 24, 15, 23, 9, 17, 12, 20, 26, 16, 19))],
+                                      closed=False))
+    elif kind == 'mirror':
+        painter.setPen(_pen(DIM, 1.6))
+        painter.drawLine(QPointF(32, 3), QPointF(32, 31))
+        painter.setPen(_pen(YELLOW, 2.6))
+        for sign in (-1, 1):
+            painter.drawPath(_through([(32+sign*x, y) for x, y in ((5, 26), (5, 8), (19, 26))]))
+    elif kind == 'scatter':
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(YELLOW)
+        for x, y, size in ((11, 20, 3), (23, 10, 4), (33, 24, 5), (44, 13, 3), (54, 21, 2)):
+            painter.drawEllipse(QPointF(x, y), size, size)
+    elif kind == 'trim_op':
+        painter.setPen(_pen(DIM, 2.))
+        painter.drawEllipse(QRectF(20, 5, 24, 24))
+        painter.setPen(_pen(YELLOW, 3.6))
+        painter.drawArc(QRectF(20, 5, 24, 24), 90*16, 250*16)
     elif kind == 'merge':
         one, other = QPainterPath(), QPainterPath()
         one.addEllipse(QPointF(25, 17), 11.5, 11.5)
@@ -331,22 +387,26 @@ class EffectRow(QWidget):
             bind_text(field, tip, property='toolTip')
             self.fields[name] = field, scale
             grid.addWidget(field, index//2, index % 2)
-        if self.kind in CHOICES:
-            name, label, values = CHOICES[self.kind]
-            self.choice = Choice(self.details, [(value, tip) for value, _words, tip in values], _draw_choice(self.kind), style='seg',
-                                 height=29, expanding=True)
-            self.choice.setObjectName(f'video_shape_effect_{self.kind}_{name}')
-            self.choice.chosen.connect(lambda value, name=name: part.set_choice(self.op_id, name, value))
+        self.options = {}
+        choices = [self.kind, 'waveform'] if self.kind == 'wave' else [self.kind] if self.kind in CHOICES else []
+        for pos, key in enumerate(choices):
+            name, label, values = CHOICES[key]
+            choice = self.options[name] = Choice(self.details, [(value, tip) for value, _words, tip in values],
+                                                  _draw_choice(key), style='seg', height=29, expanding=True)
+            if not pos:
+                self.choice = choice
+            choice.setObjectName(f'video_shape_effect_{self.kind}_{name}')
+            choice.chosen.connect(lambda value, name=name: part.set_choice(self.op_id, name, value))
             holder = QWidget(self.details)
             held = QHBoxLayout(holder)
             held.setContentsMargins(0, 0, 0, 0)
             held.setSpacing(8)
             held.addWidget(Caption(label, size=12.5, muted=True, parent=holder))
-            held.addWidget(self.choice, 1)
-            if len(rest) % 2:                       # beside the last number
+            held.addWidget(choice, 1)
+            if len(rest) % 2 and len(values) == 2:
                 grid.addWidget(holder, len(rest)//2, 1)
             else:
-                grid.addWidget(holder, len(rest)//2, 0, 1, 2)
+                grid.addWidget(holder, (len(rest)+1)//2 + pos, 0, 1, 2)
         for column in (0, 1):
             grid.setColumnStretch(column, 1)
         stack.addWidget(self.details)
@@ -392,8 +452,8 @@ class EffectRow(QWidget):
                 self.slider.blockSignals(blocked)
         if self.modes is not None:
             self.modes.set_value(op['mode'])
-        if self.choice is not None:
-            self.choice.set_value(op[CHOICES[self.kind][0]])
+        for name, choice in self.options.items():
+            choice.set_value(op[name])
         if self.grip.lit != op['on']:
             self.grip.lit = op['on']
             self.grip.update()
@@ -493,11 +553,12 @@ class EffectsPart(QWidget):
 
     def show_item(self, item, ms, usable):
         ops = self._ops = (item.get('ops') or ()) if item else ()
-        able = kernel() is not None
+        available = getattr(kernel(), 'SHAPE_OPERATORS', ())
+        able = bool(available)
         for kind, tile in self.tiles.items():
             there = bool(self.of_kind(kind))
             tile.set_lit(there)
-            tile.setEnabled(usable and item is not None and able and (there or (len(ops) < so.MAX_OPS and
+            tile.setEnabled(usable and item is not None and (there or (kind in available and len(ops) < so.MAX_OPS and
                                                                                (kind != 'merge' or self.can_merge()))))
         wanted = [op['id'] for op in ops]
         for op_id in [op_id for op_id in self.rows if op_id not in wanted]:

@@ -67,7 +67,7 @@ class _Out:
         pass
 
 
-def _run_player(monkeypatch, tmp_path, commands: bytes):
+def _run_player(monkeypatch, tmp_path, commands: bytes, drawn=1):
     from twobyteasr.app import bunny_loop_player
     log = []
     pixels = (ctypes.c_ubyte * 64)()
@@ -79,7 +79,7 @@ def _run_player(monkeypatch, tmp_path, commands: bytes):
     libraries = {
         'user32': _Library(log, 'user32',
                            results=dict(CreateWindowExW=HWND, GetWindow=None, PeekMessageW=0, IsIconic=0,
-                                        GetAncestor=555)),
+                                        GetAncestor=555, UpdateLayeredWindow=drawn)),
         'gdi32': _Library(log, 'gdi32', effects=dict(CreateDIBSection=dib)),
         'kernel32': _Library(log, 'kernel32'),
         'winmm': _Library(log, 'winmm'),
@@ -95,6 +95,14 @@ def _run_player(monkeypatch, tmp_path, commands: bytes):
     monkeypatch.setattr(sys, 'stdout', _Out(log))
     result = bunny_loop_player.child_main(str(tmp_path))
     return result, log
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='the player is Windows only')
+def test_failed_native_paint_does_not_acknowledge_handoff(monkeypatch, tmp_path):
+    result, log = _run_player(monkeypatch, tmp_path, b'load 1\nshow %d 3 4 0.0\nhide\nquit\n' % OWNER, drawn=0)
+    assert result == 0
+    assert any(e[0] == 'user32.UpdateLayeredWindow' for e in log)
+    assert ('stdout', 'shown') not in log
 
 
 def _index(log, predicate, what):

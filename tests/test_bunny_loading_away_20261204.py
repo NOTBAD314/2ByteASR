@@ -45,7 +45,7 @@ def test_her_resting_loop_is_her_own_picture_at_each_moment_and_loops(app):
             loop = render.step()
             if loop is not None:
                 break
-        assert loop is not None and len(loop.frames) == bunny_loop.FRAMES == 72
+        assert loop is not None and len(loop.frames) == bunny_loop.FRAMES == 144
         assert sorted(loop.blinks) == list(range(bunny_loop.BLINK_AT, bunny_loop.BLINK_AT + bunny_loop.BLINK_FRAMES))
         one = loop.size[0] * loop.size[1] * 4
         assert all(len(picture) == one for picture in loop.frames)

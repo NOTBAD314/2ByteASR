@@ -11,6 +11,7 @@ from pathlib import Path
 
 KEY='processing_recovery'
 TERMINAL=frozenset({'completed','completed_no_change','proposals_pending','applied','removed'})
+WHOLE_STAGE_CUES=40
 ACTIVE_KEYS=set()  # GUI ownership only; never persisted as a process identity.
 
 
@@ -100,6 +101,35 @@ def input_matches(project,captured):
     return digest(actual)==captured.get('version')
 
 
+def _pending_grouping(project,report):
+    """(batch, caption ids, reason) of every range delivered without AI line breaking."""
+    metadata=project.generation_metadata
+    pending=(report.get('result') or {}).get('grouping_pending') or metadata.get('grouping_pending') or ()
+    if not pending:return
+    spans=(metadata.get('segmentation_source_spans') or {}).get('cues') or {}
+    for row in pending:
+        if not isinstance(row,dict):continue
+        sources={str(key) for key in row.get('source_segment_ids') or ()}
+        ids=[]
+        for cue in sorted(project.cues,key=lambda c:(c.start_ms,c.end_ms,c.id)):
+            info=spans.get(cue.id) or {}
+            owned={str(part.get('source_id')) for part in info.get('parts') or ()}
+            if owned and owned<=sources and info.get('origin') not in {'ai_accepted','ai_targeted_correction'}:
+                ids.append(cue.id)
+        if ids:yield str(row.get('batch_id')),ids,'断句没有完成，目前按识别出的原句分条'
+
+
+def _failed_translation_target(project,report):
+    """The language of a translation that failed as a whole, or ''."""
+    last=next((e for e in reversed(report.get('events') or ()) if e.get('event') in
+               {'subtitle_translation','subtitle_translation_failed','subtitle_translation_skipped'}),None)
+    if not last or last['event']!='subtitle_translation_failed':return ''
+    from ..subtitle_rules.subtitle_translation import DEFAULT_TARGET,normalize_target
+    chosen=(project.generation_metadata.get('subtitle_output') or {}).get('translation_script') or DEFAULT_TARGET
+    try:return normalize_target(chosen)
+    except ValueError:return DEFAULT_TARGET
+
+
 def recover_units(project,report):
     """Never use final caption index or a bare segment:N as a failed identity."""
     report=report or {};meta=project.generation_metadata
@@ -177,6 +207,12 @@ def recover_units(project,report):
             ref for ref,row in evidence if min(end,int(row.get('end_ms',0)))-max(start,int(row.get('start_ms',0)))>10}
         ids=[c.id for c in project.cues if refs.intersection(c.evidence_refs)]
         add_stage('grouping','batch-'+str(event.get('batch_index')),ids,event.get('category') or '断句回退',diagnostic=event)
+    # 2026-12-12: ranges delivered without AI line breaking. They were only named
+    # in the status line, so neither 重试 nor 兔白处理 could finish them.
+    covered={cue_id for unit in rows if unit['stage']=='grouping' for cue_id in unit.get('cue_ids') or ()}
+    for batch,ids,reason in _pending_grouping(project,report):
+        ids=[key for key in ids if key not in covered]
+        if ids:add_stage('grouping','batch-'+batch,ids,reason)
     from ..subtitle_rules.subtitle_translation import records_of,container_target
     translation_records=records_of(project)
     for cue_id,record in translation_records.items():
@@ -184,7 +220,14 @@ def recover_units(project,report):
             add_stage('translation',cue_id,[cue_id],record.get('error') or '翻译未完成',target=container_target(project))
     translation_events=[e for e in report.get('events',()) if e.get('event')=='subtitle_translation']
     old_translation_failed=int(translation_events[-1].get('failed',0) or 0) if translation_events else 0
-    if old_translation_failed and not translation_records:
+    unfinished=_failed_translation_target(project,report)
+    if unfinished and not translation_records:
+        # The whole stage failed before one answer was stored: small ranges, as in the original run.
+        ids=[c.id for c in sorted(project.cues,key=lambda c:(c.start_ms,c.end_ms,c.id)) if str(c.text or '').strip()]
+        for index in range(0,len(ids),WHOLE_STAGE_CUES):
+            add_stage('translation',f'whole-{index//WHOLE_STAGE_CUES+1}',ids[index:index+WHOLE_STAGE_CUES],
+                      '翻译这一步没有完成',target=unfinished)
+    elif old_translation_failed and not translation_records:
         add_stage('translation','missing-input',[],'原报告记有翻译失败，但工程没有保存译文记录及输入ID；请在双语面板明确选择字幕重新翻译')
     # New stage units retain their persisted identities.
     known={u['key'] for u in rows}
@@ -246,6 +289,9 @@ def effective_report(project,report, *, summary=None):
     result['_stage_recovery']={k:v for k,v in summary.items() if k!='units'}
     remaining={u['stage'] for u in units if u.get('status') not in TERMINAL}
     if 'grouping' not in remaining and any(u['stage']=='grouping' for u in units):
+        if (result.get('result') or {}).get('grouping_pending'):
+            result['result']={**result['result'],'grouping_pending':[]}
+            if result.get('status')=='partial_recovery':result['status']='degraded_success'
         result['events']=[e for e in result.get('events',()) if e.get('event')!='grouping_api_fallback']
         result['review_items']=[r for r in result.get('review_items',()) if r.get('category')!='断句回退']
     if 'translation' not in remaining and any(u['stage']=='translation' for u in units):
@@ -257,7 +303,7 @@ def effective_report(project,report, *, summary=None):
         from collections import Counter
         result['review_severity_counts']=dict(Counter(review_severity(r) for r in result['review_items']))
     from .current_review import current_review
-    current=current_review(project,report)
+    current=current_review(project,report,units=units)
     result['_current_review']=current
     result['review_items']=[*current['items'],*current['suggestions'],*current['warnings']]
     from .recognition_outcome import review_severity
@@ -304,8 +350,8 @@ def save_unit_states(project,report,updates,*,path):
         ledger['units'][unit['key']]=copy.deepcopy(unit)
     metadata[KEY]=ledger
     candidate=copy.copy(project);candidate.generation_metadata=metadata
-    from ..projects.studio_project import save_project
-    save_project(candidate,Path(path))
+    from ..projects.project_disk import save_candidate
+    save_candidate(project,candidate,Path(path))
     from .task_journal import record_optional_result
     for unit in updates:record_optional_result(candidate,report,unit,path)
     from ..projects.studio_runtime_state import state_for,DirtyDomain

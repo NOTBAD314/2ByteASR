@@ -52,8 +52,9 @@ def lowest_new_index(project) -> int:
 
 
 def lane_groups(timeline):
-    """[(track id, video row, bottom of its rows)] from the top lane down; a lane's A rows belong to it."""
-    rects, audio = timeline._video_track_rects(), timeline._audio_track_rects()
+    """[(track id, video row, bottom of its rows)] from the top lane down; a lane's A rows and its
+    puppet's open rows belong to it."""
+    rects, whole, audio = timeline._video_track_rects(), timeline._lanes_with_rows(), timeline._audio_track_rects()
     paired = timeline._paired_audio_lanes()
     groups = []
     for track in timeline.project.video_tracks:
@@ -61,11 +62,33 @@ def lane_groups(timeline):
         if row is None:
             continue
         lanes = [paired.get(track.id, '')] + [lane.id for lane in timeline._shown_stream_lanes(track.id)]
-        groups.append((track.id, row, max([row.bottom()] + [audio[lane].bottom() for lane in lanes if lane in audio])))
+        groups.append((track.id, row, max([whole[track.id].bottom()] + [audio[lane].bottom() for lane in lanes if lane in audio])))
     return sorted(groups, key=lambda group: group[1].top())
 
 
-def resolve(timeline, point) -> LaneTarget:
+def painting_snapshot(drag):
+    """Trims resize cards in place. A move's trial graph is for validation and ghosts only."""
+    return drag.get('snapshot') if drag and drag.get('mode') != 'move' else None
+
+
+def reorder_target(timeline, drag, y):
+    """The slot left after lifting the source. Cross each other group's centre by 8 px to change it."""
+    groups = lane_groups(timeline)
+    ids = [key for key, _, _ in groups]
+    source = drag['track_id']
+    if source not in ids:
+        return ''
+    held = drag.get('target_track_id')
+    slot = ids.index(held if held in ids else source)
+    others = [(row.top() + bottom) / 2 for key, row, bottom in groups if key != source]
+    while slot and y < others[slot - 1] - 8:
+        slot -= 1
+    while slot < len(others) and y > others[slot] + 8:
+        slot += 1
+    return ids[slot] if ids[slot] != source else ''
+
+
+def resolve(timeline, point, previous=None) -> LaneTarget:
     project = timeline.project
     if project is None or not project.video_tracks:
         return LaneTarget('none', reason=OUTSIDE)
@@ -77,7 +100,16 @@ def resolve(timeline, point) -> LaneTarget:
     reach = max(36, timeline._video_track_height())
     low = lowest_new_index(project)
     top = groups[0][1]
-    if y < top.top() + edge:
+    def band(index, key):
+        # Leave enough room to hit the seam even at the minimum track height.
+        if previous is not None:
+            if previous.kind == 'new' and previous.index == index:
+                return edge + min(8, edge - 2)
+            if previous.kind == 'track' and previous.track_id == key:
+                return max(2, edge - 4)
+        return edge
+
+    if y < top.top() + band(len(ids), groups[0][0]):
         if y >= max(timeline.RULER_HEIGHT, top.top() - reach):
             return LaneTarget('new', index=len(ids), where='above')
         return LaneTarget('none', reason=OUTSIDE)
@@ -86,16 +118,19 @@ def resolve(timeline, point) -> LaneTarget:
         if not (row.top() <= y < bottom or (last and bottom <= y < bottom + reach)):
             continue
         at = ids.index(track_id)
-        if position and y < row.top() + edge:
+        if position and y < row.top() + band(at + 1, track_id):
             return LaneTarget('new', index=at + 1, where='between')
-        if not last and y >= bottom - edge:
+        if not last and y >= bottom - band(at, track_id):
             return LaneTarget('new', index=at, where='between')
         if last and y >= bottom:
             if at < low:
                 return LaneTarget('none', track_id=track_id, reason=MAIN_STAYS)
             return LaneTarget('new', index=at, where='below')
         # A taken spot makes a track on the side of the lane the pointer is on (2026-12-09).
-        return LaneTarget('track', track_id=track_id, index=max(low, at + 1 if y < row.center().y() else at))
+        middle = (row.top() + bottom) / 2
+        if previous is not None and previous.kind == 'track' and previous.track_id == track_id:
+            middle += 8 if previous.index == at + 1 else -8
+        return LaneTarget('track', track_id=track_id, index=max(low, at + 1 if y < middle else at))
     return LaneTarget('none', reason=OUTSIDE)
 
 

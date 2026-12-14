@@ -30,11 +30,11 @@ import math
 import time
 
 LOOP_S = 2.4                 # = the bob's period (bunny_mascot); the ears and ornament use it too
-FPS = 30
+FPS = 60
 FRAMES = round(LOOP_S * FPS)
-BLINK_AT = 36                # the first frame of a blink (1.2 s into the cycle)
-BLINK_FRAMES = 4             # 0.13 s, as her own blink (0.14 s)
-SLICE_S = .007               # drawing per turn while she rests
+BLINK_AT = round(1.2 * FPS)  # the first frame of a blink (1.2 s into the cycle)
+BLINK_FRAMES = round(.133 * FPS)  # 0.13 s, as her own blink (0.14 s)
+SLICE_S = .004               # drawing per turn while she rests
 SLICE_GAP_MS = 24            # between turns: the window stays responsive
 
 

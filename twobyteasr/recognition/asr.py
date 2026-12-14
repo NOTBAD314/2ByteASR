@@ -1739,6 +1739,8 @@ def _inherit_word_speakers_from_segments(words, segments):
         midpoint = (float(word["start"]) + float(word["end"])) / 2.0
         candidates = {segment.get("speaker") for segment in segments
                       if float(segment["start"]) <= midpoint <= float(segment["end"])
+                      and segment.get("channel_id", 0) == word.get("channel_id", 0)
+                      and (word.get("sentence_id") is None or segment.get("sentence_id") == word["sentence_id"])
                       and segment.get("speaker") is not None}
         if len(candidates) == 1:
             word["speaker"] = next(iter(candidates))
@@ -1774,18 +1776,27 @@ def _api_transcription_rows(result, chunk):
     按时间所处 segment 继承 diarization。无 segments 时回退整块单行。
     """
     base = max(0.0, float(chunk["start"]))
-    limit = max(base + 0.02, float(chunk["end"]))
+    limit = max(base, float(chunk["end"]))
+    if limit <= base:
+        return []
     segments = list(result.get("segments") or [])
     words = _inherit_word_speakers_from_segments(
         [dict(word) for word in result.get("words") or []], segments
     )
+    # Some verbose responses supply a transcript and words but no sentences.
+    # Use the same exact spelling/coverage check as for a provider sentence.
+    request_text = str(result.get("text") or "").strip() if not segments and words else ""
+    if request_text:
+        segments = [dict(start=0., end=limit - base, text=request_text)]
 
     def _word_text(word):
         return str(word.get("text") or word.get("word") or "")
 
     def _clamped(rel_start, rel_end, lo):
         start = max(lo, min(limit, base + float(rel_start)))
-        end = max(start + 0.02, min(limit, base + float(rel_end)))
+        end = min(limit, base + float(rel_end))
+        if end <= start:
+            end = min(limit, start + 0.02)
         return start, end
 
     # 组 = [rel_start, rel_end, speaker, words, fallback_text, confidence]
@@ -1802,6 +1813,16 @@ def _api_transcription_rows(result, chunk):
                     and _normalize_speaker_id(s.get('speaker')) == _normalize_speaker_id(word.get('speaker'))]
         if matching or candidates:
             owners[index] = max(matching or candidates, key=lambda s: min(float(s['end']),float(word['end']))-max(float(s['start']),float(word['start'])))
+    from .provider_turns import split_long_turn
+    sentences = []
+    for segment in segments:
+        own = [index for index in range(len(words)) if owners.get(index) is segment]
+        for part, part_words in split_long_turn(segment, [words[index] for index in own], _word_text):
+            sentences.append(part)
+            for index in own[:len(part_words)]:
+                owners[index] = part
+            own = own[len(part_words):]
+    segments = sentences
     for segment in segments:
         seg_start = float(segment["start"])
         seg_end = float(segment["end"])
@@ -1877,8 +1898,8 @@ def _api_transcription_rows(result, chunk):
     content_cursor = 0
     for group in groups:
         rel_start, rel_end, speaker, group_words, fallback_text, confidence = group
-        # 整组落在块外（如提供方越界 segment）：丢弃，不得造 0.02s 垃圾行
-        if base + float(rel_start) >= limit - 0.02:
+        # A short final turn still belongs to this request, up to its exclusive end.
+        if base + float(rel_start) >= limit:
             continue
         start, end = _clamped(rel_start, rel_end, base)
         if end <= start:
@@ -1942,7 +1963,7 @@ def _api_transcription_rows(result, chunk):
         else:
             # What the provider actually returned (2026-10-14): word times,
             # segment bounds, or nothing but the request's own range.
-            row['timing_precision'] = 'word' if tokens else ('segment' if segments else 'request')
+            row['timing_precision'] = 'word' if tokens else ('segment' if segments and not request_text else 'request')
         if speaker:
             row["speaker"] = str(speaker)
         if tokens:
@@ -2163,7 +2184,8 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     validate_qwen_asr_endpoint(endpoint)
     requests_module = requests_module or requests_package
     wav_data = _pcm16_wav_bytes(audio)
-    from .asr_request_budget import Exhausted, RequestBudget, SubmissionUncertain
+    from .asr_request_budget import AccountRefused, Exhausted, RequestBudget, SubmissionUncertain
+    from ..providers.account_refusal import account_refusal
     budget = endpoint.get("_chunk_budget")
     request_token = get_runtime_context().cancellation_token
     def check_request_cancelled(check_deadline=True):
@@ -2534,6 +2556,8 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 f"ASR API 请求失败（HTTP {response.status_code} / {code or 'no-code'}）：{message}"
             )
             status = response.status_code
+            if not bounded and (refused := account_refusal(last_error)):
+                raise AccountRefused(refused, last_error)
             if bounded and not repair and (status in {408, 413, 504}
                     or (split_upload and status in {500, 502, 503})
                     or (long_mai and audio_format == "mp3"
@@ -2550,7 +2574,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 _ASR_API_THROTTLE.report_429(_retry_after_seconds(response))
             if not format_error and response.status_code not in {429, 500, 502, 503, 504}:
                 break
-        except (CancelledError, Exhausted, _MaiOutage, _MaiTransient):
+        except (CancelledError, Exhausted, _MaiOutage, _MaiTransient, AccountRefused):
             raise
         except Exception as exc:
             last_error = exc
@@ -2644,22 +2668,28 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
     bounded = uses_fast_requests(endpoint) and not endpoint.get("language_guard_repair")
     batch = _MaiBatch() if bounded and endpoint.get("protocol") == OPENROUTER_PROTOCOL else None
 
-    from .asr_request_budget import RequestBudget, SubmissionUncertain, gap as failed_gap
+    from .asr_request_budget import AccountRefused, RequestBudget, SubmissionUncertain, gap as failed_gap
     recovery_budgets = {}
     no_replay = set()
-    paid = None
     use_saved = not getattr(get_runtime_context(), "force_refresh_api_cache", False)
-    if bounded:
-        from .paid_asr_cache import PaidChunks
+    from .paid_asr_cache import PaidChunks
+    # 2026-12-12: every service sent in short pieces keeps what it has paid for, not only MAI. A run
+    # that stops half way used to send (and pay for) its finished pieces again. Only beside the
+    # recording's own cache: a sound without one (a connection test) must really be sent.
+    paid = None
+    if bounded or endpoint.get("audit_root"):
         paid = PaidChunks(endpoint.get("audit_root") or CACHE_ROOT, endpoint, context,
-                          get_runtime_context().requested_language)
+                          get_runtime_context().requested_language,
+                          **({} if bounded else dict(name='paid-v1', same_account=False)))
 
     def save_paid(address, **value):
+        if paid is None:
+            return
         try:
             paid.save(address, **value)
         except OSError as exc:
             import logging
-            logging.getLogger(__name__).warning("MAI 分段缓存未保存，继续使用本次结果：%s", exc)
+            logging.getLogger(__name__).warning("分段结果缓存未保存，继续使用本次结果：%s", exc)
 
     def request_chunk(index, chunk):
         options = {**endpoint, "audit_request": f"chunk{index}", "language_request_index": index}
@@ -2686,16 +2716,14 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                     record_run_event("mai_paid_chunk_reused", request=name)
                 else:
                     result = call_qwen_asr_api(audio[lo:hi], context, endpoint=scoped_options)
-                    if paid is not None:
-                        save_paid(path, response=result)
+                    save_paid(path, response=result)
             except _MaiTransient as exc:
                 if not bounded or depth >= 2 or hi - lo < 180 * AUDIO_SAMPLE_RATE:
                     raise
                 middle = (lo + hi) // 2
                 radius = min(20 * AUDIO_SAMPLE_RATE, (hi - lo) // 8)
                 cut = quietest_cut(audio, middle - radius, middle + radius, middle)
-                if paid is not None:
-                    save_paid(path, split=int(cut))
+                save_paid(path, split=int(cut))
                 record_run_event("asr_request_split", backend="api", request=name,
                     split_seconds=chunk["start"] + cut / AUDIO_SAMPLE_RATE, reason=str(exc)[:160])
                 return (send(lo, cut, 2 * node + 1, depth + 1)
@@ -2714,10 +2742,13 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
     rate_limited = False
     failed_indices: set[int] = set()
     split_failures = {}
+    refused = None
     try:
         iterator = iter(enumerate(chunks))
         futures = {}
         def submit_next():
+            if refused is not None:
+                return                  # the pieces already on their way still come back and are kept
             if batch is not None:
                 batch.check()
             item = next(iterator, None)
@@ -2759,6 +2790,9 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                 except Exception as exc:
                     if bounded:
                         raise RuntimeError(f"{display} 分片 {index + 1}/{len(chunks)} 失败：{exc}") from exc
+                    if isinstance(exc, AccountRefused):
+                        refused = refused or exc
+                        continue
                     next_future = submit_next()
                     if next_future is not None:pending.add(next_future)
                     if "HTTP 429" in str(exc):
@@ -2806,6 +2840,14 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
         raise
     else:
         pool.shutdown(wait=True)
+    def stop_refused():
+        from ..providers.account_refusal import stopped_message
+        record_run_event("asr_batch_stopped", backend="api", reason=str(refused))
+        done = sum(index not in failed_indices for index in progress.completed)
+        raise AccountRefused(refused.kind, f"{display}：" + stopped_message(refused.kind, done, len(chunks), refused))
+
+    if refused is not None:
+        stop_refused()
     if split_failures:
         _save_api_evidence(endpoint["audit_root"], "failed-request-ranges",
             [dict(request=i, start=chunks[i]["start"], end=chunks[i]["end"], reason=split_failures[i][:160])
@@ -2839,11 +2881,17 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                               "_chunk_budget":recovery_budgets[index]})
             except CancelledError:
                 raise
+            except AccountRefused as exc:
+                refused = exc
+                stop_refused()
             except Exception as exc:
                 if isinstance(exc, SubmissionUncertain):
                     no_replay.add(index)
                 print(f"      [警告] {display} 短块 {index + 1}/{len(chunks)} 重试失败：{exc}")
                 continue
+            chunk = chunks[index]
+            samples = chunk["audio"][0]
+            save_paid(paid and paid.path(samples, index, chunk["start"], chunk["end"], 0, len(samples)), response=result)
             failed_indices.discard(index)
             if isinstance(result, dict):
                 rows = normalize(result, index)

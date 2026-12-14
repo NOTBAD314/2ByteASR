@@ -43,12 +43,12 @@ setTimeout(() => process.exit(0), 30_000);
 createInterface({ input: process.stdin }).on('line', (line: string) => {
   const request = JSON.parse(line);
   if (request.op === 'hello') {
-    process.stdout.write(JSON.stringify({ id: request.id, ok: true, result: { engine: 'fake', protocol: 3, formats: [1] } }) + '\\n');
+    process.stdout.write(JSON.stringify({ id: request.id, ok: true, result: { engine: 'fake', protocol: 4, formats: [1] } }) + '\\n');
   }
 });
 """
 SILENT = "setTimeout(() => {}, 30_000);\n"
-OTHER_PROTOCOL = HELLO_ONLY.replace('protocol: 3', 'protocol: 2')
+OTHER_PROTOCOL = HELLO_ONLY.replace('protocol: 4', 'protocol: 3')
 CRASH = "process.stderr.write('engine fell over\\n');\nprocess.exit(3);\n"
 # Answers hello, then stops reading its input and keeps running.
 DEAF = """import { createInterface } from 'node:readline';
@@ -56,7 +56,7 @@ setTimeout(() => process.exit(0), 30_000);
 const lines = createInterface({ input: process.stdin });
 lines.once('line', (line: string) => {
   const request = JSON.parse(line);
-  process.stdout.write(JSON.stringify({ id: request.id, ok: true, result: { engine: 'fake', protocol: 3, formats: [1] } }) + '\\n');
+  process.stdout.write(JSON.stringify({ id: request.id, ok: true, result: { engine: 'fake', protocol: 4, formats: [1] } }) + '\\n');
   lines.close();
   process.stdin.pause();
 });
@@ -75,7 +75,7 @@ const pause = () => new Promise((resolve) => setImmediate(resolve));
 createInterface({ input: process.stdin }).on('line', async (line: string) => {
   const request = JSON.parse(line);
   const reply = (result: unknown) => process.stdout.write(JSON.stringify({ id: request.id, ok: true, result }) + '\\n');
-  if (request.op === 'hello') reply({ engine: 'fake', protocol: 3, formats: [1] });
+  if (request.op === 'hello') reply({ engine: 'fake', protocol: 4, formats: [1] });
   if (request.op === 'peek') {
     reply({ bytes: 4 });
     process.stdout.write(Buffer.from([1, 2, 3, 4]));
@@ -261,7 +261,7 @@ def test_real_engine_says_hello_describes_and_reports_its_errors(real_engine, la
     before = set(threading.enumerate())
     engine = ep.start()
     try:
-        assert engine.info['protocol'] == ep.PROTOCOL == 3
+        assert engine.info['protocol'] == ep.PROTOCOL == 4
         assert engine.info['engine'] == _engine_version()
         document = new_document(puppet_id='p1', name='立绘', width=640, height=960, texture_sha='a' * 64)
         described = engine.call('describe', document=document)
@@ -270,7 +270,7 @@ def test_real_engine_says_hello_describes_and_reports_its_errors(real_engine, la
             engine.call('nope')
         assert caught.value.code == 'remote' and caught.value.remote_code == 'unknown_op'
         assert 'unknown_op' in str(caught.value) and 'nope' in caught.value.remote_message
-        assert engine.call('hello')['protocol'] == 3          # an error from the engine leaves it running
+        assert engine.call('hello')['protocol'] == 4          # an error from the engine leaves it running
         # The new threads: the engine's own stdout reader, and the app-wide process log writer that
         # system.processes starts with the first child of any kind.
         added = {thread.name for thread in set(threading.enumerate()) - before}
@@ -308,7 +308,7 @@ def test_real_engine_opens_a_document_and_renders_a_1080p_frame(real_engine, lau
         with pytest.raises(ep.EngineUnavailable) as caught:
             engine.call_frame('render', doc='never-opened', width=8, height=8, pose={}, deform='arap')
         assert caught.value.code == 'remote' and caught.value.remote_code == 'unknown_doc'
-        assert engine.call('hello')['protocol'] == 3
+        assert engine.call('hello')['protocol'] == 4
         assert engine.call('close', doc=digest(document)) == {'doc': digest(document), 'closed': True}
     finally:
         engine.close()
@@ -365,7 +365,7 @@ def test_two_hundred_quick_hellos(real_engine, launched):
         latencies = []
         for _ in range(200):
             started = time.perf_counter()
-            assert engine.call('hello')['protocol'] == 3
+            assert engine.call('hello')['protocol'] == 4
             latencies.append(time.perf_counter() - started)
     finally:
         engine.close()
@@ -482,7 +482,7 @@ def test_call_that_times_out_ends_the_engine(tmp_path, monkeypatch, launched):
     _install_fake(tmp_path, monkeypatch, HELLO_ONLY)
     engine = ep.start()
     try:
-        assert engine.info == {'engine': 'fake', 'protocol': 3, 'formats': [1]}
+        assert engine.info == {'engine': 'fake', 'protocol': 4, 'formats': [1]}
         with pytest.raises(ep.EngineUnavailable) as caught:
             engine.call('describe', timeout=0.5)
         assert caught.value.code == 'timeout'
@@ -497,7 +497,7 @@ def test_call_that_times_out_ends_the_engine(tmp_path, monkeypatch, launched):
 def test_other_protocol_is_refused_and_ended(tmp_path, monkeypatch, launched):
     _install_fake(tmp_path, monkeypatch, OTHER_PROTOCOL)
     refusal = _refusal('protocol_mismatch')
-    assert '2' in str(refusal) and '3' in str(refusal)
+    assert '3' in str(refusal) and '4' in str(refusal)
     assert launched[0].poll() is not None
 
 
@@ -529,7 +529,7 @@ def test_frames_whole_and_in_many_small_writes(tmp_path, monkeypatch, launched):
         assert frame == _pattern(1920 * 1080 * 4)
         result, frame = engine.call_frame('render', width=160, height=90, mode='split', timeout=20)
         assert frame == _pattern(160 * 90 * 4)                 # 174 writes of 331 bytes
-        assert engine.call('hello')['protocol'] == 3           # nothing left over before the next reply
+        assert engine.call('hello')['protocol'] == 4           # nothing left over before the next reply
         with pytest.raises(ep.EngineUnavailable) as caught:
             engine.call_frame('render', width=4, height=4, mode='refuse')
         assert caught.value.code == 'remote' and caught.value.remote_code == 'bad_pose'
@@ -621,7 +621,7 @@ def test_a_plain_call_never_leaves_frame_bytes_behind(tmp_path, monkeypatch, lau
     try:
         with pytest.raises(ValueError):
             engine.call('render', width=4, height=4, mode='whole')
-        assert engine.call('hello')['protocol'] == 3           # nothing was sent
+        assert engine.call('hello')['protocol'] == 4           # nothing was sent
         with pytest.raises(ep.EngineUnavailable) as caught:
             engine.call('peek')                                 # a reply with bytes to a plain call
         assert caught.value.code == 'protocol_mismatch'

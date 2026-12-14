@@ -55,6 +55,7 @@ pub(crate) struct TextSpec {
     pub fallback: Vec<String>,
     pub leading: f64,
     pub space: f64,
+    pub indent: f64,
     pub kinsoku: Kinsoku,
     pub squeeze: bool,
     /// Wrapping width.
@@ -750,7 +751,7 @@ pub(crate) fn parse(text: &str) -> Result<Frame> {
 
     let empty = Fields::new();
     let para = match map.get("para") {
-        Some(value) => object(value, "para", &["align", "leading", "space", "kinsoku", "squeeze", "dir", "tcy"])?,
+        Some(value) => object(value, "para", &["align", "leading", "space", "indent", "kinsoku", "squeeze", "dir", "tcy"])?,
         None => &empty,
     };
     let align = match choice(para, "align", "para", &["start", "center", "end", "justify"], "start")? {
@@ -811,7 +812,8 @@ pub(crate) fn parse(text: &str) -> Result<Frame> {
         base,
         fallback,
         leading: up_to(para, "leading", "para", Some(1.2), MAX_SCALE)?,
-        space: non_negative(para, "space", "para", Some(0.0))?,
+        space: number(para, "space", "para", Some(0.0))?,
+        indent: number(para, "indent", "para", Some(0.0))?,
         kinsoku,
         squeeze: boolean(para, "squeeze", "para", true)?,
         wrap,

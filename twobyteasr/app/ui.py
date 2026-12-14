@@ -1441,6 +1441,20 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._studio_page_instance = page
 
     def _build_lazy_page(self, name: str):
+        if (name == 'studio' and self.__dict__.get('_idle_studio_build')
+                and self.__dict__.get('_studio_page_building') is not None
+                and not self.__dict__.get('_studio_construction_discarding')):
+            # A synchronous consumer must finish the same shell, never create a second one.
+            page = self._studio_page_building
+            self._idle_studio_build = False
+            try:
+                page.finish_workspace_construction()
+                self._studio_construction_finished()
+            except Exception as error:
+                self._studio_construction_failed(str(error))
+                raise
+            if self.built_page('studio') is page:
+                return page
         if name == 'studio' and (self.__dict__.get('_studio_page_building') is not None
                                   or self.__dict__.get('_studio_entry_pending') is not None):
             raise RuntimeError('Studio construction is pending; use built_page() or the ready callback')
@@ -2144,10 +2158,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # Home's start bar lies under the page stack and is shown on Home only. Leaving Home it
         # leaves with the old page's picture; coming Home it arrives with the new page.
         bar = getattr(self, 'bottom_bar', None)
-        # 2026-11-22: the old page's cards (they pour into the edge) and the start button (the
-        # recognition page grows out of it), read while the old page is still laid out.
-        leaving = (self._leaving_layout(previous_page, bar)
-                   if old_page_picture is not None and not studio_side and early_cover is None else {})
+        # Only the recognition zoom needs a source rectangle. PageMotion draws
+        # the whole surface and never consumes a list of card geometries.
+        leaving = {'origin': self._start_button_rect()} if previous_page is self.settings_scroll else {}
         bar_veil = None
         if old_page_picture is not None and not studio_side and early_cover is None and bar is not None:
             if widget is not self.settings_scroll and bar.isVisible():
@@ -2199,15 +2212,25 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             # shell can leave their previous pixels beneath the resumed video.
             fade_started = False
             if native_cover_mode:
-                with navigation_phase('navigation.paint_shell'):
-                    self.repaint()
-                with navigation_phase('navigation.paint_pages'):
-                    self.pages.repaint()
+                # The native page and its surrounding shell share a backing store.
+                # Painting the whole shell first also repainted all of its pages.
+                if not card_up:
+                    shell = QRegion(self.rect()).subtracted(QRegion(QRect(
+                        self.pages.mapTo(self, QPoint()), self.pages.size())))
+                    if not shell.isEmpty():
+                        with navigation_phase('navigation.paint_shell'):
+                            self.repaint(shell)
+                    with navigation_phase('navigation.paint_pages'):
+                        self.pages.repaint()
+                else:
+                    self.pages.update()
             elif old_page_picture is not None and not studio_side:
                 from ..design.transitions import start_page_hold
                 if bar_veil:
                     bar_veil = self._veil_until_motion(bar)
-                start_page_hold(self.pages, old_page_picture, immediate=True,
+                wait_for_cards = widget is self.built_page('workshop') and not self._page_settled(widget)
+                start_page_hold(self.pages, old_page_picture, immediate=not wait_for_cards,
+                                settled=(lambda: self._page_settled(widget)) if wait_for_cards else None,
                                 on_settled=bar_veil.release if bar_veil else None,
                                 motion=self._page_motion(previous_page, widget, leaving))
                 fade_started = True
@@ -2276,21 +2299,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         except RuntimeError:
             return None
 
-    def _leaving_layout(self, previous, bar) -> dict:
-        """What the page being left looks like before the switch: its whole cards (and Home's
-        start bar, which leaves with it) as rectangles in the stack, and the start button."""
-        found = {'origin': self._start_button_rect() if previous is self.settings_scroll else None}
-        try:
-            from ..design.transitions import page_layers
-            with navigation_phase('navigation.old_page_parts'):
-                parts = page_layers(previous, self.pages) if previous is not None else []
-            if bar is not None and bar.isVisible() and previous is self.settings_scroll:
-                parts.append(QRect(self.pages.mapFromGlobal(bar.mapToGlobal(QPoint(0, 0))), bar.size()))
-            found['parts'] = parts
-        except Exception:  # noqa: BLE001 - the old page then fades as a whole
-            found['parts'] = []
-        return found
-
     def _page_motion(self, previous, page, leaving=None):
         from ..design.ui_navigation import WorkspaceSidebar, workspace_motion
         leaving = leaving or {}
@@ -2309,26 +2317,20 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         def build():
             from PySide6.QtGui import QColor
             from ..design.theme_manager import theme_definition, theme_key
-            from ..design.transitions import PageMotion, PageZoom, page_layers
+            from ..design.transitions import PageMotion, PageZoom
             background = QColor(theme_definition(theme_key()).app_background)
             if zoom is not None:
                 origin = leaving.get('origin') if zoom else self._start_button_rect()
                 return PageZoom(zoom, origin, background=background)
             boundary = 0
-            parts = None
             if axis == 'y':
                 sidebar = page.findChild(WorkspaceSidebar)
                 if sidebar is not None and sidebar.isVisible():
                     edge = sidebar.mapTo(self.pages, QPoint(sidebar.width(), 0)).x()
                     boundary = min(self.pages.width() - 1, edge + max(0, page.layout().spacing()))
-            else:
-                # Read once, when the new page is laid out (PageHold asks for the motion then).
-                def parts():
-                    with navigation_phase('navigation.page_parts'):
-                        return page_layers(page, self.pages)
-            return PageMotion(direction, axis=axis, boundary=boundary, parts=parts,
-                              old_parts=leaving.get('parts') if axis == 'x' else None,
-                              background=background)
+            motion = PageMotion(direction, axis=axis, boundary=boundary, background=background)
+            motion.reveal_live = page is self.settings_scroll and axis == 'x' and direction < 0
+            return motion
 
         return build
 
@@ -2493,15 +2495,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._interaction_busy_until = time.perf_counter() + .35
         page = self.workshop_page
         page.restore_active_navigation()
-        if not defer:
-            page.ensure_ui()
-            page.update_runtime_settings(self.legacy.RUNTIME_SETTINGS)
+        # The host may still be half-built by idle_prepare. Finish this same
+        # instance before the page stack measures its final geometry.
+        page.ensure_ui()
+        page.update_runtime_settings(self.legacy.RUNTIME_SETTINGS)
         self._switch_page(page)
-        if defer:
-            def prepare():
-                page.ensure_ui()
-                page.update_runtime_settings(self.legacy.RUNTIME_SETTINGS)
-            self._after_page_motion(page, prepare)
 
     @navigation_timed('studio.entry.dispatch')
     def open_studio_project(self, project_path=None, *, mode="edit", source="canonical", on_ready=None, expected_result_ref=None, motion_origin=None, library=False):
@@ -2679,6 +2677,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if (session is None or not session.active or not session.uses_native_cover
                 or not session.native_cover_state().get('verified')):
             return
+        # _open_subtitle_studio dispatches this destination again once the
+        # verified entrance has painted its final frame. Switching the stack
+        # now did the editor's first show during the very first animation beat.
+        if session.view._show_hide_fade.entering():
+            self._loading_surface_painted()
+            return
         studio = self.built_page('studio')
         if studio is not None:
             if not studio.video._paused:
@@ -2839,13 +2843,17 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if not session.active:
             self._studio_entry_pending = None
             return
+        self._idle_studio_build = False
         session.stage('创建工作台界面')
         if self.__dict__.get('_studio_entry_discarding', False):
             return
         building = self.__dict__.get('_studio_page_building')
         if building is not None:
-            building.resume_workspace_construction()
-        elif not self.__dict__.get('_studio_entry_start_queued', False):
+            # Resume only after the verified cover and entrance, as for a cold open.
+            building.pause_workspace_construction()
+            building._idle_build_allowed = None
+            self._studio_resume_pending = building
+        if not self.__dict__.get('_studio_entry_start_queued', False):
             self._studio_entry_start_queued = True
             session.view.update()
             # A reused native cover may already be painted/verified. Its
@@ -2857,9 +2865,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._studio_entry_start_queued = False
         if self.__dict__.get('_studio_entry_pending') is None:
             return
-        if (self.__dict__.get('_studio_page_building') is not None
-                or self.__dict__.get('_studio_entry_discarding', False)):
-            return  # A queued start cannot overlap construction/disposal.
+        if (self.__dict__.get('_studio_entry_discarding', False)
+                or self.__dict__.get('_studio_construction_discarding', False)):
+            return
         session = self.__dict__.get('_studio_loading_session')
         if session is not None and getattr(session, 'uses_native_cover', False):
             if not session.active:
@@ -2868,6 +2876,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             if not session.native_cover_state().get('verified'):
                 self._studio_entry_start_queued = True
                 return
+        building = self.__dict__.get('_studio_page_building')
+        if building is not None:
+            if self.__dict__.pop('_studio_resume_pending', None) is building:
+                building.resume_workspace_construction()
+            return
         if self.built_page('studio') is not None:
             request, self._studio_entry_pending = self._studio_entry_pending, None
             path, options = request
@@ -2875,15 +2888,40 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             return
         if isinstance(self, MainWindow) and not self._ensure_studio_modules():
             return
+        entry_path, _ = self._studio_entry_pending
+        self._begin_workspace_build("editor" if entry_path else "library")
+
+    def _prepare_idle_studio(self):
+        """Build only widgets, after launch and only on a quiet recognition page."""
+        from .startup_warmup import warming
+        if (warming(self) or self.built_page('studio') is not None
+                or self.__dict__.get('_studio_page_building') is not None
+                or self.__dict__.get('_studio_entry_pending') is not None
+                or self.__dict__.get('_studio_close_pending') or not self._studio_idle_allowed()
+                or not self.isVisible() or self.isMinimized() or QApplication.platformName() != 'windows'):
+            return
+        self._ensure_studio_loading_surface()
+        self._idle_studio_build = True
+        self._begin_workspace_build("editor", idle=True)
+
+    def _idle_workspace_allowed(self):
+        from .idle_prepare import _dialog_or_motion
+        return (self.isVisible() and not self.isMinimized() and self._studio_idle_allowed()
+                and not QApplication.mouseButtons() and not QApplication.activePopupWidget()
+                and not QApplication.activeModalWidget() and not _dialog_or_motion())
+
+    def _begin_workspace_build(self, destination, *, idle=False):
         try:
             from ..studio.studio_ui import SubtitleStudioPage
             page = SubtitleStudioPage(self, deferred_build=True)
-            entry_path, _ = self._studio_entry_pending
-            page._initial_workspace_destination = "editor" if entry_path else "library"
+            page._initial_workspace_destination = destination
             self._studio_page_building = page
+            if idle:
+                page._idle_build_allowed = self._idle_workspace_allowed
             page.workspace_build_progress.connect(
                 lambda stage: self._studio_loading_session.stage('创建工作台界面', stage)
-                if self.__dict__.get('_studio_page_building') is page else None)
+                if self.__dict__.get('_studio_page_building') is page and
+                self.__dict__.get('_studio_entry_pending') is not None else None)
             page.workspace_build_failed.connect(lambda error: self._studio_construction_failed(error)
                 if self.__dict__.get('_studio_page_building') is page else None)
             page.workspace_built.connect(lambda: self._studio_construction_finished()
@@ -2895,7 +2933,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
     def _studio_construction_failed(self, error):
         self._studio_entry_pending = None
         self._studio_entry_start_queued = False
-        self._studio_loading_session.fail('创建工作台界面', error)
+        self._idle_studio_build = False
+        self._studio_resume_pending = None
+        if self._studio_loading_session.active:
+            self._studio_loading_session.fail('创建工作台界面', error)
+        else:
+            _startup_mark('STUDIO_WARMUP_FAILED', error=str(error)[:180])
         page = self.__dict__.get('_studio_page_building')
         if page is None:
             return
@@ -2928,7 +2971,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._studio_construction_failed(traceback.format_exc())
             return
         self._studio_page_building = None
-        self._studio_loading_session.mark('创建工作台界面')
+        self._studio_resume_pending = None
+        self._idle_studio_build = False
+        page._idle_build_allowed = None
+        if self.__dict__.get('_studio_entry_pending') is not None:
+            self._studio_loading_session.mark('创建工作台界面')
         request, self._studio_entry_pending = self.__dict__.get('_studio_entry_pending'), None
         if request is not None:
             path, options = request
@@ -3388,7 +3435,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                     or not loaded or Path(loaded).resolve() != Path(snapshot['project_path']).resolve()):
                 return project_path, ''
             delivered = str(project_path)
-            adopted_path, reference = adopt_timeline_result(delivered, snapshot)
+            # A clean undo stack says nothing about another window's disk write.
+            # The result will reopen as a new document, so never advance the
+            # old editor's version to the replacement.
+            from ..projects.project_disk import writing
+            with writing(loaded, getattr(studio.project, '_studio_disk_version', None)):
+                adopted_path, reference = adopt_timeline_result(delivered, snapshot)
         except Exception as exc:  # noqa: BLE001 - the delivered independent result stays usable
             import traceback
             studio._studio_trace('RECOGNITION_RESULT_KEPT_SEPARATE', project_path=str(project_path),
@@ -3441,8 +3493,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # accepts what opening itself changes (ADR 0102).
         from ..recognition.recognition_result import working_reference
         open_result_ref = working_reference(expected_result_ref) or None
+        from .studio_recognition_notice import announce, announce_range, come_back, loaded
         context = getattr(self, "_studio_recognition_context", None) or {}
         guard, done = context.get('handoff_guard'), context.get('handoff_done')
+        if callable(guard):
+            # The assistant started it and reports it itself; a modal card would stop its next step.
+            self._studio_completion_note = None
+        come_back(self)
         if callable(guard) and not guard():
             self._studio_recognition_context = None
             if callable(done):
@@ -3458,6 +3515,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             update_hint = getattr(self, '_update_completion_delivery_hint', None)
             if callable(update_hint):
                 update_hint(synced=bool(applied))
+            announce_range(self, bool(applied))
             if callable(done):
                 done(bool(applied))
             return
@@ -3486,8 +3544,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                         return bool(loaded_path and str(Path(loaded_path).resolve()) == target)
                     studio._mcp_project_handoff = (target, guarded_handoff, done)
                 self.open_studio_project(project_path, mode="edit", source="studio_recognition",
-                    expected_result_ref=open_result_ref, on_ready=getattr(self, '_update_completion_delivery_hint', None))
+                    expected_result_ref=open_result_ref, on_ready=lambda _page=None: loaded(self))
             else:
+                self._studio_completion_note = None
                 if callable(done):
                     done(False)
                 self._show_task_notification("识别结果已保存", tr("识别期间当前工程有改动，新字幕没有写进这个工程；已另存为「{name} · 识别结果」，可从完成页或工程库打开。",
@@ -3573,6 +3632,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 timeline_updated=True,
                 subtitle_list_updated=True,
             )
+            announce(self)
             state = view_state or {}
             timeline = getattr(page, "timeline", None)
             if timeline is None:
@@ -4077,9 +4137,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if notice:
             QTimer.singleShot(150, lambda msg=notice: self._show_startup_notice(msg))
         try:
-            from ..projects.studio_project import studio_settings_path
             from .settings_recovery_notice import watch_settings_recovery
-            self._settings_recovery_watch = watch_settings_recovery(self, studio_settings_path())
+            self._settings_recovery_watch = watch_settings_recovery(self)
         except OSError:
             # An offline settings directory must not prevent the main window from opening.
             pass
@@ -4512,7 +4571,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         from .startup_warmup import warming
         if warming(self):                  # 2026-12-01: under the launch screen nothing is in the way
             return self.pages.currentWidget() is self.settings_scroll and not self._modal_host.isVisible()
-        if frame_clock.motion_active():
+        if not frame_clock.may_prepare():
             return False
         return (self.pages.currentWidget() is self.settings_scroll
                 and not self._modal_host.isVisible()
@@ -8387,7 +8446,20 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._show_glossary_proofread(studio.project_path, studio.project, studio=studio)
 
     def _show_glossary_proofread(self, path, project, *, hint='', studio=None):
+        opening = time.perf_counter()
+        page = self._ensure_proofread_surface()
+        # The previous task owns both its save mode and navigation until
+        # pending writes have settled. Never display a stale project on failure.
+        if page.open_task(path, project, hint=hint, studio=studio) is False:
+            return
         self._glossary_proofread_return = studio if studio is not None else self.pages.widget(2)
+        bind_text(page.back_button, '返回字幕工作台' if studio is not None else '返回结果')
+        prepared = time.perf_counter()
+        self._switch_page(page)
+        _startup_mark("PROOFREAD_TASK_OPENED", switch_ms=round((time.perf_counter() - prepared) * 1000, 1),
+                      open_task_ms=round((prepared - opening) * 1000, 1))
+
+    def _ensure_proofread_surface(self):
         page = getattr(self, 'glossary_proofread_page', None)
         opening = time.perf_counter()
         if page is None:
@@ -8400,15 +8472,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             QApplication.instance().aboutToQuit.connect(page.shutdown)
             self.glossary_proofread_page = page
             self.pages.addWidget(page)
-        bind_text(page.back_button, '返回字幕工作台' if studio is not None else '返回结果')
-        self._switch_page(page)
-        # Bind after the page transition; text review also tolerates the
-        # asynchronous source-duration probe from native playback.
-        switched = time.perf_counter()
-        page._save_to_result = studio is None
-        page.open_task(path, project, hint=hint, studio=studio)
-        _startup_mark("PROOFREAD_TASK_OPENED", switch_ms=round((switched - opening) * 1000, 1),
-                      open_task_ms=round((time.perf_counter() - switched) * 1000, 1))
+        return page
 
     def _glossary_proofread_applied(self, path):
         """Applied changes reach the result page, its export and Studio."""
@@ -10331,7 +10395,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         layout.addWidget(self.subtitle_language_hint)
         self.subtitle_language_hint.hide()
         from ..glossary.translation_terms_ui import TranslationTermsWidget
-        def store_translation_terms(value):
+        def store_translation_terms(value, _source_ids=None):
             self.legacy.RUNTIME_SETTINGS.setdefault('glossary', {})['translation_terminology'] = value
             save_runtime_settings(self.legacy.RUNTIME_SETTINGS)
         self.translation_term_libraries = TranslationTermsWidget(
@@ -14430,6 +14494,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 for item in result.successes
             ):
                 reference = getattr(delivered, 'result_ref_json', '')
+                from .studio_recognition_notice import remember
+                # A run that has just raised the failure card above gets no second one.
+                told = failure_count or queue_outcome.core_status in {'needs_recovery', 'empty_result'}
+                remember(self, None if told else self._completion_notification_with_cause(result, outcomes),
+                         result.elapsed_seconds)
                 QTimer.singleShot(0, lambda path=target, ref=reference, owner=job_id:
                     self._dispatch_recognition_job(owner, self._finish_studio_recognition, path, ref, allow_committed=True)
                     if owner else self._finish_studio_recognition(path, ref))
@@ -14632,6 +14701,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             return
         partial = self.__dict__.get('_studio_page_building')
         if partial is not None:
+            self._studio_resume_pending = None
+            self._idle_studio_build = False
             self._retire_studio_loading_for_close()
             event.ignore()
             if not self.__dict__.get('_studio_construction_discarding', False):

@@ -49,7 +49,8 @@ from ..i18n import bind_text, tr
 class StudioCueController:
     """Coordinate cue-domain actions against canonical ``StudioSession`` state."""
 
-    __slots__ = ("page", "session", "_table_refresh_serial", "_pending_table_activation", "_smart_align_measuring")
+    __slots__ = ("page", "session", "_table_refresh_serial", "_pending_table_activation", "_smart_align_measuring",
+                 "_timeline_commit")
 
     def __init__(self, page, session):
         self.page = page
@@ -57,6 +58,7 @@ class StudioCueController:
         self._table_refresh_serial = 0
         self._pending_table_activation = None
         self._smart_align_measuring = None
+        self._timeline_commit = None
         from .term_harvest_window import install
         install(page)
 
@@ -548,6 +550,13 @@ class StudioCueController:
     def select_cue(
         self, cue_id: str, *, refresh_advanced: bool = False, hydrate: bool = True,
     ) -> None:
+        if hydrate:
+            # Selection through the table, shortcuts or an editing command
+            # may continue after the original mouse/key event.
+            self.page._last_editor_input = perf_counter()
+            self.page.timeline._caption_input_until = self.page._last_editor_input + .145
+            from ..playback.playback_gc_budget import note_gui_interaction
+            note_gui_interaction()
         harvest = getattr(self.page, '_term_harvest', None)
         if harvest is not None:
             harvest.sync()
@@ -624,15 +633,40 @@ class StudioCueController:
         transform = getattr(page,'caption_transform_panel',None)
         if transform is not None:
             transform._needs_refresh = True
-            page._sync_video_tab_selection()
+            # Once the video tab is already on the caption side, selecting
+            # another row need not rebuild hidden clip, camera and mask cards.
+            # A switch from a clip must still change which side is shown.
+            if (transform.isVisible() or transform.isHidden() or not self.session.selected_cue_id
+                    or getattr(page.timeline, 'selected_video_clip_id', '')):
+                page._sync_video_tab_selection()
+            else:
+                if not hasattr(page, '_video_selection_refresh'):
+                    page._video_selection_refresh = _VisibleRefresh(transform, page._sync_video_tab_selection)
+                page._video_selection_refresh.request()
             if transform.isVisible(): transform.refresh()
             else:
                 timer=getattr(page,'_overlay_selection_timer',None)
                 if timer is None:
                     timer=page._overlay_selection_timer=QTimer(page)
                     timer.setSingleShot(True)
-                    timer.timeout.connect(lambda: not page._close_requested and page.project and transform.sync_overlay())
+                    timer.timeout.connect(self._sync_selection_overlay)
                 timer.start(0)
+
+    def _sync_selection_overlay(self):
+        page = self.page
+        if page._close_requested or not page.project:
+            return
+        panel = page.caption_transform_panel
+        cue = self.session._cue_lookup.get(self.session.selected_cue_id)
+        from .canvas_visibility import layer_is_shown
+        # The paused frame can still belong to another caption. Resolve
+        # bilingual layout when this layer actually reaches the canvas.
+        if (getattr(getattr(page, '_caption_scene', None), 'active', False)
+                and cue and not layer_is_shown(page, cue, panel.language.currentData())):
+            page._pending_selection_overlay = (id(page.project), cue.id)
+            return
+        page._pending_selection_overlay = None
+        panel.sync_overlay()
 
     def _load_selected_style(self):
         page = self.page
@@ -676,11 +710,11 @@ class StudioCueController:
                 page.effect_preset.setCurrentIndex(effect_index)
                 page.effect_preset.blockSignals(False)
                 page._load_motion_controls(cue.effect_id)
-        page._load_style_inspector()
+        page.style_controller._load_style_inspector(selection_refresh=True)
 
     def _select_cue_ui(
         self, cue_id: str, *, refresh_advanced: bool = False, hydrate: bool = True,
-        hydrate_style: bool = True,
+        hydrate_style: bool = True, timeline_published: bool = False,
     ) -> None:
         page = self.page
         project = self.session.project
@@ -738,8 +772,10 @@ class StudioCueController:
         if page.timeline.selection_scope.contains(
             cue_id, row=page.timeline._timeline_row_by_id.get(cue_id)
         ):
+            moved = page.timeline.selected_id != cue_id
             page.timeline.selected_id = cue_id
-            page.timeline.invalidate_cue(cue_id)
+            if moved or not timeline_published:
+                page.timeline.invalidate_cue(cue_id)
         else:
             page.timeline.set_selected(cue_id)
         if hasattr(page, "style_scope"):
@@ -750,6 +786,10 @@ class StudioCueController:
                     tr("选中字幕（{count}）", count=page.selection_model.selected_count()),
                 )
         mark("selection_scope_timeline")
+        if self._timeline_commit == cue_id:
+            # The command needs its real selection, but controls should bind
+            # to the new text once, never to the intermediate old value.
+            return
         sync_jump = getattr(page, "_sync_jump_position", None)
         if callable(sync_jump):
             sync_jump()  # 跳转 box follows the selection (2026-10-18)
@@ -807,9 +847,12 @@ class StudioCueController:
                 mark("cue_properties")
                 if hasattr(page, "position_overlay"):
                     page.position_overlay.set_text(cue.text)
-                    page.position_overlay.sync_to_video(page.video)
+                    visible_target = (not getattr(getattr(page, '_caption_scene', None), 'active', False)
+                                      or page._selected_cue_is_at_playhead(cue))
+                    if visible_target:
+                        page.position_overlay.sync_to_video(page.video)
                     if (
-                        getattr(page, "position_edit_button", None) is not None
+                        visible_target and getattr(page, "position_edit_button", None) is not None
                         and page.position_edit_button.isChecked()
                         and page.isVisible()
                         and bool(getattr(page.video,'_paused',True))
@@ -874,7 +917,7 @@ class StudioCueController:
             phases_ms=hydration_phases,
         )
 
-    def consume_state_delta(self, delta: StateDelta) -> None:
+    def consume_state_delta(self, delta: StateDelta, *, timeline_published: bool = False) -> None:
         """Update only consumers interested in the committed dirty domains."""
 
         project = self.session.project
@@ -1008,8 +1051,9 @@ class StudioCueController:
                 page.timeline.patch_caption_index(affected)
             else:
                 page.timeline.reindex_project(repaint=False,published=self._read_runtime(project))
-            page.timeline.invalidate_ranges(delta.affected_ranges, affected)
-        elif dirty & DirtyDomain.TIMELINE_PIXELS and not sequence_handled:
+            # A timing edit, or its undo, can also change a caption's speaker row.
+            page.timeline.invalidate_ranges(delta.affected_ranges, affected, every_row=True)
+        elif dirty & DirtyDomain.TIMELINE_PIXELS and not sequence_handled and not timeline_published:
             if affected:
                 timing = bool(dirty & DirtyDomain.CUE_TIMING)
                 if len(affected) > 1:
@@ -1064,7 +1108,8 @@ class StudioCueController:
 
         selected_id = self.session.selected_cue_id
         selected_affected = bool(selected_id and selected_id in affected)
-        if (selected_affected and not getattr(page, '_text_input_in_progress', False)
+        if (selected_affected and self._timeline_commit != selected_id
+                and not getattr(page, '_text_input_in_progress', False)
                 and not getattr(page, '_review_fast_select', False)
                 and not (getattr(page,'_style_publication_owned',False) and not dirty &
                          (DirtyDomain.CUE_CONTENT|DirtyDomain.CUE_TIMING|DirtyDomain.CUE_MODEL))) and dirty & (
@@ -1079,20 +1124,21 @@ class StudioCueController:
                                               | DirtyDomain.TRANSFORM)))
             # The canonical row and timeline have already committed. Rebind
             # secondary controls after the gesture and fence queued selection.
-            request=(project,selected_id,bool(dirty & DirtyDomain.ADVANCED_PREVIEW),hydrate_style)
+            request=(project,selected_id,bool(dirty & DirtyDomain.ADVANCED_PREVIEW),hydrate_style,timeline_published)
             old=getattr(page,'_pending_edit_hydration',None)
             if old and old[:2]==request[:2]:
-                request=(project,selected_id,old[2] or request[2],old[3] or request[3])
+                request=(project,selected_id,old[2] or request[2],old[3] or request[3],old[4] and timeline_published)
             page._pending_edit_hydration=request
             timer=getattr(page,'_edit_hydration_timer',None)
             if timer is None:
                 timer=page._edit_hydration_timer=QTimer(page)
                 timer.setSingleShot(True)
                 def deliver():
-                    p,key,advance,style=page._pending_edit_hydration
+                    p,key,advance,style,published=page._pending_edit_hydration
                     page._pending_edit_hydration=None
                     if p is self.session.project and key==self.session.selected_cue_id and not page._close_requested:
-                        self._select_cue_ui(key,refresh_advanced=advance,hydrate_style=style)
+                        self._select_cue_ui(key,refresh_advanced=advance,hydrate_style=style,
+                                            timeline_published=published)
                 timer.timeout.connect(deliver)
             timer.start(0)
 
@@ -1214,13 +1260,17 @@ class StudioCueController:
         *,
         command_text: str = "Edit subtitle",
         origin: MutationOrigin = MutationOrigin.USER_EDIT,
+        end_mark: bool | None = None,
     ) -> bool:
         project = self.session.project
         if not project:return False
         from ..projects.document_read import read_cue_by_id, read_records, read_value
         try:cue=read_cue_by_id(project,str(cue_id))
         except KeyError:return False
-        if str(value) == cue.text:
+        from ..subtitle_rules.punctuation_style import cue_end_mark
+        if end_mark is not None and bool(end_mark) == cue_end_mark(cue):
+            end_mark = None
+        if str(value) == cue.text and end_mark is None:
             if origin != MutationOrigin.USER_EDIT or self.page.cue_model.original_text(cue) == cue.text:
                 return False
         if (str((read_value(project, "generation_metadata", "translations") or {}).get(cue.id, "") or "").strip()
@@ -1251,6 +1301,7 @@ class StudioCueController:
                 changed,
                 origin,
                 learning_observer=self.observe_learnable_text,
+                **({} if end_mark is None else {'end_mark': end_mark}),
             )
         )
         if origin not in LEARNABLE_TEXT_ORIGINS:
@@ -1262,6 +1313,25 @@ class StudioCueController:
         # Text/line edits never change manually authored timing. Overflow is
         # handled by layout and the explicit split action only.
         return True
+
+    def set_displayed_text(self, cue_id: str, value: str, **options) -> bool:
+        """``set_text`` for text typed into an editor that showed the caption as the picture does.
+
+        Under 添加标点 the editors open with the automatic 、。 (2026-12-13, user): an
+        untouched automatic mark is not written into the manuscript, a deleted final mark
+        turns this caption's final mark off. Other styles store the text as typed."""
+        project = self.session.project
+        if not project:return False
+        from ..subtitle_rules.punctuation_style import add_mode_editing, editor_text, editor_value
+        if not add_mode_editing(project):
+            return self.set_text(cue_id, value, **options)
+        from ..projects.document_read import read_cue_by_id
+        try:cue=read_cue_by_id(project,str(cue_id))
+        except KeyError:return False
+        if str(value) == editor_text(project, cue):
+            return False
+        text, end_mark = editor_value(project, cue, str(value))
+        return self.set_text(cue_id, text, end_mark=end_mark, **options)
 
     # ------------------------- glossary learning hooks -------------------------
 
@@ -1489,6 +1559,9 @@ class StudioCueController:
             return self._add_subtitle_at_playhead()
 
     def _add_subtitle_at_playhead(self) -> None:
+        from .nested_sequence_ui import captions_belong_to_parent
+        if captions_belong_to_parent(self.page):
+            return
         project = self.session.project
         if not project:
             return
@@ -1530,6 +1603,9 @@ class StudioCueController:
         self._insert_empty_cue(start, start + duration, speaker_id, style_id)
 
     def _insert_empty_cue(self, start, end, speaker_id, style_id):
+        from .nested_sequence_ui import captions_belong_to_parent
+        if captions_belong_to_parent(self.page):
+            return
         project = self.session.project
         page = self.page
         cue = StudioCue(
@@ -1633,11 +1709,47 @@ class StudioCueController:
         if not self.session.project:
             return
         self.page.timeline.set_subtitle_layer("translation" if translation else "original")
-        self.select_cue(cue_id)
-        if translation:
-            self.set_translation(cue_id, value)
-        else:
-            self.set_text(cue_id, value)
+        heap = getattr(self.page, '_project_heap', None)
+        if heap is not None:
+            heap.note_caption_commit()
+        project = self.session.project
+        previous = self._timeline_commit
+        self._timeline_commit = cue_id
+        changed = False
+        presentation = getattr(self.page, '_caption_presentation_timer', None)
+        pending_frame = presentation is not None and presentation.isActive() and not presentation.interval()
+        try:
+            self.select_cue(cue_id)
+            if translation:
+                changed = self.set_translation(cue_id, value)
+            else:
+                changed = self.set_displayed_text(cue_id, value)
+        finally:
+            self._timeline_commit = previous
+            if project is self.session.project and self.session.selected_cue_id == cue_id:
+                self._select_cue_ui(cue_id, refresh_advanced=bool(changed), timeline_published=True)
+        if changed and not pending_frame and project is self.session.project:
+            self._coalesce_offscreen_frame(cue_id)
+
+    def _coalesce_offscreen_frame(self, cue_id):
+        """Keep selection feedback immediate when a text edit is outside the paused frame."""
+        page = self.page
+        timer = getattr(page, '_caption_presentation_timer', None)
+        scene = getattr(page, '_caption_scene', None)
+        if (not timer or not timer.isActive() or not getattr(scene, 'active', False)
+                or not getattr(page.video, '_paused', False) or getattr(page, '_canvas_editor', None)
+                or not getattr(scene, 'token', None) or cue_id in scene.token[4]):
+            return
+        delta = getattr(self.session.runtime, 'last_delta', None)
+        cue = self.session._cue_lookup.get(cue_id)
+        if (cue is None or delta is None or page._selected_cue_is_at_playhead(cue) or not delta.local_caption_state
+                or delta.affected_cue_ids != {cue_id} or delta.dirty & (DirtyDomain.CUE_TIMING | DirtyDomain.CUE_STYLE)
+                or not delta.dirty & DirtyDomain.CUE_CONTENT):
+            return
+        page._sync_canvas_selection()
+        timer.start(80)  # a new playhead or selection request preempts this in _queue_caption_presentation
+        if page._preview_timer.isActive():
+            page._preview_timer.start(80)
 
     def nudge(self, delta: int) -> None:
         project = self.session.project
@@ -1994,10 +2106,9 @@ class StudioCueController:
         )
         if is_linked_video_cut_enabled(project):
             all_marked = all(is_cue_marked_for_cut(project, cid) for cid in targets)
-            set_cues_cut_marks(project, targets, marked=not all_marked, reason=REASON_MANUAL)
-            refresh_rc = getattr(self.page, "_refresh_rough_cut_ui", None)
-            if callable(refresh_rc):
-                refresh_rc(targets)
+            from .studio_rough_cut_marks import edit_marks
+            edit_marks(self.page, project, set_cues_cut_marks, targets, marked=not all_marked,
+                       reason=REASON_MANUAL, refresh_ids=targets)
             return
         target_set = set(targets)
         index = min(

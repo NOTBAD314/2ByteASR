@@ -34,6 +34,7 @@ import pytest
 from twobyteasr import runtime_paths
 from twobyteasr.local_models import optional_components as oc
 from twobyteasr.puppet import engine_process as ep
+from twobyteasr.puppet import pose as puppet_pose
 from twobyteasr.puppet import clip_binding, engine_renderer, physics, picture, store
 from twobyteasr.puppet.document import digest, new_document, validate
 from twobyteasr.puppet.engine_renderer import EngineRenderer, pose_at
@@ -220,7 +221,7 @@ class StandIn:
         self.calls.append((op, timeout, params))
         self._raise_planned(op)
         if op == 'hello':
-            return {'engine': '0.3.0', 'protocol': 3, 'formats': [1]}
+            return {'engine': '0.5.0', 'protocol': 4, 'formats': [1]}
         if op == 'open':
             self.opened.add(params['doc'])
             return {'doc': params['doc'], 'meshes': 1, 'vertices': 40, 'triangles': 60, 'pins': 3}
@@ -435,7 +436,7 @@ def test_the_preview_painter_hands_back_its_last_frame_when_asked_for_it_again(e
     painter.close()
     painter.render(_request(other))                                                            # a new engine
     assert engines[-1][0].ops() == ['open', 'render']
-    identity[0] = '0.3.1:bbbbbbbbbbbbbbbb'
+    identity[0] = '0.5.1:bbbbbbbbbbbbbbbb'
     with pytest.raises(picture.Unavailable):
         painter.render(_request(_stored('p-other')))                                           # the pack changed
     painter.warm()
@@ -754,7 +755,7 @@ def test_a_frame_after_the_core_pack_changed_ends_the_engine_before_it_draws(eng
     painter.warm()
     assert painter.render(_request(doc)) is not None
     [(old, _timeout)] = engines
-    identity[0] = '0.3.1:bbbbbbbbbbbbbbbb'
+    identity[0] = '0.5.1:bbbbbbbbbbbbbbbb'
     with pytest.raises(picture.Unavailable) as caught:
         painter.render(_request(doc))
     assert caught.value.reason == 'core_pack_changed'
@@ -769,7 +770,7 @@ def test_a_frame_after_the_core_pack_changed_ends_the_engine_before_it_draws(eng
 def test_a_warm_up_after_the_core_pack_changed_starts_a_new_engine(engines, identity):
     painter = EngineRenderer('export')
     painter.warm()
-    identity[0] = '0.3.1:bbbbbbbbbbbbbbbb'
+    identity[0] = '0.5.1:bbbbbbbbbbbbbbbb'
     painter.warm()
     [(old, _), (new, _)] = engines
     assert old.closed == 1 and old.ops() == []                             # not even asked for hello
@@ -811,7 +812,7 @@ def test_a_document_the_old_engine_would_not_open_is_sent_to_the_new_one(engines
     old.fail['open'] = [_remote('newer_document')]
     assert painter.render(_request(doc)) is None
     assert painter.render(_request(doc)) is None and old.ops() == ['open']
-    identity[0] = '0.3.1:bbbbbbbbbbbbbbbb'                                  # the update that reads it
+    identity[0] = '0.5.1:bbbbbbbbbbbbbbbb'                                  # the update that reads it
     with pytest.raises(picture.Unavailable):
         painter.render(_request(doc))
     painter.warm()
@@ -834,6 +835,47 @@ def _chained_document(puppet_id: str = 'p-chains', hide=False) -> dict:
                           {'id': 'other', 'kind': 'pins', 'nodes': ['left', 'o1'], 'preset': 'skirt', 'seed': 2},
                           {'id': 'rig', 'kind': 'bones', 'nodes': []}]
     return document
+
+
+def test_dynamic_drive_is_sampled_by_real_engine_and_cached_by_key(tmp_path):
+    from twobyteasr.puppet import clip_binding, engine_process, pose, rig
+    doc = _chained_document()
+    doc['chains'][0].update(preset='long_hair', params={'gravity': 0, 'wind': {'strength': 0}})
+    doc['chains'][1].update(preset='breath')
+    record = {'keys': {'chain:tail.wind': [[0, 0., 'linear'], [480, 0., 'linear'], [520, 1., 'linear']],
+                       'chain:other.depth': [[0, 0., 'linear'], [1000, .2, 'linear']]}}
+    poses = pose._poses(doc, record, 25., 0, 25)
+    assert 'chains' not in pose_at(doc, {}, 500)
+    assert poses[12]['chains']['tail']['wind'] == 0 and poses[13]['chains']['tail']['wind'] == 1
+    assert pose_at(doc, record, 500)['chains'] == {'tail': {'wind': .5}, 'other': {'depth': .1}}
+    assert max(len(json.dumps(p, separators=(',', ':')).encode()) for p in poses) <= pose._pose_bound(doc, record)
+    part = rig.part_of(doc, record, 'chain:tail')
+    assert part.key_times == (0, 480, 520)
+    broken = {'keys': {'chain:tail.wind': [[], [0, .3, 'linear'], None]}}
+    assert not rig.toggle_drive(doc, broken, [part.id], 'wind', 0).get('keys')
+    moved = rig.key_moved(record, part, 520, 720)
+    assert rig.feel_at(doc, moved, part.id, 600)['wind'] == .5
+    assert clip_binding.performance_digest(moved) != clip_binding.performance_digest(record)
+    assert rig.key_removed(moved, part, 720)['keys']['chain:tail.wind'] == record['keys']['chain:tail.wind'][:2]
+    assert 'chain:tail.wind' not in rig.remove(doc, record, part.id)[1]['keys']
+    node = engine_process.node_binary()
+    if not node:
+        pytest.skip('requires Node')
+    texture = tmp_path/'poster.png'
+    texture.write_bytes(PNG)
+    folder = ROOT/'puppet'
+    with engine_process.Engine._launch(node, folder/'engine'/'index.ts', folder) as engine:
+        assert engine.call('hello')['chainKeys']
+        engine.call('open', doc='d', document=doc,
+                    textures=[{'id': 't0', 'path': str(texture), 'sha256': TEXTURE_SHA}])
+        def track(rows, key):
+            sim = dict(key=key, fps=25., frame=25, poses=rows, **{'from': 0})
+            return engine.call('simulate', doc='d', sim=sim)['nodes']['n2']
+        tip = track(poses, 'animated')
+        static = track(pose._poses(doc, {}, 25., 0, 25), 'static')
+        assert tip[:26] == static[:26] == [32, 50] * 13
+        assert max(abs(x-32.) for x in tip[26::2]) > 1
+        assert tip == track(poses, 'animated')
 
 
 def _stored_chained(puppet_id: str = 'p-chains', hide=False) -> str:
@@ -1045,8 +1087,8 @@ def test_a_catch_up_works_each_table_out_once_and_writes_no_request_out_itself(e
     clip's chain tables are worked out once, not at every frame."""
     doc = _stored_chained()
     rests, chains, written = [], [], []
-    rest_positions, active_chains, dumps = engine_renderer._rest_positions, physics.active_chains, json.dumps
-    monkeypatch.setattr(engine_renderer, '_rest_positions', lambda document: rests.append(1) or rest_positions(document))
+    rest_positions, active_chains, dumps = puppet_pose._rest_positions, physics.active_chains, json.dumps
+    monkeypatch.setattr(puppet_pose, '_rest_positions', lambda document: rests.append(1) or rest_positions(document))
     monkeypatch.setattr(physics, 'active_chains', lambda *args: chains.append(1) or active_chains(*args))
 
     def counted_dumps(*args, **kwargs):
@@ -1063,7 +1105,7 @@ def test_a_catch_up_works_each_table_out_once_and_writes_no_request_out_itself(e
     sent = [(sim['from'], sim['frame']) for sim in (params['sim'] for _op, _t, params in engine.calls if 'sim' in params)]
     assert sent == [(9000, 9000), (0, 4095), (4096, 8191), (8192, 9000)]
     assert sum(len(params['sim']['poses']) for _op, _t, params in engine.calls[2:]) == 9001
-    assert len(rests) <= 5, len(rests)                                     # 9,002 before
+    assert 1 <= len(rests) <= 5, len(rests)                                # 9,002 before
     assert written and not [text for text in written if '"poses":[{' in text], len(written)
     for frame in range(9001, 9031):
         assert painter.render(_clip(doc, frame, purpose='export')) is not None
@@ -1372,13 +1414,13 @@ def test_simulate_gives_every_simulated_pins_positions_in_chunks_from_frame_0(en
     [(engine, started)] = engines
     engine.simulated = ['n1', 'n2', 'o1']
     binding = _clip(doc, 0, baked=['rig']).binding
-    assert sorted(painter.simulate(binding, 5000)) == ['n1', 'n2', 'o1']
+    assert sorted(painter.simulate(binding, 600)) == ['n1', 'n2', 'o1']
     assert engine.ops() == ['open', 'simulate', 'simulate']
     first, second = _sent(engine, 'simulate')
-    assert [(sim['sim']['from'], sim['sim']['frame']) for sim in (first, second)] == [(0, 4095), (4096, 5000)]
+    assert [(sim['sim']['from'], sim['sim']['frame']) for sim in (first, second)] == [(0, 511), (512, 600)]
     document = store.get_document(doc)
     assert [pose for sent in (first, second) for pose in sent['sim']['poses']] == [
-        pose_at(document, binding, physics.frame_ms(n, 25.0)) for n in range(5001)]
+        pose_at(document, binding, physics.frame_ms(n, 25.0)) for n in range(601)]
     assert first['sim']['key'] == clip_binding.performance_digest(binding) and first['sim']['off'] == ['rig']
     assert all(timeout == started for op, timeout, _params in engine.calls)
 
@@ -1389,10 +1431,10 @@ def test_simulate_concatenates_the_chunks(engines, library, monkeypatch):
     painter.warm()
     [(engine, _)] = engines
     engine.simulated = ['n1', 'n2', 'o1']
-    positions = painter.simulate(_clip(doc, 0).binding, 4100)
+    positions = painter.simulate(_clip(doc, 0).binding, 600)
     assert sorted(positions) == ['n1', 'n2', 'o1']
     for pin, values in positions.items():
-        assert values == [value for n in range(4101) for value in _position(pin, n)]
+        assert values == [value for n in range(601) for value in _position(pin, n)]
         assert all(type(value) is float for value in values)
     engine.simulated = ['n1', 'n2']
     assert sorted(painter.simulate(_clip(doc, 0, baked=['other']).binding, 3)) == ['n1', 'n2']
@@ -1481,10 +1523,154 @@ def test_simulate_after_the_core_pack_changed_asks_the_new_engine(engines, libra
     old.fail['open'] = [_remote('newer_document')]
     with pytest.raises(ValueError):
         painter.simulate({'id': 'p', 'doc': doc}, 3)
-    identity[0] = '0.3.1:bbbbbbbbbbbbbbbb'
+    identity[0] = '0.5.1:bbbbbbbbbbbbbbbb'
     assert sorted(painter.simulate({'id': 'p', 'doc': doc}, 3)) == ['n1', 'n2', 'o1']
     [_, (new, _)] = engines
     assert old.closed == 1 and new.ops() == ['open', 'simulate']
+
+
+def _piece(steps):
+    """One piece of a ``simulation``: (whether it is over, its positions)."""
+    try:
+        next(steps)
+    except StopIteration as over:
+        return True, over.value
+    return False, None
+
+
+def _simulating(engines, doc=None):
+    """(a warm painter, its stand-in, which simulates the pins of ``_stored_chained``, that document)."""
+    doc = _stored_chained() if doc is None else doc
+    painter = EngineRenderer('preview')
+    painter.warm()
+    engine = engines[-1][0]
+    engine.simulated = ['n1', 'n2', 'o1']
+    return painter, engine, doc
+
+
+def test_a_simulation_stops_after_every_piece(engines, library):
+    """What the preview lane drives: each ``next`` is one request of 512 frames at most, soon answered, and a frame
+    fits between two of them."""
+    painter, engine, doc = _simulating(engines)
+    binding = _clip(doc, 0).binding
+    steps = painter.simulation(binding, 1100)
+    assert engine.calls == [], 'nothing before the first piece is asked for'
+    assert _piece(steps) == (False, None) and engine.ops() == ['open', 'simulate']
+    assert painter.render(_clip(doc, 7)) is not None
+    assert _piece(steps) == (False, None)
+    over, positions = _piece(steps)
+    assert over and engine.ops() == ['open', 'simulate', 'render', 'simulate', 'simulate']
+    assert [(sent['sim']['from'], sent['sim']['frame']) for sent in _sent(engine, 'simulate')] == [
+        (0, 511), (512, 1023), (1024, 1100)]
+    assert positions == {pin: [value for n in range(1101) for value in _position(pin, n)] for pin in ('n1', 'n2', 'o1')}
+
+
+def test_a_simulation_whose_state_the_engine_let_go_is_caught_up(engines, library, monkeypatch):
+    """Frames drawn between two pieces can cost the engine the state the next piece goes on from."""
+    painter, engine, doc = _simulating(engines)
+    binding = _clip(doc, 0).binding
+    document, sampled, poses = store.get_document(doc), [], engine_renderer._poses
+
+    def sampling(document, binding, fps, first, last):
+        sampled.append((first, last))
+        return poses(document, binding, fps, first, last)
+    monkeypatch.setattr(engine_renderer, '_poses', sampling)
+    steps = painter.simulation(binding, 4700)
+    assert _piece(steps) == (False, None)
+    sampled.clear()
+    engine.fail['simulate'] = [_need(500)]
+    assert _piece(steps) == (False, None)
+    assert sorted(sampled) == [(500, 511), (512, 1023)], 'the poses of the piece are not sampled again'
+    caught_up, = _sent(engine, 'step')
+    assert (caught_up['sim']['from'], caught_up['sim']['frame']) == (500, 511)
+    assert caught_up['sim']['poses'] == [pose_at(document, binding, physics.frame_ms(n, 25.0)) for n in range(500, 512)]
+    refused, again = _sent(engine, 'simulate')[-2:]
+    assert refused == again and (again['sim']['from'], again['sim']['frame']) == (512, 1023)
+    while _sent(engine, 'simulate')[-1]['sim']['frame'] < 4607:
+        assert _piece(steps) == (False, None)
+    engine.fail['simulate'] = [_need(0)]                    # nothing of it left: all over again, never 4096 poses over
+    over, positions = _piece(steps)
+    assert over and [(sent['sim']['from'], sent['sim']['frame']) for sent in _sent(engine, 'step')] == [
+        (500, 511), (0, 4095), (4096, 4607)]
+    assert len(positions['n1']) == 2 * 4701 and engine.closed == 0 and painter.running
+
+
+@pytest.mark.parametrize('start', [-1, 512, 5000, 2.0, None])
+def test_a_simulation_asked_for_poses_that_make_no_sense_is_engine_trouble(engines, library, start):
+    painter, engine, doc = _simulating(engines)
+    steps = painter.simulation(_clip(doc, 0).binding, 5000)
+    assert _piece(steps) == (False, None)
+    engine.fail['simulate'] = [_need(start)]
+    with pytest.raises(ep.EngineUnavailable) as caught:
+        next(steps)
+    assert caught.value.code == 'protocol_mismatch' and engine.closed == 1 and not painter.running
+
+
+def test_a_simulation_still_short_of_poses_after_catching_up_is_engine_trouble(engines, library):
+    painter, engine, doc = _simulating(engines)
+    steps = painter.simulation(_clip(doc, 0).binding, 5000)
+    assert _piece(steps) == (False, None)
+    engine.fail['simulate'] = [_need(500), _need(500)]
+    with pytest.raises(ep.EngineUnavailable) as caught:
+        next(steps)
+    assert caught.value.code == 'protocol_mismatch' and engine.closed == 1
+
+
+def test_a_document_let_go_between_two_pieces_is_opened_and_caught_up(engines, library):
+    """Eight other documents drawn in between: ``unknown_doc``, then no state."""
+    painter, engine, doc = _simulating(engines)
+    steps = painter.simulation(_clip(doc, 0).binding, 600)
+    assert _piece(steps) == (False, None)
+    engine.opened.clear()
+    answer = engine._raise_planned
+
+    def then_need(op):
+        if op == 'open':
+            engine.fail['simulate'] = [_need(0)]
+        answer(op)
+    engine._raise_planned = then_need
+    over, positions = _piece(steps)
+    assert over and len(positions['n1']) == 2 * 601
+    assert engine.ops() == ['open', 'simulate', 'simulate', 'open', 'simulate', 'step', 'simulate']
+
+
+def test_a_simulation_never_mixes_two_core_packs(engines, library, identity):
+    painter, engine, doc = _simulating(engines)
+    steps = painter.simulation(_clip(doc, 0).binding, 9000)
+    assert _piece(steps) == (False, None)
+    identity[0] = '0.5.1:bbbbbbbbbbbbbbbb'
+    with pytest.raises(picture.Unavailable) as caught:
+        next(steps)
+    assert caught.value.reason == 'core_pack_changed' and engine.closed == 1 and not painter.running
+    painter.warm()
+    steps = painter.simulation(_clip(doc, 0).binding, 9000)
+    engines[-1][0].simulated = ['n1', 'n2', 'o1']
+    assert _piece(steps) == (False, None)
+    identity[0] = '0.3.2:cccccccccccccccc'
+    with pytest.raises(picture.Unavailable):
+        painter.render(_clip(doc, 7))                       # a frame between two pieces notices it first
+    painter.warm()
+    with pytest.raises(picture.Unavailable) as caught:
+        next(steps)
+    assert caught.value.reason == 'core_pack_changed'
+    assert engines[-1][0].closed == 0 and painter.running, 'the new engine is fine'
+
+
+def test_a_simulation_goes_on_in_an_engine_started_anew(engines, library, identity):
+    """A frame between two pieces ended the engine and the lane warmed the painter up again: the same core
+    pack gives the same numbers, from frame 0 once more."""
+    painter, engine, doc = _simulating(engines)
+    steps = painter.simulation(_clip(doc, 0).binding, 600)
+    assert _piece(steps) == (False, None)
+    engine.fail['render'] = [ep.EngineUnavailable('crashed', 'stand-in trouble')]
+    with pytest.raises(ep.EngineUnavailable):
+        painter.render(_clip(doc, 7))
+    assert not painter.running
+    painter.warm()
+    second = engines[-1][0]
+    second.simulated, second.fail['simulate'] = ['n1', 'n2', 'o1'], [_need(0)]
+    over, positions = _piece(steps)
+    assert over and second.ops() == ['open', 'simulate', 'step', 'simulate'] and len(positions['o1']) == 2 * 601
 
 
 # ---------------------------------------------------------------- a paused preview through the lanes, slow frames
@@ -1955,11 +2141,11 @@ def test_the_same_request_gives_the_same_bytes_in_both_lanes(real_pack):
 
 @pytest.fixture(scope='module')
 def newer_lock(tmp_path_factory) -> Path:
-    """The same engine sources packed as version 0.3.1, so another identity; returns its lock override."""
+    """The same engine sources packed as version 0.5.1, so another identity; returns its lock override."""
     spec = importlib.util.spec_from_file_location('build_puppet_pack_newer', BUILD_SCRIPT)
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    script.engine_version = lambda: '0.3.1'
+    script.engine_version = lambda: '0.5.1'
     return Path(script.build(tmp_path_factory.mktemp('newer-pack'))['lock'])
 
 
@@ -2001,13 +2187,13 @@ def test_an_update_ends_both_engines_first_and_the_next_frames_come_from_the_new
     before = _both_lanes_drawing(real_pack, recovered, source, effects)
     old_export, old_preview = _nodes(real_pack)
     old_folder = oc.install_dir(CORE)
-    assert old_folder.name == '0.3.0'
+    assert old_folder.name == '0.5.0'
     monkeypatch.setenv(oc.LOCK_OVERRIDE_ENV, str(newer_lock))
     oc.install(CORE)                                                         # the update, both engines running
     assert not old_folder.exists(), f'the old version folder is left: {_left_in(old_folder)}'
     assert old_export.poll() is not None and old_preview.poll() is not None, 'an engine of the old pack still runs'
     new_identity = picture.renderer_identity()
-    assert new_identity.startswith('0.3.1:') and oc.install_dir(CORE).name == '0.3.1'
+    assert new_identity.startswith('0.5.1:') and oc.install_dir(CORE).name == '0.5.1'
     assert np.array_equal(_drawn(source, effects), before)                  # export: drawn by a new engine
     seen.clear()
     assert picture.puppet_picture(source, effects, 500) is source            # preview: a new engine is starting
@@ -2015,7 +2201,7 @@ def test_an_update_ends_both_engines_first_and_the_next_frames_come_from_the_new
     assert _wait_for(lambda: 'preview' in seen, 30), 'no notice once the new preview engine was ready'
     assert np.array_equal(_drawn(source, effects, purpose='preview'), before)
     nodes = _nodes(real_pack)
-    assert len(nodes) == 4 and [_pack_version(node) for node in nodes[2:]] == ['0.3.1', '0.3.1']
+    assert len(nodes) == 4 and [_pack_version(node) for node in nodes[2:]] == ['0.5.1', '0.5.1']
     assert all(node.poll() is None for node in nodes[2:])
     assert puppet_layer.frame_key(effects, 500)[4] == picture.renderer_identity() == new_identity
 
@@ -2179,9 +2365,9 @@ def test_removals_while_a_puppet_plays_all_succeed_at_the_first_call(real_pack, 
 
 def test_an_update_while_a_puppet_plays_succeeds_and_the_frames_then_come_from_the_new_pack(real_pack, newer_lock,
                                                                                            recovered, monkeypatch):
-    """Task 5b review round 1: the update to 0.3.1 during playback succeeds at the first call, the old version
+    """Task 5b review round 1: the update to 0.5.1 during playback succeeds at the first call, the old version
     folder is gone and every engine of the old pack has ended when it returns; after the lane's rest the
-    frames come from an engine of 0.3.1, by themselves (playback keeps asking), equal to the old ones."""
+    frames come from an engine of 0.5.1, by themselves (playback keeps asking), equal to the old ones."""
     monkeypatch.setattr(picture, 'RETRY_AFTER_S', 0.3)
     source = _source()
     effects = _effects(_stored(), MOVED_KEYS)
@@ -2193,11 +2379,11 @@ def test_an_update_while_a_puppet_plays_succeeds_and_the_frames_then_come_from_t
         monkeypatch.setenv(oc.LOCK_OVERRIDE_ENV, str(newer_lock))
         oc.install(CORE)
         assert not old_folder.exists(), f'the old version folder is left: {_left_in(old_folder)}'
-        assert oc.install_dir(CORE).name == '0.3.1'
+        assert oc.install_dir(CORE).name == '0.5.1'
         assert all(node.poll() is not None for node in old), 'an engine of the old pack still runs'
         assert playback.drawing_again(), 'the preview did not draw with the new pack'
     new = _nodes(real_pack)[len(old):]
-    assert new and [_pack_version(node) for node in new] == ['0.3.1'] * len(new)
+    assert new and [_pack_version(node) for node in new] == ['0.5.1'] * len(new)
     assert np.array_equal(playback.last_drawn, before)
     assert playback.odd_answers() == []
 

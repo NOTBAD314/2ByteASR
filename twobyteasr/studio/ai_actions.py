@@ -207,6 +207,11 @@ def _highlight_summary(page, _scope):
     open_highlight_summary(page)
 
 
+def _ai_cut(page, _scope):
+    from .ai_cut_ui import open_ai_cut
+    open_ai_cut(page)
+
+
 def _smart_align(page, _scope):
     page._smart_align_selected()
 
@@ -321,6 +326,10 @@ ACTIONS: tuple[AiAction, ...] = (
              ALL_SCOPES, lambda page, _scope: _visual(page, "nex"), ("纠错", "画面", "nex", "语境")),
     AiAction("visual_search", "画面", "按画面文字搜帧", "在本地索引里找字，双击跳到时间轴", "fa5s.search",
              ALL_SCOPES, lambda page, _scope: _visual(page, "search"), ("搜帧", "搜索画面", "找帧")),
+    # 2026-12-13: 按配音和素材让文字 AI 写剪辑稿，预览后一步应用（ai_cut_ui）。
+    AiAction("ai_cut", "画面", "AI 剪辑…", "按配音和素材写剪辑稿，看过再一步放到时间轴", "fa5s.cut",
+             frozenset({PROJECT}), _ai_cut, ("剪辑", "粗剪", "配画面", "按配音剪", "jianji", "edit"),
+             unsupported="对整个工程运行"),
     AiAction("design", "画面", "AI 字幕设计", "给当前字幕生成视觉与动效方案（工具面板 AI 页）", "fa5s.magic",
              ALL_SCOPES, _design, ("设计", "样式", "特效", "优化", "AI 优化"), check=_design_check),
 )

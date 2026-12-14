@@ -64,9 +64,48 @@ for number in range(12):
     assert heard == [7] and thread.isFinished() and not shiboken6.isValid(worker), (heard, number)
 print('moved on')
 '''
+SLOW_END = '''
+import sys, time
+import shiboken6
+from PySide6.QtCore import QObject, QThread
+from PySide6.QtWidgets import QApplication
+from twobyteasr.playback import audio_process
+from twobyteasr.playback.audio_engine import StudioAudioEngine
+app = QApplication([])
+
+def shutdown(self):
+    """An endpoint process that takes its time."""
+    time.sleep(.6)
+    QThread.currentThread().quit()
+audio_process.AudioProcessBridge.shutdown = shutdown
+
+def ended(thread):
+    until = time.perf_counter()+5
+    while shiboken6.isValid(thread) and not thread.isFinished() and time.perf_counter() < until:
+        app.processEvents()
+    for _ in range(20):
+        app.processEvents(); app.sendPostedEvents(None, 52); time.sleep(.005)
+
+page = QObject()
+engine = StudioAudioEngine(page)
+thread = engine._thread
+engine.request_shutdown()
+shiboken6.delete(page)                  # closed while the sound is still ending: this ended the whole program
+assert thread.isRunning()
+ended(thread)
+assert not shiboken6.isValid(thread)
+
+page = QObject()
+engine = StudioAudioEngine(page)
+assert engine.wait_for_shutdown(5)
+ended(engine._thread)
+assert engine._thread.parent() is engine and not engine.telemetry_snapshot()['engine_thread_alive']
+shiboken6.delete(page)
+print('moved on')
+'''
 
 
-@pytest.mark.parametrize('script', [ENGINE, WORKER], ids=['audio engine', 'worker'])
+@pytest.mark.parametrize('script', [ENGINE, WORKER, SLOW_END], ids=['audio engine', 'worker', 'a page gone before its sound'])
 def test_the_gui_thread_goes_on_while_a_worker_ends(script, tmp_path):
     environment = dict(os.environ, QT_QPA_PLATFORM='offscreen', PYTHONPATH=str(ROOT), PYTHONIOENCODING='utf-8')
     try:

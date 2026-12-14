@@ -18,7 +18,7 @@ import pytest
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMenu  # noqa: E402
 
@@ -28,7 +28,9 @@ NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 STARTUP_MODULES = ('twobyteasr.app.ui', 'twobyteasr.app.recognition_entry', 'twobyteasr.studio.studio_ui',
                    'twobyteasr.studio.timeline_add_track', 'twobyteasr.studio.studio_video_flow',
                    'twobyteasr.local_models.model_workshop')
-PUPPET_UI = ('twobyteasr.local_models.optional_components_ui', 'twobyteasr.studio.puppet_entry')
+PUPPET_UI = ('twobyteasr.local_models.optional_components_ui', 'twobyteasr.studio.puppet_entry',
+             'twobyteasr.studio.puppet_make', 'twobyteasr.studio.timeline_puppet_rows',
+             'twobyteasr.studio.timeline_puppet_acts')
 
 
 def _puppet_modules(names) -> list[str]:
@@ -93,8 +95,8 @@ def _without_media_probes(commands) -> list:
 
 @pytest.mark.parametrize('offered', [False, True], ids=['nothing-offered', 'offered-not-installed'])
 def test_building_menus_starts_loads_and_connects_nothing(tmp_path, monkeypatch, offered):
-    """Nothing offered: no entries. The core pack offered but not installed: both entries are there,
-    yet building the menus (twice), and even picking an entry and answering 以后再说, imports nothing
+    """Nothing offered: no entry. The core pack offered but not installed: 「做成木偶」 is there, yet
+    building the menus (twice), and even picking the entry and answering 以后再说, imports nothing
     of twobyteasr.puppet, starts no process, opens no connection and reads the registry once."""
     from twobyteasr import runtime_paths
     from twobyteasr.app import candy_message
@@ -148,12 +150,12 @@ def test_building_menus_starts_loads_and_connects_nothing(tmp_path, monkeypatch,
         loaded_by_menus = [name for name in _puppet_modules(sys.modules)
                            if name != 'twobyteasr.studio.puppet_entry' and name not in before]
         if offered:
-            plus[-1]['木偶图层'].trigger()                    # picked, and answered 以后再说
+            next(texts for texts in reversed(shown) if '做成木偶' in texts)['做成木偶'].trigger()   # picked, and answered 以后再说
             QApplication.processEvents()
             QTest.qWait(200)
         picked_started, picked_connected = _without_media_probes(started), list(connected)
         puppet_core = sorted(name for name in sys.modules if name.startswith('twobyteasr.puppet'))
-    assert all('新建摄像机' in texts and ('木偶图层' in texts) is offered for texts in plus), plus
+    assert all('新建摄像机' in texts for texts in plus), plus
     assert len(shown) == 4 and all('3D 图层' in texts for texts in shown), shown
     assert sum('做成木偶' in texts for texts in shown) == (2 if offered else 0)   # the picture's menu, twice
     assert menus_started == [] and menus_connected == []
@@ -163,6 +165,42 @@ def test_building_menus_starts_loads_and_connects_nothing(tmp_path, monkeypatch,
     assert picked_started == [] and picked_connected == []
     assert puppet_core == sorted(name for name in before if name.startswith('twobyteasr.puppet'))
     assert oc.status('puppet-core-pack') == ('missing' if offered else 'unavailable')
+
+
+def test_the_timeline_without_a_puppet_asks_once_whether_one_is_open(tmp_path, monkeypatch):
+    """Painting, pointing, the wheel and Delete: the rows' module stays away, and whoever asks for the room of the
+    rows looks whether a dictionary is empty and does no more with it."""
+    class Empty(dict):
+        """Says that it is empty; whatever else is asked of it is a failure."""
+        asked = 0
+
+        def __len__(self):
+            type(self).asked += 1
+            return 0
+
+        def _more(self, *_):
+            raise AssertionError('more than whether it is empty was asked')
+        __iter__ = __getitem__ = __contains__ = __setitem__ = get = items = keys = values = pop = _more
+    before = _puppet_modules(sys.modules)
+    with _page(tmp_path, monkeypatch) as page:
+        timeline = page.timeline
+        timeline._puppets_open = Empty()
+        timeline._static_timeline_cache = None
+        timeline.grab()
+        lane = timeline._video_track_rects()['V2']
+        x = round(timeline._time_to_x(500))
+        for place in (QPoint(x, round(lane.bottom()) + 3), QPoint(40, round(lane.center().y())), QPoint(x, round(lane.center().y()))):
+            QTest.mouseMove(timeline, place)
+            QTest.mouseClick(timeline, Qt.LeftButton, Qt.NoModifier, place)
+            QApplication.processEvents()
+        assert timeline.selected_video_clip_id and Empty.asked
+        page.timeline.setFocus()
+        assert timeline._puppet_room() == {} and timeline._lanes_with_rows() == timeline._video_track_rects()
+        page._delete_current()
+        timeline.grab()
+        assert timeline.puppet_rows is None
+        timeline._puppets_open = {}
+    assert _puppet_modules(sys.modules) == before
 
 
 # M1.1 (2026-12-10): the four picture outputs carry the puppet hooks; a project without puppets goes

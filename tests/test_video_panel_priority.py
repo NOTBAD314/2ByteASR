@@ -114,6 +114,7 @@ def test_focus_out_without_edit_pushes_no_undo_step():
         _video_transform_preview_overrides={"clip-1": {"scale_x": 1.2346}},
         _video_transform_committed=lambda *args: committed.append(args),
         _sync_video_compositor=lambda ms: synced.append(ms),
+        _carried_captions_moved=lambda: None,
         timeline=SimpleNamespace(playhead_ms=1234),
     )
     StudioVideoFlowMixin._video_transform_control_committed(fake)

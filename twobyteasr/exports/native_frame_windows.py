@@ -14,7 +14,7 @@ from .export_filtergraph import _DEFAULTS, _transform
 
 
 @lru_cache(maxsize=32)
-def _stream_shape(path, size, mtime):
+def _stream_shape(path, size, mtime, *, infer_matrix=True):
     import av
     with av.open(path,timeout=4) as mux:
         video = mux.streams.video[0]
@@ -29,7 +29,9 @@ def _stream_shape(path, size, mtime):
         from .mp4_frame_clock import regular_video_samples
         regular = bool(video.average_rate and video.duration*video.time_base*video.average_rate==video.frames and regular_video_samples(path,size,video.average_rate,video.frames))
         from ..playback.video_decode_worker import sdr_matrix
-        return frame.width, frame.height, video.duration*video.time_base, frame.color_range, video.average_rate, regular, (frame.color_range, sdr_matrix(frame.colorspace, frame.height), video.codec_context.color_primaries, video.codec_context.color_trc)
+        matrix = sdr_matrix(frame.colorspace, frame.height) if infer_matrix else frame.colorspace
+        signature = (frame.color_range, matrix, video.codec_context.color_primaries, video.codec_context.color_trc)
+        return frame.width, frame.height, video.duration*video.time_base, frame.color_range, video.average_rate, regular, signature
 
 
 OPENCL_DEVICE = 'opencl=geom:,platform_vendor=NVIDIA'

@@ -50,6 +50,18 @@ and a call after the rest warms the painter up as usual). Export callers never c
 asks again. (A lane whose painter could not be made or started makes a new one at the next call, as
 before.)
 
+``simulate(effects, last_frame)`` works a clip's sway out on the preview lane, for a worker thread that
+waits for it: the painter's ``simulation`` one piece at a time, and before every piece all that waits in the
+queue, so the preview goes on being drawn. It starts the painter as a frame would and is bound by the same
+rest: during one, a painter that would have to be started (again) is refused, one that is only resting (a
+slow frame) is used. A frame whose caller gave up on it because of a piece (one was running, or ended while
+it waited) fails nothing: the caller has the source, and ``on_recovered`` is called once the piece is over
+(once that frame is, when it is being drawn by then); the next piece waits ``_TURN_S`` for the frame asked
+for on that notice. A piece that raises fails the simulation only. The lane rests after it as after a failed
+frame when the painter says it has no engine any more (``running``), and warms the painter up again, without
+a rest, after ``Unavailable``. Closing the lane ends every simulation; the piece being worked out is the
+last thing the painter is asked.
+
 ``renderer_identity()`` names what draws, for cache keys, from the core pack's install record alone.
 No ThreadPoolExecutor: it joins its threads at exit, and a painter that hangs would hold the app. The
 default factory's painter is ``engine_renderer.EngineRenderer``, the engine of the installed core pack
@@ -72,7 +84,8 @@ import os
 import queue
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections import deque
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -91,6 +104,7 @@ IDENTITY_FRESH_S = 0.5     # renderer_identity() looks at the install record aga
 _IDENTITY_FULL_S = 10.0    # and reads it in full at least this often, changed or not
 _POLL_S = 0.05             # a waiting caller looks at its ``cancelled`` check at least this often
 _CLOSE_WAIT_S = 1.0        # closing waits this long in all for the lanes to close their painters
+_TURN_S = 0.25             # after a notice a simulation leaves the lane free this long for the frame it brings
 
 _log = logging.getLogger('twobyteasr.puppet.picture')
 
@@ -108,8 +122,9 @@ class PuppetFrame:
 
 
 class Renderer(Protocol):
-    """A painter: ``render`` and ``close``, and ``warm`` if it has an engine to start. Any other attribute
-    (an ``identity``, say) is its own."""
+    """A painter: ``render`` and ``close``, ``warm`` if it has an engine to start, and ``simulation`` if
+    ``simulate`` is to work. A ``running`` that is false after a piece failed says its engine is gone. Any other
+    attribute (an ``identity``, say) is its own."""
 
     def warm(self) -> None:
         """Optional: the lane looks it up with ``getattr`` and a painter without it is ready at once. Start
@@ -123,6 +138,10 @@ class Renderer(Protocol):
         keep: the painter does not write into it afterwards. ``Unavailable``: warm me up again and ask again
         (see the module's text); any other error is a failure."""
 
+    def simulation(self, binding: Mapping, last_frame: int) -> Iterator[None]:
+        """Optional: a generator that works out one piece at each ``next`` and returns what ``simulate`` gives.
+        ``render`` and ``warm`` are called between two pieces. ValueError: no such document, or none it can use."""
+
     def close(self) -> None: ...
 
 
@@ -134,12 +153,45 @@ class Unavailable(Exception):
         self.reason = reason
 
 
+class SimulationFailed(Exception):
+    """``simulate`` gives no positions; the error it comes from, if any, is the ``__cause__``. ``code``:
+
+        cancelled       the caller's ``cancelled`` said so
+        closed          the lane was closed meanwhile (the page, the app, or the core pack's files are to change)
+        document        no puppet on the clip, or its document is missing, damaged or not one to simulate
+        resting         the engine failed a moment ago and is not started again yet
+        start_timeout   the engine did not start in time
+        error           a defect
+        anything else   ``Unavailable.reason`` ('not_installed', 'outdated', 'core_pack_changed', ...), or the code
+                        of an ``engine_process.EngineUnavailable``: the engine's own ('bad_texture', ...) when it
+                        refused the request, else 'crashed', 'timeout', 'protocol_mismatch', ...
+    """
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def _failure(exc: Exception) -> SimulationFailed:
+    """What ``simulate`` raises for an error of the painter."""
+    if isinstance(exc, Unavailable):
+        code = exc.reason
+    elif isinstance(exc, ValueError):
+        code = 'document'
+    else:
+        code = getattr(exc, 'remote_code', '') or getattr(exc, 'code', '') or 'error'
+    failed = SimulationFailed(str(code))
+    failed.__cause__ = exc
+    return failed
+
+
 def frame_index(source_ms, fps: float) -> int:
     """The puppet frame nearest a source time in ms (int, float or Fraction)."""
     return math.floor(max(0, source_ms) * fps / 1000 + 0.5)
 
 
 _WAKE = object()           # in a lane's queue: work out how long to rest again
+_PIECE = object()          # what a lane does with nothing in its queue: the next piece of a simulation
 _STARTING = ('making', 'warming')
 
 
@@ -152,6 +204,17 @@ class _Job:
         self.answer = None
         self.abandoned = False           # its caller stopped waiting: the lane does not draw it
         self.late = False                # counted in the lane's ``_late`` until the lane is done with it
+
+
+class _Simulation:
+    __slots__ = ('binding', 'last_frame', 'pieces', 'done', 'positions', 'error', 'abandoned')
+
+    def __init__(self, binding: Mapping, last_frame: int):
+        self.binding, self.last_frame = binding, last_frame
+        self.pieces = None               # lane thread only: the painter's generator, once begun
+        self.done = False                # these four under the lane's lock
+        self.positions = self.error = None
+        self.abandoned = False           # its caller stopped waiting: no other piece of it is begun
 
 
 class _Lane:
@@ -171,6 +234,12 @@ class _Lane:
         self._late = 0                   # calls given up on that the lane is not done with yet
         self._wanted = False             # a caller went without a picture while the lane rested or started up
         self._auto = 0                   # recoveries _retry made in a row with no frame drawn for its caller since
+        self._no_painter = ''            # lane thread only: why the last start-up left no painter; '' after a good one
+        self._simulations = deque()      # lane thread only: asked for and not over; the first is being worked out
+        self._hold = 0.0                 # lane thread only: no piece before this time.monotonic()
+        self._simulating = False         # a piece is being worked out
+        self._free_at = 0.0              # time.monotonic() when the last piece was over
+        self._passed = False             # a preview caller took the source because a piece held its frame up
         self._closed = False
         self.thread = threading.Thread(target=self._run, name=f'puppet-{purpose}', daemon=True)
         self.thread.start()
@@ -269,10 +338,11 @@ class _Lane:
                     if job.done:
                         return job.answer
                     # Late (the lane rests until it is done with the job) only if the painter may be drawing
-                    # it; before the painter is ready the job is merely dropped, so it holds up no next call.
-                    self._give_up(job, late=self._phase == 'ready')
+                    # it; before the painter is ready, and while it works out a piece of a simulation, the job
+                    # is merely dropped, so it holds up no next call.
+                    self._give_up(job, late=self._phase == 'ready' and not self._simulating)
                 return None
-            outcome = None
+            outcome, late = None, False
             with self._lock:
                 if job.done:
                     return job.answer
@@ -290,22 +360,51 @@ class _Lane:
                     if self.purpose == 'preview' and (self._phase == 'warming' or starting and now >= limit):
                         outcome = 'quiet'
                         self._want()
+                    elif now >= limit and (self._simulating or self._free_at > began):
+                        # A piece of a simulation took its time. The lane says when it is free again; late
+                        # if the painter may have begun the frame since.
+                        outcome, late, self._passed = 'quiet', not self._simulating, True
                     elif now >= limit:
                         # Failed, wanting the redraw and given up on in one go: the lane thread, which may
                         # be finishing this very frame, sees all of it or none of it.
-                        outcome = 'timeout'
+                        outcome, late = 'timeout', True
                         self._want_redraw()
                         self._failed_at = now
                         self._changed.notify_all()
                     else:
                         self._changed.wait(min(_POLL_S, limit - now))
                 if outcome is not None:
-                    self._give_up(job, late=outcome == 'timeout')
+                    self._give_up(job, late=late)
             self._log_start(note)
             if outcome == 'timeout':
                 _log_once(self.purpose, 'timeout', logging.WARNING, f'画图者 {TIMEOUT_S[self.purpose]} 秒没有交回')
             if outcome is not None:
                 return None
+
+    def simulate(self, binding: Mapping, last_frame: int, cancelled=None) -> dict[str, list[float]]:
+        """The positions, or SimulationFailed; looks at ``cancelled`` and at the lane every ``_POLL_S``."""
+        job = _Simulation(binding, last_frame)
+        self._jobs.put(job)              # a closed lane does not read it, and is seen to be closed below
+        try:
+            while True:
+                if cancelled is not None and cancelled():
+                    raise SimulationFailed('cancelled')
+                with self._lock:
+                    if job.done:
+                        break
+                    note = self._check_start(time.monotonic())
+                    closed, overran = self._closed, self._phase in _STARTING and self._overran
+                    if not closed and not overran:
+                        self._changed.wait(_POLL_S)
+                self._log_start(note)
+                if closed or overran:
+                    raise SimulationFailed('closed' if closed else 'start_timeout')
+        finally:
+            with self._lock:
+                job.abandoned = True
+        if job.error is not None:
+            raise job.error
+        return job.positions
 
     def close(self) -> None:
         with self._lock:
@@ -323,45 +422,116 @@ class _Lane:
     # ---- the lane thread
 
     def _run(self) -> None:
-        while True:
-            with self._lock:
-                # The same sum as _cooling, so a rest left > 0 and _cooling agree for the same clock reading.
-                rest = (RETRY_AFTER_S - (time.monotonic() - self._failed_at)
-                        if self._wanted and self._failed_at is not None else None)
-            try:
-                job = self._jobs.get() if rest is None else self._jobs.get(timeout=max(0.0, rest))
-            except queue.Empty:
-                self._retry()
-                continue
-            if job is None:
-                break
-            if job is _WAKE:
-                continue
-            answer, healthy = self._serve(job)
-            with self._lock:
-                if job.late:
-                    self._late -= 1
-                recovered = healthy and not job.abandoned and not self._closed and self._failed_at is not None
-                if recovered:
-                    self._failed_at, self._wanted = None, False
-                elif (healthy and answer is not None and job.abandoned and self.purpose == 'preview'
-                      and not self._closed and self._failed_at is not None):
-                    # A preview frame drawn after its caller gave up: the painter is fine after all. The rest
-                    # ends now, and a caller that went without a picture is told, as _retry would after it.
-                    recovered = self._wanted
-                    self._failed_at, self._wanted = None, False
-                    self._auto += recovered
-                    self._changed.notify_all()
-                if answer is not None and not job.abandoned:
-                    self._auto = 0
-                elif not healthy and not job.abandoned:
-                    self._want_redraw()
-                job.answer, job.done = answer, True
-                self._changed.notify_all()
-            if recovered:
-                _recovered(self.purpose)
+        while (job := self._next()) is not None:
+            if job is _PIECE:
+                self._work()
+            elif isinstance(job, _Simulation):
+                self._simulations.append(job)
+            elif job is not _WAKE:
+                self._frame(job)
         if self._renderer is not None:
             self._close_painter(self._renderer)
+
+    def _next(self):
+        """The next thing in the queue, in the order it came; ``_PIECE`` when there is nothing in it and a
+        simulation is to go on; None when the lane was closed."""
+        with self._lock:
+            now = time.monotonic()
+            # The same sum as _cooling, so a rest left > 0 and _cooling agree for the same clock reading.
+            rest = (RETRY_AFTER_S - (now - self._failed_at)
+                    if self._wanted and self._failed_at is not None else None)
+        hold = max(0.0, self._hold - now) if self._simulations else None
+        waits = [wait for wait in (rest, hold) if wait is not None]
+        try:
+            return self._jobs.get(timeout=max(0.0, min(waits))) if waits else self._jobs.get()
+        except queue.Empty:
+            if rest is None or hold is not None and hold < rest:
+                return _PIECE
+            self._retry()
+            return _WAKE
+
+    def _frame(self, job: _Job) -> None:
+        answer, healthy = self._serve(job)
+        with self._lock:
+            if job.late:
+                self._late -= 1
+            recovered = healthy and not job.abandoned and not self._closed and self._failed_at is not None
+            if recovered:
+                self._failed_at, self._wanted = None, False
+            elif (healthy and answer is not None and job.abandoned and self.purpose == 'preview'
+                  and not self._closed and self._failed_at is not None):
+                # A preview frame drawn after its caller gave up: the painter is fine after all. The rest
+                # ends now, and a caller that went without a picture is told, as _retry would after it.
+                recovered = self._wanted
+                self._failed_at, self._wanted = None, False
+                self._auto += recovered
+                self._changed.notify_all()
+            if answer is not None and not job.abandoned:
+                self._auto = 0
+            elif not healthy and not job.abandoned:
+                self._want_redraw()
+            job.answer, job.done = answer, True
+            recovered = self._free_again() or recovered
+            self._changed.notify_all()
+        if recovered:
+            self._announce()
+
+    def _free_again(self) -> bool:
+        """With the lock held, after a frame or a piece: whether to tell a preview caller whose frame a piece
+        held up that the lane is free (not while a frame given up on is still to be drawn or dropped)."""
+        free = self._passed and not self._late and not self._closed
+        if free:
+            self._passed = False
+        return free
+
+    def _announce(self) -> None:
+        self._hold = time.monotonic() + _TURN_S
+        _recovered(self.purpose)
+
+    def _work(self) -> None:
+        """One step of the first simulation: give it up, start the painter for it, or work out a piece."""
+        job, stopped = self._simulations[0], self._renderer is None or self._stale
+        with self._lock:
+            dropped = job.abandoned or self._closed
+            refused = stopped and self._cooling(time.monotonic())
+            self._simulating = not dropped and not stopped
+        if dropped:
+            self._simulations.popleft()
+            return
+        if stopped:
+            if refused or not self._start():
+                self._end(job, error=SimulationFailed(self._no_painter or 'resting'))
+            else:
+                self._hold = time.monotonic() + _TURN_S      # ready: a paused picture asks for its frame now
+            return
+        over, positions, error = True, None, None
+        try:
+            if job.pieces is None:
+                job.pieces = self._renderer.simulation(job.binding, job.last_frame)
+            next(job.pieces)
+            over = False
+        except StopIteration as done:
+            positions = done.value
+        except Exception as exc:
+            error = _failure(exc)
+            gone = not getattr(self._renderer, 'running', True)
+            if gone or isinstance(exc, Unavailable):
+                self._stale = callable(getattr(self._renderer, 'warm', None))
+            if gone and not isinstance(exc, Unavailable):
+                self._fail('simulation', logging.WARNING, f'模拟摆动时引擎停了：{exc!r}')
+        with self._lock:
+            self._simulating, self._free_at = False, time.monotonic()
+            free = self._free_again()
+        if over:
+            self._end(job, positions, error)
+        if free:
+            self._announce()
+
+    def _end(self, job: _Simulation, positions=None, error: SimulationFailed | None = None) -> None:
+        self._simulations.remove(job)
+        with self._lock:
+            job.positions, job.error, job.done = positions, error, True
+            self._changed.notify_all()
 
     def _retry(self) -> None:
         """The rest is over and a caller went without a picture during it: a lane that has its painter is
@@ -432,7 +602,7 @@ class _Lane:
                 self._failed_at, self._wanted = None, False
             self._renderer, self._phase, self._ready_at = renderer, 'ready', now
             self._changed.notify_all()
-        self._stale = False
+        self._stale, self._no_painter = False, ''
         self._log_start(note)
         if recovered:
             _recovered(self.purpose)
@@ -441,7 +611,7 @@ class _Lane:
     def _not_started(self, renderer, reason: str, level: int, detail: str) -> bool:
         if renderer is not None:
             self._close_painter(renderer)
-        self._renderer, self._stale = None, False         # the next call makes a new painter
+        self._renderer, self._stale, self._no_painter = None, False, reason     # the next call makes a new painter
         with self._lock:
             self._phase = 'idle'
         self._fail(reason, level, detail)
@@ -737,6 +907,15 @@ def renderer_identity() -> str:
         _identity_lock.release()
 
 
+def can_draw() -> bool:
+    """Whether a painter can be had at all: the core pack is ready (``renderer_identity``), or a factory was given
+    (``set_renderer_factory``). Without one a puppet shows its plain picture everywhere, and asking again changes
+    nothing; with one a plain picture was a moment's trouble (warming, resting, too slow). Waits for nothing."""
+    with _lock:
+        factory = _factory
+    return factory is not None or renderer_identity() != 'none'
+
+
 def lane_state(purpose: str) -> str:
     """'idle' | 'warming' | 'ready' | 'resting' (see the module's text). Makes no lane, waits for nothing."""
     _checked(purpose)
@@ -785,6 +964,23 @@ def puppet_picture(pixels: np.ndarray, effects, source_ms, *, purpose: str = 'pr
     view.flags.writeable = False
     out = _lane(purpose).ask(PuppetFrame(found, frame, fps, frame * 1000 / fps, view, purpose), cancelled)
     return pixels if out is None else out
+
+
+def simulate(effects, last_frame: int, *, cancelled: Callable[[], bool] | None = None) -> dict[str, list[float]]:
+    """``{pin id: [x0, y0, x1, y1, ...]}``: where every pin the clip's active sway chains move is drawn in frames
+    0..``last_frame``, as ``EngineRenderer.simulate`` gives it; ``{}`` when no chain sways. Worked out on the
+    preview lane (see the module's text) while the calling thread waits, however long it takes: call it on a
+    worker thread, never on the GUI's. ``cancelled``: looked at every 50 ms. SimulationFailed when there are none."""
+    thread = threading.current_thread()
+    if thread is threading.main_thread():
+        raise AssertionError('模拟摆动要等好几秒，不能在界面线程上调用')
+    found = clip_binding.binding(effects)
+    if found is None:
+        raise SimulationFailed('document')
+    lane = _lane('preview')
+    if thread is lane.thread:
+        raise AssertionError('模拟摆动由预览画图线自己算，不能在那条线程上等它')
+    return lane.simulate(found, last_frame, cancelled)
 
 
 atexit.register(close_all)

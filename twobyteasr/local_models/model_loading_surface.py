@@ -62,14 +62,22 @@ class _SkeletonVeil(QWidget):
 
 
 class ModelListReveal(QObject):
-    """Build all static cards behind one veil, then reveal once. No probe wait.
+    """Build the first frame behind one veil and defer offscreen cards during page entry.
 
     GUI-only timers belong to the page. Hide stops construction and any fade;
     reopening resumes existing widgets without spawning detection tasks.
     """
-    def __init__(self, scroll, cards):
+    def __init__(self, scroll, cards, *, workshop=None, picker=False):
         super().__init__(scroll)
         self.scroll, self.cards = scroll, cards
+        self.workshop = workshop
+        self.picker = picker
+        self.background = QTimer(self)
+        self.background.setSingleShot(True)
+        self.background.timeout.connect(self._warm_hidden)
+        self.warming = False
+        if workshop is not None or picker:
+            scroll.verticalScrollBar().valueChanged.connect(self._check_visible)
         self.ready = False
         self.generation = 0
         self.veil = _SkeletonVeil(scroll.viewport(), cards)
@@ -94,21 +102,70 @@ class ModelListReveal(QObject):
             self.veil._shapes = None
             if not self.ready:
                 self.veil.update()
+            else:
+                self._check_visible()
         elif event.type() == QEvent.Type.Hide:
             self.generation += 1
             self.timer.stop()
+            self.background.stop()
+            self.building = self.warming = False
             self.fade.stop()
             self.veil.hide()
         return False
 
+    def _picker_in_motion(self):
+        if self.picker:
+            parent = self.scroll.parentWidget()
+            while parent is not None:
+                effect = parent.graphicsEffect()
+                if effect is not None and effect.objectName() == 'dialogCanvas':
+                    return True
+                parent = parent.parentWidget()
+        return False
+
+    def _in_view(self, card):
+        top = card.mapTo(self.scroll.viewport(), QPoint()).y()
+        return top + card.height() > 0 and top < self.scroll.viewport().height()
+
+    def _check_visible(self, *_):
+        if self.warming and any(c._card is None and not c.isHidden() and self._in_view(c)
+                                for c in self.cards.values()):
+            self.content_changed()
+
+    def content_changed(self):
+        """A new role or search invalidates the frozen placeholders and any pending reveal."""
+        self.generation += 1
+        self.timer.stop()
+        self.background.stop()
+        self.warming = False
+        self.fade.stop()
+        self.veil._shapes = None
+        self.ready = False
+        self.schedule()
+
+    def _warm_hidden(self):
+        if not self.warming or not self.scroll.isVisible():
+            return
+        if self._picker_in_motion():
+            self.background.start(16)
+            return
+        for card in self.cards.values():
+            if card._card is None:
+                card.materialize()
+                self.background.start(16)
+                return
+        self.warming = False
+
     def schedule(self, *_):
-        if self.ready or not self.scroll.isVisible():
+        if not self.scroll.isVisible() or self.timer.isActive() or self.warming:
             return
         if self.fade.state() == self.fade.State.Running:
             return
-        if all(card._card is not None for card in self.cards.values()):
+        if all(card._card is not None or (self.workshop is not None and card.isHidden())
+               for card in self.cards.values()):
             self._revealed()
             return
+        self.ready = False
         if self.started is None:
             self.started = perf_counter()
         self.building = True
@@ -116,23 +173,35 @@ class ModelListReveal(QObject):
         self.veil.setGeometry(self.scroll.viewport().rect())
         self.veil.show()
         self.veil.raise_()
-        if not self.timer.isActive() and self.fade.state() != self.fade.State.Running:
-            self.timer.start(0)
+        self.veil.update()
+        self.timer.start(0)
 
     def _next(self):
         if not self.scroll.isVisible():
+            return
+        # The modal paints one frozen surface. Building cards while it flies
+        # would stall the same GUI thread without changing a single pixel.
+        if self._picker_in_motion():
+            self.timer.start(16)
             return
         started = perf_counter()
         # 2026-11-19: behind the old page's picture (design.transitions.PageHold) nobody watches
         # the list fill, so it is built in bigger steps and shown complete.
         from ..design.transitions import is_held
-        budget = .03 if is_held(self.scroll) else .004     # the hold's time limit still gets its turn
+        held = is_held(self.scroll)
+        budget = .03 if held else .004
         for card in self.cards.values():
+            if (self.picker or (held and self.workshop is not None)) and (card.isHidden() or not self._in_view(card)):
+                continue
             if card._card is None:
                 card.materialize()
                 if perf_counter()-started >= budget:
                     self.timer.start(0)
                     return
+        if held and self.workshop is not None:
+            # The host itself waits for a quiet layout turn before capturing.
+            self._revealed()
+            return
         # One final event-loop turn settles the complete grid under the veil.
         generation = self.generation
         QTimer.singleShot(0, self, lambda: self._complete()
@@ -158,3 +227,24 @@ class ModelListReveal(QObject):
         self.ready = True
         self.building = False
         self.veil.hide()
+        if (self.picker or self.workshop is not None) and any(c._card is None for c in self.cards.values()):
+            self.warming = True
+            if self.picker:
+                self.background.start(16)
+                return
+            # Show can fire before the main window has installed PageHold.
+            # Ask on the next turn so a reopen also waits until the fade ends.
+            generation = self.generation
+            def resume():
+                if generation == self.generation:
+                    self.background.start(16)
+
+            def after_entry():
+                if generation != self.generation:
+                    return
+                after = getattr(self.workshop.window(), '_after_page_motion', None)
+                if callable(after):
+                    after(self.workshop, resume)
+                else:
+                    resume()
+            QTimer.singleShot(0, self, after_entry)

@@ -110,7 +110,7 @@ def _dialog_or_motion() -> bool:
         # 2026-11-27 (user: when Home appears and while 兔白 plays with the page she stutters): a
         # step here held the GUI thread 30-200 ms between her frames. Not while she is in motion.
         from ..design import frame_clock
-        if frame_clock.motion_active():
+        if not frame_clock.may_prepare():
             return True
         from ..design import transitions
         return bool(transitions._ACTIVE_FADES)
@@ -134,6 +134,17 @@ def window_steps(window):
     # The earlier Home runner owns these pages (including their real first
     # layout/paint). Reuse it even if settings finished building first.
     start_pages(window)
+    # Independent of the startup readiness gate. Never prolong the launch screen.
+    if hasattr(window, '_prepare_idle_studio'):
+        from .startup_warmup import warming
+        def prepare():
+            if not warming(window) and _home_idle(window) and not _dialog_or_motion():
+                window._prepare_idle_studio()
+            elif (window.built_page('studio') is None and window.isVisible()
+                  and window.__dict__.get('_studio_page_building') is None
+                  and window.__dict__.get('_studio_entry_pending') is None):
+                QTimer.singleShot(750, window, prepare)
+        QTimer.singleShot(400, window, prepare)
 
 
 def page_steps(window):
@@ -152,9 +163,17 @@ def page_steps(window):
         form.ensurePolished()
         yield
     if not window._recognition_page_deferred and not window._modal_host.isVisible():
-        picker, _created = window._prepare_model_picker('primary')
-        picker.ensurePolished()
-        yield
+        for role in ('primary', 'timeline', 'review'):
+            picker, _created = window._prepare_model_picker(role)
+            picker.ensurePolished()
+            yield
+            # No card constructors or skeleton fade competing with the real opening.
+            for card in picker.cards.values():
+                if picker.isVisible():
+                    break
+                if getattr(card, '_card', True) is None:
+                    card.materialize()
+                    yield
     yield from prepare_application_settings_steps(window)
     yield from _workshop_steps(window)
     yield from _term_library_steps(window)
@@ -289,7 +308,8 @@ def _home_idle(window) -> bool:
     # _studio_idle_allowed also says yes while a Studio entry is queued (its
     # module preload must go on); preparation must not compete with it.
     if (window.__dict__.get('_studio_entry_pending') is not None
-            or window.__dict__.get('_studio_page_building') is not None):
+            or (window.__dict__.get('_studio_page_building') is not None
+                and not window.__dict__.get('_idle_studio_build'))):
         return False
     return bool(window._studio_idle_allowed())
 

@@ -286,7 +286,14 @@ def _source(value):
         if not is_sha(value['still']):
             raise ValueError('仿制图章的来源画面名无效')
         return dict(still=value['still'])
-    return dict(media=_id(value.get('media'), '源素材'), rate=_number(value.get('rate', 1.), *RATE_RANGE, '来源速度'),
+    # Expanded clone strokes continue to sample the original fitted media, at its original resolution.
+    size = value.get('fit_size')
+    fit = {}
+    if size is not None:
+        if not isinstance(size, (list, tuple)) or len(size) != 2:
+            raise ValueError('仿制图章缺少来源')
+        fit['fit_size'] = [_whole(side, 1, 8192, '尺寸') for side in size]
+    return dict(**fit, media=_id(value.get('media'), '源素材'), rate=_number(value.get('rate', 1.), *RATE_RANGE, '来源速度'),
                 shift_ms=_number(value.get('shift_ms', 0.), -MAX_MS, MAX_MS, '来源时间'))
 
 

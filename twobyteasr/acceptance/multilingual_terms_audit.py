@@ -137,8 +137,8 @@ def start(window, output):
             candidates.select_all(); check('batch confirmation names language and count', 'zh-Hant' in candidates.accept_button.text())
             candidates.review(True); candidates.close()
             check('per-language acceptance persisted', any('zh-Hant' in c['names'] for c in m.read_concepts(legacy, library_id)))
-            from ..glossary.translation_terms_ui import TranslationTermsDialog
-            settings = TranslationTermsDialog({'enabled': True, 'concept_library_ids': [library_id]}, page)
+            from ..glossary.term_window import TermWindow
+            settings = TermWindow({'enabled': True, 'concept_library_ids': [library_id]}, parent=page)
             settings.show(); QTest.qWait(150); shot('05-existing-translation-settings', settings)
             check('existing settings selects shared concepts', settings.value()['concept_library_ids'] == [library_id]); settings.close()
             # Exercise the real review page, QThread callback, proposal guards,

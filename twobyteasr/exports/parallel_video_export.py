@@ -209,6 +209,7 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
     rate = Fraction(str(job.settings.fps)).limit_denominator(100100)
     workers = int((job.export_context.get('parallel_decision') or {}).get('segments') or requested_segments(job) or 1)
     native = job.export_context.get('native_windows') or {}
+    static = job.export_context.get('static_cuda')
     windows = native.get('windows')
     if windows:
         from .roughcut_windows import encoding_batches
@@ -234,7 +235,7 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
             stat = Path(path).stat()
             records.append((path, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns))
         return records
-    if (windows or native.get('shader_gpu')) and job.direct_video_graph and job.settings.audio_codec != 'none':
+    if (static or windows or native.get('shader_gpu')) and job.direct_video_graph and job.settings.audio_codec != 'none':
         sources.update(str(Path(layer['source_path']).resolve())
                        for layer in job.direct_video_graph['audio_mix'])
     original_sources = source_identity()
@@ -247,14 +248,14 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
     stopped = threading.Event()
     def stop_requested():
         return stopped.is_set() or bool(cancelled and cancelled())
-    note_export('export_route', dict(route='parallel_native', segments=workers,
+    note_export('export_route', dict(route='static_cuda' if static else 'parallel_native', segments=workers,
         reason=(job.export_context.get('parallel_decision') or {}).get('reason') or 'explicit selection; exact frame ranges; continuous audio overlaps video',
         frame_partitions=parts, live_preview='first segment' if job.preview_callback else 'completion poster only'))
     # The page shows the first segment's sampled frames on every parallel route. (Until 2026-12-08 only
     # the GPU window route did: a resized output, or a source that is not an MP4 on a local disk, left the
     # picture empty for the whole encode.) A queued job has no page and no callback.
     live_preview = bool(job.preview_callback)
-    if progress:
+    if progress and (not static or workers > 1):
         progress({'notice':'并行编码已启用：视频分成几段同时压制，画面显示的是第一段。' if live_preview else '并行编码已启用，完成后显示成片预览。'})
     # Warm the selected encoder's probe once before workers compete for it.
     encoder = job.settings.encoder if job.export_context.get('native_windows') else select_encoder(ffmpeg, job.settings)
@@ -262,7 +263,7 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
     with ExitStack() as resources:
         folder = resources.enter_context(tempfile.TemporaryDirectory(prefix='.parallel-video-', dir=output.parent))
         preview = None
-        if live_preview:
+        if live_preview and not static:
             from .export_preview import ExportPreview
             # The picture is segment 1 only while the page's bar and subtitle list count every segment: say so.
             preview = resources.enter_context(closing(ExportPreview(job.preview_callback, job.start_seconds or 0,
@@ -358,6 +359,7 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
             return command
 
         fallback_counts = [0] * len(parts)
+        puppet_counts = [0] * len(parts)
 
         def encode(i,recovery=False):
             first,last=parts[i]
@@ -401,6 +403,7 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
                 check_shader_result(logs)
             checked = check_segment(i,recovery)
             fallback_counts[i] = int(part.completion_metadata.get("picture_fallback_frames", 0))
+            puppet_counts[i] = int(part.completion_metadata.get("puppet_fallback_frames", 0))
             return checked
 
         def check_segment(i,recovery=False):
@@ -443,6 +446,19 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
             check_shader_result(logs)
             return [check_segment(i) for i in range(len(parts))]
 
+        def encode_static():
+            from .static_caption_cuda import encode as encode_pngs
+            def report(payload):
+                with lock:
+                    total = int(payload['frame'])
+                    for i, (first, last) in enumerate(parts):
+                        counts[i] = max(0, min(last-first, total-first))
+            stats = encode_pngs(job, static, files, stop_requested, report)
+            note_export('static_cuda', stats)
+            if trace:
+                trace('static_cuda', stats)
+            return [check_segment(i) for i in range(len(parts))]
+
         def encode_shared_device():
             # One FFmpeg scheduler drives independent NVDEC/NVENC sessions on
             # the same primary context. Each MP4 is still a separate re-encode.
@@ -480,7 +496,9 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
             audio_worker = pools.enter_context(ThreadPoolExecutor(
                 max_workers=1, thread_name_prefix='parallel-export-audio')) if windows else executor
             audio_future = audio_worker.submit(copy_context().run, encode_audio)
-            if shared_shader:
+            if static:
+                futures = [executor.submit(copy_context().run, encode_static)]
+            elif shared_shader:
                 futures = [executor.submit(copy_context().run,encode_shared_shader)]
             elif shared_device:
                 futures = [executor.submit(copy_context().run,encode_shared_device)]
@@ -525,7 +543,7 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
                         # A peer stopped because another encoder failed. Keep the
                         # original failure instead of reporting that peer as a user cancellation.
                         raise next((e for e in errors if not isinstance(e, InterruptedError)), errors[0])
-                    metadata = futures[0].result() if shared_device or shared_shader else [f.result() for f in futures]
+                    metadata = futures[0].result() if static or shared_device or shared_shader else [f.result() for f in futures]
                 with export_phase('parallel_audio_wait', wait_only=True, overlaps='audio started before video'):
                     while not audio_future.done():
                         _check_cancelled(cancelled)
@@ -597,7 +615,7 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
             # packet from its successor was muxed. Audio/out_time can run ahead
             # and cannot prove consumption. Never delete the currently read file.
             for i, (_, last) in enumerate(parts[:-1]):
-                if i not in released and frames > last:
+                if not static and i not in released and frames > last:
                     if release_private_media(files[i], 'consumed_video_segment',
                             'mux video packet count passed segment end; next segment is being read'):
                         released.add(i)
@@ -666,11 +684,12 @@ def render_parallel_native(ffmpeg, job, *, progress=None, cancelled=None, trace=
         metadata = validate_output(ffmpeg, partial, duration=job.duration_seconds, fps=float(rate),
             cancelled=cancelled, preview_path=job.completion_preview_path, **options)
         metadata['picture_fallback_frames'] = sum(fallback_counts)
+        metadata['puppet_fallback_frames'] = sum(puppet_counts)
         metadata['parallel_temporary_media_bytes'] = segment_bytes+audio_bytes+partial.stat().st_size
         metadata['parallel_temporary_media_scope'] = 'mux-stage upper bound; actual sampled peak is in resource timeline'
         metadata['parallel_audio_source_bytes'] = source_bytes
         metadata['parallel_segments'] = workers
-        if windows or native.get('shader_gpu'):
+        if static or windows or native.get('shader_gpu'):
             from .mp4_frame_clock import regular_video_samples
             from .native_frame_windows import NativeRouteUnavailable
             if source_identity() != original_sources:

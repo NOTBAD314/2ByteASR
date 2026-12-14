@@ -12,6 +12,7 @@ def open_current_review(window):
     item, project = tasks[index]
     if project is None:
         return
+    from ..recognition.current_review import TASK_STEPS
     from ..recognition.processing_recovery import refresh_completion_evidence
     evidence = window._completion_task_evidence[window._completion_task_key(item)]
     refresh_completion_evidence(project, evidence)
@@ -37,8 +38,11 @@ def open_current_review(window):
             ids = [key for key in row.get('cue_ids', ()) if key in cues]
             text = ' / '.join(cues[key].text for key in ids) or str(row.get('detail') or row.get('text') or '')
             at = cues[ids[0]].start_ms/1000 if ids else row.get('timestamp')
-            position = f'{int(at)//60}:{int(at)%60:02d}' if at is not None else tr('说话人') if row.get('target') == 'speakers' else '—'
-            entry = QTreeWidgetItem([position, str(row.get('category') or ''), text])
+            whole = row.get('target') == 'task'
+            position = (tr('整段任务') if whole else f'{int(at)//60}:{int(at)%60:02d}' if at is not None
+                        else tr('说话人') if row.get('target') == 'speakers' else '—')
+            category = str(row.get('category') or '')
+            entry = QTreeWidgetItem([position, tr(TASK_STEPS[category]) if whole else category, text])
             entry.setData(0, Qt.ItemDataRole.UserRole, row)
             entry.setToolTip(2, str(row.get('detail') or text))
             tree.addTopLevelItem(entry)
@@ -49,6 +53,9 @@ def open_current_review(window):
     def locate():
         selected = tabs.currentWidget().currentItem()
         row = selected.data(0, Qt.ItemDataRole.UserRole) if selected is not None else None
+        if row and row.get('target') == 'task':
+            note.setText(tr('这条说的是整段任务里的一步，不在某一条字幕上：{detail}', detail=str(row.get('detail') or '')))
+            return
         if not row or not (row.get('cue_ids') or row.get('target') == 'speakers'):
             note.setText(tr('这条属于历史记录，没有对应的当前字幕；未计入待检查。'))
             return

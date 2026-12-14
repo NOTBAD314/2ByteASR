@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QGridLayout, QHBoxLay
 from ..i18n import bind_text, current_language, tr
 from ..timeline import content_shapes as cs
 from ..timeline import shape_groups as sg
+from ..timeline import shape_operators as so
 from ..timeline import shape_presets as sp
 from ..timeline.studio_clip_edit import video_track_locked
 from .mask_draft_kit import font_px
@@ -493,6 +494,22 @@ class ShapeCard(QObject):
     def tool(self):
         return getattr(self.editor, 'tool', 'pen' if self.editor.active else 'layer')
 
+    def created(self, asset_id, shape=''):
+        """The shape layer just placed for ``asset_id``: chosen, its card open, its handles on the picture (for an
+        empty path the pen in the hand)."""
+        page = self.page
+        found = next(((track, clip) for track in page.project.video_tracks for clip in track.clips
+                      if clip.asset_id == asset_id), None)
+        if found is None:
+            return False
+        if not getattr(page.video_compositor, '_paused', True):
+            page.video.set_paused(True)
+        from .tool_panel_pages import show_tool_panel
+        page._video_clip_selected(found[0].id, found[1].id)
+        show_tool_panel(page, 'video')
+        self.card.set_expanded(True)
+        return self.editor.start() if shape == 'path' else self.editor.set_tool('select')
+
     def _follow_playhead(self):
         """Refresh when the paused playhead moved over a shape layer with keys; nothing while playing."""
         if not self.card.isVisible() or self._updating:
@@ -557,7 +574,7 @@ class ShapeCard(QObject):
         self.picked = [entry['id'] for entry in items if entry['id'] in self.picked]
         state = (tuple((entry['name'], kind_of(entry), entry['fill']['on'], entry['fill']['color'], entry['stroke']['on'],
                         entry['stroke']['color']) for entry in items), self.item_index, usable, tuple(self.picked),
-                 [len(sg.groups(entry)) > 1 for entry in items])
+                 [sg.can_split(entry) for entry in items])
         if state == self._tag_state:
             return
         self._tag_state = state
@@ -587,7 +604,7 @@ class ShapeCard(QObject):
         self.add_button.set_alone(not items)
         self.add_button.setEnabled(usable)
         several = len(self.picked) > 1
-        apart = not several and bool(items) and len(sg.groups(items[self.item_index])) > 1
+        apart = not several and bool(items) and sg.can_split(items[self.item_index])
         for button, shown in ((self.combine_button, several), (self.split_button, apart)):
             button.setVisible(shown)
             button.setEnabled(usable)
@@ -618,10 +635,14 @@ class ShapeCard(QObject):
             return
         ms, index = self.source_ms(), self.path_index(item)
         chosen = self.editor.selected_vertex() if hasattr(self, 'editor') else None
+
+        def contour(entry):
+            sampled = cs.sample_path(entry, ms) if entry['type'] == 'path' else cs.source_to_path(entry)
+            return dict(sampled, reverse=entry.get('reverse', False))
+
         self.diagram.show_source(
-            kind, source, item, path=cs.sample_path(source, ms) if kind == 'path' else None,
-            others=[cs.sample_path(other, ms) if other['type'] == 'path' else cs.source_to_path(other)
-                    for at, other in enumerate(item['paths']) if at != index],
+            kind, source, item, path=contour(source),
+            others=[contour(other) for at, other in enumerate(item['paths']) if at != index],
             vertex=chosen[1] if chosen and chosen[0] == index else None)
 
     def _show_bands(self, item, ms):
@@ -820,7 +841,7 @@ class ShapeCard(QObject):
             self._show_live()
             return True
         page._video_effects_preview_overrides.pop(clip.id, None)
-        value = sp.prune(value)             # a one-click animation whose keys were changed by hand is done
+        value = so.pack(sp.prune(value))             # a one-click animation whose keys were changed by hand is done
         if (clip.effects or {}).get(cs.KEY) == value:
             self.refresh()
             page._sync_video_compositor(int(page.timeline.playhead_ms))
@@ -1024,7 +1045,7 @@ class ShapeCard(QObject):
         if len(self.picked) > 1:
             menu.addAction(tr('合成一个'), self._combine)
             menu.addSeparator()
-        elif item is not None and len(sg.groups(item)) > 1:
+        elif item is not None and sg.can_split(item):
             menu.addAction(tr('拆开'), self._split)
             menu.addSeparator()
         remove = menu.addAction(tr('删除这个形状'), self._remove_item)

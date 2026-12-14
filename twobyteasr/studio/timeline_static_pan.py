@@ -24,6 +24,8 @@ for ``PAN_SETTLE_MS`` the picture is drawn once in full at the exact view.
 
 from __future__ import annotations
 
+from time import perf_counter
+
 from PySide6.QtCore import QRect, QTimer
 from PySide6.QtWidgets import QWidget
 
@@ -48,6 +50,7 @@ class TimelineStaticPanMixin:
 
     def _update_view_moved(self, zoomed: bool) -> None:
         """Repaint after the visible window moved; a pan keeps the picture."""
+        self._last_view_input = perf_counter()
         if (not zoomed and getattr(self, '_static_timeline_cache', None) is not None
                 and not getattr(self, '_static_timeline_dirty', True)):
             QWidget.update(self)
@@ -101,7 +104,7 @@ class TimelineStaticPanMixin:
             if shift_dev:
                 left, end = round(header * dpr), round(right * dpr)
                 image.scroll(-shift_dev, 0, QRect(left, 0, end - left, image.height()))
-            if rects and not self._paint_static_rects(image, palette, dpr, rects, False):
+            if rects and not self._paint_static_rects(image, palette, dpr, rects, False, scrolled=True):
                 return False
         finally:
             self.visible_start_ms = current
@@ -118,6 +121,19 @@ class TimelineStaticPanMixin:
         if shift:
             columns.append((header - 4, header + PAN_EDGE_MARGIN + max(0.0, -shift)))
             columns.append((right - PAN_EDGE_MARGIN - max(0.0, shift), right))
+            # At an exact half pixel, accumulating a fractional start time
+            # can change which side a major grid line rounds to. Repaint that
+            # line across the tracks, including the shared caption/video edge.
+            from .timeline_geometry import adaptive_timeline_ticks
+            duration = self.visible_duration_ms
+            major, _minor = adaptive_timeline_ticks(duration, right - header)
+            tick = int(self.visible_start_ms // major) * major
+            while tick <= self.visible_start_ms + duration:
+                old_x = round(header + (tick - old_start) * (right - header) / duration) - shift
+                new_x = round(self._time_to_x(tick))
+                if old_x != new_x:
+                    columns.append((min(old_x, new_x) - 2, max(old_x, new_x) + 2))
+                tick += major
             edges = (old_start, old_start + self.visible_duration_ms,
                      self.visible_start_ms, self.visible_start_ms + self.visible_duration_ms)
             for edge in edges:

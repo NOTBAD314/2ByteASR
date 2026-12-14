@@ -764,7 +764,7 @@ class Pump:
         self.buffers = Buffers(self.driver)
         self.lock = threading.Lock()
         try:
-            self.kernels = self.driver.functions(PTX, KERNELS)
+            self.kernels = self.driver.functions(PTX, spec.get('kernels', KERNELS))
             self.pitch = -(-spec['width'] // 256) * 256
             self.tables = None
             self._masks(spec)
@@ -967,7 +967,7 @@ class Lane:
         return out
 
     def start_encoder(self, job, target, part, halted, counter):
-        """NVENC on its own thread; ``target`` is (mux, stream) for the first lane, else ``part`` is a NUT file."""
+        """Encode to a private segment or the shared (mux, stream) target."""
         self.worker = threading.Thread(target=self._encode, args=(job, target, part, halted, counter),
                                        name='cuda-effect-encode', daemon=True)
         self.worker.start()
@@ -984,7 +984,7 @@ class Lane:
         cpu0 = time.thread_time()
         try:
             cuda_context = CudaContext(0, True)
-            with (av.open(str(part), 'w', format='nut') if part else nullcontext(target[0])) as mux:
+            with (av.open(str(part), 'w', format=part.suffix[1:]) if part else nullcontext(target[0])) as mux:
                 video = _video_stream(mux, job, spec) if part else target[1]
                 while True:
                     try:
@@ -1001,7 +1001,7 @@ class Lane:
                         (device_capsule(out, h, w, pitch, lambda out=out: self.give_back(out)),
                          device_capsule(out + pitch * h, h // 2, w, pitch)),
                         format='nv12', width=w, height=h, cuda_context=cuda_context)
-                    frame.pts = index
+                    frame.pts = index - self.first if part and part.suffix == '.mp4' else index
                     if not shared:
                         share_frames_context(self.decoder.stream.codec_context, video.codec_context, frame)
                         shared = True
@@ -1062,7 +1062,8 @@ class Lane:
 
 
 class _Progress:
-    def __init__(self, count, callback):
+    def __init__(self, count, callback, *, static=False):
+        self.static = static
         self.count, self.callback = count, callback
         self.done = 0
         self.next_update = 0.
@@ -1079,6 +1080,10 @@ class _Progress:
                 return
             self.next_update = now + .15
             done = self.done
+        if self.static:
+            self.callback(export_progress('encode', frame=str(done), percent=100 * done / self.count,
+                                          message=f'显卡合成静态字幕并编码 {done}/{self.count} 帧'))
+            return
         self.callback(export_progress(STAGE_COMPOSE_VIDEO, percent=100 * done / self.count, frame=str(done),
                       concurrent_encode='1', message=f'显卡合成关键帧、蒙版与字幕 {done}/{self.count} 帧'))
 
@@ -1106,17 +1111,23 @@ def lane_count(spec):
     return 2 if spec['count'] >= 8 * spec['rate'] else 1
 
 
-def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, progress=None, dump=None, warming=None):
+def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, progress=None,
+                dump=None, warming=None, *, lane_type=Lane, segment_files=None):
     """Decode, composite and encode every output frame; packets go to ``sink`` (a writable file).
 
     With several lanes each NVENC session encodes a consecutive run of frames; this thread
     composes for all of them in turn. The later runs are kept in NUT files in ``folder`` and
-    appended in order once the first has gone out. Returns seconds spent, summed over the lanes.
+    appended in order once the first has gone out. With segment_files every
+    run instead gets its own zero-based MP4 for the parallel export joiner.
+    Returns seconds spent, summed over the lanes.
     """
     import av
     import gc
     guard_ranges = caption_ranges(job) if any(m.use == 'foreground' for m in spec['masks']) else None
     count = spec['count']
+    if segment_files is not None and (len(segment_files) != lanes or
+                                      any(path.suffix != '.mp4' for path in segment_files)):
+        raise ValueError('one private MP4 per lane required')
     stop = threading.Event()
 
     def halted():
@@ -1127,11 +1138,12 @@ def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, prog
     cpu0 = time.thread_time()
     try:
         for k in range(lanes):
-            runs.append(Lane(pump, k * count // lanes, (k + 1) * count // lanes))
-        counter = _Progress(count, progress)
-        parts = [None] + [Path(folder) / f'cuda-lane-{k}.nut' for k in range(1, lanes)]
-        with av.open(sink, 'w', format='nut') as mux:
-            stream = _video_stream(mux, job, spec)
+            runs.append(lane_type(pump, k * count // lanes, (k + 1) * count // lanes))
+        counter = _Progress(count, progress, static=lane_type is not Lane)
+        from contextlib import nullcontext
+        parts = segment_files or [None] + [Path(folder) / f'cuda-lane-{k}.nut' for k in range(1, lanes)]
+        with (nullcontext() if segment_files else av.open(sink, 'w', format='nut')) as mux:
+            stream = None if segment_files else _video_stream(mux, job, spec)
             openers = [threading.Thread(target=lane.open_decoder, args=(halted,), daemon=True) for lane in runs]
             for opener in openers:
                 opener.start()
@@ -1143,10 +1155,10 @@ def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, prog
                 if lane.decoder is None:
                     raise RuntimeError('a decoder did not open')
             started = time.perf_counter()
-            for lane, part in zip(runs, parts):
-                lane.start_encoder(job, (mux, stream) if part is None else None, part, halted, counter)
             finished = False
             try:
+                for lane, part in zip(runs, parts):
+                    lane.start_encoder(job, (mux, stream) if part is None else None, part, halted, counter)
                 _compose(runs, halted, dump)
                 finished = True
             finally:
@@ -1160,8 +1172,9 @@ def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, prog
             if cancelled and cancelled():
                 raise InterruptedError('已取消画面合成')
             composed = time.perf_counter()
-            for lane, part in zip(runs[1:], parts[1:]):
-                _append(mux, stream, part, lane)
+            if not segment_files:
+                for lane, part in zip(runs[1:], parts[1:]):
+                    _append(mux, stream, part, lane)
         stats = dict(lanes=lanes, start_seconds=started - began, frames_seconds=composed - started,
                      append_seconds=time.perf_counter() - composed, compose_cpu=time.thread_time() - cpu0)
         for lane in runs:

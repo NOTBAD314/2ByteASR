@@ -6,6 +6,7 @@ from . import content_layer, layer_shutter
 from . import matte_paint
 from .live_effects import LiveEffects, staged
 from .video_effects_engine import later
+from ..media import redaction
 from ..timeline import clip_matte, layer3d, parenting
 from ..timeline.studio_transitions import transition_effect
 from ..timeline.video_keyframes import sampled_effects, sampled_transform
@@ -73,7 +74,9 @@ class VideoCompositionWorker:
                     and all(layer.get('one_frame') for layer in layers)
                     and any(layer.get('keyframe_source') or (layer.get('transform') or {}).get(parenting.FOLLOW)
                             or layer.get('transition_fx') or puppet_layer.has_puppet(layer.get('effects'))
-                            or content_layer.moves(layer.get('effects')) for layer in layers)):
+                            or content_layer.moves(layer.get('effects'))
+                            or redaction.places(layer.get('effects'), layer['source_ms']) != redaction.places(before.get('effects'), before['source_ms'])
+                            for layer, before in zip(layers, self.state['layers']))):
                 self.dirty = True       # no decoded frame will wake an animated or carried colour matte
             self.state = state
             if state is not None and self.dirty:
@@ -103,11 +106,16 @@ class VideoCompositionWorker:
             layer = staged(layer, lambda stage: later(stage, ahead, stamp))
         if (layer.get('transition_fx') or {}).get('color_pass'):
             layer = dict(layer, transition_fx=color_grading_engine.later(layer['transition_fx'], ahead, stamp))
+        masks = layer.get('one_frame') and (*layer.get('picture_masks', ()), *layer.get('shields', ()))
+        if masks:       # its frame says nothing of the time its masks are at
+            layer = dict(layer, mask_ms=stamp, mask_moments=tuple(mask.moment(stamp) for mask in masks))
+        if layer.get('one_frame') and layer['effects'].get('redactions'):
+            layer = dict(layer, redaction_ms=stamp, redaction_places=redaction.places(layer['effects'], stamp))
         if content_layer.KEY in layer['effects']:
             layer = dict(layer, content_ms=stamp)
         if puppet_layer.KEY in layer['effects']:
             # ``puppet_scale`` may make its picture smaller: it stands where the decoded picture would.
-            layer = dict(layer, puppet_ms=stamp, picture_size=(frame.width, frame.height))
+            layer = dict(layer, puppet_ms=stamp, picture_size=puppet_layer.sheet_size(layer['effects'], frame.width, frame.height))
         source = layer.get('keyframe_source')
         if (layer.get('transform') or {}).get(parenting.FOLLOW) or (layer.get('transform') or {}).get(layer3d.CAMERA):
             layer = dict(layer, transform=parenting.later(layer['transform'], ahead))
@@ -155,10 +163,10 @@ class VideoCompositionWorker:
         fmt = QImage.Format_ARGB32_Premultiplied if getattr(frame,'opaque',False) else QImage.Format_ARGB32
         image = QImage(frame.pixels, frame.width, frame.height, frame.width*4, fmt)
         if 'content_ms' in layer:
-            image = content_layer.layer_picture(image, layer['effects'], layer['content_ms'], frame_ms=layer_shutter.frame_of(layer))
+            image = content_layer.layer_picture(image, layer['effects'], layer['content_ms'], frame_ms=layer_shutter.frame_of(layer), view=layer.get('vector_view'))
         if 'puppet_ms' in layer:
             return puppet_layer.layer_picture(image, layer['effects'], layer['puppet_ms'],
-                                              scale=layer.get('puppet_scale', 1.))
+                                              scale=layer.get('puppet_scale', 1.), source_size=(layer.get('source_w'), layer.get('source_h')))
         return image
 
     def receive(self,clip_id,frame):
@@ -318,13 +326,13 @@ class VideoCompositionWorker:
             if len(state['layers'])==1 and len(current)==1 and not state['base'] and space is None:
                 layer,frame=current[0]
                 transform=layer['transform']
-                if (float(transform.get('rotation',0.))%360==0 and float(transform.get('opacity',1.))>=1.
+                if (not content_layer.vector(layer['effects']) and float(transform.get('rotation',0.))%360==0 and float(transform.get('opacity',1.))>=1.
                         and layer['effects'].get('blendMode','normal')=='normal'
                         and not (layer['effects'].get('chromaKey') or {}).get('enabled')
                         and not layer['effects'].get('redactions')
                         and layer_crop.of(layer['effects']) is None and not transform.get(parenting.FOLLOW)
                         and not layer.get('transition_fx') and not clip_matte.any_in(layer['effects'])):
-                    local,matrix=layer_geometry(width,height,layer,frame.width,frame.height)
+                    local,matrix=layer_geometry(width,height,layer,*layer.get('picture_size', (frame.width,frame.height)))
                     placed=matrix.mapRect(local)
                     if canvas.adjusted(-.5,-.5,.5,.5).contains(placed) and placed.width()>=1 and placed.height()>=1:
                         direct=(layer,frame,placed)
@@ -351,13 +359,13 @@ class VideoCompositionWorker:
             # outside that box carried no pixels but still cost a full-size
             # fill, a full-size mmap write and a full-size mpv texture upload.
             region=QRect(0,0,width,height)
-            if not state['base'] and space is None and not any(layer.get('transition_fx') for layer,_ in current):
+            if not state['base'] and space is None and not any(layer.get('transition_fx') or content_layer.vector(layer['effects']) for layer,_ in current):
                 # A layer in space can reach anywhere on the canvas; so can
                 # transition looks (push, zoom, ...), which move pixels beyond the
                 # layer's resting geometry; they keep the full canvas.
                 touched=QRectF()
                 for layer,frame in current:
-                    local,matrix=layer_geometry(width,height,layer,frame.width,frame.height)
+                    local,matrix=layer_geometry(width,height,layer,*layer.get('picture_size', (frame.width,frame.height)))
                     touched=touched.united(matrix.mapRect(local))
                 region=touched.intersected(canvas).toAlignedRect().intersected(region)
                 if region.isEmpty():region=QRect(0,0,1,1)
@@ -377,18 +385,23 @@ class VideoCompositionWorker:
                 pictures={layer['clip_id']:frame for layer,frame in current}
                 stack=[(layer,pictures[layer['clip_id']],as_matte) for layer,as_matte in mattes.passes([layer for layer,_ in current])]
             for layer,frame,as_matte in stack:
+                local,matrix=layer_geometry(width,height,layer,*layer.get('picture_size', (frame.width,frame.height)))
+                view=content_layer.viewport(layer['effects'],local,matrix,width,height)
+                if view is not None:
+                    layer=dict(layer,vector_view=view)
                 pixels=self._pixels(layer,frame)
                 effects=layer['effects'];chroma=effects.get('chromaKey')
                 if effects.get('redactions'):
-                    pixels=redacted_frame(pixels,effects,frame.pts_ms,layer.get('source_w') or 0,layer.get('source_h') or 0)
+                    pixels=redacted_frame(pixels,effects,layer.get('redaction_ms',frame.pts_ms),layer.get('source_w') or 0,layer.get('source_h') or 0)
                 if backdrop is not None and not as_matte:
                     # 画布背景 (the base is composed, so the region is the whole canvas): same painter as export.
                     from .canvas_background import paint as paint_backdrop
-                    paint_backdrop(painter,width,height,backdrop,pixels);backdrop=None
+                    paint_backdrop(painter,width,height,backdrop,puppet_layer.backdrop_picture(pixels,effects));backdrop=None
                     if space is not None:space.backdrop_painted()
-                if isinstance(chroma,dict) and chroma.get('enabled'):pixels=apply_chroma_key(pixels,chroma)
+                if isinstance(chroma,dict) and chroma.get('enabled') and not puppet_layer.video_texture(effects):
+                    pixels=apply_chroma_key(pixels,chroma)
                 pixels=layer_crop.picture(pixels,layer)
-                local,matrix=layer_geometry(width,height,layer,frame.width,frame.height)
+                local=content_layer.drawing_box(local,view)
                 matrix=matrix*offset
                 mode=_BLEND_COMPOSITION_MODES.get(effects.get('blendMode','normal'),QPainter.CompositionMode_SourceOver)
                 if mattes is not None and mattes.paint(painter,layer,as_matte,pixels,local,matrix,mode=mode,fx=layer.get('transition_fx') or None,

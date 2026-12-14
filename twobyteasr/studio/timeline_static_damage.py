@@ -187,6 +187,7 @@ class TimelineStaticDamageMixin:
             bool(getattr(self, '_highlight_preview_range', None)),
             tuple((t.id, t.name, t.enabled, t.muted, t.soloed, t.locked)
                   for t in (*project.video_tracks, *project.audio_tracks)) if project is not None else (),
+            tuple(self._puppet_room().items()) if self._puppets_open else (),
         )
 
     # ----------------------------------------------------------------- patch
@@ -215,7 +216,7 @@ class TimelineStaticDamageMixin:
             return False
         return self._paint_static_rects(image, palette, dpr, list(damage), view[4])
 
-    def _paint_static_rects(self, image, palette, dpr, rects, without) -> bool:
+    def _paint_static_rects(self, image, palette, dpr, rects, without, *, scrolled=False) -> bool:
         """Redraw logical ``rects`` of ``image`` at the current view.
 
         One painter pass over their bounding box, culled by the rectangles
@@ -223,10 +224,16 @@ class TimelineStaticDamageMixin:
         """
         width, height = image.width(), image.height()
         boxes = []
+        captions_end = self._track_viewport().bottom() + (0 if scrolled else 1)
         for rect in rects:
             # Whole device pixels: the patch must sit on the full picture's grid.
             left = max(0, math.floor(rect.left() * dpr))
             top = max(0, math.floor(rect.top() * dpr))
+            # Only an integer-pixel scroll already has the correct clipped
+            # caption edge. Leave that shared device pixel in place instead
+            # of expanding the full-width video patch into the last text row.
+            if scrolled and rect.top() == captions_end:
+                top = math.ceil(captions_end * dpr)
             right = min(width, math.ceil((rect.right() + 1) * dpr))
             bottom = min(height, math.ceil((rect.bottom() + 1) * dpr))
             if right > left and bottom > top:
@@ -250,7 +257,6 @@ class TimelineStaticDamageMixin:
         logical = to_logical(bounds)
         region = QRegion()
         rows = QRegion()
-        captions_end = self._track_viewport().bottom() + 1
         for box in boxes:
             area = to_logical(box).toAlignedRect()
             region |= QRegion(area.adjusted(-1, -1, 1, 1))
@@ -264,6 +270,12 @@ class TimelineStaticDamageMixin:
         painter = QPainter(scratch)
         painter.setFont(self.font())
         painter.translate(-canvas.left() / dpr, -canvas.top() / dpr)
+        # Outward rounding to whole device pixels can extend a caption-only
+        # patch into the pinned filmstrip at fractional DPI. Cull against the
+        # original logical edge, retaining the pixel-aligned blit below.
+        viewport = self._track_viewport()
+        if not scrolled and all(viewport.contains(QRectF(rect)) for rect in rects):
+            logical = logical.intersected(viewport)
         self._static_patch_rect = logical
         self._static_patch_region = region
         try:
@@ -315,7 +327,7 @@ class TimelineStaticDamageMixin:
             left, right = math.floor(self._time_to_x(span[0])) - 32, math.ceil(self._time_to_x(span[1])) + 32
             columns = QRegion(QRect(0, 0, self.TRACK_HEADER_WIDTH, self.height())) | QRegion(QRect(left, 0, right - left + 1, self.height()))
             rows = QRegion()
-            for rect in (*self._video_track_rects().values(), *self._audio_track_rects().values()):
+            for rect in (*self._lanes_with_rows().values(), *self._audio_track_rects().values()):
                 rows |= QRegion(rect.toAlignedRect().adjusted(0, 0, self._render_extra_px, 0))
             rows &= columns & QRegion(self._picture_rect())
         if rows.isEmpty():
@@ -426,7 +438,7 @@ class TimelineStaticDamageMixin:
                 if (cue := self._timeline_cue_by_id.get(key)) is not None:
                     left, right = self._time_to_x(cue.start_ms) - 8, self._time_to_x(cue.end_ms) + 8
                     region |= QRegion(QRectF(left, row.top(), right - left, row.height()).toAlignedRect())
-            region &= QRegion(self._picture_rect())
+            region &= QRegion(self._track_viewport().toAlignedRect()) & QRegion(self._picture_rect())
         return region
 
     def _damage_changed_translations(self) -> None:
@@ -448,6 +460,20 @@ class TimelineStaticDamageMixin:
             region = self._translation_region([key for key, text in now.items() if known.get(key, now) != text])
             if not region.isEmpty():
                 self.update(region)
+
+    def repaint_published_captions(self) -> None:
+        """Show a local edit immediately, without blitting unrelated media.
+
+        Only a stationary, unshifted picture shares widget coordinates.
+        During follow, zoom, relayout or a full invalidation paint as usual.
+        """
+        view = self._picture_view()
+        if (view and not view[3] and self._static_damage is not None
+                and not self._static_damage.isEmpty()
+                and self._static_layout_sig == self._static_layout_signature()):
+            self.repaint(self._static_damage)
+        else:
+            self.repaint()
 
     def _damage_time_span(self, start_ms, end_ms) -> None:
         """Damage all subtitle rows (and the translation row) between two times."""

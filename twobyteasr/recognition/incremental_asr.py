@@ -14,7 +14,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping
 
-from ..system.processes import popen_hidden_subprocess
+from ..system.processes import popen_hidden_subprocess, stop_process_tree
+from ..storage.atomic_files import write_text_atomic
 from ..system.resource_governor import GLOBAL_RESOURCE_GOVERNOR, ResourceGovernor, ResourceKind
 from ..storage.runtime_cache import CacheIdentity, GLOBAL_RUNTIME_CACHE, RuntimeCacheManager
 
@@ -278,7 +279,6 @@ class IncrementalASRPipeline:
                         generation_ms=record.elapsed_ms,
                         completed=True,
                     )
-                    self._emit(spec, rows, reused=False)
                 except BaseException as exc:
                     record.status = "CANCELLED" if isinstance(exc, InterruptedError) or self.cancelled() else "FAILED"
                     record.error = str(exc)
@@ -287,6 +287,11 @@ class IncrementalASRPipeline:
                     if record.status == "CANCELLED":
                         self.cache_manager.record_cancel(f"{self.identity.key}:{spec.index}")
                     raise
+                # A response may race cancellation. Keep the completed chunk for
+                # the next run, but do not publish it or report success now.
+                self._raise_if_cancelled()
+                self._emit(spec, rows, reused=False)
+        self._raise_if_cancelled()
         return tuple(all_cues)
 
     def _emit(self, spec: ASRChunkSpec, rows: tuple[dict[str, object], ...], *, reused: bool) -> None:
@@ -315,12 +320,13 @@ class IncrementalASRPipeline:
                 continue
             try:
                 relative_start = max(0.0, float(raw.get("start") or 0.0))
-                relative_end = max(relative_start + 0.02, float(raw.get("end") or chunk_seconds))
+                relative_end = float(raw.get("end") or chunk_seconds)
             except (TypeError, ValueError):
                 relative_start, relative_end = 0.0, chunk_seconds
-            start_ms = spec.start_ms + round(min(chunk_seconds, relative_start) * 1000)
+            start_ms = min(spec.end_ms - 1, spec.start_ms + round(min(chunk_seconds, relative_start) * 1000))
             end_ms = spec.start_ms + round(min(chunk_seconds, relative_end) * 1000)
-            end_ms = max(start_ms + 20, min(spec.end_ms, end_ms))
+            if end_ms <= start_ms:
+                end_ms = min(spec.end_ms, start_ms + 20)
             stable = hashlib.sha256(
                 f"{self.identity.key}:{spec.index}:{row_index}".encode("utf-8")
             ).hexdigest()[:20]
@@ -384,7 +390,7 @@ class IncrementalASRPipeline:
         try:
             while process.poll() is None:
                 if self.cancelled():
-                    process.kill()
+                    stop_process_tree(process)
                     raise InterruptedError("ASR chunk extraction cancelled")
                 time.sleep(0.03)
             if process.returncode != 0 or not temporary.is_file() or temporary.stat().st_size <= 44:
@@ -424,9 +430,7 @@ class IncrementalASRPipeline:
             "chunks": [asdict(records[index]) for index in sorted(records)],
         }
         with self._manifest_lock:
-            temporary = self.manifest_path.with_name(f".{self.manifest_path.name}.{uuid.uuid4().hex}.tmp")
-            temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            os.replace(temporary, self.manifest_path)
+            write_text_atomic(self.manifest_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
     def _raise_if_cancelled(self) -> None:
         if self.cancelled():
@@ -463,7 +467,17 @@ def split_chunk_overlaps(
         if current_start >= previous_end:
             continue
         seam = number((current_start + previous_end) / 2)
-        seam = max(number(previous[start_key]) + margin, min(number(current[end_key]) - margin, seam))
+        left, right = number(previous[start_key]), number(current[end_key])
+        if right - left < 2 * margin:
+            # A short reply can fall wholly inside the other chunk's tail.
+            # Split the available span in source order instead of imposing
+            # two 20 ms margins that would invert the reply.
+            tick = 1 if number is int else .001
+            if right - left < 2 * tick:
+                right = current[end_key] = max(previous_end, left + 2 * tick)
+            seam = number((left + right) / 2)
+        else:
+            seam = max(left + margin, min(right - margin, seam))
         previous[end_key] = seam
         current[start_key] = seam
         seams += 1

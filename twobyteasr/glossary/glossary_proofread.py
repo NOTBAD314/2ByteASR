@@ -620,6 +620,7 @@ class ConflictPanel(QFrame):
 
 class _ReviewThread(QThread):
     ready = Signal(object)
+    ai_slice = Signal(object, object, object)
     failed = Signal(str)
     progress = Signal(int, int)
     partial = Signal(object, object)  # result, cue ids of one local chunk
@@ -628,6 +629,7 @@ class _ReviewThread(QThread):
     # minutes): a whole-transcript local match now reports per chunk, from
     # the top, so the first rows fill in while the rest is matched.
     LOCAL_CHUNK = 160
+    AI_DISPLAY_CHUNK = 48
 
     def __init__(self, project, cue_ids, snapshot, settings, use_ai, parent, stand_in=None):
         super().__init__(parent)
@@ -638,12 +640,38 @@ class _ReviewThread(QThread):
         self.stand_in = stand_in
         self.chunked = False
 
+    def _deliver(self, result):
+        """Bound GUI merge work independently of the provider's batch size.
+
+        The service has already validated the whole answer. One slice at a
+        time can be in flight. The next starts after the GUI returns to its
+        event loop. Cancellation also breaks the wait during window shutdown.
+        """
+        from threading import Event
+        from .studio_glossary_service import GlossaryReviewPreview
+        ids = self.inputs[1]
+        size = self.AI_DISPLAY_CHUNK
+        if not self.use_ai or len(ids) <= size or result is None:
+            self.ready.emit(result)
+            return
+        hits = {}
+        for hit in result.hits:
+            hits.setdefault(hit.target_key, []).append(hit)
+        for start in range(0, len(ids), size):
+            self.token.raise_if_cancelled()
+            chunk = ids[start:start + size]
+            part = GlossaryReviewPreview(tuple(hit for key in chunk for hit in hits.get(key, ())), result.receipt)
+            done = Event()
+            self.ai_slice.emit(part, (set(chunk), start + len(chunk)), done)
+            while not done.wait(.05):
+                self.token.raise_if_cancelled()
+
     def run(self):
         try:
             if self.stand_in is not None:  # the tutorial's offline stand-in for the AI request
                 result = self.stand_in(*self.inputs, cancel_token=self.token)
                 self.token.raise_if_cancelled()
-                self.ready.emit(result)
+                self._deliver(result)
                 return
             from .studio_glossary_service import preview_glossary_correction
             from ..storage.project_stage_history import record_stage
@@ -681,7 +709,7 @@ class _ReviewThread(QThread):
             outcome = state if state in {"partial", "failed"} else ("suggestion" if result.hits else "unchanged")
             record_stage(getattr(project, "project_id", ""), "proofread", outcome,
                          suggested=len(result.hits), checked=len(cue_ids))
-            self.ready.emit(result)
+            self._deliver(result)
         except Exception as exc:
             if self.stand_in is None:
                 from ..storage.project_stage_history import record_stage
@@ -721,8 +749,12 @@ _USER_INPUT = {"until": 0.0, "token": None, "beat": None, "timer": None}
 
 
 def _user_input(_watched, event):
-    if _RESPONSIVE["count"] and (event.type() != QEvent.Type.MouseMove or event.buttons()):
-        _USER_INPUT["until"] = time.monotonic() + 0.25
+    if event.type() != QEvent.Type.MouseMove or event.buttons():
+        if _RESPONSIVE["count"]:
+            _USER_INPUT["until"] = time.monotonic() + 0.25
+        if _RESPONSIVE["visible"]:
+            from ..playback.playback_gc_budget import note_gui_interaction
+            note_gui_interaction()
     return False
 
 
@@ -761,6 +793,9 @@ def _window_first(handler):
     2026-12-08: with a check still running next to it, showing one batch of results froze
     the window for 0.3-0.9 s (11,600 terms) - the same work takes a few ms alone."""
     def run(*args, **kwargs):
+        if _RESPONSIVE["visible"]:
+            from ..playback.playback_gc_budget import note_gui_interaction
+            note_gui_interaction()
         _USER_INPUT["until"] = max(_USER_INPUT["until"], time.monotonic() + 5.0)
         try:
             return handler(*args, **kwargs)
@@ -914,6 +949,39 @@ class _StutterThread(QThread):
             self.ready.emit(result)
 
 
+class _StudioSave(QObject):
+    """Let the normal Studio queue own saves while the result page waits."""
+    finished = Signal()
+
+    def __init__(self, studio, project, path, parent):
+        super().__init__(parent)
+        self.studio, self.project, self.path = studio, project, path
+        self.running = False
+        self.error = ""
+
+    def isRunning(self):
+        return self.running
+
+    def start(self):
+        from ..projects.project_disk import path_key
+        from ..projects.studio_save import request_formal_save
+        from ..projects.studio_project import save_project
+        self.running = True
+        session = self.studio.session
+        if (session.project is self.project and session.project_path
+                and path_key(session.project_path) == path_key(self.path)):
+            request = request_formal_save(self.studio.project_controller, save_project_fn=save_project,
+                                          message_box_fn=None, interactive=False, on_finished=self.complete)
+            if request is not None or not self.running:
+                return
+        self.complete(None, RuntimeError("无法保存到当前工程，请返回工作台检查保存状态。"))
+
+    def complete(self, path, error):
+        self.error = (str(error) or type(error).__name__) if error is not None else ""
+        self.running = False
+        self.finished.emit()
+
+
 class _SaveThread(QThread):
     """Write a private snapshot while the proofreading page keeps editing."""
     done = Signal(str)
@@ -947,6 +1015,8 @@ class _SaveThread(QThread):
             frozen = copy.deepcopy(payload)
         super().__init__(parent)
         self.payload, self.path = frozen, path
+        self.base = getattr(project, '_studio_disk_version', None)
+        self.disk_version = None
         self.error = ''
 
     def _materialize_snapshot(self):
@@ -958,8 +1028,11 @@ class _SaveThread(QThread):
     def run(self):
         try:
             from ..projects.studio_project import save_project
+            from ..projects.project_disk import writing
             project = self._materialize_snapshot()
-            save_project(project, self.path, compact=True, owned=True)
+            with writing(self.path, self.base) as ticket:
+                save_project(project, self.path, compact=True, owned=True)
+                self.disk_version = ticket.receipt()
             self.done.emit("")
         except Exception as exc:  # reported in the page
             self.error = str(exc) or type(exc).__name__
@@ -1740,9 +1813,9 @@ class GlossaryProofreadPage(QWidget):
         self._rematch_timer.timeout.connect(self._rematch_changed)
         self._build()
         self.refresh_theme_palette()
-        # Normally already loaded after Studio opened its project.
-        from ..subtitle_rules.stutter_cleanup import warm_text_analysis
-        warm_text_analysis()
+        # StudioReadiness already schedules dictionary preparation at idle.
+        # A second, unconditional start here competes for the interpreter
+        # during first paint. Standalone pages load it in their local checks.
 
     # compatibility views ----------------------------------------------
     @property
@@ -2088,10 +2161,11 @@ class GlossaryProofreadPage(QWidget):
         translation.setContentsMargins(0, 0, 0, 0)
         translation.setSpacing(6)
         self.translation_card = translation_page
-        from .translation_terms_ui import TranslationTermsWidget
+        from .translation_terms_ui import TranslationTermsWidget, captions_of
         from .translation_terms import policy_of
         self.translation_term_libraries = TranslationTermsWidget(
-            lambda: policy_of(self._live_project()[0]), self._store_translation_terms, self)
+            lambda: policy_of(self._live_project()[0]), self._store_translation_terms, self,
+            context=lambda: captions_of(self._live_project()[0]))
         self.translation_term_libraries.setObjectName("proofreadTranslationTerms")
         self.translation_term_libraries.layout().setDirection(QBoxLayout.Direction.TopToBottom)
         self.translation_term_libraries.layout().setSpacing(6)
@@ -2935,7 +3009,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if studio is not None and project is not studio.session.project:
             raise ValueError('Proofreading must bind the open Studio document')
         if not self.settle_writes():
-            return  # the user keeps the unsaved edits of the open project
+            return False  # the user keeps the unsaved edits of the open project
+        self._save_to_result = studio is None
         self._rematch_timer.stop()
         if getattr(self, "_local_timer", None) is not None:
             self._local_timer.stop()
@@ -3063,12 +3138,13 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._start_stutter(live)
 
     def _bind_stack(self, stack):
-        previous = self._stack
+        previous = self._live_stack()
         if previous is stack:
             self._update_undo_buttons()
             return
         if previous is not None:
-            for signal, slot in ((previous.indexChanged, self._stack_changed),
+            for signal, slot in ((getattr(previous, 'captionsIndexChanged', previous.indexChanged),
+                                  self._stack_changed),
                                  (previous.canUndoChanged, self._update_undo_buttons),
                                  (previous.canRedoChanged, self._update_undo_buttons)):
                 try:
@@ -3128,7 +3204,15 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
     def _text_entries(self, project=None):
         return self.text_targets.entries(project or self._live_project()[0])
 
-    def _text_lookup(self, project=None):
+    def _text_lookup(self, project=None, *, scope=None):
+        if scope is not None:
+            # UI keys may name a translation record rather than a project cue.
+            # Preserve the selected track / independent-import interpretation.
+            from ..studio.subtitle_text_targets import text_entries
+            ids = {self._by_id[key]['target'].cue_id for key in scope if key in self._by_id}
+            return {entry.key: entry for entry in text_entries(
+                project, mode=self.text_targets.mode_value(), tracks=self.text_targets.tracks(), cue_ids=ids)
+                if entry.key in scope}
         return {entry.key: entry for entry in self._text_entries(project)}
 
     def _prefer_both(self):
@@ -3599,7 +3683,12 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 issue['_allow_punctuation'] = edit_policy['punctuation']
                 if 'proposal_id' not in issue:
                     issue['proposal_id'] = uuid4().hex
-            row['issues'][:] = [issue for issue in row['issues'] if issue_allowed(issue, row['base'], edit_policy)
+            # An adopted proposal displaced by a manual edit must not hand
+            # its old button index to the next proposal. Stale anchors can
+            # be restored on undo but are never actionable.
+            row['issues'][:] = [issue for issue in row['issues']
+                               if (issue.get('stale') and issue.get('application_parts'))
+                               or issue_allowed(issue, row['base'], edit_policy)
                                or not edit_policy['cleanup'] and repetition_cleanup(issue, row['base'])]
             identity = row["cue_id"]
             if incremental:
@@ -3644,18 +3733,21 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 held_only.add(index)
             members.add(index)
         self._scope_members, self._scope_held_only = members, held_only
-        counted = {'all': set(), 'suggested': set(), 'pending': set(), 'changed': set()}
-        for row in self._rows:
-            identity = row['cue_id']
-            group = row.get('group_id', identity)
-            if self._filter_included.get(identity, False):
-                counted['all'].add(group)
-                for label, flag in zip(('suggested','pending','changed'), self._row_states.get(identity,(False,False,False))):
-                    if flag: counted[label].add(group)
-        counts = {label: len(values) for label, values in counted.items()}
+        if len(self._group_indices) != len(self._rows):
+            # Only linked bilingual rows need de-duplication. For one text
+            # per caption the incremental counters above are already exact.
+            counted = {'all': set(), 'suggested': set(), 'pending': set(), 'changed': set()}
+            for row in self._rows:
+                identity = row['cue_id']
+                group = row.get('group_id', identity)
+                if self._filter_included.get(identity, False):
+                    counted['all'].add(group)
+                    for label, flag in zip(('suggested','pending','changed'), self._row_states.get(identity,(False,False,False))):
+                        if flag: counted[label].add(group)
+            counts = {label: len(values) for label, values in counted.items()}
+            totals['changed'] = len({r.get('group_id',r['cue_id']) for r in self._rows if r['base'] != r['origin']})
+            totals['ignored'] = len({r.get('group_id',r['cue_id']) for r in self._rows if self._row_summaries.get(r['cue_id'],{}).get('ignored')})
         totals['captions'] = len(self._group_indices)
-        totals['changed'] = len({r.get('group_id',r['cue_id']) for r in self._rows if r['base'] != r['origin']})
-        totals['ignored'] = len({r.get('group_id',r['cue_id']) for r in self._rows if self._row_summaries.get(r['cue_id'],{}).get('ignored')})
         if records and project is not None:
             from ..projects.studio_runtime_state import state_for, DirtyDomain
             state = state_for(project)
@@ -3713,7 +3805,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             document = self._search_documents[identity]
             if needle and needle not in document and not any(alias in document for alias in aliases) and not (
                     raw == sticky_needle and identity in sticky):
-                if identity not in held:
+                if identity not in held and identity != self.list.editing():
                     continue
                 kept.add(identity)
             if self._filter_included.get(identity, False):
@@ -3915,7 +4007,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if project is None:
             self._set_status(tr("工程已关闭或被替换；本次没有修改字幕"))
             return 0
-        targets = self._text_lookup(project)
+        targets = self._text_lookup(project, scope=values)
         current = {key: entry.text for key, entry in targets.items()}
         stale = [cue_id for cue_id in values if current.get(cue_id) != self._by_id[cue_id]["base"]
                  or targets[cue_id].target != self._by_id[cue_id]['target']]
@@ -4038,6 +4130,24 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             from .proofread_retention import review_state
             project, _ = self._live_project()
             if project is not None and review_state(project)['round_id'] != getattr(self, '_review_round_id', ''):
+                # Undo/redo of a whole round can leave every cue unchanged.
+                # Invalidate queued signals even if the worker has just exited.
+                self._generation += 1
+                self._stutter_generation = getattr(self, '_stutter_generation', 0) + 1
+                self._queued = None
+                if self._worker is not None:
+                    self._worker.token.cancel()
+                    if self._worker_ai:
+                        self.ai_review_outcome = 'cancelled'
+                # The row cache includes uncommitted display data from all
+                # languages. Only the restored round owns these proposals.
+                self._text_row_cache = {}
+                self._by_id = {}
+                self._receipt = None
+                self._failed_review_targets = set()
+                self.retry_ai_button.hide()
+                self._term_conflicts = []
+                self.term_conflicts_button.hide()
                 self._build_rows(project, start_checks=False)
             self._sync_from_project(refresh_unchanged=True)
             project, studio = self._live_project()
@@ -4062,9 +4172,15 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                       else {'translation'} if translation_changed else {'original'})
             self._fill_libraries(project, keep=project.glossary_ids)
             self._reset_library_proposals(layers=layers)
-        targets = self._text_lookup(project)
+        # Only our own verified text-only command guarantees stable membership.
+        # External changes and undo must still detect added/removed subtitles.
+        scoped = bool(prepared) and cue_ids is not None and not refresh_unchanged
+        targets = self._text_lookup(project, scope=cue_ids if scoped else None)
+        if scoped and set(targets) != set(cue_ids):
+            scoped = False
+            targets = self._text_lookup(project)
         texts = {key: entry.text for key, entry in targets.items()}
-        if set(texts) != set(self._by_id):
+        if not scoped and set(texts) != set(self._by_id):
             # Captions were added or removed (Studio): rebuild, keep answers.
             decisions, origins = self._decisions(), {row["cue_id"]: row["origin"] for row in self._rows}
             self._build_rows(project)
@@ -4169,11 +4285,12 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if (project is None or (studio is not None and not getattr(self, '_save_to_result', False))
                 or not self._project_path):
             return
-        if self._save_thread is not None and self._save_thread.isRunning():
+        if self._save_thread is not None:
             self._save_again = True
             return
         try:
-            thread = _SaveThread(project, self._project_path, self)
+            thread = (_StudioSave(studio, project, self._project_path, self) if studio is not None
+                      else _SaveThread(project, self._project_path, self))
         except Exception as exc:
             self._save_error = str(exc) or type(exc).__name__
             self._set_status(tr("修改还在本页，但没有保存到工程文件：{reason}。可以再试一次保存（离开本页时也会再试）",
@@ -4182,15 +4299,15 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             return
         self._save_thread = thread
         saved_path = str(self._project_path)
-        owner = studio
-        saved_index = owner.undo_stack.index() if owner is not None else None
-        saved_revision = getattr(getattr(project, '_studio_state_runtime', None), 'revision', None)
         self.saving_changed.emit(True, saved_path, '')
 
         def done(error):
             if self._save_thread is thread:
                 self._save_thread = None
             self._save_error = error or ""
+            if (not error and studio is None and getattr(thread, 'disk_version', None)
+                    and getattr(project, '_studio_disk_version', None) == thread.base):
+                project._studio_disk_version = thread.disk_version
             if error:
                 self._set_status(tr("修改还在本页，但没有保存到工程文件：{reason}。可以再试一次保存（离开本页时也会再试）",
                                     reason=error[:200]))
@@ -4202,11 +4319,6 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 self._save_timer.start()
                 return
             if not error:
-                if (owner is not None and owner.project is project
-                        and str(getattr(owner, 'project_path', '')) == saved_path
-                        and owner.undo_stack.index() == saved_index
-                        and getattr(getattr(project, '_studio_state_runtime', None), 'revision', None) == saved_revision):
-                    owner.undo_stack.setClean()
                 self.status_label.setText(self.status_label.text().replace(
                     tr("工程已更新（自动保存中）"), tr("工程已自动保存")))
                 self.applied.emit(self._project_path)
@@ -5371,7 +5483,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         return [row["cue_id"] for row in self._rows if not self._speaker_hidden(row)]
 
     # libraries --------------------------------------------------------
-    def _store_translation_terms(self, value):
+    def _store_translation_terms(self, value, _source_ids=None):
         self._store_term_settings(policy=value)
 
     def _store_term_settings(self, **kwargs):
@@ -5909,7 +6021,16 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         from .proofread_rules import DECISIONS_KEY
         snapshot = self._snapshot
         records = [self.term_list.item(i).record for i in range(self.term_list.count())]
-        ready = lexicon_ready()
+        # lexicon_ready() also *starts* dictionary loading. An empty list
+        # never needs it. Keep this auxiliary check out of scrolling and
+        # the page transition without delaying any proofreading results.
+        if records and self.isVisible():
+            from ..playback.playback_gc_budget import recent_gui_interaction
+            from ..design.transitions import motion_playing
+            if recent_gui_interaction(.35) or motion_playing():
+                self._schedule_suspicious()
+                return
+        ready = bool(records) and lexicon_ready()
         held = getattr(self, '_suspicious_words', None)
         if held is None or held[0] is not snapshot or held[1] != ready:
             words = {(r.library_id, r.canonical): term_word_reasons(r.canonical, r.aliases)
@@ -6444,6 +6565,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         context_versions_at_run = review_context_versions(live, entries)
         versions_at_run = dict(self._cue_versions)
         project_identity = (id(live), str(live.project_id))
+        from .proofread_retention import review_state
+        round_at_run = review_state(live)['round_id']
         term_policy_at_run = copy.deepcopy(policy_of(live))
         scope = None if cue_ids is None else {cue_id for cue_id in cue_ids if cue_id in texts_at_run}
         if scope is not None and not scope:
@@ -6492,6 +6615,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             current, _studio_now = self._live_project()
             if current is None or (id(current), str(current.project_id)) != project_identity:
                 return
+            if round_at_run and review_state(current)['round_id'] != round_at_run:
+                return
             if (self._selected_ids() != self._library_ids or self._snapshot is None
                     or self._snapshot.digest != self._snapshot_digest):
                 return
@@ -6499,7 +6624,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._show_result(result, current, use_ai, texts_at_run, chunk_scope, versions_at_run,
                               revisions_at_run, context_versions_at_run, ai_source_note=ai_source_note)
 
-        def ready(result):
+        def ready(result, chunk=None):
             if generation != self._generation:
                 return
             if result is None:  # a chunked local match: every chunk was shown as it arrived
@@ -6508,6 +6633,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             current, _studio_now = self._live_project()
             if current is None or (id(current), str(current.project_id)) != project_identity:
                 self._set_status(tr("工程已切换，丢弃了旧的校对结果"))
+                return
+            if round_at_run and review_state(current)['round_id'] != round_at_run:
                 return
             edited = generation in getattr(self, '_term_edited_runs', ())
             if edited:
@@ -6524,11 +6651,23 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             if policy_of(current) != term_policy_at_run and any(entry.target.layer == 'translation' for entry in entries):
                 self._set_status(tr('术语库已修改，旧校对结果未应用；请重新检查'))
                 return
-            self._show_result(result, current, use_ai, texts_at_run, scope, versions_at_run, revisions_at_run,
+            applicable = scope if chunk is None else chunk[0]
+            self._show_result(result, current, use_ai, texts_at_run, applicable, versions_at_run, revisions_at_run,
                               context_versions_at_run, ai_source_note=ai_source_note)
+            if chunk is not None and chunk[1] < len(wanted):
+                self._set_status(tr("正在显示校对建议（{done}/{total}）…", done=chunk[1], total=len(wanted)))
+                return
             if use_ai:
                 state = (result.receipt or {}).get('run_state')
                 self.ai_review_outcome = state if state in {'partial', 'failed'} else 'complete'
+
+        def show_slice(result, chunk, acknowledged):
+            try:
+                if not worker.token.is_cancelled:
+                    ready(result, chunk)
+            finally:
+                # Give pending paint/input a turn before another result.
+                QTimer.singleShot(0, acknowledged.set)
 
         def failed(message):
             if generation != self._generation:
@@ -6557,6 +6696,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
 
         worker.progress.connect(progress)
         worker.partial.connect(_window_first(partial))
+        worker.ai_slice.connect(_window_first(show_slice))
         worker.ready.connect(_window_first(ready))
         worker.failed.connect(failed)
         worker.finished.connect(finished)
@@ -6592,7 +6732,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if receipt.get('request_errors') and not receipt.get('successful_cues'):
             failed_targets.update(texts_at_run if scope is None else scope)
         decisions = self._decisions()
-        targets = self._text_lookup(project)
+        conflict_keys = {item['target_id'] for item in getattr(self, '_term_conflicts', ())}
+        targets = self._text_lookup(project, scope=None if scope is None else set(scope) | conflict_keys)
         current = {key: entry.text for key, entry in targets.items()}
         from .translation_review import review_context_versions
         current_context = review_context_versions(project, targets.values()) if context_versions_at_run is not None else {}
@@ -6617,6 +6758,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         resolver = prepared_resolver(prefer_spellings(self._snapshot, self._active_choices()),
                                 script=self._glossary_script()) if self._snapshot is not None else None
         language_resolvers={}
+        edit_policy = self._effective_edit_policy()
         for hit in result.hits:
             from dataclasses import replace
             hit = replace(hit, cue_id=hit.target_key)
@@ -6650,7 +6792,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             issue = _issue(kind, hit.span, hit.original, hit.replacement, checked=False, reason=reason, hit=hit,
                            evidence="；".join(v for v in (hit.evidence, hit.missing_evidence) if v))
             issue['content_evidence_verified'] = bool(getattr(hit, 'content_evidence_verified', False))
-            issue['_allow_punctuation'] = self._effective_edit_policy()['punctuation']
+            issue['_allow_punctuation'] = edit_policy['punctuation']
             # A known whole-word alias remains a glossary correction even
             # when its spelling contains a repeated character.
             from ..subtitle_rules.chinese_script import fold
@@ -6676,6 +6818,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             fresh.setdefault(hit.cue_id, []).append(issue)
         from ..studio.studio_text_tools import TextOccurrence
         for pending in receipt.get("pending_rows", ()):
+            if scope is not None and pending.get('cue_id') not in scope:
+                continue
             if pending.get('state') == 'speech_review':
                 cue_id = pending.get('cue_id')
                 if still_valid(cue_id) and cue_id in self._by_id:
@@ -6802,11 +6946,16 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             and item['target_id'] in targets and targets[item['target_id']].text == item['current']
             and targets[item['target_id']].source_text == item['source_reference']]
         self._term_conflicts = retained_conflicts + [item for item in receipt.get('terminology_conflicts', ())
-            if still_valid(item['target_id']) and targets[item['target_id']].source_text == item['source_reference']]
+            if (scope is None or item['target_id'] in scope) and still_valid(item['target_id'])
+            and targets[item['target_id']].source_text == item['source_reference']]
         self._term_conflicts_project = id(project)
         self.term_conflicts_button.setVisible(bool(self._term_conflicts))
         if self._term_conflicts:
             bind_text(self.term_conflicts_button, '查看术语冲突（{count}）…', count=len(self._term_conflicts))
+        # An updated suggestion can leave the active filter. Keep an inline
+        # draft mounted until the user commits or cancels it.
+        if self.list.editing():
+            self._hold_row(self.list.editing())
         self._apply_filter(cue_ids=scope)
 
     def _show_term_conflicts(self):

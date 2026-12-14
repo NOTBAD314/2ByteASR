@@ -30,11 +30,12 @@ def commit_unit_result(studio,report,unit):
     if unit.get('input') and not input_matches(project,unit['input']):raise ValueError('重试范围或译文已被编辑；未覆盖新修改')
     path=getattr(studio,'project_path',None) or getattr(studio.session,'project_path',None)
     if path is None:raise ValueError('当前工程没有保存路径，不能清除失败状态')
-    from ..projects.studio_project import SubtitleProject,save_project
+    from ..projects.studio_project import SubtitleProject
+    from ..projects.project_disk import save_candidate
     candidate=SubtitleProject.from_dict(copy.deepcopy(project.to_dict()))
     result,replacements,translation=apply_unit(candidate,unit)
     # Save must succeed before a resolved unit becomes visible in any UI.
-    save_project(candidate,path)
+    save_candidate(project,candidate,path)
     from ..recognition.task_journal import record_optional_result
     record_optional_result(candidate,report,result,path)
     if replacements or translation is not None:

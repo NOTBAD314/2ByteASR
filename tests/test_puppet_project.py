@@ -130,9 +130,17 @@ def test_has_puppet_and_referenced_docs_look_inside_nests_and_survive_junk():
 
 @pytest.fixture
 def page(tmp_path, monkeypatch):
-    """A Studio page on a saved project with one video clip (as tests/test_mcp_layer_tools.py)."""
+    """A Studio page on a saved project: the film, and the film again on a track above, where the puppet goes."""
     from .studio_layers import studio
+    from twobyteasr.projects.studio_project import VideoTrack
+    from twobyteasr.timeline.studio_media_commands import media_graph_command
+    from twobyteasr.timeline.studio_media_pool import add_video_clip
     with studio(tmp_path, monkeypatch) as page:
+        def above(working):
+            working.video_tracks.append(VideoTrack('V2', 'V2', [], z_index=1))
+            add_video_clip(working, 'V2', working.media_pool[0].asset_id, timeline_in_ms=0, audio_enabled=False)
+        page.undo_stack.push(media_graph_command(page.project, '上层', above))
+        page.undo_stack.clear()
         yield page
 
 
@@ -143,7 +151,7 @@ def _clip_now(page, clip_id):
 
 def _push(page, sha, label=LABEL):
     from twobyteasr.studio.puppet_commands import set_puppet_command
-    track = page.project.video_tracks[0]
+    track = page.project.video_tracks[1]
     clip = track.clips[0]
     value = None if sha is None else bound(clip.effects, puppet_id='pup-1', doc_sha=sha)
     page.undo_stack.push(set_puppet_command(page.project, track.id, clip.id, value, label))

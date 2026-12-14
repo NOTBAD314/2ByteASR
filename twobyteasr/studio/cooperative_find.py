@@ -9,7 +9,7 @@ from PySide6.QtCore import QTimer, Qt
 from ..diagnostics.text_work import TextWork, count
 from ..i18n import bind_text, tr
 from ..projects.document_read import read_records_only
-from .subtitle_text_targets import iter_text_entries, scope_entries
+from .subtitle_text_targets import displayed_entries, iter_text_entries, scope_entries
 from .studio_text_tools import match_text_entries, _compile_needle, SCOPE_ALL
 from .text_search_snapshot import TextSnapshot, text_key
 
@@ -101,6 +101,8 @@ class CooperativeFind:
             # Matching and all result preparation below remain budgeted.
             with work.activate('snapshot'):
                 entries=tuple(iter_text_entries(project,mode=mode,tracks=tracks))
+                # 添加标点: match the automatic 、。 the picture shows (2026-12-13, user).
+                entries=displayed_entries(project,entries)
             snapshot=TextSnapshot(key,entries,mode,tuple(sorted(tracks)) if tracks is not None else None)
             self._text_snapshot=snapshot
         self.text_targets._count=len(snapshot.entries)

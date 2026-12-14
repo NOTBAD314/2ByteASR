@@ -3501,6 +3501,7 @@ class StudioStyleController:
         *,
         selected_ids: set[str] | None = None,
         selection_scope: SelectionScope | None = None,
+        selection_refresh: bool = False,
     ) -> None:
         page = self.page
         if getattr(page, '_close_requested', False):
@@ -3522,6 +3523,8 @@ class StudioStyleController:
             if (_index < 0 and draft['project'] is self.session.project
                     and draft['cue_id'] == self.session.selected_cue_id):
                 return
+            if self._control_baseline:
+                self._control_baseline.pop('selection_inputs', None)
             self._edit_draft = None
             page._style_debounce_timer.stop()
         if _index >= 0 and not page._updating_style_ui:
@@ -3541,12 +3544,36 @@ class StudioStyleController:
                     control.setEnabled(not paired or layer.currentData() == 'group')
                     if paired: bind_text(control, '双语位置与对齐：先选择「整组」', property='toolTip')
         summary = getattr(page, 'style_scope_summary', None)
+        scope = None
         if summary is not None:
             from ..studio.presentation_scope import capture_scope, describe_scope
-            summary.setText(describe_scope(page, capture_scope(page)))
+            scope = capture_scope(page)
+            summary.setText(describe_scope(page, scope))
         self._update_single_cue_scope_hint()
         if style is None:
             return
+        # A selection already bound the transform overlay and motion target.
+        # For an unchanged plain style, keep the actual controls and their
+        # rounded baseline. Only the target ID and preview text have changed.
+        inputs = None
+        if (selection_refresh and cue is not None and scope is not None and layer is not None
+                and scope.layer == 'original'
+                and not (cue.appearance_override.keys() - {'manual_punctuation_epoch', 'text_alignment', 'punctuation_no_end_mark'})
+                and not cue.transform and not self.session.project.style_recipes
+                and not getattr(page, '_style_application_busy', False)):
+            from ..projects.studio_runtime_state import state_for
+            project = self.session.project
+            targets = scope.cue_ids if len(scope.cue_ids) > 1 else ()
+            inputs = (style, paired, cue.effect_id, scope.scope, targets, state_for(project).presentation_revision,
+                      project.render_settings.get('play_res_x'), project.render_settings.get('play_res_y'))
+            baseline = self._control_baseline
+            if (baseline and baseline['project'] is project and not baseline['edited_fields']
+                    and baseline.get('selection_inputs') == inputs
+                    and self._inspector_values(style) == page._style_loaded_values):
+                baseline['cue_id'] = cue.id
+                if hasattr(page, 'style_preview'):
+                    page.style_preview.set_sample_text(self._preview_cue_text())
+                return
         page._updating_style_ui = True
         # Blocking the controls (not only the slot guard) prevents polar X/Y
         # synchronization and other observers from reading a half-loaded row.
@@ -3731,6 +3758,7 @@ class StudioStyleController:
             self._control_baseline = {
                 "project": self.session.project,
                 "cue_id": self.session.selected_cue_id,
+                "selection_inputs": inputs,
                 "style": page._style_from_controls(style),
                 "shadow": self._shadow_from_controls(),
                 "glow": self._glow_from_controls(),
@@ -3980,6 +4008,8 @@ class StudioStyleController:
         }}
 
     def _apply_property_changes(self):
+        if self._control_baseline:
+            self._control_baseline.pop('selection_inputs', None)
         from .scoped_style import property_patch, style_patch_command
         page = self.page
         from ..studio.presentation_scope import capture_scope

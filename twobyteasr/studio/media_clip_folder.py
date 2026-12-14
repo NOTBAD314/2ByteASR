@@ -27,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import zlib
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
 
 from ..design.timeline_theme import TimelinePalette, mix
@@ -38,6 +38,7 @@ BRIDGE_REACH = 14.0        # how far a bridge runs under each neighbouring clip
 INK_LINE = 4.0             # source-colour line under video thumbnails
 CELL_GAP = 2.0
 PILL_HEIGHT = 19.0
+FOLD_WIDTH = 22.0                           # the pill's head when it holds a puppet's arrow instead of the dot
 PILL_MIN_CLIP_HEIGHT = 34.0
 SELECTION_WIDTH = 2.0
 
@@ -253,9 +254,44 @@ def _pill_font(painter: QPainter, point_size: float) -> QFont:
     return font
 
 
+def fold_rect(body: QRectF, view_left: float, view_right: float) -> QRectF:
+    """Where a puppet clip's arrow is: the head of its name pill, or a chip of its own on a card
+    too low or too narrow for the pill. Empty when not even that fits."""
+    left, right = max(body.left(), view_left), min(body.right(), view_right)
+    if body.height() >= PILL_MIN_CLIP_HEIGHT and right - left >= 34.0 + 12.0:
+        return QRectF(left + 6.0, body.top() + 5.0, FOLD_WIDTH, PILL_HEIGHT)
+    side = min(17.0, body.height() - 4.0)
+    if side < 13.0 or right - left < side + 4.0:
+        return QRectF()
+    return QRectF(left + min(6.0, (right - left - side) / 2.0), body.center().y() - side / 2.0, side, side)
+
+
+def _paint_fold(painter: QPainter, rect: QRectF, colors: MediaColors, opened: bool) -> None:
+    """The arrow in ``rect``: to the right while the clip's rows are folded, down while they are open."""
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(QPen(colors.text, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    x, y = rect.center().x(), rect.center().y()
+    points = ((x - 3.5, y - 1.75), (x, y + 1.75), (x + 3.5, y - 1.75)) if opened else (
+        (x - 1.75, y - 3.5), (x + 1.75, y), (x - 1.75, y + 3.5))
+    painter.drawPolyline([QPointF(*point) for point in points])
+
+
 def paint_name_pill(painter: QPainter, shape: ClipShape, colors: MediaColors, label: str,
-                    detail: str, view_left: float, view_right: float, point_size: float = 8.0) -> None:
-    """Frosted pill with a source dot; sticks to the viewport's left edge."""
+                    detail: str, view_left: float, view_right: float, point_size: float = 8.0,
+                    fold: bool | None = None) -> None:
+    """Frosted pill with a source dot; sticks to the viewport's left edge.
+
+    ``fold`` (a puppet clip): an arrow instead of the dot, True while its rows are open."""
+    if fold is not None and (chip := fold_rect(shape.body, view_left, view_right)).height() < PILL_HEIGHT:
+        if not chip.isEmpty():
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(colors.pill)
+            painter.drawRoundedRect(chip, chip.height() / 2.0, chip.height() / 2.0)
+            _paint_fold(painter, chip, colors, fold)
+            painter.restore()
+        return
     if shape.body.height() < PILL_MIN_CLIP_HEIGHT:
         return
     font = _pill_font(painter, point_size)
@@ -267,7 +303,8 @@ def paint_name_pill(painter: QPainter, shape: ClipShape, colors: MediaColors, la
         return
     label_width = metrics.horizontalAdvance(label)
     detail_width = metrics.horizontalAdvance(detail) if detail else 0.0
-    full = 18.0 + label_width + (detail_width + 8.0 if detail else 0.0) + 9.0
+    head = 18.0 if fold is None else FOLD_WIDTH
+    full = head + label_width + (detail_width + 8.0 if detail else 0.0) + 9.0
     width = min(full, room)
     pill = QRectF(left, shape.body.top() + 5.0, width, PILL_HEIGHT)
     painter.save()
@@ -275,12 +312,15 @@ def paint_name_pill(painter: QPainter, shape: ClipShape, colors: MediaColors, la
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(colors.pill)
     painter.drawRoundedRect(pill, PILL_HEIGHT / 2.0, PILL_HEIGHT / 2.0)
-    painter.setBrush(colors.ink)
-    painter.drawEllipse(QRectF(pill.left() + 7.0, pill.center().y() - 3.0, 6.0, 6.0))
+    if fold is None:
+        painter.setBrush(colors.ink)
+        painter.drawEllipse(QRectF(pill.left() + 7.0, pill.center().y() - 3.0, 6.0, 6.0))
+    else:
+        _paint_fold(painter, fold_rect(shape.body, view_left, view_right), colors, fold)
     painter.setFont(font)
     painter.setPen(colors.text)
     show_detail = bool(detail) and width >= full
-    text_left = pill.left() + 18.0
+    text_left = pill.left() + head
     text_width = pill.right() - 9.0 - text_left - (detail_width + 8.0 if show_detail else 0.0)
     painter.drawText(
         QRectF(text_left, pill.top(), max(4.0, text_width), pill.height()),

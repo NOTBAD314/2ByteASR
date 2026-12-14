@@ -8,6 +8,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import pytest
 from PySide6.QtGui import QUndoStack
 from tests.test_subtitle_translation import make_project, FakeProvider
+from tests.test_multilingual_terms import store    # noqa: F401 - fixture: an isolated personal glossary
 from twobyteasr.glossary.translation_terms import KEY, normalize, relevant, violations
 from twobyteasr.subtitle_rules import subtitle_translation as st
 from twobyteasr.projects.studio_project import save_project, load_project
@@ -236,23 +237,26 @@ def test_localized_review_reasons_remain_plain_persistable_data():
     assert marshal.loads(marshal.dumps(record))==record
 
 
-def test_real_library_editor_can_disable_translation_without_changing_source_selection(tmp_path):
+def test_real_library_editor_can_disable_translation_without_changing_source_selection(store, tmp_path):
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QApplication, QWidget, QDialogButtonBox
-    from twobyteasr.glossary.translation_terms_ui import project_widget, TranslationTermsDialog
+    from PySide6.QtWidgets import QApplication, QWidget
+    from twobyteasr.glossary.term_window import TermWindow
+    from twobyteasr.glossary.translation_terms_ui import project_widget
     app=QApplication.instance() or QApplication([])
-    p=project();stack=QUndoStack();parent=QWidget()
+    library=store.create_learned_content('译名')
+    p=project();p.generation_metadata[KEY]=dict(enabled=True,concept_library_ids=[library])
+    stack=QUndoStack();parent=QWidget()
     page=SimpleNamespace(project=p,session=SimpleNamespace(project=p,undo_stack=stack),_changed=lambda:None)
     widget=project_widget(page,parent)
     def edit():
         dialog=QApplication.activeModalWidget()
-        assert isinstance(dialog,TranslationTermsDialog)
-        assert dialog.source.currentData()=='ja' and dialog.target.currentData()=='zh-Hans'
-        dialog.enabled.setChecked(False)
-        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok).click()
+        assert isinstance(dialog,TermWindow)
+        assert (dialog.source_language,dialog.target_language)==('ja','zh-Hans')
+        dialog.rows[library].translate.setChecked(False)
+        dialog.use_button.click()
     QTimer.singleShot(20,edit);widget.edit()
     assert not p.generation_metadata[KEY]['enabled'] and p.glossary_ids==['original-library']
-    assert p.generation_metadata[KEY]['selected_ids']==['jp'] and stack.count()==1
+    assert p.generation_metadata[KEY]['concept_library_ids']==[] and stack.count()==1
     loaded=load_project(save_project(p,tmp_path/'disabled.2byteproj'))
     assert loaded.generation_metadata[KEY]==p.generation_metadata[KEY]
     stack.undo();assert p.generation_metadata[KEY]['enabled']

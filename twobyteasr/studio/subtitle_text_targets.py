@@ -52,6 +52,66 @@ class TextEntry:
         return self.target.key
 
 
+@dataclass(frozen=True)
+class DisplayedTextEntry(TextEntry):
+    """An original caption as 添加标点 shows it (2026-12-13, user): Find matches the
+    automatic 、。 on the picture; ``stored`` and ``end_mark`` turn a replacement back
+    into the manuscript (:func:`stored_values`)."""
+    stored: str = ""
+    end_mark: bool = True
+
+
+def displayed_entries(project, entries):
+    """Under 添加标点, original captions as the picture shows them; other entries unchanged."""
+    from ..subtitle_rules.punctuation_style import add_mode_display, add_mode_editing, cue_end_mark, display_options
+    entries = tuple(entries)
+    if not add_mode_editing(project):
+        return entries
+    from ..projects.document_read import read_cues
+    wanted = {e.target.cue_id for e in entries if e.target.storage == 'cue' and e.target.layer == 'original'}
+    flags = {cue.id: cue_end_mark(cue) for cue in read_cues(project) if cue.id in wanted}
+    options = display_options(project)
+    # 10,000 captions take ~0.2 s to style; a search after one edit restyles only that caption.
+    key = (options['language'], options['protected_terms'], options['math'])
+    cache = vars(project).get('_add_mode_display_cache')
+    if cache is None or cache[0] != key or len(cache[1]) > 100_000:
+        cache = vars(project)['_add_mode_display_cache'] = (key, {})
+    known = cache[1]
+    shown = []
+    for entry in entries:
+        mark = flags.get(entry.target.cue_id) if entry.target.storage == 'cue' and entry.target.layer == 'original' else None
+        if mark is not None:
+            text = known.get((entry.text, mark))
+            if text is None:
+                text = known[entry.text, mark] = add_mode_display(entry.text, end_mark=mark, **options)
+            entry = DisplayedTextEntry(entry.target, text, entry.start_ms, entry.end_ms, entry.speaker_id,
+                                       entry.source_text, entry.source_cue_id, entry.source_language, entry.text, mark)
+        shown.append(entry)
+    return tuple(shown)
+
+
+def stored_values(project, values, entries):
+    """(values, entries, end_marks) for :func:`text_edit_submission.submit_text_changes`.
+
+    Values typed against :class:`DisplayedTextEntry` texts become manuscript values;
+    ``end_marks`` holds the captions whose automatic final mark a replacement turned
+    off (or back on)."""
+    from ..subtitle_rules.punctuation_style import display_options, stored_from_display
+    values, plain, marks, options = dict(values), dict(entries), {}, None
+    for key, entry in entries.items():
+        if not isinstance(entry, DisplayedTextEntry):
+            continue
+        plain[key] = TextEntry(entry.target, entry.stored, entry.start_ms, entry.end_ms, entry.speaker_id,
+                               entry.source_text, entry.source_cue_id, entry.source_language)
+        if key not in values:
+            continue
+        options = options or display_options(project)
+        values[key], mark = stored_from_display(entry.stored, values[key], end_mark=entry.end_mark, **options)
+        if mark != entry.end_mark:
+            marks[entry.target.cue_id] = mark
+    return values, plain, marks
+
+
 def discover_text_targets(project):
     """Track picker metadata without building text views or statuses."""
     from ..design.gui_slices import finish

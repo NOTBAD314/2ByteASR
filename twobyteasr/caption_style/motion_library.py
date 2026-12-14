@@ -6,13 +6,13 @@ import copy
 import json
 import os
 import re
-import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
 from .effect_dsl import builtin_effects, validate_effect
 from ..projects.studio_project import studio_data_root
+from ..storage import kept_copy
 
 
 @dataclass(frozen=True)
@@ -150,8 +150,7 @@ class MotionPresetStore:
         if not self.path.is_file():
             return {"schema_version": 1, "favorites": [], "presets": []}
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
-            return payload if isinstance(payload, dict) else {}
+            return kept_copy.load(self.path) or {}
         except (OSError, ValueError, TypeError):
             return {}
 
@@ -187,26 +186,14 @@ class MotionPresetStore:
         return {**system, **self.load_user()}
 
     def _write(self, presets: Mapping[str, MotionPreset], favorites: set[str]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary = tempfile.mkstemp(prefix=".motion-presets.", suffix=".tmp", dir=str(self.path.parent))
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-                json.dump({
-                    "schema_version": 1,
-                    "favorites": sorted(favorites),
-                    "presets": [
-                        {key: value for key, value in asdict(preset).items() if key not in {"system", "favorite"}}
-                        for preset in presets.values() if not preset.system
-                    ],
-                }, stream, ensure_ascii=False, indent=2)
-                stream.write("\n")
-                stream.flush(); os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
-        finally:
-            try:
-                os.unlink(temporary)
-            except OSError:
-                pass
+        kept_copy.write_json(self.path, {
+            "schema_version": 1,
+            "favorites": sorted(favorites),
+            "presets": [
+                {key: value for key, value in asdict(preset).items() if key not in {"system", "favorite"}}
+                for preset in presets.values() if not preset.system
+            ],
+        })
 
     def upsert(self, preset: MotionPreset) -> None:
         preset.validate()

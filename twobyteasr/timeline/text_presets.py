@@ -170,6 +170,12 @@ def turned(layer, was):
     if vertical == was:
         return layer
     layer = deep(layer)
+    keys = layer['doc']['keys']
+    wide, high = keys.pop('frame.w', None), keys.pop('frame.h', None)
+    if wide:
+        keys['frame.h'] = wide
+    if high:
+        keys['frame.w'] = high
     _turn_plate(layer['doc'])
     for item in layer['doc']['animators']:
         kind = item['preset'] and item['preset']['kind']

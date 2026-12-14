@@ -248,3 +248,32 @@ def test_seal_undo_merge_separates_text_runs_of_one_caption():
     assert project.cues[0].text == 'one two three'
     stack.undo()
     assert project.cues[0].text == 'one'
+
+
+def test_save_includes_unsubmitted_list_draft_and_rejects_preedit(tmp_path, monkeypatch):
+    from twobyteasr.projects.studio_project import load_project
+    app, page = _page(tmp_path, monkeypatch, _cues())
+    try:
+        page._set_cue_list_view('reading', remember=False)
+        editor = _double_click(page, 'c1')
+        field = editor.fields['original']
+        field.setPlainText('save this draft')
+        assert page.project_controller.dirty_guard.is_dirty()
+        field.composing = True
+        assert page.save() is None
+        assert editor.is_open and load_project(page.project_path).cues[0].text == 'first caption'
+        field.composing = False
+        done = []
+        page.save(on_finished=lambda path, error: done.append(error))
+        for _ in range(300):
+            if done:
+                break
+            QTest.qWait(10)
+        assert done == [None] and not editor.is_open
+        assert load_project(page.project_path).cues[0].text == 'save this draft'
+        page.undo_stack.undo()
+        assert page.project.cues[0].text == 'first caption'
+    finally:
+        page.close_page()
+        page.deleteLater()
+        app.processEvents()

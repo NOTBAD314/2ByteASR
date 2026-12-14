@@ -53,9 +53,10 @@ def start(page, *, whole_project=False, retry_ids=None):
         cue.text=before[cue.id];cue.evidence_refs=[]
         cue.transform=dict(cue.transform, _language_materialized='translation')
     task=page._new_subtitle_task('译文断句',originals); page._refine_task=task
-    worker=SentenceRefineWorker(working.cues,working,settings,page);page._refine_worker=worker
+    from .studio_analysis_request import connect_result, retain_worker
+    worker=SentenceRefineWorker(working.cues,working,settings);page._refine_worker=worker
     task.cancel_action=worker.requestInterruption
-    worker.progress.connect(task.update)
+    connect_result(page, worker, worker.progress, task.update)
     def done(outcome):
         page._refine_worker=None
         current=translations_of(project.generation_metadata)
@@ -80,6 +81,7 @@ def start(page, *, whole_project=False, retry_ids=None):
             task.update(row)
         if values:page.undo_stack.push(TranslationLayoutCommand(project,values))
         task.finish(cancelled=task.cancelled);page.save_state.setText(task.summary())
-    worker.finished_ok.connect(done)
-    worker.failed.connect(lambda message:page._sentence_refine_failed(message,task=task))
-    worker.finished.connect(worker.deleteLater);worker.start()
+    connect_result(page, worker, worker.finished_ok, done)
+    connect_result(page, worker, worker.failed, lambda message:page._sentence_refine_failed(message,task=task))
+    retain_worker(page, worker)
+    worker.start()

@@ -16,3 +16,25 @@ def delete_after(thread, worker):
         if shiboken6.isValid(worker):
             shiboken6.delete(worker)
     thread.finished.connect(ended, Qt.ConnectionType.QueuedConnection)
+
+
+def outlives(thread, owner):
+    """Let ``thread``, a child of ``owner``, end in its own time when ``owner`` is deleted first.
+
+    Qt ends the whole program when a QThread that still runs is deleted. Call it when the thread has been told to end: it
+    goes back to its owner once it has, or away by itself when there is no owner any more.
+    """
+    import shiboken6
+    from PySide6.QtCore import Qt
+
+    if thread.isFinished():
+        return
+    thread.setParent(None)
+
+    def ended():
+        thread.wait()
+        if shiboken6.isValid(owner):
+            thread.setParent(owner)
+        else:
+            thread.deleteLater()
+    thread.finished.connect(ended, Qt.ConnectionType.QueuedConnection)

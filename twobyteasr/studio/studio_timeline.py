@@ -481,6 +481,8 @@ class WaveformTimeline(
             self._clear_media_razor()
             self._clear_razor_preview()
             self._media_edge_hover = None
+            if self.puppet_rows is not None:
+                self.puppet_rows.leave()
         if project is not self.project:
             self._cancel_inline_edit()
             self.set_subtitle_layer("original")
@@ -655,6 +657,26 @@ class WaveformTimeline(
 
     def _thumbnail_refinement_ready(self, *_):
         # A thumbnail changes video lane pixels, not the ruler, headers or waveforms.
+        # Decoder replies can arrive one cell at a time. While moving the
+        # caption selection, combine them instead of painting a full lane for
+        # each reply. The decoded cells remain available to any normal paint.
+        now = perf_counter()
+        from ..playback.playback_gc_budget import recent_gui_interaction
+        since = getattr(self, '_filmstrip_held_since', None)
+        selecting = now < getattr(self, '_caption_input_until', 0.)
+        if ((selecting or (since is not None and recent_gui_interaction(.1)))
+                and (since is None or now - since < 2.) and not self._following()):
+            if since is None:
+                self._filmstrip_held_since = now
+            timer = getattr(self, '_caption_filmstrip_timer', None)
+            if timer is None:
+                timer = self._caption_filmstrip_timer = QTimer(self)
+                timer.setSingleShot(True)
+                timer.timeout.connect(self._thumbnail_refinement_ready)
+            if not timer.isActive():
+                timer.start(100)
+            return
+        self._filmstrip_held_since = None
         cached=getattr(self,'_static_timeline_cache',None)
         if (not cached or self._following() or self._static_timeline_dirty or self._static_damage is not None
                 or getattr(self,'_partition_repaint',False) or getattr(self,'_refinement_repaint',None)
@@ -668,6 +690,10 @@ class WaveformTimeline(
         self._thumbnail_again=False
         rows=list(self._video_lane_boxes())
         def advance():
+            if since is None and perf_counter() < getattr(self, '_caption_input_until', 0.) and not self._following():
+                self._thumbnail_pending = False
+                self._thumbnail_refinement_ready()
+                return
             if self._static_timeline_cache is not cached or self._static_timeline_dirty or self._following():
                 self._thumbnail_pending=False
                 self._media_refinement_ready(throttle=True,scope='filmstrip')
@@ -1359,7 +1385,7 @@ class WaveformTimeline(
         # private device, then blit only the video and audio rows into the
         # previous correct static picture.
         region = QRegion()
-        for rect in (*self._video_track_rects().values(), *self._audio_track_rects().values()):
+        for rect in (*self._lanes_with_rows().values(), *self._audio_track_rects().values()):
             region |= QRegion(rect.toAlignedRect().intersected(self.rect()))
         if region.isEmpty():
             return False
@@ -1433,6 +1459,9 @@ class WaveformTimeline(
         angle, pixel = event.angleDelta(), event.pixelDelta()
         delta = angle.y() or angle.x() or pixel.y() or pixel.x()
         if not delta:
+            event.accept()
+            return
+        if self._puppets_open and self.puppet_rows.wheel(event, delta):
             event.accept()
             return
         vertical = self.vertical_scrollbar

@@ -25,6 +25,7 @@ _previous = None
 _applied = None
 _collector = None
 _interaction_windows = {}
+_last_gui_activity = float('-inf')
 
 
 @contextmanager
@@ -112,16 +113,22 @@ def release_full_collections(key):
     return True
 
 
-def private_bytes():
-    if sys.platform != 'win32':
-        return None
+if sys.platform == 'win32':
     from ctypes.wintypes import DWORD
-    class Counters(ctypes.Structure):
+
+    # Defining a new ctypes type on every guard tick creates a class cycle
+    # while collection is being deferred. Only the data is per invocation.
+    class _MemoryCounters(ctypes.Structure):
         _fields_ = [('cb', DWORD), ('faults', DWORD)] + [
             (name, ctypes.c_size_t) for name in (
                 'peak_working', 'working', 'peak_paged', 'paged', 'peak_nonpaged',
                 'nonpaged', 'pagefile', 'peak_pagefile', 'private')]
-    data = Counters()
+
+
+def private_bytes():
+    if sys.platform != 'win32':
+        return None
+    data = _MemoryCounters()
     data.cb = ctypes.sizeof(data)
     if not ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(-1), ctypes.byref(data), data.cb):
         return None
@@ -327,8 +334,15 @@ def install_gui_thread_collector(app):
 
 def note_gui_interaction():
     """Let selection/input paint before an automatic full-heap collection."""
+    global _last_gui_activity
+    _last_gui_activity = time.monotonic()
     if _collector is not None and _collector.active:
         _collector.note_interaction()
+
+
+def recent_gui_interaction(seconds):
+    """The QC reader can check this timestamp without calling into Qt."""
+    return time.monotonic() - _last_gui_activity < seconds
 
 
 def input_collection_deferred():
@@ -452,7 +466,8 @@ class ProjectHeapPolicy(QObject):
     (reference counting and generations 0/1 keep running; bounded by
     LOAD_LIMIT_MS). Once it is ready, the deferred collection runs when the
     page is idle (no pointer gesture, no playback) instead of inside the
-    user's first edit.
+    user's first edit. The desktop collector can skip this extra sweep
+    when growth since its last full collection is below its normal limit.
 
     Freezing the loaded heap (gc.freeze) was measured and rejected: each
     later full collection got cheaper, but they ran about twice as often and
@@ -466,6 +481,8 @@ class ProjectHeapPolicy(QObject):
         self.busy = busy or (lambda: False)
         self.loading = False
         self._settling = False
+        self._frame_grace_until = None
+        self._caption_commit_until = 0.
         self.settles = 0
         self.limit = QTimer(self)
         self.limit.setSingleShot(True)
@@ -478,6 +495,8 @@ class ProjectHeapPolicy(QObject):
 
     def load_started(self):
         self.settle_timer.stop()
+        self._frame_grace_until = None
+        self._caption_commit_until = 0.
         self._settling = False
         if not self.loading:
             self.loading = hold_full_collections(('project-load', id(self)))
@@ -491,11 +510,16 @@ class ProjectHeapPolicy(QObject):
             if settle:
                 # Keep the same bounded hold through the loading-to-editor
                 # handoff; a young-generation scan was freezing its first edit.
-                self.settle_timer.start()
+                self.settle_timer.start(self.SETTLE_MS)
             else:
                 self.limit.stop()
                 self.settle_timer.stop()
                 release_full_collections(('project-load', id(self)))
+
+    def note_caption_commit(self):
+        """Keep a short burst of edits and immediate undo in one input window."""
+        if self._settling:
+            self._caption_commit_until = time.monotonic() + .65
 
     def settle(self):
         if self.loading:
@@ -506,10 +530,30 @@ class ProjectHeapPolicy(QObject):
         if self.busy() or editing_dialog or input_collection_deferred() or (_holders - {('project-load', id(self))}):
             self.settle_timer.start()  # pointer down, playing: try again later
             return
+        now = time.monotonic()
+        if self._settling and (recent_gui_interaction(.2) or now < self._caption_commit_until):
+            # Find a pause within one extra settle period. Waiting the whole
+            # period in one go put collection in the next scroll gesture.
+            from ..system.memory_budget import memory_status
+            if self._frame_grace_until is None:
+                self._frame_grace_until = now + self.SETTLE_MS / 1000
+            # Even uninterrupted commits get at most one additional second.
+            deadline = max(self._frame_grace_until, min(self._caption_commit_until, self._frame_grace_until + 1.))
+            if now < deadline and memory_status()['available'] > 1024**3:
+                self.settle_timer.start(200)
+                return
         self.settle_timer.stop()
         self.limit.stop()
         self._settling = False
         release_full_collections(('project-load', id(self)))
+        # Restore the normal thresholds first. Young generations are due
+        # immediately on the next tick. Do not force another whole-heap scan
+        # after every open when an active collector already owns the policy.
+        if _collector is not None and _collector.active and not gc.isenabled() and not _collector.full_due():
+            from ..system.memory_budget import memory_status
+            if memory_status()['available'] > 1024**3:
+                mark('project_load_sweep_skipped', reason='below_full_growth')
+                return
         _collect_observed(owner='project_heap_policy',reason='project_settle_idle')
         self.settles += 1
         mark('project_load_collected')

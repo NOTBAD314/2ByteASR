@@ -2,6 +2,7 @@
 from __future__ import annotations
 from collections import deque
 from contextlib import nullcontext
+import json
 from pathlib import Path
 import sys
 import time
@@ -14,7 +15,12 @@ from .loading_faces import ReadinessSteps
 from ..design.typography import emphasis_qss
 
 TASKS = ('创建工作台界面', '读取工程', '建立时间轴', '准备播放器', '准备音频', '准备字幕', '首屏绘制')
-NATIVE_COVER_PENDING_TIMEOUT_MS = 3000  # Failure watchdog, never a successful-handoff delay.
+NATIVE_COVER_PENDING_TIMEOUT_MS = 3000  # Watchdog after the window is on screen, never a handoff delay.
+# The window facts behind the cover's checks, kept with a failure for the log and 「复制错误信息」.
+COVER_EVIDENCE_KEYS = ('checks', 'logical_rect', 'root_logical_rect', 'child_rect', 'root_client_rect',
+                       'alpha_buffer_size', 'surface_type', 'style', 'ex_style', 'root_ex_style',
+                       'hwnd', 'root_hwnd', 'first_visible_root_child', 'native_region_kind',
+                       'complete_paint', 'logical_visible', 'child_visible', 'root_visible', 'root_minimized')
 
 LIBRARY_TASKS = ('搭工作台框架', '装工具面板', '铺时间轴', '摆工程库', '读取工程列表')
 # The workspace builder's progress names (SubtitleStudioPage deferred build),
@@ -694,6 +700,8 @@ class StudioLoadingSession(QObject):
         self._native_pending_token = None
         self._native_callback_complete = False
         self._native_waiting_owner = False
+        self._native_armed_visible = False
+        self._native_cover_continued = None
         self._native_cover_authorized_generation = None
         self.on_present = None
         self.on_reveal = None
@@ -765,7 +773,7 @@ class StudioLoadingSession(QObject):
             # owner's frame during theme setup or the cover's first paint.
             return
         covered = bool(self.uses_native_cover and self.state == 'preparing' and authorized
-                       and self.native_cover_state()['verified'])
+                       and self.native_cover_state()['cover_verified'])
         for reference in self._surfaces:
             video = reference()
             if video is not None and isValid(video):
@@ -787,15 +795,39 @@ class StudioLoadingSession(QObject):
         result['status'] = ('failed' if self._native_cover_fault else
             'verified' if result['verified'] else
             'inactive' if self.uses_native_cover and self.state not in {'preparing', 'failed'} else
+            'continued_unverified' if self._native_cover_continued == self.generation else
             'waiting_for_visible_owner' if self._native_waiting_owner else
             'pending' if self.uses_native_cover else
             'unsupported' if self.native_cover_requested else 'not_requested')
+        # ``verified`` is what callers gate the editor on; ``cover_verified`` is the evidence itself.
+        # A load the watchdog let go on proceeds, but its native video is never exempted.
+        result['cover_verified'] = bool(result['verified'])
+        if result['status'] == 'continued_unverified' and self.active:
+            result['verified'] = True
         return result
+
+    def _cover_evidence(self):
+        """The cover's failed checks and the window facts behind them (best effort, never raises)."""
+        try:
+            state = self.view.native_cover_state()
+        except Exception as error:  # noqa: BLE001 - evidence must not become a second failure
+            return {'reasons': [f'evidence unavailable: {error}']}
+        evidence = {key: state[key] for key in COVER_EVIDENCE_KEYS if key in state}
+        evidence['reasons'] = list(state.get('reasons') or [])
+        try:
+            evidence['dpr'] = round(float(self.view.devicePixelRatioF()), 4)
+            screen = self.view.native_cover_owner.screen()
+            evidence['screen'] = screen.name() if screen is not None else ''
+        except (RuntimeError, AttributeError):
+            pass
+        return evidence
 
     def _arm_native_cover_timeout(self):
         token, generation = object(), self.generation
+        owner = self.view.native_cover_owner
         self._native_pending_token = token
         self._native_waiting_owner = False
+        self._native_armed_visible = bool(owner.isVisible() and not owner.isMinimized())
         QTimer.singleShot(NATIVE_COVER_PENDING_TIMEOUT_MS, self,
                          lambda: self._native_cover_timeout(token, generation))
 
@@ -809,6 +841,10 @@ class StudioLoadingSession(QObject):
             self._native_waiting_owner = True
             return  # An intentional minimized window resumes on its Show/state event.
         try:
+            # A due watchdog may run before the cover's first queued paint: paint it, then judge.
+            self.view.raise_()
+            self.view.repaint()
+            self.view._confirm_native_paint(notify=False)
             if self._present_behind_native_cover(generation):
                 self._sync_surface()
                 return
@@ -816,14 +852,53 @@ class StudioLoadingSession(QObject):
             if generation == self.generation:
                 self._recover_native_cover(error)
             return
-        if token is self._native_pending_token and generation == self.generation:
-            self._recover_native_cover('载入界面未能完成准备，请重试。')
+        if token is not self._native_pending_token or generation != self.generation:
+            return
+        if not self._native_armed_visible:
+            # 2026-12-13 (user report: 「没能打开工程库」 on every start): the startup library arms
+            # this while the window is still hidden. On a slow machine the 3 s ran out before the
+            # window had shown; the cover now gets its full period on screen.
+            self._arm_native_cover_timeout()
+            return
+        self._continue_without_verified_cover(generation)
+
+    def _continue_without_verified_cover(self, generation):
+        """2026-12-13 (user report: retry and 返回主页 did nothing, restarting came back to the same
+        failure): a cover that cannot be proven no longer stops the load. The card stays up, native
+        video stays blocked and keys stay leased; only an editor peeking past an unproven cover is
+        risked. The failed checks go to the log so the cause can be found."""
+        evidence = self._cover_evidence()
+        input_ready = self._input_lease.acquire(self.view.native_cover_owner, self.view)
+        if generation != self.generation:
+            return
+        self._native_input_ready = input_ready
+        if not input_ready:
+            self._recover_native_cover('输入区域不属于当前窗口，无法保护准备中的工作台')
+            return
+        self._native_present_pending = None
+        self._native_pending_token = None
+        self._native_waiting_owner = False
+        self._native_cover_continued = generation
+        self._native_cover_authorized_generation = generation
+        self._record('native_cover_unverified', reasons=evidence['reasons'], cover=evidence)
+        invoke = not self._native_callback_complete
+        self._native_callback_complete = True
+        self._sync_surface()
+        if generation != self.generation:
+            return
+        if invoke and callable(self.on_present):
+            self.on_present()
+        if generation != self.generation:
+            return
+        self.view.raise_()
+        self.view.repaint()
 
     def _native_cover_updated(self):
         generation = self.generation
         if (self.uses_native_cover and not self._native_cover_fault and self.view.isVisible()
                 and self.state in {'preparing', 'failed'}):
             if (self._native_present_pending is None and self._native_callback_complete
+                    and self._native_cover_continued != generation
                     and not self.view.native_cover_state()['verified']):
                 self._native_present_pending = generation
                 self._arm_native_cover_timeout()
@@ -894,6 +969,10 @@ class StudioLoadingSession(QObject):
         if generation != self.generation:
             return
         self._native_input_ready = input_ready
+        evidence = self._cover_evidence()
+        # 2026-12-13: 「复制错误信息」 used to copy only the sentence; which check failed was unknown.
+        self.view.error_detail = ('载入卡自检：' + '、'.join(evidence['reasons'] or ['全部通过']) + '\n'
+                                  + json.dumps(evidence, ensure_ascii=False, default=str))
         self.view.steps_view.set_state(self.completed, '', '首屏绘制')
         bind_text(self.view.label, '准备工作台失败\n{error}', error=str(error))
         self.view.show_progress(self.completed, '', self._detail, failed='首屏绘制')
@@ -908,7 +987,7 @@ class StudioLoadingSession(QObject):
         if generation != self.generation:
             return
         self._block_surfaces('loading', True)
-        self._record('native_cover_failed', error=str(error))
+        self._record('native_cover_failed', error=str(error), reasons=evidence['reasons'], cover=evidence)
 
     def hold_navigation(self):
         self._block_surfaces('navigation', True)

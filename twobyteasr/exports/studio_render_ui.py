@@ -160,7 +160,7 @@ class StudioRenderDialog(QDialog):
         self.custom_width.setValue(1920)
         self.custom_height.setValue(1080)
         custom_resolution_layout.addWidget(self.custom_width)
-        custom_resolution_layout.addWidget(QLabel("x"))
+        custom_resolution_layout.addWidget(QLabel("×"))
         custom_resolution_layout.addWidget(self.custom_height)
         form.addRow("自定义分辨率", custom_resolution)
         self.custom_resolution_widget = custom_resolution

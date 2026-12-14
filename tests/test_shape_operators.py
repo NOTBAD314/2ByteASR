@@ -225,7 +225,8 @@ def test_a_thousand_copies_do_not_hang(kernel):
     assert time.perf_counter()-started < 10
 
 
-def test_an_effect_agrees_in_all_painters(kernel, tmp_path, monkeypatch):
+@pytest.mark.parametrize('extra', [False, True])
+def test_an_effect_agrees_in_all_painters(kernel, tmp_path, monkeypatch, extra):
     """Paused monitor, playback, snapshot and the export routes draw the operators, a merge and a gradient alike."""
     from tests.layer_parity import FILM_PAINTERS, all_painters, assert_same, clip, graph_of, write_movie
     from twobyteasr.playback import content_layer
@@ -238,10 +239,48 @@ def test_an_effect_agrees_in_all_painters(kernel, tmp_path, monkeypatch):
                 fill=dict(gradient=dict(type='linear', stops=[[0., '#ff2010', 1.], [1., '#2080ff', 1.]], angle=90.)),
                 stroke=dict(on=True, width=3., color='#ffffff'),
                 ops=[op('merge', mode='subtract'), op('round', radius=8.), op('repeater', copies=2., x=45., end_opacity=.6)])
-    layer = layer_with(item, size=(160, 120))
+    if extra:
+        item['paint_order'] = 'stroke_first'
+        item['ops'].extend([op('wave', wavelength=60., size=3., speed=1.), op('roughen', size=.6, detail=2.),
+                            op('bend', amount=.1), op('mirror', center_x=10.), op('scatter', x=3., y=4.),
+                            op('trim_op', end=.9)])
+    layer = so.pack(layer_with(item, size=(160, 120)))
     graph = graph_of(movie, [clip('v'), clip('s', {cs.KEY: layer}, dict(scale=50.), asset_id='s')], pictures={'s': blank})
     pictures = all_painters(graph, 400, FILM_PAINTERS)
     assert_same(pictures)
     bare = graph_of(movie, [clip('v'), clip('s', {}, dict(scale=50.), asset_id='s')], pictures={'s': blank})
     changed = np.abs(pictures['exported']-all_painters(bare, 400, FILM_PAINTERS)['exported']).sum(-1) > 60
     assert changed.sum() > 500, 'the shape is there'
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_a_letters_line_and_ink_merge_and_split_without_losing_paint(kernel, reverse):
+    paths = [BOX, dict(BOX, w=50, h=40, part=True, reverse=True)]
+    line = dict(id='a', name='题 描边', paths=paths, stroke=dict(on=True, width=14, color='#000000'), fill=dict(on=False))
+    ink = dict(id='b', name='题', paths=paths, fill=dict(on=True, color='#ffffff'))
+    layer = layer_with(*([ink, line] if reverse else [line, ink]))
+    joined, index = sg.combine(layer, [0, 1], 0, kernel.shape_outlines)
+    joined = cs.clean(json.loads(json.dumps(joined)))
+    item = joined['doc']['items'][index]
+    assert len(item['paths']) == 2 and item['paint_order'] == 'stroke_first' and sg.can_split(item)
+    image = drawn(kernel, joined)
+    assert image[120, 121].tolist() == [255]*4 and image[120, 200, 3] == 0
+    assert image[120, 115].tolist() == [0, 0, 0, 255]
+    assert sg.split(joined, index) == (layer, 2)
+    item['paths'][0]['cx'] += 3
+    changed, _ = sg.split(joined, index)
+    assert all(child['paths'][0]['cx'] == BOX['cx'] + 3 for child in changed['doc']['items'])
+
+
+def test_new_operators_keep_order_and_keys_across_older_readers():
+    ops = [op('round')]
+    for kind in ('wave', 'bend', 'scatter', 'trim_op', 'roughen', 'mirror'):
+        field = next(iter(so.NUMBERS[kind]))
+        ops.extend([op(kind, keys={field: [[0, 0., 'linear'], [1000, 1., 'linear']]}), op('round')])
+    layer = layer_with(dict(paths=[BOX], ops=ops))
+    packed = so.pack(layer)
+    assert all(row['type'] == 'round' for row in packed['doc']['items'][0]['ops'])
+    assert cs.clean(json.loads(json.dumps(packed))) == layer and cs.key_times(layer) == [0, 1000]
+    for row in told(layer, 500)['ops'][1::2]:
+        assert row[next(iter(so.NUMBERS[row['type']]))] == pytest.approx(.5)
+    assert cs.is_animated(layer_with(dict(paths=[BOX], ops=[op('wave', speed=-1)])))

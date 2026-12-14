@@ -28,7 +28,7 @@ class MenuPushButton(QPushButton):
 
 
 class _ClickMenu(QObject):
-    def __init__(self, button, menu, prepare):
+    def __init__(self, button, menu, prepare, activate=None, cycle=None):
         super().__init__(menu)
         self.button = button
         self.menu = menu
@@ -43,10 +43,22 @@ class _ClickMenu(QObject):
             button.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
         button.installEventFilter(self)
         menu.installEventFilter(self)
-        button.clicked.connect(self.toggle)
+        button.clicked.connect(activate or self.toggle)
+        self.hold_timer = None
+        if activate is not None:
+            self.cycle = cycle
+            self.hold_timer = QTimer(self, singleShot=True, interval=220)
+            self.hold_timer.setTimerType(Qt.TimerType.PreciseTimer)
+            self.hold_timer.timeout.connect(self._open_menu)
         if prepare is not None:
             # The same menu may also be opened as another menu's submenu.
             menu.aboutToShow.connect(self.prepare_submenu)
+
+    def _open_menu(self):
+        self.hold_timer.stop()
+        self.pressed = False
+        self.button.setDown(False)
+        self.toggle()
 
     def prepare_submenu(self):
         if not self.prepared:
@@ -134,6 +146,25 @@ class _ClickMenu(QObject):
                 self.menu.close()
                 return True
             return False
+        if self.hold_timer is not None:
+            if kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick):
+                # QToolButton draws its native menu indicator in the bottom corner.
+                corner = QRect(self.button.width() - 12, self.button.height() - 12, 12, 12)
+                if event.button() == Qt.RightButton or (
+                        event.button() == Qt.LeftButton and corner.contains(event.position().toPoint())):
+                    self._open_menu()
+                    return True
+                if event.button() == Qt.LeftButton and self.cycle and event.modifiers() & Qt.AltModifier:
+                    self.cycle()
+                    return True
+                if event.button() == Qt.LeftButton and not self.menu.isVisible():
+                    self.hold_timer.start()
+            if kind in (QEvent.Type.Hide, QEvent.Type.Leave, QEvent.Type.MouseButtonRelease):
+                self.hold_timer.stop()
+            if kind == QEvent.Type.ContextMenu:
+                if event.reason() == event.Reason.Keyboard:
+                    self._open_menu()
+                return True
         if kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick) and event.button() == Qt.LeftButton:
             self.pressed = not self.menu.isVisible()
             if not self.pressed:
@@ -149,7 +180,10 @@ class _ClickMenu(QObject):
             return True
         if kind == QEvent.Type.KeyPress and event.key() in (Qt.Key_Down, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
             if not event.isAutoRepeat():
-                self.toggle()
+                if self.hold_timer is not None and event.key() != Qt.Key_Down:
+                    self.button.click()
+                else:
+                    self.toggle()
             return True
         if kind == QEvent.Type.KeyRelease and event.key() in (Qt.Key_Down, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
             return True
@@ -157,6 +191,11 @@ class _ClickMenu(QObject):
             self.pressed = False
             self.button.setDown(False)
         return False
+
+
+def set_hold_menu(button, menu, prepare, activate, cycle=None):
+    """Click for the current tool. Hold, right click or use the corner to choose another."""
+    menu._click_controller = _ClickMenu(button, menu, prepare, activate, cycle)
 
 
 def set_click_menu(button, menu, prepare=None):

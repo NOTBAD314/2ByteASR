@@ -222,7 +222,7 @@ def _color(value, name):
     return value.lower()
 
 
-def clean_item(value, number=1):
+def clean_item(value, number=1, *, depth=0):
     name = f'形状 {number}'
     if not isinstance(value, dict):
         raise ValueError(f'{name} 不是对象')
@@ -275,8 +275,18 @@ def clean_item(value, number=1):
     for part, given in (('fill', fill), ('stroke', stroke)):
         if given.get('gradient'):
             cleaned[part]['gradient'] = shape_operators.clean_gradient(given['gradient'], name, _number, _color)
-    if value.get('ops'):
-        cleaned['ops'] = shape_operators.clean(value['ops'], name, _number, _keys)
+    if _choice(value.get('paint_order', 'fill_first'), ('fill_first', 'stroke_first'), name) == 'stroke_first':
+        cleaned['paint_order'] = 'stroke_first'
+    original = value.get('originals')
+    if original is not None:
+        if depth >= 16 or not isinstance(original, list) or not 2 <= len(original) <= MAX_ITEMS:
+            raise ValueError('形状组合太多')
+        cleaned['originals'] = [clean_item(child, at, depth=depth+1) for at, child in enumerate(original, 1)]
+    ops = value.get('ops')
+    if value.get('extra_ops'):
+        ops = shape_operators.unpack(ops, value['extra_ops'])
+    if ops:
+        cleaned['ops'] = shape_operators.clean(ops, name, _number, _keys)
     soft = clean_feather(value.get('feather'), name)
     if soft is not None:
         cleaned['feather'] = soft
@@ -403,6 +413,8 @@ def new_layer(width, height, kind='rect'):
     width, height = float(width), float(height)
     sources = dict(rect=rect_source, ellipse=ellipse_source, star=star_source)
     items = [new_item(sources[kind](width, height))] if kind in sources else []
+    if kind == 'polygon':
+        items = [new_item(dict(star_source(width, height), polygon=True), name='多边形 1')]
     return clean(dict(kind=KIND, doc=dict(version=VERSION, size=[width, height], items=items)))
 
 
@@ -528,6 +540,8 @@ def frame_at(layer, source_ms):
             glow = dict(frame_stroke, **shape_operators.paint_at(stroke, values['stroke.opacity'] * GLOW_OPACITY, _rgba),
                         width=values['stroke.width'] + stroke['glow'], cap='round', join='round')
             items.append(dict(paths=paths, fill=None, stroke=glow, trim=frame_trim, **effects))
+        if item.get('paint_order') == 'stroke_first':
+            effects['paint_order'] = 'stroke_first'
         items.append(dict(paths=paths, fill=frame_fill, stroke=frame_stroke, trim=frame_trim, **effects))
     return dict(v=FRAME_VERSION, size=list(doc['size']), items=items)
 

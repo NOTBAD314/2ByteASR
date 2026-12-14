@@ -53,13 +53,15 @@ def cancel_request(page, kind):
 
 
 def retain_worker(page, worker):
+    if worker.parent() is not None:
+        worker.setParent(None)
     _running_workers.add(worker)
     owned = getattr(page, "_analysis_workers", None)
     if owned is None:
         owned = page._analysis_workers = set()
     owned.add(worker)
     def finished():
-        for kind in ("highlight", "autocut"):
+        for kind in ("highlight", "autocut", "rough_cut", "refine"):
             if getattr(page, f"_{kind}_worker", None) is worker:
                 setattr(page, f"_{kind}_worker", None)
         owned.discard(worker)
@@ -68,17 +70,37 @@ def retain_worker(page, worker):
     worker.finished.connect(finished)
 
 
+def connect_result(page, worker, signal, callback, *, owner=None):
+    """Queued results may outlive the project, page or originating dialog."""
+    from shiboken6 import isValid
+    project = page.project
+    def deliver(*args):
+        if (not getattr(worker, '_studio_retired', False) and isValid(page)
+                and (owner is None or isValid(owner)) and not getattr(page, '_close_requested', False)
+                and page.project is project):
+            callback(*args)
+    signal.connect(deliver)
+
+
 def cancel_analysis(page):
     player = getattr(page, '_autocut_player', None)
     if player is not None:
         player.stop()
-    for kind in ("highlight", "autocut"):
+    for kind in ("highlight", "autocut", "rough_cut"):
         cancel_request(page, kind)
+    task = getattr(page, '_refine_task', None)
+    if task is not None and task.ended is None:
+        task.finish(cancelled=True, record_history=False)
+    page._refine_task = page._refine_worker = None
     page._autocut_preview_request = None
     page._autocut_preview_ranges = ()
     for worker in tuple(getattr(page, "_analysis_workers", ())):
+        worker._studio_retired = True
         if worker.isRunning():
             worker.requestInterruption()
+            token = getattr(worker, 'token', None)
+            if callable(getattr(token, 'cancel', None)):
+                token.cancel()
     panel = highlight_surface(page)
     if panel is not None and getattr(panel,"controls_ready",True):
         panel.analysis_finished()

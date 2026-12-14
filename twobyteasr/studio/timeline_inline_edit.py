@@ -94,8 +94,9 @@ class _TimelineInlineEdit(QPlainTextEdit):
 
 class TimelineInlineEditMixin:
     def _open_inline_editor(self, cue: StudioCue, translation: bool, text: str) -> None:
-        from ..subtitle_rules.punctuation_style import project_mode,MODE_ADD
-        if self.project and project_mode(self.project)!=MODE_ADD: text=self._caption_display_text(cue,text,translation)
+        from ..subtitle_rules.punctuation_style import add_mode_editing, editor_text
+        if self.project and not add_mode_editing(self.project): text=self._caption_display_text(cue,text,translation)
+        elif self.project and not translation: text=editor_text(self.project,cue)  # with the automatic 、。
         self._inline_opening_text=text
         self.set_subtitle_layer("translation" if translation else "original")
         if self._inline_editor is not None:
@@ -173,19 +174,28 @@ class TimelineInlineEditMixin:
             if navigate: self._open_adjacent_inline_editor(cue_id,translation,navigate)
             return
         self._inline_editor._finished=True  # signal handlers can move focus while applying
+        expected=self._inline_stored_text(cue_id,translation,text)
         self.text_edit_committed.emit(cue_id, translation, text)
         cue=next((c for c in self.project.cues if c.id==cue_id),None)
         if translation:
             from ..caption_style.bilingual_layout import translations_of
             current=translations_of(self.project.generation_metadata).get(cue_id,'')
         else:current=cue.text if cue is not None else None
-        if current!=text:
+        if current!=expected:
             if self._inline_editor is not None:self._inline_editor._finished=False
             self.edit_blocked.emit(tr('字幕未提交；输入内容已保留，可重试'))
             return
         self._cancel_inline_edit()
         if navigate:
             self._open_adjacent_inline_editor(cue_id, translation, navigate)
+
+    def _inline_stored_text(self, cue_id, translation, text):
+        """The manuscript a commit of ``text`` stores (添加标点 shows automatic marks the manuscript lacks)."""
+        from ..subtitle_rules.punctuation_style import add_mode_editing, editor_value
+        cue=next((c for c in self.project.cues if c.id==cue_id),None) if not translation else None
+        if cue is None or not add_mode_editing(self.project):
+            return text
+        return editor_value(self.project,cue,text)[0]
 
     def _split_inline_at(self, position: int) -> None:
         """Ctrl+Enter: commit an edited text first, then ask to split at the cursor."""
@@ -198,13 +208,20 @@ class TimelineInlineEditMixin:
         editor = self._inline_editor
         point = editor.mapToGlobal(editor.cursorRect().bottomLeft())
         text = editor.toPlainText()
+        opening = getattr(self, '_inline_opening_text', None)
         self._cancel_inline_edit()
         if translation:
             self.text_edit_committed.emit(cue_id, translation, text)
             return
         cue = next((item for item in self.project.cues if item.id == cue_id), None) if self.project else None
-        if cue is not None and text != cue.text:
+        from ..subtitle_rules.punctuation_style import add_mode_editing, cue_end_mark, editor_position
+        shown = add_mode_editing(self.project)
+        if cue is not None and text != (opening if shown else cue.text):
             self.text_edit_committed.emit(cue_id, False, text)
+        cue = next((item for item in self.project.cues if item.id == cue_id), None) if self.project else None
+        if shown and cue is not None:
+            # The editor showed the 添加标点 text: the same place in the manuscript.
+            position = editor_position(self.project, cue.text, cue_end_mark(cue), position)
         self.text_split_requested.emit(cue_id, int(position), point)
 
     def open_text_split_editor(self, cue_id: str) -> bool:

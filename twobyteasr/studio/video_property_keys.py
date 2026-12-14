@@ -472,6 +472,21 @@ def clear_all_keys(page):
     return clear_keys(page, ALL_KEYS, SPACE_NAMES, '全部')
 
 
+def resting_transform(page, clip, fit_mode):
+    """``DEFAULTS`` as this clip needs them. A puppet's clip shows a sheet with margins around its picture: 100 % in
+    the middle means the picture, so the stored numbers are the sheet's (150 % for a square picture)."""
+    from ..playback import puppet_layer
+    effects = getattr(clip, 'effects', None)
+    if not puppet_layer.has_puppet(effects):
+        return dict(DEFAULTS)
+    from ..timeline.picture_padding import Padding, at_rest
+    from .anchor_compensation import canvas_and_source
+    canvas, (wide, high) = canvas_and_source(page, clip)
+    left, top, width, height = puppet_layer.picture_part(wide, high)
+    pad = Padding(width, height, left, top, wide-left-width, high-top-height)
+    return dict(DEFAULTS, **at_rest(fit_mode, effects.get('crop'), pad, canvas))
+
+
 def restore_defaults(page):
     """恢复默认值: centred, 100 %, upright (方向 0°), anchor in the middle, opaque, 正常 blend, and
     no keys or keyframe physics on any of these. One undo step; the parent link and crop stay."""
@@ -487,6 +502,7 @@ def restore_defaults(page):
         effects[layer3d.KEY] = layer3d.cleaned({**stored, 'position_z': 0., 'rotation_x': 0., 'rotation_y': 0.,
                                                 layer3d.ORIENTATION: list(space_math.NO_TURN), 'keys': rows})
     current = clip.effects or {}
+    rest = resting_transform(page, clip, clip.transform.fit_mode)
 
     def differs(key, value):
         have = current.get(key)
@@ -494,9 +510,9 @@ def restore_defaults(page):
             return bool(have) and not (key == 'blendMode' and have == 'normal')
         return have != value
     if not any(differs(key, value) for key, value in effects.items()) \
-            and all(abs(float(getattr(clip.transform, key)) - value) < 1e-9 for key, value in DEFAULTS.items()):
+            and all(abs(float(getattr(clip.transform, key)) - value) < 1e-9 for key, value in rest.items()):
         return False
-    return _rewrite(page, track, clip, '恢复默认值', dict(DEFAULTS), effects)
+    return _rewrite(page, track, clip, '恢复默认值', rest, effects)
 
 
 class PixelPosition:

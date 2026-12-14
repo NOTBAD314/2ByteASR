@@ -82,7 +82,12 @@ def test_static_captions_encode_beyond_old_windows_limit(tmp_path, monkeypatch, 
     old=next(v for k,v in trace if k=='static_caption_command')
     assert len(subprocess.list2cmdline(old))<16000
     assert executed[0][0]<16000
-    assert executed[0][1].count('overlay=')==1
+    # The CPU route has one sparse PNG overlay and a second, opaque
+    # patch over the video. Neither count grows with the number of cues.
+    graph = executed[0][1]
+    assert graph.count('][captionpixels]overlay=') == 1
+    assert graph.count('patch]overlay=') == 1
+    assert graph.count('overlay=') == 2
     if preview:
         assert previews and '[exportpreview]' in executed[0][1]
     frames=list(av.open(job.output_path).decode(video=0))

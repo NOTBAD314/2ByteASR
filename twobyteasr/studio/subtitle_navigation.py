@@ -215,10 +215,15 @@ class StudioSubtitleNavigationMixin:
             if index is None:
                 index = timeline._timeline_row_by_id.get(cue_id)
         state = ('#—' if not present else '#' + (str(index + 1) if index is not None else '·'), present)
-        if getattr(self, '_cue_capsule_state', None) == state:
+        previous = getattr(self, '_cue_capsule_state', None)
+        if previous == state:
             return
         self._cue_capsule_state = state
         badge.setText(state[0])
+        # Only crossing the empty boundary changes this pill's style.
+        # Updating the row number alone already schedules the label paint.
+        if previous and previous[1] == present:
+            return
         badge.setProperty('empty', not present)
         badge.style().unpolish(badge)
         badge.style().polish(badge)

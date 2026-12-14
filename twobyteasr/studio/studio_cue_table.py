@@ -362,10 +362,10 @@ class CueTableModel(QAbstractTableModel):
         text = str(cue.text or '')
         if not styled or self.project is None:
             return text
-        from ..subtitle_rules.punctuation_style import cue_verbatim, style_text, project_mode, math_enabled, protected_terms_of
+        from ..subtitle_rules.punctuation_style import cue_end_mark, cue_verbatim, style_text, project_mode, math_enabled, protected_terms_of
         from ..subtitle_rules.language_rules import project_language
         options = dict(math=math_enabled(self.project), protected_terms=protected_terms_of(self.project))
-        return style_text(text, project_mode(self.project), verbatim=cue_verbatim(read_fields(self.project, 'studio_state'),cue), language=project_language(self.project) or '', **options).text
+        return style_text(text, project_mode(self.project), verbatim=cue_verbatim(read_fields(self.project, 'studio_state'),cue), language=project_language(self.project) or '', end_mark=cue_end_mark(cue), **options).text
 
     def translation_text(self, cue, *, styled=True) -> str:
         text = cue_translation_text(self.project, cue)
@@ -663,9 +663,11 @@ class CueTableModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.UserRole:
             return cue.id
         if role == Qt.ItemDataRole.EditRole and index.column() == 3:
-            from ..subtitle_rules.punctuation_style import project_mode, MODE_ADD
-            styled = project_mode(self.project) != MODE_ADD
-            return self.translation_text(cue,styled=styled) if self.editing_translation(cue) else self.original_text(cue,styled=styled)
+            from ..subtitle_rules.punctuation_style import add_mode_editing, editor_text
+            if self.editing_translation(cue):
+                return self.translation_text(cue,styled=not add_mode_editing(self.project))
+            # 添加标点 shows its automatic 、。 here too; the commit takes them back out.
+            return editor_text(self.project, cue) if add_mode_editing(self.project) else self.original_text(cue)
         if role == Qt.ItemDataRole.DisplayRole:
             column = index.column()
             if column == 0:

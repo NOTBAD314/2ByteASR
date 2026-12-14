@@ -142,6 +142,50 @@ def _restores_recorded_omissions(rows, omitted, expected):
     return False
 
 
+def _keep_recognized_sentences(source, rebuilt, same_content, tokens, legacy, max_chars, max_seconds, high):
+    """The smallest change that keeps a turn no rebuild could satisfy.
+
+    A rebuild with the right words and only a length or timing fault is used as
+    it is. Otherwise every sentence is checked on its own, and only the ones
+    whose words or numbers do not survive cutting are delivered uncut.
+    """
+    from ..providers.asr_provider_snapshot import restore_source_text
+    from ..recognition.last_good_result import flag, legal_times, recognized_lines
+    from .number_fidelity import numeric_event_values
+    from .text_rules import content_exact
+    def usable(cues):
+        return bool(cues) and all(legal_times(c) for c in cues)
+    def same(segment,cues):
+        return (''.join(content_exact(c.text) for c in cues)==content_exact(segment.text)
+                and tuple(v for c in cues for v in numeric_event_values(c.text))==tuple(numeric_event_values(segment.text)))
+    kept=rebuilt if usable(rebuilt) and same_content(rebuilt) else []
+    if not kept:
+        for segment in source:
+            try:
+                pieces=legacy.build_local_source_cues([segment],tokens)
+                restore_source_text([segment],pieces)
+                pieces.sort(key=lambda c:(c.start,c.end))
+            except (AttributeError,KeyError,RuntimeError,TypeError,ValueError):
+                pieces=[]
+            if not usable(pieces) or not same(segment,pieces):
+                pieces=recognized_lines([segment])
+                for cue in pieces:
+                    flag(cue,'这一句整理后的文字或数字和识别原文对不上，已保留识别原句，请听一下。')
+            kept.extend(pieces)
+    previous=None
+    for cue in sorted(kept,key=lambda c:(c.start,c.end)):
+        if getattr(cue,'kept_unchecked',''):
+            pass
+        elif legacy.display_length(cue.text)>max_chars or cue.end-cue.start>max_seconds+.05:
+            flag(cue,'这一句比较长，没有找到能安全断开的位置，文字是识别原文。')
+        elif cue.end>high+.05 or previous is not None and cue.start<previous.end-.001:
+            flag(cue,'这一句的时间和前后有冲突，文字是识别原文，请听一下时间。')
+        previous=cue
+    if kept and not any(getattr(c,'kept_unchecked','') for c in kept):
+        flag(kept[0],'从这一句开始的一小段没有通过最后核对，文字是识别原文，请听一下。')
+    return kept
+
+
 def recover_final_content(finalized, grouped, segments, tokens, legacy, omitted=()):
     """Bounded recovery per continuous turn; never silently export invalid text.
 
@@ -252,9 +296,13 @@ def recover_final_content(finalized, grouped, segments, tokens, legacy, omitted=
                 if not valid(safe):
                     _shorten_rebuilt_times(safe,high,max_seconds)
         if not valid(safe):
-            # Keep stage artifacts and fail visibly instead of changing values,
-            # fabricating character timestamps, or exporting an overlong cue.
-            raise ValueError(f'字幕保真检查未通过：{source[0].speaker} {source[0].start:.3f}s；原文和阶段记录已保留')
+            # 2026-12-12: this used to end the whole task with no subtitles. The
+            # values still never change: each sentence that cannot be cut safely
+            # stays whole with its own words and times, and is listed for a person.
+            safe=_keep_recognized_sentences(source,safe,same_content,tokens,legacy,max_chars,max_seconds,high)
+            legacy.record_run_event('final_content_kept_for_review',speaker=source[0].speaker,
+                start=source[0].start,end=source_end,cues=len(safe),
+                flagged=sum(bool(getattr(c,'kept_unchecked','')) for c in safe))
         rebuilt[index]=safe
     if not rebuilt:
         return finalized

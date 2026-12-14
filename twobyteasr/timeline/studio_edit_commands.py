@@ -146,6 +146,33 @@ class EditSequenceCommand(QUndoCommand):
         self.before_cues = self._cue_delta.before if cues_changed else None
         self.after_cues = self._cue_delta.after if cues_changed else None
         self.changed = changed
+        # Once a segment disappears, projection can no longer find its
+        # authored transform, effects or audio by ID. Own only those losses.
+        missing = {s.id for s in self.before_sequence.segments}
+        missing.difference_update(s.id for s in self.after_sequence.segments)
+        self._removed_media = {}
+        if missing:
+            from .studio_media_pool import primary_video_track_id
+            primary = primary_video_track_id(project)
+            for video in project.video_tracks:
+                if video.id == primary:
+                    self._removed_media[('video', primary)] = [
+                        (i, copy.deepcopy(c)) for i, c in enumerate(video.clips) if c.id in missing]
+            for lane in project.audio_tracks:
+                if lane.linked_video_track_id == primary:
+                    self._removed_media[('audio', lane.id)] = [
+                        (i, copy.deepcopy(c)) for i, c in enumerate(lane.clips)
+                        if c.linked_video_clip_id in missing]
+
+    def _restore_removed_media(self):
+        for kind, tracks in (('video', self.project.video_tracks), ('audio', self.project.audio_tracks)):
+            for track in tracks:
+                removed = self._removed_media.get((kind, track.id))
+                if removed:
+                    present = {c.id for c in track.clips}
+                    for index, clip in removed:
+                        if clip.id not in present:
+                            track.clips.insert(index, copy.deepcopy(clip))
 
     def _apply(self, sequence: EditSequence, cues: list[StudioCue] | None) -> None:
         before = copy.deepcopy(sequence_of(self.project))
@@ -230,6 +257,8 @@ class EditSequenceCommand(QUndoCommand):
                 from .studio_media_pool import sync_primary_video_track_from_sequence
 
                 pool_before = _media_pool_signature(self.project)
+                if sequence is self.before_sequence and self._removed_media:
+                    self._restore_removed_media()
                 sync_primary_video_track_from_sequence(self.project, after)
                 if _media_pool_signature(self.project) != pool_before:
                     transaction.mark_dirty(DirtyDomain.MEDIA_POOL)

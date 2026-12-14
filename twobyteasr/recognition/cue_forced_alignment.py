@@ -575,16 +575,19 @@ def second_opinion(audio, jobs, payload, legacy, *, attempt=None):
     ``_second_attempt`` result that already ran beside the first aligner.
     """
     engine = _second_engine(payload)
-    if attempt is None:
+    name, beside = 'Qwen3 对齐器' if engine == 'qwen3' else ' MFA（实验）', attempt is not None
+    if not beside:
         from . import mfa_aligner
         if not (engine == "mfa" and not (mfa_aligner.handles(jobs) and mfa_aligner.runtime_python())):
-            print(f"   [切点分级] 用{'Qwen3 对齐器' if engine == 'qwen3' else ' MFA（实验）'}复核同一批字幕的切点…")
+            print(f"   [切点分级] 用{name}复核同一批字幕的切点…")
         attempt = _second_attempt(engine, audio, jobs)
-    else:
-        print(f"   [切点分级] {'Qwen3 对齐器' if engine == 'qwen3' else ' MFA（实验）'}已与第一个对齐器同时复核了同一批字幕的切点。")
     status, value = attempt
     if status == "cancelled":
         raise value
+    if status in ("unavailable", "failed"):
+        print(f"   [切点分级] {name.strip()}没能复核，这次只按停顿判断切点：{' '.join(str(value).split())[:200]}")
+    elif status == "ok" and beside:
+        print(f"   [切点分级] {name}已与第一个对齐器同时复核了同一批字幕的切点。")
     if status == "not_installed":
         legacy.record_run_event("boundary_second_opinion", engine=engine, skipped="not_installed_or_language")
         return None

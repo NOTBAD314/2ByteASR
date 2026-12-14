@@ -142,6 +142,11 @@ class PaintCardFace(QObject):
         source.addWidget(row(self.clone_aligned, shift, height=34))
         source.addWidget(self.clone_note)
         stack.addWidget(self.clone_box)
+        self.expand_canvas = FlatButton(None, '铺满当前画面')
+        self.expand_canvas.setObjectName('video_paint_expand')
+        self.expand_canvas.clicked.connect(self.expand_to_frame)
+        self.expand_canvas.hide()
+        stack.addWidget(self.expand_canvas)
         self._lay_brushes()
         yield
         self.swatch = SwatchButton(None, '颜色：点开换一个')

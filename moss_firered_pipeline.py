@@ -1967,9 +1967,13 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
             expected_schema="MOSS chunks with flat ASRSegment dict rows",
             sample_shape={"raw_chunks": len(chunks), "flat_segments": raw_segment_count, "nested_lists": nested_lists},
         )
-    chunk_embeddings = _compute_chunk_speaker_embeddings(
-        chunks, shared_audio, audio_seconds, legacy
-    )
+    from twobyteasr.recognition.last_good_result import optional
+    # Without voiceprints the labels still follow the overlapping words; who
+    # spoke is then listed for a person, and every recognized word is kept.
+    chunk_embeddings = optional(
+        lambda: _compute_chunk_speaker_embeddings(chunks, shared_audio, audio_seconds, legacy),
+        None, legacy, step='chunk_voiceprints', default={}, category='跨片声纹待复核',
+        detail='声纹比对没有完成，各段说话人只按重叠处的文字接起来，可能标错人；可以在说话人管理里试听和合并。')
     merged = []
     previous_full = []
     known_speakers = set()
@@ -3341,7 +3345,9 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
                                       str(row.get('speaker') or 'S00')) for row in rows)
     for row in rows:
         start = max(0.0, float(row.get("start", 0.0)))
-        end = max(start + 0.04, float(row.get("end", start)))
+        end = float(row.get("end", start))
+        if not end > start:
+            end = start + 0.04
         text = legacy.clean_subtitle_text(row.get("text", ""))
         if not legacy.content_only(text):
             continue
@@ -3375,10 +3381,14 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
             token_text = legacy.clean_subtitle_text(token.get("text", ""))
             if not legacy.content_only(token_text):
                 continue
+            token_start = max(start, float(token.get("start", start)))
+            token_end = min(end, float(token.get("end", end)))
+            if token_end <= token_start:
+                continue
             words.append(
                 legacy.WordUnit(
-                    max(start, float(token.get("start", start))),
-                    min(end, max(float(token.get("end", end)), float(token.get("start", start)) + 0.02)),
+                    token_start,
+                    token_end,
                     token_text,
                     float(token.get("confidence", 0.78)),
                 )
@@ -4397,7 +4407,9 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 {
                     "api_identity": {key:runtime_context.asr_endpoint_snapshot.get(key,'') for key in ('provider','model','url')},
                     "speaker_strategy":getattr(runtime_context,'speaker_source','single'),
-                    "api_timing": "request_scoped_360s_v5" if fast_mai else "request_scoped_180s_v4",
+                    # v6: turns of several minutes are cut at sentence ends
+                    # (the paid answers are kept, so nothing is asked again).
+                    "api_timing": "request_scoped_360s_v6_sentences" if fast_mai else "request_scoped_180s_v4",
                     "api_protocol": str(
                         runtime_context.asr_endpoint_snapshot.get(
                             "protocol",
@@ -5992,6 +6004,12 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     # Segmentation conserves the adopted post-proofread source. Its legal
     # spelling/terminology edits are traced separately from later text loss.
     coverage_checkpoint(runtime_context.speech_coverage,'prepared_source',segments)
+    # 2026-12-12: from here on the transcript exists. A step that fails hands
+    # over the previous step's result instead of ending the task without subtitles.
+    from twobyteasr.recognition import last_good_result
+    def grouped_stage(*args, **options):
+        return last_good_result.grouped(lambda: legacy.run_cached_stage(*args, **options),
+                                        segments, legacy, runtime_context, grouping_uses_ai)
     if grouping_profile.strategy=='space':
         # 2026-10-14: English lines are cut between words by the English rules
         # (twobyteasr/subtitle_rules/english_segmentation.py); the AI only picks break positions.
@@ -6004,7 +6022,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             stage_index, stage_total,
             f"云端模型{word_label}断句" if grouping_uses_ai else f"本地规则{word_label}断句",
             "按单词断句：句末/逗号/连词优先，不在单词中间切" + ("（AI 只给断点）" if grouping_uses_ai else ""),
-            lambda: legacy.run_cached_stage(
+            lambda: grouped_stage(
                 "grouped" if grouping_uses_ai else "grouped_local",
                 cache_context,
                 lambda: (english_segmentation.group_english_with_ai(
@@ -6032,7 +6050,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             stage_index, stage_total,
             "云端模型韩语断句" if grouping_uses_ai else "本地规则韩语断句",
             "按词断句：句末/逗号/连接词尾优先，不在词中间切" + ("（AI 只给断点）" if grouping_uses_ai else ""),
-            lambda: legacy.run_cached_stage(
+            lambda: grouped_stage(
                 "grouped" if grouping_uses_ai else "grouped_local",
                 cache_context,
                 lambda: (korean_segmentation.group_korean_with_ai(
@@ -6053,7 +6071,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
         from twobyteasr.subtitle_rules.grouping import retain_source_utterances
         cues=legacy.run_timed_stage(stage_index,stage_total,'保守原句断句',
             '缺少可靠词边界时保留原句，不逐字符硬切',
-            lambda: legacy.run_cached_stage('grouped_local',cache_context,
+            lambda: grouped_stage('grouped_local',cache_context,
                 lambda: retain_source_utterances(segments,grouping_profile),
                 encoder=legacy.serialize_cues,decoder=legacy.deserialize_cues,
                 extra_signature={'segments':legacy.serialize_segments(segments),'language_policy':grouping_profile.fingerprint}))
@@ -6080,7 +6098,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                   else "MOSS 自然语句+日语文节+对齐停顿" if getattr(runtime_context, "task_language", "") == "ja"
                   else "MOSS 自然语句+FireRed 停顿+本地护栏")
         ),
-        lambda: legacy.run_cached_stage(
+        lambda: grouped_stage(
             "grouped" if grouping_uses_ai else "grouped_local",
             cache_context,
             lambda: (__import__('twobyteasr.recognition.optional_timing',fromlist=['grouping']).grouping(
@@ -6112,9 +6130,14 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
 
     if mai_independent_cache:
         from twobyteasr.recognition.mai_boundaries import repair_compressed
-        repair_compressed(cues, shared_audio, audio_seconds, legacy, runtime_context)
-    audit_cues(cues, segments, guard_policy, 'ai_grouping' if grouping_uses_ai else 'local_grouping', legacy.record_run_event)
-    save_speaker_evidence(speaker_audit_root, 'grouped-before-final-timing', legacy.serialize_cues(cues))
+        last_good_result.optional(
+            lambda: repair_compressed(cues, shared_audio, audio_seconds, legacy, runtime_context),
+            cues, legacy, step='compressed_cue_repair')
+    last_good_result.optional(lambda: audit_cues(
+        cues, segments, guard_policy, 'ai_grouping' if grouping_uses_ai else 'local_grouping', legacy.record_run_event),
+        cues, legacy, step='speaker_audit')
+    last_good_result.optional(lambda: save_speaker_evidence(
+        speaker_audit_root, 'grouped-before-final-timing', legacy.serialize_cues(cues)), None, legacy, step='speaker_evidence')
     # 2026-10-22 (MFA plan step 5): every step that moves caption times, in order (timing_ledger).
     from twobyteasr.recognition.timing_ledger import TimingLedger
     timing_ledger = TimingLedger()
@@ -6127,7 +6150,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
         stage_total,
         "锁定最终字幕时间轴",
         "CPU+帧量化",
-        lambda: legacy.run_cached_stage(
+        lambda: last_good_result.finalized(lambda: legacy.run_cached_stage(
             "final_timing",
             cache_context,
             lambda: finalize_cues(
@@ -6156,7 +6179,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 "model_identity": _path_signature(paths.get("firered_worker", "")),
                 "runtime_version": str(paths.get("main_python", "")),
             },
-        ),
+        ), cues, segments, legacy, audio_seconds=audio_seconds, fps=timeline_fps),
     )
 
     # Run outside the cache callback too: old final_timing artifacts may carry
@@ -6164,7 +6187,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     from twobyteasr.subtitle_rules.display_timing import protect_runtime_display_tails
     timing_ledger.checkpoint("final_timing", cues, reason="display rules: onsets, reading tails, frame grid, "
                              "short-gap bridging (a cached result keeps the earlier run's times)")
-    overlap_audit = protect_runtime_display_tails(cues, segments)
+    overlap_audit = last_good_result.optional(lambda: protect_runtime_display_tails(cues, segments),
+                                              cues, legacy, step='display_tails', default=[])
     timing_ledger.checkpoint("display_tails", cues, reason="reading tails kept off another speaker's onset",
                              receipts=overlap_audit)
     # 2026-10-22: Chinese too when its timeline is a forced aligner (MFA or Qwen3).
@@ -6172,44 +6196,49 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     chinese_aligned = chinese_final_alignment(getattr(runtime_context, "task_language", ""),
                                               getattr(legacy, "FIRERED_ASR_BACKEND", "local"))
     if (japanese_task or english_task or korean_task or european_task or chinese_aligned) and not analysis_transcript and alignment_backend not in {"off", "haas_native"}:
-        # Word timing must belong to the text the user will edit: align each
-        # final caption's current text (adjacent same-speaker captions together).
-        from twobyteasr.recognition.cue_forced_alignment import align_final_cues
-        from twobyteasr.subtitle_rules.language_rules import qwen_language_name
-        from twobyteasr.subtitle_rules.european_text import LABELS as _EU_LABELS
-        timing_label = ('中文字级时间' if chinese_aligned else '英语单词时间' if english_task else '韩语字词时间' if korean_task
-                        else f'{_EU_LABELS[runtime_context.task_language]}单词时间' if european_task else '日语字级时间')
-        print(f"   [{timing_label}] 按最终字幕文字对齐（同说话人相邻字幕成段对齐）…")
-        aligned_cues = align_final_cues(cues, shared_audio, legacy, speech_regions=speech_regions,
-                                        language=qwen_language_name(runtime_context.task_language) or "Japanese",
-                                        evidence_dir=timing_evidence_root)
-        measured = sum(1 for cue in cues if any(
-            piece.get("start_basis") == "model" and piece.get("end_basis") == "model"
-            for piece in (getattr(cue, "forced_alignment", None) or {}).get("segments") or ()))
-        print(f"   [{timing_label}] {measured}/{len(cues)} 条字幕有模型实测的字词片段"
-              + (f"；{len(cues) - measured} 条只有估算（边界不可靠或整段被压缩），工作台会标出。"
-                 if measured < len(cues) else "。"))
-        legacy.record_run_event("japanese_word_timing_summary", cues=len(cues), attached=aligned_cues,
-                                language=str(runtime_context.task_language or "ja"),
-                                measured=measured)
-        timing_ledger.checkpoint("final_cue_alignment", cues, reason="word timing of the final text; times unchanged")
-        # Cuts inside one speaker's utterance that the aligner did not measure
-        # were estimated by line breaking; move them to the pause in the audio
-        # when (and only when) there is a clear one.
-        from twobyteasr.recognition.cue_boundary_refine import apply_to_runtime_cues
-        snapped = apply_to_runtime_cues(cues, shared_audio, legacy, fps=timeline_fps)
-        timing_ledger.checkpoint("pause_snap", cues, reason="unmeasured cuts moved to a clear pause", receipts=snapped)
-        if snapped:
-            print(f"   [{'中文切点' if chinese_aligned else '英语切点' if english_task else '日语切点'}] {len(snapped)} 个未实测的切点移到了前面的停顿处（中位 "
-                  f"{sorted(c['old_ms'] - c['new_ms'] for c in snapped)[len(snapped) // 2]} ms）。")
-        # Refined boundaries return to the frame grid before the delivery
-        # pass closes short gaps against those final endpoints.
-        legacy.relock_display_timing(cues, audio_seconds, timeline_fps, stage="after_word_refinements", bridge=False)
-        timing_ledger.checkpoint("display_rules", cues, reason="frame grid and minimum duration after word refinements")
-    timing_ledger.acoustic(cues)
-    saved_ledger = timing_ledger.save(timing_evidence_root, job_id=str(getattr(runtime_context, "job_id", "") or ""),
-                                      language=str(getattr(runtime_context, "task_language", "") or ""),
-                                      timeline=str(getattr(legacy, "FIRERED_ASR_BACKEND", "") or ""))
+        def refine_word_times():
+            # Word timing must belong to the text the user will edit: align each
+            # final caption's current text (adjacent same-speaker captions together).
+            from twobyteasr.recognition.cue_forced_alignment import align_final_cues
+            from twobyteasr.subtitle_rules.language_rules import qwen_language_name
+            from twobyteasr.subtitle_rules.european_text import LABELS as _EU_LABELS
+            timing_label = ('中文字级时间' if chinese_aligned else '英语单词时间' if english_task else '韩语字词时间' if korean_task
+                            else f'{_EU_LABELS[runtime_context.task_language]}单词时间' if european_task else '日语字级时间')
+            print(f"   [{timing_label}] 按最终字幕文字对齐（同说话人相邻字幕成段对齐）…")
+            aligned_cues = align_final_cues(cues, shared_audio, legacy, speech_regions=speech_regions,
+                                            language=qwen_language_name(runtime_context.task_language) or "Japanese",
+                                            evidence_dir=timing_evidence_root)
+            measured = sum(1 for cue in cues if any(
+                piece.get("start_basis") == "model" and piece.get("end_basis") == "model"
+                for piece in (getattr(cue, "forced_alignment", None) or {}).get("segments") or ()))
+            print(f"   [{timing_label}] {measured}/{len(cues)} 条字幕有模型实测的字词片段"
+                  + (f"；{len(cues) - measured} 条只有估算（边界不可靠或整段被压缩），工作台会标出。"
+                     if measured < len(cues) else "。"))
+            legacy.record_run_event("japanese_word_timing_summary", cues=len(cues), attached=aligned_cues,
+                                    language=str(runtime_context.task_language or "ja"),
+                                    measured=measured)
+            timing_ledger.checkpoint("final_cue_alignment", cues, reason="word timing of the final text; times unchanged")
+            # Cuts inside one speaker's utterance that the aligner did not measure
+            # were estimated by line breaking; move them to the pause in the audio
+            # when (and only when) there is a clear one.
+            from twobyteasr.recognition.cue_boundary_refine import apply_to_runtime_cues
+            snapped = apply_to_runtime_cues(cues, shared_audio, legacy, fps=timeline_fps)
+            timing_ledger.checkpoint("pause_snap", cues, reason="unmeasured cuts moved to a clear pause", receipts=snapped)
+            if snapped:
+                print(f"   [{'中文切点' if chinese_aligned else '英语切点' if english_task else '日语切点'}] {len(snapped)} 个未实测的切点移到了前面的停顿处（中位 "
+                      f"{sorted(c['old_ms'] - c['new_ms'] for c in snapped)[len(snapped) // 2]} ms）。")
+            # Refined boundaries return to the frame grid before the delivery
+            # pass closes short gaps against those final endpoints.
+            legacy.relock_display_timing(cues, audio_seconds, timeline_fps, stage="after_word_refinements", bridge=False)
+            timing_ledger.checkpoint("display_rules", cues, reason="frame grid and minimum duration after word refinements")
+        last_good_result.optional(refine_word_times, cues, legacy, step='final_word_timing', category='字级对齐失败',
+            detail='按最终文字重新量时间这一步没有完成，字幕沿用断句时的时间；可以在工作台重新对齐。')
+    def save_ledger():
+        timing_ledger.acoustic(cues)
+        return timing_ledger.save(timing_evidence_root, job_id=str(getattr(runtime_context, "job_id", "") or ""),
+                                  language=str(getattr(runtime_context, "task_language", "") or ""),
+                                  timeline=str(getattr(legacy, "FIRERED_ASR_BACKEND", "") or ""))
+    saved_ledger = last_good_result.optional(save_ledger, None, legacy, step='timing_ledger')
     legacy.record_run_event("timing_ledger", evidence=saved_ledger or "",
                             stages=[row["stage"] for row in timing_ledger.stages])
     # API speaker labels belong only to their request, and MOSS Pro also
@@ -6219,7 +6248,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     if primary_backend != 'moss' and speaker_mode != 'single' and shared_audio is not None:
         review_scoped_voiceprints(cues, shared_audio, legacy, runtime_context, paths, speaker_processing,
                                   audit_branch, future=voiceprint_future, source_rows=segments)
-    save_speaker_evidence(speaker_audit_root, "final", legacy.serialize_cues(cues))
+    last_good_result.optional(lambda: save_speaker_evidence(speaker_audit_root, "final", legacy.serialize_cues(cues)),
+                              None, legacy, step='speaker_evidence')
     speaker_processing['stages']['final_cues'] = label_summary(cues)
     legacy.record_run_event('speaker_identity_stages', **speaker_processing)
     legacy.record_run_event("display_overlap_classification", pairs=overlap_audit)

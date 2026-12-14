@@ -51,7 +51,8 @@ class FrameReplay:
                     links = [dict(link,transform=parenting.at(link['transform'],camera[1])) for link in camera[0]]
                     transform = dict(transform,camera=(links,camera[1]))
                 inputs.append((identity,frame.pts_ms,frame.width,frame.height,held[1].hex(),
-                               layer.get('source_w'),layer.get('source_h'),transform,effects,fx))
+                               layer.get('source_w'),layer.get('source_h'),transform,effects,fx,layer.get('mask_moments'),
+                               layer.get('redaction_places')))
             if fast:
                 return (epoch,round(stamp*state['still_clock'][2]/1000),state['base'],tuple(state['size']),tuple(state['display_rect']),tuple(inputs))
             return sha256(json.dumps([state['base'],state['size'],state['display_rect'],state.get('background'),inputs],

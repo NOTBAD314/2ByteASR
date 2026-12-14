@@ -47,6 +47,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from tests.layer_parity import (FILM_PAINTERS, SIZE, _frame, all_painters, assert_same, clip, exported,  # noqa: E402
                                 graph_of, preview_layers, rgb_of, write_movie, write_picture)
 from tests import puppet_chain_cases as chain_cases  # noqa: E402
+from tests import puppet_rig_cases as rig_cases  # noqa: E402
 from tests.puppet_fakes import quiet_hooks  # noqa: E402,F401
 from twobyteasr import runtime_paths  # noqa: E402
 from twobyteasr.local_models import optional_components as oc  # noqa: E402
@@ -189,7 +190,7 @@ def pack(tmp_path_factory):
     picture.reset()
     try:
         oc.install(CORE)
-        assert oc.status(CORE) == 'ready' and picture.renderer_identity().startswith('0.3.0:')
+        assert oc.status(CORE) == 'ready' and picture.renderer_identity().startswith('0.5.0:')
         yield SimpleNamespace(started=started, models=models)
     finally:
         picture.reset()
@@ -797,6 +798,72 @@ def test_the_chain_checks_are_the_engines(media):
                 disagree.append((name, ours, theirs))
     assert disagree == [], disagree
     assert len(chain_cases.CASES) > 90
+
+
+def test_the_rig_checks_are_the_engines(media):
+    """Every case of tests/puppet_rig_cases.py through ``document.validate`` and the engine's ``open``: what both read
+    (weights, shapes, opacity, warp, the bones' ids) both accept or both refuse; what only the app reads the engine
+    opens. The whole rigged document then draws with a pose that uses each key."""
+    disagree = []
+    with ep.start(timeout=30) as engine:
+        def opened(document, name):
+            textures = [{'id': row['id'], 'path': str(store.texture_path(row['sha256'])), 'sha256': row['sha256']}
+                        for row in document['textures']]
+            engine.call('open', timeout=30, doc=name, document=document, textures=textures)
+        for name, change, verdict, shared in rig_cases.CASES:
+            document = rig_cases.document(media.texture)
+            change(document)
+            try:
+                opened(document, 'case')
+                theirs = None
+            except ep.EngineUnavailable as exc:
+                if exc.code != 'remote':
+                    raise
+                theirs = f'{exc.remote_code}: {exc.remote_message}'
+            wanted = verdict is not None and shared
+            if wanted != (theirs is not None) or theirs is not None and not theirs.startswith('bad_document'):
+                disagree.append((name, verdict, theirs))
+        assert disagree == [], disagree
+        opened(rig_cases.document(media.texture), 'rig')
+        frames = [engine.call_frame('render', timeout=30, doc='rig', width=144, height=108, deform='arap', pose=pose)[1]
+                  for pose in ({}, {'root': REST['root'], 'pins': {}, 'bones': {'arm': [1, 0, 0, 1, 9, 0]}, 'shapes': {'s0': 1},
+                                    'parts': {'p2': {'m': [0, 1, -1, 0, 80, 0], 'opacity': .5, 'order': -1, 'warp': [2.5] * 12}}})]
+    assert all(len(frame) == 144 * 108 * 4 for frame in frames) and frames[0] != frames[1]
+
+
+def test_a_puppet_with_pins_and_a_chain_bends_with_bones(sway):
+    """``weights.auto_weights`` on the swaying strip: at rest the engine draws what it drew with its own mesh, the pins
+    and the chain go on working on the stored grid, and a bone turns the strip's lower half."""
+    from twobyteasr.puppet import weights
+    document = store.get_document(sway.shas['ahoge'])
+    document['bones'] = [{'id': 'b0', 'name': '上', 'parent': None, 'head': [32, 14], 'tail': [32, 42]},
+                         {'id': 'b1', 'name': '下', 'parent': 'b0', 'head': [32, 42], 'tail': [32, 70]}]
+    from PIL import Image
+    texture = store.texture_path(document['textures'][0]['sha256'])
+    with Image.open(texture) as image:
+        alpha = np.array(image.getchannel('A'))
+    bent = validate(weights.auto_weights(document, 'p0', ['b0', 'b1'], alpha))
+    quarter = [0, 1, -1, 0, 32 + 42, 42 - 32]                        # clockwise about (32, 42)
+    with ep.start(timeout=30) as engine:
+        frames = {}
+        for name, doc in (('own', document), ('grid', bent)):
+            engine.call('open', timeout=30, doc=name, document=doc,
+                        textures=[{'id': row['id'], 'path': str(texture), 'sha256': row['sha256']} for row in doc['textures']])
+            for what, pose in (('rest', {}), ('pinned', {'pins': {'n3': {'x': 40, 'y': 60}}}),
+                               ('bone', {'bones': {'b1': quarter}} if doc is bent else {})):
+                _result, frame = engine.call_frame('render', timeout=30, doc=name, width=SWAY_SIZE[0], height=SWAY_SIZE[1],
+                                                   deform='arap', pose=pose)
+                frames[name, what] = np.frombuffer(frame, np.uint8).reshape(SWAY_SIZE[1], SWAY_SIZE[0], 4).astype(int)
+        path = engine.call('simulate', timeout=30, doc='grid', sim={
+            'key': 'k', 'fps': 30, 'frame': 30, 'from': 0,
+            'poses': [{'bones': {'b0': [1, 0, 0, 1, frame, 0]}} for frame in range(31)]})['nodes']
+    assert np.abs(frames['own', 'rest'] - frames['grid', 'rest']).max() <= 1
+    assert np.abs(frames['own', 'pinned'] - frames['grid', 'pinned'])[..., 3].mean() < 3
+    left, top = (SWAY_SIZE[0] - SWAY_CANVAS[0]) // 2, (SWAY_SIZE[1] - SWAY_CANVAS[1]) // 2
+    turned = frames['grid', 'bone'][..., 3]
+    assert turned[top + 16, left + 32] == 255 and turned[top + 42, left + 32 - 20] == 255      # what hung down lies to the left
+    assert turned[top + 68, left + 32] == 0 and frames['grid', 'rest'][top + 68, left + 32, 3] == 255
+    assert min(path['n3'][::2]) < 31, 'the tip does not lag behind the bone that carries it'
 
 
 def _spread(values) -> str:

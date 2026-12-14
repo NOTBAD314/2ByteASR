@@ -262,4 +262,63 @@ __global__ void chroma_420(const u8 *__restrict__ in_u, const u8 *__restrict__ i
     out_uv[cy * out_pitch + 2 * cx + 1] = (u8)clamp_u8((int)floorf(sv + .5f));
 }
 
+
+// Static PNG path. scale -> crop,format=rgba on the reference graph
+// negotiates RGBA for the entire split, including the unpainted branch.
+// NV12 -> RGB expands chroma horizontally in pairs and vertically with
+// bicubic (-0.6) quarter phases. RGB -> 420 averages pairs, then filters
+// vertically. Preserve the clipped RGB intermediate even outside the box.
+__global__ void static_rgba(const u8 *y, const u8 *uv, int stride, int width, int height,
+                            const uchar4 *png, int left, int top, int w, int h, int hd,
+                            u8 *out, int pitch, float2 *pairs)
+{
+    int x = 2 * (blockIdx.x * blockDim.x + threadIdx.x);
+    int row = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= width || row >= height) return;
+    float u = 0, v = 0;
+    #pragma unroll
+    for (int i = 0; i < 4; ++i) {
+        int line = min(max((row >> 1) + ((row & 1) ? i-1 : 1-i), 0), height/2-1);
+        float weight = i == 0 ? -.084375f : i == 1 ? .871875f : i == 2 ? .240625f : -.028125f;
+        u += weight * (uv[line*stride+x] - 128);
+        v += weight * (uv[line*stride+x+1] - 128);
+    }
+    float su = 0, sv = 0;
+    #pragma unroll
+    for (int j = 0; j < 2; ++j) {
+        int col = x+j;
+        float l = (y[row*stride+col]-16) * 1.164384f;
+        int r = clamp_u8(__float2int_rn(l + (hd ? 1.792741f : 1.596027f)*v));
+        int g = clamp_u8(__float2int_rn(l - (hd ? .213249f : .391762f)*u - (hd ? .532909f : .812968f)*v));
+        int b = clamp_u8(__float2int_rn(l + (hd ? 2.112402f : 2.017232f)*u));
+        if (png && col >= left && col < left+w && row >= top && row < top+h) {
+            uchar4 p = png[(row-top)*w+col-left];
+            r = div255(p.x*p.w+r*(255-p.w));
+            g = div255(p.y*p.w+g*(255-p.w));
+            b = div255(p.z*p.w+b*(255-p.w));
+        }
+        float lum = hd ? .2126f*r + .7152f*g + .0722f*b : .299f*r + .587f*g + .114f*b;
+        out[row*pitch+col] = (u8)__float2int_rn(16.f + .858824f*lum);
+        su += (b-lum)*(hd ? .236686f : .247946f);
+        sv += (r-lum)*(hd ? .278929f : .313725f);
+    }
+    pairs[(row*width+x)/2] = make_float2(su,sv);
+}
+
+__global__ void static_uv(const float2 *pairs, int width, int height, u8 *out, int pitch)
+{
+    int cx = blockIdx.x * blockDim.x + threadIdx.x;
+    int cy = blockIdx.y * blockDim.y + threadIdx.y;
+    if (cx >= width/2 || cy >= height/2) return;
+    float u = 128, v = 128;
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) {
+        int row = min(max(2*cy-3+i, 0), height-1);
+        float2 p = pairs[row*(width/2)+cx];
+        u += p.x*bicubic_taps[i];
+        v += p.y*bicubic_taps[i];
+    }
+    out[cy*pitch+2*cx] = (u8)clamp_u8(__float2int_rn(u));
+    out[cy*pitch+2*cx+1] = (u8)clamp_u8(__float2int_rn(v));
+}
 }

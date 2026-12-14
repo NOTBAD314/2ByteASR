@@ -308,16 +308,21 @@ def densely(item, size, canvas=FULL_HD, step=1.):
     return largest
 
 
-def carried_by(parent_effects):
-    """A clip that follows a parent with ``parent_effects``, its ancestors inside its transform as the export has them."""
+def carried(child, *parents):
+    """``child`` following the first of ``parents``, which follows the next one: its ancestors are inside its transform,
+    as the export has them."""
     from twobyteasr.exports.video_export import export_tracks
     from twobyteasr.timeline import parenting
-    graph = graph_of('film.mkv', [clip('parent', parent_effects), bound_clip(transform=LOW)], pictures=None)
+    graph = graph_of('film.mkv', [*parents, child], pictures=None)
     graph['media_pool'].append(dict(asset_id='p', canonical_source='p.png', video_metadata=dict(width=3000, height=3000)))
-    child = graph['video_tracks'][1]['clips'][0]
-    child['effects'][parenting.KEY] = dict(kind='clip', clip_id='parent', rest={})
+    for item, parent in zip((child, *parents), parents):
+        item['effects'][parenting.KEY] = dict(kind='clip', clip_id=parent['id'], rest={})
     return next(item for track in export_tracks(graph['video_tracks'], graph['media_pool']) for item in track['clips']
                 if item['id'] == 'p')
+
+
+def carried_by(parent_effects):
+    return carried(bound_clip(transform=LOW), clip('parent', parent_effects))
 
 
 MOVING = {
@@ -350,11 +355,101 @@ def test_the_size_asked_is_the_largest_the_clip_is_shown_at(name):
     assert shown <= asked <= 1.25*shown*1.01, (shown, asked)        # the clip's end itself is no frame of it
 
 
+def looping(points, mode='cycle', group='scale', **record):
+    """Scale keys (or the curves ``points`` maps) that play again after the last one."""
+    keyed = dict(video_keyframes=points) if isinstance(points, dict) else scale_keys(*points)
+    return dict(keyed, video_keyframe_modifiers={group: dict(kind='loop', mode=mode, **record)})
+
+
+def span(begin, end, source_in=None):
+    """The times of a clip on the timeline; a still picture's source runs on with it."""
+    start = begin if source_in is None else source_in
+    return dict(timeline_in_ms=begin, timeline_out_ms=end, source_in_ms=start, source_out_ms=start+end-begin)
+
+
+PULSE = (0, .2), (500, .6), (1000, .2)
+TURNING = dict(rotation=[[0, 0., 'linear'], [1000, 90., 'linear']])
+THIN = dict(scale_x=.1, scale_y=.35)
+STRETCHED = dict(scale_x=3., scale_y=1.)
+BEYOND_ITS_KEYS = {
+    'the right half of a pulsing clip': lambda: bound_clip(looping(PULSE), **span(240_000, 480_000)),
+    'back and forth': lambda: bound_clip(looping(PULSE[:2], 'pingpong'), **span(240_000, 480_000)),
+    'a fast pulse': lambda: bound_clip(looping([(at/4, value) for at, value in PULSE]), **span(60_000, 120_000)),
+    'the last keys only': lambda: bound_clip(looping(((0, .7), (900, .2), *((at+1000, value) for at, value in PULSE)), keys=3),
+                                             **span(240_000, 480_000)),
+    'growing and starting over': lambda: bound_clip(looping(((0, .1), (600, .12), (1000, .6))), **span(240_000, 480_000)),
+    'a child under a pulsing parent': lambda: carried(bound_clip(transform=LOW, **span(10_000, 250_000, 0)),
+                                                      clip('parent', looping(PULSE), **span(0, 250_000))),
+    'two pulses that seldom meet': lambda: carried(
+        bound_clip(looping(((0, .1), (450, .1), (500, .4), (550, .1), (1000, .1))), **span(240_000, 480_000)),
+        clip('parent', looping(((0, .5), (330, .5), (385, 1.6), (440, .5), (770, .5))), **span(0, 480_000))),
+    'turning under a stretched parent': lambda: carried(bound_clip(dict(video_keyframes=TURNING), THIN),
+                                                        clip('parent', transform=STRETCHED)),
+    'spinning under a stretched parent': lambda: carried(
+        bound_clip(dict(video_keyframes=dict(rotation=[[0, 0., 'linear'], [240_000, 360.*240, 'linear']])), THIN, **span(0, 240_000)),
+        clip('parent', transform=STRETCHED, **span(0, 240_000))),
+    'swaying under a stretched parent': lambda: carried(
+        bound_clip(dict(video_keyframe_modifiers=dict(rotation=dict(kind='wiggle', amplitude=90., frequency=2.))), THIN),
+        clip('parent', transform=STRETCHED)),
+}
+
+
+@pytest.mark.parametrize('name', BEYOND_ITS_KEYS)
+def test_the_largest_size_is_found_where_no_key_of_the_clip_is(name):
+    """Keys that repeat after the last one, on the clip or a parent, and a turn that brings the longer side into the
+    direction a parent stretches."""
+    from twobyteasr.playback.puppet_size import export_scale
+    item = BEYOND_ITS_KEYS[name]()
+    shown = densely(item, (3000, 3000), step=10.)
+    asked = export_scale(item, 3000, 3000, *FULL_HD)
+    assert shown < .72, 'the case leaves something to save'
+    assert shown <= asked <= 1.25*shown*1.03, (shown, asked)
+
+
+def random_loops(seed):
+    """A clip cut after its keys, alone or under one or two parents whose keys end before it starts. Half of them last a
+    whole number of rounds, so evenly spaced looks would all meet the same moment of a round."""
+    import random
+    chance = random.Random(seed)
+
+    def effects(low, high):
+        length = chance.choice((200, 250, 400, 500, 700, 1000, 1500, chance.randrange(180, 2500)))
+        times = sorted({0, length, *(chance.randrange(1, length) for _ in range(chance.randrange(4)))})
+        easing = lambda: chance.choice(('linear', 'linear', 'ease-in-out', 'ease-out', 'hold'))  # noqa: E731
+        curves = {name: [[at, chance.uniform(low, high), easing()] for at in times] for name in ('scale_x', 'scale_y')}
+        if chance.random() < .7:
+            curves['scale_y'] = [list(point) for point in curves['scale_x']]
+        result = looping(curves, chance.choice(('cycle', 'pingpong')), keys=chance.choice((0, 0, 0, 2)))
+        if chance.random() < .3:
+            curves['rotation'] = [[0, 0., 'linear'], [chance.randrange(300, 5000), chance.uniform(90, 900), 'linear']]
+            result['video_keyframe_modifiers']['rotation'] = dict(kind='loop', mode=chance.choice(('cycle', 'continue')))
+        return result, length
+    own, length = effects(.05, .4)
+    begin = chance.randrange(3000, 20_000)
+    lasting = 240*length if chance.random() < .5 else chance.randrange(800, 60_000)
+    turned = dict(rotation=chance.uniform(-180, 180))
+    child = bound_clip(own if chance.random() < .7 else None, dict(turned, scale_x=.2, scale_y=chance.uniform(.1, .3)),
+                       **span(begin, begin+min(lasting, 120_000)))
+    parents = [clip(f'parent {number}', effects(.4, 1.2)[0], dict(rotation=chance.uniform(-180, 180)), **span(0, 200_000))
+               for number in range(chance.randrange(3))]
+    return carried(child, *parents)
+
+
+def test_random_loops_are_never_drawn_smaller_than_they_are_shown():
+    from twobyteasr.playback.puppet_size import export_scale
+    for seed in range(40):
+        item = random_loops(seed)
+        shown = densely(item, (3000, 3000), step=40.)
+        assert shown <= export_scale(item, 3000, 3000, *FULL_HD), (seed, shown)
+
+
 def test_a_size_that_does_not_change_is_worked_out_exactly():
-    from twobyteasr.playback.puppet_size import export_scale, largest_shown
-    assert largest_shown(bound_clip(transform=LOW), 3000, 3000, *FULL_HD) == pytest.approx(400/3000)
+    from twobyteasr.playback.puppet_size import export_scale, largest_shown, moments
+    def shown(item):
+        return largest_shown(item, moments(item)[0], 3000, 3000, *FULL_HD)
+    assert shown(bound_clip(transform=LOW)) == pytest.approx(400/3000)
     assert export_scale(bound_clip(transform=LOW), 3000, 3000, *FULL_HD) == pytest.approx(500/3000)
-    assert largest_shown(bound_clip(scale_keys((0, .2), (900, 1.5))), 3000, 3000, *FULL_HD) == pytest.approx(1.5*FIT)
+    assert shown(bound_clip(scale_keys((0, .2), (900, 1.5)))) == pytest.approx(1.5*FIT)
     assert export_scale(bound_clip(), 700, 1000, *FULL_HD) == 1., 'shown at 1080 lines: larger than the picture'
     assert export_scale(bound_clip(transform=dict(scale_x=.75, scale_y=.75)), 700, 1000, *FULL_HD) == 1., 'next to nothing to save'
 
@@ -371,8 +466,9 @@ def test_a_long_clip_with_many_keys_is_looked_at_a_bounded_number_of_times():
     hour = 3_600_000
     points = [(at, 1+.5*math.sin(at/7000)) for at in range(0, hour, 400)]
     item = bound_clip(scale_keys(*points), source_out_ms=hour, timeline_out_ms=hour)
-    assert len(puppet_size.moments(item)) < 1200
-    assert puppet_size.largest_shown(item, 3000, 3000, *FULL_HD) == pytest.approx(
+    stamps, _meeting = puppet_size.moments(item)
+    assert len(stamps) < 1200
+    assert puppet_size.largest_shown(item, stamps, 3000, 3000, *FULL_HD) == pytest.approx(
         max(value for _at, value in points)*FIT, rel=1e-3)
 
 
@@ -435,6 +531,47 @@ def test_the_film_asks_for_the_size_shown_and_looks_the_same(media, stills, monk
     for before, after, film in zip(whole, small, plain):
         assert mean_difference(before, film) > .5, 'the figure shows'
         assert mean_difference(before, after) <= LIMIT
+
+
+@pytest.mark.parametrize('blur', [0, 20, 60])
+@pytest.mark.parametrize('lines', [400, 100, 40])
+def test_a_background_blurred_from_the_puppet_looks_the_same(media, stills, monkeypatch, lines, blur):
+    """The canvas background is made from the lowest picture: a small puppet alone on the canvas fills all of it."""
+    from twobyteasr.playback import puppet_size
+    movie, _ = media
+    item = bound_clip(transform=dict(scale_x=lines/1080, scale_y=lines/1080))
+    graph = graph_of(movie, [item], pictures={'p': stills((3000, 3000))}, canvas_background=dict(mode='blur', blur=blur, dim=0))
+    fake = Counting(Figure(1500))
+    with installed(figure(fake)):
+        small, = film_frames(graph, (480,))
+        asked = fake.requests[0].shape[1]
+        monkeypatch.setattr(puppet_size, 'export_scale', lambda *arguments: 1.)
+        whole, = film_frames(graph, (480,))
+    assert asked <= 1250, 'still far fewer pixels than the picture has'
+    assert mean_difference(small, whole) <= LIMIT
+
+
+@pytest.mark.parametrize('mode', ['color', 'blur'])
+def test_a_thin_puppet_shown_small_still_has_its_background(media, stills, monkeypatch, mode):
+    """``canvas_background`` takes a picture of less than 4 pixels for an adjustment layer's stand-in."""
+    from twobyteasr.playback import puppet_size
+    movie, _ = media
+    graph = graph_of(movie, [bound_clip(transform=dict(scale_x=.1, scale_y=.1))], pictures={'p': stills((3000, 40))},
+                     canvas_background=dict(mode=mode, colors=['#204080', '#c06020'], blur=60, dim=0))
+
+    class Ramp(Figure):
+        """The same at every size, which a checked figure a few rows high is not."""
+        def render(self, request):
+            height, width = request.pixels.shape[:2]
+            drawn = np.full((height, width, 4), 255, np.uint8)
+            drawn[..., 0] = 40+180*(np.arange(width)+.5)/width
+            return drawn
+    with installed(figure(Ramp(8))):
+        small, = film_frames(graph, (480,))
+        monkeypatch.setattr(puppet_size, 'export_scale', lambda *arguments: 1.)
+        whole, = film_frames(graph, (480,))
+    assert whole[0].max() > 60, 'the background shows above the picture'
+    assert mean_difference(small, whole) <= LIMIT
 
 
 def test_every_section_of_an_export_asks_for_the_same_size(media, stills):

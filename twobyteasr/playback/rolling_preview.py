@@ -218,8 +218,9 @@ class VideoCursor:
             from .video_decode_worker import sdr_matrix
             source_matrix = 'ITU709' if sdr_matrix(frame.colorspace, frame.height) == 1 else 'ITU601'
         source_range = 'JPEG' if frame.color_range == 2 or frame.format.name.startswith('yuvj') else 'MPEG'
+        from .video_decode_worker import display_matrix
         if (self.sar == 1 and frame.width*height == frame.height*width
-                and frame.side_data.get('DISPLAYMATRIX') is None):
+                and display_matrix(frame) is None):
             return self.reformatter.reformat(frame, width=width, height=height, format='yuv420p',
                 src_colorspace=source_matrix, dst_colorspace='ITU709',
                 src_color_range=source_range, dst_color_range='MPEG', threads=2)

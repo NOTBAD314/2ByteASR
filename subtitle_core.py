@@ -2233,7 +2233,7 @@ CACHE_STAGE_VERSIONS = {
 POLISH_LOGIC_VERSION = "polish-v33-second-opinion-term-edits"
 GROUP_LOGIC_VERSION = "group-v68-japanese-ai-provenance-retention"
 # v11: Japanese short lines join (10-18); v12: lines of one Japanese sentence join within two lines (10-21).
-TIMING_LOGIC_VERSION = "timing-v23-shared-display-gap500"
+TIMING_LOGIC_VERSION = "timing-v24-last-display-frame"
 
 
 # 复核清单只打印在运行窗口，不增加第三个输出文件。
@@ -2766,6 +2766,32 @@ from twobyteasr.subtitle_rules.text_rules import *  # noqa: F401,F403
 from twobyteasr.recognition.asr import *  # noqa: F401,F403
 
 
+# Trying every offset costs about the cube of the length: one 922-character
+# turn took 38-220 s (2026-12-12). A sentence is far shorter than this.
+LONG_ALTERNATE_CHARACTERS = 120
+
+
+def _long_alternate_window(primary, alternate):
+    """The stretch of ``alternate`` beside a long line, from one alignment.
+
+    A neighbour's words before or after the line are left out; words heard in
+    the middle of it stay and lower the score.
+    """
+    def matches(left, right):
+        return SequenceMatcher(None, left, right, autojunk=False).get_matching_blocks()
+
+    solid = [block for block in matches(primary, alternate) if block.size >= 2]
+    if not solid:
+        return "", 0.0
+    first, last = solid[0], solid[-1]
+    tail = len(primary) - last.a - last.size
+    window = alternate[max(0, first.b - first.a):last.b + last.size + tail]
+    sounds = [[phonetic_text(char) or char for char in text] for text in (primary, window)]
+    ratios = [2.0 * sum(block.size for block in matches(left, right)) / (len(left) + len(right))
+              for left, right in ((primary, window), sounds)]
+    return window, max(ratios) * 0.75 + min(ratios) * 0.25
+
+
 def best_alternate_window(primary, raw_alternate):
     """裁掉时间窗中串入的邻句字，只保留最像当前语音段的一小段。"""
     primary_content = content_only(primary)
@@ -2776,6 +2802,9 @@ def best_alternate_window(primary, raw_alternate):
         # A same-length exact hit already achieves the maximum possible score.
         # No phonetic search over neighboring sentences can improve it.
         return primary_content, 1.0
+
+    if len(primary_content) > LONG_ALTERNATE_CHARACTERS:
+        return _long_alternate_window(primary_content, alternate_content)
 
     target_length = len(primary_content)
     minimum_length = max(1, target_length - 2)

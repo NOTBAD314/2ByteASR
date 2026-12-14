@@ -32,6 +32,51 @@ def test_packet_protocol_rejects_truncation_and_unbounded_input():
     stream=io.BytesIO();write_packet(stream,{'data':[1,2]});stream.seek(0)
     assert read_packet(stream)=={'data':[1,2]}
 
+
+def test_superseded_reply_is_drained_before_next_header(monkeypatch):
+    from twobyteasr.design import transitions
+    from twobyteasr.studio.studio_qc_worker import _read_reply
+    stream = io.BytesIO()
+    write_packet(stream, b'x' * 300_000)
+    write_packet(stream, {'result': 'latest'})
+    stream.seek(0)
+    stopped = []
+    def motion():
+        stopped.append(True)
+        return True
+    monkeypatch.setattr(transitions, 'motion_playing', motion)
+    assert _read_reply(stream, lambda: bool(stopped)) is None
+    assert _read_reply(stream, lambda: False) == {'result': 'latest'}
+
+def test_large_reply_yields_between_frames_without_losing_shared_references(monkeypatch):
+    from twobyteasr.subtitle_rules import qc_process
+    rows = [dict(id=str(i), text=f'字幕测试行 {i}', words=[i, i+1]) for i in range(12000)]
+    stream = io.BytesIO()
+    write_packet(stream, (rows, rows[0]))
+    stream.seek(0)
+    calls = []
+    clock = iter(i * .001 for i in range(10000))
+    monkeypatch.setattr(qc_process, 'time', type('Timer', (), {
+        'perf_counter': staticmethod(lambda: next(clock)), 'sleep': staticmethod(calls.append)}))
+    result, first = read_packet(stream, cooperative=True)
+    assert result == rows and first is result[0]
+    assert calls and set(calls) == {.001}
+
+
+def test_large_qc_packet_waits_across_gaps_between_scroll_events(monkeypatch):
+    from twobyteasr.studio import studio_qc_worker as worker
+    from twobyteasr.playback import playback_gc_budget as budget
+    stream = io.BytesIO()
+    write_packet(stream, b'x' * 300000)
+    stream.seek(0)
+    ticks = []
+    monkeypatch.setattr(budget, 'recent_gui_interaction', lambda seconds: len(ticks) < 3, raising=False)
+    monkeypatch.setattr(worker, 'time', type('Clock', (), {
+        'monotonic': staticmethod(lambda: len(ticks) * .012), 'sleep': staticmethod(ticks.append)}))
+    assert len(worker._read_reply(stream, lambda: False)) == 300000
+    assert len(ticks) == 3
+
+
 def test_real_worker_reuses_process_for_multiple_requests(tmp_path):
     root=Path(__file__).resolve().parents[1]
     env=os.environ.copy();env['TWOBYTEASR_TEST_ROOT']=str(tmp_path);env['PYTHONUTF8']='1'

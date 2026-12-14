@@ -104,6 +104,23 @@ def test_one_moment_samples_every_key():
     assert not ct.is_animated(layer())
 
 
+def test_layout_keys_with_unlimited_width_and_columns():
+    made = layer()
+    assert 'indent' not in made['doc']['para']
+    for field, low, high in (('baseline', 0, 12), ('scale_x', 1, 2), ('scale_y', 1, 3),
+                             ('para.space', 0, 16), ('para.indent', 0, 40), ('frame.w', 0, 300)):
+        ct.set_key(made['doc']['keys'], field, 0, low)
+        ct.set_key(made['doc']['keys'], field, 100, high)
+    made = ct.clean(made)
+    assert ct.frame_at(made, 0, key_of)['frame']['w'] is None
+    sampled = ct.frame_at(made, 50, key_of)
+    assert sampled['frame']['w'] == 150 and sampled['para']['space'] == 8 and sampled['para']['indent'] == 20
+    assert [sampled['style'][name] for name in ('baseline', 'scale_x', 'scale_y')] == [6, 1.5, 2]
+    upright = tp.set_direction(made, True)
+    assert ct.frame_at(upright, 50, key_of)['frame']['h'] == 150
+    assert tp.set_direction(upright, False)['doc']['keys'] == made['doc']['keys']
+
+
 def test_parts_that_are_off_are_not_sent():
     frame = ct.frame_at(layer(paint=dict(fill=dict(on=False), strokes=[dict(on=False), dict(width=0), dict(width=5)],
                                         glow=dict(on=True))), 0, key_of)
@@ -241,7 +258,11 @@ def test_gradients_go_along_into_the_shapes():
     assert (x + width / 2, y + height / 2) == pytest.approx((20., 5.)), 'around the same middle'
     reach = lambda w, h, angle: abs(w * math.sin(math.radians(angle))) + abs(h * math.cos(math.radians(angle)))
     assert reach(width, height, 210) == pytest.approx(reach(20, 10, 120)), 'and as long'
-    assert len(gradients('block', strokes=[dict(width=4, gradient=dict(ramp, space='line'))])[0]) == 4
+    lines, combined = gradients('block', strokes=[dict(width=4, gradient=dict(ramp, space='line'))])
+    assert len(lines) == 2 and [line['box'] for line in lines] == [[0., 0., 80., 20.], [0., 20., 80., 20.]]
+    for item in combined['doc']['items']:
+        assert item['paint_order'] == 'stroke_first' and item['stroke']['width'] == 8.
+        assert item['fill']['gradient']['box'] == [0., 0., 80., 40.]
 
     fading = layer('兔', paint=dict(fill=dict(gradient=dict(stops=[[0, '#ff0000', 1], [1, '#0000ff', 0]], space='block'))))
     stops = convert(fading, answer)[0]['doc']['items'][0]['fill']['gradient']['stops']

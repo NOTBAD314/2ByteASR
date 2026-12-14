@@ -104,14 +104,62 @@ def test_losing_cover_verification_blocks_native_video_again(native_session):
     assert not env.video.blocks['loading']
 
 
-def test_unverified_pending_cover_terminates_with_a_visible_failure(native_session):
+def test_unverified_cover_after_a_full_visible_period_keeps_loading(native_session):
+    # 2026-12-13 (user report: 「没能打开工程库」 on every start): an unproven cover no longer
+    # stops the load. The card stays, native video stays blocked, the editor loads behind it.
+    env=native_session;session=env.session;called=[]
+    env.evidence['valid']=False
+    session.on_present=lambda:called.append(session.native_cover_state()['verified'])
+    generation=session.begin('A');token=session._native_pending_token
+    session._native_cover_timeout(token,generation)
+    state=session.native_cover_state()
+    assert session.active and session.state=='preparing' and not session._native_cover_fault
+    assert called==[True] and state['verified'] and not state['cover_verified']
+    assert state['status']=='continued_unverified'
+    assert session.view.isVisible() and session._input_lease.held
+    assert env.video.blocks['loading'] and env.other.blocks['loading']
+    row=[event for event in session.events if event['event']=='native_cover_unverified'][-1]
+    assert row['reasons']==['cover not verified']
+    session._native_cover_updated()  # a later paint neither restarts the watchdog nor presents twice
+    assert session._native_pending_token is None and called==[True]
+    env.evidence['valid']=True
+    session.begin('B')  # the next request is judged on its own evidence
+    assert session.native_cover_state()['status']=='verified'
+
+
+def test_watchdog_armed_before_the_window_shows_counts_from_the_show(native_session):
+    # 2026-12-13: on a slow start the 3 s ran out while the window was still hidden; the first
+    # event-loop turn after the show judged a cover that had not painted yet.
+    env=native_session;session=env.session;called=[]
+    env.owner.hide();env.evidence['valid']=False;session.on_present=lambda:called.append(True)
+    generation=session.begin('A');token=session._native_pending_token
+    env.owner.show();APP.processEvents()
+    session._native_cover_timeout(token,generation)
+    assert session.active and session.state=='preparing' and not session._native_cover_fault
+    assert session._native_pending_token not in (None,token) and not called
+    assert session.native_cover_state()['status']=='pending'
+    env.evidence['valid']=True;session._native_cover_updated()
+    assert called==[True] and session.native_cover_state()['verified']
+
+
+def test_watchdog_repaints_the_cover_before_judging_it(native_session,monkeypatch):
     env=native_session;session=env.session;called=[]
     env.evidence['valid']=False;session.on_present=lambda:called.append(True)
     generation=session.begin('A');token=session._native_pending_token
+    monkeypatch.setattr(session.view,'repaint',lambda:env.evidence.update(valid=True))
     session._native_cover_timeout(token,generation)
-    assert session.state=='failed' and session.native_cover_state()['status']=='failed'
-    assert session.view.isVisible() and not called and session.deliveries==0
-    assert env.video.blocks['loading']
+    assert called==[True] and session.native_cover_state()['status']=='verified'
+    assert not any(event['event']=='native_cover_unverified' for event in session.events)
+
+
+def test_cover_failure_report_names_the_checks_that_failed(native_session):
+    env=native_session;session=env.session
+    env.evidence['valid']=False;session.begin('A')
+    session._recover_native_cover('controlled cover failure')
+    report=session.view.error_report()
+    assert 'controlled cover failure' in report and 'cover not verified' in report
+    row=[event for event in session.events if event['event']=='native_cover_failed'][-1]
+    assert row['reasons']==['cover not verified']
 
 
 def test_failure_blocks_surfaces_even_when_a_card_is_verified(native_session):
@@ -153,7 +201,7 @@ def test_minimized_pending_owner_resumes_bounded_verification_on_restore(native_
     session._native_cover_updated()
     assert session._native_pending_token is not token
     session._native_cover_timeout(session._native_pending_token,generation)
-    assert session.native_cover_state()['status']=='failed'
+    assert session.native_cover_state()['status']=='continued_unverified'
 
 
 @pytest.mark.parametrize('initially_enabled',[True,False])

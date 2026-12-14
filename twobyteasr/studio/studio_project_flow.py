@@ -277,6 +277,8 @@ class StudioProjectFlowMixin:
         # 2026-09-06：mix_all 混音池（第 2+ 叠加层音频引擎）随工程一起关停。
         if hasattr(self, "_silence_mix_audio_engines"):
             self._silence_mix_audio_engines()
+        from ..projects.persistence_queue import retire_autosave_session
+        retire_autosave_session(self)
         generation = self.session.close(reason)
         GLOBAL_STUDIO_TRACE.emit(
             "PROJECT_CLOSE_STEP",

@@ -377,18 +377,23 @@ def current_issue_view(project):
     row_cache = getattr(project, '_current_issue_row_cache', {})
     next_rows_cache = ({key: value for key, value in row_cache.items() if key[0] not in changed}
                        if changed is not None else {})
+    from ..projects.subtitle_import import imported_track
+    project_id = project.project_id
+    state = project.studio_state
+    confirmations = state.get('review_confirmations', {})
+    manual_text = state.get('manual_caption_text', {})
+    scopes = state.get(LEGACY_SCOPES, {})
+    no_evidence = digest([])
 
-    def add(issue, cue, layer="original", language=None, text=None):
+    def add(issue, cue, layer="original", language=None, text=None, readability_version=None):
         text = cue.text if text is None else text
         language = language or _language(project, cue, layer)
-        from ..projects.subtitle_import import imported_track
         role = 'translation' if layer == 'translation' else imported_track(project, cue.speaker_id).get('role', 'original')
         previous = cues.get(str(issue.fix_metadata.get('previous_cue_id', '')))
         previous_input = (previous.text, previous.start_ms, previous.end_ms, previous.speaker_id) if previous else None
         stamp = (policy, text, cue.start_ms, cue.end_ms, cue.speaker_id, language, role, previous_input,
-                 project.studio_state.get('review_confirmations', {}).get(cue.id),
-                 project.studio_state.get('manual_caption_text', {}).get(cue.id),legacy.get(cue.id),
-                 legacy_scope(project,cue) if cue.id in project.studio_state.get(LEGACY_SCOPES,{}) else None)
+                 confirmations.get(cue.id), manual_text.get(cue.id), legacy.get(cue.id),
+                 legacy_scope(project,cue) if cue.id in scopes else None)
         location=(issue.fix_metadata.get('surface'),issue.fix_metadata.get('canonical')) if issue.category.value=='terminology' else ()
         cache_key = (cue.id, layer, issue.issue_type, issue.source,location)
         saved = row_cache.get(cache_key)
@@ -403,7 +408,7 @@ def current_issue_view(project):
             parts[phase].setdefault(cue.id, []).append(row)
             (active if row.disposition == 'actionable' else diagnostics)[cue.id].append(row)
             return
-        key = digest([project.project_id, cue.id, cue.speaker_id, layer, language, issue.issue_type, issue.source,location])
+        key = digest([project_id, cue.id, cue.speaker_id, layer, language, issue.issue_type, issue.source,location])
         dependencies = [text]
         if issue.issue_type == 'missing_translation':
             dependencies.append(cue.text)
@@ -414,10 +419,11 @@ def current_issue_view(project):
         if issue.fix_metadata.get("previous_cue_id") in cues:
             other = cues[issue.fix_metadata["previous_cue_id"]]
             dependencies.extend([other.id, other.text, other.start_ms, other.end_ms, other.speaker_id])
-        version = digest(dependencies)
+        version = readability_version or digest(dependencies)
         evidence_inputs=[(e.label,e.source,e.text,e.context_only) for e in issue.evidence]
-        evidence_version = digest([evidence_inputs,issue.fix_metadata['evidence_scope']]
-            if issue.fix_metadata.get('evidence_scope') else evidence_inputs)
+        evidence_version = (digest([evidence_inputs, issue.fix_metadata['evidence_scope']])
+                            if issue.fix_metadata.get('evidence_scope')
+                            else digest(evidence_inputs) if evidence_inputs else no_evidence)
         evaluated_text = text
         if issue.issue_type in {'abnormal_punctuation', 'duplicate_punctuation'}:
             from .punctuation_style import style_text, style_translation, project_mode, math_enabled, protected_terms_of
@@ -459,18 +465,22 @@ def current_issue_view(project):
         if issue.issue_type=='terminology_mismatch' and surface and canonical:
             suggestions=tuple(ReviewSuggestion(m.start(),m.end(),m.group(),(SuggestionOption(str(canonical)),),GLOSSARY)
                 for m in list(re.finditer(re.escape(str(surface)),text))[:MAX_MARKS])
-        from ..recognition.asr_source_evidence import annotate_suggestions
         unvalidated_suggestions = suggestions
-        suggestions = annotate_suggestions(project,cue,suggestions)
+        if suggestions:
+            from ..recognition.asr_source_evidence import annotate_suggestions
+            suggestions = annotate_suggestions(project,cue,suggestions)
         if (unvalidated_suggestions and not suggestions
                 and all(r.kind=='model' for r in unvalidated_suggestions)
                 and issue.issue_type in {'model_disagreement','local_model_correction'}):
             level,disposition='confident','invalidated_machine_suggestion'
-        target = dict(project_id=project.project_id, cue_id=cue.id, track_id=cue.speaker_id,
-                      layer=layer, language=language, role=role)
-        decision_keys = (key,) + tuple(k for r in suggestions for k in
-            (suggestion_identity(target,r),patch_identity(target,r.start,r.end,r.original,r.kind)))
-        visible_suggestions = tuple(r for r in suggestions if not suggestion_handled(target,r,text,decisions))
+        decision_keys = (key,)
+        visible_suggestions = ()
+        if suggestions:
+            target = dict(project_id=project_id, cue_id=cue.id, track_id=cue.speaker_id,
+                          layer=layer, language=language, role=role)
+            decision_keys += tuple(k for r in suggestions for k in
+                (suggestion_identity(target,r),patch_identity(target,r.start,r.end,r.original,r.kind)))
+            visible_suggestions = tuple(r for r in suggestions if not suggestion_handled(target,r,text,decisions))
         if suggestions and not visible_suggestions and (candidates or surface):
             # Only resolve the complete candidate issue if the offered local
             # edits actually describe it in full. Unrepresented differences
@@ -553,6 +563,10 @@ def current_issue_view(project):
                   if changed is not None else {})
     proxy = SimpleNamespace(generation_metadata={"language": {"code": target}}, studio_state=project.studio_state, cues=())
     context = SimpleNamespace(project=proxy, config=QCConfig())
+    from .language_rules import project_language
+    from .punctuation_style import style_text, project_mode, math_enabled, protected_terms_of
+    language = project_language(proxy)
+    mode, math, terms = project_mode(proxy), math_enabled(proxy), protected_terms_of(proxy)
     phase = 2
     for cue_id, text in translations.items():
         if changed is not None and str(cue_id) not in changed:continue
@@ -561,11 +575,16 @@ def current_issue_view(project):
             continue
         stamp = (str(text), cue.start_ms, cue.end_ms, target, policy)
         saved = translation_cache.get(cue_id)
-        rows = saved[1] if saved and saved[0] == stamp else tuple(
-            ReadabilityRule().evaluate(replace(cue, text=str(text)), context))
+        if saved and saved[0] == stamp:
+            rows = saved[1]
+        else:
+            styled = style_text(str(text), mode, math=math, protected_terms=terms)
+            rows = tuple(ReadabilityRule.evaluate_text(cue, styled.text, context, language))
         next_cache[cue_id] = (stamp, rows)
+        # All translation readability checks consume this exact same triple.
+        version = digest([str(text), cue.start_ms, cue.end_ms]) if len(rows) > 1 else None
         for issue in rows:
-            add(issue, cue, "translation", target, str(text))
+            add(issue, cue, "translation", target, str(text), version)
     project._translation_issue_measurements = next_cache
     translation_records = records_of(project)
     phase = 3
