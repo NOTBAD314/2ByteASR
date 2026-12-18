@@ -201,16 +201,19 @@ def media_tool_libraries(tools: list[Path], selected: list[Path], replacements: 
     return chosen
 
 
-def force_top_level(toc: list, libraries: list[Path]) -> list:
+def force_top_level(binaries: list, datas: list, libraries: list[Path]) -> tuple[list, list]:
     """Give each library its basename at the app's top level, replacing what Analysis chose there.
 
     Analysis keeps one entry per destination and ranks a wheel's top-level SYMLINK (to
     cv2/.dylibs/libgnutls.30.dylib) above an explicit BINARY, and every collected binary is
-    rewritten to load @rpath/<basename> from the top level. The wheels' own files stay where
-    they are; their extensions then load the (newer, same-soname) Homebrew copy.
+    rewritten to load @rpath/<basename> from the top level. Analysis files those SYMLINK
+    entries under `datas` (the first try, which only filtered `binaries`, changed nothing).
+    The wheels' own files stay where they are; their extensions then load the (newer,
+    same-soname) Homebrew copy.
     """
     names={path.name:path for path in libraries}
-    return [entry for entry in toc if entry[0] not in names]+[(name,str(path),'BINARY') for name,path in names.items()]
+    kept=lambda toc:[entry for entry in toc if entry[0] not in names]
+    return kept(binaries)+[(name,str(path),'BINARY') for name,path in names.items()],kept(datas)
 
 
 def verify_packaged_media(app: Path, required_filters: list[str], environment: dict) -> dict:

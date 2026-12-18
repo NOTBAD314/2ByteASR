@@ -238,12 +238,12 @@ def test_media_tools_keep_their_own_libraries_over_wheel_copies(tmp_path,monkeyp
 
 def test_the_media_tool_libraries_replace_a_wheel_symlink_at_the_top_level(tmp_path):
     gnutls=tmp_path/'brew/libgnutls.30.dylib'
-    toc=[('libgnutls.30.dylib','cv2/.dylibs/libgnutls.30.dylib','SYMLINK'),
-         ('cv2/.dylibs/libgnutls.30.dylib','/site/cv2/.dylibs/libgnutls.30.dylib','BINARY'),
-         ('libavcodec.dylib','renderer/node_modules/x/libavcodec.dylib','SYMLINK')]
-    result=macos_build.force_top_level(toc,[gnutls])
-    assert ('libgnutls.30.dylib',str(gnutls),'BINARY') in result
-    assert ('libgnutls.30.dylib','cv2/.dylibs/libgnutls.30.dylib','SYMLINK') not in result
-    assert toc[1] in result and toc[2] in result
+    # Analysis files the wheel's top-level SYMLINK entries under datas, not binaries.
+    datas=[('libgnutls.30.dylib','cv2/.dylibs/libgnutls.30.dylib','SYMLINK'),
+           ('libavcodec.dylib','renderer/node_modules/x/libavcodec.dylib','SYMLINK')]
+    binaries=[('cv2/.dylibs/libgnutls.30.dylib','/site/cv2/.dylibs/libgnutls.30.dylib','BINARY')]
+    binaries,datas=macos_build.force_top_level(binaries,datas,[gnutls])
+    assert binaries==[('cv2/.dylibs/libgnutls.30.dylib','/site/cv2/.dylibs/libgnutls.30.dylib','BINARY'),('libgnutls.30.dylib',str(gnutls),'BINARY')]
+    assert datas==[('libavcodec.dylib','renderer/node_modules/x/libavcodec.dylib','SYMLINK')]
     spec=(ROOT/'packaging/macos/2byteasr_macos.spec').read_text(encoding='utf8')
-    assert spec.index('a=Analysis(')<spec.index('a.binaries=force_top_level(a.binaries,tool_libraries)')<spec.index('COLLECT(exe,a.binaries')
+    assert spec.index('a=Analysis(')<spec.index('a.binaries,a.datas=force_top_level(a.binaries,a.datas,tool_libraries)')<spec.index('COLLECT(exe,a.binaries')

@@ -67,7 +67,7 @@ a=Analysis([str(ROOT/'scripts/macos_launch.py')],pathex=[str(ROOT)],binaries=bin
            hiddenimports=['PySide6.QtNetwork','PySide6.QtMultimedia','PIL.Image','PIL.GifImagePlugin','PIL.PngImagePlugin','sqlite3','qtawesome','oss2','oss2.defaults','crcmod',*mcp_hidden],
            hookspath=[],hooksconfig={},runtime_hooks=[],excludes=excluded,noarchive=False,optimize=1)
 # Analysis prefers a wheel's top-level symlink to the explicit library above (force_top_level).
-a.binaries=force_top_level(a.binaries,tool_libraries)
+a.binaries,a.datas=force_top_level(a.binaries,a.datas,tool_libraries)
 pyz=PYZ(a.pure)
 exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name='2ByteASR',debug=False,bootloader_ignore_signals=False,
         strip=False,upx=False,console=False,argv_emulation=False,target_arch='arm64',codesign_identity=None,entitlements_file=None)
