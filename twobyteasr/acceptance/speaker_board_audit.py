@@ -105,6 +105,14 @@ def run(window, output):
                 check('opened with normal speaker manager action', isinstance(dialog, SpeakerManagerDialog)
                       and dialog.page is page)
                 check('frameless rounded window', bool(dialog.windowFlags() & Qt.FramelessWindowHint))
+                # 2026-12-08 the board is built once the opening motion ends, and its tiles show
+                # one event turn after that; count them when a person could see them.
+                until = time.perf_counter() + 5
+                while time.perf_counter() < until and not (
+                        getattr(dialog, '_loading_board', None) is None and hasattr(dialog, 'boxes')
+                        and any(tile.isVisible() for tile in dialog.boxes['secondary'].tiles)):
+                    pump(.02)
+                pump(.2)
                 check('two main eighteen secondary four boxes', len(dialog._box_keys('main')) == 2
                       and len(dialog._box_keys('secondary')) == 18 and len(dialog.boxes) == 4)
                 viewport = dialog.scroll.viewport()

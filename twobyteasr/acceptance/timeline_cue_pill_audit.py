@@ -107,8 +107,9 @@ def run(window, output):
         wait(lambda: getattr(page.video, '_startup_state', '') == 'READY', 35)
         page.video.set_paused(True); app.setActiveWindow(window); settle(.4)
         roles = [g.property('commandGroup') for g in page._timeline_group_widgets]
+        # 2026-12-12 the 图层 group sits between the editing tools and this pill.
         check('pill between editing and transport',
-              roles.index('editing') + 1 == roles.index('cue') == roles.index('transport') - 1, roles)
+              roles.index('editing') < roles.index('cue') == roles.index('transport') - 1, roles)
         page.cue_controller.cancel_selection(); settle(.2)
         check('no selection: number empty and actions disabled', page.cue_capsule_badge.text() == '#—'
               and not any(b.isEnabled() for b in page._cue_capsule_buttons), page.cue_capsule_badge.text())
