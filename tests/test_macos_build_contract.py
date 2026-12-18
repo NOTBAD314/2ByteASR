@@ -212,3 +212,38 @@ def test_windowed_subtitle_worker_restores_private_pipes_before_gui_defaults(tmp
         patch.setattr(macos_launch.os, 'fdopen', lambda fd, *args, **kwargs: streams[fd])
         result = macos_launch.main()
     assert result == 41 and calls == ['subtitle worker']
+
+def test_media_tools_keep_their_own_libraries_over_wheel_copies(tmp_path,monkeypatch):
+    # 2026-12-18: OpenCV's wheel copy of libgnutls.30.dylib took the name ffmpeg-full links;
+    # the packaged ffmpeg died in dyld. The tools' own closure must be explicit, the selected
+    # FFmpeg and rebuilt compatibility libraries keep their names, weak misses are allowed.
+    brew=tmp_path/'brew';(brew/'lib').mkdir(parents=True)
+    for name in ('libgnutls.30.dylib','libnettle.8.dylib','libavcodec.63.dylib','libtesseract.5.dylib','libother.dylib'):
+        (brew/'lib'/name).write_bytes(b'x')
+    full=tmp_path/'full';(full/'lib').mkdir(parents=True);(full/'bin').mkdir()
+    ffmpeg=full/'bin/ffmpeg';ffmpeg.write_bytes(b'x')
+    selected=full/'lib/libavcodec.63.dylib';selected.write_bytes(b'x')
+    compat=tmp_path/'compat/libtesseract.5.dylib';compat.parent.mkdir();compat.write_bytes(b'x')
+    links={ffmpeg:([('@rpath/libavcodec.63.dylib',False),(str(brew/'lib/libgnutls.30.dylib'),False),
+                    ('/usr/lib/libSystem.B.dylib',False),('/missing/libweak.dylib',True)],['@loader_path/../lib']),
+           selected:([(str(brew/'lib/libavcodec.63.dylib'),False),(str(brew/'lib/libtesseract.5.dylib'),False)],[]),
+           brew/'lib/libgnutls.30.dylib':([('@loader_path/libnettle.8.dylib',False)],[]),
+           compat:([('@rpath/libother.dylib',False)],[str(brew/'lib')])}
+    monkeypatch.setattr(macos_build,'load_commands',lambda binary:links.get(binary,([],[])))
+    chosen=macos_build.media_tool_libraries([ffmpeg],[selected],[compat])
+    assert chosen==[brew/'lib/libgnutls.30.dylib',brew/'lib/libother.dylib',brew/'lib/libnettle.8.dylib']
+    links[ffmpeg][0].append(('/missing/libhard.dylib',False))
+    with pytest.raises(RuntimeError,match='libhard'):
+        macos_build.media_tool_libraries([ffmpeg],[selected],[compat])
+
+def test_the_media_tool_libraries_replace_a_wheel_symlink_at_the_top_level(tmp_path):
+    gnutls=tmp_path/'brew/libgnutls.30.dylib'
+    toc=[('libgnutls.30.dylib','cv2/.dylibs/libgnutls.30.dylib','SYMLINK'),
+         ('cv2/.dylibs/libgnutls.30.dylib','/site/cv2/.dylibs/libgnutls.30.dylib','BINARY'),
+         ('libavcodec.dylib','renderer/node_modules/x/libavcodec.dylib','SYMLINK')]
+    result=macos_build.force_top_level(toc,[gnutls])
+    assert ('libgnutls.30.dylib',str(gnutls),'BINARY') in result
+    assert ('libgnutls.30.dylib','cv2/.dylibs/libgnutls.30.dylib','SYMLINK') not in result
+    assert toc[1] in result and toc[2] in result
+    spec=(ROOT/'packaging/macos/2byteasr_macos.spec').read_text(encoding='utf8')
+    assert spec.index('a=Analysis(')<spec.index('a.binaries=force_top_level(a.binaries,tool_libraries)')<spec.index('COLLECT(exe,a.binaries')
