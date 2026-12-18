@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_title__",
+  "description": "__MSG_desc__",
+  "version": "0.3.1",
+  "default_locale": "en",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxFb22QSIrzeTNZso/6tsBGsH0Xowj8ewjji46048OcdShCQ8RZHyD9/5YYNG+KTitGYB9v1nb5Move8Uzc2Oh+Su3y1wS1VyLPo21PqXu7sZKbj1qQsSlGGvUXOfXfAqipf2zuwSHUEEGUyF1kJQ1deoZ45Vk/+Mdg2N57zPZ9aERAlqeJfZzMn9J0h1uy4Gvs8szWi/8k1+jEqmXfK2+CGy/UwZ+jDzq9rDiH2UQNVUA9B3u65uRfoi5ZLubWZQ7jHmoIVyIYzQ6KaMyUVSZPo5xdCkt1/0wnfTLFzbz0Cs3A78Z17XcxPFZEiYGVH57WJHScXpKRIYH8NLuP+7ZQIDAQAB",
+  "icons": {
+    "128": "icon.png"
+  },
+  "permissions": [
+    "activeTab",
+    "contextMenus",
+    "nativeMessaging",
+    "scripting",
+    "storage"
+  ],
+  "optional_permissions": [
+    "cookies",
+    "clipboardRead"
+  ],
+  "optional_host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.bilibili.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "__MSG_title__",
+    "default_icon": "icon.png"
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module",
+    "scripts": [
+      "worker.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "helper@twobyteasr.local",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": ["browsingActivity"],
+        "optional": ["authenticationInfo", "websiteContent"]
+      }
+    }
+  }
+}

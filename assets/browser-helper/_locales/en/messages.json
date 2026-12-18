@@ -1,0 +1,203 @@
+{
+  "video": {
+    "message": "Video only"
+  },
+  "audio": {
+    "message": "Audio only"
+  },
+  "legacyConnected": {
+    "message": "Connected · desktop protocol 1"
+  },
+  "incompatible": {
+    "message": "Desktop protocol incompatible"
+  },
+  "title": {
+    "message": "2ByteASR Helper"
+  },
+  "desc": {
+    "message": "Send video links to 2ByteASR."
+  },
+  "both": {
+    "message": "Download video and subtitles"
+  },
+  "subtitles": {
+    "message": "Download subtitles only"
+  },
+  "recognize": {
+    "message": "Download and run AI recognition"
+  },
+  "authorize": {
+    "message": "Video needs sign-in"
+  },
+  "authorizeHint": {
+    "message": "Also send this site's sign-in data"
+  },
+  "authorizeBatch": {
+    "message": "Only used for the video in this tab."
+  },
+  "test": {
+    "message": "Test"
+  },
+  "checking": {
+    "message": "Connecting…"
+  },
+  "connected": {
+    "message": "Connected to 2ByteASR"
+  },
+  "queued": {
+    "message": "Sent to 2ByteASR"
+  },
+  "invalid": {
+    "message": "Invalid"
+  },
+  "valid": {
+    "message": "Valid"
+  },
+  "duplicate": {
+    "message": "Duplicate"
+  },
+  "unavailable": {
+    "message": "2ByteASR unavailable"
+  },
+  "desktop_busy": {
+    "message": "2ByteASR is busy. Try sending again in a moment."
+  },
+  "invalid_message": {
+    "message": "2ByteASR rejected the request. Reload the helper and try sending again."
+  },
+  "desktop_unavailable": {
+    "message": "2ByteASR did not start or respond. Open it and try again."
+  },
+  "authPermissionError": {
+    "message": "The browser could not check or request site permissions."
+  },
+  "authReadError": {
+    "message": "The browser could not read login data from this tab."
+  },
+  "queuePartialReasons": {
+    "message": "Accepted {accepted}, failed {failed}. {reasons}"
+  },
+  "noAuth": {
+    "message": "No usable sign-in was found for this video."
+  },
+  "declined": {
+    "message": "Authorization was declined."
+  },
+  "pageChanged": {
+    "message": "The tab changed. Check the link and send again."
+  },
+  "menuLink": {
+    "message": "Send video link to 2ByteASR"
+  },
+  "menuSelection": {
+    "message": "Send selected video URL to 2ByteASR"
+  },
+  "language": {
+    "message": "Language"
+  },
+  "automatic": {
+    "message": "Auto"
+  },
+  "modeLabel": {
+    "message": "Link entry mode"
+  },
+  "standard": {
+    "message": "Single link"
+  },
+  "batch": {
+    "message": "Batch"
+  },
+  "operation": {
+    "message": "Action"
+  },
+  "link": {
+    "message": "Video link"
+  },
+  "linkPlaceholder": {
+    "message": "Paste a video link"
+  },
+  "batchLinks": {
+    "message": "Video links"
+  },
+  "batchPlaceholder": {
+    "message": "One URL per line"
+  },
+  "batchCounts": {
+    "message": "{valid} valid · {invalid} invalid · {duplicate} duplicate"
+  },
+  "remove": {
+    "message": "Remove line {line}"
+  },
+  "tooMany": {
+    "message": "Send up to {count} links at a time."
+  },
+  "paste": {
+    "message": "Paste links"
+  },
+  "pasteFallback": {
+    "message": "Paste directly in the list."
+  },
+  "pageUnavailable": {
+    "message": "No current video page"
+  },
+  "editLink": {
+    "message": "Enter a link below"
+  },
+  "noPageLink": {
+    "message": "Link unavailable"
+  },
+  "canInspect": {
+    "message": "Ready to inspect"
+  },
+  "videoDetected": {
+    "message": "Video found"
+  },
+  "send": {
+    "message": "Send to 2ByteASR"
+  },
+  "queueProgress": {
+    "message": "Sending {done}/{total}"
+  },
+  "queuePartial": {
+    "message": "{accepted} received · {failed} failed"
+  },
+  "queueDone": {
+    "message": "Received by 2ByteASR · {accepted}"
+  },
+  "appearance": {
+    "message": "Theme"
+  },
+  "light": {
+    "message": "Light"
+  },
+  "dark": {
+    "message": "Dark"
+  },
+  "more": {
+    "message": "More"
+  },
+  "swapToBatch": {
+    "message": "Several links at once"
+  },
+  "swapToPage": {
+    "message": "Back to one video"
+  },
+  "tileBoth": {
+    "message": "Video + subs"
+  },
+  "tileBothNote": {
+    "message": "Most used"
+  },
+  "tileSubtitles": {
+    "message": "Subtitles only"
+  },
+  "tileSubtitlesNote": {
+    "message": "Video already in"
+  },
+  "tileRecognize": {
+    "message": "AI recognition"
+  },
+  "tileRecognizeNote": {
+    "message": "When it has none"
+  }
+}

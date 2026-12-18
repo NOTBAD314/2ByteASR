@@ -1,0 +1,203 @@
+{
+  "video": {
+    "message": "只下載影片"
+  },
+  "audio": {
+    "message": "只下載音訊"
+  },
+  "legacyConnected": {
+    "message": "已連線 · 桌面協議 1"
+  },
+  "incompatible": {
+    "message": "桌面協議不相容"
+  },
+  "title": {
+    "message": "兔白助手"
+  },
+  "desc": {
+    "message": "把影片連結傳送到兔白字幕。"
+  },
+  "both": {
+    "message": "下載影片及字幕"
+  },
+  "subtitles": {
+    "message": "僅下載字幕"
+  },
+  "recognize": {
+    "message": "下載並進行 AI 辨識"
+  },
+  "authorize": {
+    "message": "需要登入的影片"
+  },
+  "authorizeHint": {
+    "message": "同時送出這個網站的登入資料"
+  },
+  "authorizeBatch": {
+    "message": "只會用在目前分頁的影片。"
+  },
+  "test": {
+    "message": "測試連線"
+  },
+  "checking": {
+    "message": "正在連線…"
+  },
+  "connected": {
+    "message": "已連線到兔白"
+  },
+  "queued": {
+    "message": "已傳送到兔白"
+  },
+  "invalid": {
+    "message": "無效"
+  },
+  "valid": {
+    "message": "有效"
+  },
+  "duplicate": {
+    "message": "重複"
+  },
+  "unavailable": {
+    "message": "無法連線到兔白"
+  },
+  "desktop_busy": {
+    "message": "2ByteASR 正忙，請稍後重新傳送。"
+  },
+  "invalid_message": {
+    "message": "2ByteASR 拒絕了請求。請重新載入助手後再傳送。"
+  },
+  "desktop_unavailable": {
+    "message": "2ByteASR 未能啟動或回應。請開啟桌面程式後重試。"
+  },
+  "authPermissionError": {
+    "message": "瀏覽器無法檢查或請求網站授權。"
+  },
+  "authReadError": {
+    "message": "瀏覽器無法讀取目前分頁的登入資料。"
+  },
+  "queuePartialReasons": {
+    "message": "已接收 {accepted}，失敗 {failed}。{reasons}"
+  },
+  "noAuth": {
+    "message": "未取得目前影片的有效登入資料。"
+  },
+  "declined": {
+    "message": "未授予網站存取權限。"
+  },
+  "pageChanged": {
+    "message": "分頁已切換，請核對連結後重送。"
+  },
+  "menuLink": {
+    "message": "傳送影片連結到兔白"
+  },
+  "menuSelection": {
+    "message": "傳送選取的影片連結到兔白"
+  },
+  "language": {
+    "message": "語言"
+  },
+  "automatic": {
+    "message": "自動"
+  },
+  "modeLabel": {
+    "message": "連結輸入方式"
+  },
+  "standard": {
+    "message": "標準模式"
+  },
+  "batch": {
+    "message": "批量模式"
+  },
+  "operation": {
+    "message": "處理方式"
+  },
+  "link": {
+    "message": "影片連結"
+  },
+  "linkPlaceholder": {
+    "message": "貼上影片連結"
+  },
+  "batchLinks": {
+    "message": "影片連結清單"
+  },
+  "batchPlaceholder": {
+    "message": "每行一個連結"
+  },
+  "batchCounts": {
+    "message": "{valid} 有效 · {invalid} 無效 · {duplicate} 重複"
+  },
+  "remove": {
+    "message": "移除第 {line} 行"
+  },
+  "tooMany": {
+    "message": "每批最多傳送 {count} 個連結。"
+  },
+  "paste": {
+    "message": "貼上連結"
+  },
+  "pasteFallback": {
+    "message": "可直接在清單中貼上。"
+  },
+  "pageUnavailable": {
+    "message": "目前頁面沒有可用影片"
+  },
+  "editLink": {
+    "message": "在下方輸入連結"
+  },
+  "noPageLink": {
+    "message": "無法取得連結"
+  },
+  "canInspect": {
+    "message": "可嘗試解析"
+  },
+  "videoDetected": {
+    "message": "偵測到影片"
+  },
+  "send": {
+    "message": "送到兔白"
+  },
+  "queueProgress": {
+    "message": "正在傳送 {done}/{total}"
+  },
+  "queuePartial": {
+    "message": "已接收 {accepted} · 失敗 {failed}"
+  },
+  "queueDone": {
+    "message": "兔白已接收 · {accepted}"
+  },
+  "appearance": {
+    "message": "主題"
+  },
+  "light": {
+    "message": "淺色"
+  },
+  "dark": {
+    "message": "深色"
+  },
+  "more": {
+    "message": "更多"
+  },
+  "swapToBatch": {
+    "message": "一次貼多個連結"
+  },
+  "swapToPage": {
+    "message": "回到單一影片"
+  },
+  "tileBoth": {
+    "message": "影片＋字幕"
+  },
+  "tileBothNote": {
+    "message": "最常用"
+  },
+  "tileSubtitles": {
+    "message": "僅字幕"
+  },
+  "tileSubtitlesNote": {
+    "message": "已有影片時"
+  },
+  "tileRecognize": {
+    "message": "下載後 AI 辨識"
+  },
+  "tileRecognizeNote": {
+    "message": "影片沒有字幕時"
+  }
+}

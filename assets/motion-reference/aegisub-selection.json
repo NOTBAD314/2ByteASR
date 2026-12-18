@@ -1,0 +1,313 @@
+{
+  "date": "2026-10-17",
+  "archive": "用户提供的 Aegisub动态特效模板500个（内附相关教程 V2）.rar",
+  "archive_sha256": "bc62df1f2fd4882c706efd5e28c3c4cfe12d591c9f85bf3011cbfd1bbc1e57df",
+  "scope": "视觉手法参考，重新编写宿主代码；未复制 Lua、字形图案、示例歌词或字体。未宣称原模板可再分发。",
+  "presets": [
+    {
+      "preset": "word_mist",
+      "reference": "Aegisub Karaoke - Smog [No.04] - By Badd.ass",
+      "sha256": "05493df1a0bfeb3a32331637f815a36a06ea7169f23817de1c01a9dafc6e2da6",
+      "attribution_in_source": "Badd",
+      "adaptation": "放大的虚影向内聚焦，离场膨胀雾化。保留 Smog 的收束依据，重写时间和图层。"
+    },
+    {
+      "preset": "word_sweep",
+      "reference": "Aegisub Effect - Light Streak[vector move2].ass",
+      "sha256": "3b1172ecf8b77d91345044f1e2581acac46c09bc976e7fe2cdb637c8eb2c8b92",
+      "attribution_in_source": "原文件未明确署名（收录于 parmanrz 合集）",
+      "adaptation": "整句先显示暗字；沿实测词时间用带头尾的流星擦亮，退出按字擦除。"
+    },
+    {
+      "preset": "word_pulse",
+      "reference": "Aegisub Karaoke - Pulse [No.01].ass",
+      "sha256": "0b95df49bba9d4080ea256052562aff4234e3748e912a37eac3c34774757dea0",
+      "attribution_in_source": "原文件未明确署名",
+      "adaptation": "参考上下分离结构，改为真正切开字形上下半部再合拢；不再只是两个淡淡的完整字影。"
+    },
+    {
+      "preset": "word_echo",
+      "reference": "Aegisub Effect - Outline Characters on White Background.ass",
+      "sha256": "841d3bb492200211ba6dcc3b43b58be69fe9b2f456fa38742ddb7622acfe9d2b",
+      "attribution_in_source": "原文件未明确署名",
+      "adaptation": "整句以空心轮廓先显，实测词触发自下而上填墨；句尾退墨后轮廓消隐。"
+    },
+    {
+      "preset": "word_float",
+      "reference": "Aegisub Karaoke Effect - Dust Falling.ass",
+      "sha256": "0513ae2c08be9733607daf926c33944aed2115941776412b1b0a477c6780afe8",
+      "attribution_in_source": "PJDancefloor",
+      "adaptation": "重新设计为字面沿水平折线翻开、折叠收起；本轮原创机制，不声称复制原模板成片。"
+    },
+    {
+      "preset": "word_dust",
+      "reference": "Aegisub Karaoke Effect - Dust Falling.ass",
+      "sha256": "0513ae2c08be9733607daf926c33944aed2115941776412b1b0a477c6780afe8",
+      "attribution_in_source": "PJDancefloor",
+      "adaptation": "字形分为 12 个固定切片，聚合与散开，辅以 8 个菱形星点；不只是完整字淡出时添点。"
+    }
+  ],
+  "revision": "用户否定前版六款雷同后重做；同字体同颜色、无名称动作对照。原模板只读源码，未声称看过原作者成片。",
+  "catalog_2026_10_17_evening": {
+    "scope": "动效页目录补全：只读模板文本、未执行 Lua；借鉴视觉手法后用确定性关键帧重写。装饰性心形、樱花、蝴蝶、闪电图形不收。“电影感”一组另参考剪辑软件常见转场手法（推进动态模糊、缩放模糊、闪白、色散、拉伸），未使用 Film Impact 等第三方插件的代码或素材。",
+    "presets": [
+      {
+        "presets": [
+          "push_in",
+          "push_out"
+        ],
+        "references": [
+          {
+            "reference": "Aegisub_Moton_Blur",
+            "sha256": "f1586443dc606e105640ab8f250f8e4b2db038b4ede43d474611187437d99d9a"
+          },
+          {
+            "reference": "Smooth Criminal - Glee Cast",
+            "sha256": "74ca5f6f6902d53677db011b691fd2fe093e0900154cbac6b5313a1909d22ae6"
+          }
+        ],
+        "adaptation": "沿运动方向的残影拖尾；改为三层确定性拖影加横向拉伸，去掉原模板的 720° 旋转。"
+      },
+      {
+        "presets": [
+          "char_flip"
+        ],
+        "references": [
+          {
+            "reference": "Rung chữ",
+            "sha256": "825de88b4b288d254e528b518fa34be5fe1a458c8c9182ad2f5b71776d70f1e1"
+          },
+          {
+            "reference": "Shaking Effect",
+            "sha256": "61f45f19be6fe479b6e7ef62fd7ee81e0c60dee5ecc9fb703e65c1c09a88a4c6"
+          },
+          {
+            "reference": "Aegisub Karaoke Effect [27]",
+            "sha256": "bbc81a36aedd217d974bbbd30a7433cff7bd0e8e0e2743ce6eae032773f8a206"
+          }
+        ],
+        "adaptation": "逐字沿横轴翻开；用纵向缩放近似 3D 翻转，不用随机抖动。"
+      },
+      {
+        "presets": [
+          "char_pop"
+        ],
+        "references": [
+          {
+            "reference": "aegisub test effect no.74 [1280x720]",
+            "sha256": "bdda726c6ffb5c2b63616d194ae4079eab40c7d7ba6884e0b0cf859947ba694b"
+          },
+          {
+            "reference": "Bang!",
+            "sha256": "b85efc93c096d3ab6991b2044bb9edba1e70a0b4be1d08cddf8a221177aede19"
+          }
+        ],
+        "adaptation": "0→130%→100% 弹出并带渐弱光晕。"
+      },
+      {
+        "presets": [
+          "char_stretch",
+          "stretch_out"
+        ],
+        "references": [
+          {
+            "reference": "Aegisub Translation - Bokeh (written by ivansbakery)",
+            "sha256": "7d8949ce4259d4ba14938af96d03c6ee8ee3c6128b45716191d8d64f19ca2674"
+          },
+          {
+            "reference": "[14] Light sadness",
+            "sha256": "13fe2a7130f91fccd11ae0c13846cad18eaf49806993dc716216b430e37b662f"
+          },
+          {
+            "reference": "[15] Out",
+            "sha256": "df4e67fa7d6091a50ca609b31666203e98de8968848403fe914ef49e84ad899e"
+          }
+        ],
+        "adaptation": "横向大幅拉伸加模糊收成字，离场反向。"
+      },
+      {
+        "presets": [
+          "char_defocus",
+          "char_pop_out"
+        ],
+        "references": [
+          {
+            "reference": "[16] Lemon",
+            "sha256": "198c9ab0596be0eea6ec1102db56c1b72770b7324926b5fbff8761606a6ecf07"
+          },
+          {
+            "reference": "[18] Sparkle",
+            "sha256": "0a8cabb93c85776de567a17d63398153d0d29a0a49185f936eff5239eafedbd7"
+          }
+        ],
+        "adaptation": "放大虚字错落收拢；离场先一弹再缩小。随机顺序改为固定伪随机。"
+      },
+      {
+        "presets": [
+          "doors_in"
+        ],
+        "references": [
+          {
+            "reference": "[fx] Flash Light",
+            "sha256": "0ab6a2474d2ee11569765ae55116ed0bf3bbe385c88ce47dc61fa4df0598791e"
+          }
+        ],
+        "adaptation": "左右两半合拢、白光褪去；白光改在合拢之后才出现。"
+      },
+      {
+        "presets": [
+          "flash_in",
+          "flash_out"
+        ],
+        "references": [
+          {
+            "reference": "Hikari",
+            "sha256": "30bcecbc5de8ad8078a19109791d588ad7eb114c9c47768362e5ea87154ac31a"
+          },
+          {
+            "reference": "Aegisub Effect - Matrix",
+            "sha256": "275390284763b36078f9d2fba7977101cd409a33dfe8a57992fe8e07dacbaf19"
+          },
+          {
+            "reference": "[15] Out",
+            "sha256": "df4e67fa7d6091a50ca609b31666203e98de8968848403fe914ef49e84ad899e"
+          }
+        ],
+        "adaptation": "白色曝光与光晕衰减回原色。"
+      },
+      {
+        "presets": [
+          "slice_in"
+        ],
+        "references": [
+          {
+            "reference": "Efek muncul kayak kaca",
+            "sha256": "8ac4a808f2049fa0e075ac95ec05ca825a521ec89e1328703845e670d5377d8f"
+          }
+        ],
+        "adaptation": "竖向切片错位后拼合。"
+      },
+      {
+        "presets": [
+          "echo_in"
+        ],
+        "references": [
+          {
+            "reference": "[17] x Tx",
+            "sha256": "719f2eea9e1dd419873afb02be8160a01c0d3dd7f05693ddb3020d9f2b24ed27"
+          }
+        ],
+        "adaptation": "外扩轮廓重影收拢成字（重影数减为两层轮廓加三层残影）。"
+      },
+      {
+        "presets": [
+          "word_ripple"
+        ],
+        "references": [
+          {
+            "reference": "Kokoro Boom!",
+            "sha256": "c60ba137c3489ec094da188d610700e3771cff1268e9b65593173221c1ec7273"
+          },
+          {
+            "reference": "Aegisub Karaoke Effect - Rip aegisub test effect no.78",
+            "sha256": "b844728be7154e3d2220ac43610bf2ec71a1002fc3a2a8fb1cc80013c6ba1b44"
+          }
+        ],
+        "adaptation": "出声时外扩的回声；用实测词时间，不用模板的音节计时。"
+      },
+      {
+        "presets": [
+          "word_punch"
+        ],
+        "references": [
+          {
+            "reference": "Aegisub Lightning Effects",
+            "sha256": "afa05eff9530908514989883a5f3d88817104cf3ded39753947f5c797f8cee64"
+          },
+          {
+            "reference": "Bang!",
+            "sha256": "b85efc93c096d3ab6991b2044bb9edba1e70a0b4be1d08cddf8a221177aede19"
+          },
+          {
+            "reference": "Heart_Beat_Blur_Effect",
+            "sha256": "5de1268cfea1dbdb194dabd397c077090a01373df0551dd11605545625b46dde"
+          }
+        ],
+        "adaptation": "出声瞬间放大闪白再回落；不带闪电、星形图形。"
+      },
+      {
+        "presets": [
+          "jelly_in",
+          "word_current_pop"
+        ],
+        "references": [
+          {
+            "reference": "Your-fansub new 4 grow shrink effct + color modifications",
+            "sha256": "a07eed01e74808503012bcff9022765cb7214d77543b3e4c7fdff7366091d268"
+          }
+        ],
+        "adaptation": "横竖交替缩放与当前词放大变色。"
+      },
+      {
+        "presets": [
+          "shine_in",
+          "loop_shine"
+        ],
+        "references": [
+          {
+            "reference": "Lampglass Electric",
+            "sha256": "74376ef592341645a6d5323437e90690c3de605ba0b8990e892e1c6103f8a252"
+          },
+          {
+            "reference": "Fake#2",
+            "sha256": "4cab631ddb1c8e17b778c1df1a2153489f649d349bf14e141a8d90f41a66d339"
+          }
+        ],
+        "adaptation": "斜向光带扫过字面；白字上加光晕才能看见。"
+      },
+      {
+        "presets": [
+          "typewriter",
+          "typewriter_out"
+        ],
+        "references": [
+          {
+            "reference": "Aegisub Effect - Keyboard",
+            "sha256": "4b0167cbb7ab939f3a2533a6f157bc7828fba1b4723e5637db4e5bf71bd14bf1"
+          },
+          {
+            "reference": "effec",
+            "sha256": "956f5527092ffddc801ff8334c66fec3ac78409b4e98344a10621f9ced68c985"
+          }
+        ],
+        "adaptation": "逐字打出与闪烁光标；不带键盘图形。"
+      },
+      {
+        "presets": [
+          "loop_glitch",
+          "glitch_in",
+          "glitch_out"
+        ],
+        "references": [
+          {
+            "reference": "Distort Translate",
+            "sha256": "dda8bb3793b949703342ae5954f63d78894764648fd440c3fa9aea14d3806a8e"
+          }
+        ],
+        "adaptation": "间歇短暂失真；VSFilterMod 的边缘随机改为色散加切片位移。"
+      },
+      {
+        "presets": [
+          "shatter_out"
+        ],
+        "references": [
+          {
+            "reference": "Particle Effect(lead-out)",
+            "sha256": "4611dcb84b13ce915fe5ebc7ad60b4fbf85dbc43bdc760662a6305acd35402c7"
+          }
+        ],
+        "adaptation": "字形切成小片飘散；沿用已有 12 片固定切分。"
+      }
+    ]
+  }
+}
