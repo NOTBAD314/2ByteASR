@@ -1,0 +1,7 @@
+{
+  "name": "org.twobyteasr.helper",
+  "description": "2ByteASR Helper",
+  "path": "../2ByteASR.exe",
+  "type": "stdio",
+  "allowed_extensions": ["helper@twobyteasr.local"]
+}

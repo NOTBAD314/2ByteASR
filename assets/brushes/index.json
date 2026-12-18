@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "source": "https://github.com/mypaint/mypaint-brushes",
+  "commit": "08da4a48a4b63f2e0f3303942d7c21da8479ea9f",
+  "license": "CC0-1.0",
+  "brushes": [
+    {"id": "pen", "name": "钢笔", "tool": "ink", "size": 12, "ink": {"thinning": 0.6, "smoothing": 0.5, "streamline": 0.4, "taper_in": 0, "taper_out": 0}},
+    {"id": "brush-pen", "name": "软头笔", "tool": "ink", "size": 18, "ink": {"thinning": 0.8, "smoothing": 0.5, "streamline": 0.4, "taper_in": 30, "taper_out": 60}},
+    {"id": "liner", "name": "勾线笔", "tool": "brush", "file": "liner.myb", "size": 8, "original": "brushes/deevad/liner.myb", "author": "David Revoy"},
+    {"id": "calligraphy", "name": "书法笔", "tool": "brush", "file": "calligraphy.myb", "size": 20, "original": "brushes/classic/calligraphy.myb", "author": "Martin Renold"},
+    {"id": "marker", "name": "马克笔", "tool": "brush", "file": "marker.myb", "size": 24, "original": "brushes/classic/marker_fat.myb", "author": "Martin Renold"},
+    {"id": "highlighter", "name": "荧光笔", "tool": "brush", "file": "highlighter.myb", "size": 28, "original": "brushes/tanda/marker-05.myb", "author": "Marcelo Cerviño"},
+    {"id": "pencil", "name": "铅笔", "tool": "brush", "file": "pencil.myb", "size": 5, "original": "brushes/deevad/2B_pencil.myb", "author": "David Revoy"},
+    {"id": "charcoal", "name": "炭笔", "tool": "brush", "file": "charcoal.myb", "size": 8, "original": "brushes/tanda/pencil-8b.myb", "author": "Marcelo Cerviño"},
+    {"id": "chalk", "name": "粉笔", "tool": "brush", "file": "chalk.myb", "size": 5, "original": "brushes/deevad/chalk.myb", "author": "David Revoy"},
+    {"id": "dry-brush", "name": "干刷", "tool": "brush", "file": "dry-brush.myb", "size": 6, "original": "brushes/classic/dry_brush.myb", "author": "Martin Renold"},
+    {"id": "rough-ink", "name": "毛边墨", "tool": "brush", "file": "rough-ink.myb", "size": 8, "original": "brushes/classic/textured_ink.myb", "author": "Martin Renold"},
+    {"id": "airbrush", "name": "喷枪", "tool": "brush", "file": "airbrush.myb", "size": 100, "original": "brushes/deevad/airbrush.myb", "author": "David Revoy"},
+    {"id": "watercolor", "name": "淡彩", "tool": "brush", "file": "watercolor.myb", "size": 60, "original": "brushes/classic/rounded.myb", "author": "Martin Renold"},
+    {"id": "glow", "name": "柔光笔", "tool": "brush", "file": "glow.myb", "size": 20, "original": "brushes/experimental/glow.myb", "author": "Martin Renold"},
+    {"id": "spray", "name": "喷溅", "tool": "brush", "file": "spray.myb", "size": 5, "original": "brushes/deevad/spray2.myb", "author": "David Revoy"},
+    {"id": "eraser", "name": "橡皮", "tool": "brush", "file": "eraser.myb", "size": 40, "original": "brushes/deevad/large_hard_eraser.myb", "author": "David Revoy", "blend": "erase"},
+    {"id": "finger", "name": "手指涂抹", "tool": "brush", "file": "finger.myb", "size": 30, "original": "brushes/classic/smudge.myb", "author": "Martin Renold", "smudge": true},
+    {"id": "sponge", "name": "海绵晕染", "tool": "brush", "file": "sponge.myb", "size": 45, "original": "brushes/deevad/sponge_smudging.myb", "author": "David Revoy", "smudge": true},
+    {"id": "wet-brush", "name": "湿画笔", "tool": "brush", "file": "wet-brush.myb", "size": 36, "original": "brushes/deevad/basic_digital_brush_smudging.myb", "author": "David Revoy", "smudge": true},
+    {"id": "mixer", "name": "混色画笔", "tool": "brush", "file": "mixer.myb", "size": 36, "original": "brushes/classic/blend+paint.myb", "author": "Martin Renold", "smudge": true}
+  ]
+}

@@ -1,0 +1,203 @@
+{
+  "video": {
+    "message": "仅下载视频"
+  },
+  "audio": {
+    "message": "仅下载音频"
+  },
+  "legacyConnected": {
+    "message": "已连接 · 桌面协议 1"
+  },
+  "incompatible": {
+    "message": "桌面协议不兼容"
+  },
+  "title": {
+    "message": "兔白助手"
+  },
+  "desc": {
+    "message": "将视频链接发送到兔白字幕。"
+  },
+  "both": {
+    "message": "下载视频及字幕"
+  },
+  "subtitles": {
+    "message": "仅下载字幕"
+  },
+  "recognize": {
+    "message": "下载并进行 AI 识别"
+  },
+  "authorize": {
+    "message": "需要登录的视频"
+  },
+  "authorizeHint": {
+    "message": "同时发送这个网站的登录信息"
+  },
+  "authorizeBatch": {
+    "message": "只会用在当前标签页的视频。"
+  },
+  "test": {
+    "message": "测试连接"
+  },
+  "checking": {
+    "message": "正在连接…"
+  },
+  "connected": {
+    "message": "已连接兔白"
+  },
+  "queued": {
+    "message": "已发送到兔白"
+  },
+  "invalid": {
+    "message": "无效"
+  },
+  "valid": {
+    "message": "有效"
+  },
+  "duplicate": {
+    "message": "重复"
+  },
+  "unavailable": {
+    "message": "无法连接兔白"
+  },
+  "desktop_busy": {
+    "message": "2ByteASR 正忙，请稍后重新发送。"
+  },
+  "invalid_message": {
+    "message": "2ByteASR 拒绝了请求。请重新载入助手后再发送。"
+  },
+  "desktop_unavailable": {
+    "message": "2ByteASR 未能启动或回应。请打开桌面程序后重试。"
+  },
+  "authPermissionError": {
+    "message": "浏览器无法检查或请求网站授权。"
+  },
+  "authReadError": {
+    "message": "浏览器无法读取当前标签页的登录资料。"
+  },
+  "queuePartialReasons": {
+    "message": "已接收 {accepted}，失败 {failed}。{reasons}"
+  },
+  "noAuth": {
+    "message": "没有取得当前视频的有效登录资料。"
+  },
+  "declined": {
+    "message": "没有授予网站访问权限。"
+  },
+  "pageChanged": {
+    "message": "网页已切换，请核对链接后重发。"
+  },
+  "menuLink": {
+    "message": "发送视频链接到兔白"
+  },
+  "menuSelection": {
+    "message": "发送选中的视频链接到兔白"
+  },
+  "language": {
+    "message": "语言"
+  },
+  "automatic": {
+    "message": "自动"
+  },
+  "modeLabel": {
+    "message": "链接输入方式"
+  },
+  "standard": {
+    "message": "标准模式"
+  },
+  "batch": {
+    "message": "批量模式"
+  },
+  "operation": {
+    "message": "处理方式"
+  },
+  "link": {
+    "message": "视频链接"
+  },
+  "linkPlaceholder": {
+    "message": "粘贴视频链接"
+  },
+  "batchLinks": {
+    "message": "视频链接列表"
+  },
+  "batchPlaceholder": {
+    "message": "每行一个链接"
+  },
+  "batchCounts": {
+    "message": "{valid} 有效 · {invalid} 无效 · {duplicate} 重复"
+  },
+  "remove": {
+    "message": "移除第 {line} 行"
+  },
+  "tooMany": {
+    "message": "每批最多发送 {count} 个链接。"
+  },
+  "paste": {
+    "message": "粘贴链接"
+  },
+  "pasteFallback": {
+    "message": "可直接在列表中粘贴。"
+  },
+  "pageUnavailable": {
+    "message": "当前页面没有可用视频"
+  },
+  "editLink": {
+    "message": "在下方输入链接"
+  },
+  "noPageLink": {
+    "message": "无法取得链接"
+  },
+  "canInspect": {
+    "message": "可尝试解析"
+  },
+  "videoDetected": {
+    "message": "检测到视频"
+  },
+  "send": {
+    "message": "发送到兔白"
+  },
+  "queueProgress": {
+    "message": "正在发送 {done}/{total}"
+  },
+  "queuePartial": {
+    "message": "已接收 {accepted} · 失败 {failed}"
+  },
+  "queueDone": {
+    "message": "兔白已接收 · {accepted}"
+  },
+  "appearance": {
+    "message": "主题"
+  },
+  "light": {
+    "message": "浅色"
+  },
+  "dark": {
+    "message": "深色"
+  },
+  "more": {
+    "message": "更多"
+  },
+  "swapToBatch": {
+    "message": "一次贴多个链接"
+  },
+  "swapToPage": {
+    "message": "回到单个视频"
+  },
+  "tileBoth": {
+    "message": "视频＋字幕"
+  },
+  "tileBothNote": {
+    "message": "最常用"
+  },
+  "tileSubtitles": {
+    "message": "仅字幕"
+  },
+  "tileSubtitlesNote": {
+    "message": "已有视频时"
+  },
+  "tileRecognize": {
+    "message": "下载后 AI 识别"
+  },
+  "tileRecognizeNote": {
+    "message": "视频没有字幕时"
+  }
+}
