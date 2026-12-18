@@ -463,5 +463,57 @@ def start(window, out):
             # the real task is stopped, so subsequent independent checks can run.
             import sys
             if sys.platform == 'darwin':
+                # 2026-12-19: the restart run passed, then stayed open for 10 minutes on the
+                # Mac (Windows exits at once). Record what the close is still waiting for.
+                record_close_state(window, out)
                 QTimer.singleShot(250, QApplication.instance().quit)
     QTimer.singleShot(500, run)
+
+
+def record_close_state(window, out):
+    """Write close-state.json after close() and at later moments while the process lives."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    started = time.monotonic()
+    rows, quitting = [], []
+    app.aboutToQuit.connect(lambda: quitting.append(round(time.monotonic() - started, 3)))
+
+    def tops():
+        rows = []
+        for widget in app.topLevelWidgets():
+            if widget.isVisible():
+                flags = widget.windowFlags()
+                rows.append(dict(cls=type(widget).__name__, title=widget.windowTitle()[:40],
+                                 modal=widget.isModal(), flags=int(getattr(flags, 'value', 0) or 0)))
+        return rows
+
+    def snap(label):
+        try:
+            d = window.__dict__
+            studio = window.built_page('studio')
+            worker = getattr(window, 'worker', None)
+            thread = getattr(studio, '_close_thread', None) if studio is not None else None
+            modal = app.activeModalWidget()
+            rows.append(dict(label=label, t=round(time.monotonic() - started, 3), visible=window.isVisible(),
+                studio=studio is not None, close_pending=bool(d.get('_studio_close_pending')),
+                finalizing=bool(d.get('_studio_close_finalizing')),
+                studio_cleanup_done=bool(d.get('_studio_close_cleanup_done')),
+                worker_cleanup_done=d.get('_worker_close_cleanup_done'),
+                worker_running=bool(worker is not None and worker.isRunning()),
+                building=d.get('_studio_page_building') is not None,
+                entry_discarding=bool(d.get('_studio_entry_discarding')),
+                construction_discarding=bool(d.get('_studio_construction_discarding')),
+                close_complete=bool(getattr(studio, '_close_complete', False)) if studio is not None else None,
+                close_thread_alive=bool(thread is not None and thread.is_alive()),
+                removal_dialog=d.get('_removal_wait_dialog') is not None,
+                repair_pending=bool(d.get('_repair_close_pending')), tray=d.get('_tray_residency') is not None,
+                about_to_quit=list(quitting), closing_down=bool(app.closingDown()),
+                active_modal=type(modal).__name__ if modal is not None else None, tops=tops()))
+        except Exception as error:
+            rows.append(dict(label=label, error=repr(error)))
+        (out / 'close-state.json').write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding='utf8')
+
+    snap('after close()')
+    for delay in (300, 1000, 3000, 6000, 15000, 45000):
+        QTimer.singleShot(delay, lambda delay=delay: snap(f'+{delay} ms'))

@@ -248,12 +248,20 @@ def build_mission_plan(
 
 
 def attach_to_project(project: Any, plan: MissionPlan) -> None:
-    """Persist ``MissionPlan`` into ``project.studio_state`` without altering schema_version 1."""
+    """Persist ``MissionPlan`` into ``project.studio_state`` without altering schema_version 1.
+
+    2026-12-19: a refresh that finds the same plan keeps the stored one and its time.
+    Rewriting it with only a new ``updated_at`` changed the project while a slow save
+    was writing, and Ctrl+S then said unsaved changes remained that nobody had made."""
     state = getattr(project, "studio_state", None)
     if not isinstance(state, dict):
         state = {}
         setattr(project, "studio_state", state)
-    state[MISSION_STATE_KEY] = plan.to_state_dict()
+    value = plan.to_state_dict()
+    previous = state.get(MISSION_STATE_KEY)
+    if isinstance(previous, dict) and {**previous, "updated_at": ""} == {**value, "updated_at": ""}:
+        return
+    state[MISSION_STATE_KEY] = value
 
 
 def load_from_project(project: Any) -> MissionPlan | None:
