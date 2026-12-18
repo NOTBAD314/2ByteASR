@@ -210,6 +210,13 @@ def start(window, output):
                 result['saves'].append(dict(case=case,handler_ms=handler,total_ms=(time.perf_counter()-began)*1000,
                     max_gui_gap_ms=max(ticks,default=handler),output_bytes=page.project_path.stat().st_size,
                     timeline=getattr(page,'_last_save_timeline',None)))
+                if not page.undo_stack.isClean():
+                    # 2026-12-18: Mac run 4 failed here after batch-thirty only; keep what the stack held.
+                    stack=page.undo_stack
+                    result['durable_state']=dict(case=case,index=stack.index(),clean_index=stack.cleanIndex(),count=stack.count(),
+                        commands=[stack.text(i) for i in range(max(0,min(stack.index(),stack.cleanIndex())-2),stack.count())],
+                        autosave_generation=getattr(page,'_autosave_generation',None),idle=idle(page),
+                        caption_draft=page._caption_draft is not None,following=bool(getattr(page,'_caption_following',False)))
                 check(case+' durable',page.undo_stack.isClean())
             # Ctrl+S while a draft is open commits its current value once.
             cue = page.project.cues[0]

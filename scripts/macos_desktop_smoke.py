@@ -74,6 +74,25 @@ def preserve_diagnostics(profile: Path) -> None:
             path=folder/name
             if path.is_file():shutil.copy2(path,target/(folder.name+"-"+name))
 
+def run_sampled(command, *, env, cwd, log, timeout, sample_path):
+    """subprocess.run with one addition (2026-12-18, Mac 1.3.2 run 4: the restart audit passed
+    and the app then stayed up for the whole 600 s): a process that outlives its timeout is
+    sampled with macOS `sample` (and its children listed) before it is killed."""
+    process=subprocess.Popen(command,env=env,cwd=cwd,stdout=log,stderr=subprocess.STDOUT)
+    try:
+        return subprocess.CompletedProcess(command,process.wait(timeout=timeout))
+    except subprocess.TimeoutExpired:
+        for extra in (["/usr/bin/sample",str(process.pid),"5","-file",str(sample_path)],
+                      ["/bin/ps","-o","pid,ppid,stat,etime,command","-g",str(os.getpgid(process.pid))]):
+            try:
+                done=subprocess.run(extra,capture_output=True,text=True,timeout=40)
+                if extra[0]=="/bin/ps":sample_path.with_suffix(".ps.txt").write_text(done.stdout+done.stderr,encoding="utf8")
+            except Exception as exc:
+                sample_path.with_suffix(".error.txt").write_text(repr(exc),encoding="utf8")
+        process.kill();process.wait()
+        raise
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser()
     parser.add_argument("--app",type=Path,required=True)
@@ -123,8 +142,8 @@ def main(argv=None):
     env.update(TEMP=str(output/"temp"),TMP=str(output/"temp"))
     with (output/"desktop.log").open("wb") as log:
         try:
-            result=subprocess.run([str(app/"Contents/MacOS/2ByteASR")],env=env,cwd=invoker,
-                                  stdout=log,stderr=subprocess.STDOUT,timeout=model_set["app_timeout"])
+            result=run_sampled([str(app/"Contents/MacOS/2ByteASR")],env=env,cwd=invoker,log=log,
+                               timeout=model_set["app_timeout"],sample_path=output/"timeout-sample.txt")
         finally:
             preserve_diagnostics(output)
     workshop=json.loads((output/"workshop-result.json").read_text(encoding="utf8")) if (output/"workshop-result.json").is_file() else {}
@@ -180,8 +199,8 @@ def main(argv=None):
         reuse_env.pop("TWOBYTEASR_MAIN_PYTHON",None)
         try:
             with (restart_dir/"desktop.log").open("wb") as log:
-                second=subprocess.run([str(app/"Contents/MacOS/2ByteASR")],env=reuse_env,cwd=invoker,
-                    stdout=log,stderr=subprocess.STDOUT,timeout=model_set["restart_timeout"])
+                second=run_sampled([str(app/"Contents/MacOS/2ByteASR")],env=reuse_env,cwd=invoker,log=log,
+                                   timeout=model_set["restart_timeout"],sample_path=restart_dir/"timeout-sample.txt")
             second_home=json.loads((restart_dir/"result.json").read_text("utf8")) if (restart_dir/"result.json").is_file() else {}
             after=cache_snapshot(output,model_set)
             unchanged=before==after

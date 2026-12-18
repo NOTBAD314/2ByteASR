@@ -396,7 +396,9 @@ def start(window, out):
             export_root=out/'exports';export_root.mkdir(exist_ok=True)
             ui.subtitle_custom_directory.setText(str(export_root))
             ui.subtitle_destination_modes['custom'].setChecked(True)
-            for control in ui.subtitle_format_checks.values(): control.setChecked(True)
+            # 2026-12-18: the dialog has offered WebVTT, BCC, FCPXML and 剪映草稿 since
+            # 12-09; this check verifies the four text formats it always covered.
+            for name, control in ui.subtitle_format_checks.items(): control.setChecked(name in {'srt','ass','txt','json'})
             if config.get('bilingual'):
                 for control in ui.subtitle_language_checks.values(): control.setChecked(False)
             ui.subtitle_speaker_modes['combined'].setChecked(True)
