@@ -79,7 +79,7 @@ def test_her_line_break_rule_sits_in_its_own_section_and_comes_back_off(settings
     from twobyteasr.subtitle_rules.grouping_request import compose_grouping_prompt, custom_grouping_guidance
     values, saved = settings
     window = SimpleNamespace(built_page=lambda _name: None)
-    first = run_turn(window, [('set_break_rule', {'rule': '每条尽量不超过10个字'})], ALL)
+    first = run_turn(window, [('set_break_rule', {'rule': '每条尽量不超过10个字'})], ALL, confirmed=True)
     assert '成功' in first.receipts[0] and current_rules('zh') == '每条尽量不超过10个字'
     custom = custom_grouping_guidance('zh', values)
     assert SECTION in custom and custom.endswith('每条尽量不超过10个字')
@@ -87,10 +87,10 @@ def test_her_line_break_rule_sits_in_its_own_section_and_comes_back_off(settings
     assert '每条尽量不超过10个字' in compose_grouping_prompt('zh', 14, 6, custom)
     # The user's own words outside her section are kept when she rewrites hers.
     values['grouping_prompts']['zh'] = '小兔纸自己写的规则\n' + SECTION + '\n旧的'
-    second = run_turn(window, [('set_break_rule', {'rule': '语气词不要单独成条'})], ALL)
+    second = run_turn(window, [('set_break_rule', {'rule': '语气词不要单独成条'})], ALL, confirmed=True)
     assert values['grouping_prompts']['zh'] == f'小兔纸自己写的规则\n{SECTION}\n语气词不要单独成条'
     assert undo_records(second.undo) == (1, '') and current_rules('zh') == '旧的'
-    again = run_turn(window, [('set_break_rule', {'rule': '新的'})], ALL)
+    again = run_turn(window, [('set_break_rule', {'rule': '新的'})], ALL, confirmed=True)
     values['grouping_prompts']['zh'] = '后来小兔纸又改了'
     undone, why = undo_records(again.undo)
     assert undone == 0 and '又被改过' in why                           # never tramples a later change
@@ -201,23 +201,23 @@ def test_a_recipe_is_saved_and_applied_in_one_undo(app, studio, settings):
     from twobyteasr.app.bunny_subtitle_tools import current_rules
     page, window = studio
     bunny_memory.clear()
-    run_turn(window, [('set_break_rule', {'rule': '短一点'})], ALL)
-    saved = run_turn(window, [('save_recipe', {'name': '原神'})], ALL)
+    run_turn(window, [('set_break_rule', {'rule': '短一点'})], ALL, confirmed=True)
+    saved = run_turn(window, [('save_recipe', {'name': '原神'})], ALL, confirmed=True)
     assert '存好配方「原神」' in saved.receipts[0] and '断句偏好「短一点」' in saved.receipts[0]
     recipe = next(row for row in bunny_memory.load() if row['kind'] == 'recipe')
     assert recipe['data']['speakers'] == ['主播', '嘉宾'] and '小兔纸的配方' in bunny_memory.prompt_block()
-    run_turn(window, [('save_recipe', {'name': '原神'})], ALL)
+    run_turn(window, [('save_recipe', {'name': '原神'})], ALL, confirmed=True)
     assert sum(row['kind'] == 'recipe' for row in bunny_memory.load()) == 1      # same name: updated
     recipe['data'] = dict(recipe['data'], speakers=['阿明', '小雨'], break_rule='更短',
                           style=dict(recipe['data']['style'], fill_color='#FFD400'))
     rows = [row if row['kind'] != 'recipe' else recipe for row in bunny_memory.load()]
     bunny_memory._write(rows)
-    used = run_turn(window, [('use_recipe', {'name': '原神'})], ALL)
+    used = run_turn(window, [('use_recipe', {'name': '原神'})], ALL, confirmed=True)
     assert '成功' in used.receipts[0], used.receipts
     assert [s.name for s in page.project.speakers] == ['阿明', '小雨'] and current_rules('zh') == '更短'
     count, why = undo_records(used.undo)
     assert not why and [s.name for s in page.project.speakers] == ['主播', '嘉宾'] and current_rules('zh') == '短一点'
-    missing = run_turn(window, [('use_recipe', {'name': '没有'})], ALL)
+    missing = run_turn(window, [('use_recipe', {'name': '没有'})], ALL, confirmed=True)
     assert '没有叫「没有」的配方' in missing.receipts[0]
     refused = run_turn(window, [('save_recipe', {'name': 'x'})], dict(ALL, remember=False))
     assert '关掉了' in refused.receipts[0]

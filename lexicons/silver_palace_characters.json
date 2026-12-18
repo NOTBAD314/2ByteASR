@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "game": "白银之城",
+  "source_updated": "2026-12-15",
+  "data_version": "公测首发词库",
+  "license": "词条仅为名称清单，供字幕校对候选使用",
+  "category": "character",
+  "source_url": "https://silverpalace.leyuansu.com/",
+  "entry_count": 24,
+  "unique_name_count": 24,
+  "entries": [
+    {
+      "name": "阿芙"
+    },
+    {
+      "name": "艾尔宁"
+    },
+    {
+      "name": "边沁"
+    },
+    {
+      "name": "厄什栗"
+    },
+    {
+      "name": "尔阁"
+    },
+    {
+      "name": "法索"
+    },
+    {
+      "name": "焚尽灰姑娘"
+    },
+    {
+      "name": "菲斯"
+    },
+    {
+      "name": "格林"
+    },
+    {
+      "name": "古科"
+    },
+    {
+      "name": "海基"
+    },
+    {
+      "name": "红蔷薇"
+    },
+    {
+      "name": "灰姑娘"
+    },
+    {
+      "name": "咯噔队长"
+    },
+    {
+      "name": "考狄莱"
+    },
+    {
+      "name": "库拉蒂"
+    },
+    {
+      "name": "蓝舌"
+    },
+    {
+      "name": "劳伦"
+    },
+    {
+      "name": "雷可司"
+    },
+    {
+      "name": "摩戈"
+    },
+    {
+      "name": "梭闪"
+    },
+    {
+      "name": "汀思黎"
+    },
+    {
+      "name": "雾宁"
+    },
+    {
+      "name": "馨西亚二世"
+    }
+  ]
+}

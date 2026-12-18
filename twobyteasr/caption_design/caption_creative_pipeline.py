@@ -68,7 +68,11 @@ class ThemeLedger:
         self.save()
     def save(self):
         from ..storage.atomic_files import write_text_atomic
-        return write_text_atomic(self.root/'ledger.json',json.dumps(self.value,ensure_ascii=False,indent=2))
+        from .design_progress import receipt_state
+        data = dict(self.value)
+        if 'candidate_states' in data:
+            data['candidate_states'] = receipt_state(data['candidate_states'])
+        return write_text_atomic(self.root/'ledger.json',json.dumps(data,ensure_ascii=False,indent=2))
     def stage(self,name,payload,*,candidate_id='',require_semantics=False):
         if not isinstance(payload,dict):raise ValueError(name+': expected object')
         # The immutable user brief is authoritative. Author labels are evidence,
@@ -145,7 +149,7 @@ def validate_material_contract(contract,theme):
 
 def adapt_candidate(candidate,ledger):
     """No layout enumeration or local template. Reject incompatible source."""
-    from .web_theme import WebThemeDocument
+    from ..timeline.agent_handoff import preflight_theme
     candidate=copy.deepcopy(candidate);identity=validate_id(candidate.get('id'),'candidate.id')
     candidate['name']=validate_name(candidate.get('name'),'candidate.name')
     contract=candidate['art_direction_contract'];spec=candidate['design_spec']
@@ -154,7 +158,7 @@ def adapt_candidate(candidate,ledger):
     family=str(candidate['composition_family'])
     original=normalize_theme_input(candidate['generated_source'],path=f'candidates[{identity}].generated_source')
     text=canonical(original)
-    theme=WebThemeDocument.from_dict(original).to_dict()
+    theme=preflight_theme(original)
     if not theme.get('motionSpec'):raise ValueError('技术适配需要作者的有限MotionSpec，不能代替作者编排动作')
     for section in ('cueHtml','cueCss','stageHtml','stageCss'):
         # Whitespace normalization is allowed; lost attributes/markup are not.
@@ -287,7 +291,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         ledger_root=None,request_id='',cancel_check=None,stage_callback=None,deadline_seconds=None,
         on_stream_text=None,stage_event_callback=None,keyframe_review=None,effect_scope='subtitle',**unused):
     from ..providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
-    from ..providers.provider_service import GLOBAL_PROVIDER_SERVICE
+    from . import design_effort
     from ..projects.studio_project import studio_data_root
     from .caption_design_trials import CaptionPreferences
     from ..runtime_paths import detect_install_root
@@ -317,9 +321,55 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         negative=[r for r in prefs.get('trial_runs',[]) if r.get('accepted') is False] if relevant_history else [])
     from .caption_style_reference import attach_reference
     attach_reference(ledger, root=install)
-    from .caption_reference_search import search_references
-    search_references(ledger, progress=stage_callback or (lambda _:None),
-                      cancel_check=lambda:bool(cancel_check and cancel_check()) or task_budget.remaining()<=0)
+    from .caption_reference_search import search_references,has_curated_pages
+    stopped=lambda:bool(cancel_check and cancel_check()) or task_budget.remaining()<=0
+    # 2026-12-15 (user): the named subject is looked up, so 泰拉瑞亚 can look like Terraria. Only its
+    # name leaves the computer. The panel's switch turns every web request of a design off.
+    look_up=settings.get('models',{}).get('ai_design_look_up');subject_look={}
+    from .caption_templates import asks_for_template
+    precision=(settings.get('models',{}).get('ai_design_detail')=='precision' and effect_scope=='subtitle'
+               and settings['models'].get('ai_design_mode')!='drafts' and not asks_for_template(raw))
+    visual_brief={}
+    continued=None
+    if unused.get('review_checkpoint') is not None:
+        from .vision_review import restore_checkpoint,vision_status
+        if not precision:raise ValueError('只能继续精绘审稿')
+        continued=restore_checkpoint(unused['review_checkpoint'],raw,next(c.text for c in project.cues if c.id==cue_id),settings,selection)
+        visual_brief=continued['brief']
+        subject_look=continued['research']
+        route=vision_status(settings)
+        ledger.value.update(reference_search=subject_look,vision_route=route,
+                            resumed_from=dict(kind='visual_review',ledger=continued['prior_path']))
+        if stage_callback:stage_callback('本地重验已保存的返工回复，沿用原考据与首次审稿')
+    elif precision:
+        from .vision_review import prepare_brief,vision_status
+        from .visual_research import research
+        route=vision_status(settings)
+        def report_research(label):
+            if stage_callback:stage_callback(label)
+            if stage_event_callback:
+                reference={k:subject_look[k] for k in ('thumbnails','pixels_seen','reference_purpose','image_error') if k in subject_look}
+                stage_event_callback(dict(reference_research=reference,activity=dict(reference_research=reference),
+                    name='design_child',stage='research',label=label,
+                    status='running',request_id=(request_id or ledger.root.name)+'/research',
+                    started_monotonic=task_budget.started,vision_enabled=route['enabled'],
+                    vision_model=route['model'],public_summary=label))
+        report_research('提炼视觉依据 · '+route['message'])
+        try:
+            if look_up is not False:
+                subject_look=research(raw,progress=report_research,cancel_check=stopped,
+                                      seconds=min(16,task_budget.provider_seconds()))
+            visual_brief=prepare_brief(settings,raw,subject_look,ledger,task_budget,stopped,report_research)
+            report_research(visual_brief.get('notes') or '未取得可核对的官方资料，按用户要求创作')
+        except Exception as exc:
+            ledger.value.update(status='cancelled' if stopped() else 'failed',error=str(exc)[:300])
+            ledger.save()
+            raise
+    elif look_up and not has_curated_pages(raw):
+        from .subject_references import for_design
+        subject_look=for_design(raw,settings,progress=stage_callback or (lambda _:None),cancelled=stopped)
+    if not precision and look_up is not False and not subject_look.get('notes'):
+        search_references(ledger, progress=stage_callback or (lambda _:None),cancel_check=stopped)
     task_budget.check(cancel_check)
     ledger.value['visibility_policy']='composed-timeline-v2'
     ledger.value['historical_feedback_not_applied']={k:prefs.get(k,[]) for k in
@@ -331,9 +381,11 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         accepted_positive_references=ledger.value['accepted_positive_references'],
         rejected_candidates=[{'name':r.get('candidate_id'),'rating':r.get('user_rating')} for r in ledger.value['negative_references']],
         bundled_fonts=list(FONT_FILES),installed_font_names=list(windows_font_family_names())[:100],
-        font_policy='按当前主题选择实际打包字形：Cubic 11、ZCOOL KuaiLe、ZCOOL QingKe HuangYou为400；Source Han Sans SC/Medium为500，Heavy为900；Smiley Sans本身是斜体造型的固定字形。Cubic 11禁止伪粗体与斜体，不用fontWeight数值假装文件有多个字重；中文回退只补缺字。系统字体不保证跨机可复现。',
+        font_policy='按当前主题选择实际打包字形：Source Han Serif SC 为宋体500，Cubic 11、ZCOOL KuaiLe、ZCOOL QingKe HuangYou为400；Source Han Sans SC/Medium为500，Heavy为900；Smiley Sans本身是斜体造型的固定字形。Cubic 11禁止伪粗体与斜体，不用fontWeight数值假装文件有多个字重；中文回退只补缺字。系统字体不保证跨机可复现。',
         current_feedback=[],negative_rules=[],
         material_direction=MATERIAL_DIRECTION)
+    if subject_look:creative['subject_look']={k:v for k,v in subject_look.items() if k not in ('thumbnails','image_diagnostics')}
+    if precision:creative['visual_brief']=visual_brief
     media=getattr(project,'media',None)
     render_settings=getattr(project,'render_settings',{}) or {}
     creative['project_context']=dict(width=getattr(media,'width',0) or 1920,height=getattr(media,'height',0) or 1080,
@@ -346,20 +398,24 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     ledger.value['creative_context']=creative;ledger.save()
     # This root file is a manifest, not a provider request. The exact per-stage
     # inputs live beside their unmodified responses and request receipts.
-    prompt='请求清单：有风格依据的概念化UI字幕，背景框、边界、字面和三段动作共同服务正文。实际供应商输入见 directions/provider-prompt.txt 与 candidates/*/v*/provider-prompt.txt（并发稿位于 jobs/*/）。\n'+canonical(creative)
+    prompt='请求清单：按主题创作，字形、留白和动效共同服务正文。实际供应商输入见 directions/provider-prompt.txt 与 candidates/*/v*/provider-prompt.txt（并发稿位于 jobs/*/）。\n'+canonical(creative)
     # A style atlas gets its own slot; current media remains an overlay reference.
     reference_rows=([r for r in ledger.value['reference_files'] if r['role']=='style-reference']+
                     [r for r in ledger.value['reference_files'] if r['role']=='current-media'])[:3]
     references=[r['path'] for r in reference_rows];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
-    client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
+    client=design_effort.client(settings)
     capabilities=getattr(client,'capabilities',lambda:None)()
-    if references and getattr(capabilities,'vision',False) and selection.provider in {'grok_oauth','openai','openai_compatible'}:
+    precise_text=(settings.get('models',{}).get('ai_design_detail')=='precision' and effect_scope!='fullscreen')
+    if references and not precise_text and getattr(capabilities,'vision',False) and selection.provider in {'grok_oauth','openai','openai_compatible'}:
         message=[{'type':'text','text':prompt}]+[_reference_image_part(p) for p in references]
         delivery_record.update(transport='image_url_base64',pixels_attached=True,
             attached_reference_sha256=[r['sha256'] for r in reference_rows],
             attached_reference_roles=[r['role'] for r in reference_rows])
-    if ledger.value.get('style_reference'):
+    if precision:
+        delivery_record.update(vision_service=route['service'],vision_model=route['model'],
+            explicit_reference_count=len(visual_brief.get('reference_hashes',[])),project_pixels_sent=False)
+    elif ledger.value.get('style_reference'):
         delivery_record['style_reference_delivery']='atlas_and_observations' if delivery_record['pixels_attached'] else 'observations_only_no_model_vision'
     ledger.value['provider_inputs'].append(delivery_record);ledger.save()
     ledger.value['technical_delivery'] = dict(manifest_sha256=digest(prompt), prompt_kind='manifest_not_dispatched',
@@ -375,8 +431,9 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
             cancel_check=cancel_check,stage_callback=stage_callback,stage_event_callback=stage_event_callback,
             on_stream_text=on_stream_text,deadline_seconds=deadline_seconds,
             image_parts=message[1:] if isinstance(message,list) else None,
+            retained=(dict(precision=True,directions=continued['directions'],resume_review=continued) if continued else None),
             render_candidate=partial(render_candidate_preview,keyframe_review=reviewer),
-            client_factory=lambda:GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish'),
+            client_factory=lambda:design_effort.client(settings),
             candidate_cancel_check=unused.get('candidate_cancel_check'),task_budget=task_budget)
     except Exception as exc:
         from ..providers.provider_diagnostics import redact_diagnostics
@@ -424,7 +481,7 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
     """One explicit candidate retry, keeping valid peers byte-for-byte."""
     from ..providers.structured_output import response_object
     from ..providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
-    from ..providers.provider_service import GLOBAL_PROVIDER_SERVICE
+    from . import design_effort
     from .authored_repair import provider_callbacks
     prior=ThemeLedger.open(path)
     if prior.value.get('pipeline') in {'authored-stages-1','authored-stages-2','authored-stages-3'} and (not prior.value.get('raw_response') or recovery_mode in {'implementation','rebuild'}):
@@ -440,7 +497,10 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
         configured=parent.value['provider']
         if (selection.provider,selection.model)!=(configured['provider'],configured['model']):
             raise ValueError('继续实现必须使用原Provider与模型')
-        image_parts = saved_reference_images(parent)
+        precise=bool(parent.value.get('precision') or prior.value.get('precision'))
+        if precise:
+            settings=dict(settings,models=dict(settings.get('models',{}),ai_design_detail='precision'))
+        image_parts = None if precise else saved_reference_images(parent)
         counts=copy.deepcopy(prior.value.get('implementation_retries_by_assembly',{}))
         counts[assembly_version]=counts.get(assembly_version,0)+1
         ledger=ThemeLedger(ledger_root,parent.value['raw_user_prompt'])
@@ -467,7 +527,19 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
         # even when that design originally carried a component definition.
         if recovery_mode=='rebuild':
             for row in directions['candidates']:row.pop('components',None)
-        client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
+        editable=None
+        if precise and recovery_mode!='rebuild' and (prior.root/'editable.json').is_file():
+            editable=json.loads((prior.root/'editable.json').read_bytes())
+            if not editable.get('style',{}).get('craft'):editable=None
+            if editable:
+                from .precision_score import compile_scene
+                direction=next(r for r in directions['candidates'] if r['id']==candidate_id)
+                record=next(r for r in prior.value['candidates'] if r['id']==candidate_id)
+                verified=compile_scene(dict(name=direction['name'],design=direction['design_spec']['design']),
+                    editable['layers'],editable['style'],editable['score']).to_dict()
+                if verified!=record['generated_source']:
+                    raise ValueError('可编辑图层与原稿不一致，未发出修改请求')
+        client=design_effort.client(settings)
         class ExplicitAttemptClient:
             def __init__(self):
                 self.calls=0
@@ -482,7 +554,7 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
         return generate_staged(ledger,ExplicitAttemptClient(),selection,prompt,settings,
             request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,
             stage_event_callback=stage_event_callback,
-            retained={'directions':directions,'recoveries':{candidate_id:recovery} if recovery else {},'explicit_recovery':True},only_candidate=candidate_id,
+            retained={'directions':directions,'precision':precise,'editable':editable,'recoveries':{candidate_id:recovery} if recovery and not precise else {},'explicit_recovery':True},only_candidate=candidate_id,
             image_parts=image_parts, render_candidate=render_candidate_preview)
     source=Path(prior.value['raw_response']['path']);raw=source.read_bytes()
     if digest(raw)!=prior.value['raw_response']['sha256']:raise ValueError('原始响应已改变，无法局部重试')
@@ -513,7 +585,7 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
     if prior.value.get('composition_seed'):ledger.value['composition_seed']=copy.deepcopy(prior.value['composition_seed'])
     ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model,
         completed=prior.value['raw_response'].get('completed',True))
-    client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
+    client=design_effort.client(settings);started=time.monotonic()
     from .theme_generation_policy import ThemeGenerationLimits
     budget=ThemeGenerationLimits.from_settings(settings.get('models',{})).concepts
     patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
@@ -539,7 +611,7 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
     of an animation. The original source is validated again under current code.
     """
     from ..providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
-    from ..providers.provider_service import GLOBAL_PROVIDER_SERVICE
+    from . import design_effort
     from ..providers.structured_output import response_object
     from .authored_repair import provider_callbacks
     from ..providers.ai_providers import AIProviderError
@@ -569,7 +641,7 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
         repair_settings=copy.deepcopy(settings)
         repair_settings.setdefault('models',{})['ai_design_candidate_count']=prior.value.get('requested_candidates',3)
         if stage_callback:stage_callback('正在请求修复设计方向；原始失败回执保留，尚未应用。')
-        return generate_staged(ledger,GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish'),selection,prompt,repair_settings,
+        return generate_staged(ledger,design_effort.client(settings),selection,prompt,repair_settings,
             request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,
             image_parts=saved_reference_images(prior),render_candidate=render_candidate_preview,
             direction_repair={'raw':raw,'reason':prior.value.get('last_failure',{'category':'structured_output_invalid_json'})})
@@ -610,7 +682,7 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
         prompt, _ = assemble(ledger)
         (ledger.root/'provider-prompt.txt').write_text(prompt,'utf8')
         ledger.save()
-        return generate_staged(ledger,GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish'),selection,prompt,settings,
+        return generate_staged(ledger,design_effort.client(settings),selection,prompt,settings,
             request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,
             retained={'directions':prior.value['directions'],'candidates':retained},image_parts=image_parts,
             render_candidate=render_candidate_preview,
@@ -646,7 +718,7 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
     ledger.value['prior_technical_repairs']=copy.deepcopy(prior.value.get('technical_repairs',[]))
     if prior.value.get('composition_seed'):ledger.value['composition_seed']=copy.deepcopy(prior.value['composition_seed'])
     ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model,completed=original.get('completed',True))
-    client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
+    client=design_effort.client(settings)
     started=time.monotonic()
     from .theme_generation_policy import ThemeGenerationLimits
     limits=ThemeGenerationLimits.from_settings(settings.get('models',{}))

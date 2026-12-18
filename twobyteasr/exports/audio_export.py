@@ -59,8 +59,12 @@ def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=MIX_SA
             seek = ('-ss', f'{seek_start:.6f}') if seek_start else ()
             input_args = (*seek, '-t', f'{preroll+(b-a)*rate:.6f}', '-i', source)
         else:
-            seek = ('-ss', f'{source_start:.6f}') if source_start >= .25 else ()
-            span = (b-a)*rate + (source_start if source_start < .25 else 0)
+            # Like playback, decode a little before the cut and trim by timestamp: FFmpeg's own seek
+            # dropped the AAC frame holding the cut in an M4A (sound 20 ms early, 2026-12-18).
+            from ..playback.audio_engine import SEEK_PREROLL_MS
+            seek_preroll = min(SEEK_PREROLL_MS / 1000, source_start) if source_start >= .25 else 0.
+            seek = ('-ss', f'{source_start - seek_preroll:.6f}') if source_start >= .25 else ()
+            span = (b-a)*rate + seek_preroll + (source_start if source_start < .25 else 0)
             input_args = (*seek, '-t', f'{span:.6f}', '-i', source)
         if input_args not in input_indices:
             input_indices[input_args] = input_offset + len(input_indices)
@@ -70,6 +74,8 @@ def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=MIX_SA
               if content_clock else f'atrim=start={source_start:.6f},' if 0 < source_start < .25 else '')
         if precise_cut and not content_clock:
             head = f'atrim=start={preroll:.6f}:duration={(b-a)*rate:.6f},'
+        elif not content_clock and source_start >= .25:
+            head = f'atrim=start={seek_preroll:.6f},'
         # 2026-10-24 multi-track: a late further stream keeps its delay (never FLV).
         from ..playback.audio_engine import stream_lead_filter
         lead = '' if content_clock else stream_lead_filter(layer.get('stream_start_ms', 0.), source_start * 1000)

@@ -112,6 +112,7 @@ class _Floating(QWidget):
         self.layout().invalidate()   # the window's own minimum still held the old height
         self.layout().activate()
         self.resize(width + margins.left() + margins.right(), height + margins.top() + margins.bottom())
+        self.update()   # a see-through window keeps the pixels of rows that moved (2026-12-17: a ghost pill)
 
     def refit_later(self):
         """Fit again once Qt has laid out a shown / hidden row or a zoom step."""
@@ -151,11 +152,22 @@ class LinkQuickCard(_Floating):
         self.thumbnail = b""
         self._chips = {}
         self.setWindowTitle(tr("链接下载"))
-        column = QVBoxLayout(self.frame)
-        column.setContentsMargins(18, 16, 18, 18)
-        column.setSpacing(14)
-        head = QHBoxLayout()
+        # Three layers (2026-12-17, user: the parts of the card were hard to tell apart): a head strip
+        # with the link, the choices in framed groups, a foot strip with what happens next.
+        layers = QVBoxLayout(self.frame)
+        layers.setContentsMargins(1, 1, 1, 1)
+        layers.setSpacing(0)
+        head_strip = QFrame()
+        head_strip.setObjectName("linkCardHead")
+        head = QHBoxLayout(head_strip)
+        head.setContentsMargins(16, 12, 12, 12)
         head.setSpacing(10)
+        layers.addWidget(head_strip)
+        middle = QWidget()
+        column = QVBoxLayout(middle)
+        column.setContentsMargins(16, 14, 16, 16)
+        column.setSpacing(12)
+        layers.addWidget(middle)
         mark = icon_label("fa5s.link", 16, "accent", "linkCardIcon")
         from .ui_zoom import set_size
         set_size(mark, fixed_w=32, fixed_h=32)
@@ -170,7 +182,6 @@ class LinkQuickCard(_Floating):
         close = icon_button("fa5s.times", tr("关闭"))
         close.clicked.connect(self.close)
         head.addWidget(close, 0, Qt.AlignmentFlag.AlignTop)
-        column.addLayout(head)
         self.status = named_label("", "linkMeta", wrap=True)
         column.addWidget(self.status)
         self.busy = QProgressBar()
@@ -205,12 +216,12 @@ class LinkQuickCard(_Floating):
         info.addStretch(1)
         media.addLayout(info, 1)
         # Shown with the quick preview while parsing, and with the result.
-        column.insertWidget(1, self.media_box)
+        column.insertWidget(0, self.media_box)
         self._previewed = False
         self.body = QWidget()
         body = QVBoxLayout(self.body)
         body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(14)
+        body.setSpacing(12)
         self.mode = StudioComboBox()
         for value, label in choices.MODES:
             self.mode.addItem(tr(label), value)
@@ -220,11 +231,19 @@ class LinkQuickCard(_Floating):
         self.mode_segment.setObjectName("linkSegmented")
         self.mode_segment.setAccessibleName(tr("下载内容"))
         body.addWidget(self.mode_segment)
-        self.subtitle_box = QWidget()
+        # The captions keep their place in every mode, greyed out when they are not downloaded: the tabs
+        # above must not move when another one is picked (2026-12-17, user).
+        self.subtitle_box = QFrame()
+        self.subtitle_box.setObjectName("linkSummaryBox")
         subtitle = QVBoxLayout(self.subtitle_box)
-        subtitle.setContentsMargins(0, 0, 0, 0)
+        subtitle.setContentsMargins(12, 10, 12, 12)
         subtitle.setSpacing(8)
-        subtitle.addWidget(named_label(tr("字幕"), "linkFieldLabel"))
+        words = QHBoxLayout()
+        words.setSpacing(8)
+        words.addWidget(named_label(tr("字幕"), "linkFieldLabel"))
+        self.subtitle_note = named_label("", "linkHint")
+        words.addWidget(self.subtitle_note, 1)
+        subtitle.addLayout(words)
         self.chip_host = QWidget()
         self.chip_layout = WrapLayout(self.chip_host, spacing=6, fill=False)
         subtitle.addWidget(self.chip_host)
@@ -232,11 +251,11 @@ class LinkQuickCard(_Floating):
         box = QFrame()
         box.setObjectName("linkSummaryBox")
         rows = QVBoxLayout(box)
-        rows.setContentsMargins(12, 8, 12, 8)
+        rows.setContentsMargins(12, 10, 12, 8)
         rows.setSpacing(6)
         quality = QHBoxLayout()
         quality.setSpacing(10)
-        self.quality_label = named_label(tr("画质"), "linkHint")
+        self.quality_label = named_label(tr("画质"), "linkFieldLabel")
         quality.addWidget(self.quality_label)
         self.video_format = StudioComboBox()
         self.video_format.currentIndexChanged.connect(self._mode_changed)
@@ -244,7 +263,7 @@ class LinkQuickCard(_Floating):
         rows.addLayout(quality)
         place = QHBoxLayout()
         place.setSpacing(10)
-        place.addWidget(named_label(tr("保存到"), "linkHint"))
+        place.addWidget(named_label(tr("保存到"), "linkFieldLabel"))
         self.directory_label = user_text(ElidedLabel("", mode=Qt.TextElideMode.ElideMiddle, minimum=100))
         self.directory_label.setObjectName("linkMeta")
         place.addWidget(self.directory_label, 1)
@@ -253,10 +272,19 @@ class LinkQuickCard(_Floating):
         place.addWidget(change)
         rows.addLayout(place)
         body.addWidget(box)
+        column.addWidget(self.body)
+        self.foot = QFrame()
+        self.foot.setObjectName("linkCardFoot")
+        after = QVBoxLayout(self.foot)
+        after.setContentsMargins(16, 12, 16, 14)
+        after.setSpacing(4)
         self.auto_import = QCheckBox()
         self.auto_import.setChecked(True)
-        self.auto_import.toggled.connect(lambda on: bind_text(self.download_button, "下载并导入" if on else "开始下载"))
-        body.addWidget(self.auto_import)
+        self.auto_import.toggled.connect(self._say_what_follows)
+        after.addWidget(self.auto_import)
+        self.import_note = named_label("", "linkHint", wrap=True)
+        self.import_note.setContentsMargins(26, 0, 0, 8)
+        after.addWidget(self.import_note)
         footer = QHBoxLayout()
         footer.setSpacing(10)
         more = button(tr("更多选项…"), "linkGhost")
@@ -266,8 +294,8 @@ class LinkQuickCard(_Floating):
         self.download_button = button(tr("下载并导入"), "linkPrimary", "fa5s.download", "on_accent")
         self.download_button.clicked.connect(self.download)
         footer.addWidget(self.download_button)
-        body.addLayout(footer)
-        column.addWidget(self.body)
+        after.addLayout(footer)
+        layers.addWidget(self.foot)
 
     # ------------------------------------------------------------ lifecycle
     def start(self, url: str):
@@ -296,6 +324,7 @@ class LinkQuickCard(_Floating):
         self.media_box.setVisible(state == "ready" or (state == "parsing" and self._previewed))
         self.summary.setVisible(state == "ready")
         self.body.setVisible(state == "ready")
+        self.foot.setVisible(state == "ready")
         self.fit()
         self.place()
         self.refit_later()
@@ -410,17 +439,30 @@ class LinkQuickCard(_Floating):
         if not self.catalog:
             return
         mode = self.mode.currentData()
-        self.subtitle_box.setVisible(mode in ("both", "subtitles"))
+        captions = mode in ("both", "subtitles")
+        self.chip_host.setEnabled(captions)
+        self.subtitle_note.setText("" if captions else tr("这种方式不下载字幕"))
         self.video_format.setEnabled(mode in ("both", "video"))
         self.quality_label.setEnabled(mode in ("both", "video"))
-        page = self.page
+        self._say_what_follows()
+
+    def _say_what_follows(self, *_):
+        """Where the finished download goes. With a project open it is in 素材 either way."""
+        page, place = self.page, self.auto_import.isChecked()
         project = getattr(page, "project", None)
         if project is not None:
-            where = tr("完成后导入当前工程，放在播放头 {time}", time=_clock(getattr(page.timeline, "playhead_ms", 0)))
+            self.auto_import.setText(tr("放到时间轴的播放头 {time}", time=_clock(getattr(page.timeline, "playhead_ms", 0))))
+            if self.mode.currentData() == "subtitles":
+                note = tr("字幕会放到工程里对应的视频上")
+            elif place:
+                note = tr("下载完成后进素材，并放上时间轴")
+            else:
+                note = tr("下载完成后只进素材，不动时间轴")
         else:
-            where = tr("完成后新建工程并导入")
-        self.auto_import.setText(where)
-        bind_text(self.download_button, "下载并导入" if self.auto_import.isChecked() else "开始下载")
+            self.auto_import.setText(tr("完成后新建工程并导入"))
+            note = tr("新工程存在下载文件夹里") if place else tr("只下载文件，之后可在下载任务里导入")
+        self.import_note.setText(note)
+        bind_text(self.download_button, "下载并导入" if place else "下载到素材" if project is not None else "开始下载")
         self.fit()
         self.place()
 
@@ -607,6 +649,15 @@ class ImportToast(_Floating):
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.hide)
 
+    def show_pooled(self, task: dict):
+        """The file went to 素材 only (the user did not want it on the timeline)."""
+        self.task_id = task["task_id"]
+        self.headline.setText(tr("已放进素材「{title}」", title=task.get("title") or task["video_id"]))
+        self.detail.setText(tr("时间轴没有改动；要用时从素材拖进来"))
+        self.locate_button.hide()
+        self.ai_button.hide()
+        self._present()
+
     def show_task(self, task: dict):
         self.task_id = task["task_id"]
         result = task.get("import_result", {})
@@ -628,6 +679,9 @@ class ImportToast(_Floating):
         self.detail.setText(text)
         self.locate_button.setVisible(clip is not None)
         self.ai_button.setVisible(bool(count))
+        self._present()
+
+    def _present(self):
         self.fit()
         self.place()
         self.show()

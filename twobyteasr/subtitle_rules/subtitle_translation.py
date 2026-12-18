@@ -44,7 +44,7 @@ RECORDS_VERSION = 1
 PROMPT_VERSION = "ja-zh-subtitle-v1"
 EN_PROMPT_VERSION = "en-zh-subtitle-v1"   # 2026-10-14: English sources
 KO_PROMPT_VERSION = "ko-zh-subtitle-v1"   # 2026-10-19: Korean sources
-VALIDATION_VERSION = 'translation-language-quantities-repair-v4'
+VALIDATION_VERSION = 'translation-language-quantities-repair-v5'
 DEFAULT_TARGET = "zh-Hans"
 # 2026-10-19: Spanish, German, French, Portuguese, Italian and Russian as both
 # targets and (recognized) sources.
@@ -1645,6 +1645,11 @@ def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, gam
     system += ('\nPreserve speaker identity, referents, negation, intention, actions, tone and established names. '
                'Context lines are read-only evidence for understanding; never copy their extra facts into an output line. '
                'Do not reinterpret a name or intentional self-correction as filler or silently remove a meaningful repetition.')
+    from .translation_fidelity import source_quantities
+    if any(source_quantities(row["text"], source_language) for row in lines if row["translate"]):
+        system += ('\nPreserve the exact value, sign, percentage and specified currency for each output ID. '
+                   'Equivalent localized numeral units are allowed (100億 = 100亿 = 10 billion); do not convert '
+                   'currencies or borrow quantities from context. An independent number still needs a string translation.')
     if target in ('pt-BR','pt-PT'):system+='\nUse the selected Portuguese locale '+target+' without changing source spelling.'
     return [
         {"role": "system", "content": system},
@@ -1731,12 +1736,14 @@ def validate_translation(source_text: str, text: str, target: str = DEFAULT_TARG
     if (target_language=='zh' and source.casefold().strip(' .!?') in {'no','not','never','non','mai'}
             and script_counts(output)['han'] and not re.search(r'不|没|否|无|未|非|别|勿|假|错',output)):
         return 'negation_mismatch'
-    if target_language == 'zh':
-        # Source proofreading's literal edit gates are not translation gates.
-        # Check explicit quantities across numeral scripts, with IDs exempted.
-        from .translation_fidelity import quantity_mismatch
-        if quantity_mismatch(source,output,source_language,target_language):
-            return 'number_mismatch'
+    from .translation_fidelity import equivalent_standalone, quantity_mismatch
+    numeric_source_language = source_language_of(source_language) if source_language else ""
+    if quantity_mismatch(source, output, numeric_source_language, target_language):
+        return 'number_mismatch'
+    # Some subtitle rows are only one number. A valid equivalent does not
+    # need target-script letters (e.g. 100億 -> 10000000000).
+    if equivalent_standalone(source, output, numeric_source_language, target_language):
+        return None
     if target_language != "zh":
         issue = _validate_foreign(source, output, target_language, source_language_of(source_language))
         if issue is None and target_language in {'en', 'de', 'it', 'fr', 'es', 'pt'}:
@@ -1902,7 +1909,7 @@ def _payload_items(payload: Any) -> list | None:
 
 
 def validate_response(batch: TranslationBatch, payload: Any, target: str = DEFAULT_TARGET,
-                      source_language: str = "", *, terminology=None) -> tuple[dict[str, str], dict[str, str]]:
+                      source_language: str = "", *, terminology=None, math=False) -> tuple[dict[str, str], dict[str, str]]:
     """``(accepted {id: text}, problems {id: reason})`` for one batch.
 
     Unknown ids are reported under their own id; batch-level notes (order,
@@ -1949,8 +1956,13 @@ def validate_response(batch: TranslationBatch, payload: Any, target: str = DEFAU
             problems.setdefault(cue_id, "missing")
         else:
             from ..glossary.translation_terms import relevant
-            terms = relevant(terminology, source_language, target, batch.source_text(cue_id))
-            reason = validate_translation(batch.source_text(cue_id), seen[cue_id], target, source_language, terms=terms)
+            source_text = batch.source_text(cue_id)
+            terms = relevant(terminology, source_language, target, source_text)
+            if math:
+                from .math_text import mask_formulas
+                source_text = mask_formulas(source_text)[0]
+                terms = relevant(terminology, source_language, target, source_text)
+            reason = validate_translation(source_text, seen[cue_id], target, source_language, terms=terms)
             if reason:
                 problems[cue_id] = reason
             else:
@@ -2353,18 +2365,26 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         for hint in repair_hints:
             required = relevant(terminology, source_language, target, result.sources[hint['id']])
             if required:
-                hint.update(source=result.sources[hint['id']], required_terms=required)
+                repair_source = result.sources[hint['id']]
+                if math:
+                    from .math_text import mask_formulas
+                    repair_source = mask_formulas(repair_source)[0]
+                hint.update(source=repair_source, required_terms=required)
         if repair_hints:
-            from .translation_fidelity import quantities
+            from .translation_fidelity import source_quantities
             for hint in repair_hints:
                 if hint['reason']=='number_mismatch':
+                    repair_source = result.sources[hint['id']]
+                    if math:
+                        from .math_text import mask_formulas
+                        repair_source = mask_formulas(repair_source)[0]
                     hint['preserve_quantities']=[{'kind':kind,'value':str(value),'count':count}
-                        for (kind,value),count in quantities(result.sources[hint['id']],source_language,include_han=False).items()]
+                        for (kind,value),count in source_quantities(repair_source, source_language).items()]
             body=json.loads(messages[-1]['content'])
             body['validation_repairs']={'instruction':'只修复这些ID的校验错误，保留原文归属；勿重复相同无效译文。',
                                         'items':repair_hints}
             if any('preserve_quantities' in hint for hint in repair_hints):
-                body['validation_repairs']['quantity_instruction']='原文中的夸张数字也须按相同数值保留，勿自行规整为常见百分比或分数；允许等值中文单位。'
+                body['validation_repairs']['quantity_instruction']='逐条保留原文同一ID的数值、百分比和明确货币，不换算货币，不从邻句挪数字。允许等值数字单位（如100億→100亿）；独立数字同样返回字符串。'
             messages=[*messages[:-1],{**messages[-1],'content':json.dumps(body,ensure_ascii=False,separators=(',',':'))}]
         max_tokens = request_policy["max_output_tokens"]
         try:
@@ -2416,7 +2436,8 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
             emit("response", batch=batch_no, output=payload,
                  elapsed_seconds=round(time.monotonic() - started, 3), **evidence())
             validation_started = time.monotonic()
-            accepted, problems = validate_response(batch, payload, target, source_language, terminology=terminology)
+            accepted, problems = validate_response(batch, payload, target, source_language,
+                                                   terminology=terminology, math=math)
             if math:
                 accepted, problems = _restore_formulas(source, accepted, problems)
             for cue_id, text in list(accepted.items()):

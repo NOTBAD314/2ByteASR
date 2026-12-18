@@ -13,6 +13,12 @@ from twobyteasr.caption_design.source_artifact import frame,token,to_theme
 from twobyteasr.caption_design.theme_motion import validate_motion_spec
 
 
+@pytest.fixture(autouse=True)
+def accept_plain_lettering(monkeypatch):
+    """These sources are small on purpose; sending plain lettering back has its own tests (test_ai_caption_lettering)."""
+    monkeypatch.setattr('twobyteasr.caption_design.lettering_check.problems',lambda *a,**k:[])
+
+
 class FixtureClient:
     def __init__(self,shared=None):self.shared=shared or {'calls':[],'active':0,'peak':0,'lock':threading.Lock()}
     def complete(self,messages,**kw):
@@ -129,11 +135,11 @@ def test_default_prompt_allows_theme_led_art_and_text_capabilities(tmp_path):
     from twobyteasr.caption_design.authored_prompt import assemble
     ledger=ThemeLedger(tmp_path,'chess.com风格')
     message,_=assemble(ledger,direction={'name':'对弈','design':'抽象文字'})
-    assert '主题名称允许采用' in message
-    assert '不预先禁止人物' in message
+    # 2026-12-15: designed for the subject; the built-in component list is offered only on request.
+    assert '从头设计' in assemble(ledger)[0] and '都要有真的节点和颜色' in message
     assert '主题名称本身不是授权' not in message
     assert '默认保留主题文字框、可辨识角色' not in message
-    assert 'caption-components-2' in message and 'stagger' in message
+    assert 'caption-components' not in message and 'stagger' in message
     assert message.count('chess.com风格')==1
 
 
@@ -145,7 +151,7 @@ def test_draft_cancel_preserves_completed_candidates(tmp_path):
 
 
 def test_candidate_can_be_adopted_while_peer_waits_and_advice_does_not_block():
-    from PySide6.QtWidgets import QApplication,QPushButton
+    from PySide6.QtWidgets import QApplication
     from twobyteasr.caption_design.theme_concept_dialog import ThemeConceptDialog
     app=QApplication.instance() or QApplication([])
     dialog=ThemeConceptDialog([
@@ -154,12 +160,10 @@ def test_candidate_can_be_adopted_while_peer_waits_and_advice_does_not_block():
              motion_preview={'status':'motion_ready'},visual_review={'accepted':False,'blocking':True,'notes':'审美待用户签收'}),
         dict(id='B',name='等待作品',composition='另一方向',pending=True,technical_status='pending')],{})
     cancelled=[];dialog.cancel_requested.connect(cancelled.append)
-    buttons=dialog.findChildren(QPushButton)
-    choose=[b for b in buttons if b.text()=='采用这个方向']
-    assert choose[0].isEnabled() and not choose[1].isEnabled()
-    next(b for b in buttons if b.text()=='取消此候选').click()
-    assert cancelled==['B'] and choose[0].isEnabled()
-    choose[0].click();assert dialog.selected_id=='A'
+    assert dialog.primary.text()=='采用这个字幕' and dialog.primary.isEnabled()
+    dialog.candidate_list.setCurrentRow(1);assert dialog.primary.text()=='停止这一稿'
+    dialog.primary.click();assert cancelled==['B'] and not dialog.selected_id
+    dialog.candidate_list.setCurrentRow(0);dialog.primary.click();assert dialog.selected_id=='A'
 
 
 def test_font_cache_invalidates_after_bundled_file_changes(tmp_path,monkeypatch):

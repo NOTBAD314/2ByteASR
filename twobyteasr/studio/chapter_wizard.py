@@ -984,9 +984,9 @@ QToolButton#chapterBarLook:checked {{border:2px solid {theme.accent};background:
 
     def _frozen(self):
         """The project frozen for the worker (None while an edit is being committed)."""
-        from ..projects.project_snapshot import document_snapshot
+        from ..projects.project_snapshot import document_snapshot, video_frame_snapshot
         try:
-            frozen = document_snapshot(self.project, cues=[])
+            frozen = video_frame_snapshot(self.project)
             if self._caption_project is None and self.cues:
                 self._caption_project = document_snapshot(self.project)
         except RuntimeError:

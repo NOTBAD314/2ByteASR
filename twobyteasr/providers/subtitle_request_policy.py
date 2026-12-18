@@ -34,6 +34,8 @@ def settings_policy(settings, stage="group", endpoint=None):
     if protocol not in THINKING_PROTOCOLS:
         raise ValueError("未知的思考控制协议。")
     return dict(max_output_tokens=budget,
+                strict_output=bool(models.get(f"{prefix}_strict_output", True)
+                                   and models.get(f"{prefix}_structured_output", True)),
                 enable_thinking=bool(legacy.get(f"{prefix}_enable_thinking", False)),
                 thinking_protocol=protocol)
 

@@ -118,7 +118,13 @@ def _char_format(font, attrs):
     fmt = QTextCharFormat()
     level = heading_level(attrs)
     if 'bold' in attrs or 'italic' in attrs or attrs.get('font') or level: fmt.setFontStyleName('')
-    if attrs.get('font'): fmt.setFontFamilies([str(attrs['font'])])
+    if attrs.get('font'):
+        from ..caption_style.caption_font_faces import qt_family
+        from ..caption_style.font_metadata import resolve_local_face
+        selected, _ = resolve_local_face(str(attrs['font']), bold=bool(attrs.get('bold', font.bold())))
+        fmt.setFontFamilies([qt_family(selected)])
+        fmt.setFontStyleName(selected.style)
+        fmt.setFontWeight(selected.weight)
     if 'bold' in attrs: fmt.setFontWeight(max(int(font.weight()),700) if attrs['bold'] else 400)
     elif level: fmt.setFontWeight(max(int(font.weight()),700))
     if 'italic' in attrs: fmt.setFontItalic(bool(attrs['italic']))
@@ -182,13 +188,14 @@ def _shape_marked_text(text, font, marks, anchor_x, line_height=None):
 def wrap_marked_text(text, style, marks, max_width, *, details=False):
     """Fit actual bold/italic glyph advances instead of the unmarked base face."""
     from PySide6.QtGui import QFont, QTextOption, QFontMetricsF
+    from ..caption_style.caption_font_faces import qt_caption_font
     from ..caption_style.caption_text_layout import normalized_caption_text
     from ..caption_style.text_marks import remap_marks
     normalized = normalized_caption_text(text)
     if normalized != text:
         marks = remap_marks(text, normalized, marks)
         text = normalized
-    font = QFont(style.font_family)
+    font = qt_caption_font(style)
     font.setPixelSize(max(1, round(style.font_size)))
     font.setWeight(QFont.Weight(style.font_weight or (700 if style.bold else 400)))
     font.setItalic(style.italic)
@@ -251,6 +258,13 @@ def marked_ass_text(text, marks, style, extra_tags="", *, sized=None, struck=Non
     for a,b,attrs in pieces:
         level = heading_level(attrs)
         bold =max(int(style.font_weight or 400),700) if attrs.get('bold', style.bold or bool(level)) else 400
+        if getattr(style, 'latin_font_family', '') and fonted and 'bold' not in attrs and not level:
+            if attrs.get('font'):
+                from ..caption_style.font_metadata import resolve_local_face
+                chosen, _ = resolve_local_face(str(attrs['font']), bold=bool(style.bold))
+                bold = chosen.weight
+            else:
+                bold = style.font_weight or (700 if style.bold else 400)
         italic = int(attrs.get('italic', style.italic))
         color = attrs.get('color') or ('#FFD166' if attrs.get('highlight') else style.primary_color)
         # ASS style colours include alpha; the inline 1c tag takes only BGR.

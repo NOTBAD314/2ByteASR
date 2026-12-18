@@ -216,3 +216,35 @@ def test_indexing_reads_screen_text_and_keeps_going_when_it_cannot(media, tmp_pa
     data = footage_index.index_media(media / 'kv.png', tmp_path / 'kv', ocr=True)
     assert data['width'] == 320 and '目录名称无效' in data['text_error']
     assert '画面文字没读成' in (tmp_path / 'kv' / 'index.md').read_text(encoding='utf-8')
+
+
+def test_title_style_and_anim_become_the_text_cards_look_and_entrance(app, media, tmp_path):
+    """2026-12-14: a title's style and anim were read and then ignored; now they are the text card's one-click look
+    and entrance, so a person can change them there, and reading back reports what the card shows."""
+    from twobyteasr.timeline import text_presets as tp
+    project, _path = _project(media, tmp_path)
+    shots = sheet(media)['shots']
+    shots[0] = dict(shots[0], layers=[{'kind': 'title', 'text': '无限速', 'at': 0.5, 'dur': 1.5, 'style': '综艺',
+                                       'anim': 'rise'},
+                                      {'kind': 'title', 'text': '第二张', 'at': 0, 'dur': 0.4, 'style': 'gold',
+                                       'color': '#00ff00'},
+                                      {'kind': 'title', 'text': '第三张', 'at': 0, 'dur': 0.4, 'style': 'bold',
+                                       'anim': 'zoom'}])
+    raw = sheet(media, shots=shots)
+    report = cc.compile_now(project, raw, generated_dir=tmp_path / 'gen')
+    assert any('style「bold」不认识' in line for line in report.warnings)
+    assert any('anim「zoom」不认识' in line for line in report.warnings)
+    layers = {c.effects['contentLayer']['doc']['text']: c.effects['contentLayer']
+              for t in project.video_tracks if t.name.startswith('字卡') for c in t.clips
+              if c.effects['contentLayer']['kind'] == 'text'}
+    assert tp.look_of(layers['无限速']) == 'variety'
+    assert tp.animator_of(layers['无限速'], 'rise') is not None
+    assert layers['第二张']['doc']['paint']['fill']['color'] == '#00ff00'
+    assert not layers['第三张']['doc']['animators']                 # unknown names: the plain title
+    sidecar = dict(raw, compiled=report.compiled)
+    back = cc.read_back(project, sidecar)['shots'][0]['layers']
+    assert back[0]['style'] == '综艺' and back[0]['anim'] == 'rise'  # as written: nothing changed on the card
+    card = next(c for t in project.video_tracks if t.name.startswith('字卡') for c in t.clips
+                if c.effects['contentLayer']['doc'].get('text') == '无限速')
+    card.effects['contentLayer'] = tp.apply_look(card.effects['contentLayer'], 'neon')
+    assert cc.read_back(project, sidecar)['shots'][0]['layers'][0]['style'] == 'neon'

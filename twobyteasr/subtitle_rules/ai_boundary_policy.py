@@ -60,6 +60,13 @@ def commercial_phrase_split(quality, edge):
     """Evidence for productive spoken phrases that can be absent from a dictionary."""
     content = quality.index.content
     left, right = content[max(0, edge-10):edge], content[edge:edge+12]
+    if getattr(quality, "mai_pause_aware", False):
+        from .grouping_quality import mai_seam_damage
+        raw_edge = quality.index.raw_edges[edge]
+        damage = mai_seam_damage(content[max(0, edge-24):edge], right,
+                                 quality.index.text[max(0, raw_edge-24):raw_edge])
+        if damage:
+            return damage
     if left and re.match(r"感(?:十足|拉满|爆棚|很|挺|太|更|强|弱|不足)", right):
         return "productive_nominal_suffix_split"
     if left.endswith("感") and right.startswith(("十足", "拉满", "爆棚", "不足")):
@@ -293,7 +300,7 @@ _DIRECTIONAL_PAIRS = frozenset({'出来', '起来', '进去', '出去', '上来'
 
 
 # Particles that complete the previous words (来自星穹铁道｜的客人).
-DEPENDENT_OPENERS = frozenset('了的得地着过吗呢吧么嘛')
+DEPENDENT_OPENERS = frozenset('了的得地着过吗呢吧么嘛啊呀哦啦')
 
 
 def _dependent_opener(quality, edge):
@@ -365,6 +372,12 @@ def flagged_edges(quality, boundaries):
     for issue in inspect(quality, boundaries, advisory=True):
         if issue['start'] == issue['end']:
             flagged.add(issue['start'])
+            if issue.get("reason") == "detached_particle":
+                for a,b in quality.source_ranges:
+                    if b == issue["start"]+1 and b-a <= quality.max_chars:
+                        flagged.update(x for x in boundaries if a < x < b and quality.pauses.get(x, 0) < .18)
+        elif issue.get("short_source"):
+            flagged.update(x for x in boundaries if issue['start'] < x < issue['end'])
         elif issue['kind'] == 'dependent_tail':
             flagged.update((issue['start'], issue['end']))
     return flagged - {0, quality.total}
@@ -445,6 +458,47 @@ def blocked_evidence_edges(quality):
     return quality._blocked_evidence_edges
 
 
+def _short_source_damage(quality, boundaries):
+    """Require evidence inside one utterance, never short length by itself."""
+    from .grouping_quality import correction_seam, STANDALONE_RESPONSES
+    cuts = set(boundaries)
+    text = quality.index.content
+    for a, b in sorted(quality.source_ranges):
+        if not 4 <= b-a <= 15 or not re.search(r"[\u3400-\u9fff]", text[a:b]) or (b-a > quality.max_chars and not quality.intact_overhang(a, b)):
+            continue
+        if quality.units and quality.duration(a, b) > quality.max_seconds:
+            continue
+        inner = [x for x in range(a+1, b) if x in cuts]
+        if not inner or any(x in quality.required or x in quality.independent_edges
+                            or x in quality.semantic_required or quality.pauses.get(x, 0.) >= .18
+                            or x in quality.pause_edges for x in range(a+1, b)):
+            continue
+        parts = [text[i:j] for i,j in zip([a, *inner], [*inner, b])]
+        if (any(part in STANDALONE_RESPONSES for part in parts)
+                or len(set(parts)) == 1 or re.search(r"[，。！？；：,!?;:]", quality.index.slice(a, b).strip()[:-1])):
+            continue
+        # Several imperatives or responses can occupy one ASR segment.
+        # A complete clause followed by a fresh directive is not a stutter.
+        ends, starts = _token_maps(quality)
+        independent = any(
+            text[x-1] in "啊呀呢吧吗啦哦"
+            or text[x:].startswith(("别", "快点", "请", "不要", "赶紧"))
+            or (text[x-1] == "了" or ends.get(x, {}).get("pos") == "v")
+               and starts.get(x, {}).get("pos") == "v"
+               and text[x-1] not in "是会要能想"
+            for x in inner)
+        fragments = (not independent and b-a >= 6 and max(map(len, parts)) <= 4
+                     and not any(x in quality.clause_edges for x in inner))
+        damage = next((reason for x in inner if (
+            reason := correction_seam(quality, a, x, b)[0])), "")
+        if any(text[a:x].endswith(("了", "过", "着"))
+               and re.match(r"(?:我|你|他|她|它|咱)们?的", text[x:b]) for x in inner):
+            damage = "verb_object_split"
+        if fragments or damage or quality.intact_overhang(a, b):
+            yield dict(kind="excessive_fragmentation" if fragments else "incomplete_expression",
+                       start=a, end=b, short_source=True, reason=damage or "split_short_utterance")
+
+
 def inspect(quality, boundaries, *, advisory=False):
     validate_boundary_offsets(list(boundaries), quality.total)
     issues = [dict(kind='protected_boundary_missing', start=x, end=x)
@@ -465,7 +519,7 @@ def inspect(quality, boundaries, *, advisory=False):
     edges = [0, *boundaries]
     for left, right in zip(edges, boundaries):
         units = length_cost(quality, left, right)
-        if units > quality.max_chars:
+        if units > quality.max_chars and not quality.intact_overhang(left, right):
             issue = dict(kind='length',start=left,end=right,length=units)
             if (left, right) in indivisible:
                 issue['reason'] = 'indivisible_unit'
@@ -485,6 +539,15 @@ def inspect(quality, boundaries, *, advisory=False):
         left_raw = quality.index.text[:raw_edge].rstrip()
         if left_raw.endswith(('。', '！', '？', '.', '!', '?', '；', ';')):
             continue
+        if (edge not in quality.source_edges and (left, right) in quality.source_ranges
+                and length_cost(quality, left, right) > quality.max_chars
+                and not phrase_split(quality, edge)):
+            from .grouping_quality import correction_seam
+            damage, _ = correction_seam(quality, left, edge, right)
+            if damage:
+                issues.append(dict(kind="semantic_boundary", start=edge, end=edge, reason=damage,
+                                   phrase_window=[left, right]))
+                continue
         if getattr(quality, "commercial_rules", False):
             damage = commercial_phrase_split(quality, edge)
             if damage:
@@ -497,6 +560,21 @@ def inspect(quality, boundaries, *, advisory=False):
             continue
         if quality.pauses.get(edge, 0) >= .55:
             continue
+        if (edge not in quality.source_edges and not source_supported_edge(quality, edge)
+                and not left_raw.endswith(("，", ",", "、", "：", ":"))):
+            from .grouping_quality import correction_seam
+            damage, _ = correction_seam(quality, left, edge, right)
+            opener = content[edge]
+            if (opener in DEPENDENT_OPENERS and edge+1 not in quality.known_word_interiors
+                    and (edge+1 in quality.source_edges or _dependent_opener(quality, edge)
+                         or _token_maps(quality)[1].get(edge, {}).get("pos", "").startswith(("u", "y")))):
+                damage = "detached_particle"
+            if damage in {"detached_particle", "modifier_without_head", "localizer_opener",
+                          "stranded_adverb", "purpose_verb_split", "clause_taking_verb",
+                          "stranded_preposition", "stranded_connective"}:
+                issues.append(dict(kind="incomplete_expression", start=edge, end=edge,
+                                   reason=damage, retry_only=True))
+                continue
         inside_word = (edge in getattr(quality, 'known_word_interiors', ()) and not source_supported_edge(quality, edge)
                        or edge in getattr(quality, 'named_entity_interiors', ()))
         repeated_syllable = ltext[-1:] == rtext[:1] and ltext[-1:] in '咕喵汪吱嗡呜'
@@ -525,10 +603,11 @@ def inspect(quality, boundaries, *, advisory=False):
         if dependent:
             issues.append(dict(kind='incomplete_expression', start=edge, end=edge,
                                reason='dependent_adjacent_text'))
+    issues.extend(_short_source_damage(quality, boundaries))
     if getattr(quality, "commercial_rules", False):
         issues.extend(_commercial_window_issues(quality, edges))
     for left, right in _fragmented_stretches(quality, boundaries):
-        if any(left <= issue['start'] < right and issue['kind'] in {'semantic_boundary', 'incomplete_expression'}
+        if right-left <= 192 and any(left <= issue['start'] < right and issue['kind'] in {'semantic_boundary', 'incomplete_expression'}
                for issue in issues):
             issues.append(dict(kind='excessive_fragmentation', start=left, end=right))
     if advisory:
@@ -689,7 +768,8 @@ SNAP_STEPS = (-1, 1, -2, 2)
 
 def _edge_damage(quality, boundaries, edge):
     return [x for x in inspect(quality, boundaries)
-            if x['start'] == x['end'] == edge and x['kind'] in EDGE_DAMAGE_KINDS]
+            if x['start'] == x['end'] == edge and x['kind'] in EDGE_DAMAGE_KINDS
+            and 'phrase_window' not in x and not x.get('retry_only')]
 
 
 def _hard_between(quality, boundaries, left, right):
@@ -738,6 +818,10 @@ def boundary_structure_violations(quality, boundaries):
             if previous.get('pos', '').startswith('v') and rp in {'m', 'mq', 'q'}:
                 violations.add((edge, 'verb_object_split'))
         measured_object = re.match(r'^[一两这那][个位次份套只件]', rw)
+        # A marked pause before 这个是… starts a new clause, not a counted object.
+        if (measured_object and edge in quality.pause_edges
+                and re.match(r"^(?:这|那)个(?:是|也|就|还|已经)", content[edge:])):
+            continue
         if lp.startswith('v') and (measured_object or rp in {'m', 'mq', 'q'} and lw.endswith(('了', '完', '到', '出', '满'))):
             violations.add((edge, 'verb_object_split'))
     return violations
@@ -769,8 +853,11 @@ def snap_offset_errors(quality, boundaries, *, left=0, right=None, record=None, 
     known = getattr(quality, 'known_word_interiors', set())
     interiors = {x for t in getattr(quality, 'tagged_tokens', ()) or () for x in range(t['start']+1, t['end'])}
     for edge in [x for x in boundaries if left < x < right]:
-        if (edge in quality.required or edge in getattr(quality, "hard_lexical_interiors", ()) or edge not in result
-                or edge in getattr(quality, 'source_edges', ()) and edge not in quality.explicit_word_interiors):
+        mai_seam = (getattr(quality, "mai_pause_aware", False)
+                    and commercial_phrase_split(quality, edge))
+        if (edge in quality.required or edge not in result
+                or (not mai_seam and (edge in getattr(quality, "hard_lexical_interiors", ())
+                    or edge in getattr(quality, 'source_edges', ()) and edge not in quality.explicit_word_interiors))):
             continue
         # A guessed personal name alone (王敬 in 末王｜敬未到场) is weaker
         # evidence than the model's own cut; that edge keeps the retry path.
@@ -823,6 +910,12 @@ def windows(quality, boundaries, *, advisory=False):
             # The tail and both neighbours: it may belong to either side.
             a=max((x for x in edges if x<a),default=0)
             b=min((x for x in edges if x>b),default=quality.total)
+        if issue.get("reason") == "detached_particle":
+            for start, end in quality.source_ranges:
+                if end == issue['start']+1 and end-start <= quality.max_chars:
+                    a = min(a, start)
+                if start == issue['start']+1 and end-start <= quality.max_chars:
+                    b = max(b, end)
         ranges.append((a,b))
     result=[]
     for a,b in sorted(set(ranges)):

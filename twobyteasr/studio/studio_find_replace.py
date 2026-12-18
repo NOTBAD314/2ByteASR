@@ -1071,7 +1071,10 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             self.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
             self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
             self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
-            self.hide()
+            # 2026-12-18 (user: 批量替换 keeps appearing by itself): QDialog ignores hide() before its
+            # first show, so Qt still counted this panel among the children that appear with their
+            # page, and it came up over the library. QWidget's own call records that it is hidden.
+            QWidget.setVisible(self, False)
             self.setMinimumWidth(560)
             self.resize(640, 340)
         else:
@@ -1124,6 +1127,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         fields = QHBoxLayout()
         fields.setSpacing(8)
         self.find_edit = QLineEdit()
+        self.find_edit.setToolTip(tr(
+            "只输入半角逗号可搜索各种逗号；输入实际标点可精确匹配。句号不是逗号，数字里的分隔符不受影响。"))
         bind_text(self.find_edit, '要查找的文字，例如：尼奈', property='placeholderText')
         self.replace_edit = QLineEdit()
         bind_text(self.replace_edit, '替换为，例如：她', property='placeholderText')
@@ -1609,6 +1614,9 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             return extras
         needle = self.find_edit.text().strip()
         replacement = self.replace_edit.text().strip()
+        from .studio_text_tools import STANDALONE_SEARCH_PUNCTUATION
+        if needle in STANDALONE_SEARCH_PUNCTUATION:
+            return extras  # punctuation edits do not teach terminology
         if needle and replacement:
             if self.project_entity_box.isChecked():
                 from ..glossary.project_entity_confirmations import confirmation_receipt

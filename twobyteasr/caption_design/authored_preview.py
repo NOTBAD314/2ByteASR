@@ -23,6 +23,7 @@ def preview_fingerprint(theme,text,ledger,html=None):
     dependencies={}
     for relative in ('renderer/service.mjs','renderer/src/webThemeClock.js','renderer/src/webThemeMotion.js','renderer/src/webThemeTemplates.js',
                      'renderer/package-lock.json','twobyteasr/caption_design/theme_draft.py','twobyteasr/caption_design/composed_text_probe.py',
+                     'twobyteasr/caption_design/picture_check.py','twobyteasr/caption_design/precision_review.py',
                      'twobyteasr/caption_design/theme_texture_resource.py','twobyteasr/caption_design/web_theme.py',
                      'twobyteasr/caption_design/authored_motion_review.py','twobyteasr/caption_design/authored_keyframe_review.py',
                      'twobyteasr/caption_design/authored_preview.py','twobyteasr/caption_design/theme_direction_preview.py','2byteasr_build.json'):
@@ -65,13 +66,24 @@ def render_candidate_preview(concept,folder,text,*,cancel_check=lambda:False,pro
     try:
         draft=ThemeDraft(ledger.root.name,1,ident,text,'','subtitle',concept.get('provider',''),'').with_theme(theme)
         evidence=validate_draft_frames(draft,folder/'validation',cancel_check=cancel_check,
-            progress=progress,deadline_seconds=90,service=GLOBAL_RENDERER_SERVICE)
+            progress=progress,deadline_seconds=90,service=GLOBAL_RENDERER_SERVICE,
+            read_picture='scene' if ledger.value.get('creative_context',{}).get('project_context',{}).get('effect_scope')=='fullscreen' else True)
         milestones['technical_validation_complete']=time.time()
+        faults=evidence.get('picture',{}).get('problems')
+        if faults and concept.get('return_on_picture'):
+            # Back to its author before the long preview is drawn (authored_generation keeps the better one).
+            from .theme_draft import DraftValidationError
+            fault=DraftValidationError('；'.join(faults),category='picture_review')
+            fault.render_evidence=evidence
+            raise fault
         html=theme_archive_html(theme,sample_text=text,duration_seconds=6,auto_replay=False)
         (folder/'theme.html').write_text(html,'utf8')
         service.live_set(html,width=1920,height=1080)
         frames=[]
         stamps=[('start',0),('entrance',160),('focal',560),('hero',1500),('hold',3500),('exit',5850),('last',5999),('end',6000),('after',6100)]
+        precision=(theme.get('motionSpec') or {}).get('version') in (3,4) and 'mg-scene' in theme.get('cueHtml','')
+        if precision:
+            stamps=sorted(stamps+[('readA',1800),('readB',4600),('release',5490)],key=lambda s:s[1])
         for label,ms in stamps:
             if cancel_check():raise InterruptedError('候选预览已取消')
             path=folder/(label+'.png');path.write_bytes(service.live_pause(cue_ms=ms,stage_ms=ms));frames.append(path)
@@ -79,6 +91,17 @@ def render_candidate_preview(concept,folder,text,*,cancel_check=lambda:False,pro
                 from .web_theme_fonts import font_use_receipt
                 fonts=service._live_request({'type':'live_diagnostics','include_fonts':True},timeout=5)['diagnostics']
                 font_receipt=font_use_receipt(theme.get('appearance',{}).get('fontFamily',''),fonts)
+        if precision:
+            from .precision_review import review_precision
+            from .theme_draft import DraftValidationError
+            review=review_precision(theme,[(ms/1000,(folder/(name+'.png')).read_bytes())
+                                         for name,ms in stamps if 0<ms<5999])
+            evidence['precision_review']=review
+            (folder/'precision-review.json').write_text(json.dumps(review,ensure_ascii=False),'utf8')
+            if review['errors']:
+                raise DraftValidationError('；'.join(review['errors']), category='precision_review')
+            for warning in review['warnings']:
+                advisory_failures.append(dict(stage='precision_review',error=warning,blocking=False))
         bitmap=Image.open(folder/'hero.png').convert('RGBA');bounds=bitmap.getchannel('A').getbbox()
         detail=folder/'detail.png'
         (bitmap.crop((max(0,bounds[0]-30),max(0,bounds[1]-30),min(1920,bounds[2]+30),min(1080,bounds[3]+30))) if bounds else bitmap).save(detail)
@@ -113,7 +136,11 @@ def render_candidate_preview(concept,folder,text,*,cancel_check=lambda:False,pro
         proof_path=folder/'keyframe-proof.json'
         def save_proof():proof_path.write_text(json.dumps(proof,ensure_ascii=False,indent=2),'utf8')
         save_proof();progress('真实文字关键帧已保存 · 检查构图与阅读')
-        if keyframe_review:
+        automated=concept.get('vision_result') or {}
+        if automated and automated.get('theme_id')==theme.get('id'):
+            proof['review']=dict(automated,blocking=False)
+            save_proof()
+        if keyframe_review and not automated:
             try:
                 proof['review']=dict(keyframe_review(proof),blocking=False)
             except Exception as exc:

@@ -233,3 +233,23 @@ def test_read_only_address_opens_a_local_file_with_awkward_characters(tmp_path):
             db.execute("insert into frames values (2, '写')")
     with closing(sqlite3.connect(path)) as db:
         assert db.execute('select count(*) from frames').fetchone() == (1,)
+
+
+def test_placement_header_matches_full_frames_without_writing_cache(tmp_path, gif, monkeypatch):
+    from twobyteasr.media import animated_gif as frames
+    from PIL import Image
+    rotated = tmp_path / 'portrait.jpg'
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (5011, 888)).save(rotated, exif=exif)
+    png = tmp_path / 'rotated.png'
+    Image.new("P", (144, 96)).save(png, exif=exif)
+    for source in (gif, rotated, png):
+        with monkeypatch.context() as scoped:
+            scoped.setattr(frames, "prepare_gif", lambda *_: pytest.fail("placement built a frame cache"))
+            quick = frames.frame_metadata(source)
+        full = frames.prepare_gif(source)[1]
+        assert all(quick[k] == full[k] for k in quick)
+    broken = tmp_path / "cut.gif"
+    broken.write_bytes(gif.read_bytes()[:-10])
+    assert broken.name in ingest_media(broken, generation=1, project_token="p").error

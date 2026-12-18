@@ -552,6 +552,7 @@ class GuidedTour(QWidget):
         self.voice_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.voice_button.setIconSize(QSize(16, 16))
         self.voice_button.clicked.connect(self._toggle_voice)
+        self.voice.settings_changed.connect(self._sync_voice_button)
         self._sync_voice_button()
         top.addWidget(self.voice_button)
         if self.bubble.mascot is None:   # (in its layout first: a parentless setVisible(True) opens a window)
@@ -662,8 +663,6 @@ class GuidedTour(QWidget):
 
     def _toggle_voice(self):
         self.voice.set_enabled(not self.voice.enabled)
-        if not self.voice.enabled:
-            self.voice.close()
         self._sync_voice_button()
 
     def _spoke(self, char: str):

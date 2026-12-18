@@ -79,11 +79,14 @@ DEFAULT_SETTINGS = {
         "polish_escalate_on_failure": True,
         # 2026-11-18: DeepSeek strict tool call for structured answers (strict_tool_output); off
         # until measured on real material.
-        "group_strict_output": False,
-        "polish_strict_output": False,
+        "group_strict_output": True,
+        "polish_strict_output": True,
         "ai_design_timeout_seconds": 150,
         "ai_design_cli_timeout_seconds": 300,
         "ai_design_wait_mode": "long30",
+        "ai_design_vision_mode": "auto",
+        "ai_design_vision_service": "auto",
+        "ai_design_vision_model": "",
         "ai_design_no_response_seconds": 600,
         "ai_design_read_idle_seconds": 300,
         "ai_service": "",
@@ -358,6 +361,9 @@ def _merge_known_settings(defaults, payload):
                 for key in ("provider", "model", "transport", "base_url", "protocol", "capabilities", "stream"):
                     result["models"][f"{role}_{key}"] = copy.deepcopy(endpoint[key])
                 warnings.append(f"models.{role}_* migrated from the saved legacy AI service")
+    if result["models"]["ai_design_vision_mode"] not in {"auto", "off", "on"}:
+        result["models"]["ai_design_vision_mode"] = "off"
+        warnings.append("models.ai_design_vision_mode invalid; visual review disabled")
     allowed_backends = {
         "primary_asr_backend": {
             "moss",

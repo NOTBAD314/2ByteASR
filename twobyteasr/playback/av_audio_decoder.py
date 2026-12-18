@@ -32,6 +32,10 @@ IDLE_CLOSE_SECONDS = 120.0
 FIRST_BLOCK_FRAMES = 1024
 BLOCK_FRAMES = 4096
 _HEAD_MS = 250
+# A seek decodes this much before the target and drops it by timestamp. An AAC
+# decoder swallows the first packet after a seek; seeking straight to the
+# packet holding the target started the sound up to one frame (23 ms) early.
+SEEK_PREROLL_SECONDS = 0.1
 
 
 def pyav_available() -> bool:
@@ -134,7 +138,7 @@ class AvLane:
     """Float PCM (frames, channels) from one source position to its bound."""
 
     def __init__(self, source: AvSource, *, source_ms: int, seek_ms: int | None, duration_ms: int | None,
-                 sample_rate: int, channels: int) -> None:
+                 sample_rate: int, channels: int, stream_start_ms: float = 0.) -> None:
         import av
         self.source = source
         self.sample_rate = int(sample_rate)
@@ -149,8 +153,10 @@ class AvLane:
         stream = source.stream
         if seek_ms is None:
             # Head: decode from the first sample, trim by count (FFmpeg atrim).
+            # The first sample plays at the stream's start, which may be after
+            # the container's (2026-12-18); the caller pads a later start.
             self._target = None
-            self._skip = round(max(0, int(source_ms)) * self.sample_rate / 1000)
+            self._skip = round(max(0., int(source_ms) - float(stream_start_ms or 0.)) * self.sample_rate / 1000)
             if source.seeks:
                 source.container.seek(0, backward=True, any_frame=False)
         else:
@@ -158,7 +164,9 @@ class AvLane:
             self._target = target
             self._skip = 0
             # Seek by stream time base so the demuxer uses this stream's index.
-            source.container.seek(int(target / float(stream.time_base)), stream=stream,
+            preroll = max(source.start_seconds, target - SEEK_PREROLL_SECONDS)
+            self._preroll = preroll
+            source.container.seek(int(preroll / float(stream.time_base)), stream=stream,
                                   backward=True, any_frame=False)
         source.seeks += 1
         self._packets = source.container.demux(stream)
@@ -215,9 +223,9 @@ class AvLane:
         values = out.to_ndarray().reshape(-1, self.channels)
         if self._target is not None:
             # First decoded frame after the seek: drop samples before target.
-            if frame_start is not None:
-                drop = round((self._target - frame_start) * self.sample_rate)
-                self._skip = max(0, drop)
+            # Without a timestamp it is taken to start where the seek went.
+            start = frame_start if frame_start is not None else getattr(self, '_preroll', self._target)
+            self._skip = max(0, round((self._target - start) * self.sample_rate))
             self._target = None
         if self._skip:
             take = min(self._skip, len(values))

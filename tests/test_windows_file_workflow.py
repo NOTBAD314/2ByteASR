@@ -89,6 +89,31 @@ g.release()
         QTest.qWait(25)
     g.release()
 
+@pytest.mark.parametrize("paths,browser,acquires,ack,expected,timeout", [
+    ([], None, [(False, True), (False, True)], False, "duplicate_activation", 1500),
+    ([], None, [(False, False), (False, False)], False, "failed", 1500),
+    ([], None, [(False, True), (True, False)], False, "owner", 1500),
+    ([], None, [(False, True)], True, "forwarded", 1500),
+    (["clip.wav"], None, [(False, True), (False, True)], False, "failed", 30000),
+    ([], {"url": "example"}, [(False, True), (False, True)], False, "failed", 30000),
+])
+def test_launch_only_suppresses_confirmed_duplicate_without_payload(
+        monkeypatch, paths, browser, acquires, ack, expected, timeout):
+    guard = SingleInstanceGuard("2ByteASR-file-launch-test")
+    results = iter(acquires)
+    calls = []
+    def acquire():
+        owned, guard._owner_confirmed = next(results)
+        return owned
+    monkeypatch.setattr(guard, "acquire", acquire)
+    monkeypatch.setattr(guard, "forward",
+                        lambda data, *, timeout_ms: calls.append(("paths", data, timeout_ms)) or ack)
+    monkeypatch.setattr(guard, "forward_browser",
+                        lambda data, *, timeout_ms: calls.append(("browser", data, timeout_ms)) or ack)
+    assert guard.route_launch(paths, browser) == expected
+    assert calls == [("paths", paths, timeout) if browser is None else ("browser", browser, timeout)]
+
+
 def test_async_intake_reuses_media_state_and_defers_while_busy(tmp_path,monkeypatch):
     import twobyteasr.app.desktop_intake as intake
     monkeypatch.setattr(intake,"_remember_media_directory",lambda paths:None)

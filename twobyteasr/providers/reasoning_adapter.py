@@ -321,6 +321,10 @@ def apply_thinking(body, *, provider, base_url, enabled=False, protocol="auto", 
     body.update({key: value for key, value in extra.items()
                  if key not in body and key not in {"model", "messages", "input", "stream"}})
     body.update(controls)
+    if (dialect == "deepseek" and api == "chat" and controls.get("thinking", {}).get("type") == "enabled"
+            and isinstance(body.get("tool_choice"), dict) and body["tool_choice"].get("function", {}).get("name") == "submit_answer"):
+        # Some thinking endpoints reject forced choice. The caller still validates the single answer.
+        body.pop("tool_choice")
     if _known_host(base_url) == "api.openai.com" and dialect in {"reasoning_effort", "required_effort"}:
         if api == "chat":
             body["max_completion_tokens"] = body.pop("max_tokens")

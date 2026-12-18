@@ -611,11 +611,14 @@ class CanvasMediaBindingMixin:
         self._timer.start()
         self._sync_timer.start()
 
-    def reload_subtitle(self, ass_path: str) -> None:
+    def reload_subtitle(self, ass_path: str, *, before_visibility: bool = False) -> None:
         self._ass_path = ass_path
         if self.controller and self.controller.running:
             self._subtitle_load_attempts = 0
-            self._load_subtitle_when_ready()
+            if before_visibility:
+                self._load_subtitle_when_ready(before_visibility=True)
+            else:
+                self._load_subtitle_when_ready()
 
     def _emit_initial_video_size(self) -> None:
         """Push real video display size (dw/dh) to listeners as soon as it is known.
@@ -656,7 +659,7 @@ class CanvasMediaBindingMixin:
                 return source_width, source_height
         return width, height
 
-    def _load_subtitle_when_ready(self) -> None:
+    def _load_subtitle_when_ready(self, *, before_visibility: bool = False) -> None:
         if not self._ass_path or not Path(self._ass_path).is_file():
             return
         if not self.controller or not self.controller.running:
@@ -666,7 +669,10 @@ class CanvasMediaBindingMixin:
             if callable(post):
                 # Rejected asynchronous work means the actor is closing/dead.
                 # A synchronous retry here waits on that same unhealthy actor.
-                post(self._ass_path)
+                if before_visibility and isinstance(self.controller, MpvController):
+                    post(self._ass_path, before_visibility=True)
+                else:
+                    post(self._ass_path)
             else:
                 self.controller.set_subtitle_file(self._ass_path)
         except RuntimeError as exc:

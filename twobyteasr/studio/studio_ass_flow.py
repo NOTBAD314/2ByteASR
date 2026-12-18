@@ -260,7 +260,12 @@ class StudioAssFlowMixin:
             return
         previous = self._preview_path
         self._preview_path = Path(path)
-        self.video.reload_subtitle(path)
+        if getattr(self, '_subtitle_visibility_ass_pending', None) == id(self.project):
+            self.video.reload_subtitle(path, before_visibility=True)
+            self._subtitle_visibility_ass_pending = None
+            self.ensure_active_subtitle_renderer(reason='subtitle_visibility_ass_ready')
+        else:
+            self.video.reload_subtitle(path)
         self._studio_trace('PLAYER_SUBTITLE_SUBMITTED', generation=generation,
                            visibility_confirmation=False)
         if getattr(self, "_subtitle_transform_handoff_cue_id", ""):

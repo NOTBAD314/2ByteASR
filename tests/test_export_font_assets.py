@@ -67,3 +67,12 @@ def test_job_freezes_a_repeated_face_once_even_without_persistent_cache(monkeypa
     monkeypatch.setattr(assets,'_BUDGET',0);monkeypatch.setattr(assets,'font_asset',capture)
     props=compile_composition_data(p,width=1920,height=1080,fps=30.,start_seconds=0,duration_seconds=6)
     assert len(calls)==1 and len(props['fontFaces'])<=1
+
+
+def test_serif_medium_uses_identical_bundled_face_only(tmp_path):
+    family='Source Han Serif SC Medium'
+    font=Path(__file__).resolve().parents[1]/'assets/fonts/SourceHanSerifSC-Medium.otf'
+    assert font_asset(snapshot(font,family)) is None
+    override=tmp_path/font.name
+    override.write_bytes(b'OTTO'+b'other-face')
+    assert font_asset(snapshot(override,family))['sha256']==hashlib.sha256(override.read_bytes()).hexdigest()

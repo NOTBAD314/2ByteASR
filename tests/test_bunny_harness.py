@@ -73,8 +73,9 @@ def test_list_read_and_write_new_files_only(folder):
     assert f'第 {limit + 1}–{limit + 1000} 字' in bunny_files.read_file('long.txt', start=limit)
     receipt = bunny_files.write_file('out.csv', '术语,分类\n派蒙,角色\n')
     assert '写好了' in receipt and (folder / 'out.csv').read_text(encoding='utf-8-sig').startswith('术语')
-    again = bunny_files.write_file('out.csv', 'x')
-    assert '新名字' in again and (folder / 'out (2).csv').exists()
+    with pytest.raises(ToolError, match='同名文件已有不同内容'):
+        bunny_files.write_file('out.csv', 'x')
+    assert not (folder / 'out (2).csv').exists()
     assert (folder / 'out.csv').read_text(encoding='utf-8-sig').startswith('术语')       # never overwritten
     for bad in (('run.exe', 'x'), ('../up.txt', 'x')):
         with pytest.raises(ToolError):
@@ -124,7 +125,8 @@ def test_term_changes_always_wait_for_the_click(library):
     auto = dict(bunny_permissions.DEFAULTS, level='auto', allow_paid=True, folders=['x'])
     for name in ('change_terms', 'import_terms_file', 'write_file'):
         assert bunny_permissions.needs_confirmation(TOOLS[name], auto), name
-    assert not bunny_permissions.needs_confirmation(TOOLS['web_search'], auto)
+    assert bunny_permissions.needs_confirmation(TOOLS['web_search'], dict(auto,allow_paid=False))
+    assert not bunny_permissions.needs_confirmation(TOOLS['web_search'], dict(auto,allow_paid=True))
     assert '测试游戏' in pending_summary([('change_terms', {'library': '测试游戏', 'changes': [{}, {}]})])
 
 
@@ -174,7 +176,9 @@ def test_web_tools_run_on_the_worker_with_the_settings(monkeypatch):
     monkeypatch.setattr(bunny_permissions, 'load', lambda: dict(bunny_permissions.DEFAULTS, folders=[]))
     now, background = split_calls([('web_search', {'query': '原神 新角色'}), ('models', {}), ('look', {})],
                                   dict(bunny_permissions.DEFAULTS))
-    assert background == [('web_search', {'query': '原神 新角色'}), 'models'] and now == [('look', {})]
+    assert background == ['models'] and now == [('web_search', {'query':'原神 新角色'}),('look', {})]
+    assert '未获确认' in run_background([('web_search', {'query':'x'})],settings={})[0]
+    monkeypatch.setattr(bunny_permissions, 'load', lambda: dict(bunny_permissions.DEFAULTS, level='auto', allow_paid=True))
     monkeypatch.setattr('twobyteasr.providers.llm_config.endpoint_from_settings',
                         lambda settings, stage: dict(provider='deepseek', api_key='k', url='https://api.deepseek.com/v1/chat/completions'))
     seen = {}
@@ -207,7 +211,7 @@ def test_long_tasks_shorten_old_tool_results_only():
 
 def test_start_task_receipt_and_prompt_lists_the_tools():
     from twobyteasr.app.bunny_tools import TOOLS, ToolError, describe_for_prompt
-    assert '20 轮' in TOOLS['start_task'].run(None, {'goal': '补词库', 'steps': ['看', '查']})
+    assert '24 轮' in TOOLS['start_task'].run(None, {'goal': '补词库', 'steps': ['看', '查']})
     with pytest.raises(ToolError):
         TOOLS['start_task'].run(None, {})
     prompt = describe_for_prompt()

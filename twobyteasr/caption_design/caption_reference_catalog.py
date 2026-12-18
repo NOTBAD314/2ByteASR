@@ -3,7 +3,8 @@ import re
 
 
 def is_ice(prompt):
-    return bool(re.search(r'冰|霜|冰河世纪|ice\s*age|glaci(?:er|al)|frost|frozen',str(prompt),re.I))
+    from .material_intent import requested
+    return 'ice' in requested(prompt)
 
 
 def component_style(prompt):

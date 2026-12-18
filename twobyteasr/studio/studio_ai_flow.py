@@ -92,6 +92,9 @@ class StudioAIFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
     def _refresh_ai_design_target(self):
+        refs = getattr(self, 'ai_vision_refs', None)
+        if refs is not None:
+            refs.bind_project(self.project)
         label = getattr(self, 'ai_design_target_label', None)
         if label is None:
             return
@@ -146,12 +149,27 @@ class StudioAIFlowMixin:
         self._ai_click_target = target
         if hasattr(self, 'ai_prompt'):
             self._commit_ai_design_provider_selection(persist=True)
+            refs = getattr(self, 'ai_vision_refs', None)
+            review = {}
+            if refs is not None:
+                if refs.refresh(GLOBAL_PROVIDER_REGISTRY.settings()):
+                    self._show_studio_hint(tr('图片接收服务已变化，请确认接收模型和参考图后重新生成。'))
+                    return
+                try:
+                    review = refs.snapshot()
+                except ValueError as exc:
+                    self._show_studio_hint(str(exc))
+                    return
             self._ai_click_options = dict(request_id=context['request_id'],
+                review=review,
                 prompt=self.ai_prompt.toPlainText(),
                 scope=self.ai_effect_scope.currentData() if hasattr(self, 'ai_effect_scope') else 'fullscreen',
                 wait=self.ai_wait_mode.currentData(),
+                ai_design_detail=self.ai_design_detail.currentData() if hasattr(self, 'ai_design_detail') else 'precision',
+                atmosphere=self.ai_atmosphere.currentData() if hasattr(self, 'ai_atmosphere') else 96,
                 candidate_mode=self.ai_candidate_mode.currentData(),
                 candidate_concurrency=self.ai_candidate_concurrency.currentData(),
+                effort=self.ai_effort.currentData(), look_up=self.ai_look_up_subject.isChecked(),
                 settings=copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings()))
         if self._ai_needs_key(GLOBAL_PROVIDER_REGISTRY.settings()):
             return
@@ -228,7 +246,7 @@ class StudioAIFlowMixin:
         self.ai_suggestion_card.show()
         (bind_text(self.ai_suggestion_title, '正在准备设计') if preparing else bind_text(self.ai_suggestion_title, '设计尚未生成'))
         self.ai_confidence.setText(message)
-        self.ai_preview.setPlainText(message+'\n请求：'+context['request_id'])
+        self.ai_preview.setPlainText(message)
         self._show_studio_hint(message)
         self._scroll_ai_panel_into_view(self.ai_generate)
 
@@ -298,7 +316,7 @@ class StudioAIFlowMixin:
         if hasattr(self, "ai_suggestion_card"):
             self.ai_suggestion_card.show()
         bind_text(self.ai_suggestion_title, '正在生成视觉方案')
-        bind_text(self.ai_confidence, '正在构建并校验三套视觉方案')
+        bind_text(self.ai_confidence, '正在准备设计方案')
         self.ai_preview.setPlainText("正在生成设计草稿...")
         fallback_button = getattr(self, "ai_use_local_fallback", None)
         if fallback_button is not None:
@@ -312,32 +330,64 @@ class StudioAIFlowMixin:
         # 缺失时缺省必须是 "web"——回落 "graph" 会走回旧原语图路线。
         route = str(route_combo.currentData() or "web") if route_combo is not None else "web"
         if route == "web":
+            from ..caption_design import design_effort, subject_references
             settings_snapshot = copy.deepcopy(options.get('settings', GLOBAL_PROVIDER_REGISTRY.settings()))
             settings_snapshot.setdefault('models',{})['ai_design_wait_mode'] = options.get('wait', self.ai_wait_mode.currentData())
             mode=options.get('candidate_mode','single')
-            settings_snapshot['models'].update(ai_design_mode=mode,ai_design_candidate_count=1 if mode=='single' else 3,
-                ai_design_concurrency=options.get('candidate_concurrency',2),
+            detail=options.get('ai_design_detail','precision') if scope=='subtitle' and mode!='drafts' else 'classic'
+            settings_snapshot['models'].update(ai_design_mode=mode,ai_design_detail=detail,
+                ai_design_atmosphere=options.get('atmosphere',96),
+                ai_design_candidate_count=1 if mode=='single' else 3,
+                ai_design_concurrency=options.get('candidate_concurrency',3),
+                ai_design_look_up=bool(options.get('look_up',subject_references.enabled())),
                 ai_design_max_repair_calls=options.get('max_repairs',settings_snapshot['models'].get('ai_design_max_repair_calls',2)))
+            if detail == 'precision':
+                models = settings_snapshot['models']
+                models['ai_design_effort_sent'] = ''
+                models['ai_design_concurrency'] = 1 if mode == 'single' else min(2, max(1, int(models['ai_design_concurrency'])))
+            else:
+                settings_snapshot = design_effort.settle(settings_snapshot, options.get('effort') or design_effort.current('caption'))
             selection = GLOBAL_PROVIDER_REGISTRY.selection(settings_snapshot, stage='polish')
             drafts = self._theme_drafts()
             if not selection.model:
                 raise ValueError('当前 Provider 没有选择模型，请在 AI 设计面板选择模型后重试。')
             draft = drafts.begin(generation, cue_id, scope, selection.provider, selection.model, request_id=request_id)
+            for field in ('ai_design_reference_images','ai_design_reference_hashes','ai_design_reference_target',
+                          'ai_design_reference_purpose','ai_design_vision_target'):
+                settings_snapshot['models'].pop(field, None)
             drafts.settings = copy.deepcopy(settings_snapshot)
+            keep_images = ()
+            if detail == 'precision':
+                review = options.pop('review', {})
+                if review:
+                    refs = self.ai_vision_refs
+                    if refs.refresh(settings_snapshot) or refs.snapshot() != review:
+                        raise ValueError(tr('读图或审稿设置、参考图已更改，请确认后重新生成。'))
+                    keep_images = refs.keep_alive()
+                    settings_snapshot['models'].update(review)
+                    # Follow-up repairs retain the opt-outs, never the clipboard files or endpoint hashes.
+                    for key in ('ai_design_reference_mode','ai_design_reference_purpose','ai_design_vision_mode'):
+                        drafts.settings['models'][key] = review[key]
             from ..caption_design.theme_generation_policy import ThemeGenerationLimits
             drafts.provider_budget = ThemeGenerationLimits.from_settings(settings_snapshot['models']).concepts
+            if detail == 'precision':
+                from .design_effort_ui import precision_seconds
+                drafts.provider_budget = min(drafts.provider_budget, precision_seconds(mode == 'full3'))
             provider_operation = drafts.operation
             target = getattr(self, '_ai_click_target', None)
             request_project = copy.deepcopy(drafts.request_project)
             render_root = drafts.root/'compiler'
             cancel_event = drafts.cancel_event
             self._ai_cancel_event = cancel_event
-            bind_text(self.ai_confidence, '设计文字与框线 → 生成候选 → 实际动画预览')
-            self.ai_preview.setPlainText("正在生成美术规格与视觉方向...")
+            self.ai_preview.setPlainText(tr('等待模型返回第一个设计方向…'))
+            drafts.open_planning(settings_snapshot['models']['ai_design_candidate_count'])
 
-            def web_work():
+            # The worker owns pasted PNGs until the provider has finished consuming them.
+            def web_work(_attachment_lifetime=keep_images):
                 try:
-                    reference=self._capture_ai_vision_frame(generation,cancel_event)
+                    reference = None
+                    if detail != 'precision' and selection.provider in {'grok_oauth','openai','openai_compatible'}:
+                        reference=self._capture_ai_vision_frame(generation,cancel_event)
                     from ..caption_design.theme_draft import validate_draft_frames
                     def validate(theme, remaining):
                         return validate_draft_frames(draft.with_theme(theme),render_root/uuid.uuid4().hex,
@@ -355,9 +405,9 @@ class StudioAIFlowMixin:
                         cancel_check=lambda: not drafts.provider_request_current(provider_operation,generation,cancel_event),
                         stage_callback=report_stage,
                         stage_event_callback=lambda event:drafts.compiler_event.emit(provider_operation,event),
-                        on_stream_text=lambda chunk: self.ai_stream_line_signal.emit(
-                            generation, str(chunk)
-                        ),
+                        # The bounded public stream event also feeds the folded
+                        # console. Don't enqueue another Qt update per token.
+                        on_stream_text=None,
                     )
                     if generation == self._ai_request_generation and not cancel_event.is_set():
                         self.ai_web_theme_signal.emit(generation, cue_id, suggestion)
@@ -370,6 +420,8 @@ class StudioAIFlowMixin:
 
             self._ai_worker = threading.Thread(target=web_work, daemon=True, name="studio-ai-web")
             self._ai_worker.start()
+            if getattr(self, 'ai_vision_refs', None) is not None:
+                self.ai_vision_refs.clear()
             return
 
         def work():
@@ -443,6 +495,10 @@ class StudioAIFlowMixin:
         health = getattr(self, "ai_provider_health", None)
         if health is not None:
             health.hide()
+        from .design_effort_ui import refresh_effort_note
+        refresh_effort_note(self)
+        if getattr(self, 'ai_vision_refs', None) is not None:
+            self.ai_vision_refs.refresh(self.runtime_settings)
 
     def _open_ai_provider_settings(self) -> None:
         """Open the one Home provider editor, then rebind its live settings."""
@@ -461,6 +517,9 @@ class StudioAIFlowMixin:
         live=getattr(getattr(self.window(),"legacy",None),"RUNTIME_SETTINGS",self.runtime_settings)
         if not isinstance(live,dict) or not hasattr(self,"ai_model"):return
         self.runtime_settings=live
+        if getattr(self, 'ai_vision_refs', None) is not None:
+            self.ai_vision_refs.bind_project(self.project)
+            self.ai_vision_refs.refresh(live)
         values=active_service_values(live,stage="polish")
         service=str(values.get("service") or "custom")
         catalog = service_model_catalog(live,service)
@@ -725,6 +784,8 @@ class StudioAIFlowMixin:
         cancel_event: threading.Event,
     ) -> Path | None:
         """Capture through mpv only after the provider declares vision support."""
+        if cancel_event.is_set() or generation != self._ai_request_generation or self._close_requested:
+            return None
         controller = getattr(self.video, "controller", None)
         if controller is None or not getattr(controller, "running", False):
             return None
@@ -767,7 +828,10 @@ class StudioAIFlowMixin:
             AIDesignStage.COMPLETE.value: "视觉方案已完成",
             AIDesignStage.FAILED.value: "Provider 请求失败",
         }
-        self.ai_confidence.setText(labels.get(stage, stage))
+        if drafts is not None and getattr(drafts, 'generation_running', False):
+            drafts._tick()
+        else:
+            self.ai_confidence.setText(labels.get(stage, stage))
         console = getattr(self, 'ai_stream_console', None)
         if console is not None:
             request_id = str(getattr(getattr(drafts, 'current', None), 'request_id', ''))
@@ -794,6 +858,10 @@ class StudioAIFlowMixin:
         """
         bar = getattr(self, "ai_progress_bar", None)
         if bar is None:
+            return
+        controller = getattr(self, '_theme_draft_coordinator', None)
+        if controller is not None and controller.generation_running:
+            bar.setRange(0, 0)
             return
         text = str(stage or "")
         if text == "CONNECTING_PROVIDER":
@@ -921,6 +989,9 @@ class StudioAIFlowMixin:
         if bar is None:
             return
         bar.setVisible(visible)
+        controller = getattr(self, '_theme_draft_coordinator', None)
+        busy = visible and controller is not None and controller.generation_running
+        bar.setRange(0, 0 if busy else 100)
         if visible:
             bar.setValue(0)
         console = getattr(self, "ai_stream_console", None)
@@ -933,6 +1004,7 @@ class StudioAIFlowMixin:
         bar = getattr(self, "ai_progress_bar", None)
         if bar is None or not bar.isVisible():
             return
+        bar.setRange(0, 100)
         bar.setValue(100)
 
         generation = self._ai_request_generation

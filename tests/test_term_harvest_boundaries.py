@@ -182,3 +182,49 @@ def test_harvest_card_can_be_corrected_in_place_before_accepting(qt_app, tmp_pat
     card, destination, category, aliases, typed = rows[0]
     assert (destination, aliases, typed) == ("g1", ("纳维来特",), "那维莱特")
     panel.close()
+
+
+@pytest.mark.parametrize("before,after", [
+    ("啊法索是到底法索到底有多猛啊", "啊法索到底有多猛啊"),
+    ("到底法索", "法索"), ("法索是到底", "法索"), ("法索法索", "法索"),
+    ("我看法索啊", "我看法索"), ("是发索", "法索"), ("你看索", "法索"),
+])
+def test_adjacent_speech_and_deletion_do_not_become_aliases(before, after, tmp_path):
+    from twobyteasr.glossary.glossary_autosave import glossary_pairs
+    assert not glossary_pairs(before, after, ("法索",))
+    assert not extract_term_replacements(before, after, canonical_terms=("法索",))
+    store = GlossaryLearningStore(tmp_path / "learning.json")
+    assert not store.record_manual_edit(before, after, canonical_terms=("法索",), origin="user_edit",
+                                        evidence_details={"project_id": "p1"})
+    assert not store.path.exists()
+
+
+@pytest.mark.parametrize("source", ["法索是到底法索", "法索是到底", "到底法索", "法索法索", "是发索", "风雪冰霜刀"])
+def test_legacy_speech_edits_cannot_be_revived_by_known_canonical(source):
+    from twobyteasr.glossary.ai_term_distiller import _noise
+    from twobyteasr.glossary.glossary_autosave import _clean_pair
+    assert not _clean_pair(source, "法索", source, "法索", explicit=True)
+    assert dirty_term_pair(source, "法索") and _noise(source, "法索", True)
+    row = _row("old", source, "法索", text="啊法索到底有多猛啊", hits=3)
+    for event in row["evidences"].values():
+        event["known_canonical"] = True
+    assert not local_harvest([row], "p1").cards
+
+
+def test_known_name_needs_sound_support_and_keeps_inner_correction(tmp_path):
+    store = GlossaryLearningStore(tmp_path / "learning.json")
+    for source in ("皮靴", "发索", "法尔索"):
+        store.record_manual_edit(source, "法索", canonical_terms=("法索",), origin="user_edit",
+                                 evidence_details={"project_id": "p1"})
+    card, = local_harvest(store.load()["candidates"], "p1").cards
+    assert set(card.aliases) == {"发索", "法尔索"}
+    assert card.hits == 2 and not card.high
+
+
+def test_nonpositive_target_growth_is_never_forced_to_one(tmp_path, monkeypatch):
+    from twobyteasr.glossary import glossary_learning
+    monkeypatch.setattr(glossary_learning, "extract_term_replacements", lambda *a, **k: [("法索法索", "法索")])
+    store = GlossaryLearningStore(tmp_path / "learning.json")
+    assert not store.record_manual_edit("法索法索", "法索", canonical_terms=("法索",), origin="user_edit",
+                                        evidence_details={"project_id": "p1"})
+    assert not store.path.exists()

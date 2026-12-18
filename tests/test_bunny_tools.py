@@ -29,9 +29,11 @@ def app():
 @pytest.fixture(autouse=True)
 def private_notice():
     from twobyteasr.app.onboarding import load_state, save_state
-    from twobyteasr.app.bunny_chat import NOTICE_KEY
+    from twobyteasr.app.bunny_chat import NOTICE_KEY, CLICK_LINES_KEY
     from twobyteasr.app.bunny_permissions import KEY, DEFAULTS
-    save_state(dict(load_state(), **{NOTICE_KEY: True, KEY: dict(DEFAULTS)}))
+    state = load_state()
+    state.pop(CLICK_LINES_KEY, None)  # test the unset default, independent of earlier saved settings
+    save_state(dict(state, **{NOTICE_KEY: True, KEY: dict(DEFAULTS)}))
 
 
 def _until(app, condition, seconds=5.0):
@@ -80,8 +82,9 @@ def studio(app, tmp_path, monkeypatch):
     monkeypatch.setattr(page, '_generate_waveform', lambda *a, **k: None)
     page.resize(1500, 900)
     page.show()
-    page.open_project(save_project(project, tmp_path / 'studio.2byteproj'))
-    app.processEvents()
+    ready = []
+    page.open_project(save_project(project, tmp_path / 'studio.2byteproj'), on_ready=lambda: ready.append(True))
+    assert _until(app, lambda: ready and page.project is not None, 10)
     window = SimpleNamespace(built_page=lambda name: page if name == 'studio' else None)
     where = {'page': '字幕工作台'}
     monkeypatch.setattr(bunny_chat, 'current_page', lambda _window: where['page'])
@@ -117,7 +120,10 @@ def test_in_out_points_jumps_and_selection_really_happen(app, studio):
     page.undo_stack.undo()                                               # one undo step for the points
     assert tuple(range_points(page.project)) == (None, None)
     seeks = []
-    page._seek = lambda seconds, **kw: seeks.append(seconds)
+    def move(seconds, **kw):
+        seeks.append(seconds)
+        page.timeline.set_playhead(round(seconds * 1000))
+    page._seek = move
     original = page.video.controller
     page.video.controller = original or object()                  # a picture to move over
     page._empty_playback_state = False
@@ -222,8 +228,8 @@ def test_she_stops_after_a_few_rounds(app, chat_env, monkeypatch):
     chat.input.setText('一直看')
     chat.send()
     assert _until(app, lambda: not chat.busy)
-    # the rounds, then one last request asking her to answer from what she has
-    assert len(rounds) == MAX_ROUNDS + 2
+    # First observation, then two identical rounds without progress.
+    assert len(rounds) == 3 < MAX_ROUNDS
 
 
 def test_new_conversation_forgets_this_projects_chat_only(app, chat_env, monkeypatch):
@@ -262,6 +268,8 @@ def test_start_task_gives_her_more_rounds_and_caps_web_use(app, chat_env, monkey
     """2026-11-16 (harness plan P4): a bigger job gets TASK_ROUNDS; web calls stop at WEB_PER_QUESTION."""
     from twobyteasr.app.bunny_harness_tools import TASK_ROUNDS, WEB_PER_QUESTION
     bunny_chat, window, _calls = chat_env
+    from twobyteasr.app import bunny_permissions
+    monkeypatch.setattr(bunny_permissions, 'load', lambda:dict(bunny_permissions.DEFAULTS,level='auto',allow_paid=True))
     rounds, receipts = [], []
     monkeypatch.setattr('twobyteasr.app.bunny_tools.run_background',
                         lambda items, **_k: [f'- {item}：成功。假结果' for item in items])
@@ -278,7 +286,7 @@ def test_start_task_gives_her_more_rounds_and_caps_web_use(app, chat_env, monkey
     chat.input.setText('把原神词库补完')
     chat.send()
     assert _until(app, lambda: not chat.busy, 10)
-    assert len(rounds) == TASK_ROUNDS + 2
+    assert len(rounds) <= TASK_ROUNDS
     assert chat._web_calls == WEB_PER_QUESTION
     assert any('上网已经' in line for line in receipts)
 
@@ -400,15 +408,18 @@ def test_hard_questions_get_the_deepest_thinking_and_the_choice_is_remembered(ap
             return json.dumps(next(answers), ensure_ascii=False)
     monkeypatch.setattr(ai_providers, 'provider_for_stage', lambda settings, stage: Fake())
     chat = bunny_chat.open_bunny_chat(window)
-    chat.set_reasoning('high')
+    chat.set_reasoning('auto')
     chat.input.setText('为什么三个视频里只有一个时间轴对不上')
     chat.send()
     assert _until(app, lambda: not chat.busy, 10)
     assert [kw['enable_thinking'] for kw in sent] == ['high', 'max']
     assert '想好了' in ''.join(chat.last_reply_html())
+    chat.set_reasoning('high')
     chat.cycle_reasoning()                                        # 高 → 最强
     assert chat.reasoning == 'max' and load_state()[bunny_chat.REASONING_KEY] == 'max'
-    chat.cycle_reasoning()                                        # 最强 → 关
+    chat.cycle_reasoning()
+    assert chat.reasoning == 'auto'
+    chat.cycle_reasoning()
     assert chat.reasoning == 'off' and '快速' in chat.reasoning_button.toolTip() and chat.reasoning_button.text() == '快速'
     chat.set_reasoning('high')
 
@@ -548,6 +559,7 @@ def test_in_the_chat_she_asks_first_then_does_it_and_can_take_it_back(app, studi
         assert [cue.start_ms for cue in page.project.cues] == starts            # asked, not done
         assert chat.do_button.isVisible() and '提前 0.5 秒' in chat.do_button.text()
         chat.do_button.click()
+        assert _until(app, lambda: not chat.busy, 10)
         chat.reveal_all()
         assert [cue.start_ms for cue in page.project.cues] == [s - 500 if s >= 500 else 0 for s in starts]
         assert chat.undo_button.isVisible()
@@ -631,7 +643,9 @@ def test_she_remembers_and_forgets_only_when_allowed(app):
     entry_id = bunny_memory.load()[0]['id']
     refused = run_turn(window, [('forget', {'id': entry_id})], dict(allowed, remember=False))
     assert '记住我的习惯' in refused.receipts[0] and bunny_memory.load()
-    assert '成功' in run_turn(window, [('forget', {'id': entry_id})], allowed).receipts[0] and not bunny_memory.load()
+    waiting = run_turn(window, [('forget', {'id': entry_id})], allowed)
+    assert waiting.pending and bunny_memory.load()
+    assert '成功' in run_turn(window, waiting.pending, allowed, confirmed=True).receipts[0] and not bunny_memory.load()
 
 
 def test_ai_fixes_spend_the_users_key_only_with_a_click_unless_allowed(app, studio, monkeypatch):
@@ -646,18 +660,18 @@ def test_ai_fixes_spend_the_users_key_only_with_a_click_unless_allowed(app, stud
             return True
     monkeypatch.setattr(llm_config, 'text_ai_key_missing', lambda settings, stage: False)
     monkeypatch.setattr(page, 'run_sentence_refine',
-                        lambda **kw: started.append(kw) or setattr(page, '_refine_worker', Running()))
+                        lambda **kw: started.append(kw) or setattr(page, '_refine_worker', Running()) or 'test-id')
     ask = dict(level='ask', read_subtitles=True, read_diagnostics=True, remember=True, allow_paid=True)
     waiting = run_turn(window, [('ai_refine', {'scope': 'failed'})], ask)
     assert waiting.pending and not started                              # 修改先问我: a click first, even if allowed
     auto_no = run_turn(window, [('ai_refine', {'scope': 'failed'})], dict(ask, level='auto', allow_paid=False))
     assert auto_no.pending and not started                              # paid work not allowed to run directly
     confirmed = run_turn(window, waiting.pending, ask, confirmed=True)
-    assert '成功' in confirmed.receipts[0] and '2 条' in confirmed.receipts[0]
+    assert '已派发' in confirmed.receipts[0] and '上次失败' in confirmed.receipts[0] and 'test-id' in confirmed.receipts[0]
     assert started == [{'whole_project': False, 'retry_failed': True}]
     page._refine_worker = None
     direct = run_turn(window, [('ai_refine', {'scope': 'all'})], dict(ask, level='auto'))
-    assert '成功' in direct.receipts[0] and started[-1] == {'whole_project': True, 'retry_failed': False}
+    assert '已派发' in direct.receipts[0] and 'test-id' in direct.receipts[0] and started[-1] == {'whole_project': True, 'retry_failed': False}
     page._refine_worker = None
     page.project.studio_state['ai_sentence_refine'] = {}
     nothing = run_turn(window, [('ai_refine', {'scope': 'failed'})])
@@ -698,6 +712,7 @@ def test_bubbles_keep_round_corners_and_reaction_stickers_go_away(app, chat_env)
     chat.set_mode('dialog')
     mascot = BunnyMascot(None, height=120)
     if mascot.available:
+        mascot._motion_changed(False)  # Exercise reactions even on Windows with reduced motion.
         mascot.act('dizzy')
         assert 'stars' in mascot.stickers
         later = mascot.clock() + mascot.REACTION_STICKER_S + 0.1
@@ -716,8 +731,8 @@ def test_the_thinking_chip_says_the_level_in_a_word(app, chat_env):
     menu = chat._reasoning_menu_open
     labels = [action.text() for action in menu.actions()]
     assert labels == [bunny_chat.REASONING_LABELS[level] for level in bunny_chat.REASONING_LEVELS]
-    assert [action.isChecked() for action in menu.actions()] == [False, True, False]
-    menu.actions()[2].trigger()
+    assert [action.isChecked() for action in menu.actions()] == [level == 'high' for level in bunny_chat.REASONING_LEVELS]
+    menu.actions()[bunny_chat.REASONING_LEVELS.index('max')].trigger()
     assert chat.reasoning == 'max' and chat.reasoning_button.text() == '最深'
     menu.close()
     chat.set_reasoning('high')

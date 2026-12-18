@@ -132,13 +132,25 @@ class StatusLabel(QLabel):
         self.setVisible(bool(text))
 
 
+def _is_dark(t):
+    return QColor(t.text).lightness() > 128
+
+
+def stage_color(t, wave=False):
+    """What the preview lies on: the near-black of the media area, so the preview is clearly apart
+    from the panel (2026-12-17, user); a waveform on a light theme lies on the light surface."""
+    return QColor(t.media if _is_dark(t) or not wave else t.surface)
+
+
 class SourcePictureRow(QWidget):
-    """The monitor's viewport, as tall as the picture or waveform it shows (2026-12-10, user: the
-    preview took a little too much by default and its size should be adjustable). It asks its layout
-    for that height (``StudioSourceMonitor.wanted_view_height``); the room the desk does not need
-    stays under the desk. When the picture is narrower than the panel, its left and right edges can
-    be dragged too (the grip under it does the rest, see ``SourceSizeGrip``)."""
+    """The monitor's stage: a framed dark plate with the picture or waveform inside it.
+
+    2026-12-17 (user: much of the panel stayed empty, and the preview did not stand out from it):
+    by default the stage takes all the room the panel has (``StudioSourceMonitor.wanted_view_height``).
+    A size dragged with the grip under it (``SourceSizeGrip``) is kept instead; beside a picture
+    narrower than the stage its left and right edges can be dragged too."""
     EDGE = 6
+    BEZEL = 3               # the frame around the picture; its square corners stay inside the round ones
 
     def __init__(self, picture, parent):
         super().__init__(parent)
@@ -179,16 +191,16 @@ class SourcePictureRow(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self); painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        # The plate takes the panel's own input tone and sits only behind the picture (shown while it
-        # loads); beside a narrow picture the panel shows through, not a frame around it.
         from ..design.studio_theme import _active_theme
-        painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(QColor(_active_theme(None).input_surface))
-        painter.drawRoundedRect(QRectF(self.picture.geometry()), 10, 10)
+        t = _active_theme(None)
+        painter.setPen(QPen(QColor(t.border_strong), 1))
+        painter.setBrush(stage_color(t, self.monitor.view_kind() == 'audio'))
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 8, 8)
 
     def edge_at(self, x):
         """-1 / +1 when ``x`` grabs the picture's left / right edge (only beside a narrow picture)."""
         box = self.picture.geometry()
-        if box.width() >= self.width() - 1:
+        if box.width() >= self.width() - 2 * self.BEZEL - 1:
             return 0
         if abs(x - box.left()) <= self.EDGE:
             return -1
@@ -507,10 +519,14 @@ class SourceRuler(QWidget):
     LABELS = 15             # tick label band above the compact track
     TAB_W, TAB_H = 15, 14   # the lettered tabs on the I and O handles
 
-    def __init__(self, monitor, *, large=False):
+    def __init__(self, monitor, *, large=False, inset=12, framed=False):
         super().__init__(monitor)
         self.monitor = monitor
         self.large = large
+        # Where the source's time starts and ends inside the widget. The bar (inside the desk) and the
+        # waveforms above it get insets that put the same time at the same place on the screen.
+        self.inset = inset
+        self.framed = framed                # the sound lane paints its own frame; the stage has one
         self.setMinimumHeight(130 if large else 40)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
@@ -520,11 +536,11 @@ class SourceRuler(QWidget):
 
     def x_for(self, ms):
         m = self.monitor
-        return 12 + (ms-m.view_start) / max(1, m.view_span) * max(1, self.width()-24)
+        return self.inset + (ms-m.view_start) / max(1, m.view_span) * max(1, self.width()-2*self.inset)
 
     def time_for(self, x):
         m = self.monitor
-        return source_boundary(m.asset, m.view_start + (x-12) / max(1, self.width()-24) * m.view_span) if m.asset else 0
+        return source_boundary(m.asset, m.view_start + (x-self.inset) / max(1, self.width()-2*self.inset) * m.view_span) if m.asset else 0
 
     def track_rect(self):
         """The compact bar's track (widget coordinates)."""
@@ -591,14 +607,20 @@ class SourceRuler(QWidget):
             font.setPointSizeF(max(7.0, font.pointSizeF()*.88)); painter.setFont(font)
         return font
 
+    def _tick_step(self, painter):
+        """The round step between labelled ticks that leaves room for each label."""
+        span = max(1, self.monitor.view_span)
+        width = max(1, self.width()-2*self.inset)
+        label_w = painter.fontMetrics().horizontalAdvance(_tick_label(span, 1000, span)) + 18
+        return next((s for s in _TICK_STEPS_MS if s/span*width >= label_w), _TICK_STEPS_MS[-1])
+
     def _ticks(self, painter, t, baseline, minor_to, avoid=()):
         """Labelled major ticks, at a round step that leaves room for each label, and minor ticks;
         a label that would collide with one of ``avoid`` (the I / O times) is left out."""
         m = self.monitor
         span = max(1, m.view_span)
-        width = max(1, self.width()-24)
-        label_w = painter.fontMetrics().horizontalAdvance(_tick_label(span, 1000, span)) + 18
-        step = next((s for s in _TICK_STEPS_MS if s/span*width >= label_w), _TICK_STEPS_MS[-1])
+        width = max(1, self.width()-2*self.inset)
+        step = self._tick_step(painter)
         minor = step/5 if step/5/span*width >= 6 else step/2 if step/2/span*width >= 6 else step
         first = int(m.view_start // minor) * minor
         value = first
@@ -707,37 +729,56 @@ class SourceRuler(QWidget):
             painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(QColor(t.text)); painter.drawPath(head)
 
     def _paint_wave(self, painter, t):
+        """The sound over the source's time. No time labels here (2026-12-17: they lay over the peaks);
+        the bar under it has them, at the same places, and thin lines carry its steps up."""
         m = self.monitor
         body = QRectF(self.rect())
-        painter.fillRect(body, QColor(t.input_surface))
+        ground = stage_color(t, True)
+        if self.framed:
+            painter.setPen(QPen(QColor(t.border_strong), 1)); painter.setBrush(ground)
+            body = body.adjusted(.5, .5, -.5, -.5)
+            painter.drawRoundedRect(body, 8, 8)
+            clip = QPainterPath(); clip.addRoundedRect(body.adjusted(.5, .5, -.5, -.5), 7.5, 7.5)
+            painter.setClipPath(clip)
+        else:
+            painter.fillRect(body, ground)
         if not m.asset:
             painter.setPen(QColor(t.text_muted))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, '双击媒体池素材，在这里预览原文件')
             return
+        self._set_small_font(painter)
+        step = self._tick_step(painter)
+        line = QColor(t.border_strong); line.setAlpha(90)
+        painter.setPen(QPen(line, 1))
+        value = -(-int(m.view_start) // step) * step
+        while value <= m.view_start + m.view_span:
+            x = round(self.x_for(value)) + .5
+            painter.drawLine(QPointF(x, 0), QPointF(x, body.height()))
+            value += step
         start, end = m.range_ms()
         a, b = self.x_for(start), self.x_for(end)
-        if self.range_is_set():
-            painter.fillRect(QRectF(0, 0, max(0., a), body.height()), _dim_color(t))
-            painter.fillRect(QRectF(b, 0, max(0., self.width()-b), body.height()), _dim_color(t))
-            highlight = QColor(t.accent); highlight.setAlpha(70)
+        chosen = self.range_is_set()
+        if chosen:
+            highlight = QColor(t.accent); highlight.setAlpha(38)
             painter.fillRect(QRectF(max(0, a), 0, max(0, min(self.width(), b)-max(0, a)), body.height()), highlight)
         peaks = m.peaks
         if peaks is not None and len(peaks):
             painter.drawPixmap(0, 0, self._wave_picture(peaks, t))
         else:
-            painter.setPen(QColor(t.text))
-            painter.drawText(self.rect().adjusted(15, 32, -15, -15), Qt.AlignmentFlag.AlignCenter,
-                             m.wave_status + '\n可先试听、定位及设置入出点')
-        self._set_small_font(painter)
-        self._ticks(painter, t, 20, 26)
-        top = 22
+            painter.setPen(QColor(t.text_secondary))
+            painter.drawText(self.rect().adjusted(15, 8, -15, -8), Qt.AlignmentFlag.AlignCenter,
+                             m.wave_status + ('' if self.height() < 64 else '\n可先试听、定位及设置入出点'))
+        if chosen:                                      # outside the range the sound is only hinted at
+            veil = QColor(ground); veil.setAlpha(175)
+            painter.fillRect(QRectF(0, 0, max(0., a), body.height()), veil)
+            painter.fillRect(QRectF(b, 0, max(0., self.width()-b), body.height()), veil)
         handle = QColor(t.accent_pressed)
         for x, label in ((a, 'I'), (b, 'O')):
             if -1 <= x <= self.width()+1:
                 x = min(max(x, 1), self.width()-1)
                 painter.setPen(QPen(handle, 2))
-                painter.drawLine(QPointF(x, top), QPointF(x, self.height()))
-                pill = QRectF(min(max(0, x-9), self.width()-18), self.height()-19, 18, 16)
+                painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+                pill = QRectF(min(max(2, x-9), self.width()-20), self.height()-21, 18, 16)
                 painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(handle)
                 painter.drawRoundedRect(pill, 8, 8)
                 painter.setPen(QColor(t.text_on_accent))
@@ -745,16 +786,19 @@ class SourceRuler(QWidget):
         x = self.x_for(m.position_ms)
         if -6 <= x <= self.width()+6:
             painter.setPen(QPen(QColor(t.text), 2))
-            painter.drawLine(QPointF(x, top), QPointF(x, self.height()))
+            painter.drawLine(QPointF(x, 3), QPointF(x, self.height()))
             painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(QColor(t.text))
-            painter.drawEllipse(QPointF(x, top+4), 5, 5)
+            painter.drawEllipse(QPointF(x, 6), 4.5, 4.5)
 
     def _wave_picture(self, peaks, t):
         """The peaks drawn once into a picture for this size, colour and window: one line per device
         pixel column, all in one call (2026-12-10: 4,000 separate lines on every repaint -- every 40 ms
-        while the source played -- took 27-72 ms a paint and stalled the window up to 0.71 s)."""
+        while the source played -- took 27-72 ms a paint and stalled the window up to 0.71 s).
+
+        2026-12-17: the peaks are drawn softly and the sound's body (the mean peak level around each
+        column) in the full accent over them; a loud song was one solid block of the accent colour."""
         ratio = self.devicePixelRatioF()
-        key = (self.width(), self.height(), ratio, str(t.accent))
+        key = (self.width(), self.height(), ratio, str(t.accent), str(t.media))
         if self._wave_peaks is peaks and self._wave_key == key and self._wave_pixmap is not None:
             return self._wave_pixmap
         import numpy as np
@@ -763,19 +807,28 @@ class SourceRuler(QWidget):
         pixmap = QPixmap(columns_px, max(1, round(self.height() * ratio)))
         pixmap.setDevicePixelRatio(ratio)
         pixmap.fill(Qt.GlobalColor.transparent)
-        xs = 12 + np.arange(len(values)) / max(1, len(values) - 1) * (self.width() - 24)
+        inset = self.inset
+        xs = inset + np.arange(len(values)) / max(1, len(values) - 1) * (self.width() - 2*inset)
         columns = np.clip(np.floor(xs * ratio).astype(np.int64), 0, columns_px - 1)
         starts = np.flatnonzero(np.r_[True, columns[1:] != columns[:-1]])
         low = np.minimum.reduceat(values[:, 0], starts)
         high = np.maximum.reduceat(values[:, 1], starts)
-        center, amp = 24 + (self.height()-30)/2, (self.height()-34)/2
-        tops, bottoms = center - high * amp, center - low * amp
-        bottoms = np.maximum(bottoms, tops + 1 / ratio)          # silence still shows a hairline
-        xs = (columns[starts] + .5) / ratio
+        center, amp = self.height()/2, max(1., self.height()/2 - 8)
+        reach = max(1, round(5 * ratio))
+        around = np.ones(2*reach + 1) / (2*reach + 1)
+
+        def mean(level):
+            return np.convolve(np.pad(level, reach, mode='edge'), around, mode='valid')
+        body_high = np.minimum(high, .6 * mean(np.maximum(high, 0)))
+        body_low = np.maximum(low, .6 * mean(np.minimum(low, 0)))
+        xs = ((columns[starts] + .5) / ratio).tolist()
+        soft = QColor(t.accent); soft.setAlpha(125)
         painter = QPainter(pixmap)
-        pen = QPen(QColor(t.accent), 0)                           # cosmetic: one device pixel wide
-        painter.setPen(pen)
-        painter.drawLines([QLineF(x, top, x, bottom) for x, top, bottom in zip(xs.tolist(), tops.tolist(), bottoms.tolist())])
+        for color, top_level, bottom_level in ((soft, high, low), (QColor(t.accent), body_high, body_low)):
+            tops, bottoms = center - top_level * amp, center - bottom_level * amp
+            bottoms = np.maximum(bottoms, tops + 1 / ratio)      # silence still shows a hairline
+            painter.setPen(QPen(color, 0))                       # cosmetic: one device pixel wide
+            painter.drawLines([QLineF(x, top, x, bottom) for x, top, bottom in zip(xs, tops.tolist(), bottoms.tolist())])
         painter.end()
         self._wave_peaks, self._wave_key, self._wave_pixmap = peaks, key, pixmap
         return pixmap
@@ -882,6 +935,7 @@ class StudioSourceMonitor(QWidget):
         self.external_ready.connect(self._external_ready)
         self.narrow = False
         self.tier = None; self._tier_widths = None
+        self.shuttle_rate = 0               # J / L: -8 … 8 times; 0 is plain playback or pause
         # 2026-12-10: the preview size the user dragged ('video' / 'audio', see source_view_size),
         # read with the controls; a drag in progress; the row height last asked of the layout.
         self.view_sizes = {}
@@ -934,7 +988,11 @@ class StudioSourceMonitor(QWidget):
 
         2026-12-10 (user): I / play / O centred under the picture, I and O single round buttons;
         音视频 / 仅视频 / 仅音频 centred under them; the picture or waveform a little smaller by
-        default, resized with the grip under it and remembered; sound dragged off the waveform."""
+        default, resized with the grip under it and remembered; sound dragged off the waveform.
+
+        2026-12-17 (user: too much of the panel stayed empty and the preview did not stand out): the
+        stage fills the panel by default, the controls sit on a card of their own at the bottom, and
+        what a wide picture leaves under itself shows the source's sound (``sound_lane``)."""
         from ..design.gui_slices import GuiSlice
         from . import source_view_size
         budget = GuiSlice()
@@ -944,7 +1002,7 @@ class StudioSourceMonitor(QWidget):
         except Exception:  # noqa: BLE001 - an unreadable preference only means the default size
             self.view_sizes = {}
         shell = QVBoxLayout(self)
-        shell.setContentsMargins(8, 6, 8, 8); shell.setSpacing(6)
+        shell.setContentsMargins(8, 6, 8, 2); shell.setSpacing(6)
         header = QHBoxLayout(); header.setSpacing(6)
         self.title = ElidedLabel('源素材'); self.title.setObjectName('sourceTitle')
         self.origin_chip = QLabel('原始'); self.origin_chip.setObjectName('sourceChip'); self.origin_chip.hide()
@@ -970,8 +1028,11 @@ class StudioSourceMonitor(QWidget):
             self.visual.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
             self.visual.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
         self.surface = self._new_surface()
-        self.waveform = SourceRuler(self, large=True); self.waveform.setMinimumHeight(1)
-        self.waveform.setToolTip('点击定位，拖动 I/O 调整区间；按住往下拖到时间线的音轨，加入入出点之间的声音')
+        # The three insets put one source time at one place: 17 px from the sides of the panel's content.
+        edge = self.DESK_PAD + 1 + 8
+        wave_tip = '点击定位，拖动 I/O 调整区间；按住往下拖到时间线的音轨，加入入出点之间的声音'
+        self.waveform = SourceRuler(self, large=True, inset=edge - SourcePictureRow.BEZEL); self.waveform.setMinimumHeight(1)
+        self.waveform.setToolTip(wave_tip)
         self.visual.addWidget(self.surface); self.visual.addWidget(self.waveform)
         self.visual.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         view = QVBoxLayout(); view.setContentsMargins(0, 0, 0, 0); view.setSpacing(0)
@@ -979,18 +1040,30 @@ class StudioSourceMonitor(QWidget):
         self.size_grip = SourceSizeGrip(self)
         view.addWidget(self.picture_row); view.addWidget(self.size_grip)
         shell.addLayout(view)
+        self.sound_lane = SourceRuler(self, large=True, inset=edge, framed=True); self.sound_lane.setMinimumHeight(1)
+        self.sound_lane.setToolTip(wave_tip); self.sound_lane.setAccessibleName('源素材声音波形')
+        self.sound_lane.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.sound_lane.hide()
+        shell.addWidget(self.sound_lane, 1)
         self.empty = self._empty_state(); shell.addWidget(self.empty, 1)
         self.content = QFrame(); self.content.setObjectName('sourceDesk'); shell.addWidget(self.content)
         self.content.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        # What the picture and the desk leave stays under the desk (2026-12-10).
+        # Messages about the source keep their line under the desk also while there is none, so the
+        # preview above does not jump when one comes and goes.
+        self.status = StatusLabel(self); self.status.setWordWrap(False)
+        keep = self.status.sizePolicy(); keep.setRetainSizeWhenHidden(True)
+        self.status.setSizePolicy(keep); self.status.setFixedHeight(16)
+        shell.addWidget(self.status)
+        # Room only while the user has chosen a preview smaller than the panel.
         self.tail = QWidget(self); self.tail.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         shell.addWidget(self.tail, 1)
-        outer = QVBoxLayout(self.content); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(6)
+        pad = self.DESK_PAD
+        outer = QVBoxLayout(self.content); outer.setContentsMargins(pad, pad, pad, pad); outer.setSpacing(6)
         # 兔白 keeps out of the open source monitor as she keeps out of the main picture; she is never
         # masked against it (2026-12-08: the mask read as the panel covering her).
-        self.bunny_exclusion_widgets = (self.picture_row, self.size_grip, self.content, self.close_button)
+        self.bunny_exclusion_widgets = (self.picture_row, self.size_grip, self.sound_lane, self.content, self.close_button)
 
-        self.ruler = SourceRuler(self); self.ruler.setFixedHeight(42); outer.addWidget(self.ruler)
+        self.ruler = SourceRuler(self, inset=8); self.ruler.setFixedHeight(42); outer.addWidget(self.ruler)
         self.ruler.setToolTip('点击定位，拖动 I/O 调整区间；Ctrl+滚轮缩放')
         # Zoom has no visible control (Ctrl+wheel on the bar); the slider and scroll bar hold the state.
         self.zoom = QSlider(Qt.Orientation.Horizontal); self.zoom.setObjectName('sourceVolume'); self.zoom.setRange(1, 100)
@@ -1091,7 +1164,6 @@ class StudioSourceMonitor(QWidget):
         outer.addLayout(self.add_layout)
         # Kept for callers and shortcuts; the three buttons above add in one click.
         self.insert_button = self.button('加入', self.insert); self.insert_button.setParent(self.content); self.insert_button.hide()
-        self.status = StatusLabel(self); self.status.setWordWrap(False); outer.addWidget(self.status)
         self.setAcceptDrops(True)
         self._show_empty(True)
 
@@ -1100,6 +1172,7 @@ class StudioSourceMonitor(QWidget):
         self.seek_timer = QTimer(self); self.seek_timer.setSingleShot(True); self.seek_timer.setInterval(25)
         yield from budget.checkpoint()
         self.seek_timer.timeout.connect(self._post_seek)
+        self.reverse_timer = QTimer(self); self.reverse_timer.setInterval(42); self.reverse_timer.timeout.connect(self._reverse_step)
         self.wave_timer = QTimer(self); self.wave_timer.setSingleShot(True); self.wave_timer.setInterval(120)
         yield from budget.checkpoint()
         self.wave_timer.timeout.connect(self._request_wave)
@@ -1128,7 +1201,9 @@ class StudioSourceMonitor(QWidget):
     def _show_empty(self, empty):
         """No source: a prompt fills the page; with one, the picture and the desk."""
         self.empty.setVisible(empty); self.picture_row.setVisible(not empty); self.content.setVisible(not empty)
-        self.size_grip.setVisible(not empty); self.tail.setVisible(not empty)
+        self.size_grip.setVisible(not empty)
+        if empty:
+            self.sound_lane.hide(); self.tail.hide()
         self.close_button.setVisible(not empty)
         if empty:
             self.open_current_button.setVisible(bool(self.current_clip_asset()))
@@ -1261,6 +1336,8 @@ class StudioSourceMonitor(QWidget):
 
     def _state(self):
         """The open source's marks and playhead: the project's source state, or a 素材库 file's own."""
+        if getattr(self, '_matched_source', None) is not None:
+            return self._matched_source
         return self.external_state if self.external is not None else source_state(self.project, self.asset_id)
 
     def is_showing(self, asset_id='', path=''):
@@ -1283,8 +1360,16 @@ class StudioSourceMonitor(QWidget):
         focus = QApplication.focusWidget()
         return focus is self or focus is not None and self.isAncestorOf(focus)
 
+    def is_running(self):
+        """The source is playing (or running backwards) in a window the user works in."""
+        return bool((not self.paused or self.shuttle_rate) and self.isVisible() and self.isActiveWindow())
+
     def dispatch(self, sequence):
-        if not self.owns_focus():
+        """The transport keys, when they are meant for the source: the monitor has the focus, or the
+        source is what is playing now (2026-12-17, user: L sped up the timeline's video while the
+        source was the one being watched; J / K / L had never reached this monitor)."""
+        focused = self.owns_focus()
+        if not focused and not self.is_running():
             return False
         focus = QApplication.focusWidget()
         from PySide6.QtWidgets import QAbstractSpinBox, QTextEdit, QPlainTextEdit
@@ -1295,11 +1380,21 @@ class StudioSourceMonitor(QWidget):
                      'Left': lambda: self.step(-1), 'Right': lambda: self.step(1)}
         callback = callbacks.get(sequence)
         if callback is None:
-            return False
+            # J / K / L by command, so keys the user assigned in the shortcut settings work here too.
+            page = self.page
+            review = getattr(page, '_review_shortcut_lookup', {}) if getattr(page, '_review_mode', False) else {}
+            command = review.get(sequence) or getattr(page, '_shortcut_lookup', {}).get(sequence)
+            direction = {'reverse': -1, 'pause': 0, 'forward': 1}.get(command)
+            if direction is None:
+                return False
+            callback = (lambda: None) if getattr(page, '_shortcut_is_repeat', False) else (lambda: self.shuttle(direction))
+        if not focused:
+            self.setFocus(Qt.FocusReason.ShortcutFocusReason)   # the next key belongs here as well, paused or not
         callback()
         return True
 
     def _begin_open(self):
+        self._matched_source = None
         self._ensure_controls()
         self.pause()
         self.resolver.reset()
@@ -1308,8 +1403,10 @@ class StudioSourceMonitor(QWidget):
         self.playback_source = ''
         self.loading = True
 
-    def open_asset(self, asset_id):
+    def open_asset(self, asset_id, *, match=None):
         self._begin_open()
+        # Keep the media pool's independent, hand-picked marks across a match.
+        self._matched_source = match
         self.external, self.external_state = None, {}
         self.project, self.asset_id = self.page.project, str(asset_id)
         self._present()
@@ -1381,6 +1478,10 @@ class StudioSourceMonitor(QWidget):
         library = self.external is not None
         self.origin_chip.setText('素材库' if library else '原始')
         self.origin_chip.setToolTip('本机素材库里的文件，还没加入本工程素材；加到时间线时会一起加入' if library else '')
+        if self._matched_source is not None:
+            state = self._matched_source
+            self.origin_chip.setText('片段 ' + format_timeline_timecode(state['clip_duration_ms']))
+            self.origin_chip.setToolTip('时间轴时长；下方入出点和时长为源素材时间')
         self._name_tab(self.asset.display_name)
         self.status.setText('')
         self.timer.start()
@@ -1514,9 +1615,55 @@ class StudioSourceMonitor(QWidget):
         else:
             self._load_current()
 
+    def shuttle(self, direction):
+        """L plays, and again 2×, 4×, 8×; J the same backwards; K stops (as on the timeline)."""
+        if not self.asset or not self.controller or self.loading:
+            return
+        if not direction:
+            self.pause()
+            return
+        rate = self.shuttle_rate or (1 if not self.paused else 0)
+        rate = direction * min(8, abs(rate) * 2) if rate * direction > 0 else direction
+        if rate > 0:
+            self.reverse_timer.stop()
+            if self.paused:
+                if self.position_ms >= self.asset.duration_ms-1:
+                    self.seek(0)
+                self.paused = False
+                self.controller.post_set_paused(False)
+            self.controller.post_set_speed(rate)
+        else:
+            if not self.paused:
+                self.paused = True
+                self.controller.post_set_paused(True)
+            self.controller.post_set_speed(1)
+            self._reverse_from = self.position_ms, time.monotonic()
+            self.reverse_timer.start()
+        self.play_range_end = None
+        self.shuttle_rate = rate
+        self._show_playing(True)
+        self.status.setText('' if rate == 1 else f'{"倒放" if rate < 0 else "快放"} {abs(rate)}×　K 停止')
+
+    def _reverse_step(self):
+        """Backwards is a row of seeks; the place is told by the clock, so slow seeks do not slow it."""
+        if not self.asset or not self.controller:
+            self.pause()
+            return
+        start, since = self._reverse_from
+        target = start + self.shuttle_rate * (time.monotonic() - since) * 1000
+        self.seek(max(0, round(target)))
+        if target <= 0:
+            self.pause()
+
     def pause(self):
         self.paused = True
         self.play_range_end = None
+        if self.shuttle_rate:
+            self.shuttle_rate = 0
+            self.reverse_timer.stop()
+            self.status.setText('')
+            if self.controller and self.controller.running:
+                self.controller.post_set_speed(1)
         if self.controller and self.controller.running:
             self.controller.post_set_paused(True)
         if hasattr(self, "play_button"):
@@ -1544,7 +1691,7 @@ class StudioSourceMonitor(QWidget):
     def toggle_play(self):
         if not self.asset or not self.controller or self.loading:
             return
-        if self.paused:
+        if self.paused and not self.shuttle_rate:
             if self.position_ms >= self.asset.duration_ms-1:
                 self.seek(0)
             self.paused = False
@@ -1638,13 +1785,15 @@ class StudioSourceMonitor(QWidget):
         span = format_timeline_timecode(end-start)
         self.range_label.setText(span[3:] if span.startswith('00:') else span)
         self.total_label.setText('/ '+format_timeline_timecode(self.asset.duration_ms if self.asset else 0))
-        self.ruler.update(); self.waveform.update()
         self._refresh_position()
 
     def _refresh_position(self):
         if not self.time_edit.hasFocus():
             self.time_edit.setText(format_timeline_timecode(self.position_ms))
-        self.ruler.update(); self.waveform.update()
+        self._update_time_views()
+
+    def _update_time_views(self):
+        self.ruler.update(); self.waveform.update(); self.sound_lane.update()
 
     def set_mode(self, mode):
         self.mode = mode
@@ -1703,7 +1852,7 @@ class StudioSourceMonitor(QWidget):
                 self.status.setText('请先打开工程，并确认源文件仍存在')
             return
         try:
-            selection = SourceSelection.capture(self.project, self.asset_id, self.mode)
+            selection = SourceSelection.capture(self.project, self.asset_id, self.mode, state=self._state())
             video = self.video_target.currentData() or 'auto'
             audio = self.audio_target.currentData() or 'auto'
             if 'auto' in (video, audio):
@@ -1751,7 +1900,7 @@ class StudioSourceMonitor(QWidget):
             drag_file(widget, self.external.canonical_source, selection=self.library_selection(mode))
             return
         try:
-            selection = SourceSelection.capture(self.project, self.asset_id, mode)
+            selection = SourceSelection.capture(self.project, self.asset_id, mode, state=self._state())
             drag = QDrag(widget); drag.setMimeData(source_mime(self.project, selection))
             drag.exec(Qt.DropAction.CopyAction)
         except (ValueError, KeyError) as exc:
@@ -1780,16 +1929,46 @@ class StudioSourceMonitor(QWidget):
 
     def _window_changed(self):
         self.peaks = None
-        self.ruler.update(); self.waveform.update(); self.wave_timer.start()
+        self._update_time_views(); self.wave_timer.start()
+
+    def _timeline_peaks(self):
+        """The same sound's peaks when the timeline has analysed this file already: opening a two-hour
+        recording must not read it through once more. (pairs of the shown window) or None."""
+        cache_for = getattr(getattr(self.page, 'timeline', None), 'waveform_cache_for_source', None)
+        if cache_for is None or self.external is not None:
+            return None
+        import numpy as np
+        start, end = self.view_start, min(self.asset.duration_ms, self.view_start+self.view_span)
+        try:
+            cache = cache_for(self.asset.canonical_source, int(self.stream.currentData() or 0))
+            meta = getattr(cache, 'metadata', None)
+            if meta is None or bool(getattr(meta, 'incomplete', True)):
+                return None
+            level, pairs = cache.read_window(start, end, 4096)
+        except (OSError, ValueError, KeyError, AttributeError):
+            return None
+        step = float(level.milliseconds_per_frame)
+        if not len(pairs) or step * 1500 > max(1, end-start):       # too coarse this far zoomed in
+            return None
+        pairs = np.asarray(pairs, dtype=np.float32).reshape(-1, 2)
+        lead = max(0, round((float(getattr(meta, 'sample_timeline_origin_ms', 0) or 0) - start) / step))
+        rest = max(0, round((end-start) / step) - lead - len(pairs))     # silence before / after the sound
+        return np.pad(pairs, ((lead, rest), (0, 0))) if lead or rest else pairs
 
     def _request_wave(self):
-        if self.asset and source_capabilities(self.asset)[1] and self.visual.currentIndex() == 1:
+        if self.asset and source_capabilities(self.asset)[1] and (
+                self.visual.currentIndex() == 1 or not self.sound_lane.isHidden()):
             self.wave_status = '正在生成波形…'
+            peaks = self._timeline_peaks()
+            if peaks is not None:
+                self.wave_key = ''
+                self.peaks = peaks; self._update_time_views()
+                return
             self.wave_key, peaks = self.wave_cache.request(self.asset.canonical_source,
                 int(self.stream.currentData() or 0), self.view_start,
                 min(self.asset.duration_ms, self.view_start+self.view_span), priority=True)
             if peaks is not None:
-                self.peaks = peaks; self.waveform.update()
+                self.peaks = peaks; self._update_time_views()
 
     def _wave_ready(self, key, peaks):
         if key == self.wave_key and self.asset:
@@ -1797,7 +1976,7 @@ class StudioSourceMonitor(QWidget):
                 self.wave_status = peaks.get('error', '波形解码失败')
             else:
                 self.peaks = peaks
-            self.waveform.update()
+            self._update_time_views()
 
     def _tick(self):
         if not self.asset or not self.controller:
@@ -1842,6 +2021,7 @@ class StudioSourceMonitor(QWidget):
             self._retire_controller(epoch,controller)
 
     def reset(self):
+        self._matched_source = None
         self._pending_status = ""
         self._pending_track = None
         if self._control_steps is not None:
@@ -1885,30 +2065,59 @@ class StudioSourceMonitor(QWidget):
         if int(meta.get('rotation') or 0) % 180: width, height = height, width
         return max(1, width) / max(1, height)
 
-    def wanted_view_height(self):
-        """The viewport row's height before the panel's own height limits it (its size hint)."""
-        from . import source_view_size
-        row = getattr(self, 'picture_row', None)
-        if row is None or self._control_steps is not None:
+    DESK_PAD = 7            # inside the card with the controls
+    LANE_MIN = 56           # less room than this under the picture goes to the stage instead
+
+    def view_room(self):
+        """The height there is for the preview: the panel without its header, controls and messages."""
+        shell = self.layout()
+        if shell is None:
             return 200
-        kind = self.view_kind()
-        return max(48, source_view_size.wanted_height(kind, self.picture_aspect(), row.width(),
-                                                      self.view_sizes.get(kind), self.height()))
+        margins, gap = shell.contentsMargins(), shell.spacing()
+        header = shell.itemAt(0).sizeHint().height()
+        used = header + self.size_grip.HEIGHT + self.content.sizeHint().height() + self.status.sizeHint().height()
+        return max(48, self.height() - margins.top() - margins.bottom() - used - 3*gap)
+
+    def view_plan(self):
+        """(stage height, whether the source's sound is shown under it). The picture comes first; what
+        it cannot use (a wide picture in a tall panel) shows the sound, or else belongs to the stage."""
+        from . import source_view_size
+        kind, room, bezel = self.view_kind(), self.view_room(), 2 * SourcePictureRow.BEZEL
+        chosen = self.view_sizes.get(kind)
+        height = source_view_size.box(kind, self.picture_aspect(), self.picture_row.width() - bezel,
+                                      room - bezel, chosen)[1] + bezel
+        left = room - height - self.layout().spacing()
+        if kind == 'video' and self.asset and source_capabilities(self.asset)[1] and left >= self.LANE_MIN:
+            return max(48, height), True
+        return max(48, height if chosen else room), False
+
+    def wanted_view_height(self):
+        """The stage's height before the layout limits it (its size hint)."""
+        if getattr(self, 'picture_row', None) is None or self._control_steps is not None:
+            return 200
+        return self.view_plan()[0]
 
     def _fit_picture(self):
-        """The picture whole (aspect kept, never cropped) or the waveform, at the size the user chose
-        or the default (``source_view_size.box``), centred in the viewport row."""
+        """The picture whole (aspect kept, never cropped) or the waveform, as large as the stage or as
+        the user chose (``source_view_size.box``), centred in the stage."""
         from . import source_view_size
-        row = self.picture_row
+        row, bezel = self.picture_row, 2 * SourcePictureRow.BEZEL
         kind = self.view_kind()
-        width, height = source_view_size.box(kind, self.picture_aspect(), row.width(), row.height(),
-                                             self.view_sizes.get(kind), self.height())
+        width, height = source_view_size.box(kind, self.picture_aspect(), row.width() - bezel,
+                                             row.height() - bezel, self.view_sizes.get(kind))
         size = QSize(width, height)
         if self.visual.size() != size:
             self.visual.setFixedSize(size)
         row.place_picture()
         row.update()
-        wanted = self.wanted_view_height()
+        wanted, lane = self.view_plan()
+        if lane == self.sound_lane.isHidden() and self.picture_row.isVisibleTo(self):
+            self.sound_lane.setVisible(lane)
+            if lane and self.peaks is None:
+                self.wave_timer.start()
+        spare = bool(self.view_sizes.get(kind)) and not lane
+        if spare == self.tail.isHidden() and not self.picture_row.isHidden():
+            self.tail.setVisible(spare)
         if wanted != self._wanted_seen:
             self._wanted_seen = wanted
             row.updateGeometry()
@@ -1929,7 +2138,8 @@ class StudioSourceMonitor(QWidget):
             return
         drag['moved'] = True
         size = source_view_size.resized(drag['kind'], self.picture_aspect(), drag['start'], moved.x(),
-                                        0. if width_only else moved.y(), drag['side'], self.picture_row.width())
+                                        0. if width_only else moved.y(), drag['side'],
+                                        self.picture_row.width() - 2*SourcePictureRow.BEZEL)
         self.view_sizes[drag['kind']] = {**drag['chosen'], **size}
         self.picture_row.updateGeometry()
         self._wanted_seen = self.wanted_view_height()
@@ -1943,9 +2153,16 @@ class StudioSourceMonitor(QWidget):
             return
         kind = drag['kind']
         # Keep what is shown: a drag past the room the panel has stops where the picture stopped.
+        from . import source_view_size
+        inner = self.picture_row.width() - 2*SourcePictureRow.BEZEL
+        full = source_view_size.box(kind, self.picture_aspect(), inner, self.view_room() - 2*SourcePictureRow.BEZEL, None)
+        # (a chosen size leaves one layout gap under the desk, so the last few pixels are not there)
+        if full[1] - self.visual.height() <= self.layout().spacing() + 1 and (
+                kind == 'video' or full[0] - self.visual.width() <= 1):
+            self.reset_view_size()              # dragged to all there is: keep filling, also a larger panel
+            return
         size = {'height': self.visual.height()}
-        if kind == 'audio' and self.view_sizes.get(kind, {}).get('width') \
-                and self.visual.width() < self.picture_row.width() - 1:
+        if kind == 'audio' and self.view_sizes.get(kind, {}).get('width') and self.visual.width() < inner - 1:
             size['width'] = self.visual.width()
         self.view_sizes[kind] = size
         self._fit_picture()
@@ -2032,7 +2249,7 @@ class StudioSourceMonitor(QWidget):
             return
         if self._tier_widths is None:
             self._measure_tiers()
-        room = self.width() - 16
+        room = self.width() - 16 - 2*self.DESK_PAD - 2
         tier = next((name for name in self.TIERS if self._tier_widths[name] <= room), 'tight')
         if tier != self.tier:
             self._apply_tier(tier)
@@ -2040,7 +2257,10 @@ class StudioSourceMonitor(QWidget):
         if narrow != self.narrow or self.volume.isVisible() == narrow:
             self.narrow = narrow
             self.volume.setVisible(not narrow)
-        targets =QBoxLayout.Direction.LeftToRight if room >= 300 else QBoxLayout.Direction.TopToBottom
+        # At standard 175% scaling the matched-frame panel has ~290×310
+        # logical pixels. Two stacked combos would cover the offline hint.
+        inline = room >= 300 or (room >= 240 and self.height() < 380)
+        targets = QBoxLayout.Direction.LeftToRight if inline else QBoxLayout.Direction.TopToBottom
         if self.targets_layout.direction() != targets:
             self.targets_layout.setDirection(targets)
 
@@ -2060,6 +2280,51 @@ class StudioSourceMonitor(QWidget):
 # Retain the installed daily's whole-source MIME for older drag callers.
 from .legacy_source_monitor import (MEDIA_PART_MIME, media_part_mime, read_media_part,
     media_part_drag_move, media_part_drop, place_media_part)
+
+def match_frame(page, clip_id='', time_ms=None):
+    """F: the chosen clip's source at the playhead's frame, with the clip's own range marked. A picture,
+    or (2026-12-17, user: F did nothing for clips on other A tracks) a sound on its own."""
+    from ..timeline.clip_time_mapper import project_to_source
+    if page.project is None:
+        return False
+    timeline = page.timeline
+    at = timeline.playhead_ms if time_ms is None else time_ms
+    ids = {clip_id} if clip_id else set(timeline.selected_segment_ids) | {timeline.selected_video_clip_id}
+    chosen = [c for track in page.project.video_tracks for c in track.clips if c.id in ids]
+    sound = not chosen
+    if sound:
+        ids = {clip_id} if clip_id else set(timeline.selected_audio_clip_ids)
+        chosen = [c for track in page.project.audio_tracks for c in track.clips if c.id in ids]
+    if not chosen:
+        page.save_state.setText('请先选中时间轴上的视频或音频片段')
+        return False
+    clip = min(chosen, key=lambda c: (not c.timeline_in_ms <= at < c.timeline_out_ms,
+                                      c.id != timeline.selected_video_clip_id, c.timeline_in_ms))
+    asset = next((a for a in page.project.media_pool if a.asset_id == clip.asset_id), None)
+    if sound and (not asset or not source_capabilities(asset)[1]):
+        page.save_state.setText('该片段没有可匹配的音频源素材')
+        return False
+    if not sound and (not asset or not source_capabilities(asset)[0] or (clip.effects or {}).get('nestedSequence')):
+        page.save_state.setText('该片段没有可匹配的视频源素材')
+        return False
+    source = project_to_source(clip, at)
+    if source is None:
+        source = clip.source_in_ms
+    state = dict(page.project.studio_state.get('source_monitor', {}).get(clip.asset_id, {}))
+    state.update(in_ms=clip.source_in_ms, out_ms=clip.source_out_ms, position_ms=source,
+                 clip_duration_ms=clip.timeline_out_ms - clip.timeline_in_ms)
+    if sound:
+        state['stream_index'] = clip.stream_index
+    page._set_major_panel_visible('cue_list', True)
+    page.source_tabs.setCurrentWidget(page.source_monitor)
+    monitor = page.source_monitor
+    monitor.open_asset(clip.asset_id, match=state)
+    if sound and source_capabilities(asset)[0]:
+        # The sound of a video: its waveform and its sound, not the picture it came with.
+        monitor.wave_view.setChecked(True)
+        monitor.set_mode('audio')
+    return True
+
 
 def open_source_monitor(page, asset_id):
     page._set_major_panel_visible('cue_list', True)

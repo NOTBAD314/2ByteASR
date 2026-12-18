@@ -149,6 +149,7 @@ class WaveformTimeline(
     edit_blocked = Signal(str)
     video_lock_toggled = Signal()
     video_track_action_requested = Signal(str, str)
+    match_frame_requested = Signal(str, int)
     nested_sequence_requested = Signal(str, str)     # (track, clip): a nest was double-clicked (2026-12-09)
     video_track_reorder_requested = Signal(str, str)
     audio_track_action_requested = Signal(str, str)
@@ -169,6 +170,7 @@ class WaveformTimeline(
     # =两条轨层级对调（等效轨道头换序），不是序列插入。
     video_track_swap_requested = Signal(str, str)
     video_clip_trim_committed = Signal(str, str, int, int)
+    audio_clip_trim_committed = Signal(str, str, int, int)
     segment_selected = Signal(str)
     segment_selection_changed = Signal(object)
     candidate_clicked = Signal(str)
@@ -185,6 +187,8 @@ class WaveformTimeline(
     group_copy_committed = Signal(object, int)
     selection_count_changed = Signal(int)
     transition_selected = Signal(str)
+    transition_length_preview = Signal(str, int)        # being dragged, ms
+    transition_length_committed = Signal(str, int)
     subtitle_lock_changed = Signal()
 
     TRACK_HEADER_WIDTH = 228
@@ -275,6 +279,7 @@ class WaveformTimeline(
         self._drag_originals: dict[str, CueInterval] = {}
         self._ctrl_duration_drag = False
         self._timing_preview: dict[str, CueInterval] = {}
+        self._rehearsing = False               # a timing window is open (``rehearse_timing``)
         self._drag_origin_time = 0
         self._pending_timing_pointer = None
         self._timing_frame_timer = QTimer(self)
@@ -291,6 +296,7 @@ class WaveformTimeline(
         self._marquee_modifiers = Qt.NoModifier
         self._marquee_candidates = []
         self.selected_transition_id = ""
+        self._transition_drag = None        # an end being dragged (transition_length)
         self.selected_clip_edge = None
         self._marquee_origin: QPoint | None = None
         self._marquee_rect: QRectF | None = None
@@ -369,6 +375,7 @@ class WaveformTimeline(
         self._thumbnails = FilmstripCache(self)
         self.interaction_changed.connect(lambda active:self._thumbnails.set_interacting(active))
         self._thumbnails.updated.connect(self._thumbnail_refinement_ready)
+        self._thumbnails.image_failed.connect(self._image_failed)
         from .transport_cursor_overlay import TransportCursorOverlay
         self._transport_overlay = TransportCursorOverlay(self)
 
@@ -497,6 +504,7 @@ class WaveformTimeline(
             from .video_filmstrip import FilmstripCache
             self._thumbnails=FilmstripCache(self)
             self._thumbnails.updated.connect(self._thumbnail_refinement_ready)
+            self._thumbnails.image_failed.connect(self._image_failed)
         self.cancel_timing_edit()
         if project is not self.project:
             self._unified_selection = False
@@ -598,7 +606,7 @@ class WaveformTimeline(
         if getattr(self,'_caption_transform_active',False):
             self._media_refinement_pending=True
             return
-        if (self._range_drag is not None or self._clip_drag is not None
+        if (self._scrub_drag or self._range_drag is not None or self._clip_drag is not None
                 or (self.tool_mode == 'razor' and perf_counter() - getattr(self, '_feedback_motion_at', 0) < .10)):
             if not self._feedback_refinement_timer.isActive():
                 self._feedback_refinement_timer.start()
@@ -655,7 +663,26 @@ class WaveformTimeline(
             timer.start(max(1, int(remaining * 1000)))
         return True
 
+    def _image_failed(self, source, generation, reason):
+        from pathlib import Path
+        from ..i18n import tr
+        cache = self._thumbnails
+        if (self.sender() is not cache or cache.closed or cache.generation != generation or self.project is None
+                or not any(asset.canonical_source == source for asset in self.project.media_pool)):
+            return
+        if getattr(self, '_image_error_generation', None) != (id(cache), generation):
+            self._image_error_generation = id(cache), generation
+            self._image_errors = set()
+        if source not in self._image_errors:
+            self._image_errors.add(source)
+            self.edit_blocked.emit(tr('读不出这个媒体文件：{name}', name=Path(source).name) + ' · ' + reason)
+
     def _thumbnail_refinement_ready(self, *_):
+        # Decode results can arrive after a gesture has suspended the worker.
+        # Keep the latest cells; don't repaint behind the moving cursor.
+        if self._scrub_drag or self._clip_drag is not None:
+            self._media_refinement_ready(scope='filmstrip')
+            return
         # A thumbnail changes video lane pixels, not the ruler, headers or waveforms.
         # Decoder replies can arrive one cell at a time. While moving the
         # caption selection, combine them instead of painting a full lane for
@@ -683,30 +710,25 @@ class WaveformTimeline(
                 or cached[3][0]!=self.visible_start_ms or cached[3][3] or getattr(self,'_caption_transform_active',False)):
             self._media_refinement_ready(throttle=True, scope="filmstrip")
             return
-        if getattr(self,'_thumbnail_pending',False):
-            self._thumbnail_again=True
+        # FilmstripCache coalesces decoder replies for 16 ms. One pass
+        # repaints the union, without traversing every lane once per row.
+        sources = getattr(self._thumbnails, 'changed_sources', set())
+        damage = getattr(self, '_filmstrip_damage', {})
+        if not sources or None in sources or not damage:
+            rows = self._video_lane_boxes()
+        else:
+            rows = [box for path in sources for box in damage.get(path, ()) if not box.isEmpty()]
+        sources.clear()
+        if not rows:
             return
-        self._thumbnail_pending=True
-        self._thumbnail_again=False
-        rows=list(self._video_lane_boxes())
-        def advance():
-            if since is None and perf_counter() < getattr(self, '_caption_input_until', 0.) and not self._following():
-                self._thumbnail_pending = False
-                self._thumbnail_refinement_ready()
-                return
-            if self._static_timeline_cache is not cached or self._static_timeline_dirty or self._following():
-                self._thumbnail_pending=False
-                self._media_refinement_ready(throttle=True,scope='filmstrip')
-                return
-            if rows:
-                rect=rows.pop(0)
-                if self._paint_static_rects(cached[1],self._timeline_palette(),self.devicePixelRatioF(),[rect],cached[3][4]):
-                    QWidget.update(self,rect)
-                QTimer.singleShot(5,self,advance)
-                return
-            self._thumbnail_pending=False
-            if self._thumbnail_again:self._thumbnail_refinement_ready()
-        QTimer.singleShot(5,self,advance)
+        image = cached[1]
+        if not self._paint_static_rects(image, self._timeline_palette(), image.devicePixelRatioF(), rows, cached[3][4]):
+            self._media_refinement_ready(throttle=True, scope="filmstrip")
+            return
+        region = QRegion()
+        for rect in rows:
+            region |= QRegion(rect)
+        QWidget.update(self, region)
 
     def set_caption_transform_active(self, active):
         self._caption_transform_active=bool(active)
@@ -794,17 +816,19 @@ class WaveformTimeline(
         else:
             self._transport_overlay.update(region)
 
+    def _playhead_label_bounds(self, x, milliseconds):
+        width = min(112 + 10 * max(0, len(str(max(0, milliseconds) // 3600000)) - 2),
+                    max(1, self._content_right() - self.TRACK_HEADER_WIDTH))
+        return max(self.TRACK_HEADER_WIDTH, min(x - width / 2, self._content_right() - width)), width
+
     def _transport_cursor_region(self, milliseconds: int) -> QRegion:
         x = self._time_to_x(milliseconds)
-        label_left = max(
-            self.TRACK_HEADER_WIDTH,
-            min(x - 41, self._content_right() - 82),
-        )
+        label_left, width = self._playhead_label_bounds(x, milliseconds)
         # 竖线脏区同样钳在内容区，播放头在视口左侧之外时不弄脏轨头列。
         content_left = self.TRACK_HEADER_WIDTH
         cursor_left = max(content_left, round(x) - 2)
         region = QRegion(QRect(cursor_left, 0, 5, self._canvas_bottom()+2))
-        region |= QRegion(QRectF(label_left-2, 2, 86, 27).toAlignedRect())
+        region |= QRegion(QRectF(label_left-2, 2, width+4, 27).toAlignedRect())
         return region.intersected(QRegion(self.rect()))
 
     def set_snap_enabled(self, enabled: bool) -> None:
@@ -1235,7 +1259,7 @@ class WaveformTimeline(
                 painter.drawRoundedRect(rect.adjusted(-2, -2, 2, 2), 6, 6)
                 painter.restore()
         self._paint_item_counts = {'viewport_height': self.height()}
-        if (self._drag or self.waveform_timing.gesture) and self._timing_preview:
+        if (self._drag or self.waveform_timing.gesture or self._rehearsing) and self._timing_preview:
             speaker_rects,translation,_waveform=self._track_layout()
             rows=list(speaker_rects.values())+([translation] if translation else [])
             if rows:
@@ -1270,7 +1294,7 @@ class WaveformTimeline(
         self._paint_media_drop_preview(painter, palette)
         if self.selected_gap:
             track_id, start, end = self.selected_gap
-            row = self._video_track_rect(track_id)
+            row = self._audio_track_rects().get(track_id) or self._video_track_rect(track_id)
             left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(start))
             right = min(self._content_right(), self._time_to_x(end))
             color = QColor(palette.clip_selected_border)
@@ -1282,8 +1306,13 @@ class WaveformTimeline(
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, tr('空白 · {key} 闭合', key=self._delete_key_text()))
         self._paint_edge_feedback(painter, palette)
         self.waveform_timing.paint(painter, palette)
+        from .timeline_track_gain import paint_line
+        paint_line(self, painter)
+        from .transition_length import paint as paint_transition_drag
+        paint_transition_drag(self, painter, palette)
         self._paint_media_edges(painter, palette)
         self._paint_range_feedback(painter, palette)
+        self._paint_track_resize_grips(painter, palette)
         # The lane edge under the pointer or being dragged (track height).
         if self._track_resize_drag is not None or self._track_resize_hover_target:
             self._paint_track_resize_feedback(painter, palette)

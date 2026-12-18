@@ -40,23 +40,23 @@ def main():
     checks={}
     state=dict(status='running',stage='等待首个输出',activity=activity,task_budget=activity['task_budget'])
     d.set_task_states({'A':state});QTest.qWait(80);d.grab().save(str(out/'waiting.png'))
-    before=d.status.text();QTest.qWait(1200)
-    checks['one_second_clock_updates']=before!=d.status.text()
-    checks['silence_honest']='远端内部进度不可见' in d.picture.text()
+    before=d.rail.steps.spent.text();QTest.qWait(2200)      # two ticks: one alone can fall into the same second
+    checks['one_second_clock_updates']=before!=d.rail.steps.spent.text()
+    checks['silence_honest']='远端内部进度不可见' in d.details['生成记录'].toPlainText()
     checks['one_candidate_is_compact']=d.candidate_list.item(0).sizeHint().width()<=320
-    checks['details_default_collapsed']=not d.tabs.isVisible()
+    checks['details_default_collapsed']=not d.details['生成记录'].isVisible()
     for label,status,detail in [('repairing','repairing','流中断，保留 HTML，正在补全缺失 CSS'),('failed','failed','恢复次数已用完；原始正文与方向已保存'),('cancelled','cancelled','用户取消，迟到输出不会采用')]:
         state=copy.deepcopy(state);state.update(status=status,detail=detail,error=detail)
         if status!='repairing':state['finished_monotonic']=time.monotonic()
         state['task_budget']['repairs_used']=2
         d.set_task_states({'A':state});QTest.qWait(80);d.grab().save(str(out/(label+'.png')))
-        checks[label+'_consistent']=('停止并保留'==d.primary.text())==(status=='repairing')
-    QTest.mouseClick(d.details_toggle,Qt.LeftButton);d.tabs.setCurrentIndex(2);QTest.qWait(100)
-    checks['details_expand']=d.tabs.isVisible()
+        checks[label+'_consistent']=('停止这一稿'==d.primary.text())==(status=='repairing')
+    QTest.mouseClick(d.rail.records,Qt.LeftButton);QTest.qWait(100)
+    checks['details_expand']=d.details['生成记录'].isVisible()
     # The generator may send a terminal snapshot with the same ID and no path.
     terminal=dict(concept,pending=False,technical_status='failed',technical_errors=[dict(constraint='正文截断')])
     d.update_concepts([terminal],{});QTest.qWait(50)
-    checks['no_stale_processing']='正在处理此方向' not in d.picture.text()
+    checks['no_stale_processing']=d.rail.steps.isHidden() and 'AI 写到一半就断了' in d.note.text.text()
     d.grab().save(str(out/'expanded.png'));d.close()
     result=dict(checks=checks,passed=all(checks.values()),real_user_click=False,
                 note='Real Qt widgets on isolated desktop, accelerated state injection; no provider calls.')

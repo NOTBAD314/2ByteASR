@@ -58,9 +58,9 @@ class SourceSelection:
         return self.source_out_ms - self.source_in_ms
 
     @classmethod
-    def capture(cls, project, asset_id, mode='auto'):
+    def capture(cls, project, asset_id, mode='auto', *, state=None):
         asset = asset_by_id(project, asset_id)
-        state = source_state(project, asset_id)
+        state = source_state(project, asset_id) if state is None else state
         video, audio = source_capabilities(asset)
         mode = ('av' if video and audio else 'video' if video else 'audio') if mode == 'auto' else mode
         selection = cls(asset_id, source_boundary(asset, state.get('in_ms') or 0),
@@ -178,10 +178,21 @@ class SourceInsertCommand(QUndoCommand):
             setattr(working, name, copy.deepcopy(getattr(project, name)))
         from ..projects.project_snapshot import copy_json_value
         from .studio_edit_sequence import EditSequenceRuntime
-        working.studio_state = copy_json_value(project.studio_state)
+        from ..projects.document_read import EDIT_JOURNAL_KEY, read_fields
+        targets_primary = selection.mode in {'av', 'video'} and video_target == primary_video_track_id(project)
+        if targets_primary:
+            working.studio_state = copy_json_value(project.studio_state)
+        else:
+            # A non-primary insert never changes the caption clock. Preserve media
+            # routing, including custom primary IDs, without thawing caption banks.
+            state = read_fields(project, 'studio_state')
+            working.studio_state = copy_json_value({
+                key: state[key] for key in state
+                if key not in ('caption_timeline', 'term_word_overrides', 'cue_statuses', EDIT_JOURNAL_KEY)
+            })
         working._edit_sequence_runtime = EditSequenceRuntime(copy.deepcopy(sequence_of(project)))
         self.caption_before = self.caption_after = None
-        if selection.mode in {'av', 'video'} and video_target == primary_video_track_id(project):
+        if targets_primary:
             from .studio_caption_timeline import ensure_independent_captions, KEY
             from .studio_edit_sequence import EditSequenceRuntime
             working.cues = copy.deepcopy(project.cues)

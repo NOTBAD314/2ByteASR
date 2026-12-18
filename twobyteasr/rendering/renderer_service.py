@@ -510,7 +510,7 @@ class RendererService:
         """Swap the cue text on the loaded page without a reload (~50ms)."""
         result = self._live_request(
             {"type": "live_text", "text": str(text or ""), "speaker": str(speaker or ""),
-             "duration_ms": max(50, float(duration_ms)), "placement": placement or {}, "translation": str(translation or ""),
+             "duration_ms": max(1, float(duration_ms)), "placement": placement or {}, "translation": str(translation or ""),
              "prepared_cues": prepared_cues or []},
             timeout=timeout,
         )

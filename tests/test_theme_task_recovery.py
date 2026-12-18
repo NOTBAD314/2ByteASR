@@ -74,7 +74,9 @@ def test_nonstreaming_interface_reports_transport_then_complete_body(monkeypatch
     monkeypatch.setattr('requests.post',lambda *a,**kw:Response())
     events=[];diag={}
     assert request_chat('https://unit.test',{}, {},2,diag,lambda *a:events.append(a))=='正文'
-    assert events[0][0]=='transport'
+    kinds = [event[0] for event in events]
+    assert kinds[0] == 'request_started'
+    assert kinds.index('transport') < kinds.index('delta')
     assert any(k=='delta' and v=='正文' for k,v in events)
     assert not any(k in {'thinking','reasoning_summary'} for k,v in events)
     assert diag['protocol']=='chat_completions_json'
@@ -132,18 +134,23 @@ def test_deadline_expiring_inside_renderer_is_not_user_cancellation():
 
 
 @pytest.mark.parametrize('kind',['one_candidate','render_repair','implementation_completion'])
-def test_raw_artifact_stream_explicitly_disables_repeated_deepseek_thinking(monkeypatch,kind):
+def test_raw_artifact_stream_sends_the_thinking_the_design_asked_for(monkeypatch,kind):
+    # Until 2026-12-15 thinking was always off here. The user now picks a level for every stage (ADR
+    # 2026-12-15-ai-caption-authored-for-subject); off is only for an answer that was lost to thinking.
     from twobyteasr.providers.ai_providers import OpenAICompatibleProvider
-    provider=OpenAICompatibleProvider(dict(provider='deepseek',model='fixture',api_key='fixture',
+    provider=OpenAICompatibleProvider(dict(provider='deepseek',model='deepseek-v4-flash',api_key='fixture',
         url='https://api.deepseek.com/chat/completions',base_url='https://api.deepseek.com'))
     monkeypatch.setattr('twobyteasr.providers.provider_input_budget.prepare_input',lambda messages,**kw:(messages,{}))
     calls=[]
     def send(url,headers,body,*a,**kw):calls.append(body);return 'source artifact'
     monkeypatch.setattr('twobyteasr.providers.provider_stream.request_chat',send)
-    provider.complete([dict(role='user',content='retained direction')],json_schema=None,
-        on_stream_event=lambda *_:None,operation_kind='generate',input_scope={'kind':kind})
-    assert 'response_format' not in calls[0]
-    assert calls[0]['thinking']=={'type':'disabled'}
+    for level in ('high',False):
+        provider.complete([dict(role='user',content='retained direction')],json_schema=None,
+            on_stream_event=lambda *_:None,operation_kind='generate',input_scope={'kind':kind},
+            enable_thinking=level,reasoning_user_override=True)
+    assert all('response_format' not in body for body in calls)
+    assert [body['thinking']['type'] for body in calls]==['enabled','disabled']
+    assert calls[0]['reasoning_effort']=='high' and 'reasoning_effort' not in calls[1]
 
 
 def test_transient_recovery_uses_saved_direction_and_same_task_budget(tmp_path,monkeypatch):
@@ -184,12 +191,11 @@ def test_empty_preview_terminal_refresh_and_scroll_retention():
     from twobyteasr.caption_design.theme_concept_dialog import ThemeConceptDialog
     c=dict(id='A',name='方向',pending=True,technical_status='pending')
     d=ThemeConceptDialog([c],{})
-    assert d.primary.text()=='停止并保留'
+    assert d.primary.text()=='停止这一稿' and d.status.text()=='制作中'
     d.set_task_states({'A':{'status':'failed','error':'输出截断','stage':'output_incomplete'}})
-    assert '输出截断' in d.picture.text()
-    assert '已停止' in d.candidate_list.item(0).text()
-    assert d.primary.text()!='停止并保留'
-    assert '正在处理此方向' not in d.picture.text()
+    assert 'AI 写到一半就断了' in d.note.text.text() and '输出截断' in d.details['源码与诊断'].toPlainText()
+    assert d.status.text()=='没做完' and d.note.title.text()=='这一稿没做完'
+    assert d.primary.text()!='停止这一稿'
     d.close()
 
 
@@ -198,8 +204,8 @@ def test_restored_local_source_does_not_invent_a_remote_task_clock():
     app=QApplication.instance() or QApplication([])
     from twobyteasr.caption_design.theme_concept_dialog import ThemeConceptDialog
     d=ThemeConceptDialog([dict(id='A',name='本地作品',technical_status='ready',authored_theme={'name':'作品'})],{})
-    assert '源已保存' in d.status.text()
-    assert '准备任务' not in d.status.text() and '尚无作品正文' not in d.status.text()
+    assert d.status.text()=='等预览' and d.rail.steps.isHidden() and '已用' not in d.note.more.text()
+    assert '完整源码已保存' in d.details['生成记录'].toPlainText() and '尚无作品正文' not in d.details['生成记录'].toPlainText()
     d.close()
 
 

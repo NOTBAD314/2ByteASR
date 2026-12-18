@@ -23,7 +23,7 @@ from __future__ import annotations
 from .bunny_tools import Tool, ToolError, UndoRecord
 
 ORIGIN = '兔白（用户确认）'     # 「用户确认」 in the origin: the user pressed 「帮我做」 (learning_review)
-TASK_ROUNDS = 20
+from .bunny_progress import LIMIT as TASK_ROUNDS
 WEB_PER_QUESTION = 24
 WEB_RESULTS = 6
 PAGE_CHARS = 3500
@@ -558,9 +558,9 @@ def tools() -> list[Tool]:
              {'incremental': '补上最近版本的新词', 'full': '从零整理一整个词库'}, paid=True),
         Tool('term_task', '{"library": "原神"}', '术语库：看某个库最近一次补新词任务的进度和找到的新词', _term_task),
         Tool('web_search', '{"query": "绝区零 3.3 新角色"}', f'上网搜（DeepSeek 搜索，后台查）：标题、网址、摘要各 {WEB_RESULTS} 条；'
-             f'一题最多 {WEB_PER_QUESTION} 次。查新版本、官方译名、核对术语时用', _web_search, background=True),
+             f'一题最多 {WEB_PER_QUESTION} 次。查新版本、官方译名、核对术语时用', _web_search, background=True, paid=True),
         Tool('read_page', '{"url": "https://..."}', f'读一个网页的正文（DeepSeek，后台读，前 {PAGE_CHARS} 字），通常先 web_search 再读最相关的',
-             _read_page, background=True),
+             _read_page, background=True, paid=True),
         Tool('list_folder', '{"path": ""}', '授权文件夹：不填 path 列出小兔纸授权的文件夹，填了就列那个文件夹里的文件', _list_folder),
         Tool('search_files', '{"query": "任务报告", "path": ""}',
              '授权文件夹：按部分文件名搜索子文件夹，path 可限定搜索起点。', _search_files, background=True),
@@ -598,7 +598,7 @@ def tools() -> list[Tool]:
              '【修改】术语库快添：直接把小兔纸贴来的一段资料、错词对照表或括号别名拆成标准词条并拦截危险单字别名，等「帮我做」后批量写入，可撤销',
              _quick_capture_terms, edit=True, persistent=True),
         Tool('start_task', '{"goal": "把原神词库补完并体检", "steps": ["看现有词库", "上网查新角色", "提出要加的词"]}',
-             f'接到要好几步才能做完的大事时先叫它：这一题的轮数放宽到 {TASK_ROUNDS} 轮，并把步骤告诉小兔纸', _start_task),
+             f'接到要好几步才能做完的大事时先叫它：这一题的轮数上限为 {TASK_ROUNDS} 轮，并把步骤告诉小兔纸', _start_task),
     ]
 
 

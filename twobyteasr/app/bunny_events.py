@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 KEY = 'bunny_hints'
 MODES = ('all', 'errors', 'off')
 MODE_LABELS = {'all': '全部（做完、出错、小窍门都说）', 'errors': '只在出错时', 'off': '关闭（不主动说话）'}
-DEFAULTS = {'resident': True, 'mode': 'all', 'quiet_day': '', 'intro': False, 'closed': {}, 'place': None}
+DEFAULTS = {'resident': True, 'hide_in_studio': True, 'animate': True, 'mode': 'all', 'quiet_day': '', 'intro': False, 'closed': {}, 'place': None}
 MIN_GAP_S = 45.0             # between two hints of the everyday kind
 SESSION_CAP = 8              # everyday hints per start of the software
 CLOSED_TWICE_QUIET_S = 7 * 24 * 3600.0
@@ -46,63 +46,62 @@ class Hint:
 
 HINTS = {hint.key: hint for hint in (
     Hint('first_run',
-         ('小兔纸你好呀～我是 **兔白**，住在这个软件里陪你做字幕。不会用、找不到按钮、出了问题都可以问我；'
-          '不想让我待在这里，右键点我就能让我走开。',),
+         ('你好小兔纸，我是 **兔白**，住在这软件里陪你做字幕。不会用、找不到按钮或出了错都可以问我；不想我待着，右键点我就能走开。',),
          (('带我看看怎么用', '我第一次用，怎么从头做一份字幕？'), ('先不用', '')),
          cooldown_s=0, per_session=1, act='hello'),
     Hint('recognition_done',
-         ('识别做完啦～挺顺利的，直接导出或者去工作台微调都行。',
-          '^^好耶^^，字幕出来了。要不要我帮你先扫一遍有没有漏掉的？',
-          '搞定咯～我去角落歇会儿，你要看结果点进去就行。'),
+         ('识别好了，直接导出或者进工作台改都行。',
+          '^^好耶^^，字幕出来了，要不要我先扫一遍有没有漏的？',
+          '跑完了，我去边上歇会儿，结果点进去就能看。'),
          (('帮我检查字幕', '帮我检查一下这次的字幕'), ('接下来做什么？', '识别完成了，接下来该做什么？')),
          cooldown_s=120, per_session=4, mood='excited', act='cheer'),
     Hint('recognition_review',
-         ('识别做完啦～有 {count} 处想请你确认一下，==不是出错==哦，按 **R** 进审核模式就能逐条看。',
-          '跑完了！还有 {count} 处待复核的地方，按 **R** 进审核模式，1–4 键几下就过完。'),
+         ('识别好了，有 {count} 处想让你确认一下，==不是出错==，按 **R** 进审核模式逐条看就行。',
+          '跑完了！还有 {count} 处待复核，按 **R** 进审核模式，1–4 键很快能过完。'),
          (('带我去审核', '带我去审核模式，逐条确认需复核项'), ('为什么要复核？', '为什么会有需复核项？')),
          cooldown_s=120, per_session=4, mood='happy'),
     Hint('recognition_failed',
-         ('呜……这次识别没成功。先别乱折腾，让我翻下记录看看卡在哪一步吧。',
-          '识别没做成……真不是你的问题啦，要不我帮你查下原因？'),
+         ('这次识别没跑成。先别急着再点一次，我翻下记录看看卡在哪了。',
+          '识别失败了……不是你点错，要我帮你查下原因吗？'),
          (('帮我看看原因', '上次识别为什么失败？帮我查一下原因和解决办法'), ('知道了', '')),
          urgent=True, cooldown_s=60, per_session=6, mood='sorry', act='startled'),
     Hint('error_dialog',
-         ('兔白看到刚才跳出一个提示：「{title}」。看不懂的话可以问我。',),
+         ('刚才弹了个提示：「{title}」。看不懂直接问我。',),
          (('这是什么意思？', '刚才弹出的提示「{said}」是什么意思，该怎么办？'), ('没事', '')),
          urgent=True, cooldown_s=90, per_session=6, mood='surprised', act='startled'),
     Hint('idle_page',
          ('{tip}',),
          (), cooldown_s=900, per_session=3),
     Hint('no_text_ai',
-         ('兔白现在还没有 AI 脑袋，只能帮你找功能在哪里。设置好文字 AI，就能聊天、帮你查问题和动手操作了。',),
+         ('我现在还没接文字 AI，只能帮你找按钮在哪。配好文字 AI 就能聊天、查问题和直接动手干活了。',),
          (('怎么设置？', '怎么设置文字 AI？'), ('以后再说', '')),
          cooldown_s=24 * 3600.0, per_session=1),
     Hint('welcome_back',
-         ('欢迎回来～上次做到「{name}」，今天继续啃还是开新坑？',
-          '小兔纸上线啦！上次的「{name}」还热乎着呢，兔白帮你打开？'),
+         ('回来啦。上次做到「{name}」，接着弄还是开新的？',
+          '上次的「{name}」还留着呢，要我直接帮你打开吗？'),
          (('打开上次的工程', '帮我打开最近编辑的那个工程'), ('今天做新的', '')),
          cooldown_s=0, per_session=1, act='hello'),
     Hint('welcome_plain',
-         ('你来啦～兔白一直都在这边呢，今天也一起加油！', '嘿嘿，又见面咯！有事叫我，没事多跟我说说话呀～',
-          '叮咚～活力满满的小兔子兔白上线啦！'),
+         ('来了？我就在边上，开工吧。', '又见面了，有事叫我，没事聊两句也行。',
+          '兔白到位，今天做什么片子？'),
          (), cooldown_s=0, per_session=1, act='hello'),
     Hint('level_up',
          ('{line}',),
          (), cooldown_s=0, per_session=2, mood='shy', act='love'),
     Hint('mutter',
-         ('__……胡萝卜行动，今日进度 +0.01%__　啊，小兔纸你什么都没听到！',
-          '__偷偷啃一小口 Token……__　咳，没偷吃，在待命呢！',
-          '__要是全世界的视频都用兔白字幕……__　没、没什么，发会儿呆！',
-          '刚才数了下钥匙扣大军的人数……好像还是只有我一个。',
-          '__那排按钮排那么整齐，好想推倒一排玩玩呀……__ 咳，我在乖乖看着！',
-          '__光标怎么停着不动啦，好想追着它跳一跳哦……__',
-          '__等下忙完了，能不能顺手摸摸我的头呀……__',
-          '刚才差点把设置齿轮拧反了……还好自己拧回来了！',
-          '__要是今天全搞定，多啃一口零食不过分吧……__'),
+         ('__……胡萝卜行动，今日进度 +0.01%__　啊，你什么都没听见！',
+          '__偷偷啃一小口 Token……__　咳，没偷吃，在待命。',
+          '__要是全世界视频都用兔白字幕……__　没、没什么，走神了。',
+          '刚数了下钥匙扣大军……好像还是只有我一个。',
+          '__那排按钮好整齐，真想推倒一排……__ 咳，我乖着呢。',
+          '__光标停着不动了，好想跳上去踩一下……__',
+          '__等下忙完了，能顺手摸下头吗……__',
+          '刚差点把设置齿轮拧反，还好及时拧回来了。',
+          '__今天要是全搞定，多啃一口零食不过分吧……__'),
          (), cooldown_s=1800, per_session=2, mood='teasing', act='smirk'),
     Hint('late_night',
-         ('这么晚了还在弄呀……这段做完早点去睡，别熬太狠。',
-          '夜深了，盯屏幕太久眼睛会酸哦；做完这截去歇着吧。'),
+         ('这么晚了还在改啊……这段弄完早点睡，别熬太狠。',
+          '夜深了，盯屏幕久了眼睛酸，做完这截去歇着吧。'),
          (), cooldown_s=24 * 3600.0, per_session=1, mood='comfort', act='sleepy'),
 )}
 
@@ -115,8 +114,9 @@ def load() -> dict:
     stored = load_state().get(KEY)
     merged = dict(DEFAULTS, closed={})
     if isinstance(stored, dict):
-        if isinstance(stored.get('resident'), bool):
-            merged['resident'] = stored['resident']
+        for key in ('resident', 'hide_in_studio', 'animate'):
+            if isinstance(stored.get(key), bool):
+                merged[key] = stored[key]
         if stored.get('mode') in MODES:
             merged['mode'] = stored['mode']
         merged['quiet_day'] = str(stored.get('quiet_day') or '')
@@ -141,6 +141,26 @@ def save(values: dict) -> None:
 
 def today() -> str:
     return time.strftime('%Y-%m-%d')
+
+
+def auto_visible(window, values=None) -> bool:
+    """Only project loading and the editor opt out. The library is a normal page."""
+    prefs = load() if values is None else values
+    if not resident_wanted(prefs):
+        return False
+    if not prefs.get('hide_in_studio', True):
+        return True
+    loading = getattr(window, '_studio_loading_session', None)
+    if getattr(loading, 'state', '') in ('preparing', 'finishing', 'failed'):
+        return not getattr(loading, 'path', '')
+    studio = getattr(window, '_studio_page_instance', None)
+    pages = getattr(window, 'pages', None)
+    if studio is None or pages is None or pages.currentWidget() is not studio:
+        return True
+    layers = getattr(studio, 'workspace_layers', None)
+    if layers is not None:
+        return layers.currentWidget() is getattr(studio, 'studio_empty', None)
+    return getattr(studio, 'project', None) is None
 
 
 def resident_wanted(values: dict | None = None) -> bool:

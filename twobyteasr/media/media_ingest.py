@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import time
 import unicodedata
@@ -51,6 +52,24 @@ class MediaIngestResult:
     subtitle_candidates: tuple[str, ...] = ()
     subtitle_bundle: dict | None = None
     subtitle_error: str = ""
+    # 2026-12-14: 'yes' transparency the app keeps, 'lost' (VP8/VP9 WebM) dropped by the built-in decoder
+    pixel_format: str = ""
+    alpha: str = ""
+
+
+ALPHA_LOST_NOTICE = ("「{name}」带透明通道，但它是 WebM（VP8/VP9），兔白字幕内置的解码器读不到这种透明，"
+                     "透明的地方会变成黑色。要叠加透明画面，请导出成 FFV1（.mkv，像素格式 bgra 或 yuva444p）"
+                     "或 ProRes 4444（.mov）。")
+
+
+def alpha_notice(name: str, alpha: str) -> str:
+    """A plain warning for a file whose transparency will not survive, else ''."""
+    return ALPHA_LOST_NOTICE.format(name=name) if alpha == "lost" else ""
+
+
+def alpha_notices(results) -> str:
+    """The warnings of a batch of ingest results, one line each."""
+    return "\n".join(filter(None, (alpha_notice(Path(r.source_path).name, r.alpha) for r in results)))
 
 
 def _normalized_stem(value: str) -> str:
@@ -66,13 +85,12 @@ def discover_same_stem_xml(media_path: str | Path) -> tuple[tuple[str, ...], str
     if not media.parent.is_dir():
         return (), ""
     wanted = _normalized_stem(media.stem)
-    candidates = tuple(
-        str(path.resolve())
-        for path in sorted(media.parent.iterdir(), key=lambda item: item.name.casefold())
-        if path.is_file()
-        and path.suffix.casefold() == ".xml"
-        and _normalized_stem(path.stem) == wanted
-    )
+    # Only candidate XML files need a path object or a filesystem query.
+    with os.scandir(media.parent) as entries:
+        matches = [Path(entry.path) for entry in entries
+                   if entry.name.casefold().endswith(".xml") and Path(entry.name).suffix
+                   and _normalized_stem(Path(entry.name).stem) == wanted and entry.is_file()]
+    candidates = tuple(str(path.resolve()) for path in sorted(matches, key=lambda p: p.name.casefold()))
     return candidates, candidates[0] if len(candidates) == 1 else ""
 
 
@@ -149,6 +167,8 @@ def ingest_media(
             subtitle_candidates=subtitle_candidates,
             subtitle_bundle=subtitle_bundle,
             subtitle_error=subtitle_error,
+            pixel_format=str(identity.get("pixel_format") or ""),
+            alpha=str(identity.get("alpha") or ""),
         )
     except Exception as exc:
         return MediaIngestResult(
@@ -178,7 +198,10 @@ def result_matches_request(
 
 
 __all__ = [
+    "ALPHA_LOST_NOTICE",
     "MediaIngestResult",
+    "alpha_notice",
+    "alpha_notices",
     "discover_same_stem_xml",
     "ingest_media",
     "result_matches_request",

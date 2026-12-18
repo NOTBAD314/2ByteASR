@@ -56,6 +56,9 @@ def grouping_rule_identity(legacy, context=None):
              'review_policy': review_policy}
     from .polish_input_windows import MAX_SECONDS, MAX_CHARACTERS
     rules['polish_input_limits'] = [MAX_SECONDS, MAX_CHARACTERS]
+    from . import mai_boundaries
+    if mai_boundaries.enabled(context, legacy):
+        rules['mai_pauses'] = mai_boundaries.PAUSE_VERSION
     if editor_enabled(context):
         rules['grouping_editor'] = PROMPT_VERSION
     if getattr(legacy, 'FIRERED_ASR_BACKEND', None) == 'local':
@@ -852,6 +855,10 @@ class LongMediaPipeline:
                 firered_tokens=tokens,speech_regions=speech,protect_all_source_boundaries=False,
                 cache_context=cache,use_ai=self.text_plan.group,provider_snapshot=context.provider_snapshot,
                 **group_kwargs),segments,self.legacy,context,self.text_plan.group))
+        from . import mai_boundaries
+        if context.task_language == 'zh' and mai_boundaries.enabled(context, self.legacy):
+            last_good_result.optional(lambda: mai_boundaries.repair_pauses(cues, segments, self.audio, self.legacy),
+                                      cues, self.legacy, step='mai_pauses')
         last_good_result.optional(lambda: audit_cues(
             cues, segments, guard, 'ai_grouping' if self.text_plan.group else 'local_grouping',
             self.legacy.record_run_event), cues, self.legacy, step='speaker_audit')

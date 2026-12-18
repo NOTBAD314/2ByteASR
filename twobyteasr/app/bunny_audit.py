@@ -52,6 +52,10 @@ def outcome_of(receipt: str) -> str:
     text = str(receipt or '')
     if '还没做' in text:
         return 'pending'
+    if '：已派发' in text:
+        return 'dispatched'
+    if '：成功' in text and (text.startswith('- ui_set(') or text.startswith('- ui_press(')):
+        return 'control'
     return 'ok' if '：成功' in text else 'failed'
 
 
@@ -103,7 +107,7 @@ def clear() -> None:
         pass
 
 
-WORDS = {'ok': '做成了', 'failed': '没做成', 'pending': '等「帮我做」'}
+WORDS = {'control':'只操作了界面，未确认保存','dispatched':'已派发，需核对结果','ok': '做成了', 'failed': '没做成', 'pending': '等「帮我做」'}
 
 
 def _recent(_window, args) -> str:

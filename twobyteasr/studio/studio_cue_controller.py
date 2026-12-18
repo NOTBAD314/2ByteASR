@@ -108,7 +108,7 @@ class StudioCueController:
     # old selection, not what a gap click at this point is about.
     EDIT_TARGET_REACH_MS = 10_000
 
-    def resolve_edit_target(self, milliseconds: int):
+    def resolve_edit_target(self, milliseconds: int, *, speaker_only=''):
         """Q/W target from the playhead alone (2026-10-11).
 
         Inside a caption: that caption (overlaps: current track first, then
@@ -130,7 +130,8 @@ class StudioCueController:
         def eligible(cue):
             return (cue.id in lookup_for_runtime(runtime) and cue.end_ms > cue.start_ms
                     and cue.speaker_id not in locked and cue.speaker_id not in hidden
-                    and visibility.get(cue.speaker_id, True))
+                    and visibility.get(cue.speaker_id, True)
+                    and (not speaker_only or cue.speaker_id == speaker_only))
         header = getattr(timeline, 'selected_track_header', None)
         speaker = (header[1] if header and header[0] == 'subtitle'
                    else getattr(self.session, 'preferred_subtitle_speaker', ''))
@@ -424,6 +425,12 @@ class StudioCueController:
             return
         if scope.active_id:
             page.timeline.selected_video_clip_id = ''
+            page.timeline.selected_segment_id = ''
+            page.timeline.selected_segment_ids.clear()
+            page.timeline.selected_audio_clip_ids.clear()
+            page.timeline._unified_selection = False
+            page.timeline.selected_transition_id = ''
+            page.timeline.selected_clip_edge = None
             page.timeline.selected_track_header = None
         self.session.selected_cue_id = scope.active_id or ''
         remember = getattr(page, '_remember_subtitle_navigation', None)
@@ -618,7 +625,7 @@ class StudioCueController:
 
     def _request_style_selection(self, scope=None):
         page = self.page
-        from ..caption_style.studio_style_controller import _VisibleRefresh
+        from ..caption_style.studio_style_controller import _VisibleRefresh, motion_refresh
         panel = getattr(page,'_selection_style_panel',None)
         if panel is None:
             return page._load_style_inspector(selection_scope=scope)
@@ -627,9 +634,7 @@ class StudioCueController:
         page._style_selection_refresh.request()
         if hasattr(page,'motion_panel') and hasattr(page.style_controller,'_motion_workflow'):
             page.style_controller._motion_workflow.load(binding_only=True)
-            if not hasattr(page,'_motion_selection_refresh'):
-                page._motion_selection_refresh = _VisibleRefresh(page.motion_panel,page.style_controller._motion_workflow.load)
-            page._motion_selection_refresh.request()
+            motion_refresh(page).request()
         transform = getattr(page,'caption_transform_panel',None)
         if transform is not None:
             transform._needs_refresh = True
@@ -732,6 +737,10 @@ class StudioCueController:
             # Subtitle and video transforms are separate selection domains.
             # A subtitle selection must retire the video canvas handles.
             page.timeline.selected_video_clip_id = ""
+            page.timeline.selected_segment_id = ''
+            page.timeline.selected_segment_ids.clear()
+            page.timeline.selected_transition_id = ''
+            page.timeline.selected_clip_edge = None
             compositor = getattr(page, "video_compositor", None)
             if compositor is not None:
                 compositor.set_selected_clip("")
@@ -1765,28 +1774,39 @@ class StudioCueController:
         timeline = self.page.timeline
         header = getattr(timeline, 'selected_track_header', None)
         return bool(getattr(timeline, 'selected_video_clip_id', '')
+                    or getattr(timeline, 'selected_audio_clip_ids', ())
                     or (header and header[0] in {'video', 'audio'}))
 
     @observed('cue.ripple_qw')
     def trim_to_playhead(self, edge: str) -> None:
-        """Q/W in one press: resolve the target, edit its boundary, refresh.
+        """A manual caption target is deliberate; playback highlight is not.
 
-        A caption the user clicked (and has not moved away from) is kept.
-        Otherwise the caption under / nearest to the playhead is resolved,
-        shown as the selection, and edited in this same key press. Video
-        mode (a selected clip or video track) keeps the video ripple.
+        A chosen sound clip standing on its own gets its own end moved; nothing else does.
         """
         project = self.session.project
         if not project:
             return
+        timeline = self.page.timeline
+        if any(getattr(timeline, gesture, None) for gesture in ('_clip_drag', '_group_drag', '_drag', '_razor_drag')):
+            return  # Finish the live gesture before editing its input geometry.
         cue = self.explicit_edit_target()
-        if cue is None and not self._video_edit_mode():
-            cue = self.resolve_edit_target(int(self.page.timeline.playhead_ms))
+        if cue is None and self.page._trim_audio_to_playhead(edge):
+            return
+        header = getattr(timeline, 'selected_track_header', None)
+        subtitle_lane = header[1] if header and header[0] == 'subtitle' else ''
+        subtitle_context = bool(subtitle_lane or getattr(self.page, '_review_mode', False))
+        media_present = any(track.clips for tracks in (project.video_tracks, project.audio_tracks)
+                            for track in tracks)
+        if cue is None and not self._video_edit_mode() and (subtitle_context or not media_present):
+            cue = self.resolve_edit_target(int(timeline.playhead_ms), speaker_only=subtitle_lane)
             if cue is not None:
                 self.session.observed_playhead_target_id = cue.id
                 self.session.playhead_target_id = cue.id
                 self._mirror_clock_selection(cue.id)
                 cue = self.session._cue_lookup.get(cue.id) or cue
+            elif subtitle_context:
+                bind_text(self.page.save_state, '当前字幕轨没有可调整的字幕')
+                return
         if cue is None:
             self.page._ripple_video_to_playhead(edge)
             return
@@ -1813,6 +1833,7 @@ class StudioCueController:
         header = getattr(page.timeline, 'selected_track_header', None)
         if (not getattr(page, '_manual_selection_hold', False)
                 or getattr(page.timeline, 'selected_video_clip_id', '')
+                or getattr(page.timeline, 'selected_audio_clip_ids', ())
                 or (header and header[0] != 'subtitle')):
             return None
         return self.session._cue_lookup.get(self.session.selected_cue_id)
@@ -2078,7 +2099,7 @@ class StudioCueController:
         if not project:
             return
         selected_segments = set(self.page.timeline.selected_segment_ids)
-        if selected_segments:
+        if selected_segments and not (getattr(self.page, '_manual_selection_hold', False) and not self.page.timeline.selected_video_clip_id):
             sequence = sequence_of(project)
             targets = [
                 segment.id

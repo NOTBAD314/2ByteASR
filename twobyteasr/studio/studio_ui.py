@@ -571,12 +571,15 @@ class SubtitleStudioPage(
                 if (delta.touches(DirtyDomain.SEQUENCE_STRUCTURE)
                         and not delta.touches(CUE_DOMAINS | DirtyDomain.PROJECT_METADATA)
                         and self.project.render_settings.get('_cue_domain') == 'timeline'):
-                    caption_token = (id(self.project.cues), runtime.language_source_revision - 1)
+                    from ..projects.document_read import read_records_only
+                    caption_token = (id(read_records_only(self.project)), runtime.language_source_revision - 1)
                 self.timeline.refresh_media_graph(unchanged_caption_token=caption_token,runtime=runtime)
                 self._media_graph_refreshed = (id(self.project), delta.revision)
             if hasattr(self, "media_pool_panel"):
                 self.media_pool_panel.refresh(self.project)
-            if delta.touches(DirtyDomain.MEDIA_POOL):
+            # Primary ingest resets the waveform caches and schedules the
+            # first job after binding the new source to the timeline.
+            if delta.touches(DirtyDomain.MEDIA_POOL) and delta.action_id != "media_ingest_ready":
                 self._generate_project_waveforms()
             if hasattr(self, "video") and hasattr(self, "timeline"):
                 self._refresh_edit_playback_state()
@@ -800,6 +803,8 @@ class SubtitleStudioPage(
         self._selection_latency = SelectionLatencyTrace()
         self._loop_enabled = False
         self._loop_region_ms: tuple[int, int] | None = None
+        self._loop_cue_id = ''
+        self._cue_loop_entered = False
         self._cue_lookup: dict[str, StudioCue] = {}
         self._subtitle_track_visibility: dict[str, bool] = {}
         self._manual_text_baselines: dict[str, str] = {}
@@ -1461,11 +1466,16 @@ class SubtitleStudioPage(
             "play_pause": self._toggle_playback,
             "selection_tool": lambda: self._set_timeline_tool("selection"),
             "track_forward_tool": lambda: self._set_timeline_tool("track_forward"),
+            "match_frame": self._match_frame,
+            "audio_transition_quick": lambda: self._apply_default_transition("audio"),
             "video_transition": lambda: self._apply_default_transition("video"),
             "audio_transition": lambda: self._apply_default_transition("audio"),
             "razor_tool": lambda: self._set_timeline_tool("razor"),
             "split_at_playhead": self._split_video_at_playhead,
             "freeze_frame": self._freeze_frame_at_playhead,
+            "frame_hold": lambda: self._frame_hold('hold'),
+            "insert_frame_hold": lambda: self._frame_hold('insert'),
+            "paste_attributes": self._paste_attributes,
             "merge_tool": lambda: self._set_timeline_tool("merge"),
             "object_mask_tool": lambda: self._set_timeline_tool("object_mask"),
             "trim_start": lambda: self._trim_to_playhead("start"),
@@ -1476,6 +1486,7 @@ class SubtitleStudioPage(
             "add_marker": self._add_timeline_marker,
             "add_io_candidate": self._add_io_candidate,
             "delete": self._delete_current,
+            "ripple_delete": self._ripple_delete,
             "undo": self._undo_interactive,
             "redo": self._redo_interactive,
             "redo_alt": self._redo_interactive,
@@ -1501,7 +1512,8 @@ class SubtitleStudioPage(
             "skip_review": self._skip_current_review,
             "exit_review": self._exit_review,
             "add_subtitle": self._add_subtitle_at_playhead,
-            "track_gain": self._show_track_gain,
+            "track_gain": self._show_gain,
+            "track_mixer": self._show_track_gain,
             # 2026-10-13: formerly hard-wired in the dispatcher, now rebindable.
             "edit_at_playhead": self._shortcut_edit_at_playhead,
             "select_all": self._shortcut_select_all,
@@ -1914,6 +1926,11 @@ class SubtitleStudioPage(
             target_in_page = watched is self or (
                 isinstance(watched, QWidget) and self.isAncestorOf(watched)
             )
+            if not target_in_page and watched is self.window() and QApplication.focusWidget() is None:
+                from .shortcut_registry import normalize
+                key = QKeySequence(event.keyCombination()).toString(QKeySequence.SequenceFormat.PortableText)
+                target_in_page = (not getattr(self, '_review_mode', False)
+                                  and self._shortcut_lookup.get(normalize(key)) in {'trim_start', 'trim_end'})
             active_for_page = active is self.window() or (
                 active is None
                 and app is not None
@@ -1932,6 +1949,7 @@ class SubtitleStudioPage(
                 and active_for_page
                 and not watched_is_editor
                 and not self._editing_has_focus()
+                and not (event.key() == Qt.Key.Key_Escape and self._focus_owns_key('Esc'))
             ):
                 from .caption_clipboard import handle_key as caption_key
                 if caption_key(self, event):
@@ -2014,6 +2032,12 @@ class SubtitleStudioPage(
             self._native_shortcut_claim = identity
         return handled
 
+    @staticmethod
+    def _focus_owns_key(sequence):
+        """A focused widget with ``owns_shortcut`` keeps the keys it answers True for."""
+        owns = getattr(QApplication.focusWidget(), 'owns_shortcut', None)
+        return callable(owns) and owns(sequence)
+
     def _dispatch_shortcut_sequence(self, sequence: str) -> bool:
         """One key press → at most one command, from the shared registry.
 
@@ -2044,6 +2068,8 @@ class SubtitleStudioPage(
         from .picture_editor_keys import picture_editor_owns
         if picture_editor_owns(self, sequence):
             return False  # a tool on the picture (crop shape, 形状 tools) takes this key through Qt
+        if self._focus_owns_key(sequence):
+            return False  # the focused list walks with it (the 动效 page's text view)
         source_monitor = getattr(self, 'source_monitor', None)
         if source_monitor is not None and source_monitor.dispatch(sequence):
             return True
@@ -2322,12 +2348,13 @@ class SubtitleStudioPage(
             return
         from .studio_shortcuts import ShortcutSettingsPanel
         previous = (self.context_panel.isVisible(), self.upper_splitter.sizes(), QApplication.focusWidget())
+        places = self.panel_layout.state()
         panel = ShortcutSettingsPanel(self._shortcut_values, self.context_stack)
         self._shortcut_settings_panel = panel
         opened_with = dict(panel.values())
         self.context_stack.addWidget(panel)
         self.context_stack.setCurrentWidget(panel)
-        self.context_panel.show()
+        self.panel_layout.reveal_tools()
         self.context_expand_button.setChecked(True)
 
         def finish(save=False):
@@ -2345,8 +2372,7 @@ class SubtitleStudioPage(
             self.context_stack.removeWidget(panel)
             self._shortcut_settings_panel = None
             panel.deleteLater()
-            self.context_panel.setVisible(previous[0])
-            self.context_expand_button.setChecked(previous[0])
+            self.panel_layout.put_back(places)          # closed, behind the other panel's tab, or open as it was
             if self.upper_splitter.sizes() != previous[1]:
                 self.upper_splitter.setSizes(previous[1])
             if previous[2] is not None:
@@ -2629,7 +2655,7 @@ class SubtitleStudioPage(
     def _reset_studio_layout_preferences(self) -> None:
         if self.project:
             self.project.studio_state.pop("layout", None)
-            self._apply_default_workspace_layout()
+        self.panel_layout.use('default')
 
     def _properties_panel(self) -> QWidget:
         panel = QWidget()
@@ -2667,19 +2693,20 @@ class SubtitleStudioPage(
         return self.cue_controller.smart_align_selected()
 
     def _toggle_loop_current(self) -> None:
-        if not self.project or not self.selected_cue_id:
-            return
         if self._loop_enabled:
-            self._loop_enabled = False
-            self._loop_region_ms = None
+            self._stop_current_cue_loop('toggle')
+            return
+        cue_id = self.selected_cue_id
+        cue = (self.timeline._timeline_cue_by_id.get(cue_id) or self._cue_lookup.get(cue_id)
+               if self.project and cue_id else None)
+        if cue is None:
             self.loop_cue_button.setChecked(False)
             return
-        cue = self._cue_lookup.get(self.selected_cue_id)
-        if cue is None:
-            return
-        self._loop_region_ms = loop_region(cue, duration_ms=self.project.media.duration_ms)
+        self._loop_cue_id = cue.id
+        self._loop_region_ms = loop_region(cue, duration_ms=timeline_duration_ms(self.project))
         self._loop_enabled = True
         self.loop_cue_button.setChecked(True)
+        self._studio_trace('CUE_LOOP_STARTED', cue_id=cue.id, region_ms=self._loop_region_ms)
         self._seek(self._loop_region_ms[0] / 1000.0)
         self._show_studio_hint(tr('循环试听 {value0} - {value1}', value0=_format_ms(self._loop_region_ms[0]), value1=_format_ms(self._loop_region_ms[1])))
 
@@ -2970,10 +2997,12 @@ class SubtitleStudioPage(
         return generation
 
     def _sync_loop_region_after_cue_change(self, cue_id: str) -> None:
-        if self._loop_enabled and cue_id == self.selected_cue_id and self.project:
-            cue = self._cue_lookup.get(cue_id)
-            if cue is not None:
-                self._loop_region_ms = loop_region(cue, duration_ms=self.project.media.duration_ms)
+        if self._loop_enabled and cue_id == self._loop_cue_id and self.project:
+            cue = self.timeline._timeline_cue_by_id.get(cue_id) or self._cue_lookup.get(cue_id)
+            if cue is None:
+                self._stop_current_cue_loop('cue_removed')
+            else:
+                self._loop_region_ms = loop_region(cue, duration_ms=timeline_duration_ms(self.project))
 
     def _studio_speaker_name(self, speaker_id: str) -> str:
         return _speaker_name(self.project, speaker_id)
@@ -3153,9 +3182,13 @@ class SubtitleStudioPage(
         mark('translate')
         translate_selected(self, merge=merge)
 
+    def _match_frame(self, clip_id='', time_ms=None):
+        from .studio_source_monitor import match_frame
+        return match_frame(self, clip_id, time_ms)
+
     def _apply_default_transition(self,media):
         from .studio_transition_ui import apply_default
-        apply_default(self,media)
+        apply_default(self,media,from_clip=True)
 
     def _move_selected_clip_group(self,selection,delta):
         from ..timeline.studio_selection import move_selection_command
@@ -3190,6 +3223,10 @@ class SubtitleStudioPage(
             return
         self.undo_stack.push(command)
         self.timeline._publish_clip_selection(command.copied_selection)
+
+    def _ripple_delete(self) -> None:
+        from .studio_shortcut_actions import ripple_delete
+        ripple_delete(self)
 
     def _delete_current(self) -> None:
         if self._editing_has_focus():return
@@ -3313,6 +3350,7 @@ class SubtitleStudioPage(
             self._autosave_timer.start(max(1, round(delay * 1000)))
             return
         self._capture_studio_state()
+        self._last_autosave_view = (id(self.project), self._live_view_fields())
         if not self._autosave_worker_running:
             self._autosave_deadline.mark_started()
             bind_text(self.save_state, translate('正在自动保存…', current_language()))
@@ -3462,41 +3500,42 @@ class SubtitleStudioPage(
                 self._capture_studio_view_fields()
 
     def _capture_studio_view_fields(self) -> None:
-        from .studio_context_tabs import context_tab_state
         from ..projects.save_ownership import capture_view_fields
+        capture_view_fields(self.project, self._live_view_fields())
+
+    def _live_view_fields(self) -> dict:
+        from .studio_context_tabs import context_tab_state
         duration = timeline_duration_ms(self.project) or max(
             (cue.end_ms for cue in self.project.cues), default=1
         )
         visible = max(1, self.timeline.visible_duration_ms)
-        capture_view_fields(self.project,
-            {
-                "last_selected_cue": self.selected_cue_id,
-                "playhead_ms": self.timeline.playhead_ms,
-                "zoom": max(.01, duration / visible),
-                "timeline_view": {"mode": self.timeline._view_mode, "duration_ms": visible},
-                "scroll_ms": self.timeline.visible_start_ms,
-                "bilingual_mode": self.bilingual_button.isChecked(),
-                "follow_playhead": self.follow_playhead_toggle.isChecked(),
-                "timeline_snap_enabled": bool(self.timeline.snap_enabled),
-                "timeline_tool": self.timeline.tool_mode,
-                # 2026-09-18 VIII：三类轨高独立持久化（右侧 rail / 分界线拖动共享）。
-                "timeline_track_heights": self.timeline.track_heights(),
-                "layout": {
-                    "upper_sizes": self.upper_splitter.sizes(),
-                    "workspace_sizes": (self.timeline.puppet_rows.divided() if self.timeline.puppet_rows is not None
-                                        else self.workspace_splitter.sizes()),
-                    "center_sizes": self.center_splitter.sizes(),
-                    "context_collapsed": not self.context_panel.isVisible(),
-                    # Keep the legacy numeric meaning for older readers; new
-                    # readers restore by stable identity after tab removal.
-                    **context_tab_state(self._last_context_tab),
-                    "cue_list_visible": self.source_tabs.isVisible(),
-                    "editor_visible": self.cue_editor.isVisible(),
-                    "context_visible": self.context_panel.isVisible(),
-                    "editor_fields": dict(self._editor_field_visibility),
-                },
-            }
-        )
+        return {
+            "last_selected_cue": self.selected_cue_id,
+            "playhead_ms": self.timeline.playhead_ms,
+            "zoom": max(.01, duration / visible),
+            "timeline_view": {"mode": self.timeline._view_mode, "duration_ms": visible},
+            "scroll_ms": self.timeline.visible_start_ms,
+            "bilingual_mode": self.bilingual_button.isChecked(),
+            "follow_playhead": self.follow_playhead_toggle.isChecked(),
+            "timeline_snap_enabled": bool(self.timeline.snap_enabled),
+            "timeline_tool": self.timeline.tool_mode,
+            # 2026-09-18 VIII：三类轨高独立持久化（右侧 rail / 分界线拖动共享）。
+            "timeline_track_heights": self.timeline.track_heights(),
+            "layout": {
+                "upper_sizes": self.panel_layout.project_sizes(),
+                "workspace_sizes": (self.timeline.puppet_rows.divided() if self.timeline.puppet_rows is not None
+                                    else self.workspace_splitter.sizes()),
+                "center_sizes": self.center_splitter.sizes(),
+                "context_collapsed": not self.context_panel.isVisible(),
+                # Keep the legacy numeric meaning for older readers; new
+                # readers restore by stable identity after tab removal.
+                **context_tab_state(self._last_context_tab),
+                "cue_list_visible": self.source_tabs.isVisible(),
+                "editor_visible": self.cue_editor.isVisible(),
+                "context_visible": self.context_panel.isVisible(),
+                "editor_fields": dict(self._editor_field_visibility),
+            },
+        }
 
     def _toggle_drawer(self, index: int) -> None:
         self._last_context_tab = max(0, min(self.context_drawer.count() - 1, int(index)))
@@ -3514,7 +3553,7 @@ class SubtitleStudioPage(
         self._show_context_panel_now()
 
     def _show_context_panel_now(self, reveal: bool = False) -> None:
-        self.context_panel.show()
+        self.panel_layout.reveal_tools()
         self.context_drawer.setCurrentIndex(self._last_context_tab)
         self.context_expand_button.setChecked(True)
         action = getattr(self, "workspace_actions", {}).get("context")
@@ -3523,7 +3562,7 @@ class SubtitleStudioPage(
             action.setChecked(True)
             action.blockSignals(False)
         sizes = self.upper_splitter.sizes()
-        if len(sizes) == 3 and sizes[2] < 370:
+        if len(sizes) == 3 and sizes[2] < 370 and self.upper_splitter.widget(2) is self.context_panel:
             total = max(1110, sum(sizes))
             left = max(380, sizes[0])
             context = min(430, max(380, round(total * 0.22)))
@@ -3630,8 +3669,9 @@ class SubtitleStudioPage(
         visible = bool(visible)
         if panel == "cue_list":
             from ..design.transitions import stop_panel_motion, transfer_panel_visibility
-            if animate:
-                transfer_panel_visibility(self.source_tabs, 'left', visible,
+            side = self.panel_layout.slide_side('list')        # None beside the tracks or as a tab: it just appears
+            if animate and side:
+                transfer_panel_visibility(self.source_tabs, side, visible,
                                           lambda: self.source_tabs.setVisible(visible))
             else:
                 stop_panel_motion(self.source_tabs)
@@ -3944,6 +3984,8 @@ class SubtitleStudioPage(
             from .studio_translation_edit import edit_translation
             menu.addAction(tr("添加／编辑译文"), lambda: edit_translation(self, cue_id))
             menu.addSeparator()
+            from .clip_attributes_ui import add_caption_menu
+            add_caption_menu(self, menu)                  # 复制 / 粘贴属性 (2026-12-16)
         from .translation_actions import add_actions
         add_actions(self, menu)
         menu.addAction(_icon("fa5s.cut"), "拆分当前字幕", self._split_current)
@@ -4404,6 +4446,9 @@ class SubtitleStudioPage(
         if getattr(self, '_caption_split_session', None) is not None:
             self._cancel_bound_caption_editor(trigger='page_close')
         self._close_requested = True
+        if getattr(self, '_shot_review', None) is not None:
+            from .shot_review_ui import dispose
+            dispose(self)
         from ..projects.persistence_queue import retire_autosave_session
         retire_autosave_session(self)
         # 2026-12-04 (user): the SAM 2.1 object mask worker is NOT stopped here any more. This runs

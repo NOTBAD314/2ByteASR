@@ -2,7 +2,8 @@
 
 A large picture of the film at the playhead with the bar (switch the chapter under the picture), the
 three choices changed most (titles, playhead, bar height) under it; beside it 「AI 设计」 (one sentence
-and/or a reference picture, three looks per request: ``chapter_bar_ai.design_looks``), the 12 built-in
+and/or a reference picture, three looks with drawings of their own per request, thinking as hard as
+「思考强度」 says: ``chapter_bar_ai.design_looks``), the 12 built-in
 looks and 「我的外观」 on one screen. A click on any look previews it; 「套用」 writes it (one undo step).
 
 「更多细调」 (2026-12-10, with step ③'s new design) puts the drawer ``chapter_bar_tuning.LookTuning`` in
@@ -13,8 +14,9 @@ three choices under the picture it changes the look being previewed, else it wri
 from __future__ import annotations
 
 from pathlib import Path
+import time
 
-from PySide6.QtCore import QSettings, QSize, Qt
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
                                QLabel, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
@@ -29,7 +31,7 @@ from .chapter_wizard import AiJob, FramePreview, error_text, open_ai_settings, s
 QUICK_PLAYHEADS = (('发光圆点', 'dot'), ('竖线', 'line'), ('胶囊', 'capsule'), ('三角', 'triangle'), ('文字', 'text'),
                    ('兔白', 'bunny'), ('自己的图…', 'image'), ('不显示', 'none'))
 COLUMNS = 4
-CANDIDATE_THUMB = (190, 56)
+CANDIDATE_THUMB = (440, 72)      # wide: a design's drawings run along the whole bar
 TILE = QSize(112, 38)
 
 
@@ -121,13 +123,16 @@ class CandidateCard(QFrame):
         self.name, self.values = name, values
         self.setObjectName('cwCandidate')
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(8, 8, 10, 8)
-        row.setSpacing(10)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(8, 8, 8, 8)
+        box.setSpacing(6)
         picture = QLabel()
         picture.setPixmap(QPixmap.fromImage(looks.thumbnail(values, *CANDIDATE_THUMB)))
         picture.setFixedSize(*CANDIDATE_THUMB)
-        row.addWidget(picture)
+        box.addWidget(picture)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        box.addLayout(row)
         column = QVBoxLayout()
         column.setSpacing(2)
         self.title = QLabel(f'{index + 1} · {name}')
@@ -160,9 +165,13 @@ class LookStep(QWidget):
         from ..design.soft_widgets import SegmentedControl
         self.wizard, self.controller = wizard, wizard.controller
         self.make_provider = None               # tests and the real-window check put a fake model here
+        self.look_up = None                     # … and what the subject looks like (no network)
         self.reference = None                   # QImage
         self.candidates: list[CandidateCard] = []
         self._job = None
+        self._clock = QTimer(self)
+        self._clock.setInterval(1000)
+        self._clock.timeout.connect(self._show_progress)
         self._filling = False
         row = QHBoxLayout(self)
         row.setContentsMargins(20, 16, 20, 16)
@@ -277,12 +286,17 @@ class LookStep(QWidget):
         title = QLabel()
         title.setObjectName('cwHeading')
         bind_text(title, '✨ AI 设计')
+        bind_text(title, '用设置里的文字 AI（润色）', property='toolTip')
         head.addWidget(title)
         head.addStretch(1)
         note = QLabel()
-        note.setObjectName('cwMuted')
-        bind_text(note, '用设置里的文字 AI（润色）')
+        note.setObjectName('cwField')
+        bind_text(note, '思考强度')
         head.addWidget(note)
+        from .design_effort_ui import effort_combo
+        self.effort = effort_combo(ai, 'chapter')
+        self.effort.setFixedHeight(28)
+        head.addWidget(self.effort)
         box.addLayout(head)
         self.ai_input = ReferenceInput(self.set_reference)
         self.ai_input.setObjectName('cwInput')
@@ -531,29 +545,55 @@ class LookStep(QWidget):
             return
         self.settings_button.hide()
         from ..caption_design.studio_ai import GLOBAL_PROVIDER_REGISTRY
+        from ..caption_design import subject_references
         from . import chapter_bar_ai
         settings = GLOBAL_PROVIDER_REGISTRY.settings()
+        look_up, effort, film_size = self.look_up, self.effort.currentData(), self.wizard.film_size
         current = self.wizard.shown(1)
         titles = [row['title'] for row in self.controller.stored()['chapters']]
         picture = QImage(self.reference) if self.reference is not None else None
         make = self.make_provider
 
-        def work(cancelled, _report):
+        def work(cancelled, report):
             reference = {}
             if picture is not None:
                 from ..app.bunny_vision import support
-                reference = chapter_bar_ai.reference_of(picture, can_see=support(settings)[0])
-            found = chapter_bar_ai.design_looks(text, current, titles=titles, reference=reference,
+                from ..runtime_paths import user_data_root
+                reference = chapter_bar_ai.reference_of(picture, can_see=support(settings)[0],
+                                                        folder=user_data_root() / 'chapter-bar')
+            notes = ''
+            if text and (look_up is not None or subject_references.enabled()):
+                report(('looking', 0))
+                notes = (look_up or subject_references.subject_notes)(text, cancelled=cancelled)
+            report(('thinking', 0))
+            found = chapter_bar_ai.design_looks(text, current, titles=titles, reference=reference, notes=notes,
+                                                film_size=film_size, effort=effort,
                                                 provider=make(settings) if make else None,
-                                                runtime_settings=settings, cancel_check=cancelled)
+                                                runtime_settings=settings, cancel_check=cancelled,
+                                                progress=lambda stage, count: report((stage, count)))
             return found, 'picture' in reference
 
-        self._job = AiJob(self, work, self._finished, name='chapter-wizard-ai-looks')
+        self._began, self._stage = time.monotonic(), ('thinking', 0)
+        self._job = AiJob(self, work, self._finished, on_progress=self._progress, name='chapter-wizard-ai-looks')
         bind_text(self.ai_button, '取消')
-        bind_text(self.status, 'AI 正在设计 3 套…')
+        self._clock.start()
+        self._show_progress()
+
+    def _progress(self, stage):
+        if stage != self._stage:
+            self._stage = stage
+            self._show_progress()
+
+    def _show_progress(self):
+        """What the model is doing and for how long: a careful design takes minutes."""
+        stage, count = self._stage
+        words = {'looking': '正在查题材长什么样…（{time}）', 'drawing': 'AI 正在画第 {count} 套，共 3 套…（{time}）'}.get(
+            stage, 'AI 正在构思 3 套…（{time}）')
+        bind_text(self.status, words, count=count, time=clock(int((time.monotonic() - self._began) * 1000)))
 
     def _finished(self, kind, value):
         self._job = None
+        self._clock.stop()
         bind_text(self.ai_button, '生成 3 套')
         if kind == 'cancelled':
             bind_text(self.status, '已取消。')

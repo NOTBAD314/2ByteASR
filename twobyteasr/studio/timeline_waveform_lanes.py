@@ -8,6 +8,7 @@ from __future__ import annotations
 from .studio_track_header import CONTENT_LEFT, CONTROL_LEFT, paint_button, paint_track_tag, paint_track_title
 from collections import OrderedDict
 import os
+import re
 from pathlib import Path
 from time import perf_counter
 from PySide6.QtCore import QPointF, QRectF, QTimer, Qt
@@ -39,6 +40,48 @@ def _resolved_source(path: str) -> str:
             _RESOLVED_SOURCES.clear()
         _RESOLVED_SOURCES[path] = resolved
     return resolved
+
+
+def envelope_at_gain(path: QPainterPath, gain_db: float) -> QPainterPath:
+    """A unit envelope (``waveform_db_heights``) as the same sound looks ``gain_db`` louder.
+
+    2026-12-15 (user): the waveform follows the track's volume. The heights are a dB scale, so a
+    louder sound is the same shape moved away from the middle: two tracks that sound equally loud
+    are drawn equally tall, whatever their files were. Silence stays flat; 0 dBFS is the lane's edge.
+    The envelope keeps nothing under the scale's floor, so the hiss just above it is raised gradually.
+    """
+    shift = float(gain_db) / WAVEFORM_FLOOR_DB
+    if abs(shift) < 1e-4 or path.isEmpty():
+        return path
+    import numpy as np
+    points = path.toFillPolygon()
+    ys = np.fromiter((point.y() for point in points), float, len(points))
+    heights = np.abs(ys)
+    raised = shift * np.minimum(1., heights / .15) if shift > 0 else shift
+    heights = np.clip(heights + raised, 0., 1.) * np.sign(ys)
+    moved = QPainterPath()
+    moved.addPolygon(QPolygonF([QPointF(point.x(), y) for point, y in zip(points, heights.tolist())]))
+    moved.closeSubpath()
+    return moved
+
+
+def _gained(timeline, path: QPainterPath) -> QPainterPath:
+    """``envelope_at_gain`` for the lane being painted (``_waveform_gain_db``: its track's volume and
+    the clip's own); a tile is moved once per volume, not per paint."""
+    gain = round(float(getattr(timeline, '_waveform_gain_db', 0.)), 2)
+    if not gain or path.isEmpty():
+        return path
+    moved = getattr(timeline, '_waveform_gained', None)
+    if moved is None:
+        moved = timeline._waveform_gained = OrderedDict()
+    held = moved.get((id(path), gain))
+    if held is None or held[0] is not path:
+        held = moved[id(path), gain] = path, envelope_at_gain(path, gain)
+        while len(moved) > 96:
+            moved.popitem(last=False)
+    else:
+        moved.move_to_end((id(path), gain))
+    return held[1]
 
 
 def waveform_cache_slot(asset_id: str, audio_stream: int = 0) -> str:
@@ -281,21 +324,21 @@ class TimelineWaveformLanesMixin:
                                 clip = QPainterPath()
                                 clip.addRect(QRectF((a-old_in)/old_scale,-2,(b-a)/old_scale,4))
                                 scale = QTransform.fromScale(old_scale/ms_per_px,rect.height()*.36)
-                                pieces.append((scale.map(old_path.intersected(clip)),left+(old_in-source_in)/ms_per_px))
+                                pieces.append((scale.map(_gained(self, old_path).intersected(clip)),left+(old_in-source_in)/ms_per_px))
                                 if lo < a: remaining.append((lo,a))
                                 if b < hi: remaining.append((b,hi))
                             gaps = remaining
                             if not gaps: break
                         continue
                     shown.move_to_end(shown_key)
-                    pieces.append((to_lane.map(previous), float(left) + (start - float(source_in)) / ms_per_px))
+                    pieces.append((to_lane.map(_gained(self, previous)), float(left) + (start - float(source_in)) / ms_per_px))
                     continue
                 built = self._build_waveform_envelope(cache, start, end, max(1, round((end - start) / ms_per_px)),
                                                       (end - start) / ms_per_px, rect.height(), amplitude=1.0)
                 if built is None:
                     previous = shown.get(shown_key)
                     if previous is not None:
-                        pieces.append((to_lane.map(previous), float(left) + (start - float(source_in)) / ms_per_px))
+                        pieces.append((to_lane.map(_gained(self, previous)), float(left) + (start - float(source_in)) / ms_per_px))
                     continue
                 path, stats, complete = built
                 if complete:
@@ -313,7 +356,7 @@ class TimelineWaveformLanesMixin:
             shown.move_to_end(shown_key)
             while len(shown) > 192:
                 shown.popitem(last=False)
-            pieces.append((to_lane.map(path), float(left) + (start - float(source_in)) / ms_per_px))
+            pieces.append((to_lane.map(_gained(self, path)), float(left) + (start - float(source_in)) / ms_per_px))
         return pieces
 
     def _waveform_tile_ready(self, epoch, key, cache, result):
@@ -366,24 +409,19 @@ class TimelineWaveformLanesMixin:
         amplitude = height * 0.36 if amplitude is None else float(amplitude)
         heights = waveform_db_heights
         stride = max(1, int(np.ceil(len(pairs) / max(1, pixels / 2))))
-        span = max(1e-6, float(source_out) - float(source_in))
-        expected_buckets = max(1.0, span / _level.milliseconds_per_frame)
-        x_scale = max(1.0, width) / expected_buckets
-        # 2026-10-24: a stream that starts after the window start (a dub
-        # track beginning 3 s into the file) has no samples before its
-        # origin; its first bucket belongs at the origin, not at x = 0.
-        origin = float(getattr(getattr(cache, "metadata", None), "sample_timeline_origin_ms", 0.0) or 0.0)
-        lead_px = max(0.0, origin - float(source_in)) * max(1.0, width) / span
-        if lead_px:
-            expected_buckets = max(1.0, (float(source_out) - origin) / _level.milliseconds_per_frame)
         indices = np.arange(0, len(pairs), stride)
-        highs = heights(np.maximum.reduceat(pairs[:, 1], indices))
-        lows = heights(np.minimum.reduceat(pairs[:, 0], indices))
-        xs = (lead_px + indices * x_scale).tolist()
-        upper = [QPointF(x, -v * amplitude) for x, v in zip(xs, highs.tolist())]
-        lower = [QPointF(x, v * amplitude) for x, v in zip(xs, lows.tolist())]
-        if not upper:
-            return None
+        highs = heights(np.maximum.reduceat(pairs[:, 1], indices)).tolist()
+        lows = heights(np.minimum.reduceat(pairs[:, 0], indices)).tolist()
+        # Each bucket at its own source time, outer edges included: a stream that starts after the window
+        # (a dub track 3 s into the file) begins at its origin, and two tiles meet without a gap that looks
+        # like a cut in the sound (2026-10-24, 2026-12-18).
+        from .waveform_tiles import bucket_geometry
+        middles, first_x, last_x = bucket_geometry(cache, _level, source_in, source_out, width, len(pairs), indices)
+        xs = [first_x, *middles.tolist(), last_x]
+        highs = [highs[0], *highs, highs[-1]]
+        lows = [lows[0], *lows, lows[-1]]
+        upper = [QPointF(x, -v * amplitude) for x, v in zip(xs, highs)]
+        lower = [QPointF(x, v * amplitude) for x, v in zip(xs, lows)]
         envelope = QPainterPath()
         envelope.addPolygon(QPolygonF(upper + list(reversed(lower))))
         envelope.closeSubpath()
@@ -450,16 +488,22 @@ class TimelineWaveformLanesMixin:
         # 2026-11-23 (header draft B): [A2] 音轨  +0.0 dB on the shared card;
         # the stream caption (language/name) replaces 音轨 when there is one.
         # The volume moved here from the label that sat on the waveform.
-        from ..timeline.studio_track_gain import track_gain_db
+        from .timeline_track_gain import shown_gain
 
         caption = self._audio_lane_caption(track)
         toggle = self._stream_toggle_rect(audio_id, rect)
         right = (toggle.left() - 4) if not toggle.isNull() else CONTROL_LEFT - 6
-        x = paint_track_tag(painter, palette, str(audio_id), CONTENT_LEFT, rect.center().y()) + 7
+        # A lane made by a tool (separated stems, a dub) has a long id nobody should read: 「A」 and its own name.
+        numbered = len(str(audio_id)) <= 4
+        x = paint_track_tag(painter, palette, str(audio_id) if numbered else 'A', CONTENT_LEFT, rect.center().y()) + 7
+        if not caption and not numbered and track is not None:
+            caption = re.sub(r'^\W+', '', track.name)         # without its coloured dot
         try:
-            gain = f"{track_gain_db(self.project, audio_id):+.1f} dB" if self.project else ""
+            gain = f"{shown_gain(self, audio_id):+.1f} dB" if self.project else ""
         except (KeyError, ValueError, AttributeError):
             gain = ""
+        if not numbered and gain == '+0.0 dB':
+            gain = ''                                           # its name needs the room
         paint_track_title(painter, palette, x, right, rect,
                           str(caption) if caption else tr("音轨"), detail=gain)
         if not toggle.isNull():
@@ -496,13 +540,8 @@ class TimelineWaveformLanesMixin:
         snapshot = painting_snapshot(self._clip_drag)
         tracks = {track.id: track for track in (snapshot[1] if snapshot else self.project.audio_tracks)} if self.project else {}
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
-        video_for_audio = {
-            group.audio_track_id: group.video_track_id
-            for group in self.project.av_track_groups
-        } if self.project else {}
-        from ..timeline.studio_media_pool import audio_master_track_id
-
-        master_video_id = audio_master_track_id(self.project) if self.project else ""
+        linked_groups = {group.id for group in self.project.av_track_groups if group.linked} if self.project else set()
+        pictures = {clip.id for lane in self.project.video_tracks for clip in lane.clips} if self.project else set()
         visible_start = int(self.visible_start_ms)
         visible_end = visible_start + int(self.visible_duration_ms)
         patch = self._static_patch_rect
@@ -515,7 +554,6 @@ class TimelineWaveformLanesMixin:
             locked = bool(track and track.locked)
             if in_header:
                 self._paint_audio_lane_label(painter, palette, audio_id, track, rect)
-            video_id = video_for_audio.get(audio_id, "")
             soloed = bool(track and getattr(track, "soloed", False))
             for action, icon_name in (
                 ("muted", "fa5s.volume-mute" if muted else "fa5s.volume-up"),
@@ -551,23 +589,18 @@ class TimelineWaveformLanesMixin:
                 self._content_right() - self.TRACK_HEADER_WIDTH,
                 rect.height(),
             ))
-            # 2026-11-23 (timeline redesign): draft E audio cards, a source
-            # tint strong enough to pair with the video clip above and the
-            # waveform in the source colour, lighter past the decoded edge.
-            # A razor cut inside one source gets a draft B bridge (drawn
-            # first); a cut between sources sits flush with a draft D seam
-            # and a two-colour knot on the video/audio boundary.
-            from .media_clip_folder import (
-                audio_bridge_colors, clip_shape, media_colors, paint_audio_card,
-                paint_cut_bridge, paint_cut_knot, paint_cut_seam,
-            )
+            # 2026-12-17 (draft D): flush cards in the source's tint, the waveform in its colour, a
+            # crease at every cut; sound on its own carries its name above the waveform, sound that
+            # follows a picture leaves the name to the picture (``audio_clip_trim.owner``'s rule).
+            from .media_clip_folder import (CREASE_THIN, card_band, clip_shape, format_clip_duration, media_colors,
+                                            paint_audio_card, paint_clip_name, paint_cut_crease)
             by_out = {int(item.timeline_out_ms): item for item in track.clips}
             by_in = {int(item.timeline_in_ms): item for item in track.clips}
+            card_top, card_height = card_band(rect)
 
-            def split(before, after):
-                return (before.asset_id == after.asset_id
-                        and before.stream_index == after.stream_index
-                        and int(before.source_out_ms) == int(after.source_in_ms))
+            def follows_picture(item):
+                return (item.linked_video_clip_id in pictures
+                        and (item.link_group_id in linked_groups or track.stream_ordinal >= 0))
 
             colors_for_asset = {}
             def clip_colors(item):
@@ -578,7 +611,9 @@ class TimelineWaveformLanesMixin:
                         offline=item_asset is None or bool(item_asset.offline))
                 return colors_for_asset[item.asset_id]
 
-            source_cuts = []
+            cuts = []
+            from .timeline_track_gain import shown_gain
+            lane_gain = shown_gain(self, str(audio_id)) if self.project else 0.
             content_right = self._content_right()
             first_cut = self._x_to_time(self.TRACK_HEADER_WIDTH - 20) - 1
             last_cut = self._x_to_time(content_right + 20) + 1
@@ -592,13 +627,8 @@ class TimelineWaveformLanesMixin:
                 x = self._time_to_x(clip.timeline_in_ms)
                 if previous is None or previous is clip or x < self.TRACK_HEADER_WIDTH - 20 or x > content_right + 20:
                     continue
-                if not split(previous, clip):
-                    if self.TRACK_HEADER_WIDTH <= x <= content_right:
-                        source_cuts.append((x,previous,clip))
-                    continue
-                before, after = audio_bridge_colors(palette, clip_colors(previous), clip_colors(clip))
-                paint_cut_bridge(painter, x, rect.top() + 4, rect.height() - 8, before, after,
-                                 continuous=True)
+                cuts.append((x, min(x - self._time_to_x(previous.timeline_in_ms),
+                                    self._time_to_x(clip.timeline_out_ms) - x) < CREASE_THIN))
             for clip in track.clips:
                 overlap_in = max(visible_start, int(clip.timeline_in_ms))
                 overlap_out = min(visible_end, int(clip.timeline_out_ms))
@@ -612,16 +642,18 @@ class TimelineWaveformLanesMixin:
                 following = by_in.get(int(clip.timeline_out_ms))
                 previous = None if previous is clip else previous
                 following = None if following is clip else following
-                split_left = previous is not None and split(previous, clip)
-                split_right = following is not None and split(clip, following)
                 shape = clip_shape(
                     self._time_to_x(clip.timeline_in_ms), self._time_to_x(clip.timeline_out_ms),
-                    rect.top() + 4, rect.height() - 8, self.TRACK_HEADER_WIDTH, self._content_right(),
-                    join_left=split_left, join_right=split_right,
-                    flush_left=previous is not None and not split_left,
-                    flush_right=following is not None and not split_right)
+                    card_top, card_height, self.TRACK_HEADER_WIDTH, self._content_right(),
+                    flush_left=previous is not None, flush_right=following is not None)
                 silhouette = shape.path()
                 paint_audio_card(painter, shape, colors)
+                named = not follows_picture(clip) and paint_clip_name(
+                    painter, shape, colors, asset.display_name if asset else tr('素材缺失'),
+                    format_clip_duration(clip.timeline_out_ms - clip.timeline_in_ms),
+                    self.TRACK_HEADER_WIDTH, self._content_right(), shade=False)
+                # Under its name the waveform has the rest of the card to itself.
+                wave = QRectF(rect.left(), card_top + 14, rect.width(), card_height - 14) if named else rect
                 painter.save()
                 painter.setClipPath(silhouette, Qt.ClipOperation.IntersectClip)
                 # Each lane draws its own stream, never another lane's copy.
@@ -638,7 +670,7 @@ class TimelineWaveformLanesMixin:
                     self._spectrogram_tiles.paint(painter, asset, clip.stream_index,
                                                  source_in, source_out, left, right, rect)
                 cache = self.waveform_cache_for_source(asset.canonical_source, clip.stream_index) if self.waveform_visible else None
-                center = rect.center().y()
+                center = wave.center().y()
                 if self.waveform_visible:
                     guide = QColor(colors.ink)
                     guide.setAlphaF(0.35)
@@ -653,8 +685,10 @@ class TimelineWaveformLanesMixin:
                     source_in,
                     source_out,
                 )
+                self._waveform_gain_db = (lane_gain + float(getattr(clip, 'gain_db', 0.) or 0.)
+                                          + (getattr(self, '_clip_gain_previews', None) or {}).get(clip.id, 0.))
                 pieces = self._waveform_envelope_tiles(
-                    cache, source_in, source_out, left, right, rect,
+                    cache, source_in, source_out, left, right, wave,
                     int(clip.source_in_ms), int(clip.source_out_ms))
                 if not pieces:
                     painter.restore()
@@ -666,9 +700,9 @@ class TimelineWaveformLanesMixin:
                     span = max(1e-6, float(source_out) - float(source_in))
                     decoded_x = max(left, min(right, left + (coverage - float(source_in)) * (right - left) / span))
                 detail = QColor(colors.ink)
-                detail.setAlphaF(0.58)
+                detail.setAlphaF(0.88 if palette.dark else 0.72)
                 overview = QColor(colors.ink)
-                overview.setAlphaF(0.22)
+                overview.setAlphaF(0.28)
                 painter.setPen(Qt.PenStyle.NoPen)
                 # The min/max envelope already samples physical-width bins.
                 # Coverage antialiasing of its dense zig-zag polygon dominates
@@ -693,15 +727,10 @@ class TimelineWaveformLanesMixin:
                     stats.setdefault('waveforms', []).append(dict(self._last_waveform_envelope_stats))
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, antialias)
                 painter.restore()
-            for x, previous, clip in source_cuts:
-                paint_cut_seam(painter, palette, x, rect.top() + 4, rect.height() - 8)
+            for x, thin in cuts:
+                if self.TRACK_HEADER_WIDTH <= x <= content_right:
+                    paint_cut_crease(painter, palette, x, card_top, card_height, thin=thin)
             painter.restore()
-            above = self._video_track_rects().get(video_id) if video_id else None
-            if above is not None and abs(above.bottom() - rect.top()) < 1.5:
-                for x, previous, clip in source_cuts:
-                    if x >= self.TRACK_HEADER_WIDTH + 6:
-                        paint_cut_knot(painter, palette, x, rect.top(),
-                                       clip_colors(previous).ink, clip_colors(clip).ink)
             painter.setPen(QPen(mix(palette.grid_minor, palette.background, 0.4), 1))
             painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
         painter.restore()

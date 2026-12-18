@@ -259,7 +259,7 @@ class TimelineHitTestingMixin:
         }
         self._refresh_razor_preview()
 
-    def _start_razor_drag(self, cue_id: str, x: float) -> None:
+    def _start_razor_drag(self, cue_id: str, x: float, modifiers=None) -> None:
         hover = self._razor_hover or {}
         pointer_ms = self._x_to_time(x)
         if hover.get('cue_id') == cue_id and abs(float(hover.get('pointer_x', x + 2)) - x) <= 1:
@@ -270,7 +270,7 @@ class TimelineHitTestingMixin:
             "origin_x": x,
             "pressed_ms": pointer_ms,
             "split_ms": pointer_ms,
-            "bypass_snap": bool(hover.get("bypass_snap")),
+            "bypass_snap": bool(hover.get("bypass_snap")) if modifiers is None else bool(modifiers & Qt.AltModifier),
             "moved": False,
         }
         self.interaction_changed.emit(True)
@@ -280,38 +280,51 @@ class TimelineHitTestingMixin:
         if not self.snap_enabled or self._snap_bypass:
             self._snap_target = None
             return int(value)
+        from ..timeline.studio_snap_policy import SAME_LANE_PX, SnapPoint, rank
         content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
-        threshold_ms = 8.0 * self.visible_duration_ms / content_width
-        held = self._snap_target
-        if self._drag and held and abs(held["time"]-value) <= threshold_ms*1.75 and self._valid_snap(held["time"], moving_id):
-            return held["time"]
-        self._snap_target = None
-        candidates = [(self.playhead_ms, "播放头", "", "")]
+        threshold = SAME_LANE_PX * self.visible_duration_ms / content_width
+        held, self._snap_target = self._snap_target, None
+        original = self._drag_originals.get(moving_id) if self._drag else None
+        speaker = (self._drag_speaker_preview or original.speaker_id) if original else ''
+        lane = ('subtitle', speaker) if speaker else None
+        candidates = [SnapPoint(self.playhead_ms, '播放头')]
+        from .shot_overlay import near
+        candidates.extend(SnapPoint(t, label) for t, label in near(self, value, threshold * 1.75))
         if self.project:
-            for cue in self._cues_intersecting(value - threshold_ms * 2, value + threshold_ms * 2):
+            for cue in self._cues_intersecting(value - threshold * 2, value + threshold * 2):
                 if cue.id != moving_id and cue.id not in self._drag_originals:
                     name = _speaker_name(self.project, cue.speaker_id)
-                    candidates.extend(((cue.start_ms, f"{name} 轨 · 字幕开头", cue.id, "left"),
-                                       (cue.end_ms, f"{name} 轨 · 字幕结尾", cue.id, "right")))
-            for track in [*self.project.video_tracks, *self.project.audio_tracks]:
-                for clip in track.clips:
-                    candidates.extend(((clip.timeline_in_ms, f"{track.name or track.id} 素材开头", "", ""),
-                                       (clip.timeline_out_ms, f"{track.name or track.id} 素材结尾", "", "")))
+                    source = ('subtitle', cue.speaker_id)
+                    candidates.extend((SnapPoint(cue.start_ms, f'{name} 轨 · 字幕开头', source, cue.id, 'left'),
+                                       SnapPoint(cue.end_ms, f'{name} 轨 · 字幕结尾', source, cue.id, 'right')))
+            from ..timeline.media_lane_index import index_for
+            for kind, tracks in (('video', self.project.video_tracks), ('audio', self.project.audio_tracks)):
+                for track in tracks:
+                    for time, clip, ending in index_for(self.project, track).near(value, threshold * 1.75):
+                        candidates.append(SnapPoint(time, f"{track.name or track.id} 素材{'结尾' if ending else '开头'}",
+                                                    (kind, track.id)))
             sequence = sequence_of(self.project)
             if sequence:
                 if not self.project.video_tracks:
                     for segment in sequence.segments:
-                        candidates.extend(((segment.timeline_in_ms, "V1 视频切点", "", ""),
-                                           (segment.timeline_out_ms, "V1 视频切点", "", "")))
+                        candidates.extend((SnapPoint(segment.timeline_in_ms, 'V1 视频切点'),
+                                           SnapPoint(segment.timeline_out_ms, 'V1 视频切点')))
                 for marker in sequence.markers:
-                    candidates.append((marker.time_ms, f"标记 {marker.label}", "", ""))
-        candidates = [item for item in candidates if self.visible_start_ms <= item[0] <= self.visible_start_ms + self.visible_duration_ms
-                      and self._valid_snap(item[0], moving_id)]
-        nearest = min(candidates, key=lambda item: abs(item[0] - value), default=None)
-        if nearest and abs(nearest[0] - value) <= threshold_ms:
+                    candidates.append(SnapPoint(marker.time_ms, f'标记 {marker.label}'))
+        options = []
+        moving = (lane, moving_id)
+        for target in candidates:
+            if not self.visible_start_ms <= target.time <= self.visible_start_ms + self.visible_duration_ms:
+                continue
+            priority = rank(target, value, lane, threshold, held=held if self._drag else None,
+                            moving_edge=moving, release=1.75)
+            if priority is not None and self._valid_snap(target.time, moving_id):
+                options.append((priority, target))
+        if options:
+            nearest = min(options, key=lambda item: item[0])[1]
             if self._drag:
-                self._snap_target = dict(time=nearest[0], label=nearest[1], cue_id=nearest[2], edge=nearest[3])
-            return nearest[0]
+                self._snap_target = nearest.guide(moving)
+            return nearest.time
         return value
 
     def _valid_snap(self, target, moving_id):
@@ -322,7 +335,9 @@ class TimelineHitTestingMixin:
             return False
         mode = self._drag[1]
         edge = original.end_ms if mode == "right" else original.start_ms
-        proposed = preview_intervals(self._drag_originals, moving_id, mode, target-edge)
+        proposed = preview_intervals(self._drag_originals, moving_id, mode, target-edge,
+                                     target_speaker=self._drag_speaker_preview,
+                                     speaker_rows=self._speaker_rows(), locked_speakers=self.locked_speakers)
         anchor = proposed[moving_id]
         if (anchor.end_ms if mode == "right" else anchor.start_ms) != target:
             return False  # minimum duration / zero boundary clipped the target
@@ -453,7 +468,11 @@ class TimelineHitTestingMixin:
             self._refresh_merge_preview()
 
     def _transition_at(self,point):
-        return next((t for t,rect in self._transition_rects() if rect.contains(point)),None)
+        if point.x() < self.TRACK_HEADER_WIDTH or point.y() < self.RULER_HEIGHT:
+            return None
+        hits = [(not rect.contains(point), (rect.center() - point).manhattanLength(), item)
+                for item, rect in self._transition_rects() if rect.adjusted(-4, -3, 4, 3).contains(point)]
+        return min(hits, key=lambda row: row[:2])[2] if hits else None
 
     def _selection_at_rect(self, rect):
         from ..timeline.studio_selection import ClipSelection, expand_linked_selection
@@ -487,8 +506,12 @@ class TimelineHitTestingMixin:
         return ('subtitle',speaker),cue.id if cue else '',cue.start_ms if cue else time
 
     def _caption_seam_at(self, point):
+        # A scrolled caption row may geometrically extend under the ruler
+        # or pinned media. Only the clipped caption viewport can own a seam.
+        if point.x() < self.TRACK_HEADER_WIDTH or not self._track_viewport().contains(point):
+            return None
         speaker = self._speaker_at(point)
-        if not speaker or speaker in self.locked_speakers or point.x() < self.TRACK_HEADER_WIDTH:
+        if not speaker or speaker in self.locked_speakers:
             return None
         cues = sorted((c for c in self._cues_by_start if c.speaker_id == speaker), key=lambda c:(c.start_ms,c.end_ms))
         candidates = []

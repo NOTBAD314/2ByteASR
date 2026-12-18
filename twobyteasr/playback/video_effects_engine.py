@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
+from .transition_motion import MOTIONS, angle as move_angle, ease, render as render_motion, spec as motion_spec, swap
 from .video_effects_catalog import CATALOG, sample_parameters
 
 
@@ -186,7 +187,19 @@ def _signal(key, image, params, phase, previous):
     elif key in ('jlitch', 'digital_glitch'):
         band = max(2, height // (23 if key == 'jlitch' else 9))
         rows = math.ceil(height / band)
-        shifts = ((rng.random(rows) - .5) * (rng.random(rows) > .38)).repeat(band)[:height, None] * amount
+        shifts = ((rng.random(rows) - .5) * (rng.random(rows) > .38))[:, None] * amount
+        if key == 'jlitch' and array.shape[2] == 3:
+            # All rows in a band share the same x samples. Keep the float32
+            # normalized axis and round each column, including half-pixel ties.
+            output = np.empty_like(array)
+            for channel, axis in enumerate((xpos + shifts * .55 + .012 * amount,
+                                            xpos + shifts * .4, xpos - shifts * .16)):
+                columns = np.rint(axis * (width - 1)).astype(np.int32) % width
+                for i, indices in enumerate(columns):
+                    block = slice(i * band, (i + 1) * band)
+                    output[block, :, channel] = array[block, :, channel][:, indices]
+            return Image.fromarray(output)
+        shifts = shifts.repeat(band, axis=0)[:height]
         shifted = _sample(array, xpos + shifts * .4, ypos, True)
         if key == 'jlitch':
             shifted = _joined(_sample(array, xpos + shifts * .55 + .012 * amount, ypos, True), shifted,
@@ -821,32 +834,9 @@ def _wipe_field(name, xpos, ypos, amount):
 def _move_layer(name, image, incoming, progress, values):
     xpos, ypos = _axes(image.size); array = np.asarray(image)
     extent = progress if not incoming else progress-1
-    pulse = math.sin(math.pi*progress); power = values['amount']; angle = math.radians(values['angle'])
+    pulse = math.sin(math.pi*progress); power = values['amount']; angle = move_angle(values)
     shift = extent*(.55+.45*power); horizontal, vertical = math.cos(angle), math.sin(angle)
-    scale, rotation, aspect, offset = 1., 0., 1., (0.,0.)
-    if name in ('impact_push','impact_whip','travel_motion','stretch_slide'):
-        offset = (extent*horizontal,extent*vertical)
-        if name == 'impact_whip':
-            offset = (math.copysign(abs(extent)**.7,extent)*horizontal,extent*.22*vertical)
-            image = _blend(image, ImageChops.offset(image, round(image.width*.08*pulse*power), 0), .48)
-        if name == 'travel_motion': offset = (shift*.75*horizontal,shift*(.6+vertical*.4)); scale += .24*pulse
-        if name == 'stretch_slide': aspect += .8*pulse*power
-    elif name == 'impact_spin': rotation=extent*(1.6+power*2); scale+=pulse*.45
-    elif name == 'impact_zoom': scale=math.exp(extent*(.65+power))
-    elif name == 'spring_motion': offset=(shift*.25, extent*(.46+power*.2)+pulse*math.sin(progress*13)*.23)
-    elif name == 'pop_motion': scale=max(.08,1+extent*(.82+power*.1)+math.sin(progress*11)*pulse*.2)
-    elif name == 'shake_transition': offset=(math.sin(progress*51)*pulse*power*.16,math.cos(progress*73)*pulse*power*.085); scale+=.24*pulse
-    elif name == 'tween_transition': offset=(shift*.36*horizontal,shift*.25*vertical); rotation=extent*.27; scale+=extent*.34
-    elif name == 'pull_motion': scale=math.exp(-abs(extent)*(.85+power*.5))
-    elif name == 'film_roll': return _rgb(_sample(array,xpos+.014*np.sin(40*ypos)*pulse,ypos-extent*(1+power*.15),True))
-    elif name == 'roll_slide': rotation=extent*(.85+power); offset=(shift*.68,0)
-    elif name == 'motion_camera': rotation=extent*.38; scale=math.exp(abs(extent)*(.62+power)); offset=(shift*.42,shift*-.16)
-    elif name == 'flip_motion': aspect=max(.045,abs(math.cos(extent*math.pi/2))); offset=(shift*.31,0)
-    elif name == 'elastic_zoom_cut':
-        if incoming:
-            settle=min(1.,max(0.,(progress-.45)/.55)); scale=1+(.45+.3*power)*math.exp(-4.5*settle)*abs(math.cos(10*settle))
-        else: scale=1+(.9+.6*power)*progress*progress
-    elif name == 'rgb_whip':
+    if name == 'rgb_whip':
         along_x, along_y = horizontal, vertical*.22; reach=.12*pulse*power; split=.025*pulse*power
         start_x, start_y = xpos-extent*along_x, ypos-extent*along_y
         total=np.zeros((*array.shape[:2],3),np.float32); clear=_has_holes(image); edges=np.zeros_like(total)
@@ -872,27 +862,12 @@ def _move_layer(name, image, incoming, progress, values):
             pixels[...,:3]=np.where(on[...,None],pixels[...,:3],0)
             pixels[...,3]=np.where(on,pixels[...,3],array[...,3])
         return _rgb(pixels)
-    elif name in ('fold_motion','block_motion','split_slide','spin_3d','spinback_3d','roll_3d'):
-        if name == 'fold_motion':
-            side = np.where(xpos>.5,1.,-1.); coord = .5+(xpos-.5)/(1-.55*pulse); row=.5+(ypos-.5)*(1+.6*pulse*side*(xpos-.5)*2)
-        elif name == 'block_motion':
+    elif name in ('block_motion','split_slide'):
+        if name == 'block_motion':
             side=np.floor(xpos*6); coord=xpos; row=ypos+extent*np.sin(side*2.4+.7)*(.6+.3*power)
-        elif name == 'split_slide': coord=xpos + np.where(ypos>.5,1.,-1.)*shift*.75; row=ypos
-        elif name == 'spin_3d': coord=.5+(xpos-.5)/(1-.65*pulse); row=.5+(ypos-.5)*(1+(xpos-.5)*extent*1.4)
-        elif name == 'spinback_3d': coord=.5-(.5-xpos)*np.cos(extent*2.7)+extent*.35; row=.5+(ypos-.5)*(1+(xpos-.5)*extent*1.9)
-        else: coord=xpos+(ypos-.5)*extent*.26; row=ypos+np.sin(ypos*math.pi)*extent*(.2+.5*power)
-        pixels=_sample(array,coord,row,True).copy()
-        if name in ('fold_motion','spin_3d','roll_3d'):
-            shade=np.clip(1-.32*pulse*(xpos if name!='roll_3d' else 1-ypos),0,1)
-            pixels[...,:3]=_bytes(pixels[...,:3]*shade[...,None])
-        return _rgb(pixels)
-    else: raise KeyError(name)
-    if name not in ('impact_push','travel_motion','impact_whip','stretch_slide','tween_transition','elastic_zoom_cut'):
-        offset = (offset[0]+.09*extent*math.sin(angle),offset[1]+.05*extent*math.sin(angle))
-    transformed = _affine(image,scale,rotation,offset,aspect)
-    if not incoming:
-        return Image.alpha_composite(image, transformed)
-    return transformed
+        else: coord=xpos + np.where(ypos>.5,1.,-1.)*shift*.75; row=ypos
+        return _rgb(_sample(array,coord,row,True))
+    raise KeyError(name)
 
 
 def _optical_layer(name, image, incoming, progress, values):
@@ -959,10 +934,9 @@ def _optical_layer(name, image, incoming, progress, values):
 
 
 def move_mask(name, progress):
-    """How much of the incoming side a 运镜转场 lets through (``effect_shaders`` uses it too)."""
-    if name in ('impact_push','travel_motion','stretch_slide','impact_whip'): return min(1.,progress*7)
-    if name == 'elastic_zoom_cut': return min(1.,max(0.,(progress-.45)/.06))
+    """How much of the incoming side a 运镜转场 outside ``transition_motion.MOTIONS`` lets through (GPU too)."""
     if name == 'rgb_whip': return min(1.,max(0.,(progress-.38)/.24))
+    if name in ('block_motion','split_slide'): return swap(progress,width=.3)    # each side alone, not a double exposure
     if name == 'blinds_switch': return 1.
     return progress
 
@@ -975,6 +949,13 @@ def transition_layer(name, frame, incoming, progress, params=None, keyframes=Non
     if progress in (0.,1.):
         return image if incoming == bool(progress) else Image.new('RGBA',image.size)
     values=sample_parameters(preset,params,keyframes,progress); amount=values['amount']
+    if name in MOTIONS:
+        motion=motion_spec(name,incoming,progress,values,image.size)
+        image,mask=render_motion(image,motion),motion.mask
+        if incoming:
+            image.putalpha(_rgb(np.asarray(image.getchannel('A'),np.float32)*mask))
+        return image
+    progress=ease(name,preset.family,progress)
     xpos,ypos=_axes(image.size); pulse=math.sin(progress*math.pi)*amount
     mask=progress
     if preset.family=='move':
@@ -1038,7 +1019,7 @@ def to_qimage(image):
 
 def known_seams(records):
     return {row['id']: row['look'] for row in records if row.get('media') == 'video'
-            and row.get('edge') == 'seam' and isinstance(row.get('look'), dict)
+            and row.get('edge') in ('in', 'out', 'seam') and isinstance(row.get('look'), dict)
             and (preset := CATALOG.get(row['look'].get('id'))) and preset.kind == 'transition'}
 
 

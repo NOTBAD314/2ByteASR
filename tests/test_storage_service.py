@@ -219,3 +219,29 @@ def test_historical_log_needs_contract_and_explicit_adoption(service,monkeypatch
     expected=good.stat().st_size
     assert logs.clean(logs.scan(include_models=False).items).logical_removed_bytes==expected
     assert not good.exists() and unknown.exists()
+
+def test_studio_metadata_survives_stale_cache_registration(service):
+    studio = service.paths.user_data_root / "SubtitleStudioPreview"
+    backup = service.paths.user_data_root / "settings-backup"
+    service = StorageService(service.paths, roots=[studio, backup])
+    studio.mkdir()
+    backup.mkdir()
+    protected = [studio / name for name in (
+        "settings.json", "settings.json.last-good", "settings.json.lock", "library-index.json",
+    )] + [backup / "studio.json"]
+    for path in protected:
+        path.write_bytes(b"{}")
+        assert not service.register(path, "preview", producer="old")
+        with service._db() as db:
+            db.execute("INSERT INTO entries VALUES(?,?,?,?,?,?,?)",
+                       (str(path), "preview", "old", "", "local", "", time.time()))
+    preview = add(service, "preview.png")
+    scan = service.scan(include_models=False)
+    assert {i.path for i in scan.items if not i.manual_cleanable} == set(map(str, protected))
+    # Simulate a cleanup list scanned before metadata protection was introduced.
+    stale = [replace(i, category="preview", producer="old", reason="", rebuild="local")
+             for i in scan.items if i.path != str(preview)]
+    for automatic in (True, False):
+        assert len(service.clean(stale, automatic=automatic).skipped) == len(protected)
+    assert [r["path"] for r in service.clean(scan.items).deleted] == [str(preview)]
+    assert all(p.read_bytes() == b"{}" for p in protected)

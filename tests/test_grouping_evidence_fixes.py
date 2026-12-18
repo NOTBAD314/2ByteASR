@@ -31,7 +31,9 @@ def test_an_asr_boundary_with_a_real_pause_is_not_moved_into_a_word():
 def test_a_repeated_call_is_not_cut_in_the_middle():
     text = "这这次就学学聪明了影袭影袭影袭这次学聪明了伤害一样"
     assert inside_repeat_run(text, 11) and inside_repeat_run(text, 13) and not inside_repeat_run(text, 15)
-    cues = locally_repair_resegmented_cue(text, _uniform(168.75, 173.06, text))
+    from twobyteasr.subtitle_rules.language_rules import language_scope
+    with language_scope("zh"):
+        cues = locally_repair_resegmented_cue(text, _uniform(168.75, 173.06, text))
     assert [cue.text for cue in cues] == ["这这次就学学聪明了影袭影袭影袭", "这次学聪明了伤害一样"]
 
 

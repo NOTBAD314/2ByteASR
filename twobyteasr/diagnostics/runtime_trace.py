@@ -44,7 +44,9 @@ class RuntimeTraceWriter:
         event = str(event)
         raw = snapshot_fields(fields)
         instance = recorder()
-        if instance is not None:
+        # Watchdog already published the scrubbed support record. Keep the
+        # independent trace and ring, without a second unified-log entry.
+        if instance is not None and event not in {"GUI_STALL", "GUI_STALL_ONGOING", "GUI_HANG_DUMP"}:
             # The unified log redacts on its own writer thread. Same row as before:
             # a free-text ``message`` is never kept, a failure's reason stays readable
             # as failure_reason (2026-10-21) with paths, keys, URLs and e-mails redacted.

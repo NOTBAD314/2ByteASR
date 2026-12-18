@@ -3,7 +3,7 @@ import os
 import re
 from ..subtitle_rules.text_cleanup import clean_subtitle_text
 
-BUILTIN_GAME_PROFILES = ("洛克王国：世界", "绝区零")
+BUILTIN_GAME_PROFILES = ("洛克王国：世界", "绝区零", "白银之城")
 
 
 def runtime_game_identity(game_name):
@@ -19,6 +19,8 @@ def canonicalize_runtime_game_name(game_name):
         return "洛克王国：世界"
     if identity == "绝区零":
         return "绝区零"
+    if identity in {"白银之城", "silverpalace"}:
+        return "白银之城"
     return cleaned
 
 

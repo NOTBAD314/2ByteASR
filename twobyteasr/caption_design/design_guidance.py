@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 from functools import lru_cache
 
-VERSION = 'theme-identity-20260927.2'
+VERSION = 'theme-identity-20261216.2'
 
 
 @lru_cache(maxsize=16)
@@ -16,9 +16,11 @@ def load_design_guidance(raw_prompt, *, root=None):
         from ..runtime_paths import detect_install_root
         root = detect_install_root()
     directory = Path(root) / 'assets/design-skills'
-    names = ['abstract-caption.md']
+    # The craft of effect letters goes with every request (2026-12-15), the subject files by name.
+    names = ['abstract-caption.md', 'effect-lettering.md']
     text = str(raw_prompt).casefold()
-    if any(word in text for word in ('材质','冰','火','金属','木刻','crt','玻璃','foil','metal','frost','ice')):
+    from .material_intent import requested
+    if requested(text):
         names.append('material-caption.md')
     theme = 'user-defined'
     from .caption_style_reference import is_balatro
@@ -34,8 +36,14 @@ def load_design_guidance(raw_prompt, *, root=None):
         names.append('zelda-caption.md')
     elif any(word in text for word in ('初音', 'miku', 'hatsune')):
         theme = 'Miku'
-    elif any(word in text for word in ('minecraft', '我的世界')):
+        names.append('references/miku.md')
+    elif any(word in text for word in ('minecraft', '我的世界', '麦块', '當個創世神', '当个创世神')):
         theme = 'Minecraft'
+        names.append('pixel-sandbox-caption.md')
+        names.append('references/minecraft.md')
+    elif any(word in text for word in ('泰拉瑞亚', '泰拉瑞亞', 'terraria', '星露谷', 'stardew', '像素', 'pixel', '8bit', '8-bit')):
+        theme = 'Pixel sandbox'
+        names.append('pixel-sandbox-caption.md')
     contents, receipts = [], []
     for name in names:
         path=directory/name;stat=path.stat()

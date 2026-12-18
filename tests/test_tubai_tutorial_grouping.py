@@ -32,7 +32,10 @@ def cut_inside(q, cuts_text, phrase):
 def test_gate_sends_first_round_ai_dependency_cuts_back_for_review():
     q = BoundaryQuality('都一直在更新记得在主页检查更新')
     cut = len('都一直在更新记得')
-    assert not inspect(q, [cut, q.total])  # not a hard failure
+    from twobyteasr.subtitle_rules.ai_boundary_policy import blocking_issues
+    issues = inspect(q, [cut, q.total])
+    assert any(i.get("reason") == "clause_taking_verb" for i in issues)
+    assert not blocking_issues(issues)  # retry once, never reject the source on POS alone
     advisory = inspect(q, [cut, q.total], advisory=True)
     assert any(i['kind'] == 'word_or_dependency_split' and i['start'] == cut for i in advisory)
     # jieba tags 更新 as an adverb, so the corrected cut carries its own

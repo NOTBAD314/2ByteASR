@@ -89,8 +89,10 @@ def test_single_audio_engine_command_uses_mapped_source_and_tempo():
     command = build_audio_decode_command(
         "ffmpeg.exe", "v2.mp4", source_ms=12_345, rate=1.25,
     )
-    assert command[command.index("-ss") + 1] == "12.345000"
-    assert command[command.index("-af") + 1] == "atempo=1.250000"
+    # 100 ms before the target, trimmed by timestamp (2026-12-18: an input seek
+    # inside an AAC frame otherwise drops that frame).
+    assert command[command.index("-ss") + 1] == "12.245000"
+    assert command[command.index("-af") + 1] == "atrim=start=0.100000,asetpts=PTS-STARTPTS,atempo=1.250000"
     assert command[-7:] == ["-f", "s16le", "-ac", "2", "-ar", "48000", "pipe:1"]
 
 

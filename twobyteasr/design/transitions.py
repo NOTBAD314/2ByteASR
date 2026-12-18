@@ -26,9 +26,9 @@ import os
 import time
 import weakref
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QDialog, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QWidget
 
 from . import motion_tokens as tokens
 from .device_pixels import draw_picture
@@ -88,6 +88,22 @@ def _keep_heap_quiet() -> None:
 # ====================================================================== pages
 _OWNED: set[int] = set()            # stacks whose switch the main window animates itself
 
+
+
+def pressed_rect() -> QRect | None:
+    """The button just pressed or the card just clicked, on the desktop (None when that is a while ago)."""
+    motion = getattr(QApplication.instance(), '_dialog_motion', None)
+    return motion._origin() if motion is not None else None
+
+
+def pressed_spot() -> QRect | None:
+    """What a small window belongs to: the pressed control or card, or the clicked point of a large surface
+    (a caption on the timeline). A menu's entry counts as what the menu was opened on."""
+    motion = getattr(QApplication.instance(), '_dialog_motion', None)
+    spot = getattr(motion, 'last_spot', None)
+    if spot is None or time.perf_counter() - spot[1] > DialogMotion.ORIGIN_MAX_AGE_S:
+        return None
+    return QRect(spot[0])
 
 
 def visible_global_rect(widget: QWidget) -> QRect:
@@ -326,7 +342,8 @@ class StageCover(QWidget):
             # Preserve the owned dimmer underneath this cover, including nested dialogs.
             from .window_scrim import WindowScrim
             active=[w for w in self.owner.findChildren(WindowScrim) if w.cover is self and w.backdrop is not None and w.isVisible()]
-            anchor=floating_anchor._handle(active[-1]) if active else owner
+            from .window_scrim import top_scrim
+            anchor=floating_anchor._handle(active[-1]) if active else (top_scrim(self.owner) or owner)
             above = user.GetWindow(anchor, 3) or 0          # GW_HWNDPREV: the window just above the owner
             if int(above or 0) == mine:
                 return
@@ -1453,7 +1470,14 @@ class _ShowHideFade(QObject):
                 pixmap = _desktop_pixels(widget)
             if pixmap is None or pixmap.isNull():
                 return False
+            # 2026-12-18: the view may have its own entrance and exit, played by the compositor.
+            own = getattr(widget, 'play_entrance', None)
+            if callable(own) and own(pixmap, getattr(widget, 'motion_origin', None)):
+                return True
         else:
+            own = getattr(widget, 'play_exit', None)
+            if callable(own) and own():
+                return True
             pixmap = widget.grab()
             if pixmap.isNull():
                 return False
@@ -2509,9 +2533,12 @@ class DialogMotion(QObject):
         self.setObjectName('dialogMotion')
         self._flights: dict[int, _Flight] = {}
         self._surfaces = {}
+        self._panels = {}                  # the same, played by the compositor (panel_flight)
+        self._launches = []
         self._origins: dict[int, QRect] = {}
         self._opening_requests = {}
         self.last_clicked = None           # (global QRect, perf_counter) of the last clicked card/widget
+        self.last_spot = None              # the same for ``pressed_spot``
         self._click_stamp = None
         from .frame_clock import FrameTimer
         self._timer = FrameTimer(self,motion=True)
@@ -2531,7 +2558,8 @@ class DialogMotion(QObject):
         screen = dialog.screen()
         if screen is not None:
             available = screen.availableGeometry()
-            if (not getattr(dialog,'SURFACE_MOTION',False) and
+            from .panel_flight import usable       # a large picture costs the compositor nothing
+            if (not getattr(dialog,'SURFACE_MOTION',False) and not usable() and
                     (dialog.width() > available.width() * 0.9 or dialog.height() > available.height() * 0.9)):
                 return False
         if dialog.isMaximized() or dialog.isFullScreen():
@@ -2553,7 +2581,14 @@ class DialogMotion(QObject):
 
     def _note_click(self, watched, event):
         """Remember the clicked card (or widget): a dialog it opens grows out of it."""
-        if not isinstance(watched, QWidget) or watched.isWindow():
+        if not isinstance(watched, QWidget):
+            return
+        if isinstance(watched, QMenu):     # what the menu was opened on is what its entry is about
+            now = time.perf_counter()
+            self.last_clicked = self.last_clicked and (self.last_clicked[0], now)
+            self.last_spot = self.last_spot and (self.last_spot[0], now)
+            return
+        if watched.isWindow():
             return
         stamp = (event.timestamp(), round(event.globalPosition().x()), round(event.globalPosition().y()))
         if stamp == self._click_stamp:
@@ -2568,7 +2603,12 @@ class DialogMotion(QObject):
             probe = probe.parentWidget()
             if probe is None or probe.isWindow():
                 break
-        self.last_clicked = (QRect(target.mapToGlobal(target.rect().topLeft()), target.size()), time.perf_counter())
+        now = time.perf_counter()
+        rect = QRect(target.mapToGlobal(target.rect().topLeft()), target.size())
+        self.last_clicked = (rect, now)
+        if rect.width() > 460 or rect.height() > 150:
+            rect = QRect(event.globalPosition().toPoint() - QPoint(6, 6), QSize(12, 12))
+        self.last_spot = (rect, now)
 
     # ------------------------------------------------------------------ events
     def on_event(self, watched, event) -> bool:
@@ -2579,6 +2619,8 @@ class DialogMotion(QObject):
             key=_key(watched)
             surface=self._surfaces.pop(key,None)
             if surface is not None:surface.timer.stop()
+            panel=self._panels.get(key)
+            if panel is not None and panel.opening:panel.finish()
             self._drop(key,restore=False)
             return False
         if kind==QEvent.Type.Hide and isinstance(watched,QDialog) and getattr(watched,'_motion_delete_pending',False):
@@ -2589,6 +2631,10 @@ class DialogMotion(QObject):
             return False
         if kind == QEvent.Type.MouseButtonPress:
             self._note_click(watched, event)
+            return False
+        if kind == QEvent.Type.WindowUnblocked:
+            if not isinstance(watched, QWidget):        # once for a window, not for everything in it
+                self._leaving()
             return False
         if not isinstance(watched, QDialog) or not watched.isWindow():
             return False
@@ -2603,10 +2649,16 @@ class DialogMotion(QObject):
 
     def opening(self, dialog) -> bool:
         key = _key(dialog)
+        previous = self._panels.get(key)
+        if previous is not None:
+            previous.finish()
         if getattr(dialog, 'LIVE_OPEN', False):
             self._drop(key, restore=True)
             self._origins.pop(key, None)
             return False
+        from . import panel_flight
+        if panel_flight.usable():
+            return self._fly_open(dialog, key)
         if getattr(dialog, 'SURFACE_MOTION', False):
             if not self.eligible(dialog) or dialog.graphicsEffect() is not None:
                 return False
@@ -2649,6 +2701,62 @@ class DialogMotion(QObject):
 
             QTimer.singleShot(GHOST_SAFETY_MS, dialog, restore_if_stalled)
         return True
+
+    # ------------------------------------------------ played by the compositor (2026-12-18)
+    _LAUNCH = QEvent.Type(QEvent.registerEventType())
+
+    def _fly_open(self, dialog, key) -> bool:
+        if not self.eligible(dialog):
+            return False
+        from .panel_flight import PanelFlight, WindowPanel
+        _keep_heap_quiet()
+        origin = self._origins[key] = self._origin()
+        _no_system_animation(dialog)
+        flight = self._panels[key] = PanelFlight(WindowPanel(dialog), self._panel_retired)
+        flight.panel.conceal()                 # Show comes before the window is on the screen
+        self._launches.append((flight, dialog, origin))
+        # Before anything else the event loop has waiting, the first paint included.
+        QCoreApplication.postEvent(self, QEvent(self._LAUNCH), Qt.EventPriority.HighEventPriority.value)
+        return True
+
+    def event(self, event):
+        if event.type() != self._LAUNCH:
+            return super().event(event)
+        from shiboken6 import isValid
+        from .dialog_dress import settle
+        from .panel_flight import native_rect
+        launches, self._launches = self._launches, []
+        for flight, dialog, origin in launches:
+            if not flight.flying():
+                continue
+            if not isValid(dialog) or not dialog.isVisible():
+                flight.finish()
+                continue
+            settle(dialog)
+            flight.open(None if origin is None else native_rect(origin, dialog.screen()))
+        return True
+
+    def _panel_retired(self, flight):
+        for key, held in list(self._panels.items()):
+            if held is flight:
+                del self._panels[key]
+
+    def _fly_close(self, dialog, key) -> bool:
+        from .panel_flight import PanelFlight, WindowPanel, native_rect
+        origin = self._origins.pop(key, None)
+        flight = self._panels.get(key)
+        owner = dialog.parentWidget().window() if dialog.parentWidget() is not None else None
+        if (not self.eligible(dialog) or any(flight is waiting for waiting, _d, _o in self._launches)
+                or owner is not None and (owner.isMinimized() or not owner.isVisible())):
+            if flight is not None:
+                flight.finish()
+            return False
+        if flight is None:
+            flight = self._panels[key] = PanelFlight(WindowPanel(dialog), self._panel_retired)
+        elif not flight.opening:
+            return True
+        _keep_heap_quiet()
+        return flight.close(None if origin is None else native_rect(origin, dialog.screen()))
 
     def _launch_open(self, dialog, origin, request):
         from shiboken6 import isValid
@@ -2708,10 +2816,26 @@ class DialogMotion(QObject):
             dialog._closing_ghost_up = True
         return started
 
+    def _leaving(self) -> None:
+        """A modal dialog is on its way out, and its native window is still there.
+
+        2026-12-18: Qt sends Hide once the native window has gone and the window under it has been made
+        active, 40-60 ms in the workbench. A picture put up then came after a gap: the dialog went, came
+        back and faded. Before the native window goes, Qt unblocks the windows under it; the dialog is then
+        marked hidden and still counts as visible, which is so at no other time."""
+        for dialog in QApplication.topLevelWidgets():
+            if (isinstance(dialog, QDialog) and dialog.testAttribute(Qt.WidgetAttribute.WA_WState_Hidden)
+                    and dialog.isVisible() and vars(dialog).get('_motion_shown')
+                    and not vars(dialog).get('_closing_ghost_up')):
+                self.closing_now(dialog)
+
     def closing(self, dialog) -> bool:
         if dialog.__dict__.pop('_closing_ghost_up', False):
             return False                    # already done just before it hid (closing_now)
         key = _key(dialog)
+        from . import panel_flight
+        if key in self._panels or panel_flight.usable():
+            return self._fly_close(dialog, key)
         if getattr(dialog, 'SURFACE_MOTION', False):
             self._origins.pop(key, None)
             surface = self._surfaces.get(key)
@@ -2864,6 +2988,14 @@ class DialogMotion(QObject):
         if not getattr(dialog, 'SURFACE_MOTION', False) or not dialog.isVisible() or not enabled():
             return False
         key = _key(dialog)
+        from . import panel_flight
+        if key in self._panels or panel_flight.usable():
+            self.closing_now(dialog)           # its picture leaves by itself: the result need not wait
+            if on_closed is None:
+                QDialog.done(dialog, result)
+            else:
+                on_closed()
+            return True
         surface = self._surfaces.get(key)
         backdrop = getattr(dialog, '_modal_backdrop', None)
         if (getattr(dialog, 'UNIFIED_TRANSITION', False) and backdrop is not None
@@ -2900,9 +3032,9 @@ class DialogMotion(QObject):
 
     def flying(self, dialog=None) -> bool:
         if dialog is None:
-            return bool(self._flights or self._surfaces)
+            return bool(self._flights or self._surfaces or self._panels)
         key = _key(dialog)
-        return key in self._flights or key in self._surfaces
+        return key in self._flights or key in self._surfaces or key in self._panels
 
 
 def recent_transition(seconds: float) -> bool:
@@ -2938,6 +3070,8 @@ def end_all(suspend_s: float = 0.0) -> None:
             motion._drop(key, restore=True)
         for surface in list(motion._surfaces.values()):
             surface.finish()
+        for panel in list(motion._panels.values()):
+            panel.finish()
         motion._timer.stop()
     for fade in list(_ACTIVE_FADES):
         try:
@@ -2979,6 +3113,12 @@ def closing_now(dialog) -> bool:
         return motion.closing_now(dialog)
     except Exception:  # noqa: BLE001 - it hides either way
         return False
+
+
+def flying(dialog) -> bool:
+    """``dialog`` is still growing in (or shrinking out)."""
+    motion = getattr(QApplication.instance(), '_dialog_motion', None)
+    return bool(motion is not None and motion.flying(dialog))
 
 
 def handles(dialog) -> bool:
@@ -3042,7 +3182,10 @@ def install(app=None) -> DialogMotion | None:
     from .app_events import listen
     motion = app._dialog_motion = DialogMotion(app)
     listen(motion, (QEvent.Type.Show, QEvent.Type.Hide, QEvent.Type.MouseButtonPress,
-                    QEvent.Type.DynamicPropertyChange,QEvent.Type.DeferredDelete), motion.on_event)
+                    QEvent.Type.DynamicPropertyChange,QEvent.Type.DeferredDelete,
+                    QEvent.Type.WindowUnblocked), motion.on_event)
+    from .dialog_dress import install as install_dress
+    install_dress(app)
     fades = app._stack_fades = StackFades(app)
     listen(fades, (QEvent.Type.Show, QEvent.Type.Hide), fades.on_event)
     _sync_menu_effects()

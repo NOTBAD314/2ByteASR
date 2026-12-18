@@ -13,7 +13,7 @@ def run(window,output):
     from ..projects.studio_project import SubtitleProject,StudioMedia,StudioCue,save_project,load_project,hydrate_media_contract
     from ..studio.studio_helpers import probe_media_identity
     from ..caption_style.caption_layer_transform import resolved_values
-    from ..caption_style.caption_group_transform import KEY
+    from ..caption_style.caption_group_transform import KEY,LINK_KEY
     from ..timeline.studio_commands import add_cue_command,split_cue_command,merge_cues_command
     from ..exports.export_timeline import write_export_ass
     from ..exports.video_export import capture_video_graph
@@ -57,7 +57,11 @@ def run(window,output):
         control=panel.controls[key];control.setFocus();control.selectAll()
         QTest.keyClicks(control,str(value));QTest.keyClick(control,Qt.Key_Return)
         wait(pixels_ready,'current revision pixels')
-    panel.global_link.click();QTest.qWait(250)
+    def everywhere():
+        for selector,value in ((page.style_scope,'all'),(page.style_layer,'group')):selector.setCurrentIndex(selector.findData(value))
+    everywhere()
+    page.project.studio_state[LINK_KEY]=True            # a project linked before the switch left the card
+    panel.refresh();QTest.qWait(250)
     original=current();later=current('cue-4');translated=current('cue-4','translation')
     count=page.undo_stack.index();enter('position_x',55)
     dx=current()['position_x']-original['position_x']
@@ -71,13 +75,13 @@ def run(window,output):
     check('later subtitle shows same saved transform',panel.controls['scale_x'].value()==125)
     _capture(window,output/'later-linked-caption.png')
     page._seek(.3);page.select_cue('cue-0');QTest.qWait(350)
-    panel.global_link.click()
+    panel.unlink()
     other=current('cue-4');other_translation=current(language='translation')
     enter('position_x',35)
     check('unlinked edit only selection',current('cue-4')==other and current(language='translation')==other_translation)
     before_apply=current('cue-4');index=page.undo_stack.index()
-    panel.apply_all.click();wait(pixels_ready,'apply all pixels')
     fields=('position_x','position_y','scale_x','scale_y')
+    everywhere();panel.apply({key:current()[key] for key in fields});wait(pixels_ready,'apply all pixels')
     check('apply all immediately replaces overrides',all(abs(current()[key]-current('cue-4')[key])<.01 for key in fields))
     check('apply all keeps bilingual separation',current(language='translation')['position_y']!=current()['position_y'])
     check('apply all one undo',page.undo_stack.index()==index+1)

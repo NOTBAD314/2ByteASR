@@ -13,7 +13,7 @@ transitions and frame images keep the raster compositor.
 from fractions import Fraction
 import math
 
-from .export_preview import PREVIEW_SCALE
+from .export_preview import PREVIEW_SCALE, STATIC_PREVIEW_SCALE
 
 # Each overlay clip is one more simultaneously open input and decoder.
 DIRECT_LAYER_LIMIT = 32
@@ -221,6 +221,12 @@ def script_long_filtergraph(command):
 
 
 def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), caption_filter=None, video_overlays=()):
+    from .video_seek_window import SeekPacketReader
+    with SeekPacketReader() as reader:
+        return _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays, caption_filter, video_overlays)
+
+
+def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays, caption_filter, video_overlays):
     from .audio_export import compile_audio_mix
     from ..timeline.clip_time_mapper import project_to_source_exact
     from .timeline_media import resolve_video_graph
@@ -238,6 +244,18 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
     count = job.export_context.get('_native_count') or math.ceil(duration * fps)
     width = int(job.settings.width or graph['width'])
     height = int(job.settings.height or graph['height'])
+    static_cpu = job.export_context.get('static_cpu')
+    if static_cpu:
+        from .static_caption_timeline import caption_section
+        offset = job.export_context['_static_first']
+        caption_overlays = [caption_section(static_cpu['sparse'], offset, count, fps)]
+        if static_cpu['native_filter']:
+            from .native_frame_windows import _caption_clock
+            caption_filter = (_caption_clock(offset / fps, fps) + ',' + static_cpu['native_filter']
+                              + ',setpts=PTS-STARTPTS')
+    from .static_caption_fallback import thread_budget
+    filter_threads, decoder_threads = thread_budget(job.export_context.get('_workers', 1),
+                                                    len(layout['base']) + len(layout['layers']))
     assets = {a['asset_id']: a for a in graph['media_pool']}
     inputs, filters, pieces = [], [], []
     cursor = 0
@@ -260,6 +278,24 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
             first = snap_subframe_gap(first, cursor, clip['timeline_in_ms'], start, fps)
         return first, last
 
+    # An interior worker resumes the serial clip's FPS phase. Restarting
+    # fps=...:start_time=0 exactly at the worker boundary drops the incoming
+    # predecessor and can advance the first picture by one frame.
+    partition = job.export_context.get('_parallel_timeline')
+    phase = {}
+    if partition and partition[1]:
+        graph_origin, split_frame, full_count = Fraction(partition[0]), *partition[1:]
+        previous = 0
+        for clip in layout['base']:
+            edge = max(0, math.ceil((Fraction(clip['timeline_in_ms'], 1000)-graph_origin)*fps))
+            edge = snap_subframe_gap(edge, previous, clip['timeline_in_ms'], graph_origin, fps)
+            end = min(full_count, math.ceil((Fraction(clip['timeline_out_ms'], 1000)-graph_origin)*fps))
+            if end > edge:
+                if edge < split_frame < end:
+                    stamp = max(graph_origin + edge/fps, Fraction(clip['timeline_in_ms'],1000))
+                    phase[id(clip)] = (project_to_source_exact(clip, stamp), split_frame-edge)
+                previous = end
+
     def clip_input(clip, first, last):
         """Add one exact source window; return the timed filter prefix."""
         nonlocal input_count
@@ -276,8 +312,26 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         # FLV keyframe indexes can land after the requested timestamp. Decode
         # from the head for this container, including late/range exports; this
         # trades extra decode for correct content instead of hiding lost frames.
+        cut = (job.export_context.get('_sample_clocks') or {}).get(clip['id'])
+        if cut is not None:
+            # Accurate input seeking drops the preceding GOP up to the
+            # midpoint between two real samples. Do not run fps=up again.
+            frame = first + job.export_context.get('_static_first', 0)
+            at = cut.stamp(frame)
+            seek = (at + cut.stamp(frame-1))/2 if cut.source + frame > cut.first else 0
+            inputs.extend(['-threads', str(decoder_threads), *video_input_acceleration(job),
+                           '-ss', f'{float(seek):.9f}', '-i', source_path])
+            input_count += 1
+            return (f'[{input_count-1}:v:0]trim=end_frame={last-first},'
+                    f'settb=1/({fps}),setpts=N')
         from .video_seek_window import video_seek_window
-        seek = Fraction(str(video_seek_window(ffmpeg, job, source_path, source)))
+        aligned = None
+        if caption_overlays and rate == 1 and any(item.get('sparse') for item in caption_overlays):
+            from .static_caption_fallback import cfr_source
+            aligned = cfr_source(source_path, source, fps)
+            if aligned:
+                source = aligned[0]
+        seek = Fraction(str(video_seek_window(ffmpeg, job, source_path, source, reader=reader)))
         still = bool((assets[clip['asset_id']].get('video_metadata') or {}).get('generator'))
         if still:
             # A matte or a freeze frame is one frame at time zero that lasts the whole file: an
@@ -286,7 +340,7 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
             seek = Fraction(0)
         trim = source - seek
         source_window = trim + (last-first)/fps*rate + 2/fps
-        inputs.extend(['-threads', '4'])
+        inputs.extend(['-threads', str(decoder_threads)])
         inputs.extend(video_input_acceleration(job))
         if seek > 0:
             inputs.extend(['-ss', f'{float(seek):.9f}'])
@@ -316,6 +370,19 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         # a gap or the next source, and an input with no frames still fails.
         prefix = (f'{stream}tpad=stop_mode=clone:stop_duration={float(source_window):.9f},'
                 f'trim=start={float(trim):.9f},setpts=(PTS-{float(trim):.9f}/TB)/({rate}),fps={fps}:round=up:start_time=0')
+        if id(clip) in phase and not still and not aligned and not boxes:
+            anchor, elapsed_frames = phase[id(clip)]
+            phase_pts = anchor-seek
+            prefix = (f'{stream}tpad=stop_mode=clone:stop_duration={float(source_window):.9f},'
+                      f'trim=start={float(max(0, phase_pts)):.9f},'
+                      f'setpts=(PTS-{float(phase_pts):.9f}/TB)/({rate}),'
+                      f'fps={fps}:round=up:start_time={float(elapsed_frames/fps):.9f},setpts=PTS-STARTPTS')
+        if aligned:
+            # The input seek is represented in microseconds. Trim between
+            # samples, then restore the exact CFR lattice from frame numbers.
+            edge = max(0, trim - Fraction(1, 2)/fps)
+            prefix = (f'{stream}tpad=stop_mode=clone:stop_duration={float(source_window):.9f},'
+                      f'trim=start={float(edge):.9f},settb=1/({fps}),setpts=N,fps={fps}:start_time=0')
         if still:
             # The one frame is the picture at every moment of the clip. Trimming to a window that
             # starts later found no frame after it (a range export from the middle of a long freeze
@@ -385,6 +452,11 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         inputs += audio_inputs
         filters += audio_filters
     video_label='[vout]'
+    if any(item.get('sparse') for item in caption_overlays):
+        # AVTB rounds 1/60 s to integer microseconds. Framesync must see
+        # identical ticks on both pads at a caption change.
+        filters.append(f'{video_label}settb=1/({fps}),setpts=N[staticclock]')
+        video_label = '[staticclock]'
     if caption_filter:
         filters.append(f'{video_label}{caption_filter}[captionnative]');video_label='[captionnative]'
     # Static caption rasters join the existing timeline/audio graph, so adding
@@ -418,8 +490,9 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), c
         video_label='[shielded]'
     if job.preview_url:
         filters.append(f'{video_label}split=2[vfinal][previewfull]')
-        filters.append('[previewfull]fps=2:round=up:start_time=0:eof_action=pass,'+PREVIEW_SCALE+'[exportpreview]')
+        scale = STATIC_PREVIEW_SCALE if static_cpu else PREVIEW_SCALE
+        filters.append('[previewfull]fps=2:round=up:start_time=0:eof_action=pass,'+scale+'[exportpreview]')
         video_label='[vfinal]'
-    args = inputs + ['-filter_complex_threads', '2', '-filter_complex', ';'.join(filters), '-map', video_label]
+    args = inputs + ['-filter_complex_threads', str(filter_threads), '-filter_complex', ';'.join(filters), '-map', video_label]
     args += ['-map', audio_label] if audio_label else ['-an']
     return args + ['-t', f'{float(duration):.9f}']

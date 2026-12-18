@@ -104,6 +104,7 @@ class ProviderSnapshot:
     numeric_rules: str = field(default_factory=_numeric_rule_version)
     terminology_retrieval_rules: str = field(default_factory=_terminology_rule_version)
     _endpoint: tuple[tuple[str, str], ...] = field(default=(), repr=False, compare=False)
+    strict_output: bool = True
 
     @property
     def fingerprint(self) -> str:
@@ -129,7 +130,8 @@ class ProviderSnapshot:
         return {**self.cache_identity(), "fingerprint": self.fingerprint}
 
     def endpoint(self) -> dict:
-        return {**dict(self._endpoint), "max_output_tokens": self.max_output_tokens,
+        return {**dict(self._endpoint), "strict_output": self.strict_output and self.structured_output,
+                "max_output_tokens": self.max_output_tokens,
                 "enable_thinking": self.enable_thinking, "thinking_protocol": self.thinking_protocol,
                 "reasoning_profile": self.reasoning_profile}
 

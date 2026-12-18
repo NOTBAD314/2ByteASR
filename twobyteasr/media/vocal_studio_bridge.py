@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
 import struct
 import subprocess
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -54,6 +56,8 @@ class Runtime:
     identities: dict
     device: str = 'auto'
     segment: int | None = None
+    site: Path | None = None       # packages installed for the app's own runtime, when that runs it
+
 
     def engine(self, mode):
         if mode not in self.engines:
@@ -61,7 +65,17 @@ class Runtime:
         return self.engines[mode]
 
 
-def discover(*, paths=None, config=None, legacy_root=None, fallback=None):
+def mode_tags(settings):
+    """The models each way runs, by Vocal Studio's settings.json."""
+    return {'fast': settings.get('fast_models'), 'quality': settings.get('quality_models'), 'three': [settings.get('three_track_model')],
+            'general': ['resurrection', 'beta6x'], 'experiment': settings.get('experiment_models'), 'extract': []}
+
+
+def job_environment(runtime):
+    return {'PYTHONPATH': str(runtime.site)} if runtime.site else {}
+
+
+def discover(*, paths=None, config=None, legacy_root=None, fallback=None, main_python=None):
     from . import vocal_enhancement
     config = config or {}
     standard = (paths or get_runtime_paths()).model_root / 'vocal-studio'
@@ -73,11 +87,21 @@ def discover(*, paths=None, config=None, legacy_root=None, fallback=None):
             return Path(override).expanduser().resolve()
         return next((path for path in candidates if test(path)), candidates[0]).resolve()
 
+    from . import vocal_studio_install
+    vocal_studio_install.refresh(standard)      # an update of the app updates the copy it installed
     script = choose('script', [standard / 'vocal_avg_fft.py', standard / 'outputs/vocal-studio/vocal_avg_fft.py',
                                legacy / 'outputs/vocal-studio/vocal_avg_fft.py'], Path.is_file)
     home = script.parent
     python = choose('python', [home / 'runtime/Scripts/python.exe', standard / 'runtime/Scripts/python.exe',
                                standard / 'work/runtime/Scripts/python.exe', home.parent.parent / 'work/runtime/Scripts/python.exe'], Path.is_file)
+    site = None
+    if not python.is_file():        # installed from inside the app: its own runtime runs it, with a few packages next to it
+        if main_python is None:
+            from ..system.runtime_registry import resolve_runtime_python
+            main_python = lambda: resolve_runtime_python('main')
+        main = main_python()
+        if main and Path(main).is_file():
+            python, site = Path(main), home / 'site'
     try:
         settings, catalog = [json.loads((home / name).read_text(encoding='utf-8-sig')) for name in ('settings.json', 'models.json')]
         if not isinstance(settings, dict) or not isinstance(catalog, dict):
@@ -90,13 +114,13 @@ def discover(*, paths=None, config=None, legacy_root=None, fallback=None):
     candidates.append(Path('C:/tmp/audio-separator-models'))
     models = choose('models', candidates, lambda path: any((path / spec['weights']).is_file() for spec in catalog.values()
                                                            if isinstance(spec, dict) and spec.get('family') == 'roformer' and spec.get('weights')))
-    tags = {'fast': settings.get('fast_models'), 'quality': settings.get('quality_models'), 'three': [settings.get('three_track_model')],
-            'general': ['resurrection', 'beta6x'], 'experiment': settings.get('experiment_models'), 'extract': []}
+    tags = mode_tags(settings)
+    tags.pop('extract')
     engines, reasons, identities = {}, {}, {}
     for mode, chosen in tags.items():
         try:
             deps = [python, script, *(home / name for name in ('settings.json', 'models.json', 'models.py', 'timeline.py', 'alignment.py'))]
-            if not chosen and mode != 'extract':
+            if not chosen:
                 raise ValueError('未配置此模式模型')
             for tag in chosen:
                 spec = catalog[tag]
@@ -112,8 +136,9 @@ def discover(*, paths=None, config=None, legacy_root=None, fallback=None):
             reasons[mode] = f'{MODES[mode]}不可用：{error}'
     if 'fast' not in engines and (fallback if fallback is not None else vocal_enhancement.assets_present()):
         engines['fast'] = 'htdemucs'
-        identities['fast'] = 'signed-htdemucs-16k-residual-v1'
-        reasons['fast'] = '使用已安装 HTDemucs，仅支持不超过 30 秒的极速双轨'
+        identities['fast'] = 'htdemucs-44k-stereo-residual-v2'
+        reasons.pop('fast', None)
+    engines['extract'], identities['extract'] = 'copy', 'extract-48k-s24-copy-v1'      # the track as it is: no model
     device = config.get('device') or os.environ.get('TWOBYTEASR_VOCAL_DEVICE', 'auto')
     segment = config.get('segment') or os.environ.get('TWOBYTEASR_VOCAL_SEGMENT')
     segment = int(segment) if segment else None
@@ -121,7 +146,7 @@ def discover(*, paths=None, config=None, legacy_root=None, fallback=None):
         raise ValueError('无效的 Vocal Studio 设备或分段长度')
     if device != 'auto' or segment is not None:
         identities = {mode: digest([signature, device, segment]) for mode, signature in identities.items()}
-    return Runtime(script, python, models, engines, reasons, identities, device, segment)
+    return Runtime(script, python, models, engines, reasons, identities, device, segment, site)
 
 
 def build_command(runtime, source, mode, output, work, stream_index=0):
@@ -148,11 +173,21 @@ class JobControl:
             raise TimeoutError('本地音频任务已超时')
         return False
 
-    def run(self, command, work, *, stages=False):
+    @contextmanager
+    def without_limit(self):
+        """For work that watches its own progress: how long it takes says nothing about whether it hangs."""
+        deadline, began = self.deadline, time.monotonic()
+        self.deadline = math.inf
+        try:
+            yield
+        finally:
+            self.deadline = deadline + time.monotonic() - began
+
+    def run(self, command, work, *, stages=False, extra=None):
         self.check()
         env = external_python_environment()
         env.update(PYTHONDONTWRITEBYTECODE='1', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
-                   TEMP=str(work), TMP=str(work), TMPDIR=str(work))
+                   TEMP=str(work), TMP=str(work), TMPDIR=str(work), **(extra or {}))
         env['PATH'] = str(Path(media_tool('ffmpeg')).parent) + os.pathsep + env.get('PATH', '')
         log = Path(work) / 'process.log'
         with log.open('wb') as output, log.open('rb') as reader:
@@ -237,11 +272,9 @@ def _time(stream):
     return Fraction(stream.get('start_time') or '0') if stream.get('start_time') != 'N/A' else Fraction(0)
 
 
-def prepare_pcm(source, work, control, *, stream_index=0, start_ms=0, end_ms=None, limited=False):
+def prepare_pcm(source, work, control, *, stream_index=0, start_ms=0, end_ms=None):
     if stream_index < 0 or start_ms < 0 or (end_ms is not None and end_ms <= start_ms):
         raise ValueError('音流序号或时间区间无效')
-    if limited and end_ms is not None and end_ms - start_ms > 30000:
-        raise ValueError('HTDemucs 只支持不超过 30 秒的区间')
     probe = control.run([media_tool('ffprobe'), '-v', 'error', '-show_streams', '-of', 'json', str(source)], work)
     streams = json.loads(probe.read_text(encoding='utf-8'))['streams']
     audio = [row for row in streams if row['codec_type'] == 'audio']
@@ -254,37 +287,34 @@ def prepare_pcm(source, work, control, *, stream_index=0, start_ms=0, end_ms=Non
         filters.append(f'adelay={offset}S:all=1')
     first = start_ms * 48 + max(0, -offset)
     last = None if end_ms is None else first + (end_ms - start_ms) * 48
-    if limited and last is None:
-        last = first + 30 * RATE + 48
     filters.append(f'atrim=start_sample={first}' + (f':end_sample={last}' if last is not None else ''))
     target = Path(work) / 'input.wav'
     control.run([media_tool('ffmpeg'), '-v', 'error', '-nostdin', '-xerror', '-i', str(source), '-map', f'0:a:{stream_index}',
                  '-af', ','.join(filters), '-ar', str(RATE), '-ac', '2', '-c:a', 'pcm_s24le', '-rf64', 'auto', str(target)], work)
     frames = pcm_geometry(target)[3]
-    if limited and frames > 30 * RATE:
-        raise ValueError('HTDemucs 只支持不超过 30 秒的区间')
     if end_ms is not None and frames != (end_ms - start_ms) * 48:
         raise ValueError('选区超出可解码 PCM 范围')
     return target, frames
 
 
 def separate_pcm(runtime, source, frames, mode, output, work, control):
-    from .vocal_enhancement import enhance_studio_clip
+    from . import htdemucs_recording
     roles = ROLES[mode]
-    if runtime.engine(mode) == 'htdemucs':
-        if frames > RATE * 30:
-            raise ValueError('HTDemucs 最长 30 秒')
-        ffmpeg = media_tool('ffmpeg')
-        original, isolated = work / 'original.wav', work / 'enhanced.wav'
-        control.run([ffmpeg, '-v', 'error', '-i', str(source), '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le', str(original)], work)
-        enhance_studio_clip(original, isolated, ffmpeg, cancel_check=control.check)
-        target = output / 'input_vocal.wav'
-        control.run([ffmpeg, '-v', 'error', '-i', str(isolated), '-af', f'aresample=48000,apad,atrim=end_sample={frames}',
-                     '-ac', '2', '-c:a', 'pcm_s24le', str(target)], work)
+    if runtime.engine(mode) == 'copy':
+        shutil.copyfile(source, output / 'input_audio.wav')
+    elif runtime.engine(mode) == 'htdemucs':
+        ffmpeg, layout = media_tool('ffmpeg'), ['-f', 's16le', '-ar', '44100', '-ac', '2']
+        original, isolated = work / 'original.pcm', work / 'voice.pcm'
+        control.run([ffmpeg, '-v', 'error', '-i', str(source), *layout, str(original)], work)
+        with control.without_limit():
+            htdemucs_recording.separate_recording(original, isolated, work, control, cpu_only=runtime.device == 'cpu')
+        target, wav = output / 'input_vocal.wav', ['-c:a', 'pcm_s24le', '-rf64', 'auto']
+        control.run([ffmpeg, '-v', 'error', *layout, '-i', str(isolated),
+                     '-af', f'aresample=48000,apad,atrim=end_sample={frames}', *wav, str(target)], work)
         control.run([ffmpeg, '-v', 'error', '-i', str(source), '-i', str(target), '-filter_complex',
-                     '[1:a]volume=-1[inverse];[0:a][inverse]amix=inputs=2:normalize=0', '-c:a', 'pcm_s24le', str(output / 'input_other.wav')], work)
+                     '[1:a]volume=-1[inverse];[0:a][inverse]amix=inputs=2:normalize=0', *wav, str(output / 'input_other.wav')], work)
     else:
-        control.run(build_command(runtime, source, mode, output, work / 'model-work'), work, stages=True)
+        control.run(build_command(runtime, source, mode, output, work / 'model-work'), work, stages=True, extra=job_environment(runtime))
         report = json.loads((output / 'input_separation.json').read_text(encoding='utf-8'))
         decoded = report['timeline']['decoded']
         if (decoded['rate'], decoded['frames']) != (RATE, frames) or report['placement']['wav_start_relative_to_video_samples'] != 0:

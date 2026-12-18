@@ -56,6 +56,13 @@ def _read(path):
     try:
         raw = path.read_bytes()
     except FileNotFoundError:
+        if path.name == "settings.json" and path.parent.name == "SubtitleStudioPreview":
+            try:
+                return kept_copy.json_object(_external_copy(path).read_bytes()), None
+            except FileNotFoundError:
+                pass
+            except ValueError as exc:
+                raise OSError("工作台备份损坏，已保留原件") from exc
         return {}, None
     try:
         payload = json.loads(raw.decode('utf-8-sig'))
@@ -70,6 +77,43 @@ def take_recovery_notice(path):
     """Only the GUI consumes this notice. A worker can leave it for a later launch."""
     found = kept_copy.take_notice(path)
     return found[0] if found else None
+
+
+def _external_copy(path):
+    return path.parent.parent / "settings-backup" / "studio.json"
+
+
+def _remember_studio(path, raw):
+    if path.name == "settings.json" and path.parent.name == "SubtitleStudioPreview":
+        try:
+            spare = _external_copy(path)
+            if not spare.is_file() or spare.read_bytes() != raw:
+                write_bytes_atomic(spare, raw)
+        except OSError:
+            _log.warning("无法备份工作台设置", exc_info=True)
+
+
+def protect_studio_settings(path):
+    """Seed the separate backup on upgrade. Only restore an absent primary under lock."""
+    path = Path(path)
+    try:
+        if not path.is_file() and not _external_copy(path).is_file():
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with _locked(path, False):
+            try:
+                raw = path.read_bytes()
+            except FileNotFoundError:
+                raw = _external_copy(path).read_bytes()
+                kept_copy.json_object(raw)
+                write_bytes_atomic(path, raw)
+                kept_copy.remember(path, raw)
+                _log.info("工作台设置文件缺失，已从独立备份恢复")
+            else:
+                kept_copy.json_object(raw)
+                _remember_studio(path, raw)
+    except (OSError, ValueError):
+        _log.warning("工作台设置备份或恢复未完成", exc_info=True)
 
 
 def update_settings(path, mutate, *, required=True):
@@ -93,9 +137,12 @@ def update_settings(path, mutate, *, required=True):
                 payload = spare or {}
             result = mutate(payload)
             if result is not False or backup is not None:
+                if payload.get("recent_projects"):
+                    payload.pop("recent_projects_cleared", None)
                 raw = (json.dumps(payload, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
                 write_bytes_atomic(path, raw)
                 kept_copy.remember(path, raw)
+                _remember_studio(path, raw)
             if backup is not None:
                 _log.warning('工作台设置已%s，损坏的原件保存在 %s', '换回上一次能用的内容' if spare else '重建', backup)
                 kept_copy.leave_notice(path, backup, restored=spare is not None)

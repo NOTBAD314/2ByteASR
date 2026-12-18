@@ -121,7 +121,7 @@ def start(window,out):
    header('audio','A3','muted');check('mute_wins',sound()==set())
    header('audio','A3','muted');header('audio','A3','solo');header('video','V3','enabled')
    check('mix_restored',sound()=={'V1','V2','V3'})
-   QTest.mouseClick(timeline,Qt.LeftButton,pos=clip_point('V3'));QTest.keyClick(timeline,Qt.Key_G);pump(.4)
+   QTest.mouseClick(timeline,Qt.LeftButton,pos=clip_point('V3'));QTest.keyClick(timeline,Qt.Key_G,Qt.ShiftModifier);pump(.4)
    dialog=getattr(page,'_track_gain_dialog',None)
    check('gain_shortcut_opens_audio_dialog',dialog is not None and dialog.isVisible())
    from PySide6.QtWidgets import QComboBox

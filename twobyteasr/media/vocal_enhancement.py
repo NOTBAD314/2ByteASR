@@ -72,19 +72,52 @@ def managed_tools_root(paths):
     return paths.user_data_root / "studio-audio-tools"
 
 
+def shared_tool_files():
+    """The CPU build the app ships for Haas recognition; it separates as well."""
+    from ..local_models.haas_runtime import runtime_files
+    return runtime_files("cpu")
+
+
 def _installed_tools(tools):
-    managed = managed_tools_root(get_runtime_paths())
+    paths = get_runtime_paths()
+    managed = managed_tools_root(paths)
     for backend, folder, files in (("cuda", "crispasr-cuda", _CUDA_FILES),
                                   ("cpu", "crispasr", _TOOL_FILES)):
         for root in (managed, tools):
             path = root / folder
             if all((path / name).is_file() for name in files):
                 yield backend, path, files
+    from ..recognition.haas_backend import RUNTIME_VERSION
+    files = shared_tool_files()
+    for root in (tools, paths.managed_runtime_root):
+        path = root / "crispasr" / RUNTIME_VERSION / "cpu"
+        if all((path / name).is_file() for name in files):
+            yield "cpu", path, files
+
+
+def tool_present():
+    return next(_installed_tools(_asset_paths()[0]), None) is not None
 
 
 def assets_present():
+    return os.name == "nt" and _asset_paths()[1].is_file() and tool_present()
+
+
+def installed_builds(cancel_check=None):
+    """(backend, folder, files, model) of every installed build, the fastest first; the model is checked here."""
+    if not assets_present():
+        raise FileNotFoundError("未安装受验证的本机 HTDemucs 人声增强模型")
     tools, model = _asset_paths()
-    return os.name == "nt" and model.is_file() and next(_installed_tools(tools), None) is not None
+    if _sha256(model, cancel_check) != _MODEL_SHA256:
+        raise ValueError("人声增强模型完整性验证失败")
+    return [(*build, model) for build in _installed_tools(tools)]
+
+
+def verify_build(folder, files, cancel_check=None):
+    unknown_libraries = {path.name.lower() for path in folder.glob("*.dll")} - {
+        name.lower() for name in files if name.endswith(".dll")}
+    if unknown_libraries or any(_sha256(folder / name, cancel_check) != digest for name, digest in files.items()):
+        raise ValueError("人声增强工具完整性验证失败")
 
 
 def _check(cancel_check):
@@ -197,21 +230,14 @@ def enhance_studio_clip(original, target, ffmpeg_path, *, cancel_check=None):
     ffmpeg_path = str(Path(ffmpeg_path).resolve())
     if original == target:
         raise ValueError("Vocal enhancement requires its own output file")
-    if not assets_present():
-        raise FileNotFoundError("未安装受验证的本机 HTDemucs 人声增强模型")
-    tools, model = _asset_paths()
-    if _sha256(model, cancel_check) != _MODEL_SHA256:
-        raise ValueError("人声增强模型完整性验证失败")
+    builds = installed_builds(cancel_check)
     source_frames = _wav_samples(original, 2, SAMPLE_RATE)
     expected = round(source_frames * ASR_RATE / SAMPLE_RATE)
     source_hash = _sha256(original, cancel_check)
     last_failure = None
-    for backend, tool, files in _installed_tools(tools):
-        unknown_libraries = {path.name.lower() for path in tool.glob("*.dll")} - {
-            name.lower() for name in files if name.endswith(".dll")}
+    for backend, tool, files, model in builds:
         try:
-            if unknown_libraries or any(_sha256(tool / name, cancel_check) != digest for name, digest in files.items()):
-                raise ValueError("人声增强工具完整性验证失败")
+            verify_build(tool, files, cancel_check)
             key_prefix = "pcm-cuda-v1" if backend == "cuda" else "pcm-v1"
             key = hashlib.sha256(f"{key_prefix}:{_MODEL_SHA256}:{source_hash}".encode("ascii")).hexdigest()
             cache = _cache_path(key)
@@ -235,23 +261,33 @@ def enhance_studio_clip(original, target, ffmpeg_path, *, cancel_check=None):
     raise ValueError("本机人声增强没有生成有效音频") from last_failure
 
 
-def _separate(tool, model, backend, original, temporary, source_frames, cancel_check):
+def run_tool(tool, model, backend, clip, folder, cancel_check, *, timeout, fast=False, threads=0):
+    """Separate the 44.1 kHz stereo ``clip`` and return the voice, as long and as wide, written into ``folder``.
+
+    ``fast`` lets the processor use the same compute graph as the graphics card: six times as fast, and the result
+    differed by -94 dB. ``backend.log`` in ``folder`` gains a line for each window of sound that is done.
+    """
     from ..system.processes import sanitized_child_environment
 
-    command = [str(tool / "crispasr.exe"), "--separate", "-m", str(model), "-f", str(original),
-               "--stems", "vocals", "--sep-output-dir", str(temporary)]
+    command = [str(tool / "crispasr.exe"), "--separate", "-m", str(model), "-f", str(clip),
+               "--stems", "vocals", "--sep-output-dir", str(folder), *(("--threads", str(threads)) if threads else ())]
     cuda = backend == "cuda"
     env = sanitized_child_environment()
-    env.update(CRISPASR_HTDEMUCS_GPU="1" if cuda else "0", CRISPASR_HTDEMUCS_GGML="1" if cuda else "0")
+    env.update(CRISPASR_HTDEMUCS_GPU="1" if cuda else "0", CRISPASR_HTDEMUCS_GGML="1" if cuda or fast else "0")
     if cuda:
         command.extend(("--gpu-backend", "cuda"))
-    log_path = temporary / "backend.log"
+    log_path = folder / "backend.log"
     with log_path.open("wb") as log:
         _run(command, "HTDemucs vocal separation", cancel_check, cwd=str(tool),
-             timeout=max(90, 18 * source_frames / SAMPLE_RATE), env=env, stderr=log, stdout=log)
+             timeout=timeout, env=env, stderr=log, stdout=log)
     if cuda and not any(b"htdemucs: backend = CUDA" in line for line in log_path.read_bytes().splitlines()):
         raise RuntimeError("CUDA 人声增强未启用")
-    stem = temporary / (original.stem + "_vocals.wav")
+    return folder / (clip.stem + "_vocals.wav")
+
+
+def _separate(tool, model, backend, original, temporary, source_frames, cancel_check):
+    stem = run_tool(tool, model, backend, original, temporary, cancel_check,
+                    timeout=max(90, 18 * source_frames / SAMPLE_RATE))
     if _wav_samples(stem, 2, SAMPLE_RATE) != source_frames:
         raise ValueError("增强人声与原音的样本长度不一致")
     return stem

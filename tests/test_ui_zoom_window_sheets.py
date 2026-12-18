@@ -167,7 +167,75 @@ def _pump_until(predicate, seconds=6):
     assert predicate()
 
 
-def test_the_problem_report_opens_at_the_zoom_with_one_write_of_its_frame(zoom_125, tmp_path, monkeypatch):
+@pytest.fixture(params=[110, 125])
+def hooked_zoom(request, monkeypatch):
+    from twobyteasr.design import typography
+    monkeypatch.setitem(ui_zoom._state, "percent", request.param)
+    monkeypatch.setitem(ui_zoom._state, "touched", True)
+    monkeypatch.setattr(QWidget, "setStyleSheet", QWidget.setStyleSheet)
+    monkeypatch.setattr(typography, "_ORIGINAL_SET_SHEET", typography._ORIGINAL_SET_SHEET)
+    typography.install_emphasis_hook()
+    return request.param / 100
+
+
+def test_prepared_sheet_survives_zoom_changes_with_emphasis_hook(hooked_zoom):
+    from twobyteasr.design.typography import emphasis_qss
+    widget = QWidget()
+    try:
+        widget.setStyleSheet(SHEET)
+        assert widget.styleSheet() == emphasis_qss(SHEET) != SHEET
+        ui_zoom.set_sheet(widget, SHEET, emphasis=False)
+        for factor in (hooked_zoom, 1.0, 1.5, hooked_zoom):
+            ui_zoom.apply_to(widget, factor)
+            assert widget.styleSheet() == ui_zoom.scale_qss(SHEET, factor)
+            assert ui_zoom.logical_sheet(widget) == SHEET
+    finally:
+        widget.deleteLater()
+
+
+def _check_frame(dialog, factor):
+    from PySide6.QtTest import QTest
+    expected = dialog.styleSheet()
+    assert expected == dialog.property("_uiZoomSheetLast")
+    assert expected == ui_zoom.scale_qss(ui_zoom.logical_sheet(dialog), factor)
+    changes = _StyleChanges([dialog])
+    try:
+        for _ in range(3):
+            QCoreApplication.sendEvent(dialog, QEvent(QEvent.Type.StyleChange))
+            ui_zoom.window_shown(dialog)
+            QCoreApplication.processEvents()
+        assert changes.count == 3
+        assert dialog.styleSheet() == expected
+        if APP.platformName() == "windows":
+            assert QTest.qWaitForWindowExposed(dialog)
+            QTest.qWait(2100)
+            assert dialog.isVisible() and dialog.styleSheet() == expected
+            if folder := os.getenv("ZOOM_TEST_SCREENSHOTS"):
+                assert dialog.grab().scaledToWidth(520).save(f"{folder}/{dialog.objectName()}-{factor}.png")
+    finally:
+        changes.close()
+
+
+@pytest.mark.parametrize("kind", ["looks", "chapters"])
+def test_studio_windows_keep_one_sheet(hooked_zoom, kind):
+    from tests.test_chapter_wizard import _page
+    from twobyteasr.studio.chapter_wizard import ChapterWizard
+    from twobyteasr.studio.looks_studio_dialog import LooksStudioDialog
+    page = _page()
+    dialog = (ChapterWizard(page) if kind == "chapters" else
+              LooksStudioDialog(page, (id(page.project), "video", "clip"), None, [], 0, 16/9))
+    try:
+        dialog.show()
+        _check_frame(dialog, hooked_zoom)
+        assert ui_zoom.logical_sheet(dialog).count(dialog._style()) == 1
+    finally:
+        dialog.reject()
+        page.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def test_the_problem_report_opens_at_the_zoom_with_one_write_of_its_frame(hooked_zoom, tmp_path, monkeypatch):
+    from twobyteasr.design import typography
     from shiboken6 import isValid
     from twobyteasr.diagnostics import editor_diagnostics
     from twobyteasr.diagnostics.event_log import EventStore
@@ -177,20 +245,20 @@ def test_the_problem_report_opens_at_the_zoom_with_one_write_of_its_frame(zoom_1
     monkeypatch.setattr(editor_diagnostics, "_INSTANCE", store)
     monkeypatch.setattr(editor_diagnostics, "install_early", lambda: store)
     writes = []
-    original = QWidget.setStyleSheet
+    original = typography._ORIGINAL_SET_SHEET
 
     def counted(widget, sheet):
         if widget.objectName() == "diagnosticsDialog":
             writes.append(sheet)
         return original(widget, sheet)
-    monkeypatch.setattr(QWidget, "setStyleSheet", counted)
+    monkeypatch.setattr(typography, "_ORIGINAL_SET_SHEET", counted)
     owner = QWidget()
     dialog = open_support_dialog(owner)
     try:
         ui_zoom.window_shown(dialog)                    # the theme manager's Show hook, in the app
         QCoreApplication.processEvents()
         assert dialog.styleSheet() == dialog.property("_uiZoomSheetLast"), "the frame lost the zoom"
-        assert dialog.styleSheet() == ui_zoom.scale_qss(ui_zoom.logical_sheet(dialog), zoom_125)
+        _check_frame(dialog, hooked_zoom)
         assert len(writes) == 1, f"the frame's sheet was written {len(writes)} times"
         ui_zoom.window_shown(dialog)
         assert len(writes) == 1

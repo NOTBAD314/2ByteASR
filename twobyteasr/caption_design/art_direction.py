@@ -463,7 +463,8 @@ def validate_graph_matches_instruction(
     design. Raises ``ValueError`` starting with ``ART_DIRECTION_MISMATCH``
     when explicit user words have no structural counterpart.
     """
-    instruction_text = str(instruction or "").casefold()
+    from .material_intent import affirmed, requested
+    instruction_text = affirmed(str(instruction or "").casefold())
     used = {
         graph.panel_layer.primitive,
         *(item.primitive for item in graph.decoration_layers),
@@ -479,7 +480,7 @@ def validate_graph_matches_instruction(
     if any(_token_present(instruction_text, token) for token in _GRADIENT_TOKENS) and len(stops) < 2:
         raise ValueError("ART_DIRECTION_MISMATCH: requested gradient fill has no stops")
     if (
-        any(_token_present(instruction_text, token) for token in _METALLIC_TOKENS)
+        'metal' in requested(instruction)
         and len(stops) < 2
         and not _warm_metallic_evidence(graph)
     ):
@@ -515,7 +516,8 @@ def validate_variants_match_instruction(
     triple must carry the direction's signature primitives, and steampunk
     additionally requires warm metallic palette evidence.
     """
-    instruction_text = str(instruction or "").casefold()
+    from .material_intent import affirmed
+    instruction_text = affirmed(str(instruction or "").casefold())
     active = [
         requirement
         for requirement in _INTENT_REQUIREMENTS.values()

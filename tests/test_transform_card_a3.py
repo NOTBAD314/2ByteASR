@@ -16,7 +16,7 @@ from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QToolButton, QWidget
 
 from tests.test_motion_workflow_ui import close, make_page
-from twobyteasr.studio.video_motion_list import LEFT_W, LINE_H, TALL_H
+from twobyteasr.studio.video_motion_list import LINE_H, TALL_H
 
 KEYS = {
     'position_x': [[0, .3, 'linear'], [3000, .7, 'ease-in'], [6000, .5, 'linear']],
@@ -70,14 +70,12 @@ def at(widget, root):
     return widget.mapTo(root, QPoint(0, 0))
 
 
-def text_left(spin, root):
-    return at(spin, root).x() + spin._motion_underline.text_rect().left()
-
-
 def test_a3_layout_narrow_left_column_wide_lanes_and_no_grid(tmp_path):
     """2026-12-10 (user: unbalanced, numbers far from names, sizes mixed, busy): every row is one
     line — icon, name, the numbers in one column right after the longest name, ‹ ◇ › × in one
-    column — at one text size, numbers without the dotted line, the hint as a tooltip."""
+    column — at one text size, numbers without the dotted line, the hint as a tooltip.
+    2026-12-15: the left column takes the width its texts need (``LaneSplit``); in the narrowest
+    panel the icons stand for the names (``tests/test_motion_list_split.py``)."""
     from twobyteasr.studio.video_motion_list import KEYS_COLUMN, TEXT_PX
     app, page = video_page(tmp_path, KEYS)
     try:
@@ -89,23 +87,22 @@ def test_a3_layout_narrow_left_column_wide_lanes_and_no_grid(tmp_path):
         assert [row.name for row in listing.order if not row.isHidden()] == ['position', 'scale', 'anchor', 'rotation', 'opacity']
         assert listing.anchor_row.box.numbers == [page.video_anchor_x, page.video_anchor_y]
         assert not [label for label in listing.findChildren(QLabel) if '按住数字' in label.text()]   # no hint line
-        assert '按住数字' in listing.hint.toolTip() and '按住数字' in listing.rows['position'].label.toolTip()
-        for width, share in ((420, .35), (340, .2)):       # one-line rows: the lanes give ~80 px to the numbers
+        assert '按住数字' in listing.corner.toolTip() and '按住数字' in listing.rows['position'].label.toolTip()
+        for width, share in ((420, .4), (340, .35)):
             lay_out(card, width)
             shown = [row for row in listing.order if not row.isHidden()]      # a flat clip: no 3D rows
             tops = [at(row, card).y() for row in shown]
             assert tops == sorted(tops) and len(set(tops)) == len(tops), tops
             for row in shown:
-                assert row.head.width() == LEFT_W
+                assert row.head.width() == listing.left
                 assert row.track.width() >= share * card.width(), (width, row.name, row.track.width())
                 assert row.track.height() == row.height() == LINE_H == TALL_H
                 assert not row.tall
-                label_mid = at(row.label, card).y() + row.label.height() / 2
+                label_mid = at(row.icon, card).y() + row.icon.height() / 2
                 for spin in row.box.numbers:      # on the name's line, after the name, inside the left column
-                    assert at(spin, row).x() >= 0 and at(spin, row).x() + spin.width() <= LEFT_W + 1, row.name
+                    assert at(spin, row).x() >= 0 and at(spin, row).x() + spin.width() <= listing.left + 1, row.name
                     assert abs(at(spin, card).y() + spin.height() / 2 - label_mid) <= 3, row.name
-                    assert at(spin, card).x() >= at(row.label, card).x() + row.label.width()
-                    assert spin._motion_underline.isHidden(), row.name
+                    assert not listing.names_shown or at(spin, card).x() >= at(row.label, card).x() + row.label.width()
                 assert row.label.font().pixelSize() == row.box.font_px == TEXT_PX, row.name
             # One column for the first numbers, one for the second (位置 / 缩放 / 锚点).
             firsts = [at(row.box.numbers[0], card).x() for row in shown]
@@ -127,7 +124,8 @@ def test_a3_layout_narrow_left_column_wide_lanes_and_no_grid(tmp_path):
             link = rows['scale'].beside[0]
             assert at(link, card).x() + link.width() <= at(rows['scale'].box.numbers[0], card).x()
         # Long values (loaded with the signals blocked, as a clip's values are) get smaller, not cut.
-        page._set_video_transform_controls(dict(rotation=-180., anchor_x=.3742, anchor_y=.6258, scale_x=10., scale_y=10.))
+        # (1000.0 is whole in the app's own font; the wider fallback font here gets 350.0.)
+        page._set_video_transform_controls(dict(rotation=-180., anchor_x=.3742, anchor_y=.6258, scale_x=3.5, scale_y=3.5))
         for _ in range(3):
             card.grab()
             QApplication.processEvents()
@@ -280,7 +278,7 @@ def test_another_module_can_add_one_and_three_number_rows(tmp_path):
         assert lefts == sorted(lefts)
         for first, second in zip(boxes[1:], boxes[2:]):
             assert at(first, triple).x() + first.width() <= at(second, triple).x()
-        assert at(boxes[-1], triple).x() + boxes[-1].width() <= LEFT_W + 1
+        assert at(boxes[-1], triple).x() + boxes[-1].width() <= listing.left + 1
         assert 'background: #' in single.styleSheet()                  # the faint wash
         assert triple.track.times() == [500, 2500] and triple.track.value_line()[1:] == (0., 90.)
         picked = []

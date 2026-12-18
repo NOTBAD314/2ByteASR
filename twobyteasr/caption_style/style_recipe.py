@@ -87,7 +87,7 @@ RECIPE_FIELDS = (
 NATIVE_SECTION_KEYS = {
     "typography": {
         "fontFamily", "fontSize", "bold", "italic", "underline", "spacing",
-        "scaleX", "scaleY", "fontWeight", "fontStyleName", "fontFile", "fontFaceIndex",
+        "scaleX", "scaleY", "fontWeight", "fontStyleName", "fontFile", "fontFaceIndex", "latinFontFamily",
     },
     "layout": {
         "alignment", "marginL", "marginR", "marginV", "positionX", "positionY",
@@ -1137,6 +1137,7 @@ def compile_native_recipe(
         font_style_name=str(_value(typography, "fontStyleName", "")),
         font_file=str(_value(typography, "fontFile", "")),
         font_face_index=int(_value(typography, "fontFaceIndex", 0)),
+        latin_font_family=str(_value(typography, "latinFontFamily", "")),
         primary_color=str(fill_spec.color),
         outline_color=str(_value(outline, "color", _value(colors, "outline", "#000000"))),
         outline_width=float(_value(outline, "width", 3)),

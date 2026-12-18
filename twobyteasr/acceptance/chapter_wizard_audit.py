@@ -24,13 +24,26 @@ PLAN = dict(c0=('开场', '今天装一台白色主题的游戏主机'), c3=('�
             c12=('装 CPU 散热', 'CPU 放进插槽，涂硅脂，装上散热器'), c24=('主板进机箱', '装 IO 挡板，对准铜柱，拧主板螺丝'),
             c36=('理线', '电源线从背后走，插 24 针和 CPU 供电'), c46=('装显卡', '拆挡片，插显卡，接供电'),
             c54=('点亮测试', '第一次开机，进 BIOS 看温度'))
+
+
+def drawn(lit, dark, mark):
+    """The drawings a design carries since 2026-12-15: a row of ``mark`` unlit, lit, and one big one to lead it."""
+    row = lambda ground, ink: (f"<svg viewBox='0 0 80 60'><rect width='80' height='60' fill='{ground}'/>"
+                               f"<path d='{mark}' fill='{ink}' stroke='#101420' stroke-width='3'/></svg>")
+    return dict(track_svg=row('#232a3a', dark), played_svg=row(dark, lit), image_fit='tile',
+                playhead_svg=f"<svg viewBox='0 0 80 60'><path d='{mark}' fill='#ffffff' stroke='{lit}' stroke-width='6'/></svg>")
+
+
+BOLT, HEART, ARROW = ('M46 8 L20 34 L36 34 L30 54 L60 26 L42 26 Z', 'M40 50 L16 26 L22 14 L34 14 L40 22 L46 14 L58 14 L64 26 Z',
+                      'M14 12 L44 12 L68 30 L44 48 L14 48 L34 30 Z')
 LOOKS = dict(candidates=[
-    dict(name='霓虹闪电', note='斜切条纹，青色发光，像游戏血条',
-         look=dict(shape='slant', fill='stripes', played='#00e5ff', current='#ffffff', glow=70, plate='glass', height=14)),
-    dict(name='赛博细线', note='细线只写当前章，品红高亮',
-         look=dict(height=4, radius=2, title_mode='current', played='#ff3df2', playhead='line', plate='none')),
-    dict(name='街机箭头', note='箭头分段，黄色，粗字',
-         look=dict(shape='arrow', played='#ffd400', current='#ff6b00', title_size=30, height=16, plate='tint'))])
+    dict(name='霓虹闪电', note='一格格闪电充能，青色发光，像游戏血条',
+         look=dict(drawn('#00e5ff', '#0b5a6a', BOLT), played='#00e5ff', current='#b9f8ff', glow=70, plate='glass', height=30)),
+    dict(name='红心血量', note='播放＝把空心格填成红心',
+         look=dict(drawn('#ff3d5a', '#5a1626', HEART), title_mode='current', played='#ff3d5a', plate='none', height=28)),
+    dict(name='街机箭头', note='箭头一个个亮起来，黄色，粗字',
+         look=dict(drawn('#ffd400', '#6a5200', ARROW), played='#ffd400', current='#ff6b00', title_size=30, height=26,
+                   plate='tint'))])
 
 
 class FakePlan:
@@ -42,9 +55,55 @@ class FakePlan:
 
 
 class FakeLooks:
+    def complete(self, _messages, on_stream_event=None, **_kwargs):
+        raw = json.dumps(LOOKS, ensure_ascii=False)
+        on_stream_event('public_reasoning', 'a thought')
+        time.sleep(1.2)
+        for start in range(0, len(raw), 400):
+            on_stream_event('delta', raw[start:start + 400])
+            time.sleep(.15)
+        return raw
+
+
+# 2026-12-14 user report: with a reference picture the answer came back as prose with a fenced block per
+# look, and a design asked for another character used 兔白's face. This fake answers that way.
+WORDY_LOOKS = [
+    dict(name='机器人行进', note='天蓝胶囊，参考图当播放头',
+         look=dict(drawn('#3fb5ff', '#1d4c70', HEART) | dict(playhead_svg=''), played='#3fb5ff', track='#e6e6e6',
+                   height=26, playhead='image',
+                   playhead_image='reference', playhead_size=64, playhead_offset=-30, title_mode='above')),
+    dict(name='铃铛圆珠', note='天蓝圆珠，兔白头像行走',
+         look=dict(drawn('#3fb5ff', '#1d4c70', BOLT) | dict(playhead_svg=''), played='#3fb5ff', current='#ffd400',
+                   playhead='image', playhead_image='builtin:bunny')),
+    dict(name='斜切铃轨', note='斜切分段，黄铃铛描边',
+         look=dict(drawn('#ff8a1e', '#6a3408', ARROW), played='#ff8a1e', outline='#ffd400', outline_width=2))]
+
+
+class FakeWordyLooks:
     def complete(self, _messages, **_kwargs):
         time.sleep(1.2)
-        return json.dumps(LOOKS, ensure_ascii=False)
+        blocks = [f'方案{index + 1}：\n```json\n{json.dumps(row, ensure_ascii=False, indent=1)}\n```'
+                  for index, row in enumerate(WORDY_LOOKS)]
+        return '好的，根据参考图设计了三套：\n\n' + '\n\n'.join(blocks) + '\n\n希望你喜欢！'
+
+
+def robot_picture():
+    """An original reference picture: an orange box robot with antennae on a clear background."""
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter
+    picture = QImage(360, 360, QImage.Format.Format_ARGB32)
+    picture.fill(QColor(0, 0, 0, 0))
+    paint = QPainter(picture)
+    paint.setRenderHint(QPainter.RenderHint.Antialiasing)
+    paint.setPen(Qt.PenStyle.NoPen)
+    for colour, rect, round_ in (('#ffe14a', (100, 20, 30, 30), 15), ('#ffe14a', (230, 20, 30, 30), 15),
+                                 ('#ff8a1e', (70, 60, 220, 200), 36), ('#2a2a2a', (120, 120, 36, 36), 18),
+                                 ('#2a2a2a', (204, 120, 36, 36), 18), ('#3fb5ff', (100, 260, 50, 90), 10),
+                                 ('#3fb5ff', (210, 260, 50, 90), 10)):
+        paint.setBrush(QColor(colour))
+        paint.drawRoundedRect(QRectF(*rect), round_, round_)
+    paint.end()
+    return picture
 
 
 def start(window, output: Path):
@@ -181,13 +240,42 @@ def start(window, output: Path):
         shot('06-look')
         look.ai_input.setPlainText('热血游戏实况，霓虹感，像游戏里的血条')
         look.make_provider = lambda _settings: FakeLooks()
+        look.look_up = lambda _words, cancelled=None: ''             # no network in this check
+        said = []
         look.run_ai()
-        settle(20000, until=lambda: look._job is None)
+        shot('06b-look-ai-thinking')
+        settle(20000, until=lambda: said.append(look.status.text()) or look._job is None)
+        note('the wait says what the model is doing and for how long; 思考强度 starts at 高',
+             any('构思' in words for words in said) and any('正在画第 3 套' in words for words in said)
+             and look.effort.currentData() == 'high', said=sorted(set(said)), effort=look.effort.currentText())
+        note('every candidate carries drawings of its own',
+             all(card.values['track_image'] and card.values['played_image'] for card in look.candidates))
         note('AI 设计 gives three candidates and previews the first without writing it',
              len(look.candidates) == 3 and wizard.pending_look is not None
              and stored().get('look') != wizard.pending_look[1].get('look'),
              names=[card.name for card in look.candidates], said=look.status.text())
         shot('07-look-ai-candidates')
+
+        look.set_reference(robot_picture())
+        look.ai_input.setPlainText('橙色机器人主题，用参考图当播放头，沿着进度条走')
+        look.make_provider = lambda _settings: FakeWordyLooks()
+        look.run_ai()
+        settle(20000, until=lambda: look._job is None)
+        previewed = wizard.pending_look[1] if wizard.pending_look is not None else {}
+        own = str(previewed.get('playhead_image') or '')
+        from PySide6.QtWidgets import QLabel
+        shown = [' '.join(label.text() for label in card.findChildren(QLabel)) for card in look.candidates]
+        note('a reference picture and a wordy answer (a fenced block per look): three candidates, the first '
+             'previews the reference picture as the playhead, no candidate uses 兔白 or mentions her',
+             len(look.candidates) == 3 and previewed.get('playhead') == 'image' and bool(own) and Path(own).is_file()
+             and page.chapter_bar.current().get('playhead_image') == own
+             and all(card.values.get('playhead_image') != 'builtin:bunny' for card in look.candidates)
+             and not any('兔白' in words for words in shown),
+             names=[card.name for card in look.candidates], cards=shown,
+             playheads=[card.values.get('playhead_image') for card in look.candidates], said=look.status.text())
+        shot('07b-look-ai-reference-playhead')
+        shot('07c-studio-reference-playhead', page)
+        look.set_reference(None)
         look.tiles['neon'].click()
         settle(600)
         note('a built-in look previews (pill 「预览：…」), the project keeps its look',
@@ -380,6 +468,9 @@ def start(window, output: Path):
         nonlocal page
         try:
             from ..design.theme_manager import apply_theme
+            if os.environ.get('TWOBYTEASR_ACCEPTANCE_SOFTWARE_VIDEO') == '1':      # the graphics device does not start here
+                from ..playback import mpv_graphics
+                mpv_graphics.remembered = lambda identity, *, now=None: 3
             window.showNormal()
             window.resize(*spec.get('window', (1600, 900)))
             window.raise_()
@@ -390,7 +481,11 @@ def start(window, output: Path):
                             and studio().isVisible() and not window._studio_loading_session.active
                             and studio()._readiness.ready)
             if not opened:
-                raise RuntimeError('the project did not open')
+                built = studio()
+                state = built is not None and dict(
+                    project=built.project is not None, visible=built.isVisible(), ready=built._readiness.ready,
+                    loading=window._studio_loading_session.active)
+                raise RuntimeError(f'the project did not open: {state or "no studio page"}')
             page = studio()
             page.volume_slider.setValue(0)
             apply_theme(spec.get('theme', 'plum'), app)

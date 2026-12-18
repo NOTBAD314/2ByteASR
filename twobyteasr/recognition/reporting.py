@@ -217,6 +217,8 @@ def completion_events(rows):
             if edits:
                 yield dict(event='terminology_polish_final',cue_id=row.get('cue_id'),
                            details=dict(rejected_edits=edits))
+        elif row.get('event')=='display_frame_relock' and row.get('stage')=='delivery':
+            yield {key: val for key, val in row.items() if key != 'bridge_decisions'}
         elif row.get('event')=='terminology_applied':
             yield {key: row[key] for key in (
                 'time', 'event', 'snapshot_digest', 'segment_count',

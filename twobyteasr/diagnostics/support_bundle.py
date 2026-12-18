@@ -15,7 +15,22 @@ import uuid
 import zipfile
 
 from .event_log import (FORMAT_VERSION, FILE_BYTES, MAX_EVENT_BYTES, TOTAL_BYTES,
-                        RETENTION_DAYS, Sanitizer, now, readable)
+                        RETENTION_DAYS, Sanitizer, now, readable, _NULL_DEFAULTS, expand_journal)
+
+try:
+    import orjson
+except ImportError:
+    orjson = None
+
+
+def _encoded_row(row):
+    if orjson is not None:
+        try:
+            return orjson.dumps(row)
+        except TypeError:
+            pass
+    return json.dumps(row, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf8")
+
 
 MAX_EXPORT_BYTES = 32 * 1024 * 1024
 MAX_ATTACHMENT_BYTES = 256 * 1024
@@ -132,6 +147,11 @@ class _Pending:
             raise ValueError("incomplete_line")
         row=json.loads(line)
         if not isinstance(row,dict): raise ValueError("not_object")
+        if "@j1" in row and "format_version" not in row:
+            expand_journal(row)
+        if row.get("format_version") == FORMAT_VERSION:
+            for field in _NULL_DEFAULTS:
+                row.setdefault(field, None)
         if "event_name" not in row:
             row.update(format_version=0,event_name=str(row.get("kind","legacy")).lower().replace("_","."),
                        level="INFO",message="舊版技術狀態記錄",result="observed",session_id=legacy_session)
@@ -153,7 +173,7 @@ class _Pending:
             memo=identity[(key,value)]=identity['sanitizer'].clean(value,key)
         return memo
 
-    def finish(self,sanitizer,missing,call):
+    def finish(self,sanitizer,missing,call, search=None):
         """The scrubbed record, or None (noted in ``missing`` once per ``call``)."""
         if not self._done:
             clean=None
@@ -170,7 +190,9 @@ class _Pending:
                 for key in ('session_id','task_id','project_id'):
                     if clean.get(key) is not None and not isinstance(clean[key],str):
                         raise ValueError('invalid_event_identity')
-                json.dumps(clean,allow_nan=False)
+                encoded = _encoded_row(clean)
+                if search is not None:
+                    search[id(clean)] = encoded.decode('utf8').casefold()
             except (ValueError,TypeError,UnicodeError):
                 clean=None
             self.clean=clean;self._done=True
@@ -223,7 +245,9 @@ def _scan_session(directory,files,meta,identity,checkpoint):
         size+=len(data)
         lines = data.splitlines(keepends=True)
         for index,line in enumerate(lines):
-            if index % 512 == 0:checkpoint()
+            if index % 256 == 0:
+                checkpoint()
+                time.sleep(.001)
             try:
                 row=_Pending.parse(line,legacy_session)
                 records.append(_Pending(row,line,legacy_session,directory.name,name,index+1,started,identity))
@@ -236,7 +260,8 @@ def _scan_session(directory,files,meta,identity,checkpoint):
 
 
 def collect(root, *, instance=None, scope="recent", start=None, end=None, report=None,
-            cancelled=None, deadline=None, context_records=True, recent_only=False, reuse_scans=False):
+            cancelled=None, deadline=None, context_records=True, recent_only=False, reuse_scans=False,
+            warm_ended_only=False, search=None):
     """Runs on an export/viewer worker, never on the GUI thread.
 
     The viewer asks for less, so it is there at once (2026-11-19, user: it took over ten seconds):
@@ -268,7 +293,8 @@ def collect(root, *, instance=None, scope="recent", start=None, end=None, report
     identity['sanitizer']=sanitizer
     snapshot=None
     try:
-        if instance and instance.root.resolve()==root.resolve():snapshot=instance.snapshot()
+        if not warm_ended_only and instance and instance.root.resolve()==root.resolve():
+            snapshot=instance.snapshot()
     except Exception as exc:
         missing.append(dict(stage='session_snapshot',reason=type(exc).__name__))
     if snapshot:
@@ -310,6 +336,8 @@ def collect(root, *, instance=None, scope="recent", start=None, end=None, report
         if consumed >= MAX_EXPORT_BYTES:
             missing.append(dict(reason="scan_limit",session=directory.name)); continue
         try:
+            if warm_ended_only and instance and directory == instance.directory:
+                continue
             live=bool(snapshot and directory==instance.directory)
             if recent_only and not live and scope!='previous' \
                     and metadata.get(directory,{}).get('session_id',directory.name)!=previous_id:
@@ -347,6 +375,8 @@ def collect(root, *, instance=None, scope="recent", start=None, end=None, report
             if isinstance(meta.get('dropped'),(int,float)) and math.isfinite(meta['dropped']) and meta['dropped']>0:losses['legacy_dropped']+=meta['dropped']
         except (OSError,ValueError,TypeError,UnicodeError) as exc:
             missing.append(dict(session=directory.name,reason=type(exc).__name__))
+    if warm_ended_only:
+        return  # Only the parsed scan cache is reused by export.
     # 2026-11-19 (user: 「回报问题」 took over ten seconds to load, the export as long again): every
     # line of every retained session (up to 32 MiB, ~30,000 records) used to be scrubbed here
     # (8.3 s of 8.3 s measured), and only the last 15 minutes plus this project's background were
@@ -366,7 +396,18 @@ def collect(root, *, instance=None, scope="recent", start=None, end=None, report
     else:
         selected=[e for e in events if e.stamp is not None
                   and (lower is None or e.stamp>=lower) and e.stamp<=upper]
-    selected=[e for e in selected if e.finish(sanitizer,missing,call) is not None]
+    # The scrub loop is CPU-bound Python. Yield the GIL between small
+    # batches so GUI events and playback callbacks can run, and honor close.
+    readable = []
+    encoded_rows = {} if search is not None else None
+    for index, event in enumerate(selected):
+        if index % 128 == 0:
+            checkpoint()
+            if cancelled is not None and index % 256 == 0:
+                time.sleep(.001)
+        if event.finish(sanitizer, missing, call, encoded_rows) is not None:
+            readable.append(event)
+    selected = readable
     # Pull the retained upstream provenance for this project/task, even across sessions.
     project_ids={e.project_id for e in selected if e.project_id}
     task_ids={e.task_id for e in selected if e.task_id}
@@ -413,8 +454,12 @@ def collect(root, *, instance=None, scope="recent", start=None, end=None, report
                 continue
             misses=0
             context.append(dict(clean,context_only=True));context_bytes+=size
-    selected=[dict(e.clean) for e in selected]      # copies: a remembered scan keeps its own
+    selected = [e.clean for e in selected]
     selected.sort(key=_event_order)
+    if search is not None:
+        search.extend(encoded_rows.get(id(row)) or _encoded_row(row).decode("utf8").casefold() for row in selected)
+    if reuse_scans:
+        selected = [dict(row) for row in selected]  # a remembered scan keeps its own
     used_ids={e.get("session_id") for e in selected+context}
     selected_sessions=[s for s in sessions if s.get("session_id",s.get("directory")) in used_ids or s.get("session_id") in {current_id,previous_id}]
     for meta in selected_sessions:

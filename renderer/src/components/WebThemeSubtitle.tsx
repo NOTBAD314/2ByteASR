@@ -9,6 +9,7 @@ import '../webThemeClock.js';
 
 declare global {
   interface Window {
+    __2byteCueTime: (nowMs: number, cue: {startMs: number; endMs: number; localOffsetMs?: number; cueDurationMs?: number}) => {localMs: number; durationMs: number};
     __2byteFitCueAnimations: (root: HTMLElement, durationMs: number) => void;
     __2byteDriveAnimations: (root: HTMLElement, timeMs: number) => Promise<number>;
     __2byteApplyPlacement: (root: HTMLElement | null, placement: Record<string, unknown>) => void;
@@ -106,22 +107,25 @@ const driveAnimations = async (root: HTMLElement | null, timeMs: number): Promis
   return window.__2byteDriveAnimations(root, timeMs);
 };
 
-const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: number, motionSpec?: Record<string, unknown>, durationMs=3000, text='', bounded=false) => {
+const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: number, motionSpec?: Record<string, unknown>, durationMs=3000, contentKey='', bounded=false) => {
   // Register the barrier during render, before Remotion can observe ready.
   // An effect-only barrier races consecutive frames in a real video export.
-  const handle = useMemo(() => delayRender('web-theme-animation-scrub'), [timeMs,motionSpec,durationMs,text]);
+  const handle = useMemo(() => delayRender('web-theme-animation-scrub'), [timeMs,motionSpec,durationMs,contentKey]);
   const outsideCue=bounded && (timeMs < 0 || timeMs >= durationMs);
-  useLayoutEffect(()=>{const node=ref.current;return ()=>window.__2byteUnmountMotion(node);},[ref,outsideCue]);
+  useLayoutEffect(()=>{const node=ref.current;return ()=>window.__2byteUnmountMotion(node);},[ref,outsideCue,contentKey,motionSpec]);
   useLayoutEffect(() => {
     let cancelled = false;
     (async()=>{
-      await (window as any).__2bytePrepareCaption(ref.current);
-      if(motionSpec&&ref.current){
-        ref.current.getBoundingClientRect();await document.fonts.ready;
-        if(cancelled)return;
-        window.__2byteMountMotion(ref.current,motionSpec,durationMs);
+      const root = ref.current;
+      if (!root) return;
+      await (window as any).__2bytePrepareCaption(root);
+      if (cancelled || root !== ref.current) return;
+      if (motionSpec) {
+        root.getBoundingClientRect(); await document.fonts.ready;
+        if (cancelled || root !== ref.current) return;
+        window.__2byteMountMotion(root, motionSpec, durationMs);
       }
-      await driveAnimations(ref.current,timeMs);
+      await driveAnimations(root, timeMs);
     })().then(() => {
       if (!cancelled) continueRender(handle);
     }, error => { if (!cancelled) cancelRender(error); });
@@ -129,7 +133,7 @@ const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: 
       cancelled = true;
       continueRender(handle);
     };
-  }, [ref, timeMs, handle,motionSpec,durationMs,text]);
+  }, [ref, timeMs, handle,motionSpec,durationMs,contentKey]);
 };
 
 /**
@@ -218,6 +222,7 @@ const tokenStyle = (
   height: number,
   durationSeconds: number,
   cueSeconds: number,
+  stageMs: number,
 ): React.CSSProperties => ({
   '--wt-font': fontStackToken(appearance.fontFamily),
   '--wt-size': `${(Number(appearance.fontSize || 58)*height/1080).toFixed(4)}px`,
@@ -233,33 +238,36 @@ const tokenStyle = (
   '--wt-h': `${Math.round(height)}px`,
   // One design unit: 12px at the 1080p reference, scaled with stage height.
   '--wt-u': `${((height / 1080) * 12).toFixed(3)}px`,
-  '--wt-dur': `${Math.max(0.05, durationSeconds).toFixed(3)}s`,
-  '--wt-t': `${cueSeconds.toFixed(3)}s`,
-  '--wt-at': `${Math.max(0, durationSeconds).toFixed(0)}`,
+  '--wt-dur': `${Math.max(0.001, durationSeconds).toFixed(6)}s`,
+  '--wt-t': `${cueSeconds.toFixed(6)}s`,
+  '--wt-at': `${Math.max(0, stageMs)}ms`,
   '--wt-p': durationSeconds > 0 ? Math.min(1, cueSeconds / durationSeconds).toFixed(4) : '0',
 }) as React.CSSProperties;
 
 export type WebThemeStageProps = {
   theme: WebTheme;
   nowMs: number;
+  durationMs: number;
   width: number;
   height: number;
 };
 
 /** Ambient layer — persists across the whole composition. */
-export const WebThemeStage: React.FC<WebThemeStageProps> = ({theme, nowMs, width, height}) => {
+export const WebThemeStage: React.FC<WebThemeStageProps> = ({theme, nowMs, durationMs, width, height}) => {
   const ref = useRef<HTMLDivElement>(null);
-  useAnimationClock(ref, nowMs);
+  const contentKey = useMemo(() => JSON.stringify([theme.stageHtml, theme.stageCss, width, height]),
+    [theme.stageHtml, theme.stageCss, width, height]);
+  useAnimationClock(ref, nowMs, undefined, durationMs, contentKey);
   const css = useMemo(() => scopeCss(String(theme.stageCss || ''), '.wt-scope'), [theme.stageCss]);
   const tokens = useMemo(
     () =>
-      tokenStyle(theme.appearance || {}, width, height, nowMs / 1000, nowMs / 1000),
-    [theme.appearance, width, height, nowMs],
+      tokenStyle(theme.appearance || {}, width, height, durationMs / 1000, nowMs / 1000, nowMs),
+    [theme.appearance, width, height, nowMs, durationMs],
   );
   return (
     <div className="wt-scope" style={{position: 'absolute', inset: 0, ...tokens}}>
       <style>{css + '\n.wt-scope, .wt-scope * { animation-play-state: paused !important; }'}</style>
-      <div ref={ref} className="wt-stage" style={{position: 'absolute', inset: 0}}
+      <div key={contentKey} ref={ref} className="wt-stage" style={{position: 'absolute', inset: 0}}
         dangerouslySetInnerHTML={{__html: String(theme.stageHtml || '')}} />
     </div>
   );
@@ -271,6 +279,7 @@ export type WebThemeCueProps = {
   speaker?: string;
   translation?: string;
   localMs: number;
+  stageMs: number;
   durationMs: number;
   width: number;
   height: number;
@@ -285,6 +294,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
   speaker = '',
   translation = '',
   localMs,
+  stageMs,
   durationMs,
   width,
   height,
@@ -295,7 +305,12 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
   useLayoutEffect(() => { window.__2byteApplyPlacement(placementRef.current, placement); }, [placement]);
   const ref = useRef<HTMLDivElement>(null);
   const [state, setState] = React.useState({animations: -1, time: -1, cardAnim: -1, scopeOk: -1});
-  useAnimationClock(ref, localMs,theme.motionSpec,durationMs,text,true);
+  // React may replace the HTML at the same timestamp (translation, speaker,
+  // font change). Rebuild both the cached caption layout and its timeline.
+  const contentKey = useMemo(() => JSON.stringify([theme.cueHtml, theme.cueCss, theme.appearance,
+    text, speaker, translation, width, height]),
+    [theme.cueHtml, theme.cueCss, theme.appearance, text, speaker, translation, width, height]);
+  useAnimationClock(ref, localMs, theme.motionSpec, durationMs, contentKey, true);
   useEffect(() => {
     if (!debug) return;
     let cancelled = false;
@@ -325,10 +340,11 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
         theme.appearance || {},
         width,
         height,
-        Math.max(0.05, durationMs / 1000),
+        Math.max(0.001, durationMs / 1000),
         Math.max(0, localMs) / 1000,
+        stageMs,
       ),
-    [theme.appearance, width, height, durationMs, localMs],
+    [theme.appearance, width, height, durationMs, localMs, stageMs],
   );
   const html = useMemo(
     () => substitutePlaceholders(String(theme.cueHtml || ''), text, speaker, translation),
@@ -342,7 +358,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
       {/* The runtime owns a video-sized containing block. Authored theme CSS
           follows this default, so legacy themes can still style their root. */}
       <style>{bundledThemeFontCss(theme.appearance?.fontFamily)+'.wt-scope > .wt-cue {position:absolute;inset:0;}\n'+css + '\n.wt-scope, .wt-scope * { animation-play-state: paused !important; }'}</style>
-      <div ref={ref} className="wt-cue" style={{position:'absolute'}}
+      <div key={contentKey} ref={ref} className="wt-cue" style={{position:'absolute'}}
         dangerouslySetInnerHTML={{__html: html}} />
       {debug
         ? <React.Fragment>

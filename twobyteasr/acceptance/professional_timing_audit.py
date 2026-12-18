@@ -222,7 +222,7 @@ def run(window, output):
         def preview_batch():
             dialog = page.findChild(QDialog, "BatchCaptionTiming")
             dialog.findChild(QSpinBox, "BatchCaptionTiming_shift").setValue(50)
-            dialog.findChild(QPushButton, "PreviewBatchCaptionTiming").click()
+            QTest.qWait(150)  # the result follows the number by itself
             after_preview = page.project.cues[0].start_ms
             dialog.setProperty("startAfterPreview", after_preview)
             dialog.findChild(QPushButton, "ApplyBatchCaptionTiming").click()

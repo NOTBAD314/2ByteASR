@@ -22,7 +22,10 @@ def composed_text_probe(session, visible_png, diagnostics):
         changed=int((crop>8).sum())
         rows.append(dict(text=run['text'],changed_pixels=changed,
             contributing=changed>=max(3,int(w*h*.002))))
-    layout_overflow=bool(diagnostics.get('caption_layout',{}).get('overflow'))
+    layout=diagnostics.get('caption_layout') or {}
+    layout_overflow=bool(layout.get('overflow'))
+    # Wider than its box may only be a shadow set a few pixels aside; taller than its well is text running out of it.
+    too_tall=any(row.get('maxHeight') is not None and row.get('height',0)>row['maxHeight']+1 for row in layout.get('fitted') or [])
     return dict(method='same-time semantic text hidden/restored, premultiplied RGBA difference',
-        changed_pixels=int((delta>8).sum()),runs=rows,layout_overflow=layout_overflow,
+        changed_pixels=int((delta>8).sum()),runs=rows,layout_overflow=layout_overflow,too_tall=too_tall,
         passed=bool(rows) and not layout_overflow and all(r['contributing'] for r in rows))

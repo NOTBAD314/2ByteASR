@@ -100,7 +100,10 @@ def test_retry_repairs_a_particle_boundary_before_scoring_the_correction():
     assert retries and retries[0]['candidate_boundaries'] == [9, 15]
     assert any(e['event'] == 'grouping_boundary_snapped' and e['rule'] == 'nearest_offered_mark'
                and {'model': 9, 'final': 8} in e['moves'] for e in events)
-    assert retries[0]['improved'] and result == [8, 15, q.total]
+    # Snapping away from 了 still leaves 可以｜翻. Keep the modal and verb together.
+    assert retries[0]['reason'] == 'stranded_modal' and not retries[0]['improved']
+    assert result == [4, 15, q.total]
+    assert not any(e['event'] == 'grouping_gate_overruled' for e in events)
 
 
 @pytest.mark.parametrize('parts,kind', [

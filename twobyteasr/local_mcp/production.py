@@ -19,16 +19,19 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 from . import mcp_common as common
 from .mcp_bridge import BridgeError
 from .production_cut import CUT_OPERATIONS
+from .production_handoff import HANDOFF_OPERATIONS
+from .production_chapters import CHAPTER_OPERATIONS
 from .production_layers import LAYER_OPERATIONS
 from .production_puppet import PUPPET_OPERATIONS
 
 PROTOCOL = "native-production/1"
 OPERATIONS = frozenset({
+    "plan_huazi", "revise_huazi", "get_huazi_preview",
     "create_media_project", "open_project", "save_project", "start_recognition",
     "start_glossary_proofread", "start_sentence_refine", "cleanup_stutter",
     "detect_speech_pauses", "apply_pause_cuts", "export_video",
     "get_review_summary", "get_job", "cancel_job",
-}) | LAYER_OPERATIONS | PUPPET_OPERATIONS | CUT_OPERATIONS     # production_layers, _puppet and _cut
+}) | LAYER_OPERATIONS | PUPPET_OPERATIONS | CUT_OPERATIONS | HANDOFF_OPERATIONS | CHAPTER_OPERATIONS  # production_layers, _puppet, _cut, _handoff
 ACTIVE = frozenset({"queued", "running", "cancelling"})
 DEFERRED = object()
 
@@ -320,6 +323,7 @@ class ProductionCore(QObject):
         return self.public_job(job)
 
     def stop(self, reason=""):
+        self._huazi = None
         self._closed = True
         for pending in getattr(self, "recognition_handoffs", {}).values():
             pending["valid"] = False
@@ -334,6 +338,7 @@ class ProductionCore(QObject):
         access_changed = (not current.get("enabled") or previous.get("scope") != current.get("scope"))
         edits_revoked = previous.get("allow_edits") and not current.get("allow_edits")
         if access_changed or edits_revoked:
+            self._huazi = None
             for pending in getattr(self, "recognition_handoffs", {}).values():
                 pending["valid"] = False
         for job_id, callback in list(self.cancel_callbacks.items()):
@@ -355,16 +360,24 @@ class ProductionCore(QObject):
         return getattr(self, "op_" + method)(**params)
 
 
-def make_production_service(bridge):
+def production_service_type():
     from .production_cut import CutOperations
+    from .production_handoff import HandoffOperations
+    from .production_chapters import ChapterOperations
     from .production_layers import LayerOperations
     from .production_media import MediaOperations
     from .production_puppet import PuppetOperations
     from .production_recognition import RecognitionOperations
     from .production_text import TextOperations
 
-    class ProductionService(CutOperations, LayerOperations, PuppetOperations, MediaOperations, RecognitionOperations, TextOperations,
+    from .production_huazi import HuaziOperations
+
+    class ProductionService(HuaziOperations, ChapterOperations, CutOperations, HandoffOperations, LayerOperations, PuppetOperations, MediaOperations, RecognitionOperations, TextOperations,
                             ProductionCore):
         pass
 
-    return ProductionService(bridge)
+    return ProductionService
+
+
+def make_production_service(bridge):
+    return production_service_type()(bridge)

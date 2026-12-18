@@ -125,7 +125,9 @@ def picker_snapshot(snapshot, target, value, width=350, height=156):
     apply_effect_paints(recipe)
     font_size = min(34., snapshot.font_size)
     text = snapshot.text or '字幕样式 Aa 123'
-    font = QFont(snapshot.font_family)
+    from .caption_font_faces import font_metadata_from_snapshot, qt_family
+    face = font_metadata_from_snapshot(snapshot)
+    font = QFont(qt_family(face) if face else snapshot.font_family)
     font.setPixelSize(round(font_size))
     measured = QFontMetricsF(font).horizontalAdvance(max(text.splitlines(), key=len))
     font_size *= min(1., (width - 44) / max(1., measured))

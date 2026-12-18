@@ -66,6 +66,23 @@ def read_studio_preferences() -> dict[str, object]:
 RECOVERY_POLICIES = ("auto", "ask", "official")
 
 
+def effective_reduce_motion(preferences) -> bool:
+    """Read explicit values only. Merged runtime defaults hide missing keys."""
+    value = preferences.get("reduce_motion")
+    if isinstance(value, bool):
+        return value
+    from ..storage.settings import project_settings_path
+    from ..design.ui_motion import system_reduced_motion
+    try:
+        payload = json.loads(project_settings_path().read_text(encoding="utf-8-sig"))
+        ui = payload.get("ui") if isinstance(payload, dict) else None
+        if isinstance(ui, dict) and isinstance(ui.get("reduce_motion"), bool):
+            return ui["reduce_motion"]
+    except (OSError, ValueError):
+        pass
+    return system_reduced_motion()
+
+
 def effective_recovery_policy(preferences) -> str:
     """What happens when a project has a newer autosave than its saved file.
 
@@ -145,6 +162,7 @@ def _write_settings_json(mutate) -> None:
 def clear_recent_project_metadata() -> None:
     def mutate(payload: dict) -> None:
         payload["recent_projects"] = []
+        payload["recent_projects_cleared"] = True
 
     _write_settings_json(mutate)
 
@@ -164,13 +182,11 @@ def save_hub_preferences(
     caption_pause_on_edit: bool | None = None,
     caption_default_layer: str | None = None,
     tray_residency: bool | None = None,
+    ui_font_family: str | None = None,
+    accent_font_family: str | None = None,
 ) -> None:
     def mutate(payload: dict) -> None:
         previous_preferences = payload.get("studio_preferences", {})
-        previous_reduce_motion = (
-            bool(previous_preferences.get("reduce_motion", False))
-            if isinstance(previous_preferences, dict) else False
-        )
         if root:
             payload["project_root"] = str(Path(root).expanduser())
         else:
@@ -182,10 +198,9 @@ def save_hub_preferences(
             "restore_layout": bool(restore_layout),
             "recovery_policy": (effective_recovery_policy(previous_preferences) if recovery_policy is None
                                 else recovery_policy if recovery_policy in RECOVERY_POLICIES else "auto"),
-            "reduce_motion": (
-                previous_reduce_motion if reduce_motion is None else bool(reduce_motion)
-            ),
         })
+        if reduce_motion is not None:
+            payload["studio_preferences"]["reduce_motion"] = bool(reduce_motion)
         if recovery_policy is not None:
             payload["studio_preferences"]["recovery_policy_chosen"] = True
         if speaker_main_tracks is not None:
@@ -203,6 +218,10 @@ def save_hub_preferences(
         if caption_default_layer is not None:
             payload["studio_preferences"]["caption_default_layer"] = (
                 'original' if caption_default_layer == 'original' else 'translation')
+        # Interface faces (design/interface_fonts.py): '' keeps the default face.
+        for key, value in (("ui_font_family", ui_font_family), ("accent_font_family", accent_font_family)):
+            if value is not None:
+                payload["studio_preferences"][key] = str(value).strip()
 
     _write_settings_json(mutate)
 
@@ -299,6 +318,7 @@ def prepare_application_settings_steps(owner):
     studio = existing_page(owner, 'studio')
     reset_layout = getattr(studio, '_reset_studio_layout_preferences', None)
     preferences, repaired_fields = _preferences_snapshot()
+    preferences["reduce_motion"] = effective_reduce_motion(preferences)
     stamp = _dialog_cache_stamp(owner, preferences, repaired_fields, reset_layout)
     yield
     if owner.__dict__.get('_application_settings_dialog') is not None or owner.__dict__.get('_application_settings_cache') is not None:
@@ -358,6 +378,7 @@ def open_application_settings(
     """
     from shiboken6 import isValid
     preferences, repaired_fields = _preferences_snapshot()
+    preferences["reduce_motion"] = effective_reduce_motion(preferences)
     owner = parent.window()
     advanced_owner = owner if hasattr(owner, 'advanced_disclosure') else None
 
@@ -423,6 +444,9 @@ def open_application_settings(
         workshop.refresh()
     previous_root = str(project_library_root())
     reduce_motion = bool(chosen('reduce_motion_box', 'reduce_motion', False))
+    faces = {key: str(chosen(name, key, '') or '') for name, key in
+             (('ui_font_choice', 'ui_font_family'), ('accent_font_choice', 'accent_font_family'))}
+    faces_changed = any(value != str(preferences.get(key, '') or '') for key, value in faces.items())
     save_hub_preferences(
         root_edit.text().strip(), bool(auto_save.isChecked()), int(interval.currentData() or 60),
         int(preferences.get("recent_project_count", 9) or 9),
@@ -435,6 +459,8 @@ def open_application_settings(
         update_reminder=bool(chosen('update_reminder_box', 'update_reminder', True)),
         caption_pause_on_edit=bool(chosen('caption_pause_on_edit', 'caption_pause_on_edit', True)),
         caption_default_layer=str(chosen('caption_default_layer', 'caption_default_layer', 'translation')),
+        ui_font_family=faces['ui_font_family'] if faces_changed else None,
+        accent_font_family=faces['accent_font_family'] if faces_changed else None,
     )
     _apply_speaker_tracks_to_open_project(owner)
     QApplication.instance().setProperty("reduceMotion", reduce_motion)
@@ -451,6 +477,7 @@ def open_application_settings(
         switches = runtime.setdefault('switches', {})
         full_pass=dialog.__dict__.get('firered_full_pass_for_api')
         if full_pass is not None:switches['firered_full_pass_for_api']=full_pass.isChecked()
+        runtime.setdefault("ui", {})["reduce_motion"] = reduce_motion
         _store_compositor_choice(dialog, runtime)
         switches['dialogue_coverage_mode'] = str(advanced_owner.dialogue_coverage.currentData() or 'all_dialogue')
         for name, key in (('review_track', 'output_review_track'), ('jianying_txt', 'output_jianying_txt'), ('speaker_tracks', 'output_speaker_tracks')):
@@ -459,10 +486,14 @@ def open_application_settings(
             runtime.setdefault('cache', {})[key] = getattr(advanced_owner, name).isChecked()
         advanced_owner.legacy.RUNTIME_SETTINGS, _, _ = save_runtime_settings(runtime)
         advanced_owner._apply_saved_ai_configuration(source='application_settings')
-    elif dialog.__dict__.get('firered_full_pass_for_api') is not None:
+    elif (dialog.__dict__.get('firered_full_pass_for_api') is not None
+          or dialog.__dict__.get('reduce_motion_box') is not None):
         from ..storage.settings import load_runtime_settings, save_runtime_settings
         runtime=load_runtime_settings()[0]
-        runtime.setdefault('switches',{})['firered_full_pass_for_api']=dialog.firered_full_pass_for_api.isChecked()
+        full_pass = dialog.__dict__.get('firered_full_pass_for_api')
+        if full_pass is not None:
+            runtime.setdefault('switches', {})['firered_full_pass_for_api'] = full_pass.isChecked()
+        runtime.setdefault("ui", {})["reduce_motion"] = reduce_motion
         _store_compositor_choice(dialog, runtime)
         validated,_,_=save_runtime_settings(runtime)
         if hasattr(owner,'legacy'): owner.legacy.RUNTIME_SETTINGS=validated
@@ -477,6 +508,11 @@ def open_application_settings(
         apply_theme(str(dialog.theme_gallery.currentData() or DEFAULT_THEME_KEY), QApplication.instance())
     dialog.deleteLater()
     owner._application_settings_dialog = None
+    if faces_changed:
+        from PySide6.QtWidgets import QMessageBox
+        from ..design.studio_theme import studio_message_box
+        studio_message_box(owner, QMessageBox.Icon.Information, '界面字体已保存',
+                           '重启兔白字幕后，整个界面会换上新字体。')
     return True
 
 

@@ -252,7 +252,7 @@ def test_palette_shortcut_is_registered_and_free():
     assert action.default == "Ctrl+/" and action.scope == "studio" and action.category == "工作台"
     assert "ai_palette" in TOOL_KEYS
     values = shortcut_registry.platform_defaults()
-    assert values["quick_palette"] == "Ctrl+P" and values["ai_palette"] == "Ctrl+/"
+    assert values["quick_palette"] == "Ctrl+Space" and values["ai_palette"] == "Ctrl+/"
     clashing = [c for c in shortcut_registry.conflicts(values) if "ai_palette" in str(c)]
     assert clashing == []
 

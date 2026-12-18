@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 
 from ..timeline.studio_edit_sequence import HighlightCandidate, sequence_of
 from .studio_highlight_analyzer import (HighlightSkillAdapter, analyze_highlights, cached_skill_adapter,
-                                        discover_skill_in_background, highlight_transcript_project)
+                                        discover_skill_in_background)
 from ..projects.studio_project import SubtitleProject, analysis_transcript_cues
 from ..design.theme_manager import theme_key
 from ..design.ui_theme import theme_definition
@@ -448,54 +448,16 @@ class HighlightAssistantPanel(QWidget):
         if pending is not None:
             self.set_project_status(*pending)
 
-    def _build_controls(self):
+    def _ensure_tool_tabs(self):
+        if hasattr(self, "tool_tabs"):
+            return
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(7)
         self.clip_tools = QWidget()
-        tools_layout = QVBoxLayout(self.clip_tools)
-        tools_layout.setContentsMargins(0, 0, 0, 0)
-        tools_layout.setSpacing(layout.spacing())
-        title = QLabel("剪辑助手")
-        title.setObjectName("sectionTitle")
-        title.hide()
-        self.status = QLabel("尚未打开工程")
-        self.status.setObjectName("contextEmpty")
-        self.status.setWordWrap(True)
-
-        self.empty_setup = QFrame()
-        self.empty_setup.setObjectName("highlightEmptyState")
-        empty_layout = QVBoxLayout(self.empty_setup)
-        empty_layout.setContentsMargins(14, 12, 14, 12)
-        empty_layout.setSpacing(6)
-        empty_title = QLabel("剪辑助手")
-        empty_title.setObjectName("sectionTitle")
-        empty_layout.addWidget(empty_title)
-        empty_hint = QLabel("分析字幕、弹幕或直播数据，寻找值得剪辑的片段。")
-        empty_hint.setObjectName("contextEmpty")
-        empty_hint.setWordWrap(True)
-        empty_layout.addWidget(empty_hint)
-        empty_actions = QHBoxLayout()
-        self.empty_import_xml = QPushButton("导入弹幕 XML")
-        self.empty_import_xml.setObjectName("studioButton")
-        self.empty_import_xml.clicked.connect(self._pick_xml)
-        self.empty_analyze_subtitles = QPushButton("分析当前字幕")
-        self.empty_analyze_subtitles.setObjectName("studioPrimary")
-        self.empty_analyze_subtitles.clicked.connect(self._analyze_current_subtitles)
-        empty_actions.addWidget(self.empty_analyze_subtitles)
-        empty_actions.addWidget(self.empty_import_xml)
-        empty_layout.addLayout(empty_actions)
-        self.empty_summary = QLabel("候选数 20\n建议长度 30–180秒")
-        self.empty_summary.setObjectName("cardMeta")
-        self.empty_summary.setWordWrap(True)
-        empty_layout.addWidget(self.empty_summary)
-        self.empty_setup.hide()
-        tools_layout.addWidget(self.empty_setup)
-
         # 2026-10-23 (the user's picks): the two tools as tabs on top (design B)
         # — finding clips and compressing speech pauses — their settings in
         # cards (design A), compact candidate cards (design C).
-        self.empty_setup.setProperty("softCard", True)
         self._tool = "clips"
         self.tool_tabs = QFrame()
         self.tool_tabs.setObjectName("softSegmented")
@@ -525,6 +487,49 @@ class HighlightAssistantPanel(QWidget):
         layout.addWidget(self.clip_tools, 1)
         self.rough_cut_bar.fold_changed.connect(self._show_clip_tools)
         self._show_clip_tools(self.rough_cut_bar.is_folded())
+
+    def _build_controls(self):
+        self._ensure_tool_tabs()
+        tools_layout = QVBoxLayout(self.clip_tools)
+        tools_layout.setContentsMargins(0, 0, 0, 0)
+        tools_layout.setSpacing(self.layout().spacing())
+        title = QLabel("剪辑助手")
+        title.setObjectName("sectionTitle")
+        title.hide()
+        self.status = QLabel("尚未打开工程")
+        self.status.setObjectName("contextEmpty")
+        self.status.setWordWrap(True)
+
+        self.empty_setup = QFrame()
+        self.empty_setup.setProperty("softCard", True)
+        self.empty_setup.setObjectName("highlightEmptyState")
+        empty_layout = QVBoxLayout(self.empty_setup)
+        empty_layout.setContentsMargins(14, 12, 14, 12)
+        empty_layout.setSpacing(6)
+        empty_title = QLabel("剪辑助手")
+        empty_title.setObjectName("sectionTitle")
+        empty_layout.addWidget(empty_title)
+        empty_hint = QLabel("分析字幕、弹幕或直播数据，寻找值得剪辑的片段。")
+        empty_hint.setObjectName("contextEmpty")
+        empty_hint.setWordWrap(True)
+        empty_layout.addWidget(empty_hint)
+        empty_actions = QHBoxLayout()
+        self.empty_import_xml = QPushButton("导入弹幕 XML")
+        self.empty_import_xml.setObjectName("studioButton")
+        self.empty_import_xml.clicked.connect(self._pick_xml)
+        self.empty_analyze_subtitles = QPushButton("分析当前字幕")
+        self.empty_analyze_subtitles.setObjectName("studioPrimary")
+        self.empty_analyze_subtitles.setToolTip('有字幕和候选时请求高强度推理；是否支持取决于所选模型。候选数为上限，不凑数。')
+        self.empty_analyze_subtitles.clicked.connect(self._analyze_current_subtitles)
+        empty_actions.addWidget(self.empty_analyze_subtitles)
+        empty_actions.addWidget(self.empty_import_xml)
+        empty_layout.addLayout(empty_actions)
+        self.empty_summary = QLabel("候选数 20\n建议长度 30–180秒")
+        self.empty_summary.setObjectName("cardMeta")
+        self.empty_summary.setWordWrap(True)
+        empty_layout.addWidget(self.empty_summary)
+        self.empty_setup.hide()
+        tools_layout.addWidget(self.empty_setup)
 
         self.config_header_host = QWidget()
         config_header = QHBoxLayout(self.config_header_host)
@@ -992,11 +997,11 @@ class HighlightAssistantPanel(QWidget):
         from shiboken6 import isValid
         if not isValid(self):return
         self._rows_pending=False
-        if not hasattr(self,'_generate_row'):return
         available=max(1,self.width()-28)
-        rows=((self._tabs_row,(self.rough_tab_button,self.clips_tab_button,self.pauses_tab_button)),
-              (self._config_header_row,(self.analyze_button,self.config_toggle)),
-              (self._generate_row,(self.generate_button,self.restore_button)))
+        rows = [(self._tabs_row, (self.rough_tab_button, self.clips_tab_button, self.pauses_tab_button))]
+        if hasattr(self, '_generate_row'):
+            rows.extend(((self._config_header_row, (self.analyze_button, self.config_toggle)),
+                         (self._generate_row, (self.generate_button, self.restore_button))))
         for row,buttons in rows:
             shown=[b for b in buttons if not b.isHidden()]
             needed=sum(b.sizeHint().width() for b in shown)+row.spacing()*max(0,len(shown)-1)
@@ -1006,7 +1011,7 @@ class HighlightAssistantPanel(QWidget):
     def event(self,event):
         result=super().event(event)
         if (event.type() in (QEvent.Type.LayoutRequest,QEvent.Type.Resize,QEvent.Type.StyleChange)
-                and hasattr(self,'_generate_row') and not getattr(self,'_rows_pending',False)):
+                and hasattr(self,'_tabs_row') and not getattr(self,'_rows_pending',False)):
             self._rows_pending=True
             QTimer.singleShot(0,self._responsive_rows)
         return result
@@ -1114,6 +1119,8 @@ class HighlightAssistantPanel(QWidget):
 
     def _show_clip_tools(self, folded: bool) -> None:
         # The tab row on top replaces the folded rough-cut title row.
+        if folded:
+            self.ensure_controls()
         self.clip_tools.setVisible(folded)
         self.rough_cut_bar.setVisible(not folded)
         self.layout().setStretchFactor(self.rough_cut_bar, 0 if folded else 1)
@@ -1124,6 +1131,7 @@ class HighlightAssistantPanel(QWidget):
 
     def set_tool(self, tool: str) -> None:
         """Show the selected tool: 文稿粗剪, or one of the clip tools in the space it used."""
+        self._ensure_tool_tabs()
         if tool == "rough":
             self.rough_cut_bar.set_folded(False, by_user=True)
             self._show_clip_tools(False)
@@ -1271,10 +1279,13 @@ class HighlightAssistantPanel(QWidget):
         if not self.controls_ready:
             self._pending_project_status = (project,danmaku_path)
             self.rough_cut_bar.set_project(project)
+            if self.isVisible() and project is not None and sequence_of(project).clip_candidates:
+                self.ensure_controls()
             return
         if hasattr(self, "rough_cut_bar"):
             self.rough_cut_bar.set_project(project)
         if project is not self._project:
+            self._source_count_key = None
             self.show_edit_result("")
             info=(project.studio_state.get('highlight_analysis') or {}) if project else {}
             self.offset_box.setValue(int(info.get('danmaku_offset_ms') or 0)/1000)
@@ -1334,17 +1345,32 @@ class HighlightAssistantPanel(QWidget):
             self._refresh_bin_controls()
         self._append_analysis_note()
 
-    def showEvent(self,event):
-        super().showEvent(event)
-        self._refresh_data_mode()
-
     def _refresh_data_mode(self) -> None:
         from ..projects.document_read import read_cues
-        cue_count = (
-            len(read_cues(highlight_transcript_project(self._project) if self.isVisible() else self._project))
-            if self._project is not None
-            else 0
-        )
+        project = self._project
+        if project is None or not self.isVisible():
+            cue_count = len(read_cues(project))
+        else:
+            from .highlight_evidence import source_project
+            from ..media.danmaku_binding import primary_source
+            from ..projects.document_read import published_root, read_value
+            runtime = vars(project).get('_studio_state_runtime')
+            source = primary_source(project)
+            root = published_root(project)
+            if root is not None and not read_value(project, 'studio_state', 'analysis_transcript'):
+                # Tab switches, metadata enrichment and history-head updates
+                # change the general revision without changing source captions.
+                from ..timeline.studio_edit_sequence import recording_sequence
+                track, sequence = recording_sequence(project)
+                spans = tuple((s.source_path, s.timeline_in_ms, s.timeline_out_ms, s.source_in_ms, s.source_out_ms)
+                              for s in sequence.segments)
+                key = (id(project), root, project.media.path, source, track, spans)
+            else:
+                key = (id(project), getattr(runtime, 'revision', None), source)
+            if runtime is None or getattr(self, '_source_count_key', None) != key:
+                self._source_count = source_project(project, count_only=True)
+                self._source_count_key = key
+            cue_count = self._source_count
         has_xml = bool(self._danmaku_path)
         if cue_count and has_xml:
             self._auto_mode = "subtitles_xml"
@@ -1366,7 +1392,10 @@ class HighlightAssistantPanel(QWidget):
         bind_text(self.config_summary, '{automatic} · {value1} 个 · {value2}–{value3} 秒', automatic=tr(automatic), value1=self.count_box.value(), value2=self.min_box.value(), value3=self.max_box.value())
         available = self._auto_mode != "none"
         self.analyze_button.setEnabled(available and not getattr(self,"_analyzing",False))
-        (bind_text(self.analyze_button, '', property='toolTip') if available else bind_text(self.analyze_button, '请先识别字幕或导入弹幕 XML', property='toolTip'))
+        if available:
+            self.analyze_button.setToolTip(self.empty_analyze_subtitles.toolTip())
+        else:
+            bind_text(self.analyze_button, '请先识别字幕或导入弹幕 XML', property='toolTip')
         if hasattr(self, "empty_summary"):
             bind_text(self.empty_summary, '候选数 {value0}\n建议长度 {value1}–{value2}秒', value0=self.count_box.value(), value1=self.min_box.value(), value2=self.max_box.value())
         self._apply_stage()
@@ -1469,6 +1498,8 @@ class HighlightAssistantPanel(QWidget):
 
     def set_analysis_note(self, llm_status, llm_error=''):
         self._analysis_note=tr('AI 暂不可用，已保留本地建议。') if llm_status=='local_fallback' else ''
+        if llm_status == 'no_signal':
+            self._analysis_note = tr('没找到有足够上下文的片段，未请求 AI。可补充弹幕或检查字幕。')
         if llm_status=='not_needed':
             self._analysis_note=tr('当前依据是弹幕；补充字幕后，可得到更具体的内容和起止建议。')
         self.local_hint.setText(self._analysis_note)
@@ -1619,9 +1650,14 @@ class HighlightAssistantPanel(QWidget):
         self.analysis_progress.setValue(percent)
 
     def showEvent(self, event) -> None:
-        self.ensure_controls()
+        # Rough cut already owns its controls. Only build the other two tools
+        # when selected, or when existing candidates should be shown automatically.
+        self._ensure_tool_tabs()
+        pending = self._pending_project_status
+        if pending and pending[0] is not None and sequence_of(pending[0]).clip_candidates:
+            self.ensure_controls()
         super().showEvent(event)
-        if self._project is not None:
+        if self.controls_ready and self._project is not None:
             self._refresh_data_mode()
 
     def _refresh_bin_controls(self) -> None:

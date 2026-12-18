@@ -18,53 +18,83 @@ from ..projects.studio_project import StudioCue, analysis_transcript_cues
 from ..i18n import tr
 
 
-def source_project(project):
+def source_project(project, *, count_only=False):
     """Use only captions whose source clock and source recording are known."""
-    view = copy.copy(project)
+    from functools import cache
+    from ..projects.save_ownership import access
+    cached_path = cache(normalized_source)
+    def normalize(value):
+        return cached_path(str(value or ''))
+    with access(project):
+        view = copy.copy(project)
     view.media = analysis_media(project)
-    source = normalized_source(view.media.path)
+    source = normalize(view.media.path)
     transcript = project.studio_state.get('analysis_transcript') or {}
     fast_source = transcript.get('source_path') or project.media.path
-    fast = analysis_transcript_cues(project) if normalized_source(fast_source) == source else []
+    fast = analysis_transcript_cues(project) if normalize(fast_source) == source else []
     if fast:
         view.cues = fast
-        return view
+        return len(view.cues) if count_only else view
     if project.render_settings.get('_cue_domain') != 'timeline':
-        view.cues = list(project.cues) if normalized_source(project.media.path) == source else []
-        return view
+        view.cues = list(project.cues) if normalize(project.media.path) == source else []
+        return len(view.cues) if count_only else view
     from ..timeline.studio_edit_sequence import recording_sequence
     sequence = recording_sequence(project)[1]
     mapped = {}
+    segments = [s for s in sequence.segments if normalize(s.source_path) == source]
+    starts = [s.timeline_in_ms for s in segments]
+    ordered = all(a.timeline_out_ms <= b.timeline_in_ms for a, b in zip(segments, segments[1:]))
     # Immutable source captions remain available after generating a shorter edit.
-    from ..projects.document_read import read_cues, read_value
+    from ..projects.document_read import read_cues, read_records_only, read_value
     receipt = read_value(project, 'studio_state', 'caption_timeline') or {}
-    if normalized_source(project.media.path) == source:
+    if normalize(project.media.path) == source:
         for raw in receipt.get('source_archive') or []:
             try:
                 cue = StudioCue(**raw)
                 mapped[(cue.start_ms, cue.end_ms, cue.text)] = cue
             except (TypeError, ValueError):
                 continue
-    for cue in read_cues(project):
-        ownership=(receipt.get('instances') or {}).get(cue.id) or {}
-        known={normalized_source(span.get('source_path','')) for span in ownership.get('source_spans',[])
+    # IndexedDictionary truth testing would materialize the entire receipt
+    # directory. Count directly from the immutable records where available.
+    instances = receipt.get('instances')
+    if instances is None:
+        instances = {}
+    if count_only:
+        from ..projects.document_read import published_root, IndexedDictionary
+        root = published_root(project)
+        if root is not None and root.parent is None and isinstance(instances, IndexedDictionary):
+            # The unedited root already holds the individual receipts. No need
+            # to unpack, pair and repack word overrides for a source count.
+            instances = root.receipts
+    rows = read_records_only(project) if count_only else read_cues(project)
+    for cue in rows:
+        ownership = instances.get(cue.id) or {}
+        known={normalize(span.get('source_path','')) for span in ownership.get('source_spans',[])
                if isinstance(span,dict) and span.get('source_path')}
         if not known and ownership.get('source_path'):
-            known={normalized_source(ownership['source_path'])}
+            known={normalize(ownership['source_path'])}
         if known and known!={source}:
             continue
-        if not known and normalized_source(project.media.path)!=source:
+        if not known and normalize(project.media.path)!=source:
             continue  # timing overlap alone cannot attribute old captions to new footage
-        for segment in sequence.segments:
-            if normalized_source(segment.source_path) != source:
-                continue
+        if ordered:
+            index = bisect.bisect_right(starts, cue.start_ms) - 1
+            matches = (segments[index],) if index >= 0 else ()
+        else:
+            matches = segments
+        for segment in matches:
             if not segment.timeline_in_ms <= cue.start_ms < cue.end_ms <= segment.timeline_out_ms:
                 continue
             scale = segment.source_duration_ms / max(1, segment.duration_ms)
-            clone = copy.copy(cue)
-            clone.start_ms = segment.source_in_ms + round((cue.start_ms - segment.timeline_in_ms) * scale)
-            clone.end_ms = segment.source_in_ms + round((cue.end_ms - segment.timeline_in_ms) * scale)
-            mapped[(clone.start_ms, clone.end_ms, clone.text)] = clone
+            start = segment.source_in_ms + round((cue.start_ms - segment.timeline_in_ms) * scale)
+            end = segment.source_in_ms + round((cue.end_ms - segment.timeline_in_ms) * scale)
+            clone = None
+            if not count_only:
+                clone = copy.copy(cue)
+                clone.start_ms, clone.end_ms = start, end
+            mapped[(start, end, cue.text)] = clone
+    if count_only:
+        return len(mapped)
     view.cues = sorted(mapped.values(), key=lambda cue: (cue.start_ms, cue.end_ms))
     return view
 
@@ -233,7 +263,17 @@ def evidence_payload(project, local):
     rows = getattr(local, 'evidence_rows', [])
     # A complete window may be long. Never silently label a sampled transcript
     # complete; the model must cite real rows for both editorial boundaries.
-    selected = rows if len(rows) <= 80 else rows[:35]+rows[-35:]
+    selected = rows
+    if len(rows) > 80:
+        # Sending only the head and tail dropped the actual event. Keep one
+        # contiguous spoken window centred on the signal, plus its reactions.
+        dialogue = [r for r in rows if r['kind'] == 'subtitle']
+        reactions = [r for r in rows if r['kind'] == 'danmaku'][:16]
+        budget = 80 - len(reactions)
+        peak = local.danmaku.start_ms if local.danmaku else (local.start_ms + local.end_ms) // 2
+        i = min(range(len(dialogue)), key=lambda n: abs(dialogue[n]['start_ms'] - peak), default=0)
+        left = max(0, min(i - budget // 2, len(dialogue) - budget))
+        selected = dialogue[left:left+budget] + reactions
     # Absolute local paths and repeated provenance stay in the project, not in
     # every LLM evidence row. IDs, original text and source times suffice.
     selected=[{key:row[key] for key in ('id','kind','start_ms','end_ms','text')}
@@ -287,6 +327,7 @@ def parse_proposals(content, project, locals_):
         candidate.event_summary = title.strip()
         candidate.range_status = 'unconfirmed'
         candidate.key_moment_ms, candidate.key_moment_ref = None, ''
+        candidate.boundary_refs = []
         bounds = row.get('recommended_range')
         if isinstance(bounds, dict):
             a, b = bounds.get('start_ref'), bounds.get('end_ref')
@@ -304,8 +345,13 @@ def parse_proposals(content, project, locals_):
                     candidate.boundary_refs = [a, b]
                     k = row.get('key_moment_ref')
                     key_row = refs.get(k) if isinstance(k, str) else None
-                    if key_row and key_row['kind'] == 'subtitle' and start <= key_row['start_ms'] < end:
+                    cited_inside = {ref for ref in citations if refs[ref]['kind'] == 'subtitle'
+                                    and start <= refs[ref]['start_ms'] < end}
+                    if (key_row and k in cited_inside and len(cited_inside) >= 2
+                            and start <= key_row['start_ms'] < end):
                         candidate.key_moment_ref, candidate.key_moment_ms = k, key_row['start_ms']
+                    else:
+                        candidate.range_status, candidate.boundary_refs = 'unconfirmed', []
         candidate.risk_notes = [tr('AI 根据字幕提出建议，尚未经过人工观看确认。')]
         if not candidate.clip_range:
             candidate.risk_notes.append(tr('边界引用缺失或无效，请在现场设置起止。'))

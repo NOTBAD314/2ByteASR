@@ -421,13 +421,16 @@ def post_chat_completion(
     structured_retry_max_tokens=None,
     key_source="",
     _structured_empty_retry=False,
+    strict_answer=False,
+    native_reply=None,
     request_diagnostics=None,
     cancel_check=None,
     _total_deadline=None,
 ):
     _log_ai_request(stage=stage, provider=provider, model=model, mode=request_mode)
     if request_diagnostics is not None:
-        return audited_bounded_request(messages, stage=stage, request_mode=request_mode,
+        return audited_bounded_request(messages, stage=stage, request_mode=request_mode, strict_answer=strict_answer,
+            native_reply=native_reply,
             key_source=key_source, model=model, api_key=api_key, url=url,
             max_tokens=max_tokens, temperature=temperature, timeout=timeout,
             enable_thinking=enable_thinking, response_format=response_format,
@@ -834,6 +837,7 @@ def post_chat_completion_stream(
     extra_body=None,
     batch_index=None,
     strict_tool=None,
+    native_reply=None,
 ):
     """One bounded request with byte-safe framing and an explicit final state.
 
@@ -858,9 +862,8 @@ def post_chat_completion_stream(
     if strict_tool is not None:
         tool_name = strict_tool['name']
         body.pop('response_format', None)
-        body['tools'] = [{'type': 'function', 'function': {'name': tool_name, 'strict': True,
-            'description': strict_tool.get('description', ''), 'parameters': strict_tool['schema']}}]
-        body['tool_choice'] = {'type': 'function', 'function': {'name': tool_name}}
+        from .strict_tool_output import fields
+        body.update(fields(strict_tool))
         url = strict_tool['url']
     policy_diag = _apply_reasoning(body, provider=provider, base_url=base_url or url,
         enabled=enable_thinking, protocol=thinking_protocol, extra_body=extra_body, reasoning_profile=reasoning_profile)
@@ -869,7 +872,13 @@ def post_chat_completion_stream(
     _DIAGNOSTIC_LOCAL.value = diagnostics
     started = time.perf_counter()
     from .public_api_response import observe, summary
+    # Only publish a fully parsed native reply after final delivery. Never
+    # pass private tool reasoning to the public trace or event channels.
+    staged = {} if native_reply is not None else None
+
     def public_event(kind, value):
+        if stage == 'bunny_chat' and kind in ('thinking', 'reasoning_summary'):
+            return
         observe(diagnostics, kind, value, api_key=api_key)
         if on_stream_event is None:
             return
@@ -887,7 +896,7 @@ def post_chat_completion_stream(
     try:
         try:
             value = request_chat(url, headers, body, timeout, diagnostics, public_event, cancel_check,
-                total_deadline=total_deadline,input_budget=input_budget,tool_name=tool_name)
+                total_deadline=total_deadline,input_budget=input_budget,tool_name=tool_name,native_reply=staged)
         except StreamProtocolError as exc:
             if 'stream_options' not in body or not _rejects_stream_usage_option(exc, diagnostics):
                 raise
@@ -901,10 +910,14 @@ def post_chat_completion_stream(
             diagnostics['stream_usage_option'] = 'rejected_by_endpoint'
             diagnostics['retry_reason'] = 'stream_options_rejected'
             value = request_chat(url, headers, body, timeout, diagnostics, public_event, cancel_check,
-                total_deadline=total_deadline,input_budget=input_budget,tool_name=tool_name)
+                total_deadline=total_deadline,input_budget=input_budget,tool_name=tool_name,native_reply=staged)
         diagnostics.update(summary(diagnostics))
         if on_stream_event is not None:
             on_stream_event('public_response', summary(diagnostics))
+        if staged is not None:
+            if cancel_check and cancel_check():
+                raise StreamProtocolError('流式请求已取消', 'cancelled')
+            native_reply.update(staged)
         failure = ''
         return value
     except (StreamProtocolError, requests.RequestException) as exc:

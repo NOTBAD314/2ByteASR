@@ -554,6 +554,7 @@ class StudioStylePanelMixin:
                 "fontFamily": style.font_family, "fontSize": style.font_size,
                 "fontWeight": style.font_weight, "fontStyleName": style.font_style_name,
                 "fontFile": style.font_file, "fontFaceIndex": style.font_face_index,
+                "latinFontFamily": style.latin_font_family,
                 "bold": style.bold, "italic": style.italic,
                 "underline": style.underline, "spacing": style.spacing,
                 "scaleX": style.scale_x, "scaleY": style.scale_y,

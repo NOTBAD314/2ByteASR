@@ -160,7 +160,8 @@ def _import(window, args):
         return ('软件在问小兔纸要不要下载木偶核心包' if state != 'ready'
                 else '打开了「导入分层角色」，等小兔纸挑好文件；导入后再叫兔白接着做')
     from pathlib import Path
-    file = Path(path)
+    from . import bunny_files
+    file, _ = bunny_files.resolve(path)
     if not file.is_file():
         raise ToolError(f'找不到这个文件：{path}')
     if file.suffix.casefold() not in ('.psd', '.psb', '.json', '.skel', '.bytes', '.txt'):

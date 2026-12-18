@@ -188,7 +188,8 @@ def _apply_sheet(widget: QWidget, factor: float) -> None:
     _remember(widget, "_uiZoomSheetBase", base or "")
     _remember(widget, "_uiZoomSheetLast", scaled)
     if scaled != sheet:
-        widget.setStyleSheet(scaled)
+        from ..design.typography import set_prepared_sheet
+        set_prepared_sheet(widget, scaled)
 
 
 # One entry per dimension: (getter index, property, Qt's stylesheet marker).
@@ -244,7 +245,8 @@ def set_sheet(widget: QWidget, sheet: str, *, emphasis: bool = True) -> None:
     factor = effective_factor(widget)
     if abs(factor - 1.0) < 1e-6 and not _state["touched"]:
         if widget.styleSheet() != sheet:
-            widget.setStyleSheet(sheet)
+            from ..design.typography import set_prepared_sheet
+            set_prepared_sheet(widget, sheet)
         return
     scaled = scale_qss(sheet, factor)
     if widget.property("_uiZoomSheetBase") != sheet:
@@ -252,7 +254,8 @@ def set_sheet(widget: QWidget, sheet: str, *, emphasis: bool = True) -> None:
     if widget.property("_uiZoomSheetLast") != scaled:
         widget.setProperty("_uiZoomSheetLast", scaled)
     if widget.styleSheet() != scaled:
-        widget.setStyleSheet(scaled)
+        from ..design.typography import set_prepared_sheet
+        set_prepared_sheet(widget, scaled)
 
 
 def logical_sheet(widget: QWidget) -> str:

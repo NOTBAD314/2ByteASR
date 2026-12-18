@@ -96,7 +96,7 @@ class TimelineFeedbackMixin:
                 return 'video', picture, video
         return kind, track, clip
 
-    def _cut_candidates(self, excluded=()):
+    def _cut_candidates(self, excluded=(), *, near_ms, radius):
         candidates = [(0, tr('时间轴零点')), (self.playhead_ms, tr('播放头'))]
         for track in (*self.project.video_tracks, *self.project.audio_tracks):
             for clip in track.clips:
@@ -108,6 +108,8 @@ class TimelineFeedbackMixin:
             candidates.extend(((cue.start_ms, tr('字幕开头')), (cue.end_ms, tr('字幕结尾'))))
         candidates.extend((m.time_ms, tr('标记') + ' ' + m.label) for m in sequence_of(self.project).markers)
         candidates.extend((value, label) for value, label in zip(range_points(self.project), ('I', 'O')) if value is not None)
+        from .shot_overlay import near
+        candidates.extend(near(self, near_ms, radius))
         return candidates
 
     def _update_media_razor(self, point, modifiers):
@@ -155,7 +157,7 @@ class TimelineFeedbackMixin:
         value, snap = pointer, ''
         if self.snap_enabled and not bypass:
             threshold = 8 * self.visible_duration_ms / max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
-            options = [(abs(t - pointer), t, label) for t, label in self._cut_candidates({c[2] for c in targets})
+            options = [(abs(t - pointer), t, label) for t, label in self._cut_candidates({c[2] for c in targets}, near_ms=pointer, radius=threshold)
                        if clip.timeline_in_ms < t < clip.timeline_out_ms and abs(t - pointer) <= threshold]
             if options:
                 _, value, snap = min(options)
@@ -189,8 +191,10 @@ class TimelineFeedbackMixin:
         row = rows.get(track_id)
         if clip is None or row is None:
             return None
-        rect = QRectF(self._time_to_x(clip.timeline_in_ms), row.top() + 4,
-                      self._time_to_x(clip.timeline_out_ms) - self._time_to_x(clip.timeline_in_ms), row.height() - 8)
+        from .media_clip_folder import card_band
+        top, height = card_band(row)
+        rect = QRectF(self._time_to_x(clip.timeline_in_ms), top,
+                      self._time_to_x(clip.timeline_out_ms) - self._time_to_x(clip.timeline_in_ms), height)
         return rect.intersected(QRectF(self.TRACK_HEADER_WIDTH, row.top(),
                                       self._content_right() - self.TRACK_HEADER_WIDTH, row.height()))
 
@@ -272,6 +276,7 @@ class TimelineFeedbackMixin:
         cut = getattr(self, '_media_cut', None)
         target = self._media_target_at(point)
         same_preview = (cut is not None and target is not None
+                        and self._media_cut_key is not None and self._media_cut_key[7] == bool(modifiers & Qt.AltModifier)
                         and (cut.kind, cut.track_id, cut.clip_id) == (target[0], target[1].id, target[2].id)
                         and abs(point.x()-getattr(self, '_feedback_pointer', QPointF(point)).x()) <= 1)
         if not same_preview and not self._update_media_razor(point, modifiers):
@@ -289,6 +294,11 @@ class TimelineFeedbackMixin:
             self.audio_clip_razor_requested.emit(cut.track_id, cut.clip_id, cut.split_ms)
         return True
 
+    def _trim_radius(self, clip):
+        # Logical pixels: at least 32 px of body must be left for selection.
+        width = self._time_to_x(clip.timeline_out_ms) - self._time_to_x(clip.timeline_in_ms)
+        return 0 if width < 40 else min(self.VIDEO_CLIP_TRIM_HANDLE_PX, (width - 32) / 2)
+
     def _media_edge_at(self, point):
         if self.project is None or self.tool_mode != 'selection' or point.x() < self.TRACK_HEADER_WIDTH:
             return None
@@ -297,18 +307,63 @@ class TimelineFeedbackMixin:
         track_id = self._video_track_at(point)
         track = next((t for t in self.project.video_tracks if t.id == track_id), None)
         if track is None:
-            return None
+            return self._sound_edge_at(point)
         from ..timeline.studio_clip_edit import video_track_locked
         if video_track_locked(self.project, track):
             return None
+        # A neighbouring wide clip must not reach into a narrow clip's body.
+        under = self._video_clip_at(track_id, self._x_to_time(point.x()))
+        if under is not None and not self._trim_radius(under):
+            return None
         edges = [(abs(point.x() - self._time_to_x(value)), clip.id != self.selected_video_clip_id, clip.id, edge)
-                 for clip in track.clips for edge, value in (('trim_left', clip.timeline_in_ms), ('trim_right', clip.timeline_out_ms))
+                 for clip in track.clips if (radius := self._trim_radius(clip)) for edge, value in (('trim_left', clip.timeline_in_ms), ('trim_right', clip.timeline_out_ms))
                  if self.TRACK_HEADER_WIDTH <= self._time_to_x(value) <= self._content_right()
-                 and abs(point.x() - self._time_to_x(value)) <= self.VIDEO_CLIP_TRIM_HANDLE_PX]
+                 and abs(point.x() - self._time_to_x(value)) <= radius]
         if not edges:
             return None
         _, _, key, edge = min(edges)
         return track_id, key, edge
+
+    def _sound_edge_at(self, point):
+        """The end of a sound clip under the pointer (2026-12-17, user: a sound's length could not be
+        dragged). Sound that follows a picture answers with the picture's end: they trim together."""
+        track_id = self._audio_track_at(point) if self.audio_layers_visible else ''
+        track = next((t for t in self.project.audio_tracks if t.id == track_id), None)
+        if track is None or track.locked:
+            return None
+        edges = []
+        for clip in track.clips:
+            radius = self._trim_radius(clip)
+            left, right = self._time_to_x(clip.timeline_in_ms), self._time_to_x(clip.timeline_out_ms)
+            if left < point.x() < right and not radius:
+                return None                     # a narrow clip's body is for selecting it
+            for edge, x in (('trim_left', left), ('trim_right', right)):
+                if radius and self.TRACK_HEADER_WIDTH <= x <= self._content_right() and abs(point.x() - x) <= radius:
+                    edges.append((abs(point.x() - x), clip.id not in self.selected_audio_clip_ids, clip.id, edge))
+        if not edges:
+            return None
+        _, _, key, edge = min(edges)
+        from ..timeline.audio_clip_trim import owner
+        picture = owner(self.project, key)
+        if picture is None:
+            return track_id, key, edge
+        from ..timeline.studio_clip_edit import video_track_locked
+        return None if video_track_locked(self.project, picture[0]) else (picture[0].id, picture[1].id, edge)
+
+    def _edge_rows(self, track_id, clip_id):
+        """The rows an edge is marked on: the clip's, and those of the sounds that follow a picture."""
+        sounds, pictures = self._audio_track_rects(), self._video_track_rects()
+        if track_id in sounds:
+            return [sounds[track_id]]
+        rows = [pictures[track_id]] if track_id in pictures else []
+        from ..timeline.audio_clip_trim import owner
+        rows += [sounds[track.id] for track in self.project.audio_tracks if track.id in sounds
+                 for clip in track.clips if clip.linked_video_clip_id == clip_id and owner(self.project, clip.id)]
+        return rows
+
+    def _edge_clip(self, track_id, clip_id):
+        return next((c for tracks in (self.project.video_tracks, self.project.audio_tracks) for t in tracks
+                     if t.id == track_id for c in t.clips if c.id == clip_id), None)
 
     def _update_media_edge(self, point):
         before = getattr(self, '_media_edge_hover', None)
@@ -317,10 +372,11 @@ class TimelineFeedbackMixin:
             self._media_edge_hover = current
             region = QRegion()
             for state in (before, current):
-                if state:
-                    rect = self._media_clip_rect('video', state[0], state[1])
-                    if rect is not None:
-                        region |= QRegion(rect.adjusted(-12, -4, 12, 4).toAlignedRect())
+                clip = self._edge_clip(state[0], state[1]) if state else None
+                if clip is not None:
+                    x = self._time_to_x(clip.timeline_in_ms if state[2] == 'trim_left' else clip.timeline_out_ms)
+                    for row in self._edge_rows(state[0], state[1]):
+                        region |= QRegion(QRectF(x - 12, row.top() - 4, 24, row.height() + 8).toAlignedRect())
             if not region.isEmpty():
                 QWidget.update(self, region)
         return current
@@ -333,22 +389,23 @@ class TimelineFeedbackMixin:
         if not state:
             return
         track_id, clip_id, edge = state
-        clip = next((c for t in self.project.video_tracks if t.id == track_id for c in t.clips if c.id == clip_id), None)
-        row = self._video_track_rects().get(track_id)
-        if clip is None or row is None:
+        clip, rows = self._edge_clip(track_id, clip_id), self._edge_rows(track_id, clip_id)
+        if clip is None or not rows or (not drag and not self._trim_radius(clip)):
             return
+        row = rows[0]
         value = clip.timeline_in_ms if edge == 'trim_left' else clip.timeline_out_ms
         if drag:
             value = drag['preview_in'] if edge == 'trim_left' else drag['preview_out']
         x = self._time_to_x(value)
         painter.save(); painter.setClipRegion(self._feedback_region())
         color = QColor('#FFD04D' if palette.dark else '#1D5FD1')
-        painter.setPen(QPen(QColor(palette.background), 6))
-        painter.drawLine(QPointF(x, row.top() + 3), QPointF(x, row.bottom() - 3))
-        painter.setPen(QPen(color, 3))
-        painter.drawLine(QPointF(x, row.top() + 3), QPointF(x, row.bottom() - 3))
-        painter.setBrush(color); painter.setPen(Qt.NoPen)
-        painter.drawRoundedRect(QRectF(x - 4, row.center().y() - 10, 8, 20), 2, 2)
+        for each in rows:
+            painter.setPen(QPen(QColor(palette.background), 6))
+            painter.drawLine(QPointF(x, each.top() + 3), QPointF(x, each.bottom() - 3))
+            painter.setPen(QPen(color, 3))
+            painter.drawLine(QPointF(x, each.top() + 3), QPointF(x, each.bottom() - 3))
+            painter.setBrush(color); painter.setPen(Qt.NoPen)
+            painter.drawRoundedRect(QRectF(x - 4, each.center().y() - 10, 8, 20), 2, 2)
         if drag and (drag.get('limit') or drag.get('invalid')):
             label = drag.get('invalid') or drag['limit']
             painter.setFont(self.font()); width = min(420, QFontMetrics(self.font()).horizontalAdvance(label) + 16)
@@ -429,7 +486,7 @@ class TimelineFeedbackMixin:
         value = drag['before'][drag['index']] + self._x_to_time(point.x()) - drag['origin_time']
         if self.snap_enabled and not modifiers & Qt.AltModifier:
             width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
-            candidates = [(abs(t - value), t) for t, label in self._cut_candidates()
+            candidates = [(abs(t - value), t) for t, label in self._cut_candidates(near_ms=value, radius=self.visible_duration_ms*8/width)
                           if label not in ('I', 'O') and abs(t - value) <= self.visible_duration_ms * 8 / width]
             if candidates:
                 value = min(candidates)[1]
@@ -457,6 +514,9 @@ class TimelineFeedbackMixin:
     def _paint_range_feedback(self, painter, palette):
         if self.project is None:
             return
+        if getattr(self, '_shot_layer', None):
+            from .shot_overlay import paint
+            paint(self, painter)
         points = self._range_display_points()
         if points == (None, None):
             return

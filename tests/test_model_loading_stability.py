@@ -15,11 +15,12 @@ def test_home_without_snapshot_requests_background_scan_and_keeps_saved_keys(mon
     from twobyteasr.local_models import model_status_cache
     requests=[]
     monkeypatch.setattr(model_status_cache,'cached_registry',lambda _:None)
-    monkeypatch.setattr(model_status_cache,'request_registry',lambda root:requests.append(root))
-    window=SimpleNamespace(_home_installed_model_keys={'saved-local-model'})
+    monkeypatch.setattr(model_status_cache,'request_registry',lambda root, callback:requests.append(callback))
+    signal=SimpleNamespace(emit=lambda snapshot:None)
+    window=SimpleNamespace(_home_installed_model_keys={'saved-local-model'}, _home_registry_ready=signal)
     assert MainWindow._cached_home_model_keys(window)=={'saved-local-model'}
-    assert len(requests)==1
-    fresh=SimpleNamespace()
+    assert requests == [signal.emit]
+    fresh=SimpleNamespace(_home_registry_ready=signal)
     assert MainWindow._cached_home_model_keys(fresh)==set()
 
 

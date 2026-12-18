@@ -713,7 +713,7 @@ def test_a_still_chain_looks_nearly_flat_and_a_line_fits_its_row(lane):
 def test_a_line_has_one_point_a_column_at_most_and_keeps_its_peaks(lane):
     lane.open()
     curve = next(iter(lane.rows.curves.values()))
-    curve.take([10. if frame % 50 == 7 else 0. for frame in range(26)])
+    curve.take([10. if frame in (7, 8) else 0. for frame in range(26)])      # two frames: in whichever column they fall
     curve.first, curve.values = 0, curve.values.repeat(1)
     lane.timeline.set_visible_window(0, 2000)
     points = lane.rows.line(lane.clip, curve, 25., 1000)
@@ -1279,7 +1279,8 @@ def test_a_sound_chosen_after_a_key_is_what_delete_takes(lane):
     middle = QPointF(timeline._time_to_x(700), timeline._audio_track_rects()['M'].center().y())
     at = middle + QPointF(0, 11)
     lane.click(middle)
-    assert not timeline.selected_audio_clip_ids and lane.rows.chosen is not None, 'the volume line chooses nothing'
+    assert 'song' in timeline.selected_audio_clip_ids and lane.rows.chosen is None, \
+        'a click on the volume line is a click on the sound under it (2026-12-18)'
     lane.click(at)
     assert 'song' in timeline.selected_audio_clip_ids and lane.rows.chosen is None
     lane.delete()
@@ -1978,8 +1979,11 @@ def test_a_drop_a_dragged_clip_and_the_razor_over_the_rows_mean_the_clips_lane(l
     assert lanes.resolve(timeline, under).track_id == 'V1'
     band = lanes.placeholder(timeline, 1)
     assert band[1] == timeline._video_track_rects()['V2'].top() or band[1] >= lane.rows.block('V2').bottom()
-    assert timeline._track_resize_target_at(QPoint(over.x(), round(lane.rows.block('V2').top()) + 2)) is None
-    assert timeline._track_resize_target_at(QPoint(over.x(), round(lane.rows.block('V2').top()) - 2)) is not None
+    # 2026-12-17: a lane's edge is dragged by its ↕ handle at the right end, never over the rows.
+    grip = timeline._track_resize_grip(lane.rows.block('V2').top()).center()
+    assert timeline._track_resize_target_at(QPoint(round(grip.x()), round(grip.y()) + 2)) is None
+    assert timeline._track_resize_target_at(QPoint(round(grip.x()), round(grip.y()) - 2)) is not None
+    assert timeline._track_resize_target_at(QPoint(over.x(), round(grip.y()) - 2)) is None
     assert timeline._media_edge_at(QPoint(round(timeline._time_to_x(lane.clip.timeline_out_ms)), over.y())) is None
     timeline.set_tool_mode('razor')
     lane.mouse(PRESS, over)

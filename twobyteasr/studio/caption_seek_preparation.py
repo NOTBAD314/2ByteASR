@@ -72,7 +72,10 @@ class CaptionSeekPreparation(QObject):
             video.begin_caption_seek_hold()
             if self.cover_scope is not None:
                 self._release_cover()
-            if getattr(scene, 'published', None) is not None:
+            # 2026-12-18 (user: captions vanished when a transition was added): an edit re-seeks to the same
+            # place; captions that stay the same stay up until their new picture replaces them.
+            showing = tuple(getattr(scene, 'token', None) or ())[4:5]
+            if getattr(scene, 'published', None) is not None and showing != (tuple(c.id for c in active_cues(page, target)),):
                 video.remove_compositor_overlay(video.ADVANCED_OVERLAY_ID, force=True)
                 scene.published = None
             page._seek_immediate(target / 1000, accurate=accurate)

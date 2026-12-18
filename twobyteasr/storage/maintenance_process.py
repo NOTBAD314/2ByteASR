@@ -19,6 +19,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 FIRST_WORD_TIMEOUT_S = 30.0
@@ -91,22 +92,40 @@ def run(lines, *, maintain=None, service_factory=None):
     if service_factory is None:
         from .storage_service import StorageService
         service_factory = StorageService
-    if maintain is None:
+    reporting = maintain is None
+    if reporting:
         from .storage_ui import maintain_registered_storage as maintain
     # Only an idle window starts the pass, and an idle window has no project
     # open, so there is no unsaved media graph to protect. Opening one turns the
     # window busy, which every step checks before it deletes anything.
     service = service_factory(busy=lambda: cancel.is_set() or busy.is_set(), media_references=lambda: None)
-    return maintain(service, cancel)
+    if not reporting:
+        return maintain(service, cancel)
+    try:
+        result = maintain(service, cancel)
+        if result is None or result.cancelled or service.busy():
+            status = 'interrupted'
+        elif result.failed or result.pending or service.maintenance_stats.get('read_errors'):
+            status = 'partial'
+        else:
+            status = 'completed'
+        service.write_state_json('maintenance-result.json', dict(
+            time=time.time(), status=status, **getattr(service, 'maintenance_stats', {})))
+        return status
+    except Exception as exc:
+        # Never persist raw paths, command lines or credentials from an exception.
+        service.write_state_json('maintenance-result.json', dict(
+            time=time.time(), status='failed', error=type(exc).__name__[:80]))
+        raise
 
 
 def main():
     os.environ['TWOBYTEASR_PROCESS_ROLE'] = 'storage-maintenance'
     try:
-        run(_stdin_lines())
+        status = run(_stdin_lines())
     except Exception:
         return 1
-    return 0
+    return 0 if status == 'completed' else 2
 
 
 if __name__ == '__main__':

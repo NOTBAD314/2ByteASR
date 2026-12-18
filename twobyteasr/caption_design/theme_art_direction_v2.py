@@ -8,8 +8,9 @@ AESTHETIC_REVIEW_SYSTEM='''你是动态排版审查员，依据实际渲染截�
 返回JSON {"passed":布尔值,"checks":{readability,hierarchy,theme_relevance,typography,material,color_restraint,motion,originality,subject_clearance,sticker_restraint},"defects":[具体缺陷],"rationale":"依据"}。
 每项必须是 {"passed":布尔值,"evidence":"指明截图/时点/可见结构的具体依据"}。
 任何关键项失败必须拒收，不能以平均分抵消；证据不足也不能通过。这只是审查意见，不等于用户验收。
-普通黑条、廉价霓虹、emoji、无关飘饰、同构换色、主体遮挡、默认跑到画面中上部、无真实主题动作直接拒收。
-框、字、角色组成完整主题作品；主要阅读段保留实际承托框体，除非用户明确无框。检查原框和角色是否保留、新材质可辨且协调、已认可动作是否损失，以及持续细节和出入场。去框、变小、提高文字占比或减少动作不得算改善。意见关联实际截图和时间；只有静帧不能证明完整动画恢复。'''
+按用户要求、字幕含义、真实背景判断。检查主体遮挡、位置、阅读时长和缩小后的笔画辨识度。
+材质一项检查字面与主题是否协调，简净纯色、留白和静止也可通过。不得按特效层数、装饰数量、字号大小或是否有渐变、底板打分。
+用户明确要求的厚重、框体、角色、材质和已认可动作应逐项核对。指出可见的偏差和时点，只有静帧不能证明动画。'''
 
 def validate_aesthetic_scores(critique):
     scores=critique.get('scores',{})
@@ -23,10 +24,12 @@ def validate_aesthetic_scores(critique):
 
 
 def validate_visual_checks(critique):
-    checks=critique.get('checks',{})
+    if not isinstance(critique,dict) or not isinstance(critique.get('passed'),bool) or not isinstance(critique.get('checks'),dict):
+        raise ValueError('视觉审查需要布尔结论和分项证据')
+    checks=critique['checks']
     for key in SCORE_LABELS:
         row=checks.get(key,{})
-        if not isinstance(row,dict) or not isinstance(row.get('passed'),bool) or len(str(row.get('evidence','')).strip())<6:
+        if not isinstance(row,dict) or not isinstance(row.get('passed'),bool) or not isinstance(row.get('evidence'),str) or len(row['evidence'].strip())<6:
             raise ValueError('视觉审查必须逐项提供可见证据：'+SCORE_LABELS[key])
     failed=[SCORE_LABELS[k]+'：'+checks[k]['evidence'] for k in SCORE_LABELS if not checks[k]['passed']]
     critique['passed']=bool(critique.get('passed')) and not failed and not critique.get('defects')
@@ -40,20 +43,20 @@ metaphor（一句话视觉隐喻）、silhouette（稳定帧整体轮廓）、hi
 colors（3至5项，每项hex和role）、material、rhythm（重量与Build/Breathe/Resolve节奏）、
 forbidden、content_relevance（为什么和内容相关）。所有文本简短具体。
 这份设计先保存为DESIGN.md，再各自生成完整静态HTML英雄帧，不能使用组件预设或固定图标列表。
-框体、文字、角色共同构图，阅读段保留能与游戏背景分离的实体主题底板。不要为了物件数量或infinite数量堆装饰。
-三个方案在构图、字体处理、符号、材质、三段动作都应明显不同。
+依据画面、语气与节奏设计字形和留白，可无底板，确保与实际背景分离。不要为了物件数量或infinite数量堆装饰。
+三个方向要有读得出的视觉差异，允许采用相同素材，字体处理可按字重、疏密与节奏区分。
 只返回严格JSON，无HTML/CSS，无文件路径、用户名或工程信息。'''
 
 ART_DIRECTION_SYSTEM='''你是动态排版美术总监。理解字幕、用户brief和参考帧后，只输出JSON对象{"brief":{...}}。
 brief字段必须为style,mood,scope,anchor,foreground,midground,background,materials,palette_ratio,typography,
 entrance,hold,exit,forbidden_patterns,performance_level,transparent,allow_vignette。
-文字稳定可读，保留完整主题框与角色关系。透明外画布、底部安全区，框面具有可辨材质和明暗层次；按主题配色，动作统一且阅读段保留适量持续细节。
+文字稳定可读，优先呼应语境、画面光线与停顿。外画布透明，遵守安全区，可以无框、纯色、阅读段静止。
 不写HTML/CSS，不输出候选，不臆造参考帧没有出现的内容。各文本字段不超过100字。'''
 
 V2_OPTIONS_SYSTEM='''根据给定brief，为字幕设计三个明显不同的视觉方向。只输出JSON对象
 {"schema_version":2,"workflow":"hero-gsap","concepts":[恰好三项]}。每项字段：id,name,subject,composition,palette,materials,
 motion（entrance/hold/exit）,signature_elements（1至3项）,risks（数组）,estimated_performance（low/medium/high）,design。
-构图、字体、主符号、材质和三段动作必须明显不同，禁止同构换色。'''+V2_CONCEPT_RULES
+优先使构图和意境不同，禁止同构换色。'''+V2_CONCEPT_RULES
 
 V2_HERO_SYSTEM='''你是静态动态排版设计师。只实现输入DESIGN.md对应的一张英雄帧。
 输出严格JSON主题对象{name,concept,palette:{primary,secondary,background,accent,text},appearance:{fontFamily,fontSize,bold,color,strokeColor,strokeWidth},stageHtml:"",stageCss:"",cueHtml,cueCss,notes}。
@@ -62,9 +65,9 @@ concept点名实际语义.class。正文{{text}}或{{words}}，宿主提供.wt-c
 .wt-cue{position:absolute;inset:0;width:100%;height:100%}，内部class布局，不改变subtitle-placement。
 字体从输入可用字体选一个，思源/微软雅黑只回退；CSS用var(--wt-font)、var(--wt-size)，尺寸calc(N * var(--wt-u))，1u=12px。
 主题与字形形成共同轮廓，不能贴纸加普通字幕；必要笔画完整，任意字幕可替换，长句必须显示前适配并保持单行。
-默认透明底部安全区x5%..95% y75%..95%，字幕第一层级。3–5个有职责的颜色，材质优先于光效。
-画布透明与局部字幕底板独立；不能因“透明”删除局部底板。需求中的文字渐变、多层边缘、框体、材质和颜色职责必须落实到可见CSS图层，不能仅填palette元数据。
-角色资产不可用时直接省略角色，完整制作文字/底板/材质/构图，不留空的角色占位区，不因此停止本阶段。
+默认透明底部安全区x5%..95% y75%..95%，字幕第一层级。3–5个有职责的颜色，可用纯色与留白，字号适合实际画面。
+画布透明与局部字幕底板独立；可无底板。用户明确要求的文字渐变、多层边缘、框体、材质和颜色职责必须落实到可见CSS图层，不能仅填palette元数据。
+角色资产不可用时直接省略角色，保留文字和构图，不留空的角色占位区，不因此停止本阶段。
 HTML/CSS合计≤6500字。notes含DESIGN_V2_HERO_GSAP。此时不写动画。'''
 
 V2_CODE_SYSTEM='''你是动态排版设计师，在已选静态hero_theme上添加MotionSpec，不重做已选轮廓。
@@ -80,9 +83,9 @@ V2_CODE_SYSTEM='''你是动态排版设计师，在已选静态hero_theme上添�
 ===MOTION_SPEC===严格JSON {"version":1,"runtime":"gsap","buildMs":320,"resolveMs":180,"tracks":[...]}
 ===NOTES===DESIGN_V2_HERO_GSAP；一行说明
 
-要求：主题框、文字和角色组成完整作品；阅读段保留有实际承托和背景分离的框体，明确无框需求才例外。材质、文字和动作属于同一语言，配色随主题。
-禁止普通黑色圆角条、大面积霓虹、emoji、随机漂浮装饰、厚描边厚阴影彩虹渐变叠加。
-入场必须有主题语义；保持只让局部细节微动，正文稳定；出场干净。不能只缩放淡入。
+保留所选构图、字形和已有角色，阅读段让正文稳定清晰。无框、纯色或静止的设计无需添加装饰。
+禁止与主题无关或遮挡正文和主体的装饰。
+入场呼应主题；停留时正文稳定；出场干净。
 默认透明底部安全区x5%..95% y75%..95%。只有scope=fullscreen允许外围舞台。
 .wt-cue{position:absolute;inset:0;width:100%;height:100%}；内部作者节点负责布局和动画。
 宿主subtitle-placement只负责用户位置。不得选择或修改subtitle-placement及宿主transform。
@@ -93,7 +96,7 @@ start/end为该阶段0–1归一化位置，end>start。from/to显式同组属�
 ease只用none、power1/2/3.in/out/inOut、sine.in/out/inOut、expo.in/out。同元素同属性时间不得重叠。
 selector限内部class及first/last/nth-child(n)，不选宿主，不用伪元素；需要动作的细节用真实节点。
 最多32条有限动作，阅读阶段最多8条有协调关系的局部细节动作，repeat有界。build不超过cue20%、resolve不超过15%，至少65%文字稳定可读。
-按主题语义入场—完整形态与持续细节—呼应退出，不全句持续抖动、不无限循环、不随机雪花，不丢失已认可动作。
+按主题语义入场—稳定阅读—呼应退出，不全句持续抖动、不无限循环、不随机雪花，不丢失已认可动作。
 字体消费var(--wt-font)、var(--wt-size)，尺寸用calc(N * var(--wt-u))，1u在1080高时为12px。
 允许内联SVG，禁止外部资源、脚本、事件属性、@import。长句必须显示前适配并保持单行，吉祥物不可抢字或遮字。
 总HTML/CSS控制在12000字以内；不要重述未选方案或输出历史日志。'''

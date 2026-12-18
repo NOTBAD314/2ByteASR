@@ -44,10 +44,11 @@ def test_png_is_never_uploaded_in_gaps_and_held_across_seam(tmp_path):
         calls.append(data[0,0].tolist())
         return 123
     def sync():
-        assert not pump.caption_memory
+        assert len(pump.caption_memory) == 1
         calls.append('ready')
     pump = SimpleNamespace(captions=sparse, buffers=SimpleNamespace(upload=upload),
                            driver=SimpleNamespace(synchronize=sync), caption_memory={})
+    cuda.StaticLane.prepare_assets(pump, lambda: False)
     on = [i for i in range(60) if cuda.StaticLane._png(SimpleNamespace(pump=pump), i)]
     assert on == [1,2,3,4,5,30,31,42,43,44]
     assert calls == [[10,20,30,129], 'ready']
@@ -86,7 +87,7 @@ def test_unproven_sources_do_not_use_the_card(job, monkeypatch, change):
     monkeypatch.setattr(native_frame_windows, '_stream_shape',
                         lambda *a, **kw: (1920,1080,Fraction(60),1,Fraction(60),change!='vfr',(1,1,2,2)))
     if change=='offset':
-        job.start_seconds = .001
+        job.start_seconds = -.002
         job.duration_seconds = 10
     if change=='dimensions':
         job.settings.width = 1280
@@ -133,3 +134,193 @@ def test_receipt_has_gpu_session_count_or_resource_reason():
     text = gpu_caption_layers.route_text
     assert 'CUDA，2 路' in text(dict(route='card', static=True, segments=2))
     assert '显存' in text(dict(route='cpu', reason='memory'))
+
+
+@pytest.mark.parametrize('rate,index', [(Fraction(60),2102), (Fraction(30),1051),
+                                        (Fraction(30000,1001),1051), (Fraction(60000,1001),2102)])
+def test_recover_millisecond_cut(rate, index):
+    shape = (1920,1080,62336/rate,1,rate,True,(1,1,2,2))
+    saved = Fraction(round(index*1000/rate),1000)
+    origin, count = cuda.aligned_clock(shape,1920,1080,rate,saved, Fraction(100,1)/rate)
+    assert origin == index/rate
+    assert count == 100
+
+
+def test_tail_clamped_to_real_frames_and_clock_reason_logged(monkeypatch):
+    from twobyteasr.exports import export_run_log
+    events = []
+    monkeypatch.setattr(export_run_log, 'note_export', lambda name, data: events.append((name,data)))
+    shape = (1920,1080,Fraction(62336,60),1,Fraction(60),True,(1,1,2,2))
+    def clock(ms):
+        return cuda.aligned_clock(shape,1920,1080,Fraction(60),Fraction(35033,1000),Fraction(ms,1000))
+    assert clock(1003900) == clock(1003901) == (Fraction(2102,60),60234)
+    with pytest.raises(cuda.Unsupported, match='end'):
+        clock(1003902)
+    name, data = events.pop()
+    assert name == 'static_cuda_clock'
+    assert data['condition'] == 'end' and data['start_plus_offset'] == '35033/1000'
+    assert data.keys() >= {'shape','rate','duration','width','height'}
+
+
+def test_empty_decoder_does_not_wait_for_a_second_eof():
+    from twobyteasr.exports.cuda_effect_route import _Decoder
+    decoder = _Decoder.__new__(_Decoder)
+    decoder.cancelled = decoder.current = decoder.future = None
+    decoder.origin = 0
+    decoder.eof = False
+    decoder.error = None
+    values = iter([None])
+    decoder.queue = SimpleNamespace(get=lambda **kwargs: next(values))
+    with pytest.raises(ValueError):
+        decoder.at(Fraction(0))
+
+
+def test_input_change_is_not_retried(job, monkeypatch):
+    monkeypatch.setattr(cuda, 'plan', lambda *a: dict(workers=2))
+    def changed(*args, **kwargs):
+        raise parallel_video_export.SourceChanged('changed')
+    monkeypatch.setattr(parallel_video_export, 'render_parallel_native', changed)
+    with pytest.raises(parallel_video_export.SourceChanged):
+        attempt(job)
+
+
+def test_cut_uses_global_grid_in_each_lane(job, monkeypatch):
+    from twobyteasr.exports import native_frame_windows, export_acceleration
+    import shutil
+    monkeypatch.setattr(shutil, 'disk_usage', lambda path: SimpleNamespace(free=100*1024**3))
+    monkeypatch.setattr(export_acceleration, 'device_observation', lambda: dict(
+        free_vram_bytes=8*1024**3, gpu_percent=0, encoder_percent=0, decoder_percent=0))
+    monkeypatch.setattr(native_frame_windows, '_stream_shape', lambda *a, **k:
+                        (1920,1080,Fraction(62336,60),0,Fraction(60),True,(0,2,2,2)))
+    clips = [dict(asset_id='v', timeline_in_ms=a, timeline_out_ms=b, source_in_ms=a+d,
+                  source_out_ms=b+d) for a,b,d in [(0,20333,35033),(20333,41500,37033),(41500,60000,0)]]
+    job.direct_video_graph = dict(video_tracks=[dict(id="V1",clips=clips)], audio_mix=[],
+                                  media_pool=[dict(asset_id='v', canonical_source=job.media_path)])
+    def plan():
+        return cuda.plan(job, __file__, dict(spans=[(1,2,'a')], scenes=1, bounds=(1,2,3,4)))
+    assert plan()['origins'] == [(0,Fraction(2102,60)),(1220,Fraction(2222,60)),(2490,0)]
+    clips[1]['timeline_in_ms'] += 1
+    with pytest.raises(cuda.Unsupported, match='cut'):
+        plan()
+
+
+def test_static_ffmpeg_converts_only_the_sparse_layer_and_sampled_preview(job,tmp_path):
+    from twobyteasr.exports.static_caption_ffmpeg import arguments
+    job.export_context.update(_native_count=3600, static_ffmpeg=dict(
+        width=1920,height=1088,signature=(1,1,2,2),
+        cuts=[SimpleNamespace(first=0,last=3600,path=job.media_path,source=0,origin=0,
+                              stamp=lambda i: Fraction(2), grid=SimpleNamespace(mux=2,scale=60000),
+                              shape=(1920,1080,60,1,Fraction(30)))],
+        sparse=dict(path=tmp_path/'captions.ffconcat', bounds=(13,17,61,40),sparse=True)))
+    args = arguments(job)
+    graph = args[args.index('-filter_complex')+1]
+    assert 'overlay_cuda=x=26:y=34' in graph and 'hwdownload' not in graph
+    assert 'setsar=1' in graph and 'round=near' in graph
+    assert 'hwupload' in graph and '-hwaccel_output_format' in args
+    job.preview_url = 'preview'
+    graph = arguments(job)[args.index('-filter_complex')+1]
+    assert graph.index('fps=2:') < graph.index('hwdownload') < graph.index('min(960,iw)')
+
+
+def test_hidden_export_skips_observer(job):
+    from twobyteasr.exports.export_preview import preview_enabled
+    class Page:
+        _export_preview_visible = False
+        def observe(self, *args):
+            pass
+    page = Page()
+    job.preview_callback = page.observe
+    assert not preview_enabled(job)
+    page._export_preview_visible = True
+    assert preview_enabled(job)
+
+def test_recording_with_over_100k_b_frames_nonzero_edit_and_jitter(tmp_path):
+    import struct
+    from twobyteasr.exports.mp4_frame_clock import sample_grid, regular_video_samples
+    from twobyteasr.exports.static_caption_clock import Presentation
+    def box(kind, payload):
+        return struct.pack('>I4s', len(payload)+8, kind) + payload
+    n = 115440
+    edit = box(b'elst', struct.pack('>IIIIhhIIhh', 0,2,2000,0xffffffff,1,0,1924000,2000,1,0))
+    times = box(b'stts', struct.pack('>IIIIIIII', 0,3,100,1000,1,998,n-101,1000))
+    offsets = box(b'ctts', struct.pack('>II',0,n)+struct.pack('>IIII',1,3000,1,1000)*(n//2))
+    mp4 = tmp_path/'record.mp4'
+    header = box(b'mdhd', struct.pack('>IIII',0,0,0,60000))+box(b'hdlr', bytes(8)+b'vide')
+    table = box(b'minf', box(b'stbl',times+offsets))
+    mp4.write_bytes(box(b'moov',box(b'trak',box(b'edts',edit)+box(b'mdia',header+table))))
+    rate = Fraction('60.00000116706317')
+    size = mp4.stat().st_size
+    assert not regular_video_samples(mp4,size,rate,n)
+    grid = Presentation(*sample_grid(mp4,size,rate,n,recording=True),Fraction(2),Fraction(2))
+    assert grid.stamp(n-1) == Fraction((n-1)*1000-2,60000)
+    assert grid.nearest(Fraction(1800935,1000)) == 108056
+    assert sample_grid(mp4,size,rate,n+1,recording=True) is None
+
+
+def test_subframe_cut_to_end_preserves_output_count(job, monkeypatch):
+    from twobyteasr.exports import native_frame_windows
+    from twobyteasr.exports.static_caption_clock import Presentation, windows
+    import numpy as np
+    grid = Presentation(60000,np.arange(60)*1000,Fraction(2),Fraction(2))
+    shape = (1920,1080,Fraction(1),1,Fraction('60.000001'),True,(1,1,2,2),grid)
+    monkeypatch.setattr(native_frame_windows,'_stream_shape',lambda *a,**k: shape)
+    job.start_seconds = .010
+    job.duration_seconds = .990
+    cut, = windows(job,__file__,Fraction(60))
+    assert (cut.first,cut.last,cut.source)==(0,60,1)
+    assert cut.stamp(59)==cut.stamp(58)==Fraction(59,60)
+    job.start_seconds = 0
+    job.duration_seconds = 1.007
+    cut, = windows(job,__file__,Fraction(60))
+    assert cut.last == 61
+    job.duration_seconds = 1.1
+    with pytest.raises(cuda.Unsupported,match='end'):
+        windows(job,__file__,Fraction(60))
+
+
+def test_multisource_grid_and_ffmpeg_pts(job,tmp_path,monkeypatch):
+    import numpy as np
+    from twobyteasr.exports import native_frame_windows, static_caption_ffmpeg
+    from twobyteasr.exports.static_caption_clock import Presentation, windows
+    second = tmp_path/'second.mp4'
+    second.touch()
+    def probe(path,*args,**kw):
+        assert kw['recording']
+        start = Fraction(2 if path == job.media_path else 1)
+        grid = Presentation(60000,np.arange(600)*1000,start,start)
+        return 1920,1080,Fraction(10),1,Fraction(60),True,(1,1,2,2),grid
+    monkeypatch.setattr(native_frame_windows,'_stream_shape',probe)
+    job.duration_seconds = 4
+    clips = [dict(asset_id=k,timeline_in_ms=a,timeline_out_ms=b,source_in_ms=c,source_out_ms=c+b-a)
+             for k,a,b,c in [('a',0,2037,5007),('b',2037,4000,47)]]
+    job.direct_video_graph = dict(video_tracks=[dict(id='V1',clips=clips)],audio_mix=[],
+        media_pool=[dict(asset_id='a',canonical_source=job.media_path),dict(asset_id='b',canonical_source=str(second))])
+    cuts = windows(job,__file__,Fraction(60))
+    assert [(c.first,c.last,c.source) for c in cuts] == [(0,123,300),(123,240,4)]
+    job.export_context.update(_native_count=240,static_ffmpeg=dict(cuts=cuts,width=1920,height=1088,
+        signature=(1,1,2,2),sparse=dict(path=tmp_path/'c.ffconcat',bounds=(10,10,100,100),sparse=True)))
+    args = static_caption_ffmpeg.arguments(job)
+    graph = args[args.index('-filter_complex')+1]
+    assert args.count('-hwaccel') == 2 and args.count('-init_hw_device') == 1
+    assert 'trim=start_pts=420000' in graph and 'trim=start_pts=64000' in graph
+    assert 'concat=n=2' in graph and graph.count('overlay_cuda')==1 and 'hwdownload' not in graph
+
+
+def test_clock_diagnostics_are_distinct():
+    codes = ('stream','dimensions','rate','vfr','range','end','surface','subframe')
+    assert len({gpu_caption_layers.route_text(dict(route='cpu',reason=c)) for c in codes})==len(codes)
+
+
+def test_audio_lead_repeats_first_sample_without_moving_caption_timeline(job, monkeypatch):
+    import numpy as np
+    from twobyteasr.exports import native_frame_windows
+    from twobyteasr.exports.static_caption_clock import Presentation, windows
+    grid = Presentation(60000,np.arange(720)*1000,Fraction(2),Fraction(1978667,1000000))
+    shape = (1920,1080,Fraction(12),1,Fraction(60),True,(1,1,2,2),grid)
+    monkeypatch.setattr(native_frame_windows,'_stream_shape',lambda *a,**k: shape)
+    job.duration_seconds = 12
+    cut, = windows(job,__file__,Fraction(60))
+    assert cut.lead == 1 and cut.last == 720
+    assert cut.stamp(0) == cut.stamp(1) == grid.delay
+    assert cut.stamp(2) == grid.delay + Fraction(1,60)
+    assert cut.stamp(719) == grid.delay + Fraction(718,60)

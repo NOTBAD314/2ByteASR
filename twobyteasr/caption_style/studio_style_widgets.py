@@ -1371,7 +1371,8 @@ class StylePreview(QWidget):
             return
         style = self._style
         face = self._resolved_face
-        font = QFont(face.full_name)
+        from .caption_font_faces import qt_family
+        font = QFont(qt_family(face))
         font.setStyleName(face.style)
         font.setPointSizeF(max(10.0, min(30.0, float(style.font_size) * 0.42)))
         font.setWeight(QFont.Weight(face.weight))

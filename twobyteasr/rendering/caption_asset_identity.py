@@ -64,10 +64,17 @@ def font_catalog_identity():
     return value
 
 _FONTS={
+ 'Zhuque Fangsong':'ZhuqueFangsong-Regular.woff2',
+ 'ZCOOL XiaoWei':'ZCOOLXiaoWei-Regular.woff2',
+ 'Ma Shan Zheng':'MaShanZheng-Regular.woff2',
+ 'Zhi Mang Xing':'ZhiMangXing-Regular.woff2',
+ 'Orbitron':'Orbitron-Variable.ttf',
+ 'Oxanium':'Oxanium-Variable.ttf',
  'Cubic 11':'Cubic11.ttf','Source Han Sans SC':'SourceHanSansSC-Medium.woff2',
  'Source Han Sans SC Heavy':'SourceHanSansSC-Heavy.otf','思源黑体 Heavy':'SourceHanSansSC-Heavy.otf',
  'Source Han Sans SC Medium':'SourceHanSansSC-Medium.otf','Smiley Sans':'SmileySans-Oblique.woff2',
  'ZCOOL KuaiLe':'ZCOOLKuaiLe-Regular.ttf','ZCOOL QingKe HuangYou':'ZCOOLQingKeHuangYou-Regular.ttf',
+ 'Source Han Serif SC':'SourceHanSerifSC-Medium.otf','Source Han Serif SC Medium':'SourceHanSerifSC-Medium.otf',
  'JetBrains Mono':'JetBrainsMono-Regular.ttf'}
 
 @lru_cache(maxsize=128)
@@ -137,11 +144,24 @@ def asset_key(props, first=None, last=None, *, still=False, fingerprint=None):
     return hashlib.sha256(json.dumps([fingerprint or _renderer_cache_fingerprint(),asset_dependencies(props,first,last,still=still)],
         ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
+def _highlight_windows_allowed(props):
+    # Only Bunny's known cue-only designs. Preserve global cache dependencies and
+    # absolute stage clocks even here. Any other web layer forces the full window.
+    def local(sid, visual):
+        theme = (visual or {}).get('webTheme')
+        return not theme or (str(sid).startswith('bunny-huazi-') and theme.get('cueHtml')
+                             and not theme.get('stageHtml') and not theme.get('stageCss'))
+
+    return (all(local(key, value) for key,value in props.get('recipes',{}).items())
+            and all(local(c.get('styleId'),c.get('visual')) for c in props.get('cues',[])))
+
+
 def asset_windows(props,total_frames,holds=None):
     """Frame windows the browser renders; ``holds`` (cue id -> first, last) are
     drawn as stills elsewhere and are cut out of their cue's window."""
     from .advanced_renderer import _web_theme_composition
-    if _web_theme_composition(props):return [(0,total_frames-1)]
+    if _web_theme_composition(props) and not _highlight_windows_allowed(props):
+        return [(0,total_frames-1)]
     rate=Fraction(str(props.get('fps') or 30)).limit_denominator(100100)
     holds=holds or {}
     spans=[]

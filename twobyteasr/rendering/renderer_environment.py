@@ -11,7 +11,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..runtime_paths import detect_install_root, user_data_root
-from .platform_browser import bundled_browser, system_browser
+from .platform_browser import bundled_browser, dependency_root, system_browser
+
+# Hex digits in cache folder names. With the full 64 of a SHA-256, twice, the renderer's Chrome sat about 300
+# characters deep and Windows would not start it; 16 digits keep it near 220 even for a 20-letter user name.
+_NAME_DIGITS = 16
 
 
 def shipped_renderer():
@@ -29,7 +33,7 @@ def dependencies_ready(root):
 
 
 def _browser_ready(root):
-    return bundled_browser(root).is_file() or system_browser().is_file()
+    return bundled_browser(dependency_root(root)).is_file() or system_browser().is_file()
 
 
 @lru_cache(maxsize=8)
@@ -39,7 +43,7 @@ def _lock_digest(lock, stamp):
 
 def _cache_dir(source):
     lock = source / "package-lock.json"
-    return user_data_root() / "renderer-runtime" / _lock_digest(lock, lock.stat().st_mtime_ns)
+    return user_data_root() / "renderer-runtime" / _lock_digest(lock, lock.stat().st_mtime_ns)[:_NAME_DIGITS]
 
 
 @lru_cache(maxsize=8)
@@ -76,7 +80,7 @@ def _dependencies(cache):
 
 
 def _runtime_view(source, cache, deps):
-    target = cache / (_source_version(source) + "-" + deps.name)
+    target = cache / (_source_version(source)[:_NAME_DIGITS] + "-" + deps.name)
     if target.is_dir():
         return target
     with tempfile.TemporaryDirectory(dir=cache) as temp:

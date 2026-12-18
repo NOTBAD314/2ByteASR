@@ -120,7 +120,11 @@ def keyed_frames(plan, graph, protect, cancelled, indices):
                 decoders[key] = decoder, lease
                 masks[key] = tuple(ObjectMask.from_dict(row) for row in effects.get(EFFECT_KEY, ()))
             decoder, lease = decoders[key]
-            result = decoder.read(source, context=dict(clip_id=clip['id'], timeline_frame_index=index,
+            # A seam extends both clips beyond their visible cut. Keep the
+            # same MP4 sample indices as the surrounding NVDEC intervals.
+            cut = (plan.get('source_clocks') or {}).get(clip['id'])
+            stamp = cut.stamp(index) if cut else source
+            result = decoder.read(stamp, context=dict(clip_id=clip['id'], timeline_frame_index=index,
                         timeline_pts=str(clock), clip_in=clip['source_in_ms'], clip_out=clip['source_out_ms']))
             result = _recover_opaque_edge(result, decoder)
             decoded[key] = layer = [clip, source, result]

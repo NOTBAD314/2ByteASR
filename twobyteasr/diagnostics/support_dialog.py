@@ -14,11 +14,18 @@ on opening. What is collected, shown, copied and exported is unchanged.
 from __future__ import annotations
 import json
 from pathlib import Path
+import sys
 import threading
 import uuid
 import weakref
 import time
 from collections.abc import Mapping
+
+
+def _matches_search(row, indexed, keyword):
+    if keyword.startswith("#") and keyword[1:].isdecimal():
+        return str(row.get("sequence")) == keyword[1:]
+    return keyword in indexed
 
 
 def settings_summary(window):
@@ -52,6 +59,7 @@ PAGE_ROWS = 100
 
 
 def open_support_dialog(owner, page=None, *, settings_parent=None):
+    from ..system.qt_threads import native_action as _native_action
     from ..design.typography import weighted_font
     from PySide6.QtCore import QObject, Signal, Qt, QDateTime, QUrl, QTimer, QEvent, QStandardPaths
     from PySide6.QtGui import QDesktopServices, QFontMetrics
@@ -154,7 +162,7 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             self._timer=QTimer(self);self._timer.setInterval(1000);self._timer.timeout.connect(self._tick);self._timer.start()
             # The complete form paints and accepts text before any diagnostic
             # worker starts competing for the GIL with the first layout.
-            QTimer.singleShot(0,self._load)
+            QTimer.singleShot(0, self, lambda: QTimer.singleShot(40, self, self._initial_load))
 
         # ---- layout ----------------------------------------------------
         def _build_header(self):
@@ -373,7 +381,7 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             button_role(self.copy,"secondary");self.copy.clicked.connect(self._copy);row.addWidget(self.copy)
             self.export=QPushButton("导出诊断包…");self.export.setObjectName("diagnosticExportButton")
             button_role(self.export,"primary");self.export.setDefault(True)
-            self.export.clicked.connect(self._choose_export);row.addWidget(self.export)
+            self.export.clicked.connect(lambda: _native_action(self, self._choose_export));row.addWidget(self.export)
             # Export is independent of the optional timeline/viewer load.
             self.export.setEnabled(not getattr(owner,'_diagnostic_export_active',None));self.copy.setEnabled(False)
             layout.addLayout(row)
@@ -410,11 +418,25 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
                 if not mascot.available:
                     mascot.deleteLater();return None
                 mascot.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,True)
-                return _BunnyDisc(mascot,max(px(50),mascot.width()))
+                disc = _BunnyDisc(mascot, max(px(50), mascot.width()))
+                # Cold mascot PNG decoding holds the GIL across each image.
+                # Let the chrome and controls finish their initial paint first.
+                mascot.hide()
+                QTimer.singleShot(0, self, lambda: QTimer.singleShot(60, mascot, mascot.show))
+                return disc
             except Exception:  # noqa: BLE001 - no pictures, no bunny; the report works the same
                 return None
 
         def _dress_frame(self):
+            if getattr(self, "_dressing_frame", False):
+                return
+            self._dressing_frame = True
+            try:
+                self._write_frame()
+            finally:
+                self._dressing_frame = False
+
+        def _write_frame(self):
             """The shared dialog sheet plus the round frame's rules, as the dialog's one sheet.
 
             The shared sheet alone paints a square QDialog background under the frame's
@@ -448,7 +470,9 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
                 if 0<=row<self.table.rowCount():self.table.selectRow(row)
 
         def changeEvent(self,event):
-            if event.type() in (QEvent.Type.StyleChange,QEvent.Type.PaletteChange) and not getattr(self,"_closed",True) and hasattr(self,"body"):
+            if (event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange)
+                    and not getattr(self, "_dressing_frame", False)
+                    and not getattr(self, "_closed", True) and hasattr(self, "body")):
                 self._dress_frame()
                 self._apply_theme()
             super().changeEvent(event)
@@ -513,6 +537,10 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             return dict(scope=scope,start=self.start.dateTime().toUTC().toString(Qt.DateFormat.ISODateWithMs) if scope=='range' else None,
                         end=self.end.dateTime().toUTC().toString(Qt.DateFormat.ISODateWithMs) if scope=='range' else None,report=marked)
 
+        def _initial_load(self):
+            if not self._load_generation:
+                self._load()
+
         def _load(self):
             if self._closed:return
             self._load_generation+=1
@@ -527,9 +555,10 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             def work():
                 began=time.perf_counter();timings={}
                 try:
+                    search_rows = []
                     answer=collect(editor_diagnostics.root_dir() if instance is None else instance.root,instance=instance,
                         cancelled=self._collect_cancel.is_set,deadline=time.monotonic()+30,
-                        context_records=False,recent_only=True,**options)
+                        context_records=False,recent_only=True,search=search_rows,**options)
                     timings['collect_ms']=(time.perf_counter()-began)*1000
                     if self._collect_cancel.is_set():raise InterruptedError('closed')
                     phase=time.perf_counter()
@@ -538,11 +567,13 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
                     if self._collect_cancel.is_set():raise InterruptedError('closed')
                     phase=time.perf_counter()
                     answer['summary']=summary(answer,report_id,description,marked)
-                    answer['search_rows']=[json.dumps(r,ensure_ascii=False).casefold() for r in answer['events']]
-                    answer['event_bytes']=sum(len(s.encode('utf8')) for s in answer['search_rows'])
+                    answer['search_rows'] = search_rows
+                    answer['event_bytes'] = sum(len(value.encode('utf8')) for value in search_rows)
                     timings['summary_index_ms']=(time.perf_counter()-phase)*1000
                     timings['total_ms']=(time.perf_counter()-began)*1000
                     answer['collection_timings']=timings
+                    emit('report.collection', result='completed', report_id=report_id,
+                         timings=timings, event_count=len(search_rows))
                 except Exception as exc:answer={"error":type(exc).__name__}
                 try:self._signals.loaded.emit((generation,answer))
                 except RuntimeError:pass
@@ -565,8 +596,6 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
                 return
             self._data=data;self._rows=data["events"];self._search_rows=data['search_rows']
             self.export.setEnabled(not self._exporting and not getattr(owner,'_diagnostic_export_active',None));self.copy.setEnabled(True)
-            emit('report.collection',result='completed',report_id=report_id,
-                timings=data.get('collection_timings',{}),event_count=len(self._rows))
             self._analysis=data["analysis"]
             if self._result is None:self.summary.setPlainText(data['summary'])
             self._render()
@@ -594,7 +623,7 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
                     if not self._collect_cancel.is_set():
                         collect(editor_diagnostics.root_dir() if instance is None else instance.root,instance=instance,
                             cancelled=self._collect_cancel.is_set,deadline=time.monotonic()+30,
-                            context_records=False,reuse_scans=True,**options)
+                            context_records=False,reuse_scans=True,warm_ended_only=True,**options)
                 except Exception:pass          # the export reads whatever is missing itself
                 finally:
                     self._preparing=False
@@ -696,19 +725,36 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             for button in (self.only_problems,self.all_rows):
                 font=button.font();weighted_font(font, 700)
                 button.setMinimumWidth(QFontMetrics(font).horizontalAdvance(button.text())+34)
+            segment = self.only_problems.parentWidget()
+            segment.setMinimumWidth(self.only_problems.minimumWidth() + self.all_rows.minimumWidth() + 8)
             level=self.level.currentData() or "";keyword=self.keyword.text().strip().casefold()
-            if keyword.startswith("#"):keyword='"sequence": '+keyword[1:]
-            rows=[]
-            for index,(row,text) in enumerate(zip(self._rows,self._search_rows)):
-                if self._only_problems and not analysis.event_problem[index]:continue
-                if self._step_filter and analysis.event_steps[index]!=self._step_filter:continue
-                if level and row.get("level")!=level:continue
-                if keyword and keyword not in text:continue
-                rows.append(index)
-            rows.reverse()
-            self._filtered_index=rows
-            self._filtered=[self._rows[i] for i in rows]
-            self._offset=0;self._page(0)
+            token = self._search_token = object()
+            matches = []
+            def scan(start):
+                if self._closed or token is not self._search_token or self._analysis is not analysis:
+                    return
+                # Restrict expensive substring tests to one bounded slice.
+                # A new filter/refresh can supersede this search at each yield.
+                end = min(len(self._rows), start + 512) if keyword else len(self._rows)
+                for index in range(start, end):
+                    if self._only_problems and not analysis.event_problem[index]:
+                        continue
+                    if self._step_filter and analysis.event_steps[index] != self._step_filter:
+                        continue
+                    if level and self._rows[index].get("level") != level:
+                        continue
+                    if keyword and not _matches_search(self._rows[index], self._search_rows[index], keyword):
+                        continue
+                    matches.append(index)
+                if end < len(self._rows):
+                    QTimer.singleShot(0, self, lambda: scan(end))
+                    return
+                matches.reverse()
+                self._filtered_index = matches
+                self._filtered = [self._rows[i] for i in matches]
+                self._offset = 0
+                self._page(0)
+            scan(0)
 
         def _page(self,direction):
             total=len(self._filtered)
@@ -784,14 +830,22 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
         def _copy_event(self):
             index=self._current_row_index()
             if index is None:return
-            QApplication.clipboard().setText(views.row_json(self._rows[index]))
-            bind_text(self.note,tr("已复制这一笔记录（JSON）。"))
+            self._queue_copy(views.row_json(self._rows[index]), tr("已复制这一笔记录（JSON）。"))
+
+        def _queue_copy(self, value, confirmation):
+            # OLE may call back into another process. Leave the synchronous
+            # Windows input message before touching the system clipboard.
+            def copy():
+                if self._closed:
+                    return
+                QApplication.clipboard().setText(value)
+                bind_text(self.note, confirmation)
+            _native_action(self, copy)
 
         def _copy_step(self,step_id):
             step=self._analysis.step(step_id) if self._analysis else None
             if step is None:return
-            QApplication.clipboard().setText(views.step_text(self._analysis,step))
-            bind_text(self.note,tr("已复制这一步的说明。"))
+            self._queue_copy(views.step_text(self._analysis,step), tr("已复制这一步的说明。"))
 
         def _content_changed(self,checked):
             self.content_preview.setVisible(checked)
@@ -803,18 +857,24 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
         # ---- export / copy / clean --------------------------------------
         def _choose_export(self):
             if self._closed or self._exporting:return
+            emit("report.save_dialog", result="started", report_id=report_id)
             try:
-                # A relative filename makes the native dialog start in the
-                # program's cwd, which may be a read-only install directory.
+                # Start in an existing user directory, not the install cwd.
                 folders=(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation),
                          str(Path.home()),QStandardPaths.writableLocation(QStandardPaths.StandardLocation.TempLocation))
                 directory=next((Path(p) for p in folders if p and Path(p).is_dir()),None)
                 if directory is None:raise FileNotFoundError('No existing user save directory')
                 initial=str(directory.absolute()/f"2ByteASR-{report_id}.zip")
-                target,_=QFileDialog.getSaveFileName(self,tr("导出诊断包"),initial,"ZIP (*.zip)")
+                # On Windows the native picker loads Explorer/COM shell
+                # components in the GUI process. Their native faults are not
+                # catchable by this Python handler. Use the Qt picker instead.
+                options = (QFileDialog.Option.DontUseNativeDialog if sys.platform == "win32"
+                           else QFileDialog.Option(0))
+                target,_=QFileDialog.getSaveFileName(self,tr("导出诊断包"),initial,"ZIP (*.zip)",options=options)
             except Exception as exc:
                 self._export_failed(exc,'save_dialog')
                 return
+            emit("report.save_dialog", result="completed" if target else "cancelled", report_id=report_id)
             if self._closed:return
             if target:self._export_to(target)
             else:bind_text(self.note,tr('已取消保存诊断包；可以重新选择位置。'))
@@ -899,8 +959,8 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             value=self._result.get("summary") if self._result and not self._result.get("error") else self.summary.toPlainText()
             if self._result and self._result.get('error'):
                 value+='\n\n'+self._result.get('details',self._result['error'])
-            QApplication.clipboard().setText("\n".join(sanitizer.string(line) for line in value.splitlines()))
-            bind_text(self.note,tr("已复制诊断摘要；没有自动上传。"))
+            self._queue_copy("\n".join(sanitizer.string(line) for line in value.splitlines()),
+                             tr("已复制诊断摘要；没有自动上传。"))
 
         def _folder(self):
             if self._result and self._result.get("target"):QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(self._result["target"]).parent)))

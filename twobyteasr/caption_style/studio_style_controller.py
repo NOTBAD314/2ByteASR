@@ -312,16 +312,31 @@ class _VisibleRefresh(QObject):
     """Coalesce selection updates and service a hidden panel on its next show."""
     def __init__(self, widget, refresh):
         super().__init__(widget)
-        self.widget, self.refresh = widget, refresh
+        self.widgets, self.refresh = [widget], refresh
         self.pending = True
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.flush)
         widget.installEventFilter(self)
 
+    def watch(self, widget):
+        """Another widget that shows the same values."""
+        if widget not in self.widgets:
+            self.widgets.append(widget)
+            widget.installEventFilter(self)
+
+    def shown(self):
+        return any(widget.isVisible() for widget in self.widgets)
+
+    def settle(self):
+        """Refresh at once, shown or not: the values are about to be read or edited."""
+        if self.pending:
+            self.pending = False
+            self.refresh()
+
     def request(self):
         self.pending = True
-        if self.widget.isVisible():
+        if self.shown():
             self.timer.start(16)
 
     def eventFilter(self, widget, event):
@@ -330,9 +345,15 @@ class _VisibleRefresh(QObject):
         return False
 
     def flush(self):
-        if self.pending and self.widget.isVisible():
-            self.pending = False
-            self.refresh()
+        if self.shown():
+            self.settle()
+
+
+def motion_refresh(page):
+    """The one refresh of the caption motion controls, for the 动效 page's cards and its text view."""
+    if not hasattr(page, '_motion_selection_refresh'):
+        page._motion_selection_refresh = _VisibleRefresh(page.motion_panel, page.style_controller._motion_workflow.load)
+    return page._motion_selection_refresh
 
 
 class StudioStyleController:
@@ -872,6 +893,24 @@ class StudioStyleController:
         yield from _gui_slice.checkpoint()
         font_row.addWidget(page.style_font, 1)
         typography_layout.addLayout(font_row)
+        latin_row = QHBoxLayout()
+        latin_row.setSpacing(STYLE_LABEL_GAP)
+        latin_row.addWidget(section_label("英文字体"))
+        page.style_font_latin = page._new_lazy_font_combo()
+        page.style_font_latin.setObjectName('studioCaptionLatinFont')
+        page.style_font_latin.setEditable(True)
+        page.style_font_latin.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        page.style_font_latin.lineEdit().setPlaceholderText(tr('跟随主字体'))
+        bind_text(page.style_font_latin, '同一句内的英文字母和相连数字；其他文字跟随主字体', property='toolTip')
+        page.style_font_latin.fontPicked.connect(
+            lambda _family, _weight: page._style_control_changed("latin_font_family"))
+        grid_width(page.style_font_latin, 100)
+        latin_row.addWidget(page.style_font_latin, 1)
+        page.style_font_latin_reset = QPushButton(tr('跟随'))
+        bind_text(page.style_font_latin_reset, '英文字体跟随主字体', property='toolTip')
+        page.style_font_latin_reset.clicked.connect(self._reset_latin_font)
+        latin_row.addWidget(page.style_font_latin_reset)
+        typography_layout.addLayout(latin_row)
         page.style_font_warning = QLabel()
         page.style_font_warning.setWordWrap(True)
         yield from _gui_slice.checkpoint()
@@ -2388,6 +2427,7 @@ class StudioStyleController:
                 "fontFamily": style.font_family, "fontSize": style.font_size,
                 "fontWeight": style.font_weight, "fontStyleName": style.font_style_name,
                 "fontFile": style.font_file, "fontFaceIndex": style.font_face_index,
+                "latinFontFamily": style.latin_font_family,
                 "bold": style.bold, "italic": style.italic, "underline": style.underline,
                 "spacing": style.spacing, "scaleX": style.scale_x, "scaleY": style.scale_y,
             },
@@ -2945,6 +2985,7 @@ class StudioStyleController:
             source.font_style_name = str(typography.get('fontStyleName', ''))
             source.font_file = str(typography.get('fontFile', ''))
             source.font_face_index = int(typography.get('fontFaceIndex', 0))
+            source.latin_font_family = str(typography.get('latinFontFamily', source.latin_font_family))
             from .font_metadata import resolve_local_face
             _, warning = resolve_local_face(requested_font, source.font_weight, source.font_style_name,
                                             bool(typography.get('bold', source.bold)),
@@ -3587,6 +3628,8 @@ class StudioStyleController:
             page.style_font.setEditText(style.font_family)
             page.style_font.set_preview_face(style.font_family,weight=style.font_weight,style=style.font_style_name,
                 bold=style.bold,filename=style.font_file,face_index=style.font_face_index)
+            if hasattr(page, 'style_font_latin'):
+                self._show_latin_font(style.latin_font_family, bold=style.bold)
             from .font_metadata import resolve_local_face
             _, warning = resolve_local_face(style.font_family, style.font_weight, style.font_style_name,
                                             style.bold, style.font_file, style.font_face_index)
@@ -3772,9 +3815,7 @@ class StudioStyleController:
             if isinstance(recipe, Mapping) and recipe:
                 self._load_advanced_motion_controls(recipe)
             if hasattr(self, "_motion_workflow"):
-                if not hasattr(page, "_motion_selection_refresh"):
-                    page._motion_selection_refresh = _VisibleRefresh(page.motion_panel, self._motion_workflow.load)
-                page._motion_selection_refresh.request()
+                motion_refresh(page).request()
         finally:
             for blocker in blocked:
                 blocker.unblock()
@@ -3818,7 +3859,7 @@ class StudioStyleController:
         layer = layer_control.currentData() if layer_control is not None else 'original'
         # Appearance mixed markers do not need each cue's position/scale.
         from .caption_layer_transform import LAYER_KEY, layer_values
-        names = {'font_family':'字体', 'font_size':'字号', 'primary_color':'颜色', 'bold':'粗体',
+        names = {'font_family':'字体', 'latin_font_family':'英文字体', 'font_size':'字号', 'primary_color':'颜色', 'bold':'粗体',
                  'italic':'斜体', 'underline':'下划线', 'outline_width':'描边', 'outline_color':'描边色',
                  'shadow':'阴影', 'border_style':'背景', 'back_color':'背景色', 'alignment':'对齐', 'spacing':'字距'}
         from ..projects.studio_runtime_state import state_for
@@ -3880,12 +3921,24 @@ class StudioStyleController:
             if button is not None and len(values) > 1:
                 button.set_mixed_colors(values)
 
+    def _show_latin_font(self, family, *, bold=False):
+        combo = self.page.style_font_latin
+        combo.set_preview_face(family, bold=bold)
+        combo.setEditText(family)
+        self.page.style_font_latin_reset.setEnabled(bool(family))
+
+    def _reset_latin_font(self):
+        self._show_latin_font('')
+        self.page._style_control_changed('latin_font_family')
+
     def _style_from_controls(self, source):
         page = self.page
         style = copy.deepcopy(source)
         family=(page.style_font.committed_family()if hasattr(page.style_font,'committed_family')
                 else page.style_font.currentText())
         style.font_family = family.strip() or style.font_family
+        if hasattr(page, 'style_font_latin'):
+            style.latin_font_family = page.style_font_latin.committed_family().strip()
         if style.font_family != source.font_family:
             style.font_weight, style.font_style_name, style.font_file, style.font_face_index = 0, "", "", 0
         style.font_size = page.style_font_size.value()
@@ -4108,9 +4161,7 @@ class StudioStyleController:
         panel=getattr(self.page,'caption_transform_panel',None)
         if panel is not None:
             panel.end_gesture(cancel=True)
-            if panel.global_link.isChecked() and self.page.style_layer.currentData()!='group':
-                with QSignalBlocker(panel.global_link):panel.global_link.setChecked(False)
-                panel.link_changed(False)
+            if self.page.style_layer.currentData()!='group':panel.unlink()
         if self._edit_draft is not None: self._commit_style_now()
         self._edit_draft = None
         self.cancel_pending_application()
@@ -4234,9 +4285,7 @@ class StudioStyleController:
             panel=getattr(self.page,'caption_transform_panel',None)
             if panel is not None:
                 panel.end_gesture(cancel=True)
-                if panel.global_link.isChecked() and self.page.style_scope.currentData()!='all':
-                    with QSignalBlocker(panel.global_link):panel.global_link.setChecked(False)
-                    panel.link_changed(False)
+                if self.page.style_scope.currentData()!='all':panel.unlink()
             if self._edit_draft is not None: self._commit_style_now()
             self._edit_draft = None
             if not getattr(self.page.style_scope,'_activating',False):
@@ -4329,7 +4378,7 @@ class StudioStyleController:
         page.style_preset.setItemText(index, base + (" · 已修改" if getattr(page, "_style_dirty", False) else ""))
         if hasattr(page.style_preset,'set_display_label'):
             page.style_preset.set_display_label(base,getattr(page,'_style_dirty',False))
-        names={'font_family':'字体','font_size':'字号','spacing':'字距','bold':'粗体','italic':'斜体','underline':'下划线',
+        names={'font_family':'字体','latin_font_family':'英文字体','font_size':'字号','spacing':'字距','bold':'粗体','italic':'斜体','underline':'下划线',
                'primary_color':'填充','outline_width':'描边粗细','outline_color':'描边颜色','outline2_width':'第二层描边',
                'outline2_color':'第二层描边颜色','back_color':'背景颜色','border_style':'背景',
                'alignment':'对齐','position_x':'横向位置','position_y':'纵向位置','scale_x':'横向缩放','scale_y':'纵向缩放'}
@@ -4377,15 +4426,15 @@ class StudioStyleController:
         page = self.page
         if not self.session.project or not self.session.selected_cue_id:
             return
-        cue = cue_by_id(self.session.project, self.session.selected_cue_id)
-        style = next((item for item in self.session.project.styles if item.id == cue.style_id), None)
-        if style is None:
+        # 2026-12-16: the look as it is drawn. The style record alone left out a font or a colour that
+        # was changed on the line itself, and a line that names its preset did not show the paste.
+        from .caption_attributes import capture_caption
+        copied = capture_caption(self.session.project, self.session.selected_cue_id)
+        if copied is None:
             return
         page._copied_style_payload = {
-            "style": copy.deepcopy(style),
-            "recipe": copy.deepcopy(self.session.project.style_recipes.get(cue.style_id)),
-            "effect_id": cue.effect_id,
-            "effect": copy.deepcopy(self.session.project.effects.get(cue.effect_id)),
+            "style": copied.style, "recipe": copied.recipe, "effect_id": copied.effect_id, "effect": copied.effect,
+            "base_preset_id": copied.base_preset_id,
         }
         page._show_studio_hint(tr('已复制字幕样式（不含文字、时间、说话人与位置）'))
 
@@ -4394,41 +4443,16 @@ class StudioStyleController:
         payload = page._copied_style_payload
         if not self.session.project or not payload:
             return
+        from .caption_attributes import CopiedCaption, paste_caption_command
         cue_ids = page.selected_cue_ids()
-        source = copy.deepcopy(payload["style"])
-        existing = {item.id: item for item in self.session.project.styles}
-        styles = list(self.session.project.styles)
-        recipes = dict(self.session.project.style_recipes)
-        mapped: dict[str, str] = {}
-        recipe_payload = payload.get("recipe")
-        for cue_id in cue_ids:
-            cue = cue_by_id(self.session.project, cue_id)
-            previous = existing.get(cue.style_id)
-            style = copy.deepcopy(source)
-            style.id = f"pasted-{hashlib.sha1((self.session.selected_cue_id + cue_id).encode('utf-8')).hexdigest()[:12]}"
-            if previous is not None:
-                for name in ("position_x", "position_y", "alignment", "margin_l", "margin_r", "margin_v"):
-                    setattr(style, name, getattr(previous, name))
-            styles = [item for item in styles if item.id != style.id] + [style]
-            mapped[cue_id] = style.id
-            if isinstance(recipe_payload, Mapping):
-                recipe = copy.deepcopy(dict(recipe_payload))
-                layout = recipe.setdefault("layout", {})
-                layout.update({
-                    "positionX": style.position_x, "positionY": style.position_y,
-                    "alignment": style.alignment, "marginL": style.margin_l,
-                    "marginR": style.margin_r, "marginV": style.margin_v,
-                })
-                recipes[style.id] = recipe
-        effect_id = str(payload.get("effect_id") or "none")
-        effects = dict(self.session.project.effects)
-        if payload.get("effect") is not None:
-            effects[effect_id] = copy.deepcopy(payload["effect"])
-        command = SetCuesPresentationCommand(
-            self.session.project, cue_ids, style_id=source.id, style_ids=mapped, effect_id=effect_id,
-            styles=styles, effects=effects, style_recipes=recipes,
-            text="Paste subtitle style", changed=page._changed,
-        )
+        copied = CopiedCaption('', copy.deepcopy(payload["style"]), copy.deepcopy(dict(payload.get("recipe") or {})),
+                               str(payload.get("effect_id") or "none"), copy.deepcopy(payload.get("effect")), {},
+                               str(payload.get("base_preset_id") or ""))
+        try:
+            command = paste_caption_command(self.session.project, copied, {'font', 'look', 'motion'}, cue_ids, changed=page._changed)
+        except ValueError as error:
+            page._show_studio_hint(tr(str(error)))
+            return
         self.session.undo_stack.push(command)
         page._show_studio_hint(tr('已粘贴样式到 {value0} 条字幕', value0=len(cue_ids)))
 
@@ -4580,6 +4604,7 @@ class StudioStyleController:
                 # 优设标题黑 kept Source Han's "Heavy / 900" and was reported missing).
                 "fontWeight": preset.font_weight, "fontStyleName": preset.font_style_name,
                 "fontFile": preset.font_file, "fontFaceIndex": preset.font_face_index,
+                "latinFontFamily": preset.latin_font_family,
             })
             recipe.layout.update({
                 "alignment": preset.alignment, "marginL": preset.margin_l,

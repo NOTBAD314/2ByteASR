@@ -46,4 +46,10 @@ def html_problems(markup):
         def handle_comment(self,data):self.issues.append('HTML comment 会被安全重建移除')
     p=Audit();p.feed(markup);p.close()
     if p.stack:p.issues.append('未闭合节点：'+', '.join(p.stack))
+    if not p.issues and re.search(r'<use\b|\bpathlength\s*=', markup, re.I):
+        from .web_theme import sanitize_html, WebThemeValidationError
+        try:
+            sanitize_html(markup, section='cue')
+        except WebThemeValidationError as exc:
+            p.issues.append(str(exc))
     return p.issues

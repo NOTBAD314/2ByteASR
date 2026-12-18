@@ -180,7 +180,9 @@ class MotionSample(QLabel):
         width, height = round(logical_width*dpr), round(logical_height*dpr)
         # This is a local composition using the selected cue and its measured
         # intervals. Placement is centered only inside this labelled preview.
-        face = QFont(snap.font_family)
+        from .caption_font_faces import font_metadata_from_snapshot, qt_family
+        metadata = font_metadata_from_snapshot(snap)
+        face = QFont(qt_family(metadata) if metadata else snap.font_family)
         face.setPixelSize(self.font_pixel_size)
         face.setWeight(QFont.Weight(snap.font_weight))
         metrics = QFontMetricsF(face)
@@ -361,6 +363,7 @@ class MotionWorkflow:
         from ..design.soft_widgets import _flexible, soft_card, soft_popup
         footer, footer_layout = soft_card(margins=(10, 10, 10, 10), spacing=8)
         footer.setObjectName('motionFooter')
+        page.motion_targets = footer         # the text view borrows it (MotionPage.set_view)
         page.motion_apply.setParent(footer)
         page.motion_apply.hide()
         # 2026-11-15 (pick A): the targets read as one line,
@@ -531,26 +534,51 @@ class MotionWorkflow:
 
     def try_on(self, stage, key):
         """Play one catalog choice on this cue in the stage; nothing is applied."""
-        from .motion_inspector_ui import CHOICES, stage_effect
+        from .motion_inspector_ui import CHOICES
         page = self.page
         if page.session._cue_lookup.get(page.selected_cue_id) is None or self._applying:
             return
+        trial = self._trial(stage, key)
+        if trial is None:
+            return
+        self.trying = (stage, key)
+        page.motion_sample.tag = tr('试播：{name}', name=tr(dict(CHOICES[stage]).get(key, key)))
+        self.preview(trial=trial)
+        self._play_stage(page.motion_sample, stage, trial[0])
+
+    def play_on(self, sample, stage, key, values):
+        """Play a choice at ``values`` (strength, duration, direction, color) on ``sample``, the text view's stage.
+
+        On the current caption's words, on sample words without one. Nothing is applied.
+        """
+        trial = self._trial(stage, key, values)
+        if trial is not None:
+            self.preview(trial=trial, sample=sample)
+            self._play_stage(sample, stage, trial[0])
+
+    def _trial(self, stage, key, values=None):
+        """(motion, words) of the draft with this choice in its stage; None when it cannot be made."""
+        from .motion_inspector_ui import stage_effect
+        values = values or {}
         try:
             motion, words = dict(self.motion_effect()), self.word_settings()
-            trial = stage_effect(stage, key)
+            trial = stage_effect(stage, key, color=values.get('color'))
             if stage == 'words':
                 words = {'type': key, 'color': trial['word_highlight'].get('color', words['color'])}
             elif stage == 'loop':
                 motion['loop'] = trial.get('loop', {'type': 'none'})
             else:
                 motion[stage] = trial[stage]
-            motion = validate_effect(motion)
+            if stage != 'words':
+                motion[stage] = {**motion[stage], **{name: values[name] for name in ('strength', 'duration', 'direction')
+                                                     if values.get(name) is not None}}
+            return validate_effect(motion), words
         except (ValueError, KeyError):
-            return
-        self.trying = (stage, key)
-        sample = page.motion_sample
-        sample.tag = tr('试播：{name}', name=tr(dict(CHOICES[stage]).get(key, key)))
-        self.preview(trial=(motion, words))
+            return None
+
+    @staticmethod
+    def _play_stage(sample, stage, motion):
+        """Play only the part of the cue where ``stage`` happens, in a loop."""
         if sample.snapshot is None:
             return
         duration = max(1, sample.snapshot.end_ms - sample.snapshot.start_ms)
@@ -568,18 +596,17 @@ class MotionWorkflow:
             self.trying = None
             self.preview(saved=True)
 
-    def preview(self, *, saved=False, trial=None):
-        from .visual_snapshot import build_visual_cue_snapshot
+    def preview(self, *, saved=False, trial=None, sample=None):
         page = self.page
         if trial is None:
             self.trying = None
             page.motion_sample.tag, page.motion_sample.focus = '', None
         cue = page.session._cue_lookup.get(page.selected_cue_id)
-        if cue is None:
+        if cue is None and sample is None:
             page.motion_sample.snapshot = None
             page.motion_sample.clear()
             return
-        if not self.supported(cue):
+        if cue is None or not self.supported(cue):
             # A web theme keeps its own animation; still show what the draft
             # looks like, on neutral sample text rather than an empty box.
             from .motion_inspector_ui import demo_project
@@ -588,7 +615,7 @@ class MotionWorkflow:
                                      words=trial[1] if trial else self.word_settings())
             if command:
                 command.redo()
-            self._show(project, 'card')
+            self._show(project, 'card', sample)
             return
         project = page.project
         runtime=vars(project).get('_studio_state_runtime')
@@ -599,7 +626,7 @@ class MotionWorkflow:
              cue.start_ms,cue.end_ms,cue.appearance_generation,page.motion_language.currentData())
         if saved and trial is None and runtime is not None and getattr(self,'_saved_sample',None)==key and page.motion_sample.snapshot is not None:
             return
-        self._saved_sample=key if saved and trial is None else None
+        if sample is None:self._saved_sample=key if saved and trial is None else None
         if trial or not saved:
             project = copy.copy(project)
             project.cues = [copy.copy(c) for c in project.cues]
@@ -611,9 +638,9 @@ class MotionWorkflow:
             if command:
                 project.effects = command.after_effects
                 next(c for c in project.cues if c.id == cue.id).effect_id = command.after[cue.id][1]
-        self._show(project, cue.id)
+        self._show(project, cue.id, sample)
 
-    def _show(self, project, cue_id):
+    def _show(self, project, cue_id, sample=None):
         from .visual_snapshot import build_visual_cue_snapshot
         from ..projects.document_read import read_cue_by_id
         cue = read_cue_by_id(project,cue_id)
@@ -628,7 +655,7 @@ class MotionWorkflow:
         effect = validate_effect(project.effects.get(cue.effect_id, {}))
         def length(part):
             return part.get('duration', 0)+part.get('delay', 0) if part['type'] not in WORD_MODES | {'none'} else 0
-        sample = self.page.motion_sample
+        sample = sample or self.page.motion_sample
         sample.phases = (length(effect['entry']), length(effect['exit']))
         note = getattr(self.page, 'motion_section_note', None)
         if note is not None:

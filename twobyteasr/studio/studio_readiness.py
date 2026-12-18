@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (QFrame, QLabel, QPushButton, QProgressBar, QVBoxL
 
 from ..i18n import bind_text
 from ..projects.document_read import read_records_only
-from .studio_loading import StudioLoadingSession, ReadinessSteps, TASKS
+from .loading_faces import ReadinessSteps
+from .studio_loading import StudioLoadingSession, TASKS
 
 
 def mcp_handoff_allowed(page, path):

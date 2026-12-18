@@ -7,7 +7,7 @@ import math
 def render_motion_preview(service,html,folder,candidate_id,*,cancel_check=lambda:False,progress=lambda value:None,background_path=None,duration_ms=6000):
     from PIL import Image
     folder=Path(folder);frames=folder/(candidate_id+'-frames');frames.mkdir(exist_ok=True)
-    service.live_set(html,width=960,height=540)
+    service.live_set(html,width=1920,height=1080)
     if isinstance(duration_ms,bool) or not isinstance(duration_ms,(int,float)) or not math.isfinite(duration_ms) or not 100<=duration_ms<=10000:
         raise ValueError('Motion review requires a finite 100–10000ms cue')
     samples=[];fps=24;visible_frames=0;bounds=None
@@ -19,7 +19,11 @@ def render_motion_preview(service,html,folder,candidate_id,*,cancel_check=lambda
         if index%12==0:progress(f'方向 {candidate_id} · 完整动画 {index}/{frame_count} 帧')
         ms=index*1000/fps
         png=service.live_pause(cue_ms=ms,stage_ms=ms)
-        im=Image.open(BytesIO(png)).convert('RGBA')
+        # Rasterise thin strokes and low-alpha trails on the export grid.
+        # Downsample premultiplied RGBA only after the browser composites them.
+        with Image.open(BytesIO(png)) as source:
+            rgba=source if source.mode=='RGBA' else source.convert('RGBA')
+            im=rgba.resize((960,540),Image.Resampling.BOX)
         box=im.getchannel('A').point(lambda a:255 if a>8 else 0).getbbox()
         if box:
             visible_frames+=1

@@ -32,6 +32,25 @@ def _rate(value: object) -> float:
         return 0.0
 
 
+_ALPHA_FORMATS = ("yuva", "gbrap", "ya8", "ya16", "rgba", "bgra", "argb", "abgr", "ayuv", "vuya")
+# Formats whose transparency only libvpx reads; FFmpeg's own VP8/VP9 decoder, used by playback and
+# export, drops it without a word and shows those pixels black.
+_ALPHA_LOST_CODECS = ("vp8", "vp9")
+
+
+def video_alpha(stream: Mapping) -> str:
+    """'yes' when a video stream carries transparency the app can use, 'lost' when it has some but the
+    built-in decoder throws it away (VP8/VP9 in WebM), '' otherwise. Not part of the fingerprint."""
+    if not isinstance(stream, Mapping) or not stream:
+        return ""
+    if str(stream.get("pix_fmt") or "").lower().startswith(_ALPHA_FORMATS):
+        return "yes"
+    tags = {str(key).lower(): str(value) for key, value in (stream.get("tags") or {}).items()}
+    if str(stream.get("codec_name") or "").lower() in _ALPHA_LOST_CODECS and tags.get("alpha_mode") == "1":
+        return "lost"
+    return ""
+
+
 def _seconds_to_ms(value: object) -> int:
     try:
         seconds = float(value or 0.0)
@@ -182,6 +201,10 @@ class MediaMetadataSnapshot:
     video_stream_end_ms: float = 0.0
     schema_version: int = MEDIA_METADATA_SCHEMA
     duration_state: str = 'unknown'
+    # 2026-12-14: the picture's pixel format and transparency (``video_alpha``); outside the
+    # fingerprint, so no existing identity changes.
+    pixel_format: str = ""
+    alpha: str = ""
 
     def to_dict(self) -> dict[str, object]:
         payload = asdict(self)
@@ -290,11 +313,8 @@ class MediaService:
         from ..system.platform_media import ffmpeg_tool
         self.ffprobe_path = Path(ffprobe_path or ffmpeg_tool("ffprobe"))
         self.ffmpeg_path = Path(ffmpeg_path or ffmpeg_tool())
-        if os.name == "nt":
-            default_cache = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "2ByteASR" / "cache" / "media"
-        else:
-            from ..runtime_paths import user_data_root
-            default_cache = user_data_root() / "cache" / "media"
+        from ..runtime_paths import user_data_root
+        default_cache = user_data_root() / "cache" / "media"
         self.cache_root = Path(cache_root or default_cache).resolve()
         self.cache_manager = cache_manager or GLOBAL_RUNTIME_CACHE
         self.governor = governor or GLOBAL_RESOURCE_GOVERNOR
@@ -303,7 +323,7 @@ class MediaService:
         self._proxy_jobs: dict[str, ProxyJob] = {}
         self._known_metadata: dict[str, MediaMetadataSnapshot] = {}
         self._metadata_lock = threading.RLock()
-        self._metadata_probe_lock = threading.Lock()
+        self._metadata_probe_lock = threading.BoundedSemaphore(2)
 
     @staticmethod
     def _path_key(path):
@@ -355,8 +375,11 @@ class MediaService:
     def _probe(self, source: Path, probe_source=None) -> MediaMetadataSnapshot:
         from .animated_gif import is_frame_image
         if is_frame_image(source):
-            from .animated_gif import prepare_gif, sampling_fps
-            _, data = prepare_gif(source)
+            from .animated_gif import frame_metadata, sampling_fps
+            try:
+                data = frame_metadata(source)
+            except Exception as exc:
+                raise ValueError(f'{source.name}：{exc}') from exc
             identity = data['identity']
             return MediaMetadataSnapshot(source_path=str(source), source_size=identity['size'],
                 source_mtime_ns=identity['mtime_ns'], duration_ms=data['duration_ms'],
@@ -368,7 +391,7 @@ class MediaService:
         completed = self._probe_runner(
             [
                 str(self.ffprobe_path), "-v", "error", "-show_entries",
-                "format=duration,size,start_time,format_name:stream=index,codec_type,codec_name,width,height,sample_rate,channels,channel_layout,avg_frame_rate,r_frame_rate,time_base,start_time,start_pts,best_effort_timestamp,duration,duration_ts:stream_tags=rotate,language,title,name,handler_name,DURATION:stream_disposition=default:stream_side_data=rotation",
+                "format=duration,size,start_time,format_name:stream=index,codec_type,codec_name,width,height,pix_fmt,sample_rate,channels,channel_layout,avg_frame_rate,r_frame_rate,time_base,start_time,start_pts,best_effort_timestamp,duration,duration_ts:stream_tags=rotate,language,title,name,handler_name,DURATION,ALPHA_MODE,alpha_mode:stream_disposition=default:stream_side_data=rotation",
                 "-of", "json", str(probe_source),
             ],
             purpose="shared media metadata",
@@ -467,6 +490,8 @@ class MediaService:
             video_stream_end_ms=(video_start_ms + _stream_duration_ms(video) - container_start_ms)
             if video and _stream_duration_ms(video) else 0.0,
             duration_state=duration_state,
+            pixel_format=str(video.get("pix_fmt") or ""),
+            alpha=video_alpha(video),
         )
 
     def start_proxy(
@@ -525,7 +550,11 @@ class MediaService:
         if not manifest_path.is_file():
             return None
         try:
-            return ProxyManifest(**json.loads(manifest_path.read_text(encoding="utf-8")))
+            manifest = ProxyManifest(**json.loads(manifest_path.read_text(encoding="utf-8")))
+            if (manifest.state == 'READY' and manifest.identity_key == identity.key
+                    and manifest.proxy_path == str(manifest_path.parent / 'proxy.mp4')):
+                self._register_proxy(manifest_path, identity)
+            return manifest
         except (OSError, TypeError, ValueError):
             return None
 
@@ -537,6 +566,13 @@ class MediaService:
 
     def _proxy_dir(self, identity: CacheIdentity) -> Path:
         return self.cache_root / "proxy" / identity.key
+
+    @staticmethod
+    def _register_proxy(manifest_path, identity):
+        from ..storage.storage_service import register_cache
+        for path in (manifest_path.parent / 'proxy.mp4', manifest_path):
+            if path.is_file():
+                register_cache(path, 'media', source=identity.source['path'], producer='media_proxy')
 
     @staticmethod
     def _write_manifest(path: Path, manifest: ProxyManifest) -> None:
@@ -615,6 +651,7 @@ class MediaService:
                 completed_at=time.time(),
             )
             self._write_manifest(manifest_path, ready)
+            self._register_proxy(manifest_path, identity)
             self.cache_manager.register_artifact(identity, target)
             return ready
         except BaseException as exc:

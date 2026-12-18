@@ -18,10 +18,18 @@ def project():
     p.validate(); return p
 
 
+def hide_original_and_translation(project):
+    # Original eyes deliberately do not disable generated translation ink.
+    from twobyteasr.caption_style.subtitle_visibility import translation_key
+    project.studio_state['subtitle_track_visibility'] = {
+        'one': False, 'two': False, translation_key(project): False}
+    return project
+
+
 def test_visibility_snapshot_retains_original_data_and_latest_state():
     p = project(); original = copy.deepcopy(p.cues)
     visible = export_project_snapshot(p)
-    p.studio_state['subtitle_track_visibility'] = {'one': False, 'two': False}
+    hide_original_and_translation(p)
     hidden = export_project_snapshot(p)
     assert not hidden.cues and len(visible.cues) == 2
     assert p.cues == original and p.generation_metadata['translations']['a'] == 'English A'
@@ -35,7 +43,7 @@ def test_visibility_snapshot_retains_original_data_and_latest_state():
 
 
 def test_empty_burn_in_does_not_compile_ass_or_load_fonts(tmp_path, monkeypatch):
-    p = project(); p.studio_state['subtitle_track_visibility'] = {'one': False, 'two': False}
+    p = hide_original_and_translation(project())
     monkeypatch.setattr('twobyteasr.rendering.ass_compiler.compile_ass', lambda *a, **k: (_ for _ in ()).throw(AssertionError('hidden subtitles compiled')))
     ass = tmp_path/'hidden.ass'
     result = write_export_ass(p, ass, skip_empty=True)
@@ -55,9 +63,12 @@ def test_no_burn_in_has_no_subtitle_filter_fonts_or_soft_subtitle_mapping(tmp_pa
 
 
 def test_hidden_speaker_and_range_combine_with_eye_state():
+    from twobyteasr.caption_style.bilingual_layout import project_display_cues
+    from twobyteasr.caption_style.subtitle_visibility import translation_key
     p=project();p.speakers[0].hidden=True
-    assert not export_project_snapshot(p, end_ms=10000).cues
-    p.studio_state['subtitle_track_visibility']={'two':False}
+    visible = export_project_snapshot(p, end_ms=10000)
+    assert [cue.text for cue in project_display_cues(visible)] == ['English A']
+    p.studio_state['subtitle_track_visibility']={'two':False, translation_key(p):False}
     assert not export_project_snapshot(p).cues
 
 

@@ -76,7 +76,7 @@ def lab(tmp_path, monkeypatch):
 def test_discover_six_local_modes_and_missing_assets(lab):
     before = lab.discover(fallback=False)
     assert before.script == lab.script and before.models == lab.weights.parent
-    assert before.engines == dict.fromkeys(bridge.MODES, 'vocal-studio')
+    assert before.engines == {**dict.fromkeys(bridge.MODES, 'vocal-studio'), 'extract': 'copy'}      # the track as it is needs no model
     assert lab.discover(fallback=False).identities == before.identities
     args = bridge.build_command(before, 'source.mp4', 'three', 'out', 'work', stream_index=2)
     assert args[args.index('--audio-track') + 1] == '2'
@@ -113,22 +113,20 @@ def test_cli_offline_and_cache_revalidates_every_stem(tmp_path, lab):
 
 
 def test_offline_fallback_returns_aligned_vocal_and_residual(tmp_path, lab, monkeypatch):
-    from twobyteasr.media import vocal_enhancement
+    from twobyteasr.media import htdemucs_recording
     lab.weights.unlink()
     lab.service.runtime = lab.discover(fallback=True)
     source = write_wav(tmp_path / 'recording.wav')
     calls = []
 
-    def enhance(original, isolated, ffmpeg, *, cancel_check):
-        cancel_check()
-        calls.append(bridge.pcm_geometry(original))
-        write_wav(isolated, 0)
+    def separate(original, isolated, work, control, *, cpu_only):
+        control.check()
+        calls.append((original.stat().st_size, cpu_only))
+        isolated.write_bytes(bytes(original.stat().st_size))
 
-    monkeypatch.setattr(vocal_enhancement, 'enhance_studio_clip', enhance)
-    with pytest.raises(ValueError, match='30 秒'):
-        lab.service.separate(source, end_ms=30001)
+    monkeypatch.setattr(htdemucs_recording, 'separate_recording', separate)
     result = lab.service.separate(source, mode='fast', control=bridge.JobControl(timeout=5))
-    assert calls == [(44100, 2, 16, 8820)] and not lab.calls()
+    assert calls == [(8820 * 4, True)] and not lab.calls()
     assert result.engine == 'htdemucs' and set(result.files) == {'vocal', 'other'}
     decoded, _frames = bridge.prepare_pcm(source, tmp_path, bridge.JobControl(timeout=5))
     assert all(bridge.pcm_geometry(path) == (48000, 2, 24, 9600) for path in result.files.values())

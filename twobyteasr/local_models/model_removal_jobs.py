@@ -58,8 +58,8 @@ def defer_close(owner):
     if getattr(owner, '_removal_wait_dialog', None) is not None:
         return True
     from PySide6.QtCore import Qt, QTimer
-    from PySide6.QtWidgets import QProgressDialog
-    dialog = owner._removal_wait_dialog = QProgressDialog(owner)
+    from ..app.busy_dialog import BusyDialog
+    dialog = owner._removal_wait_dialog = BusyDialog(parent=owner)
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
     dialog.setCancelButton(None)
     dialog.setWindowTitle(tr('正在完成模型删除'))
@@ -70,7 +70,7 @@ def defer_close(owner):
         names, done, total = status()
         if not names:
             timer.stop()
-            dialog.close()
+            dialog.hide()
             dialog.deleteLater()
             owner._removal_wait_dialog = None
             QTimer.singleShot(0, owner.close)

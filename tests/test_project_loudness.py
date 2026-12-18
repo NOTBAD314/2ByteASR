@@ -85,6 +85,7 @@ def test_preview_preserves_clip_track_master_and_override(project):
     project.studio_state['audio_track_gain_db']={'A1':3.}
     project.studio_state['project_gain_db']=4.
     page=SimpleNamespace(project=project,_gain_preview_values={'A1':6.})
+    page._past_verified_source_end = StudioVideoFlowMixin._past_verified_source_end.__get__(page)
     layers=StudioVideoFlowMixin._multitrack_audio_layers(page,1000)
     assert layers[0]['gain_db']==12.  # 2 clip + 6 temporary track + 4 master
     assert capture_audio_graph(project)['segments'][0]['gain_db']==5.

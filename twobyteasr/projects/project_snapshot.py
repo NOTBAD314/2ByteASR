@@ -116,7 +116,16 @@ def presentation_snapshot(project, *, cue_ids=None):
     return clone
 
 
+def video_frame_snapshot(project):
+    """Detach the film graph for a still whose captions are rendered separately."""
+    return _snapshot(project, cues=[], video_only=True)
+
+
 def document_snapshot(project, *, cues=None):
+    return _snapshot(project, cues=cues, video_only=False)
+
+
+def _snapshot(project, *, cues, video_only):
     """Called by the GUI at a committed boundary; workers own the result.
 
     Runtime subscribers may contain bound Qt slots, locks and native objects.
@@ -129,7 +138,18 @@ def document_snapshot(project, *, cues=None):
     persist_sequence(project)
     clone = object.__new__(type(project))
     for item in fields(project):
-        value = cues if item.name == 'cues' and cues is not None else getattr(project, item.name)
+        # A film-only still never reads caption indices, transcripts or undo records.
+        # Skip before lookup: indexed fields can otherwise thaw an entire manuscript.
+        if video_only and item.name in ('asr_evidence', 'edit_history'):
+            value = [] if item.name == 'edit_history' else {}
+        elif video_only and item.name in ('studio_state', 'generation_metadata'):
+            from .document_read import EDIT_JOURNAL_KEY, read_fields
+            source = read_fields(project, item.name)
+            skip = (('caption_timeline', 'term_word_overrides', 'cue_statuses', EDIT_JOURNAL_KEY)
+                    if item.name == 'studio_state' else ('translations', 'translation_records'))
+            value = {key: source[key] for key in source if key not in skip}
+        else:
+            value = cues if item.name == 'cues' and cues is not None else getattr(project, item.name)
         # Records (media, tracks, cues, styles) keep their own __deepcopy__;
         # JSON fields (studio_state, evidence, metadata) are copied in one C
         # call instead of millions of GIL-yielding Python steps.

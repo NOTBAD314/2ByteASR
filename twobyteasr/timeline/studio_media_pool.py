@@ -542,6 +542,47 @@ def detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str) -> 
     return sound
 
 
+def prune_emptied_tracks(project, occupied):
+    """Remove only lanes emptied by this edit, with their orphaned empty AV companions."""
+    state = project.studio_state
+    protected = {"V1", "A1", primary_video_track_id(project), state.get("audio_master_track_id")}
+    protected.update(state.get("audio_track_gain_db") or {})
+    def protect_references(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in {"track_id", "trackId", "video_track_id", "audio_track_id"} and isinstance(child, str):
+                    protected.add(child)
+                if key in occupied:
+                    protected.add(key)
+                protect_references(child)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                protect_references(item)
+
+    for key, value in state.items():
+        if "nested" in key.lower() or "keyframe" in key.lower():
+            protect_references(value)
+
+    def removable(t):
+        return not t.clips and not t.locked and t.id not in protected
+    videos = {t.id for t in project.video_tracks
+              if t.id in occupied and removable(t) and t.kind == "video"}
+    sounds = {t.id: t for t in project.audio_tracks}
+    pairs = {(g.video_track_id, g.audio_track_id) for g in project.av_track_groups}
+    pairs.update((t.linked_video_track_id, t.id) for t in sounds.values() if t.linked_video_track_id)
+    videos.difference_update(v for v, a in pairs if a in sounds and not removable(sounds[a]))
+    retained = {a for v, a in pairs if v not in videos}
+    candidates = occupied | {a for v, a in pairs if v in videos}
+    audio = {a for a in candidates - retained if a in sounds and removable(sounds[a])}
+    if videos or audio:
+        if 'audio_solo_track_ids' in state:
+            state['audio_solo_track_ids'] = [t for t in state['audio_solo_track_ids'] if t not in videos | audio]
+        project.video_tracks = [t for t in project.video_tracks if t.id not in videos]
+        project.audio_tracks = [t for t in project.audio_tracks if t.id not in audio]
+        project.av_track_groups = [g for g in project.av_track_groups
+                                   if g.video_track_id not in videos and g.audio_track_id not in audio]
+
+
 def remove_video_clip(project: SubtitleProject, track_id: str, clip_id: str) -> None:
     track = track_by_id(project, track_id)
     if track.locked:
@@ -551,6 +592,7 @@ def remove_video_clip(project: SubtitleProject, track_id: str, clip_id: str) -> 
     if len(track.clips) == before:
         raise KeyError(clip_id)
     sync_linked_av_contract(project)
+    prune_emptied_tracks(project, {track_id})
 
 
 def move_video_clip(project: SubtitleProject, track_id: str, clip_id: str, timeline_in_ms: int) -> None:
@@ -730,7 +772,7 @@ def set_video_track_state(
     if soloed is not None:
         # Retire the legacy duplicate representation only for the edited lane.
         aliases = {track_id, str(getattr(audio_track, 'id', ''))}
-        project.studio_state['audio_solo_track_ids'] = [key for key in project.studio_state.get('audio_solo_track_ids', []) if key not in aliases]
+        project.studio_state['audio_solo_track_ids'] = [key for key in (project.studio_state.get('audio_solo_track_ids') or []) if key not in aliases]
 
 
 def active_video_clip(project: SubtitleProject, timeline_ms: int) -> tuple[VideoTrack, VideoClip] | None:

@@ -145,13 +145,20 @@ class VideoViewportHost(QWidget):
         self._fit_video()
         canvas.show()
 
+    def suspend_canvas(self, canvas: QWidget) -> None:
+        # Export borrows the native child until set_canvas restores it.
+        if self._video_canvas is canvas:
+            self._video_canvas = None
+
     def set_video_size(self, width: int, height: int) -> None:
+        if self._video_canvas is None or self._video_canvas.parentWidget() is not self:
+            return
         if width > 0 and height > 0:
             self._video_aspect = width / height
             self._fit_video()
 
     def _fit_video(self) -> None:
-        if self._video_canvas is None:
+        if self._video_canvas is None or self._video_canvas.parentWidget() is not self:
             return
         target = native_video_rect(self.size(), self._video_aspect)
         if self._video_canvas.geometry() != target:

@@ -2,8 +2,7 @@
 
 Qwen Audio 3.1 sentence starts sat a median 230 ms after the FireRedVAD
 onset (its regions open 80 ms before the detected voice); 540 of the job's
-628 "边界待看" items were these. A line that opens a speech region late now
-starts at the region; lines inside continuous speech keep their times.
+628 "边界待看" items were these. A VAD hit alone can also be music.
 """
 import pytest
 import subtitle_core as core
@@ -22,31 +21,29 @@ def events(monkeypatch):
 
 
 def region(start, end, detector='firered_vad'):
-    return dict(start=start, end=end, detector=detector)
+    return dict(start=start, end=end, detector=detector, speech_verified=True)
 
 
 def snap(cues, regions):
+    for cue in cues:
+        cue.start_timing_basis = "source_segment"
     return timing.snap_cue_starts_to_vad_onsets(cues, regions, FPS)
 
 
-def frame(value):
-    return round(value * FPS) / FPS
-
-
-def test_job_lines_that_open_speech_late_start_at_the_onset(events):
+def test_sentence_starts_discount_padding_and_limit_correction(events):
     # The job's first lines: 先去吃点东西吧 (VAD 93.84), 改了我这边看改了 (163.58).
     cues = [SubtitleCue(1, 94.017, 95.517, '先去吃点东西吧'), SubtitleCue(9, 163.817, 165.633, '改了我这边看改了')]
     snap(cues, [region(93.84, 95.39), region(163.58, 165.32)])
-    assert cues[0].start == pytest.approx(frame(93.84)) and cues[0].end == 95.517
-    assert cues[1].start == pytest.approx(frame(163.58))
+    assert cues[0].start == 94.017 and cues[0].end == 95.517
+    assert cues[1].start == pytest.approx(163.7833333333)
     name, receipt = events[-1]
-    assert name == 'vad_onset_pull' and receipt['changed'] == 2
+    assert name == 'vad_onset_pull' and receipt['changed'] == 1
 
 
 def test_the_second_line_of_one_speech_region_keeps_its_word_time():
     cues = [SubtitleCue(1, 136.317, 137.75, '欢迎来到北城直播间啊大家'), SubtitleCue(2, 137.75, 138.433, '晚上好')]
     snap(cues, [region(136.17, 138.5)])
-    assert cues[0].start == pytest.approx(frame(136.17))
+    assert cues[0].start == 136.317
     assert cues[1].start == 137.75
 
 
@@ -66,11 +63,11 @@ def test_a_line_in_silence_still_only_moves_later():
     assert cue.start == pytest.approx(1.3, abs=1 / FPS)
 
 
-def test_the_previous_line_still_showing_ends_at_the_onset():
+def test_the_previous_line_still_showing_ends_at_adjusted_start():
     previous = SubtitleCue(1, 20.0, 22.4, '能有5个小时吗？')
     late = SubtitleCue(2, 22.33, 24.0, '嗯其实看到杯果上')
     snap([previous, late], [region(19.9, 21.9), region(22.1, 24.0)])
-    assert late.start == pytest.approx(frame(22.1))
+    assert late.start == pytest.approx(22.2833333333)
     assert previous.end == late.start
 
 

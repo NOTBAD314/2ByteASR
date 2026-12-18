@@ -139,9 +139,8 @@ def recipe_payload_for_cue(project: SubtitleProject, cue) -> Mapping[str, object
 
 
 def project_requires_advanced(project: SubtitleProject, *, start_ms=None, end_ms=None) -> bool:
-    hidden = project.hidden_speaker_ids()
-    for cue in project.cues:
-        if cue.speaker_id in hidden:continue
+    from ..caption_style.collision_layout import visible_subtitle_cues
+    for cue in visible_subtitle_cues(project):
         if start_ms is not None and cue.end_ms <= start_ms:continue
         if end_ms is not None and cue.start_ms >= end_ms:continue
         payload = recipe_payload_for_cue(project, cue)
@@ -762,6 +761,8 @@ def normalized_visual_snapshot(snapshot: VisualCueSnapshot) -> dict[str, object]
                 "letterSpacing": snapshot.letter_spacing,
             },
         )
+        from ..caption_design.title_fonts import resolve_theme
+        normalized["webTheme"] = resolve_theme(web_theme, getattr(snapshot, 'text', ''))
     return normalized
 
 
@@ -809,7 +810,30 @@ def compile_composition_data(
             font_identities[face_key]=font_identity(snapshot)
             asset=font_asset(snapshot)
             if asset is not None:font_faces[(asset['family'],asset['weight'],asset['style'])]=asset
+        caption = snapshot.resolved_caption
+        latin = caption.style.latin_font_family if caption and snapshot.text_marks else ''
+        latin_identity = None
+        if latin:
+            from dataclasses import asdict
+            from types import SimpleNamespace
+            from ..caption_style.font_metadata import resolve_local_face
+            face, warning = resolve_local_face(latin, bold=caption.style.bold)
+            if not warning.startswith('缺失字体') and any(mark.get('font') == face.full_name for mark in snapshot.text_marks):
+                key = (face.full_name, face.weight, snapshot.italic, face.file, face.index)
+                if key not in seen_font_faces:
+                    seen_font_faces.add(key)
+                    secondary = SimpleNamespace(font_family=face.full_name, font_weight=face.weight, italic=snapshot.italic,
+                        resolved_caption=SimpleNamespace(font_face_json=json.dumps(asdict(face), ensure_ascii=False)))
+                    font_identities[key] = font_identity(secondary)
+                    asset = font_asset(secondary)
+                    if asset is not None:
+                        font_faces[(asset['family'],asset['weight'],asset['style'])] = asset
+                latin_identity = font_identities.get(key)
         visual = scale_visual_for_composition(normalized_visual_snapshot(snapshot), width)
+        from ..caption_design.title_fonts import WENKAI, wenkai_asset
+        appearance = (visual.get("webTheme") or {}).get("appearance") or {}
+        if appearance.get("fontFamily") == WENKAI and (WENKAI,400,'normal') not in font_faces:
+            font_faces[(WENKAI,400,'normal')] = wenkai_asset()
         # recipes 键按样式共享，保持无偏移的样式定义；偏移只进 per-cue visual。
         if cue.style_id not in recipes:
             recipes[cue.style_id] = visual
@@ -830,6 +854,7 @@ def compile_composition_data(
             "snapshotHash": snapshot.stable_hash(),
             "resolvedStyleHash": snapshot.resolved_caption.style_hash if snapshot.resolved_caption else "",
             "fontIdentity": font_identities.get(face_key),
+            **({"latinFontIdentity": latin_identity} if latin_identity is not None else {}),
             "lineCount": snapshot.resolved_caption.line_count if snapshot.resolved_caption else len(snapshot.text.split("\n")),
             "layout": snapshot.resolved_caption.layout if snapshot.resolved_caption else {},
         }
@@ -948,14 +973,18 @@ def _compute_renderer_cache_fingerprint() -> str:
 
 
 def _export_browser(root: Path, *, web: bool) -> Path:
-    from .platform_browser import bundled_browser, system_browser
-    bundled = bundled_browser(root)
+    from .platform_browser import WINDOWS_PATH_LIMIT, bundled_browser, dependency_root, launchable, system_browser
+    bundled = bundled_browser(dependency_root(root))
     system = system_browser()
     # All Remotion compositions need the tested headless runtime. Modern
     # system Chrome can refuse CDP on its default profile even for non-web
     # animations; selecting it first made ordinary fade exports time out.
     for browser in (bundled, system):
-        if browser.is_file():return browser
+        if launchable(browser) and browser.is_file():return browser
+    if not launchable(bundled):
+        raise RuntimeError(f'本地渲染浏览器的路径有 {len(str(bundled))} 个字符，Windows 超过 {WINDOWS_PATH_LIMIT - 1} '
+                           f'个字符就启动不了：{bundled}。请把用户数据目录换到短一点的位置，'
+                           f'或用环境变量 TWOBYTEASR_RENDERER_CHROME 指定一个浏览器。')
     raise RuntimeError('本地渲染浏览器缺失；请修复安装中的 Chromium 后重试（不会自动下载）。')
 
 

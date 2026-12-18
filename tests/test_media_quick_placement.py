@@ -137,7 +137,19 @@ def test_sound_alone_reuses_a_free_standalone_lane(tmp_path):
 
 @pytest.fixture
 def page(tmp_path, monkeypatch):
-    path = save_project(base_project(tmp_path), tmp_path / "av.2byteproj")
+    project = base_project(tmp_path)
+    if FFMPEG.is_file():
+        # The page checks decode health while the test is dragging. The
+        # one-byte placeholders in the model-only fixture become offline.
+        from twobyteasr.system.processes import run_hidden_subprocess
+        run_hidden_subprocess([
+            str(FFMPEG), "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=96x54:r=5:d=30",
+            "-f", "lavfi", "-i", "sine=f=220:r=16000:d=30",
+            "-map", "0:v", "-map", "1:a", "-c:v", "libx264", str(tmp_path / "main.mp4"),
+            "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-t", "4", str(tmp_path / "clip.mp4"),
+            "-map", "1:a", "-t", "6", str(tmp_path / "song.wav"),
+        ], check=True, timeout=20, purpose="media placement fixture")
+    path = save_project(project, tmp_path / "av.2byteproj")
     monkeypatch.setattr(studio_video_canvas.MpvCanvas, "load", lambda self, media_path, *_a, **_k: None)
     studio = SubtitleStudioPage()
     monkeypatch.setattr(studio, "_generate_waveform", lambda *_args, **_kwargs: None)

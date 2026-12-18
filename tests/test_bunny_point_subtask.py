@@ -94,6 +94,44 @@ def test_one_request_stays_bounded_even_with_long_history():
     assert sent[0]['content'] == '人设' and any(row.get('content') == '新问题' for row in sent)
 
 
+def _real_prompt(question, history=()):
+    from twobyteasr.app import bunny_lore, bunny_persona
+    return bunny_persona.build_messages(question, features=[], core=bunny_lore.CORE, entries=(),
+                                        state={'page': '首页'}, history=history)
+
+
+def test_her_long_fixed_instructions_do_not_push_the_conversation_out():
+    """2026-12-15: the fixed prompt had grown to 58,000 of the 60,000 characters, so she forgot the sentence before."""
+    from twobyteasr.app import bunny_context
+    history = []
+    for index in range(6):
+        history += [{'role': 'user', 'content': f'第{index}个问题' + '问' * 300}, {'role': 'assistant', 'content': '答' * 700}]
+    messages = _real_prompt('按了没反应啊。', history)
+    sent, _ = bunny_context.prepare(messages, len(messages) - 1)
+    assert sent == messages
+
+
+def test_what_a_tool_read_reaches_her_whole():
+    from twobyteasr.app import bunny_context
+    messages = _real_prompt('读一下词库')
+    start = len(messages) - 1
+    messages += [{'role': 'assistant', 'content': '{"lines": [], "tools": [{"name": "read_file", "args": {}}]}'},
+                 {'role': 'user', 'content': '【兔白操作结果】\n- read_file：成功。' + '字' * 9000}]
+    sent, _ = bunny_context.prepare(messages, start)
+    assert sent[-1] == messages[-1]
+
+
+def test_the_largest_conversation_still_fits_beside_every_native_tool():
+    """Past the input budget the request silently falls back to the text protocol: keep the two limits together."""
+    from twobyteasr.app import bunny_context, bunny_native
+    from twobyteasr.providers.provider_input_budget import prepare_input
+    messages = _real_prompt('问')
+    messages[-1] = {'role': 'user', 'content': '字' * bunny_context.REQUEST_CHARS}
+    session = bunny_native.Session('问')
+    tools = bunny_native.fixed_tools(sees=True, puppets=True)
+    prepare_input(session.wire(messages), schema=tools, max_tokens=16384, operation='bunny_chat')
+
+
 # ------------------------------------------------------------------ subtasks: the pieces
 def test_a_subtask_call_is_capped_and_its_result_is_one_short_line():
     from twobyteasr.app import bunny_context, bunny_subtasks
@@ -249,7 +287,9 @@ def test_a_long_task_in_the_chat_sends_a_progress_note_instead_of_every_round(ap
         rounds = sum(1 for m in worker._messages if '【兔白操作结果' in str(m.get('content')))
         done = bunny_chat.bunny_persona.TOOL_TAG in str(worker._messages[-1].get('content')) and len(sizes) >= 12
         tools = [] if done else [{'name': 'start_task', 'args': {'goal': '长任务', 'steps': ['一', '二', '三']}}
-                                 if len(sizes) == 1 else {'name': 'tool_help', 'args': {'names': ['look', 'ui_snapshot']}}]
+                                 if len(sizes) == 1 else {'name': 'tool_help', 'args': {'names': ['look', (
+                                     'ui_snapshot','ui_set','ui_press','open_page','open_place','seek','edit_cue',
+                                     'select_cue','show_panel','rename_speaker','run_command')[len(sizes)-2]]}}]
         worker.answered.emit(_answer(lines=[f'第 {len(sizes)} 轮'], tools=tools, steps=['一', '二', '三'],
                                      step_now=min(2, rounds // 4)))
     monkeypatch.setattr(bunny_chat.BunnyChatWorker, 'run', fake_run)
@@ -517,3 +557,73 @@ def test_a_page_still_coming_up_is_waited_for_not_called_missing(app, level):
     finally:
         window.close()
         window.deleteLater()
+
+
+def test_dialog_action_beats_setting_label_and_chip_identity_is_stable(app, level):
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QComboBox, QPushButton, QVBoxLayout, QWidget
+    from twobyteasr.app import bunny_pointing as point, bunny_ui_control as control
+    window = QWidget()
+    QVBoxLayout(window).addWidget(QPushButton('确认'))
+    window.show()
+    dialog = QDialog(window)
+    dialog.setWindowTitle('导出选项')
+    layout = QVBoxLayout(dialog)
+    group = QWidget()
+    group.combo = QComboBox(group)
+    group.combo.setAccessibleName('确认频率')
+    group.combo.hide()
+    chip = QPushButton('每次')
+    chip.setCheckable(True)
+    chip.setObjectName('settingsChip')
+    QVBoxLayout(group).addWidget(chip)
+    layout.addWidget(group)
+    box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+    action = box.button(QDialogButtonBox.StandardButton.Ok)
+    action.setText('确认导出')
+    layout.addWidget(box)
+    dialog.show()
+    app.processEvents()
+    try:
+        assert '按钮「确认导出」' in point.hint_for(window, '当前窗口确认的按钮在哪')
+        found = next(item for item in control.elements(window) if item.widget is chip)
+        assert found.label == '确认频率 · 每次'
+        target = point.locate(window, {'ref':control._ref(found)}).target
+        assert not point.verify(target)[0]
+        group.combo.setAccessibleName('刷新频率')
+        assert point.verify(target)[0]
+    finally:
+        dialog.close()
+        window.close()
+
+
+def test_explicit_page_disambiguates_launcher_and_same_named_action(app, level, monkeypatch):
+    from PySide6.QtWidgets import QPushButton
+    from twobyteasr.app import bunny_pointing as point, bunny_audit
+    from twobyteasr.app.bunny_tools import ToolError
+    window, workshop = _paged_window(app)
+    launcher = QPushButton('管理模型工坊', window.settings_scroll)
+    launcher.move(40, 80)
+    launcher.show()
+    other = QPushButton('刷新', window.settings_scroll)
+    other.move(40, 120)
+    other.show()
+    app.processEvents()
+    question = '模型工坊里面刷新的按钮在哪'
+    window._bunny_question = question
+    try:
+        assert 'page=workshop' in point.hint_for(window, question)
+        level['level'] = 'guide'
+        with pytest.raises(ToolError):
+            point._point_at(window, dict(text=launcher.text(), page='home'))
+        assert window.pages.currentWidget() is window.settings_scroll
+        level['level'] = 'auto'
+        refresh = QPushButton('刷新')
+        def open_page():
+            window.pages.setCurrentWidget(workshop)
+            workshop.layout().addWidget(refresh)
+        window._open_model_workshop = open_page
+        point._point_at(window, dict(text=launcher.text(), page='home'))
+        target, problems, _ = point.resolve_request(window, point.take(window))
+        assert not problems and target.widget is refresh
+    finally:
+        window.close()

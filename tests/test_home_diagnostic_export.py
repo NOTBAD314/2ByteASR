@@ -72,7 +72,7 @@ def test_uninitialized_or_legacy_settings_cannot_break_summary(section):
 
 
 @pytest.mark.parametrize('available',['documents','home','temp'])
-def test_native_save_default_uses_existing_user_directory_not_install_cwd(dialog,tmp_path,monkeypatch,available):
+def test_save_default_uses_existing_user_directory_not_install_cwd(dialog,tmp_path,monkeypatch,available):
     from pathlib import Path
     from PySide6.QtCore import QStandardPaths
     view,_store,_owner=dialog
@@ -83,9 +83,12 @@ def test_native_save_default_uses_existing_user_directory_not_install_cwd(dialog
     monkeypatch.setattr(Path,'home',staticmethod(lambda:home))
     monkeypatch.setattr(QStandardPaths,'writableLocation',lambda kind:str(docs if kind==QStandardPaths.StandardLocation.DocumentsLocation else temp))
     suggestions=[]
-    monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *args,**kw:(suggestions.append(args[2]) or '', ''))
+    monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *args,**kw:(suggestions.append((args[2],kw["options"])) or '', ''))
     view._choose_export()
-    assert Path(suggestions[0]).is_absolute() and Path(suggestions[0]).parent==paths[available]
+    suggestion,options=suggestions[0]
+    assert Path(suggestion).is_absolute() and Path(suggestion).parent==paths[available]
+    import sys
+    assert bool(options & QFileDialog.Option.DontUseNativeDialog) == (sys.platform == 'win32')
     assert not list(install.iterdir()) and view.export.isEnabled()
 
 

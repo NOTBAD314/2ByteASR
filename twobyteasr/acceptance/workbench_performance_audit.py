@@ -93,8 +93,13 @@ def run(window, output):
                 dialog.close(); QTest.qWait(150)
                 save()
         for global_mode in (False, True):
-            switch = getattr(panel, 'global_link', getattr(page, 'style_apply_geometry', None))
-            if switch is not None: switch.setChecked(global_mode)
+            if global_mode:                  # a project linked before the switch left the card (2026-12-15)
+                from ..caption_style.caption_group_transform import LINK_KEY
+                for selector, value in ((page.style_scope, 'all'), (page.style_layer, 'group')):
+                    selector.setCurrentIndex(selector.findData(value))
+                page.project.studio_state[LINK_KEY] = True
+            else:
+                panel.unlink()
             page.position_edit_button.setChecked(True)
             page.ensure_active_subtitle_renderer(reason='performance_baseline')
             panel.refresh(); QTest.qWait(400)

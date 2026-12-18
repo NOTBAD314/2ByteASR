@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 from pathlib import Path
 import subprocess
 import tempfile
@@ -132,6 +133,8 @@ def download(progress=None, cancel=None, *, python=None, offline_file='', kind='
     python = python or runtime_python()
     if not python:
         raise LamaUnavailable(STATUS_TEXT['no-runtime'])
+    if cancel and cancel():
+        raise LamaCancelled()
     command = [python, '-I', '-X', 'utf8', '-B', str(prepare_script()), '--target', str(model_path(kind)), '--model', kind]
     if offline_file:
         command += ['--offline-file', str(offline_file)]
@@ -140,26 +143,52 @@ def download(progress=None, cancel=None, *, python=None, offline_file='', kind='
     errors = []
     reader = threading.Thread(target=lambda: errors.extend(process.stderr.read().decode('utf-8', 'replace').splitlines()),
                               daemon=True)
+    lines = queue.Queue()
+
+    def relay():
+        try:
+            for raw in process.stdout:
+                lines.put(raw)
+        finally:
+            lines.put(None)
+
+    replies = threading.Thread(target=relay, daemon=True)
     reader.start()
+    replies.start()
     host = ''
     try:
-        for raw in process.stdout:
+        while True:
             if cancel and cancel():
                 raise LamaCancelled()
+            try:
+                raw = lines.get(timeout=.1)
+            except queue.Empty:
+                continue
+            if raw is None:
+                break
             words = raw.decode('utf-8', 'replace').split()
             if words[:1] == ['source'] and len(words) > 1:
                 host = words[1]
             elif words[:1] == ['progress'] and len(words) == 3 and progress:
                 progress(int(words[1]), int(words[2]), host)
-        process.wait(timeout=30)
+        deadline = time.monotonic() + 30
+        while process.poll() is None:
+            if cancel and cancel():
+                raise LamaCancelled()
+            if time.monotonic() >= deadline:
+                raise LamaUnavailable('LaMa 下载进程退出超时')
+            time.sleep(.1)
     finally:
         if process.poll() is None:
             process.kill()
             process.wait(timeout=5)
         reader.join(timeout=2)
+        replies.join(timeout=2)
+        process.stdout.close()
+        process.stderr.close()
     if process.returncode:
         raise LamaUnavailable('LaMa 模型没有下载成功：' + (errors[-1] if errors else f'退出码 {process.returncode}'))
-    return model_path()
+    return model_path(kind)
 
 
 def erase_frames(jobs, *, cancel=None, progress=None, python=None, model=None, timeout=None):
@@ -182,9 +211,9 @@ def erase_frames(jobs, *, cancel=None, progress=None, python=None, model=None, t
                          for picture, hole, output in jobs])
     timeout = timeout or FRAME_TIMEOUT_S + PICTURE_TIMEOUT_S*len(jobs)
     work = Path(tempfile.mkdtemp(prefix='lama-'))
-    (work / 'request.json').write_text(json.dumps(request, ensure_ascii=False), encoding='utf-8')
     replies = []
     try:
+        (work / 'request.json').write_text(json.dumps(request, ensure_ascii=False), encoding='utf-8')
         with open(work / 'errors.txt', 'wb') as errors:
             process = subprocess.Popen([python, '-I', '-X', 'utf8', '-B', str(worker_script()), '--request',
                                         str(work / 'request.json')],
@@ -276,6 +305,12 @@ def _span(item):
     return begin, begin + max(.2, (item.end_ms - item.start_ms) / 1000)
 
 
+def _check_output(source, output):
+    source = Path(source)
+    if source.resolve() == output.resolve() or (output.exists() and source.samefile(output)):
+        raise ValueError('抹除后的视频不能覆盖原视频，请选择另一个文件。')
+
+
 def erase_video(source, items, output, *, progress=None, cancel=None, erase=erase_frames, duration_ms=0,
                 timeout=3600):
     """A copy of ``source`` with each item's box covered by its LaMa patch during the item's source time.
@@ -288,8 +323,9 @@ def erase_video(source, items, output, *, progress=None, cancel=None, erase=eras
     from PIL import Image
     if not items:
         raise ValueError('没有要抹除的画面文字')
-    ffmpeg = _ffmpeg()
     output = Path(output)
+    _check_output(source, output)
+    ffmpeg = _ffmpeg()
     output.parent.mkdir(parents=True, exist_ok=True)
     total = len(items) + 1
     with tempfile.TemporaryDirectory(prefix='lama-video-') as work:
@@ -336,11 +372,15 @@ def erase_video(source, items, output, *, progress=None, cancel=None, erase=eras
             script = work / 'filters.txt'
             script.write_text(graph, encoding='utf-8')
             arguments += ['-/filter_complex', str(script)]
-        partial = output.with_name(output.stem + '.part' + output.suffix)
-        arguments += ['-map', f'[{last}]', '-map', '0:a?', '-c:v', 'libx264',
-                      '-crf', '18', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-y', str(partial)]
-        _run(arguments, max(120, timeout), cancel)
-        os.replace(partial, output)
+        with tempfile.TemporaryDirectory(prefix='.lama-', dir=output.parent) as staging:
+            partial = Path(staging) / ('video' + output.suffix)
+            arguments += ['-map', f'[{last}]', '-map', '0:a?', '-c:v', 'libx264',
+                          '-crf', '18', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-y', str(partial)]
+            _run(arguments, max(120, timeout), cancel)
+            if cancel and cancel():
+                raise LamaCancelled()
+            _check_output(source, output)
+            os.replace(partial, output)
     if progress:
         progress('已写出抹除后的视频', len(items) + 1, len(items) + 1)
     return output

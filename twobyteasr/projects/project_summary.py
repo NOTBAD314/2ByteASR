@@ -75,7 +75,13 @@ class JsonProjection:
 def naming_payload(path):
     with Path(path).open('rb') as stream:
         with mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ) as data:
-            payload,_=JsonProjection(data).project(3 if data[:3]==b'\xef\xbb\xbf' else 0,PROJECTION)
+            reader = JsonProjection(data)
+            start = reader.space(3 if data[:3] == b'\xef\xbb\xbf' else 0)
+            if data[start:start+1] != b'{':
+                raise ValueError('Expected a project object')
+            payload, end = reader.project(start, PROJECTION)
+            if reader.space(end) != len(data):
+                raise ValueError('Unexpected data after project object')
     return payload
 
 def summary_from_payload(path,payload,recent=None):

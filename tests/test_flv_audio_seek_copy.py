@@ -108,7 +108,7 @@ def test_decode_command_without_copy_reads_the_original(tmp_path):
     command = build_audio_decode_command("ffmpeg", source, source_ms=5_000, rate=1.0,
                                          decode_source={"path": str(tmp_path / "gone.mka"), "offset_ms": -80})
     assert command[command.index("-i") + 1] == str(source)
-    assert command[command.index("-ss") + 1] == "5.000000"
+    assert command[command.index("-ss") + 1] == "4.900000"          # 100 ms preroll, trimmed after decoding
 
 
 def test_nonfirst_stream_never_uses_the_first_stream_seek_copy(tmp_path):

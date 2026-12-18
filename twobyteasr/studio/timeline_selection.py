@@ -5,6 +5,7 @@ Part of ``WaveformTimeline`` (see ``studio_timeline.py``).
 
 from __future__ import annotations
 
+from .media_clip_folder import SELECTION_WIDTH, card_band, selection_color
 from .studio_track_header import action_at
 from ..diagnostics.playback_probe import measured
 from collections.abc import Iterable
@@ -219,16 +220,32 @@ class TimelineSelectionMixin:
 
     def _media_selection_key(self):
         return (self.selected_video_track_id, self.selected_video_clip_id,
-                self.selected_segment_id, frozenset(self.selected_segment_ids))
+                self.selected_segment_id, frozenset(self.selected_segment_ids), frozenset(self.selected_audio_clip_ids))
 
     @measured('mouse_press')
     def clip_selection(self):
         from ..timeline.studio_selection import ClipSelection
-        return ClipSelection(set(self.selected_segment_ids),set(self.selected_audio_clip_ids),set(self.selected_ids),
-                             self.active_subtitle_layer)
+        selection = ClipSelection(set(self.selected_segment_ids),set(self.selected_audio_clip_ids),set(self.selected_ids),
+                                  self.active_subtitle_layer)
+        # An Alt+click choice stays "this half only" until the chosen clips change.
+        selection.alone = getattr(self, '_alone_selection', None) == (frozenset(selection.video_ids), frozenset(selection.audio_ids))
+        return selection
+
+    def _choose_sound_at(self, track_id, at_ms):
+        """A right click on a waveform is about the clip under it (2026-12-16), unless that one is already among the chosen."""
+        from ..timeline.studio_selection import ClipSelection
+        lane = next((track for track in self.project.audio_tracks if track.id == track_id), None)
+        clip = next((clip for clip in lane.clips if clip.timeline_in_ms <= at_ms < clip.timeline_out_ms), None) if lane else None
+        if clip is None or clip.id in self.selected_audio_clip_ids or clip.linked_video_clip_id and (
+                clip.linked_video_clip_id in self.selected_segment_ids or clip.linked_video_clip_id == self.selected_video_clip_id):
+            return
+        from ..timeline.studio_selection import expand_linked_selection
+        self._publish_clip_selection(expand_linked_selection(self.project, ClipSelection(audio_ids={clip.id})))
 
     def _publish_clip_selection(self, selection):
         feedback_started=perf_counter()
+        self._alone_selection = ((frozenset(selection.video_ids), frozenset(selection.audio_ids))
+                                 if getattr(selection, 'alone', False) else None)
         self._unified_selection = True
         self.selected_gap = None
         self.selected_track_header = None
@@ -246,25 +263,51 @@ class TimelineSelectionMixin:
         self.selected_ids = set(selection.cue_ids)
         self.selected_id = next(iter(sorted(selection.cue_ids)), '')
         self.selection_scope = SelectionScope.explicit(selection.cue_ids,self.selected_id)
+        # The cue controller and video inspector share these fields. Keep the
+        # entire explicit selection, not a stale clip from the previous click.
+        self._unified_selection = True
+        self.selected_segment_ids = set(selection.video_ids)
+        self.selected_audio_clip_ids = set(selection.audio_ids)
+        self.selected_segment_id = next(iter(sorted(selection.video_ids)), '')
+        if self.selected_video_clip_id not in selection.video_ids:
+            self.selected_video_clip_id = self.selected_segment_id
+        if self.selected_video_clip_id and self.project:
+            self.selected_video_track_id = next((t.id for t in self.project.video_tracks
+                if any(c.id == self.selected_video_clip_id for c in t.clips)), '')
         self.selection_count_changed.emit(selection.count)
         self._selection_feedback_pending={"received":feedback_started,"dispatch_ms":(perf_counter()-feedback_started)*1000}
         self.update()
 
-    def _paint_transitions(self,painter,palette):
+    def _paint_transitions(self,painter,palette,only=''):
         from ..timeline.studio_transitions import normalize_look
+        from .transition_length import paint_grips
+        drag = self._transition_drag
+        apart = drag['id'] if drag is not None and drag['moved'] else ''       # drawn over the kept picture
         painter.save()
         for item,rect in self._transition_rects():
+            if item['id'] != only if only else item['id'] == apart:
+                continue
             selected=item['id']==self.selected_transition_id
-            color=QColor('#FFD078' if item['media']=='video' else '#79DCCC')
-            painter.setPen(QPen(color,2.2 if selected else 1.2))
-            fill=QColor(color);fill.setAlpha(125 if selected else 65)
-            painter.setBrush(fill);painter.drawRect(rect)
-            look=normalize_look(item.get('look')) if item['media']=='video' and item.get('edge')=='seam' else None
-            if look and rect.width()>=12:
-                self._paint_transition_glyph(painter,rect,look,color)
+            hover = item['id'] == getattr(self, '_transition_hover', '')
+            accent = QColor('#FFD078' if item['media']=='video' else '#79DCCC')
+            ink = QColor('#21192A')
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(QPen(QColor('#FFFFFF') if selected or hover else ink, 2 if selected else 1.3))
+            painter.setBrush(accent.lighter(120) if hover else accent)
+            painter.drawRoundedRect(rect, 6, 6)
+            look=normalize_look(item.get('look')) if item['media']=='video' else None
+            if look:
+                self._paint_transition_glyph(painter,rect,look,ink)
             else:
-                painter.drawLine(rect.topLeft(),rect.bottomRight())
-                painter.drawLine(rect.bottomLeft(),rect.topRight())
+                c = rect.center()
+                h = min(5., rect.height() * .28)
+                painter.setPen(QPen(ink, 1.7))
+                painter.drawLine(c + QPointF(-6, -h), c + QPointF(6, h))
+                painter.drawLine(c + QPointF(-6, h), c + QPointF(6, -h))
+                for dx in (-6, 6):
+                    painter.drawLine(c + QPointF(dx, -h), c + QPointF(dx, h))
+            if selected or hover:
+                paint_grips(painter, item, rect, ink)
         painter.restore()
 
     @staticmethod
@@ -322,13 +365,14 @@ class TimelineSelectionMixin:
                 row = rects.get(track.id)
                 if row is None:
                     continue
+                top, height = card_band(row)
                 for clip in track.clips:
                     if selected is not None and clip.id not in selected:
                         continue
                     if clip.timeline_out_ms < self.visible_start_ms or clip.timeline_in_ms > self.visible_start_ms + self.visible_duration_ms:
                         continue
-                    result.append((kind, clip.id, QRectF(self._time_to_x(clip.timeline_in_ms), row.top()+4,
-                        max(1., self._time_to_x(clip.timeline_out_ms)-self._time_to_x(clip.timeline_in_ms)), row.height()-8)))
+                    result.append((kind, clip.id, QRectF(self._time_to_x(clip.timeline_in_ms), top,
+                        max(1., self._time_to_x(clip.timeline_out_ms)-self._time_to_x(clip.timeline_in_ms)), height)))
         rows, _, _ = self._track_layout()
         if selection is None:
             cues = self.visible_cues()
@@ -380,29 +424,17 @@ class TimelineSelectionMixin:
         hid the clip shape entirely; subtitle cues keep their rectangles.
         """
         from .media_clip_folder import clip_outline
-        join_left = join_right = False
+        flush_left = flush_right = False
         tracks = self.project.video_tracks if kind == 'video' else self.project.audio_tracks
         for track in tracks:
             clip = next((item for item in track.clips if item.id == key), None)
             if clip is None:
                 continue
-            others = [item for item in track.clips if item is not clip]
-            before = next((item for item in others if item.timeline_out_ms == clip.timeline_in_ms), None)
-            after = next((item for item in others if item.timeline_in_ms == clip.timeline_out_ms), None)
-
-            def split(first, second):
-                return (first.asset_id == second.asset_id
-                        and getattr(first, 'stream_index', 0) == getattr(second, 'stream_index', 0)
-                        and first.source_out_ms == second.source_in_ms)
-
-            join_left, join_right = before is not None and split(before, clip), after is not None and split(clip, after)
-            flush_left, flush_right = before is not None and not join_left, after is not None and not join_right
+            flush_left = any(item.timeline_out_ms == clip.timeline_in_ms for item in track.clips if item is not clip)
+            flush_right = any(item.timeline_in_ms == clip.timeline_out_ms for item in track.clips if item is not clip)
             break
-        else:
-            flush_left = flush_right = False
         return clip_outline(rect.left(), rect.right(), rect.top(), rect.height(),
                             self.TRACK_HEADER_WIDTH, self._content_right(),
-                            join_left=join_left, join_right=join_right,
                             flush_left=flush_left, flush_right=flush_right)
 
     def _paint_selection_feedback(self,painter,palette):
@@ -429,7 +461,7 @@ class TimelineSelectionMixin:
                      max(4, self._time_to_x(c.end_ms)-self._time_to_x(c.start_ms)), track.height()-12))
                      for key in selection.cue_ids
                      if (c := self._timeline_cue_by_id.get(key)) is not None] if track is not None else []
-        media_pen = QPen(QColor(palette.clip_selected_border), 2.0)
+        media_pen = QPen(selection_color(palette), SELECTION_WIDTH)
         if drag and drag.get('copy'):
             for _kind, _key, rect in items:
                 rect = rect.translated(offset, 0)

@@ -266,7 +266,18 @@ def prepare_recognition_input(snapshot, cache_root, ffmpeg, *, token=None, repor
     root = Path(cache_root) / "timeline-inputs" / snapshot["fingerprint"]
     with _timeline_render_lease(root, token):
         verify_sources()
-        return _render_timeline_input(snapshot, root, ffmpeg, layers, range_start, range_end, token, report, verify_sources, progress)
+        prepared = _render_timeline_input(snapshot, root, ffmpeg, layers, range_start, range_end, token, report, verify_sources, progress)
+        from ..storage.storage_service import register_cache
+        sources = list(snapshot['sources'])
+        for path in (Path(prepared), root / 'input.json'):
+            if len(sources) == 1:
+                register_cache(path, 'audio', producer='timeline_mix', source=sources[0])
+            else:
+                register_cache(path, 'evidence', producer='timeline_mix', rebuild='multi_source')
+        for leaf in ('render.log', 'render-command.json'):
+            if (root / leaf).is_file():
+                register_cache(root / leaf, 'log', producer='timeline_mix')
+        return prepared
 
 
 def _clip_sample_count_ok(decoded, wanted_ms, sample_rate):

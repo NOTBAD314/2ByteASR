@@ -12,7 +12,7 @@ from pathlib import Path
 from time import perf_counter
 
 from PySide6.QtCore import QEvent, QEventLoop, QObject, Qt, QTimer
-from PySide6.QtWidgets import QApplication, QProgressDialog
+from PySide6.QtWidgets import QApplication
 
 from ..i18n import tr
 from .studio_project import SubtitleProject, _utc_now, save_project, save_project_revision
@@ -53,16 +53,6 @@ def capture_manual_save(page, project, generation):
         effects=freeze_json(project.effects),
         style_recipes=freeze_json(project.style_recipes),
     )
-
-
-class _SaveProgress(QProgressDialog):
-    def reject(self):
-        # Escape must not dismiss a durable write or let the dirty guard return
-        # before its result is known.
-        pass
-
-    def closeEvent(self, event):
-        event.ignore()
 
 
 class _CloseGuard(QObject):
@@ -447,18 +437,15 @@ def persist_with_progress(page, revision, path, *, save_project_fn=save_project)
     result = {}
     finished = threading.Event()
     loop = QEventLoop()
-    progress = _SaveProgress(tr("正在保存工程…"), "", 0, 0, page.window())
+    from ..app.busy_dialog import BusyDialog
+    progress = BusyDialog(tr("正在保存工程…"), "", 0, 0, page.window())
     progress.setObjectName("studioManualSaveProgress")
-    from ..design.studio_theme import apply_secondary_surface_theme
-    apply_secondary_surface_theme(progress)
-    progress.setMinimumWidth(360)
     progress.setWindowTitle(tr("保存工程"))
     progress.setWindowModality(Qt.WindowModality.ApplicationModal)
-    progress.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
+    # Escape must not dismiss a durable write or let the dirty guard return
+    # before its result is known.
     progress.setCancelButton(None)
     progress.setAutoClose(False)
-    progress.setAutoReset(False)
-    progress.setMinimumDuration(0)
     close_guard = _CloseGuard(page, page.window())
     from ..design.app_events import listen_types
     listen_types(close_guard, 'Close')

@@ -30,6 +30,7 @@ class InputPolicy:
 
 
 POLICIES={
+    'huazi':InputPolicy(900000,65536,1000000,4,1280,450_000,5_000_000),
     'generate':InputPolicy(16384,49152,65536,3,960,160_000,1_000_000),
     'regenerate_candidate':InputPolicy(10000,8000,24576,1,960,160_000,600_000),
     'local_patch':InputPolicy(6000,4096,16384,1,960,120_000,320_000),
@@ -54,6 +55,11 @@ POLICIES={
     # 2026-12-13: 工作台「AI 剪辑」：字幕表 + 素材索引 + 现有剪辑稿进去，一整份剪辑稿 JSON 出来。
     'ai_cut':InputPolicy(65536,32768,131072,0,0,0,2_000_000),
 }
+
+
+THINKING_ROOM=24000
+# A whole design that thinks: measured 44,000 to 48,000 tokens of thinking alone at 高 (DeepSeek, 2026-12-15).
+DESIGN_THINKING_ROOM=96000
 
 
 class InputBudgetError(ValueError):
@@ -118,6 +124,10 @@ def prepare_input(messages, *, schema=None, max_tokens=3500, operation='general'
                   model_limits=None, user_limits=None):
     if operation not in POLICIES:raise ValueError('Unknown input operation: '+str(operation))
     policy=POLICIES[operation]
+    # 2026-12-15: a small repair that also thinks needs the thinking's share of the output on
+    # top of its own, in the window as well. Bounded; the input allocation does not move.
+    room=min(DESIGN_THINKING_ROOM if operation=='generate' else THINKING_ROOM,max(0,int((scope or {}).get('thinking_room') or 0)))
+    if room:policy=replace(policy,output_tokens=policy.output_tokens+room,context_tokens=policy.context_tokens+room)
     default_policy=policy
     known=model_limits or {}
     hard=user_limits or {}

@@ -183,6 +183,10 @@ def test_registered_workbench_commands_run_with_undo_and_risk(app, monkeypatch):
                                                'translate_selected': lambda: done.append('translate'),
                                                'next_cue': lambda: done.append('next')})
     window = SimpleNamespace(built_page=lambda name: page if name == 'studio' else None)
+    window._bunny_question='剪掉影片中间空白'
+    assert '不能用来剪视频' in run_turn(window, [('run_command', {'id':'split'})], AUTO).receipts[0]
+    assert not done
+    window._bunny_question='拆分当前字幕'
     result = run_turn(window, [('run_command', {'id': 'split'})], AUTO)
     assert '做了「拆分当前字幕」（1 步，可以撤销）' in result.receipts[0] and done == ['split']
     assert undo_records(result.undo) == (1, '') and stack.index() == 0
@@ -326,3 +330,15 @@ def test_duplicate_buttons_require_a_ref_and_radio_undo_restores_group(app, scre
     changed = run_turn(screen, [('ui_set', {'text': '五分钟', 'value': True})], AUTO)
     assert second.isChecked() and changed.undo
     assert undo_records(changed.undo) == (1, '') and first.isChecked()
+
+
+def test_confirmed_control_must_keep_its_meaning(app, screen):
+    from twobyteasr.app.bunny_ui_control import bind_confirmation
+    from twobyteasr.app.bunny_tools import ToolError, run_turn
+    with pytest.raises(ToolError,match='灰的'):
+        bind_confirmation(screen,'ui_press',{'text':'开始生成字幕'})
+    bound=bind_confirmation(screen,'ui_press',{'text':'打开识别记录'})
+    screen.go.setText('覆盖并保存')
+    result=run_turn(screen,[('ui_press',bound)],AUTO,confirmed=True)
+    app.processEvents()
+    assert '没做成' in result.receipts[0] and not screen.pressed

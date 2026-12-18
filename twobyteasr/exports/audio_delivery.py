@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+from contextvars import ContextVar
 from dataclasses import replace
 from functools import lru_cache
 import json
@@ -90,27 +91,63 @@ def _format_capabilities(ffmpeg, size, mtime):
     return rows
 
 
-def probe_audio(ffmpeg, source):
-    result = run_hidden_subprocess([str(Path(ffmpeg).with_name('ffprobe.exe' if os.name=='nt' else 'ffprobe')),
-        '-v', 'error', '-select_streams', 'a', '-show_streams', '-show_format', '-of', 'json', str(source)],
-        purpose='audio stream metadata', capture_output=True, check=True, timeout=15)
-    return json.loads(result.stdout)
+def probe_audio(ffmpeg, source, *, cancelled=None):
+    command = [str(Path(ffmpeg).with_name('ffprobe.exe' if os.name=='nt' else 'ffprobe')),
+               '-v', 'error', '-select_streams', 'a', '-show_streams', '-show_format', '-of', 'json', str(source)]
+    if cancelled is None:
+        result = run_hidden_subprocess(command, purpose='audio stream metadata',
+                                       capture_output=True, check=True, timeout=15)
+        return json.loads(result.stdout)
+    if cancelled():
+        raise InterruptedError('audio export cancelled')
+    process = popen_hidden_subprocess(command, purpose='audio stream metadata', stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    deadline = time.monotonic() + 15
+    try:
+        while True:
+            if cancelled():
+                raise InterruptedError('audio export cancelled')
+            try:
+                stdout, stderr = process.communicate(timeout=.1)
+                break
+            except subprocess.TimeoutExpired:
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(command, 15)
+        if process.returncode:
+            raise subprocess.CalledProcessError(process.returncode, command, stdout, stderr)
+        return json.loads(stdout)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate(timeout=5)
+
+
+# Keep per-export cancellation out of the shared metadata cache key.
+_probe_cancel = ContextVar('audio_probe_cancel', default=None)
 
 
 @lru_cache(maxsize=64)
 def _source_audio_metadata(ffmpeg,source,size,mtime_ns):
-    return probe_audio(ffmpeg,source)
+    return probe_audio(ffmpeg, source, cancelled=_probe_cancel.get())
 
 
-def mix_format(ffmpeg, layers, settings):
+def mix_format(ffmpeg, layers, settings, *, cancelled=None):
     """Keep native rate/channels for one source; highest rate for a mixed bus."""
     metadata = {}
     rates, channels = [], []
     for layer in layers:
         source = layer['source_path']
         if source not in metadata:
-            path=Path(source).resolve();stat=path.stat()
-            metadata[source] = _source_audio_metadata(str(Path(ffmpeg).resolve()),str(path),stat.st_size,stat.st_mtime_ns)
+            if cancelled and cancelled():
+                raise InterruptedError('audio export cancelled')
+            path = Path(source).resolve()
+            stat = path.stat()
+            token = _probe_cancel.set(cancelled)
+            try:
+                metadata[source] = _source_audio_metadata(str(Path(ffmpeg).resolve()), str(path),
+                                                           stat.st_size, stat.st_mtime_ns)
+            finally:
+                _probe_cancel.reset(token)
         streams = metadata[source]['streams']
         index = int(layer.get('stream_index', 0))
         if index >= len(streams):
@@ -130,7 +167,7 @@ def mix_format(ffmpeg, layers, settings):
     return rate,count
 
 
-def build_audio_command(ffmpeg, job):
+def build_audio_command(ffmpeg, job, *, cancelled=None):
     from .audio_export import compile_audio_mix
     settings = job.settings
     validate_audio_settings(settings)
@@ -141,7 +178,7 @@ def build_audio_command(ffmpeg, job):
     # Resolve only intersecting audible layers. No video graph, frames or ASS.
     layers = [dict(layer) for layer in (job.audio_graph or {}).get('segments', ())
               if layer['timeline_out_ms'] > start*1000 and layer['timeline_in_ms'] < end*1000]
-    rate, channels = mix_format(ffmpeg, layers, settings)
+    rate, channels = mix_format(ffmpeg, layers, settings, cancelled=cancelled)
     inputs, filters, label = compile_audio_mix(ffmpeg, job, layers, input_offset=0,
         sample_rate=rate,channels=channels,audio_only=True,audio_verified=True)
     if not label:
@@ -204,7 +241,7 @@ def run_audio_process(command, *, cancelled=None, progress=None, duration=0, sta
 
 
 def validate_audio_output(ffmpeg, path, job, *, rate, channels, cancelled=None, progress=None):
-    metadata = probe_audio(ffmpeg, path)
+    metadata = probe_audio(ffmpeg, path, cancelled=cancelled)
     audio = metadata.get('streams', [])
     if len(audio) != 1:
         raise RuntimeError('音频验证失败：输出音轨数量不正确')
@@ -239,7 +276,7 @@ def run_audio_job(ffmpeg, job, *, progress=None, cancelled=None, trace=None):
         staged = Path(folder)/('audio.'+job.settings.container)
         if progress: progress(export_progress('prepare_project', message='正在准备工程音轨…'))
         if cancelled and cancelled(): raise InterruptedError('audio export cancelled')
-        command, rate, channels = build_audio_command(ffmpeg, replace(job, output_path=str(staged)))
+        command, rate, channels = build_audio_command(ffmpeg, replace(job, output_path=str(staged)), cancelled=cancelled)
         timings['prepare_seconds'] = time.perf_counter()-began
         if trace: trace('audio_command', command)
         encoded = time.perf_counter()

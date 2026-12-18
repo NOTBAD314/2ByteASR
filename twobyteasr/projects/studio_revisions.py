@@ -334,6 +334,7 @@ class RenderStyleDTO:
     font_weight: int = 0
     font_file: str = ""
     font_face_index: int = 0
+    latin_font_family: str = ""
 
     @classmethod
     def capture(cls, style: SubtitleStyle) -> "RenderStyleDTO":
@@ -1279,9 +1280,15 @@ class StudioRevisionStore:
         # A field-only presentation transaction changes no caption receipts or
         # other studio metadata. Reuse the immutable state for that exact set
         # of typed domains; text/timing/structure/metadata changes recapture.
+        # Explicitly scoped media commands never edit caption receipts.
+        # Reuse their immutable rows instead of hashing the whole caption timeline.
+        media_scope = (dirty & (DirtyDomain.VIDEO_TRACKS | DirtyDomain.AUDIO_TRACKS)
+                       and not dirty & (_CUE_DIRTY | _STYLE_DIRTY | DirtyDomain.PROJECT_METADATA)
+                       and delta.studio_state_fields is not None and not delta.generation_metadata_fields
+                       and delta.studio_state_fields <= {'selected_video_track_id', 'audio_solo_track_ids'})
         if prepare_render:
             self.render = self._capture_render(delta.revision, style_only=style_only, content_ids=content_ids, refresh_metadata=scoped_metadata,
-                local_delta=delta if (delta.local_caption_state or delta.action_id=='speaker_edit') and delta.studio_state_fields is not None else None)
+                local_delta=delta if (media_scope or delta.local_caption_state or delta.action_id=='speaker_edit') and delta.studio_state_fields is not None else None)
         else:
             self._render_pending_revision = delta.revision
         if dirty & DirtyDomain.AUTOSAVE:

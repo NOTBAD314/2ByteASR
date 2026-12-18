@@ -5,7 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from uuid import uuid4
 
-from PySide6.QtCore import QEvent, QMimeData, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QMimeData, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QDrag, QImage, QPixmap
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QPushButton, QScrollArea,
@@ -48,6 +48,7 @@ class Target:
     track: str
     clip: str
     right: str = ''
+    edge: str = ''
 
 
 def clip_for(project, target):
@@ -93,14 +94,21 @@ def at_point(timeline, point, kind):
         clip = timeline._video_clip_at(track_id, timeline._x_to_time(point.x()))
         return Target(track.id, clip.id) if clip and clip.enabled else None
     clips = sorted(track.clips, key=lambda clip: (clip.timeline_in_ms, clip.id))
-    seams = [(abs(timeline._time_to_x(left.timeline_out_ms) - point.x()), left.id, right.id)
-             for left, right in zip(clips, clips[1:]) if left.enabled and right.enabled and
-             left.timeline_out_ms == right.timeline_in_ms]
-    if seams:
-        distance, left_id, right_id = min(seams)
-        if distance <= 10:
-            return Target(track.id, left_id, right_id)
-    return None
+    edges = []
+    for index, clip in enumerate(clips):
+        if not clip.enabled:
+            continue
+        previous = clips[index - 1] if index else None
+        following = clips[index + 1] if index + 1 < len(clips) else None
+        if not previous or previous.timeline_out_ms != clip.timeline_in_ms:
+            edges.append((clip.timeline_in_ms, Target(track.id, clip.id, edge='in')))
+        if not following or clip.timeline_out_ms != following.timeline_in_ms:
+            edges.append((clip.timeline_out_ms, Target(track.id, clip.id, edge='out')))
+        elif following.enabled:
+            edges.append((clip.timeline_out_ms, Target(track.id, clip.id, following.id)))
+    distance, target = min(((abs(timeline._time_to_x(stamp) - point.x()), target) for stamp, target in edges),
+                           key=lambda pair: (pair[0], not pair[1].right), default=(99, None))
+    return target if distance <= 20 else None
 
 
 def entries(project, target):
@@ -117,7 +125,7 @@ def entries(project, target):
 
 
 def _push_effect(page,target,mutate,label):
-    if target is None or target.right:
+    if target is None or target.right or target.edge:
         return _push(page,mutate,label)
     from ..timeline.clip_composition_edit import edited_clips
     try:
@@ -132,32 +140,40 @@ def _push_effect(page,target,mutate,label):
     return True
 
 
-def apply_preset(page, preset, target, params=None):
-    if page.project is None or not target or (preset.kind == 'transition') != bool(target.right):
+def apply_preset(page, preset, target, params=None, duration_ms=None):
+    if page.project is None or not target or (preset.kind == 'transition') != bool(target.right or target.edge):
         raise ValueError('效果需要片段或调整图层；过渡需要同轨相邻的剪接点')
     values = {field.key: field.clean((params or {}).get(field.key, field.default)) for field in preset.parameters}
     if set(params or {}) - values.keys():
         raise ValueError('效果参数名无效')
     identity = uuid4().hex
+    notices = []
     def mutate(working):
         nonlocal identity
         track, clip = editable(working, target)
         entry = dict(id=preset.id, params=values, keyframes={})
-        if target.right:
-            editable(working, Target(target.track, target.right))
+        if target.right or target.edge:
+            if target.right:
+                editable(working, Target(target.track, target.right))
+            left = '' if target.edge == 'in' else clip.id
+            right = clip.id if target.edge == 'in' else target.right
             duration = int(working.studio_state.get('default_video_transition_ms', 500))
             existing = next((row for row in working.studio_state.get(KEY, []) if row.get('track_id') == track.id and
-                             row.get('left_clip_id') == clip.id and row.get('right_clip_id') == target.right), {})
-            record = set_transition(working, 'video', track.id, clip.id, target.right, 'seam', existing.get('duration_ms', duration))
+                             row.get('left_clip_id') == left and row.get('right_clip_id') == right), {})
+            record = set_transition(working, 'video', track.id, left, right, target.edge or 'seam',
+                                    int(duration_ms or existing.get('duration_ms', duration)), notices=notices)
             record['look'] = entry
             identity = record['id']
         else:
             clip.effects = dict(clip.effects, fxStack=[*clip.effects.get('fxStack', []), dict(entry, instance=identity)])
     if not _push_effect(page,target,mutate,'应用 ' + preset.title):
         raise ValueError(page.save_state.text())
-    if target.right:
+    if notices:
+        page.save_state.setText(notices[0])
+    if target.right or target.edge:
         page.timeline.selected_transition_id = identity
-    focus_target(page, target, identity)
+    if not target.edge:
+        focus_target(page, target, identity)
     return identity
 
 
@@ -276,6 +292,39 @@ def seam_targets(project):
     return [target for _, target in sorted(found, key=lambda row: (row[0], row[1].track))]
 
 
+def default_seam(page, last=None):
+    """The cut point to work on: the transition chosen on the timeline, ``last``, else the nearest to the playhead."""
+    project, timeline = page.project, page.timeline
+    if project is None:
+        return None
+    for row in project.studio_state.get(KEY, []):
+        if row.get('id') == timeline.selected_transition_id and row.get('media') == 'video' and row.get('edge') == 'seam':
+            return Target(row['track_id'], row['left_clip_id'], row['right_clip_id'])
+    seams = seam_targets(project)
+    if last in seams:
+        return last
+    playhead = int(timeline.playhead_ms)
+    return min(seams, key=lambda seam: abs(clip_for(project, seam)[1].timeline_out_ms - playhead), default=None)
+
+
+def go_to_seam(page, target, step):
+    """Move the playhead to the cut point ``step`` after ``target`` (around the ends); answers it."""
+    seams = seam_targets(page.project)
+    if not seams:
+        return None
+    found = seams[(seams.index(target) + step) % len(seams)] if target in seams else seams[0]
+    record = seam_record(page.project, found)
+    timeline = page.timeline
+    timeline.selected_transition_id = record['id'] if record else ''
+    stamp = clip_for(page.project, found)[1].timeline_out_ms
+    try:
+        page._seek(stamp / 1000.)
+    except Exception:  # noqa: BLE001 - a page without a player still moves the playhead
+        timeline.set_playhead(stamp)
+    timeline.update()
+    return found
+
+
 def seam_record(project, target):
     return next((row for row in (project.studio_state.get(KEY, []) if project else []) if
                  row.get('media') == 'video' and row.get('edge') == 'seam' and row.get('track_id') == target.track
@@ -315,6 +364,10 @@ def focus_target(page, target, identity=None):
 
 
 def handle_drop(timeline, event, *, commit=False, entering=False):
+    from .palette_drop import caption_drop, highlight
+    if caption_drop(timeline, event, commit=commit, entering=entering):
+        return True
+    highlight(timeline)
     if not event.mimeData().hasFormat(MIME):
         return False
     event.ignore()
@@ -330,6 +383,13 @@ def handle_drop(timeline, event, *, commit=False, entering=False):
             try:
                 if commit:
                     apply_preset(page, preset, target)
+                else:
+                    rect = timeline._media_clip_rect('video', target.track, target.clip)
+                    if rect and (target.right or target.edge):
+                        x = rect.left() if target.edge == 'in' else rect.right()
+                        rect.setLeft(x - 10)
+                        rect.setRight(x + 10)
+                    highlight(timeline, rect)
                 event.setDropAction(Qt.DropAction.CopyAction)
                 event.accept()
             except ValueError as error:
@@ -347,7 +407,8 @@ class Cards(QListWidget):
     def startDrag(self, actions):
         drag = QDrag(self)
         drag.setMimeData(self.mimeData(self.selectedItems()))
-        drag.exec(Qt.DropAction.CopyAction)
+        from ..system.qt_threads import native_action
+        native_action(self, lambda: drag.exec(Qt.DropAction.CopyAction))
 
 
 def _picture_rect(view, rect):
@@ -412,8 +473,6 @@ class EffectsLibrary(QWidget):
     THUMB = (160, 90)
     _thumbs: dict = {}          # preset id -> QPixmap, shared by every library
     _samples = None
-    _stage_samples = None
-    frames_ready = Signal(object, object)
 
     def __init__(self, page):
         super().__init__(getattr(page, 'motion_page', None) or page.context_stack)
@@ -463,9 +522,9 @@ class EffectsLibrary(QWidget):
         self.kind = None
         self._trying = False
         self._seam = None                    # the cut point the 过渡 half last worked on
-        self._real, self._frames_key, self._decoding = None, None, False
-        self._at_playhead = False
-        self._cut_pictures = (QPixmap(), QPixmap())
+        from .effects_stage_frames import StageFrames
+        self.footage = StageFrames(page, self)
+        self.footage.arrived.connect(self._frames_arrived)
         self._last_click = ('', 0.)
         # 2026-12-04 (user): every card keeps playing, on the source video's current picture.
         self._card_frames = {}               # preset id -> (key, [QPixmap per phase])
@@ -519,6 +578,7 @@ class EffectsLibrary(QWidget):
         self.edit_column = QVBoxLayout(self.edit)
         self.edit_column.setContentsMargins(10, 8, 10, 9)
         self.edit_column.setSpacing(8)
+        self.seam_length = None         # the cut under a magnifier, made for the first transition shown
         content.addWidget(self.edit)
         self.stack = parts.StackHost()
         self.stack.moved.connect(lambda identity, index: move_entry(self.page, self.target, identity, index))
@@ -536,6 +596,9 @@ class EffectsLibrary(QWidget):
         self.query = QLineEdit(placeholderText='搜索效果名称、拼音或用途')
         self.query.setClearButtonEnabled(True)
         self.query.hide()
+        # 2026-12-16: the 动效 page's own box searches both halves and fills this one.
+        self._own_search = getattr(page, 'motion_page', None) is None
+        self.find_button.setVisible(self._own_search)
         self.find_button.toggled.connect(self._show_search)
         content.addWidget(self.query)
         self.category = QTabBar()
@@ -617,7 +680,6 @@ class EffectsLibrary(QWidget):
         self.cards.currentItemChanged.connect(lambda item, previous: self.hover(item))
         self.cards.itemClicked.connect(self._clicked)
         self.applied.currentIndexChanged.connect(self.refresh_form)
-        self.frames_ready.connect(self._frames_arrived)
         page.timeline.video_clip_selected.connect(lambda track, clip: self.inspect(Target(track, clip)))
         page.timeline.segment_selected.connect(lambda *_: self.inspect_selection())
         page.timeline.transition_selected.connect(self.inspect_seam)
@@ -773,7 +835,7 @@ class EffectsLibrary(QWidget):
         from ..playback.video_effects_hints import hint
         from ..caption_style.motion_card_prefs import card_key, prefs
         store = prefs()
-        if self.query.text() and self.query.isHidden():
+        if self._own_search and self.query.text() and self.query.isHidden():
             self.query.show()
         self.cards.clear()
         category = self.category.tabData(self.category.currentIndex())
@@ -866,20 +928,7 @@ class EffectsLibrary(QWidget):
         self.preview_frame()
 
     def stage_pair(self):
-        if self._real is not None:
-            return self._real
-        from .effects_stack_ui import STAGE_FRAME
-        from PySide6.QtCore import QSize as _Size
-        still = self._still()
-        if still is not None and still.image is not None:
-            return self._card_sources(_Size(*STAGE_FRAME))[1]
-        cls = type(self)
-        if cls._stage_samples is None:
-            from ..playback import video_effects_engine as engine
-            from ..playback.transition_looks import sample_frames
-            from .effects_stack_ui import STAGE_FRAME
-            cls._stage_samples = tuple(engine.from_qimage(frame) for frame in sample_frames(*STAGE_FRAME))
-        return cls._stage_samples
+        return self.footage.pair()
 
     def _stage_hint(self):
         target, project = self.target, self.page.project
@@ -895,10 +944,10 @@ class EffectsLibrary(QWidget):
                 return tr('剪接点 {index} / {count} · {time}', index=seams.index(target) + 1, count=len(seams),
                           time=_clock(int(stamp)))
             return _clock(int(stamp))
-        if self._real is None:
+        if self.footage.real is None:
             still = self._still()
             return tr('当前画面') if still is not None and still.image is not None else tr('示例画面')
-        if not self._at_playhead:
+        if not self.footage.at_playhead:
             return tr('这个片段开头的画面')
         return tr('当前画面 {time}', time=_clock(int(self.page.timeline.playhead_ms)))
 
@@ -907,7 +956,7 @@ class EffectsLibrary(QWidget):
             return
         from ..playback import video_effects_engine as engine
         if self.tick % 11 == 0:
-            self._request_frames()
+            self.footage.request()
         preset = CATALOG.get(self.preview_id)
         first, second = self.stage_pair()
         self.samples = (first, second)
@@ -926,78 +975,8 @@ class EffectsLibrary(QWidget):
         self.preview.setPixmap(pixmap)
         self.stage.show_frame(pixmap, preset.title if preset else '', self._stage_hint(), self._trying)
 
-    def _request_frames(self):
-        """The stage plays on the clip's own picture (or the two sides of the cut) once it is decoded."""
-        project, target = self.page.project, self.target
-        if project is None or target is None or self._decoding:
-            return
-        try:
-            _, left = clip_for(project, target)
-            if target.right:
-                right = clip_for(project, Target(target.track, target.right))[1]
-                jobs = [(left, max(left.source_in_ms, left.source_out_ms - 60)), (right, right.source_in_ms + 20)]
-                key = ('seam', left.id, right.id, left.source_out_ms, right.source_in_ms)
-            else:
-                from .video_property_keys import playhead_source_ms
-                stamp = playhead_source_ms(self.page, left)
-                self._at_playhead = stamp is not None and left.source_in_ms <= stamp <= left.source_out_ms
-                stamp = stamp if self._at_playhead else left.source_in_ms
-                jobs = [(left, int(stamp))]
-                key = ('clip', left.id, int(stamp) // 250)
-        except (ValueError, AttributeError):
-            return
-        if key == self._frames_key:
-            return
-        self._frames_key = key
-        assets = {asset.asset_id: asset for asset in project.media_pool}
-        work = [(getattr(assets.get(clip.asset_id), 'canonical_source', '') or '', stamp) for clip, stamp in jobs]
-        if not all(path for path, _ in work):
-            self._real = None
-            return
-        self._decoding = True
-
-        def read():
-            pictures = []
-            for path, stamp in work:
-                picture = None
-                try:
-                    picture = QImage(path) if str(path).lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.bmp')) else QImage()
-                    if picture.isNull():
-                        from ..media.smart_object_mask import VideoFrames
-                        rgb = VideoFrames(path, max_side=448).at(int(stamp)).rgb
-                        height, width = rgb.shape[:2]
-                        picture = QImage(rgb.tobytes(), width, height, width * 3, QImage.Format.Format_RGB888).copy()
-                except Exception:  # noqa: BLE001 - an unreadable file leaves the sample pictures on the stage
-                    picture = None
-                pictures.append(picture)
-            try:
-                self.frames_ready.emit(key, pictures)
-            except RuntimeError:
-                pass
-        import threading
-        threading.Thread(target=read, name='fx-stage-frames', daemon=True).start()
-
-    def _frames_arrived(self, key, pictures):
-        self._decoding = False
-        if key != self._frames_key:
-            return
-        if not pictures or any(picture is None or picture.isNull() for picture in pictures):
-            self._real = None
-            return
-        from ..playback import video_effects_engine as engine
-        from .effects_stack_ui import STAGE_FRAME
-        wide, tall = STAGE_FRAME
-
-        def fit(picture):
-            scaled = picture.scaled(wide, tall, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                                    Qt.TransformationMode.SmoothTransformation)
-            return scaled.copy((scaled.width() - wide) // 2, (scaled.height() - tall) // 2, wide, tall)
-        fitted = [fit(picture) for picture in pictures]
-        samples = type(self)._stage_samples or self.stage_pair()
-        self._real = tuple(engine.from_qimage(picture) for picture in fitted) if len(fitted) == 2 else (
-            engine.from_qimage(fitted[0]), samples[1])
-        if len(fitted) == 2:
-            self._cut_pictures = tuple(QPixmap.fromImage(picture) for picture in fitted)
+    def _frames_arrived(self):
+        if self.target and self.target.right:
             self._show_cut()
         self.preview_frame()
 
@@ -1173,19 +1152,7 @@ class EffectsLibrary(QWidget):
 
     # ---- what is inspected
     def _default_seam(self):
-        project, timeline = self.page.project, self.page.timeline
-        if project is None:
-            return None
-        for row in project.studio_state.get(KEY, []):
-            if row.get('id') == timeline.selected_transition_id and row.get('media') == 'video' and row.get('edge') == 'seam':
-                return Target(row['track_id'], row['left_clip_id'], row['right_clip_id'])
-        seams = seam_targets(project)
-        if self._seam in seams:
-            return self._seam
-        if not seams:
-            return None
-        playhead = int(timeline.playhead_ms)
-        return min(seams, key=lambda seam: abs(clip_for(project, seam)[1].timeline_out_ms - playhead))
+        return default_seam(self.page, self._seam)
 
     def inspect_selection(self):
         if self.kind == 'transition':
@@ -1201,7 +1168,14 @@ class EffectsLibrary(QWidget):
             for row in self.page.project.studio_state.get(KEY, []):
                 if row['id'] == identity and row['media'] == 'video' and row['edge'] == 'seam':
                     self.focus(Target(row['track_id'], row['left_clip_id'], row['right_clip_id']), identity)
+                    QTimer.singleShot(0, self, self._show_length)
                     return
+
+    def _show_length(self):
+        """In a short window the length of the clicked transition would be below the fold."""
+        if self.seam_length is not None and self.seam_length.isVisible():
+            self.body.widget().layout().activate()
+            self.body.ensureWidgetVisible(self.seam_length, 0, 4)
 
     def focus(self, target, identity=None):
         """Show this clip or cut point, on the half of the page that edits it."""
@@ -1217,22 +1191,15 @@ class EffectsLibrary(QWidget):
             return
         self.inspect(self.target, self.identity)
 
+    def shown(self):
+        """How many cards are listed."""
+        return self.cards.count()
+
     def step_seam(self, step):
-        seams = seam_targets(self.page.project)
-        if not seams:
-            return
-        index = seams.index(self.target) if self.target in seams else -1
-        target = seams[(index + step) % len(seams)] if index >= 0 else seams[0]
-        record = seam_record(self.page.project, target)
-        timeline = self.page.timeline
-        timeline.selected_transition_id = record['id'] if record else ''
-        stamp = clip_for(self.page.project, target)[1].timeline_out_ms
-        try:
-            self.page._seek(stamp / 1000.)
-        except Exception:  # noqa: BLE001 - a page without a player still moves the playhead
-            timeline.set_playhead(stamp)
-        timeline.update()
-        self.inspect(target, record['id'] if record else None)
+        target = go_to_seam(self.page, self.target, step)
+        if target is not None:
+            record = seam_record(self.page.project, target)
+            self.inspect(target, record['id'] if record else None)
 
     def inspect(self, target, identity=None):
         if self.kind == 'transition' and target is not None and not target.right:
@@ -1241,9 +1208,7 @@ class EffectsLibrary(QWidget):
             target, identity = None, None
         if target is not None and target.right:
             self._seam = target
-        if target != self.target:
-            self._real, self._frames_key = None, None
-            self._cut_pictures = (QPixmap(), QPixmap())
+        self.footage.follow(target)
         self.target = target
         self.applied.blockSignals(True)
         self.applied.clear()
@@ -1261,7 +1226,7 @@ class EffectsLibrary(QWidget):
         if host is not None and hasattr(host, 'refresh_counts'):
             host.refresh_counts()
         if self.isVisible():
-            self._request_frames()
+            self.footage.request()
 
     def _clip_number(self, clip_id):
         track, _ = clip_for(self.page.project, Target(self.target.track, clip_id))
@@ -1280,7 +1245,7 @@ class EffectsLibrary(QWidget):
         rows=() if seam else entries(project,target)
         from ..i18n import current_language
         signature=(target, current_language(), self.palette().cacheKey(), self.devicePixelRatioF(),
-                   id(getattr(self,'_real',None)),tuple((r.get('id'),r.get('instance'),r.get('enabled',True),
+                   id(self.footage.real),tuple((r.get('id'),r.get('instance'),r.get('enabled',True),
                          deepcopy((r.get('params'),r.get('keyframes'),r.get('source_keys')))) for r in rows))
         rebuild=signature!=getattr(self,'_stack_rows_signature',None)
         if rebuild:
@@ -1343,8 +1308,8 @@ class EffectsLibrary(QWidget):
             middle = tr('◆ 交叉溶解 {seconds} 秒', seconds=f"{record['duration_ms'] / 1000:.2f}")
         else:
             middle = tr('直接切')
-        self.cut.show_cut((tr('片段 {number}', number=left), self._cut_pictures[0]),
-                          (tr('片段 {number}', number=right), self._cut_pictures[1]), middle, bool(record))
+        self.cut.show_cut((tr('片段 {number}', number=left), self.footage.cut_pictures[0]),
+                          (tr('片段 {number}', number=right), self.footage.cut_pictures[1]), middle, bool(record))
         self.cut.show()
 
     @staticmethod
@@ -1442,7 +1407,8 @@ class EffectsLibrary(QWidget):
             widget = item.widget()
             if widget is not None:
                 widget.hide()
-                widget.deleteLater()
+                if widget is not self.seam_length:      # kept: the wheel may still be turning over it
+                    widget.deleteLater()
         record = seam_record(project, target) if seam else None
         self.edit.setVisible(bool(seam and record))
         for row in self.stack.rows:
@@ -1527,7 +1493,6 @@ class EffectsLibrary(QWidget):
     def _seam_head(self, record, look):
         """Length, remove and 「加到全部」 of the transition on this cut point."""
         from . import effects_stack_ui as parts
-        from .video_inspector_widgets import _WheelSafeSlider
         head = QWidget()
         line = QHBoxLayout(head)
         line.setContentsMargins(0, 0, 0, 0)
@@ -1543,38 +1508,13 @@ class EffectsLibrary(QWidget):
         close.clicked.connect(lambda: self.remove_seam(record['id']))
         line.addWidget(close)
         self.edit_column.addWidget(head)
-        length = QWidget()
-        line = QHBoxLayout(length)
-        line.setContentsMargins(4, 0, 2, 0)
-        line.setSpacing(8)
-        label = QLabel(tr('时长'))
-        label.setObjectName('softLabel')
-        label.setFixedWidth(58)
-        line.addWidget(label)
-        slider = _WheelSafeSlider(Qt.Orientation.Horizontal)
-        slider.setRange(2, 60)                      # 0.10 to 3.00 seconds, in twentieths
-        slider.setValue(round(record['duration_ms'] / 50))
-        slider.setAccessibleName(tr('过渡时长'))
-        seconds = QDoubleSpinBox()
-        seconds.setObjectName('fxSeamDuration')
-        seconds.setRange(.1, 3.)
-        seconds.setDecimals(2)
-        seconds.setSingleStep(.05)
-        seconds.setSuffix(tr(' 秒'))
-        seconds.setKeyboardTracking(False)
-        seconds.setFixedWidth(86)
-        seconds.setValue(record['duration_ms'] / 1000)
-        bound = self.target
-        commit = lambda: (set_seam_duration(self.page, bound, round(seconds.value() * 1000))
-                          if bound == self.target and round(seconds.value() * 1000) != record['duration_ms'] else None)
-        slider.valueChanged.connect(lambda position: (seconds.blockSignals(True), seconds.setValue(position / 20),
-                                                      seconds.blockSignals(False)))
-        slider.sliderReleased.connect(commit)
-        seconds.editingFinished.connect(commit)
-        line.addWidget(slider, 1)
-        line.addWidget(seconds)
-        line.addSpacing(34)                          # the values below end in a keyframe button; 时长 has none
-        self.edit_column.addWidget(length)
+        if self.seam_length is None:
+            from .transition_seam_strip import TransitionLength
+            self.seam_length = TransitionLength(self)
+            self.seam_length.committed.connect(self._seam_length_kept)
+        self.seam_length.show_item(self.page, record)
+        self.edit_column.addWidget(self.seam_length)
+        self.seam_length.show()
         others = max(0, len(seam_targets(self.page.project)) - 1)
         everywhere = parts.quiet_button('同样加到全部剪接点', '其他剪接点都换成这个过渡、这个时长（可以撤销）')
         everywhere.setObjectName('fxQuiet')
@@ -1583,6 +1523,11 @@ class EffectsLibrary(QWidget):
         everywhere.clicked.connect(self.all_seams)
         self.edit_column.addWidget(everywhere)
         self.seam_all_button = everywhere
+
+    def _seam_length_kept(self, milliseconds):
+        record = seam_record(self.page.project, self.target) if self.target and self.target.right else None
+        if record and record['id'] == self.seam_length.strip.item['id'] and milliseconds != record['duration_ms']:
+            set_seam_duration(self.page, self.target, milliseconds)
 
     def remove_seam(self, identity):
         target = self.target
@@ -1625,6 +1570,10 @@ def open_library(page, query=None):
         from .tool_panel_pages import show_effects_library
         hits = search(query) if query else []
         browser = show_effects_library(page, hits[0].kind if hits else 'effect')
+        if query is not None:
+            page.motion_page.search.setText(query)
+        if page.motion_page.listing:
+            return browser
     else:
         page._show_context_panel_now(True)
         if getattr(page, 'effects_library', None) is None:

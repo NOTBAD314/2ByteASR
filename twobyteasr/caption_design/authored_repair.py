@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 import jsonschema
 from .motion_spec_repair import changed_paths
-from .theme_motion import NUMERIC,MOTION_STATE_SCHEMA,SELECTOR,HOST_SELECTORS,validate_motion_spec
+from .theme_motion import (SELECTOR, HOST_SELECTORS, validate_motion_spec, numeric_ranges,
+                           state_property_schema, phase_limits, V3_VARIABLES, CAPTION_VARIABLES)
 from .theme_motion import MOTION_OUTPUT_SCHEMA
 from .web_theme import _MAX_HTML_CHARS, _MAX_CSS_CHARS
 MOTION_OUTPUT_SELECTOR_SCHEMA=MOTION_OUTPUT_SCHEMA['properties']['tracks']['items']['properties']['selector']
@@ -45,7 +46,8 @@ def compact_patch_context(issues):
     return dict(issues=rows, contexts=contexts)
 
 
-def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callback=None,remaining_seconds=None,trace_root=None,stage_event_callback=None):
+def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callback=None,remaining_seconds=None,trace_root=None,stage_event_callback=None,
+                       transport_policy=None):
     """Shared production callbacks for UI generation and authorized replay."""
     from .authored_theme_contract import AUTHORED_TECHNICAL_DELIVERY
     def receipt():
@@ -62,8 +64,13 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
         assembly=kwargs.pop('_assembly',None)
         progress=PublicProgress(repair_id,'修复候选技术字段',seconds,event_callback=stage_event_callback,stage_callback=stage_callback,
             path=Path(trace_root)/f'repair-partial-{repair_id}.txt' if trace_root else None)
-        kwargs.update(on_stream_event=progress.stream,_timeout_policy=DesignTransportPolicy(total=seconds,read_idle=min(300.,seconds),
-            deadline_monotonic=time.monotonic()+seconds))
+        from dataclasses import replace
+        policy = transport_policy or DesignTransportPolicy()
+        deadline = time.monotonic() + seconds
+        if policy.deadline_monotonic is not None:
+            deadline = min(deadline, policy.deadline_monotonic)
+        kwargs.update(on_stream_event=progress.stream, _timeout_policy=replace(policy, total=seconds,
+            read_idle=min(policy.read_idle, seconds), deadline_monotonic=deadline))
         if trace_root is not None:
             from pathlib import Path
             request=dict(parent_request_id=parent_request_id,repair_request_id=repair_id,
@@ -188,6 +195,12 @@ def path_text(parts):return ''.join(f'[{p}]' if isinstance(p,int) else ('.' if n
 
 
 def path_parts(path):
+    if '.--' in path:
+        base, _, prop = path.rpartition('.')
+        if (prop not in V3_VARIABLES and prop not in CAPTION_VARIABLES) or not re.fullmatch(
+                r'candidates\[\d+\]\.generated_source\.motionSpec\.tracks\[\d+\]\.(from|to)', base):
+            raise ValueError('Invalid patch path')
+        return [*path_parts(base), prop]
     if not re.fullmatch(r'[A-Za-z_]\w*(?:(?:\.[A-Za-z_]\w*)|(?:\[\d+\]))*',path):raise ValueError('Invalid patch path')
     return [int(index) if index else name for name,index in re.findall(r'([A-Za-z_]\w*)|\[(\d+)\]',path)]
 
@@ -358,6 +371,7 @@ def collect_issues(payload,ledger):
                         context=local_context(source,declaration['selector']),property=declaration['property'])
         spec=source.get('motionSpec',{})
         if isinstance(spec,dict) and isinstance(spec.get('tracks'),list):
+            bounds = numeric_ranges(spec.get('version'))
             for track_index,track in enumerate(spec['tracks']):
                 if not isinstance(track,dict):continue
                 repeat=track.get('repeat',0)
@@ -371,14 +385,14 @@ def collect_issues(payload,ledger):
                 if isinstance(start,dict) and isinstance(end,dict):
                     for state,other,name in ((start,end,'from'),(end,start,'to')):
                         for prop,value in state.items():
-                            if prop in NUMERIC and (type(value) not in (int,float) or not math.isfinite(value)
-                                    or not NUMERIC[prop][0]<=value<=NUMERIC[prop][1]):
+                            if prop in bounds and (type(value) not in (int,float) or not math.isfinite(value)
+                                    or not bounds[prop][0]<=value<=bounds[prop][1]):
                                 category='numeric_range' if type(value) in (int,float) and math.isfinite(value) else 'numeric_type'
                                 add(index,f'{prefix}.motionSpec.tracks[{track_index}].{name}.{prop}',category,
-                                    schema=copy.deepcopy(MOTION_STATE_SCHEMA['properties'][prop]),value=value,
+                                    schema=state_property_schema(spec.get('version'), prop),value=value,
                                     context={'phase':track.get('phase'),'selector':track.get('selector')})
                         for prop in other.keys()-state.keys():
-                            schema=MOTION_STATE_SCHEMA['properties'].get(prop)
+                            schema=state_property_schema(spec.get('version'), prop)
                             if schema:
                                 add(index,f'{prefix}.motionSpec.tracks[{track_index}].{name}.{prop}','from_to',
                                     schema=copy.deepcopy(schema),value=None,exists=False,context={'track':track})
@@ -595,7 +609,7 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
     # Two numeric slips have one exact meaning and need no model call. The host
     # already caps both phase windows by cue length, so a longer declared window
     # is the same motion at its ceiling; and the font size contract defines
-    # 1u = 12 reference pixels, so calc(N * var(--wt-u)) is exactly N*12.
+    # 1u = 12 reference pixels, so calc(N * var(--wt-u)) is exactly N*12. "84px" is 84 of the same pixels.
     for index,row in enumerate(working['candidates']):
         if candidate_indices is not None and index not in candidate_indices:continue
         source=row.get('generated_source',{})
@@ -603,13 +617,16 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
         before=copy.deepcopy(working)
         motion=source.get('motionSpec')
         if isinstance(motion,dict):
-            for key,high in (('buildMs',800),('resolveMs',500)):
+            for key,high in phase_limits(motion.get('version')).items():
                 number=motion.get(key)
                 if type(number) in (int,float) and math.isfinite(number) and number>high:motion[key]=high
         appearance=source.get('appearance')
         if isinstance(appearance,dict) and isinstance(appearance.get('fontSize'),str):
             units=re.fullmatch(r'\s*calc\(\s*(\d+(?:\.\d+)?)\s*\*\s*var\(--wt-u\)\s*\)\s*',appearance['fontSize'])
             if units and 16<=float(units.group(1))*12<=200:appearance['fontSize']=round(float(units.group(1))*12,2)
+        for key,low,high in (('fontSize',16,200),('strokeWidth',0,30)):
+            pixels=re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*',appearance[key]) if isinstance(appearance,dict) and isinstance(appearance.get(key),str) else None
+            if pixels and low<=float(pixels.group(1))<=high:appearance[key]=float(pixels.group(1)) if '.' in pixels.group(1) else int(pixels.group(1))
         changes=changed_paths(before,working)
         if changes:
             check()

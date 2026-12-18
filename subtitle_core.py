@@ -482,6 +482,9 @@ def configure_runtime_llms(
         value = str(models.get(key, "") or "").strip()
         if value:
             updated["models"][key] = value
+    for key in ("ai_design_vision_mode", "ai_design_vision_service", "ai_design_vision_model"):
+        if key in models:
+            updated["models"][key] = str(models[key] or "").strip()
     reasoning_profiles = models.get("reasoning_profiles")
     if isinstance(reasoning_profiles, dict):
         updated["models"].setdefault("reasoning_profiles", {}).update(reasoning_profiles)
@@ -2233,7 +2236,7 @@ CACHE_STAGE_VERSIONS = {
 POLISH_LOGIC_VERSION = "polish-v33-second-opinion-term-edits"
 GROUP_LOGIC_VERSION = "group-v68-japanese-ai-provenance-retention"
 # v11: Japanese short lines join (10-18); v12: lines of one Japanese sentence join within two lines (10-21).
-TIMING_LOGIC_VERSION = "timing-v24-last-display-frame"
+TIMING_LOGIC_VERSION = "timing-v25-corroborated-onset"
 
 
 # 复核清单只打印在运行窗口，不增加第三个输出文件。

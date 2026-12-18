@@ -408,9 +408,9 @@ def firered_pause_character_boundaries(
             chars = spoken_content(token.get("text", ""))
             if not chars:
                 continue
-            start = firered_token_start(token)
-            # FireRed 偶尔把一个字的时间戳拉得很长；此时真实字头更接近尾部，
-            # 但字尾仍应使用原 token.end，不能把同一个 token 裁成负时长并制造假停顿。
+            # 停顿只量两个原始 token 之间的空隙。字头估计会把长音裁到
+            # 末尾 240 ms，裁掉的时长不能作为静音证据强制断句。
+            start = float(token["start"])
             end = max(start + 0.001, float(token["end"]))
             for index, char in enumerate(chars):
                 char_start = start + (end - start) * index / len(chars)

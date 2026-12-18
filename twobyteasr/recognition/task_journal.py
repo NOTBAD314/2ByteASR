@@ -234,7 +234,8 @@ class TaskJournal:
                             "studio_project_failed", "queue_failed", "queue_cancelled", "subtitle_delivery",
                             "task_cache_prepared", "ready_shard_completed", "ready_shard_failed", "ready_shard_queued"}
         critical = critical or kind in {'remote_submission_intent', 'remote_task_accepted', 'mosi_scheduler', 'pipeline_work_progress'}
-        critical = critical or kind in {'language_guard_summary', 'queue_preparation'}
+        critical = critical or kind in {'language_guard_summary', 'queue_preparation',
+                                        'timeline_input_ready', 'candidate_input_reused'}
         if not critical and time.monotonic() - self._last_progress_write < 2.:
             return
         with self.lock:
@@ -248,6 +249,10 @@ class TaskJournal:
                     ("failure_stage", "exception_type", "stack", "details", "snapshot", "clips") if key in payload})
             if kind == 'task_cache_prepared':
                 task.setdefault('cache_directories', {})[str(payload['cache_dir'])] = payload['identity']
+            if kind in {'timeline_input_ready', 'candidate_input_reused'} and payload.get('input_path'):
+                task.setdefault('cache_directories', {})[str(Path(payload['input_path']).parent)] = {}
+                if payload.get('origin_pcm'):
+                    task.setdefault('cache_files', {}).setdefault(str(payload['origin_pcm']), {})
             if kind == "media_started":
                 task["media_index"] = int(payload.get("media_index") or 1)
                 task["current_input"] = str(payload.get("media_path") or "")
@@ -426,7 +431,7 @@ def history_paths(root=None, *, reconcile_records=True):
 
 def protected_paths(root=None):
     result = set()
-    for path in Path(root or task_root()).glob("*/task.json"):
+    for path in history_paths(root, reconcile_records=False):
         try:
             row = read_record(path)
             if row["status"] != "completed":

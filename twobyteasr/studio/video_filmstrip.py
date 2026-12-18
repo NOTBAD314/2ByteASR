@@ -51,6 +51,7 @@ def filmstrip_tiles(left,right,visible_left,visible_right,source_in,source_out,h
 
 class FilmstripCache(QObject):
     updated=Signal(str)
+    image_failed = Signal(str, int, str)
     _ready=Signal(str,object,int)
     _cutout_ready = Signal(object, QImage)
 
@@ -89,6 +90,7 @@ class FilmstripCache(QObject):
         self._cutout_jobs = {}
         self._cutout_ready.connect(self._accept_cutout)
         self._ready.connect(self._accept)
+        self.changed_sources = set()
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.setInterval(16)
         self.timer.timeout.connect(lambda:self.updated.emit('batch'))
         self._quiet_timer=QTimer(self)
@@ -283,6 +285,7 @@ class FilmstripCache(QObject):
             views,self._deferred_views=self._deferred_views,None
             if views is not None:self.set_view(views)
             self.condition.notify_all()
+        self.changed_sources.add(None)
         self.updated.emit('resume')
 
     def _accept(self,key,image,generation):
@@ -303,10 +306,12 @@ class FilmstripCache(QObject):
         job=self.wanted.get(key)
         if job:
             identity=key.split('-')[0]
+            self.changed_sources.add(identity)
             self.samples.setdefault(identity,set()).add((job[2],job[6],key))
             self._samples_version[identity]=self._samples_version.get(identity,0)+1
         while self.bytes>self.limit and len(self.memory)>1:
             previous,value=self.memory.popitem(last=False);self.bytes-=value.width()*value.height()*4
+            self.changed_sources.add(None)  # eviction can change nearest samples
             self.completed.discard(previous)
             identity=previous.split('-')[0]
             if identity in self.samples:
@@ -410,10 +415,15 @@ class FilmstripCache(QObject):
                         # cache, which answers any clip time. A video decoder
                         # ends after the last frame, so a picture card and the
                         # tiles of a stretched clip stayed empty.
-                        from ..media.animated_gif import GifFrames
-                        frames=GifFrames(source)
-                        try:(w,h,pixels),_start,_end,_index=frames.frame_at(job[2],(128,72))
-                        finally:frames.close()
+                        from ..media.animated_gif import GifFrames, is_still_image, still_tile
+                        tile = still_tile(source) if is_still_image(source) else None
+                        if tile is None:
+                            frames = GifFrames(source)
+                            try:
+                                tile = frames.frame_at(job[2], (128, 72))[0]
+                            finally:
+                                frames.close()
+                        w, h, pixels = tile
                         self.metrics['decoded']+=1;self.refined.add(key)
                         image=QImage(pixels,w,h,w*4,QImage.Format_ARGB32).copy()
                         if priority<4:self._deliver(key,image,generation)
@@ -512,6 +522,12 @@ class FilmstripCache(QObject):
                 except Exception as exc:
                     self.metrics['errors']+=1
                     self._fail(key,exc)
+                    from ..media.animated_gif import is_frame_image
+                    if is_frame_image(job[1]) and not self._cancelled(generation):
+                        try:
+                            self.image_failed.emit(job[1], generation, str(exc))
+                        except RuntimeError:
+                            return
                     if len(self.trace)<4096:self.trace.append(dict(error=str(exc),key=key,generation=generation))
         finally:
             for container,stream in containers.values():container.close()
@@ -565,6 +581,7 @@ class FilmstripCache(QObject):
         if self.closed or job is None:
             return
         if not job.cancelled():
+            self.changed_sources.add(None)
             self._cutout_images[key] = image
             if len(self._cutout_images) > 192:
                 self._cutout_images.popitem(last=False)
@@ -626,6 +643,7 @@ class FilmstripCache(QObject):
             key=('cell',int(pixmap.cacheKey()) if pixmap is not None else empty.rgba(),width,height,dpr,round(float(radius)*4))
             raster=self._cell_rasters.get(key)
             if raster is None and self._suspended:
+                painter.setRenderHints(hints)
                 self._paint_zoom_cell(painter,cell,pixmap,empty,radius);continue
             if raster is None:
                 raster=QPixmap(max(1,round(width*dpr)),max(1,round(height*dpr)))
@@ -651,5 +669,8 @@ class FilmstripCache(QObject):
                     _,previous=self._cell_rasters.popitem(last=False)
                     self._cell_raster_bytes-=previous.width()*previous.height()*4
             else:self._cell_rasters.move_to_end(key)
+            # It has the cell's size already: smoothing would only blur it and let the card
+            # shine through its edges, a little differently in a partial repaint.
+            painter.setRenderHints(QPainter.Antialiasing|QPainter.SmoothPixmapTransform,False)
             painter.drawPixmap(cell,raster,QRectF(raster.rect()))
         painter.restore()

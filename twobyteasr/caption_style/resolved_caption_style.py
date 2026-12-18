@@ -74,13 +74,26 @@ def fit_single_line(text, family, bold, size, spacing, max_width, scale_x,
 
 
 @lru_cache(maxsize=MEASURE_CACHE_SIZE)
-def layout_caption(text,family,bold,size,spacing,max_width,scale_x,weight=0,style_name='',filename='',face_index=0):
+def layout_caption(text,family,bold,size,spacing,max_width,scale_x,weight=0,style_name='',filename='',face_index=0,latin_family=''):
     from PIL import ImageFont
     from .font_metadata import resolve_local_face
     from .caption_text_layout import wrap_caption_text
     face,reason=resolve_local_face(family,weight,style_name,bold,filename,face_index)
     font=_measurement_font(face.file,1000,index=face.index)
-    def measure(value):return (font.getlength(value)/1000*size+max(0,len(value)-1)*spacing)*scale_x
+    def measure(value):
+        return (font.getlength(value)/1000*size+max(0,len(value)-1)*spacing)*scale_x
+    if latin_family:
+        from .caption_font_faces import supported_latin_ranges
+        english, warning = resolve_local_face(latin_family, bold=bold)
+        if not warning.startswith('缺失字体'):
+            latin_font = _measurement_font(english.file,1000,index=english.index)
+            def measure(value):
+                start, advance = 0, 0.
+                for a,b in supported_latin_ranges(value, english):
+                    advance += font.getlength(value[start:a]) + latin_font.getlength(value[a:b])
+                    start = b
+                advance += font.getlength(value[start:])
+                return (advance/1000*size+max(0,len(value)-1)*spacing)*scale_x
     result=wrap_caption_text(text,measure,max_width)
     return face.full_name,not reason,result,(sum(font.getmetrics())/1000*size)
 
@@ -198,7 +211,7 @@ def resolve_caption_style(styles,speakers,cue,recipes,play_res_x=1920,play_res_y
         max_width=min(max_width,max(1,name_width-2*(max(style.outline_width,style.outline2_width)+style.shadow+4)))
     family,loaded,layout,line_height=layout_caption(cue.text,style.font_family,style.bold,
         style.font_size,style.spacing,max_width,style.scale_x/100,
-        style.font_weight,style.font_style_name,style.font_file,style.font_face_index)
+        style.font_weight,style.font_style_name,style.font_file,style.font_face_index,style.latin_font_family)
     text=layout.text;size=style.font_size;width=round(max(layout.widths,default=0),3)
     # Pathological amounts of text retain the existing explicit split flag;
     # the common long-line case wraps without modifying cue data or size.
@@ -223,9 +236,11 @@ def resolve_caption_style(styles,speakers,cue,recipes,play_res_x=1920,play_res_y
     line_ascents = (ascent,) * line_count
     anchor_x = ((style.alignment-1) % 3)/2
     ink_bounds = None
+    from PySide6.QtGui import QGuiApplication
     from .text_marks import layer_marks
-    marks = layer_marks(cue)
-    if marks and not recipe.web_theme:
+    from .caption_font_faces import latin_marks
+    marks = latin_marks(cue.text, style) + list(layer_marks(cue) or ())
+    if marks and not recipe.web_theme and isinstance(QGuiApplication.instance(), QGuiApplication):
         from ..rendering.marked_glyphs import wrap_marked_text
         text,width,line_height,line_count,line_widths,line_heights,line_ascents,ink_bounds = wrap_marked_text(
             cue.text,style,marks,max_width,details=True)

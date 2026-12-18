@@ -132,8 +132,23 @@ class ResidentStill(QWidget):
         self.margin = margin
         self._placement_pending = False
         self.requested_at = requested_at
+        self.fade_start = None
+        self.fade = None
         window.installEventFilter(self)
         self._place()
+
+    def start_entrance(self, rise):
+        from PySide6.QtCore import QVariantAnimation
+        from .motion_tokens import BUNNY_ENTER, easing_curve
+        self.fade_start = time.perf_counter()
+        self.rise = rise
+        self.fade = QVariantAnimation(self)
+        self.fade.setDuration(BUNNY_ENTER.ms)
+        self.fade.setEasingCurve(easing_curve(BUNNY_ENTER))
+        self.fade.setStartValue(0.)
+        self.fade.setEndValue(1.)
+        self.fade.valueChanged.connect(lambda _value: self.update())
+        self.fade.start()
 
     def _place(self):
         self._placement_pending = False
@@ -158,6 +173,10 @@ class ResidentStill(QWidget):
             return
         with QPainter(self) as painter:
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            if self.fade is not None:
+                opacity = self.fade.currentValue()
+                painter.setOpacity(opacity)
+                painter.translate(0, self.rise * (1 - opacity))
             painter.drawPixmap(self.destination, self.art, QRectF(self.art.rect()))
         if self.requested_at is not None:
             from ..diagnostics.editor_diagnostics import record
@@ -245,8 +264,21 @@ class BunnyMascot(QWidget):
         self._timer = FrameTimer(self, FRAME_MS)       # on the shared beat (frame_clock, 2026-11-27)
         self.idle_suppressed = None
         self._timer.timeout.connect(self._animate_frame)
-        from .ui_motion import system_reduced_motion
-        self.reduced_motion = system_reduced_motion()
+        from .ui_motion import reduced_motion, watch_motion
+        self.reduced_motion = reduced_motion()
+        watch_motion(self._motion_changed)
+
+    @Slot(bool)
+    def _motion_changed(self, reduced):
+        self.reduced_motion = reduced
+        if self.life is not None:
+            self.life.rebase()
+        if reduced:
+            self.cancel_entrance()
+            self._timer.stop()
+        elif self.isVisible() and self.available and self._frozen is None and self._layers() is not None:
+            self._timer.start()
+        self.update()
 
     @property
     def available(self) -> bool:
@@ -478,6 +510,18 @@ class BunnyMascot(QWidget):
                           'still_visible': still_visible}
         QTimer.singleShot(round(ENTRANCE_WAIT_S * 1000), self, self.update)
         self.update()
+
+    def cancel_entrance(self):
+        self._entrance_generation += 1
+        if self._entrance is not None:
+            self._entrance = self._entrance_canvas = None
+            self.update()
+
+    def continue_entrance(self, started):
+        # Transfer the placeholder's clock to the layered drawing at handoff.
+        if started is not None and self._entrance is not None:
+            self._entrance.update(started=started, still_visible=False)
+            self.keep_lively(self._entrance['tween'].ms / 1000.)
 
     def entering(self) -> bool:
         return self._entrance is not None

@@ -2285,7 +2285,7 @@ I. **质感优先于发光**：高级感来自材质与工艺而不是亮度—�
    电弧、大面积发光边框、彩虹 conic 金属=廉价科幻 HUD，禁止。
 
 技术契约（违反会被拒收）：
-1. 结构根：环境层写 .wt-stage 的子元素；字幕层写 .wt-cue 的子元素。两层都是绝对定位全屏舞台（1920x1080 基准）。
+1. 结构根：环境层写 .wt-stage 的子元素；字幕层写 .wt-cue 的子元素。两层都是绝对定位全屏舞台（1920x1080 基准）。禁止对 .wt-cue 写 left/bottom/transform，字幕条定位写在自建子元素上。
 2. 占位符：{{text}}=整句文本；{{words}}=逐字 span（推荐，做逐字入场）；{{speaker}}=说话人（为空时用 .tag:empty 隐藏）。
    **{{words}} 必须直接放在行容器（如 .line）里——绝不要再包一层 .wt-w 或任何 span（嵌套双重渲染=糊字，直接拒收）。**
 3. 字体 token（必须消费）：文字样式必须写 font-family: var(--wt-font); font-size: var(--wt-size)。
@@ -2344,7 +2344,7 @@ def request_web_theme_design(project, cue_id, instruction, runtime_settings=None
         deadline_seconds=None, cancel_check=None, stage_callback=None, on_stream_text=None,
         effect_scope='subtitle', request_id='', render_validator=None,
         stage_event_callback=None, resume_design=None, concepts_only=False, reference_frames=(),
-        raw_user_prompt=None,ledger_root=None,candidate_cancel_check=None):
+        raw_user_prompt=None,ledger_root=None,candidate_cancel_check=None,review_checkpoint=None):
     if resume_design and any(c.get('creative_version') for c in resume_design.get('concepts',[])):
         from .caption_creative_pipeline import resume_authored
         return resume_authored(resume_design,instruction,render_validator=render_validator,raw_user_prompt=raw_user_prompt)
@@ -2355,7 +2355,7 @@ def request_web_theme_design(project, cue_id, instruction, runtime_settings=None
             request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,reference_frames=reference_frames,
             raw_user_prompt=raw_user_prompt,ledger_root=ledger_root,deadline_seconds=deadline_seconds,
             on_stream_text=on_stream_text,stage_event_callback=stage_event_callback,effect_scope=effect_scope,
-            candidate_cancel_check=candidate_cancel_check)
+            candidate_cancel_check=candidate_cancel_check,review_checkpoint=review_checkpoint)
     from .web_theme_compiler import compile_theme
     return compile_theme(project,cue_id,instruction,runtime_settings,
         deadline_seconds=deadline_seconds,cancel_check=cancel_check,stage_callback=stage_callback,
@@ -2394,6 +2394,7 @@ def refine_web_theme_design(
             stage_callback(stage)
 
     started = time.monotonic()
+    from . import design_effort
     original = WebThemeDocument.from_dict(dict(theme)).to_dict()
     from .theme_revision_constraints import capture_constraints,enforce_constraints
     constraints=capture_constraints(original,baseline_theme,locked_paths)
@@ -2454,6 +2455,7 @@ def refine_web_theme_design(
         "validation_errors": [],
         "web_theme_source": "",
         "revision_kind": "art_revision" if art_revision else "directed_repair",
+        "thinking": design_effort.sent(settings),
         "before_theme": original,
         "user_constraints": constraints,
     }
@@ -2462,7 +2464,7 @@ def refine_web_theme_design(
     message = ""
     try:
         progress("CONNECTING_PROVIDER")
-        provider = provider_for_stage(settings, "polish")
+        provider = design_effort.wrap(provider_for_stage(settings, "polish"), settings)
         provider_name = str(getattr(provider, "provider_id", "") or "")
         selection = GLOBAL_PROVIDER_REGISTRY.selection(settings, stage="polish")
         if not selection.credential_ready:
@@ -2485,11 +2487,12 @@ def refine_web_theme_design(
         trace['design_skills']=receipt
         system_prompt=REPAIR_SYSTEM
         output_tokens=8192
-        if original.get('motionSpec'):
+        if original.get('motionSpec') or design_effort.sent(settings):
             # A complete authored revision has the same source size/reasoning
             # needs as one generated candidate, even on the animation path.
             from .theme_generation_policy import authored_request_budget
-            output_tokens,_=authored_request_budget(selection.provider,models,candidate_count=1)
+            output_tokens,limits=authored_request_budget(selection.provider,models,candidate_count=1)
+            if deadline_seconds is None:budget=limits.concepts
         if art_revision:
             from .caption_material_direction import MATERIAL_DIRECTION,MOTION_DELIVERY,TEXT_EMPHASIS_DELIVERY
             from .theme_generation_policy import authored_request_budget
@@ -2538,7 +2541,7 @@ def refine_web_theme_design(
 
         attempt_prompt = user_prompt
         last_error = ""
-        for _attempt in (1,):
+        for _attempt in range(1 + min(2, max(0, int(settings.get("models", {}).get("ai_design_max_repair_calls", 2))))):
             if guarded_cancel():
                 if flow_state["stall_triggered"]:
                     raise AIProviderError(
@@ -2549,8 +2552,8 @@ def refine_web_theme_design(
                 raise AIProviderError("主题修改已取消。", category="cancelled")
             if last_error:
                 attempt_prompt = (
-                    f"{user_prompt}\n\n你上一版输出被拒收，唯一原因：{last_error}\n"
-                    "请只修复这一个具体问题，逐字保留上一版的全部创意、场景物件与动画"
+                    f"{user_prompt}\n\n上一版 {str(response_text)[:32000]}\n请按字段修复：{last_error}\n"
+                    "只改有问题的部分，逐字保留上一版的全部创意、场景物件与动画"
                     "（CONCEPT 点名的每个物件一个都不能删），千万不要因此简化或保守化；"
                     "仍按十个 ===分节=== 格式输出完整主题（含 ===APPEARANCE===）。"
                 )
@@ -2617,7 +2620,7 @@ def refine_web_theme_design(
                 from .caption_creative_pipeline import METADATA_REPAIR_SCHEMA
                 def repair_metadata(fields):
                     return provider.complete([{'role':'user','content':'只补全主题名称，输出 {"names":[{"path":"原path","name":"简短名称"}]}。禁止修改任何视觉内容。'+json.dumps(fields,ensure_ascii=False)}],
-                        max_tokens=600,timeout=min(25.,max(.1,budget-(time.monotonic()-started))),
+                        max_tokens=600,timeout=min(25.,max(.1,budget-(time.monotonic()-started))),enable_thinking=False,
                         json_schema=METADATA_REPAIR_SCHEMA,cancel_check=guarded_cancel,stage='studio_web_theme_name_repair')
                 parsed=parse_theme_payload(response_text)
                 parsed['id']=original['id']
@@ -2633,7 +2636,8 @@ def refine_web_theme_design(
                     request_id=original['id'],repair=repair_metadata,cancel_check=guarded_cancel,
                     event=lambda event,fields:trace.setdefault('metadata_events',[]).append(dict(event=event,**fields)))['webTheme']
                 if art_revision:validate_surface_revision(original,parsed)
-                _document = WebThemeDocument.from_dict(parsed)
+                from ..timeline.agent_handoff import preflight_theme
+                _document = WebThemeDocument.from_dict(preflight_theme(parsed))
                 if original.get('motionSpec') and not _document.motion_spec:
                     raise WebThemeValidationError('修改不得丢失原GSAP MotionSpec')
                 from .web_theme import validate_generated_theme

@@ -89,6 +89,27 @@ def _region(before: str, after: str):
     return a, b, c, d
 
 
+@lru_cache(maxsize=1024)
+def noisy_source(source: str, target: str) -> bool:
+    """Reject speech edits in both fresh and stored evidence, even for known terms."""
+    if not _HAN.search(source):
+        return False  # preserve identifiers such as C++ and cross-script spellings
+    if target in source or len(source) > 2 * len(target):
+        return True
+    if _contains_ordinary_word(source, 0, len(source)):
+        return True
+    from .silent_term_harvester import term_sound_score
+    for word, tag, start, end in _posseg(source):
+        if not _function_word(word, tag):
+            continue
+        # A name can share a function character (那维来特) or be misheard
+        # as one (芙宁哪). Do not discard these as sentence fragments.
+        if len(word) == 1 and (target[start:end] == word or term_sound_score(source, target) >= .86):
+            continue
+        return True
+    return False
+
+
 def _clean_pair(before: str, after: str, source: str, target: str, *, explicit: bool) -> bool:
     """Shared gates for any pair (see the module docstring)."""
     from ..subtitle_rules.pronouns import is_pronoun_swap
@@ -97,7 +118,7 @@ def _clean_pair(before: str, after: str, source: str, target: str, *, explicit: 
             or target.strip() != target):
         return False
     left, right = before.find(source), after.find(target)
-    if left < 0 or right < 0:
+    if left < 0 or right < 0 or noisy_source(source, target) or after.count(target) <= before.count(target):
         return False
     return (not _ordinary_language(before, left, left + len(source))
             and not _contains_ordinary_word(after, right, right + len(target)))
@@ -146,7 +167,7 @@ def glossary_pairs(before: str, after: str, canonical_terms) -> list[tuple[str, 
     for term in sorted({str(term) for term in canonical_terms if str(term).strip()}, key=len, reverse=True):
         for match in re.finditer(re.escape(term), after):
             s, e = match.span()
-            if s <= c and d <= e and (c < d or s < c < e or (s <= c <= e and b > a)):
+            if s <= c and d <= e and (c < d or s < c < e):
                 source = before[s:e - delta]
                 if source and source != term:
                     best = (source, term)

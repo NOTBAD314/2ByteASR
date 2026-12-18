@@ -93,7 +93,8 @@ def media_identity_for_task(media_path, context=None, *, selection=None, progres
             # Hash the bytes observed at entry. Following a fast recorder's
             # moving EOF would let a single attempt run indefinitely.
             while done < stat.st_size:
-                if token is not None:
+                # Small inputs already checked cancellation just before reading.
+                if token is not None and (done or signature is not None):
                     token.raise_if_cancelled()
                 chunk = stream.read(min(16 * 1024 * 1024, stat.st_size - done))
                 if not chunk:

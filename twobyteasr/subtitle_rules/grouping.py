@@ -1040,6 +1040,9 @@ def call_grouping_api(
     # Built-in prompts keep their version; the user's guidance adds its digest.
     prompt_language = task_prompt_language()
     prompt_key = grouping_prompt_key(prompt_language)
+    from ..providers.mai_transcribe import uses_fast_requests
+    mai_pause_aware = (prompt_language == "zh"
+                       and uses_fast_requests(get_runtime_context().asr_endpoint_snapshot or {}))
     acoustic_evidence = None
     if prompt_language == "zh":
         from .grouping_acoustics import grouping_acoustic_evidence
@@ -1097,6 +1100,11 @@ def call_grouping_api(
             if not _messages_only:
                 record_run_event('japanese_grouping_candidates', batch_index=batch_index,
                                  **japanese_candidate_set.receipt())
+    if mai_pause_aware:
+        from .grouping_quality import MAI_GROUPING_VERSION
+        request_body["mai_grouping_policy"] = MAI_GROUPING_VERSION
+        prompt += (" MAI 文字里的空格不是时间证据。优先测得的相邻词气口及完整意群；"
+                   "气口不能拆开专名、相当于是、谓语后的抽卡数量或新句开场词。")
     from ..system.task_resources import python_cpu_section
     request_quality = None
     if _quality_enabled():
@@ -1109,6 +1117,7 @@ def call_grouping_api(
                     protected=set(hard_break_offsets) | set(protected_source_offsets),
                     acoustic_evidence=acoustic_evidence)
                 from .ai_boundary_policy import select_model_boundary_domain
+                request_quality.mai_pause_aware = mai_pause_aware
                 select_model_boundary_domain(request_quality)
             request_body["allowed_boundaries"] = request_quality.allowed
             request_body["semantic_required_boundaries"] = sorted(request_quality.semantic_required)
@@ -1191,14 +1200,25 @@ def call_grouping_api(
                         reliable_internal_timing=observed == display_length(segment.text),
                         measured_content_count=observed, content_count=display_length(segment.text),
                         word_bases=sorted({w["basis"] for w in words}))
+    from .grouping_request import uses_flash_grouping
+    wire_body = request_body
+    if (prompt_language == "zh" and "marked_text" in request_body
+            and uses_flash_grouping(snapshot)):
+        from .grouping_request import flash_grouping_request
+        wire_body = flash_grouping_request(request_body, request_quality)
+        prompt += ("\n逐个检查 needs_split 中的区间 [起点,终点)，在区间内部选择足够的‹N›。"
+                   "区间端点不是答案。先按空格、从句和完整动宾结构选点，避免拆开定中短语、助动词和谓语。"
+                   "最后从0开始逐条核对相邻断点间的长度，除不可拆单元外，超限就继续分。")
     messages = [
         {"role": "system", "content": prompt},
-        {"role": "user", "content": json.dumps(request_body, ensure_ascii=False, separators=(',', ':'))},
+        {"role": "user", "content": json.dumps(wire_body, ensure_ascii=False, separators=(',', ':'))},
     ]
     if _messages_only:
         return messages
     record_run_event('grouping_request_contract', batch_index=batch_index,
-        system_prompt=prompt, request_body=request_body)
+        system_prompt=prompt, request_body=request_body,
+        omitted_wire_fields=sorted(request_body.keys() - wire_body.keys()),
+        extra_wire_fields={k: v for k, v in wire_body.items() if request_body.get(k) != v})
 
     def run_child(child, child_id, *, retry_child=False, packed=False):
         from .grouping_contract import GroupingContractError, runtime_task_binding
@@ -1416,6 +1436,7 @@ def call_grouping_api(
                         quality = quality_for_segments(segment_batch, firered_tokens,
                             protected=set(hard_break_offsets) | set(protected_source_offsets),
                             acoustic_evidence=acoustic_evidence)
+                        quality.mai_pause_aware = mai_pause_aware
                         select_model_boundary_domain(quality)
                         if inherited_allowed is not None:
                             quality.allowed = list(inherited_allowed)
@@ -1582,6 +1603,12 @@ def call_grouping_api(
                         parse_status="valid", body_empty=False)
             diag.update(boundary_count=len(boundary_offsets), validator_result="quality_review" if quality_issues else "exact_text_length_semantics_and_boundaries",
                         total_duration_ms=round((time.perf_counter()-attempt_started)*1000, 3), result_origin="fallback" if quality_issues else "ai")
+            if not quality_issues and any(r["origin"] == "local_phrase_alignment" for r in boundary_receipts):
+                diag.update(result_status="local_split", result_origin="mixed")
+                for cue in result:
+                    if cue.grouping_boundary_receipt.get("requires_review") and cue.grouping_origin == "local_phrase_alignment":
+                        add_review_item(cue.start, "断句待复核", "长定语超过字数限制，请确认换行位置。",
+                                        cue.text, priority=1, severity="info", batch_index=batch_index)
             # 2026-10-10: keep the model's own answer next to what local
             # repair and timing made of it (input -> response -> result).
             record_run_event("grouping_trace", batch_index=batch_index, attempt=attempt,
@@ -2067,6 +2094,10 @@ def group_subtitles(
                                        "protected_after": sorted(local_protected),
                                        "source_boundaries": sorted(source_segment_character_offsets(batch))}),
         }
+        from ..providers.mai_transcribe import uses_fast_requests
+        if use_ai and task_prompt_language() == "zh" and uses_fast_requests(owner.asr_endpoint_snapshot or {}):
+            from .grouping_quality import MAI_GROUPING_VERSION
+            dependency["mai_grouping_policy"] = MAI_GROUPING_VERSION
         jobs.append((index, speaker, batch, dependency, local_fast))
     quality_budget.register_batches(index for index, *_ in jobs)
     fallback_reasons = {}
@@ -2424,6 +2455,7 @@ def group_subtitles(
     grouped = GroupedBatchResult(cues, origin=origin, validated=all_validated,data_validated=True,
         source_fingerprint=capture_grouping_source(ordered_segments).fingerprint,
         result_status='unresolved' if final_quality_issues or any(getattr(v,'result_status','')=='unresolved' for v in results.values())
+            else 'local_split' if all_validated and any(getattr(v, 'result_status', '') == 'local_split' for v in results.values())
             else 'ai_targeted_correction' if any(getattr(v,'result_status','')=='ai_targeted_correction' for v in results.values())
             else 'ai_accepted' if all_validated else 'unresolved' if use_ai else 'local')
     grouped.pending_ranges = pending

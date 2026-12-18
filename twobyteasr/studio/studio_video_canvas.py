@@ -66,6 +66,7 @@ class MpvCanvas(
     workshop_requested = Signal(str)
     _initial_player_ready = Signal(object, object, str)
     _player_recovered = Signal(object, object, str)
+    _seek_frame_ready = Signal(object, int)
 
     def __init__(self, parent=None, *, studio_owner=None):
         super().__init__(parent)
@@ -226,6 +227,14 @@ class MpvCanvas(
         self._sync_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._sync_timer.setInterval(150)
         self._sync_timer.timeout.connect(self._reconcile_position)
+        self._seek_frame_ready.connect(self._settle_observed_seek, Qt.ConnectionType.QueuedConnection)
+
+    def _settle_observed_seek(self, controller, generation):
+        # The actor has the actual picture. Consume it on the GUI thread
+        # without waiting out another timer period or doing synchronous IPC.
+        if (self.controller is controller and self._playback_clock.generation == generation
+                and self._playback_clock.exact_seek_pending and not getattr(self, '_closing', False)):
+            self._reconcile_position()
 
     def _caption_press(self):
         """The page's press-to-drag controller; None for source monitors."""
@@ -395,6 +404,7 @@ class MpvCanvas(
             if current and error:self.error.emit(error)
             return
         self.controller = controller
+        self._apply_preview_scale()
         self._playback_source_dead = False
         self._native_subtitle_visibility_controller = None
         self._request_native_region_sync(recheck=True)

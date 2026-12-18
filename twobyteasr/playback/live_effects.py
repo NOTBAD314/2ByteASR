@@ -6,6 +6,11 @@ full size by the CPU engine, the reference the GPU programs are tested against (
 
 While a film plays, a picture that would take too long is drawn at 1/2 or 1/4 and enlarged by the canvas,
 like the playback resolution of other editors. A paused picture is always drawn at full size.
+
+2026-12-18 (user: transitions flickered): the first GPU picture of new effects includes setting the programs up and
+is not a measurement (it made the next pictures half size, then full size again a moment later). A transition keeps
+one size until it ends, so it never sharpens or blurs half way: the size already measured for these effects, or else
+the first size, until a few pictures have been measured (the middle one decides, once).
 """
 from __future__ import annotations
 
@@ -21,6 +26,8 @@ from .video_effects_catalog import CATALOG
 
 BUDGET_MS = 14.         # of the 16.7 ms between two pictures of a 60 fps film, a little is for the canvas itself
 SCALES = (1., .5, .25)
+SETTLE = 3              # pictures measured before a transition seen for the first time settles on its size
+HOLD_GAP_S = .5         # a transition not drawn for this long has ended: the next one settles afresh
 _HISTORY = 'before'
 
 
@@ -68,17 +75,40 @@ class LiveEffects:
         self.route = ''
         self.drawn = {'gpu': 0, 'cpu': 0}
         self.quality_losses = 0
+        self.held = {}              # (route, effects) of a transition -> [pictures, kept scale, last drawn, costs]
 
     def _choose(self, route, signature):
         if not self.playing:
             return 1.
+        held = self.held.get((route, signature))
+        if held is not None and held[1] is not None and perf_counter() - held[2] < HOLD_GAP_S:
+            return held[1]
         cost = self.costs.get((route, signature))
         if cost is None:            # the first picture decides: a GPU is fast enough until measured otherwise
             return 1. if route == 'gpu' else .5
+        return self._fitting(cost)
+
+    @staticmethod
+    def _fitting(cost):
         return next((scale for scale in SCALES if cost*scale*scale <= BUDGET_MS), SCALES[-1])
 
-    def _measured(self, route, signature, scale, milliseconds):
+    def _measured(self, route, signature, scale, milliseconds, transition=False):
         key, cost = (route, signature), milliseconds/(scale*scale)
+        if transition and self.playing:
+            now, held = perf_counter(), self.held.get(key)
+            if held is None or now - held[2] >= HOLD_GAP_S:
+                known = self.costs.get(key)
+                held = self.held[key] = [0, None if known is None else self._fitting(known), now, []]
+                if len(self.held) > 64:
+                    self.held = {key: held}
+            held[0], held[2] = held[0] + 1, now
+            if held[1] is None:     # seen for the first time: it stays at the first size while measured
+                if held[0] > 1 or route != 'gpu':       # the first GPU picture also set the programs up
+                    held[3].append(cost)
+                if len(held[3]) >= SETTLE:
+                    settled = sorted(held[3])[len(held[3]) // 2]
+                    held[1], self.costs[key] = self._fitting(settled), settled
+                return
         old = self.costs.get(key)
         if old is None and len(self.costs) > 64:
             self.costs.clear()
@@ -106,7 +136,7 @@ class LiveEffects:
             self.quality_losses += 1
         if result is None:
             route, result = 'cpu', self._cpu(small, stage, canvas, before)
-        self._measured(route, signature, scale, (perf_counter()-started)*1000)
+        self._measured(route, signature, scale, (perf_counter()-started)*1000, transition=bool(look))
         self.scale, self.route = scale, route
         self.drawn[route] += 1
         return result

@@ -313,10 +313,16 @@ class SegmentedControl(QFrame):
 
     def sync(self, *_):
         current = self.combo.currentIndex()
+        before = [button.isChecked() for button in self.buttons]
         for index, button in enumerate(self.buttons):
             button.blockSignals(True)
             button.setChecked(index == current)
             button.blockSignals(False)
+        for was, button in zip(before, self.buttons):
+            if was != button.isChecked():
+                # The heavy face of the chosen word is a rule Qt reads only while polishing, and the re-polish
+                # hangs on ``toggled``, blocked above (2026-12-17, user: 视频＋字幕 stayed lit beside 仅音频).
+                _repolish(button)
 
     def _picked(self, index: int):
         if index != self.combo.currentIndex():

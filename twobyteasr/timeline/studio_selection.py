@@ -8,6 +8,8 @@ class ClipSelection:
     audio_ids: set[str] = field(default_factory=set)
     cue_ids: set[str] = field(default_factory=set)
     subtitle_layer: str = 'original'
+    # Alt+click (2026-12-18): only the clicked picture or sound, its linked partner stays where it is.
+    alone: bool = False
 
     @property
     def count(self):
@@ -20,18 +22,19 @@ def expand_linked_selection(project, selection):
     audio = {c.id:(t,c) for t in project.audio_tracks for c in t.clips}
     linked_groups = {g.id for g in project.av_track_groups if g.linked}
     selection.video_ids = {key for key in selection.video_ids if key in video and not video_track_locked(project,video[key][0])}
-    blocked_audio={c.id for t,c in audio.values() if c.link_group_id in linked_groups
-        and c.linked_video_clip_id in video and video_track_locked(project,video[c.linked_video_clip_id][0])}
-    selection.audio_ids = {key for key in selection.audio_ids if key in audio and not audio[key][0].locked and key not in blocked_audio}
-    for track, clip in audio.values():
-        if clip.link_group_id not in linked_groups or not clip.linked_video_clip_id:
-            continue
-        if clip.linked_video_clip_id in selection.video_ids and not track.locked:
-            selection.audio_ids.add(clip.id)
-        if clip.id in selection.audio_ids and clip.linked_video_clip_id in video:
-            owner = video[clip.linked_video_clip_id][0]
-            if not video_track_locked(project, owner):
-                selection.video_ids.add(clip.linked_video_clip_id)
+    if selection.alone:
+        selection.audio_ids = {key for key in selection.audio_ids if key in audio and not audio[key][0].locked}
+        return selection
+    # Follower streams have a clip reference but deliberately no link_group_id.
+    # Resolve owners before partners so clicking the last stream also selects the first.
+    partners = {c.id: c.linked_video_clip_id for track, c in audio.values()
+                if not track.locked and (c.link_group_id in linked_groups or track.stream_ordinal >= 0)
+                and c.linked_video_clip_id in video}
+    selection.audio_ids = {key for key in selection.audio_ids if key in audio and not audio[key][0].locked}
+    selection.video_ids.update(partners[key] for key in selection.audio_ids if key in partners)
+    selection.video_ids = {key for key in selection.video_ids if not video_track_locked(project, video[key][0])}
+    selection.audio_ids.difference_update(key for key, owner in partners.items() if owner not in selection.video_ids)
+    selection.audio_ids.update(key for key, owner in partners.items() if owner in selection.video_ids)
     return selection
 
 
@@ -40,7 +43,7 @@ def remove_linked_selection(project,selection,media,clip_id):
     getattr(selection,{'video':'video_ids','audio':'audio_ids','subtitle':'cue_ids'}[media]).discard(clip_id)
     if media=='subtitle':return selection
     linked_groups={g.id for g in project.av_track_groups if g.linked}
-    audio=[c for t in project.audio_tracks for c in t.clips if c.link_group_id in linked_groups]
+    audio=[c for t in project.audio_tracks for c in t.clips if c.link_group_id in linked_groups or t.stream_ordinal >= 0]
     video_id=clip_id if media=='video' else next((c.linked_video_clip_id for c in audio if c.id==clip_id),'')
     if video_id:
         selection.video_ids.discard(video_id)
@@ -143,6 +146,8 @@ def delete_selection_command(project, selection, *, page=None, locked_speakers=(
             raise ValueError('没有可删除的未锁定字幕')
         return delete_cues_command(project, targets, getattr(page, '_changed', None))
     working=_working_copy(project)
+    if selection.alone:
+        _release_kept_partners(working, selection)
     for track in working.video_tracks:
         if not video_track_locked(project,track):
             track.clips=[c for c in track.clips if c.id not in selection.video_ids]
@@ -153,12 +158,35 @@ def delete_selection_command(project, selection, *, page=None, locked_speakers=(
     return _finalize_edit(project,working,'删除选中片段',page=page,locked_speakers=locked_speakers)
 
 
+def _release_kept_partners(working, selection):
+    """Deleting one half of a linked clip keeps the other half as its own clip, as 「分离音频」 would."""
+    import uuid
+    linked_groups = {g.id for g in working.av_track_groups if g.linked}
+    videos = {c.id: c for t in working.video_tracks for c in t.clips}
+    for track in working.audio_tracks:
+        for sound in track.clips:
+            owner = videos.get(sound.linked_video_clip_id)
+            if owner is None or (sound.link_group_id not in linked_groups and track.stream_ordinal < 0):
+                continue
+            keep_sound = owner.id in selection.video_ids and sound.id not in selection.audio_ids
+            keep_picture = sound.id in selection.audio_ids and owner.id not in selection.video_ids
+            if not (keep_sound or keep_picture):
+                continue
+            if track.stream_ordinal >= 0 or any(t.stream_ordinal >= 0 and any(
+                    c.linked_video_clip_id == owner.id for c in t.clips) for t in working.audio_tracks):
+                raise ValueError('多音轨素材暂不支持只删画面或只删声音')
+            owner.audio_enabled = False
+            if keep_sound:
+                sound.id = 'audio-' + uuid.uuid4().hex[:12]
+                sound.linked_video_clip_id = ''
+                sound.link_group_id = ''
+
+
 def copy_selection_command(project, selection, delta_ms, *, page=None, locked_speakers=()):
     """Duplicate a rigid selection with fresh IDs and remapped linked audio."""
     import copy
-    import uuid
-    from .studio_clip_edit import _working_copy, _finalize_edit
-    from .studio_caption_timeline import KEY, shift_caption, locked_caption_speakers
+    from .studio_clip_edit import _working_copy
+    from .studio_caption_timeline import locked_caption_speakers
 
     locked_speakers = locked_caption_speakers(project, page, locked_speakers)
 
@@ -167,6 +195,16 @@ def copy_selection_command(project, selection, delta_ms, *, page=None, locked_sp
     videos = [(t, c) for t in working.video_tracks for c in t.clips if c.id in selection.video_ids]
     audios = [(t, c) for t in working.audio_tracks for c in t.clips if c.id in selection.audio_ids]
     cues = [c for c in working.cues if c.id in selection.cue_ids and c.speaker_id not in locked_speakers]
+    return _duplicate(project, working, videos, audios, cues, delta_ms, page, locked_speakers)
+
+
+def _duplicate(project, working, videos, audios, cues, delta_ms, page, locked_speakers, snapshot=None):
+    # Drag-copy and clipboard paste share ID remapping, caption receipts and
+    # a single validated undo record. A clipboard does not follow live edits.
+    import copy
+    import uuid
+    from .studio_clip_edit import _finalize_edit
+    from .studio_caption_timeline import KEY, shift_caption
     starts = [c.timeline_in_ms for t, c in videos + audios] + [c.start_ms for c in cues]
     if not starts:
         raise ValueError('没有可复制的未锁定片段')
@@ -202,8 +240,9 @@ def copy_selection_command(project, selection, delta_ms, *, page=None, locked_sp
     for cue in cues:
         clone = copy.deepcopy(cue)
         clone.id = f'cue-{uuid.uuid4().hex[:12]}'
-        if cue.id in receipts:
-            receipts[clone.id] = copy.deepcopy(receipts[cue.id])
+        source_receipts = snapshot.receipts if snapshot is not None else receipts
+        if cue.id in source_receipts:
+            receipts[clone.id] = copy.deepcopy(source_receipts[cue.id])
             receipts[clone.id].update(parenting.remap({parenting.KEY: receipts[clone.id].get(parenting.KEY)}, video_ids))
         shift_caption(working, clone, delta)
         working.cues.append(clone)
@@ -212,11 +251,19 @@ def copy_selection_command(project, selection, delta_ms, *, page=None, locked_sp
     for track in working.video_tracks + working.audio_tracks:
         track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
     working.cues.sort(key=lambda c: (c.start_ms, c.id))
-    command = _finalize_edit(project, working, '复制选中片段', page=page, locked_speakers=locked_speakers)
+    label = '粘贴选中片段' if snapshot is not None else '复制选中片段'
+    if snapshot is not None:
+        from .studio_clip_edit import _check_collisions
+        for track in working.audio_tracks:
+            before = next((a for a in project.audio_tracks if a.id == track.id), None)
+            if before is not None:
+                _check_collisions(before, track)
+    command = _finalize_edit(project, working, label, page=page, locked_speakers=locked_speakers)
     if copied_cues:
         from ..subtitle_rules.subtitle_translation import _migrated_container
         from .caption_copy_command import _remap
-        records = (_migrated_container(project.generation_metadata, project.cues)[0] or {}).get('records', {})
+        records = (snapshot.translations if snapshot is not None else
+                   (_migrated_container(project.generation_metadata, project.cues)[0] or {}).get('records', {}))
         splice = command.caption_translations
         for parent, clone in copied_cues.items():
             if parent in records:

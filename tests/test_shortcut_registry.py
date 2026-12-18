@@ -56,15 +56,15 @@ def test_conflicts_follow_scopes(qapp):
     notes = [c for c in reg.conflicts(values) if not c.blocking]
     assert any({c.first, c.second} == {"play_pause", "review_play_context"} for c in notes)
     # Different pages may share a combination.
-    assert values["home.search"] == values["quick_palette"] == "Ctrl+P"
+    assert values["home.choose_media"] == values["open_project"] == "Ctrl+O"
     # App-wide keys clash with everything.
     assert reg.blocking_conflicts(dict(values, save="Ctrl+0"))
 
 
 def test_stored_values_migrate_and_new_defaults_never_steal(qapp):
     migrated, _ = reg.load_values({'split_at_playhead': 'Ctrl+K', 'add_marker': 'Shift+M'}, 'win32')
-    assert (migrated['split_at_playhead'], migrated['quick_palette'], migrated['add_marker']) == ('Ctrl+K', 'Ctrl+P', 'M')
-    custom, unbound = reg.load_values({'split_at_playhead': 'Alt+B', 'next_cue': 'Ctrl+P'}, 'win32')
+    assert (migrated['split_at_playhead'], migrated['quick_palette'], migrated['add_marker']) == ('Ctrl+K', 'Ctrl+Space', 'M')
+    custom, unbound = reg.load_values({'split_at_playhead': 'Alt+B', 'next_cue': 'Ctrl+P', 'previous_cue': 'Ctrl+Space'}, 'win32')
     assert custom['split_at_playhead'] == 'Alt+B' and 'quick_palette' in unbound
     stored = {"merge_tool": "M", "reasr_review": "R", "toggle_review": "Shift+R", "edit_review": "E",
               "confirm_next_review": "Ctrl+Enter", "track_gain": "Ctrl+A"}
@@ -79,11 +79,11 @@ def test_ctrl_k_returns_to_the_cut_once_and_keeps_chosen_keys(qapp, tmp_path, mo
     # 2026-12-04: stored copies of the previous defaults follow the new ones.
     old = {'split_at_playhead': 'Ctrl+Alt+K', 'quick_palette': 'Ctrl+K', 'home.search': 'Ctrl+K'}
     values, unbound = reg.load_values(old, 'win32')
-    assert (values['split_at_playhead'], values['quick_palette'], values['home.search']) == ('Ctrl+K', 'Ctrl+P', 'Ctrl+P')
+    assert (values['split_at_playhead'], values['quick_palette'], values['home.search']) == ('Ctrl+K', 'Ctrl+Space', 'Ctrl+P')
     assert not unbound
     # A key the user chose stays; only the old default of the other one moves.
     values, _ = reg.load_values({'split_at_playhead': 'Alt+B', 'quick_palette': 'Ctrl+K'}, 'win32')
-    assert (values['split_at_playhead'], values['quick_palette']) == ('Alt+B', 'Ctrl+P')
+    assert (values['split_at_playhead'], values['quick_palette']) == ('Alt+B', 'Ctrl+Space')
     # After a save the marker keeps a later deliberate choice of the old keys.
     path = tmp_path / 'settings.json'
     monkeypatch.setattr(reg, 'settings_path', lambda: path)
@@ -129,7 +129,7 @@ def _dispatch_page(**overrides):
     callbacks["select_all"] = lambda: False  # nothing focused that can select
     page = SimpleNamespace(
         project=None,
-        _editing_has_focus=lambda: False, _studio_ime_composing=False, _review_mode=False,
+        _editing_has_focus=lambda: False, _focus_owns_key=lambda _:False, _studio_ime_composing=False, _review_mode=False,
         timeline=SimpleNamespace(cancel_selection_gesture=lambda: False),
         _interaction_runtime_audit=SimpleNamespace(measure=lambda name: __import__("contextlib").nullcontext()),
         _command_callbacks=callbacks, _CONTEXTUAL_SHORTCUTS=SubtitleStudioPage._CONTEXTUAL_SHORTCUTS,
@@ -140,6 +140,7 @@ def _dispatch_page(**overrides):
             page._shortcut_lookup.setdefault(values[action.id], action.id)
         elif action.scope == "studio.review":
             page._review_shortcut_lookup.setdefault(values[action.id], action.id)
+    page._run_shortcut_callback = SubtitleStudioPage._run_shortcut_callback.__get__(page)
     page.__dict__.update(overrides)
     dispatch = lambda sequence: SubtitleStudioPage._dispatch_shortcut_sequence(page, sequence)
     return page, dispatch, calls

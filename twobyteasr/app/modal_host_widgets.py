@@ -10,7 +10,7 @@ import time
 
 from PySide6.QtCore import QEvent, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QFrame, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QWidget
 
 from ..design.main_ui_dialogs import DialogSurface
 from .main_ui_helpers import _active_theme_definition, GUI_PROFILE_ENABLED
@@ -101,6 +101,7 @@ class ModalHost(QFrame):
         self._animate_card = False
         self._handoff = False
         self._card_motion = None
+        self._card_flight = None           # the same, played by the compositor (design.panel_flight)
         self._on_closed = None
         self._click_ts: float | None = None
 
@@ -153,7 +154,7 @@ class ModalHost(QFrame):
 
     def _backdrop_pressed(self, e):
         e.accept()
-        if not self.card.geometry().contains(e.position().toPoint()):
+        if self._card_flight is None and not self.card.geometry().contains(e.position().toPoint()):
             self._request_close()
 
     def _request_close(self):
@@ -161,6 +162,8 @@ class ModalHost(QFrame):
             return
         # Record close click time for real desktop "close click → dialog gone" measurement.
         self._close_click_ts = time.perf_counter() if GUI_PROFILE_ENABLED else None
+        if self._fly_away():
+            return
         if self._animate_card and self.card.isVisible():
             motion = self._card_motion or self._new_card_motion()
             if motion is not None:
@@ -169,6 +172,53 @@ class ModalHost(QFrame):
                 motion.close(0, on_closed=self._finish_close)
                 return
         self._finish_close()
+
+    def _land_card(self):
+        flight, self._card_flight = self._card_flight, None
+        if flight is not None:
+            flight.finish()
+
+    def _fly_away(self) -> bool:
+        """Close with the compositor's motion: the result is delivered at once, the picture leaves by itself."""
+        from ..design import panel_flight
+        if not self.card.isVisible() or not panel_flight.usable():
+            return False
+        self._land_card()
+        try:
+            leaving = panel_flight.CardLeaving(self.card, _active_theme_definition().app_background, self.backdrop.alpha)
+        except (OSError, RuntimeError):
+            return False
+        # A caller that puts its own content back here does so first, so the dim never lifts in between.
+        callback = None
+        if not self._handoff:
+            callback, self._on_closed = self._on_closed, None
+        try:
+            self._finish_close()
+            window = self.window()
+            window.repaint()                   # the page without the card, under the held picture
+        finally:
+            leaving.go(dim=not self.isVisible())
+        if callback is not None:
+            try:
+                callback()
+            except Exception:
+                pass
+        return True
+
+    def _fly_in(self, shown_before, under) -> bool:
+        from ..design import panel_flight
+        if not panel_flight.usable():
+            return False
+        def retired(flight):
+            if self._card_flight is flight:
+                self._card_flight = None
+        origin = None
+        motion = getattr(QApplication.instance(), '_dialog_motion', None)
+        pressed = motion._origin() if motion is not None else None
+        if pressed is not None and not shown_before:
+            origin = panel_flight.native_rect(pressed, self.screen())
+        self._card_flight = flight = panel_flight.PanelFlight(panel_flight.CardPanel(self.card), retired)
+        return flight.open(origin, under=under)
 
     def _new_card_motion(self):
         from ..design.transitions import _frame_ms, enabled
@@ -237,6 +287,7 @@ class ModalHost(QFrame):
         one comes back); the dim stays up between the two.
         """
         self.backdrop.release()
+        self._land_card()
         if self._card_motion is not None:
             closing = self._card_motion.result is not None
             self._card_motion.finish(cancelled=True)
@@ -312,7 +363,13 @@ class ModalHost(QFrame):
             self.setGeometry(self.card.geometry())
 
         held = None
-        if animate_card and parent is not None and not self.isVisible():
+        shown_before = self.isVisible()
+        under = None
+        from ..design import panel_flight
+        flies = self.window().isVisible() and not self.window().isMinimized() and panel_flight.usable()
+        if flies and not shown_before and parent is not None and not self._native_surface_under(parent):
+            under = panel_flight.window_picture(self.window())      # the window without the dim: it fades off it
+        if animate_card and not flies and parent is not None and not self.isVisible():
             from ..design.transitions import enabled
             # Home's page stack is a native QWidget, not an external video.
             # Rendering that Qt tree once also excludes the floating mascot HWND.
@@ -320,6 +377,7 @@ class ModalHost(QFrame):
                 held = parent.grab(parent.rect())
 
         # Card is already at its final geometry and remains fully opaque.
+        flies = flies and (animate_card or not shown_before) and self._fly_in(shown_before, under)
         self.show()
         self.card.show()
 
@@ -333,7 +391,7 @@ class ModalHost(QFrame):
         self.card.raise_()
         self.raise_()
 
-        if animate_card:
+        if animate_card and not flies:
             motion = self._new_card_motion()
             if motion is not None:
                 if held is not None:
@@ -399,6 +457,7 @@ class ModalHost(QFrame):
             self.card.style().polish(self.card)
 
     def hide_content(self):
+        self._land_card()
         if self._card_motion is not None:
             self._card_motion.finish(cancelled=True)
         self._animate_card = False
@@ -451,6 +510,8 @@ class ModalHost(QFrame):
             self._current_content = None
 
     def resize_to_parent(self):
+        if self.parentWidget() is not None and self.size() != self.parentWidget().size():
+            self._land_card()
         if self.parentWidget() is not None and self.size() != self.parentWidget().size():
             self.backdrop.release()
         parent = self.parentWidget()

@@ -40,7 +40,7 @@ from ..timeline.clip_time_mapper import project_to_source, source_to_project
 from ..timeline.selection_scope import SelectionScope
 from ..timeline.studio_clip_edit import video_track_locked
 from . import puppet_session
-from .media_clip_folder import clip_shape, fold_rect
+from .media_clip_folder import card_band, clip_shape, fold_rect
 from .puppet_canvas_tools import BOUND, PART_COLOURS, tool_name
 from .shape_card_widgets import look as card_look
 from .studio_track_header import CARD_INSET, header_card_color
@@ -654,7 +654,7 @@ class PuppetRows(QObject):
         left, right = timeline._time_to_x(clip.timeline_in_ms), timeline._time_to_x(clip.timeline_out_ms)
         if row is None or not has_puppet(clip.effects) or right < timeline.TRACK_HEADER_WIDTH or left > timeline._content_right():
             return QRectF()
-        shape = clip_shape(left, right, row.top() + 4, row.height() - 8, timeline.TRACK_HEADER_WIDTH, timeline._content_right())
+        shape = clip_shape(left, right, *card_band(row), timeline.TRACK_HEADER_WIDTH, timeline._content_right())
         return fold_rect(shape.body, timeline.TRACK_HEADER_WIDTH, timeline._content_right())
 
     def _arrow_at(self, point):

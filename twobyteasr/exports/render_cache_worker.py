@@ -24,6 +24,7 @@ def available(folder, key, frames, codec=EXACT):
         note = json.loads(path.with_suffix('.json').read_bytes())
         stat=path.stat()
         if (note['key']==key and note['frames']==frames and note['quality_ok']
+                and (codec == EXACT or note.get('codec') == codec.identity)
                 and stat.st_size==note['bytes']>0 and stat.st_mtime_ns==note['media_mtime_ns']):
             return path
     except (OSError, ValueError, KeyError, TypeError):
@@ -100,6 +101,44 @@ def write_chunk(folder, chunk, renderer, stop, codec=EXACT, *, admit=None):
         finally:staging.close()
 
 
+def _preview_formats(preferred):
+    """A receipt describes an encoded block, never the current device."""
+    from dataclasses import replace
+    from .render_cache_codec import CANDIDATES
+    formats = []
+    if preferred and preferred != EXACT:
+        formats.append(preferred)
+    for candidate in CANDIDATES:
+        for backend in ("nvdec-copy", "d3d11va-copy", "vaapi-copy", "videotoolbox-copy"):
+            codec = replace(candidate, mpv_hwdec=backend)
+            if codec not in formats:
+                formats.append(codec)
+    return formats
+
+
+def _preview_block(root, chunk, formats, stop, files):
+    """Match only receipts keyed by this exact project's frame program."""
+    from dataclasses import replace
+    from hashlib import sha256
+    from .render_chunks import encoded
+    if chunk.key:
+        body = encoded(chunk.program)
+        for i, codec in enumerate(formats):
+            if stop():
+                break
+            if not i:
+                key = chunk.key
+            else:
+                renderer = engine() + '|' + json.dumps(codec.identity, sort_keys=True)
+                key = sha256(b'[' + encoded(renderer) + b',' + body + b']').hexdigest()
+            if key not in files:
+                continue
+            path = available(root, key, chunk.frames, codec)
+            if path:
+                return replace(chunk, key=key), codec, path
+    return chunk, formats[0], None
+
+
 def run(request, output, stop, *, yield_after_block=lambda: False):
     """Report the blocks the work area already has, then render the missing ones.
 
@@ -130,11 +169,38 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
     graph['video_tracks'] = export_tracks(graph['video_tracks'],graph['media_pool'])
     root = studio_data_root()/'render-cache'
     lookup=bool(request.get('lookup'))
-    codec=(stated(request.get('codec')) if lookup else None) or select(request.get('profile','preview'),stop)
+    formats = []
+    if lookup:
+        if stop():
+            return
+        if request.get('profile') == 'exact':
+            codec = EXACT
+        else:
+            formats = _preview_formats(stated(request.get('codec')))
+            codec = formats[0]
+    else:
+        codec = select(request.get('profile','preview'),stop)
     renderer=engine() if codec==EXACT else engine()+'|'+json.dumps(codec.identity,sort_keys=True)
     tags=dict(profile='exact' if codec==EXACT else 'preview',hwdec=codec.mpv_hwdec,encoder=codec.encoder)
-    output(dict(codec_info=tags))
-    pending = list(chunks(graph,*request['range'],renderer))
+    # Only a session's verified codec is a valid hint for future requests.
+    # A cold lookup leaves device negotiation to the follower on this machine.
+    if not formats or stated(request.get('codec')) == codec:
+        output(dict(codec_info=tags))
+    formats_by_frame = {}
+    if formats:
+        # Avoid 12 failed disk opens per chunk in a long project.
+        files = set()
+        for receipt in root.glob('??/*.preview.json'):
+            if stop():
+                return
+            files.add(receipt.name.removesuffix('.preview.json'))
+        if not files:
+            return
+    pending = []
+    for chunk in chunks(graph, *request['range'], renderer):
+        if stop():
+            return
+        pending.append(chunk)
     start = request['position']*Fraction(str(graph['fps']))/1000
     slow = set(request.get('slow',()))
     pending.sort(key=lambda c: (c.first not in slow, c.first+c.frames <= start, abs(c.first-start)))
@@ -154,7 +220,13 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
     for chunk in pending:
         if stop():
             break
-        path = available(root,chunk.key,chunk.frames,codec) if chunk.key else None
+        if formats:
+            chunk, actual, path = _preview_block(root, chunk, formats, stop, files)
+            hardware = actual.mpv_hwdec if actual == stated(request.get('codec')) else ''
+            tags = dict(profile='preview', hwdec=hardware, encoder=actual.encoder)
+            formats_by_frame[chunk.first] = tags
+        else:
+            path = available(root,chunk.key,chunk.frames,codec) if chunk.key else None
         estimate=estimates[chunk.first]=estimated_cost(chunk.program['rows'],costs)
         wanted=chunk.first in slow or needed(chunk.first,chunk.frames,estimate,bad,good)
         row=dict(**tags,estimate=estimate,first=chunk.first, frames=chunk.frames, key=chunk.key, path=str(path) if path else '',
@@ -162,9 +234,10 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
         if lookup:known.append(row)
         else:output(row)
         if path:
-            from ..storage.storage_service import register_cache
-            for file in (path,path.with_suffix('.json')):
-                register_cache(file,'render',producer='studio_render_cache')
+            if not lookup:
+                from ..storage.storage_service import register_cache
+                for file in (path,path.with_suffix('.json')):
+                    register_cache(file,'render',producer='studio_render_cache')
             ready[chunk.first] = chunk
             keep.add(chunk.key)
         if not path and chunk.key and not lookup and (not request.get('automatic') or wanted):
@@ -204,7 +277,8 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
     from ..storage.storage_service import register_cache
     groups = []
     for c in sorted(ready.values(),key=lambda c:c.first):
-        if not groups or groups[-1][-1].first+groups[-1][-1].frames != c.first:
+        if (not groups or groups[-1][-1].first+groups[-1][-1].frames != c.first
+                or formats_by_frame.get(c.first) != formats_by_frame.get(groups[-1][-1].first)):
             groups.append([])
         groups[-1].append(c)
     for group in groups:
@@ -216,8 +290,15 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
             f'file {c.key[:2]}/{c.key}{suffix}\nduration {float(c.frames/fps):.12f}\n' for c in group)
         key = sha256(body.encode('ascii')).hexdigest()
         path = root/(key+('.ffconcat' if codec==EXACT else '.preview.ffconcat'))
-        register_cache(path,'render',producer='studio_render_run')
-        if not path.exists():
+        if lookup:
+            try:
+                if path.read_bytes() != body.encode('ascii'):
+                    continue
+            except OSError:
+                continue
+        else:
+            register_cache(path,'render',producer='studio_render_run')
+        if not lookup and not path.exists():
             temp = root/(uuid.uuid4().hex+'.partial')
             try:
                 temp.write_bytes(body.encode('ascii'))
@@ -227,7 +308,7 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
                 continue
             finally:
                 temp.unlink(missing_ok=True)
-        output(dict(**tags,run=True,path=str(path),first=group[0].first,key=key,
+        output(dict(**formats_by_frame.get(group[0].first, tags),run=True,path=str(path),first=group[0].first,key=key,
                     end=group[-1].first+group[-1].frames,starts=[c.first for c in group]))
 
 

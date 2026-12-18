@@ -39,6 +39,10 @@ def dependency(context):
             'output': context.subtitle_output, 'translation': context.translation_script,
             'script': context.chinese_script, 'glossary': (context.glossary_snapshot.to_dict()
                 if context.glossary_snapshot is not None else {})}
+    from . import mai_boundaries
+    if mai_boundaries.enabled(context, subtitle_core):
+        dependency['rules']['timing'] = [dependency['rules']['timing'], mai_boundaries.PAUSE_VERSION,
+                                         mai_boundaries.DISPLAY_VERSION]
     if switches.get('enable_ai_polish', True):
         from .polish_input_windows import MAX_SECONDS, MAX_CHARACTERS
         dependency['rules']['polish_input_limits'] = [MAX_SECONDS, MAX_CHARACTERS]

@@ -257,7 +257,11 @@ def instance_layout(snapshots, *, enabled=True, bounds_for=None):
 
 
 def component_index_key(project, revision):
-    return (project.project_id, revision.mapping_revision, revision.visual_revision,
+    # Independent captions keep project time across a media-only edit.
+    # Timing, content, styles and receipt changes all advance visual_revision.
+    # Source-clock captions still depend on every new sequence mapping.
+    mapping = None if getattr(project, 'render_settings', {}).get('_cue_domain') == 'timeline' else revision.mapping_revision
+    return (project.project_id, mapping, revision.visual_revision,
             tuple(sorted(project.studio_state.get('subtitle_track_visibility', {}).items())),
             tuple(s.id for s in project.speakers if getattr(s, 'hidden', False)))
 

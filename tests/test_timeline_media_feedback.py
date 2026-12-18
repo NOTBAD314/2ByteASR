@@ -145,9 +145,12 @@ def test_viewport_edge_is_not_a_real_clip_edge(timeline):
     assert t._media_edge_at(pos) is None
 
 
-def test_narrow_clip_nearest_edge(timeline):
+def test_narrow_clip_has_no_edge_until_zoomed(timeline):
     t = timeline; edit(t.project, 'V2', 'trim', start=5000, end=5200)
     c = clip(t.project, 'V2')
+    assert t._media_edge_at(point(t, 5180)) is None
+    assert t._media_edge_at(point(t, 5020)) is None
+    t.set_visible_window(4000, 3000)
     assert t._media_edge_at(point(t, 5180)) == ('V2', c.id, 'trim_right')
     assert t._media_edge_at(point(t, 5020)) == ('V2', c.id, 'trim_left')
 

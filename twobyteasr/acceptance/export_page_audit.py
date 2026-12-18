@@ -172,8 +172,8 @@ def start(window, output: Path):
             if smoke:
                 overlay = window._studio_loading_session.view
                 check('Loading: Studio loading overlay visible', overlay.isVisible())
-                backdrop = overlay._ambient_pixmap()
-                check('Loading: project cover backdrop available', backdrop is not None and not backdrop.isNull())
+                wait(lambda: not overlay.cover.cover.isNull(), 'project cover on the loading view')
+                check('Loading: project cover available', not overlay.cover.cover.isNull())
                 grab(overlay, 'loading')
             wait(lambda: getattr(page, 'project', None) is not None and page._readiness.ready, 'project readiness')
             settle(1500)

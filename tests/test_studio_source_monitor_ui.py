@@ -6,8 +6,6 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import json
-
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QDragMoveEvent, QDropEvent
@@ -15,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QMenu
 
 from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject, save_project
 from twobyteasr.studio import studio_video_canvas
-from twobyteasr.studio.studio_source_monitor import MEDIA_PART_MIME, media_part_mime
+from twobyteasr.studio.studio_source_monitor import selection_from_mime, media_part_mime
 from twobyteasr.studio.studio_ui import SubtitleStudioPage
 from twobyteasr.timeline.studio_media_pool import add_media_asset, create_video_track, linked_audio_clip
 
@@ -58,7 +56,8 @@ def page(tmp_path, monkeypatch):
 
 def _row(page, name):
     tree = page.media_pool_panel.assets
-    return next(tree.topLevelItem(i) for i in range(tree.topLevelItemCount()) if tree.topLevelItem(i).text(0) == name)
+    model = tree.model()
+    return next(model.index(i, 0) for i in range(model.rowCount()) if model.index(i, 0).data() == name)
 
 
 def _asset(page, name):
@@ -84,44 +83,49 @@ def _drag(page, mime, point, *, drop):
     return move.isAccepted(), preview
 
 
-def _double_click(widget, pos):
-    """The events Windows sends; QTest.mouseDClick never reaches itemDoubleClicked."""
-    from PySide6.QtCore import QEvent
-    from PySide6.QtGui import QMouseEvent
-    for kind, buttons in ((QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
-                          (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton),
-                          (QEvent.Type.MouseButtonDblClick, Qt.MouseButton.LeftButton),
-                          (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
-        QApplication.sendEvent(widget, QMouseEvent(kind, QPointF(pos), QPointF(widget.mapToGlobal(pos)),
-                                                   Qt.MouseButton.LeftButton, buttons, Qt.KeyboardModifier.NoModifier))
-        QApplication.processEvents()
-
-
-def test_double_click_previews_in_the_cue_list_slot(page):
+def _preview(page, name):
+    # The current pool uses a QListView. Single click previews; double click adds.
     tree = page.media_pool_panel.assets
-    item = _row(page, "clip.mp4")
-    _double_click(tree.viewport(), tree.visualItemRect(item).center())
-    monitor = page.source_monitor
-    assert page.cue_list_stack.currentWidget() is monitor and monitor.isVisible()
-    assert monitor.title.text() == "clip.mp4"
-    assert all(chip.isEnabled() for chip in monitor.chips.values())
-    assert page.loads and page.loads[-1].endswith("clip.mp4")
-    assert page.undo_stack.count() == 0  # previewing never edits the project
-    item = _row(page, "song.wav")
-    tree.setCurrentItem(item)
-    tree.itemDoubleClicked.emit(item, 0)
+    tree.setCurrentIndex(_row(page, name))
+    page.media_pool_panel._open_selected()
     QApplication.processEvents()
-    assert monitor.title.text() == "song.wav" and "没有画面" in monitor.note.text()
-    assert [part for part, chip in monitor.chips.items() if chip.isEnabled()] == ["both", "audio"]
-    monitor.back_button.click()
-    assert page.cue_list_stack.currentIndex() == 0
+    return page.source_monitor
 
 
-def test_pool_rows_drag_the_whole_source(page):
+def test_pool_previews_in_the_cue_list_slot(page, monkeypatch):
+    loaded = []
+    monkeypatch.setattr(page.source_monitor, "_load_current",
+                        lambda: loaded.append(page.source_monitor.asset.display_name))
+    monitor = _preview(page, "clip.mp4")
+    assert page.source_tabs.currentWidget() is monitor and monitor.isVisible()
+    assert monitor.asset.display_name == "clip.mp4"
+    assert all(chip.isEnabled() for chip in monitor.mode_buttons.values())
+    assert loaded[-1] == "clip.mp4"
+    assert page.undo_stack.count() == 0  # previewing never edits the project
+    _preview(page, "song.wav")
+    assert monitor.asset.display_name == "song.wav"
+    assert [part for part, chip in monitor.mode_buttons.items() if chip.isEnabled()] == ["audio"]
+    monitor.close_button.click()
+    # Closing the source now leaves its tab open with the empty prompt.
+    assert page.source_tabs.currentWidget() is monitor and not monitor.asset_id and not monitor.asset
+
+
+def test_pool_rows_drag_the_whole_source(page, monkeypatch):
+    from twobyteasr.studio import media_pool_view
+    from PySide6.QtGui import QDrag
+    payloads = []
+
+    class CaptureDrag(QDrag):
+        def exec(self, *_args):
+            payloads.append(selection_from_mime(page.project, self.mimeData()))
+
+    monkeypatch.setattr(media_pool_view, 'QDrag', CaptureDrag)
     tree = page.media_pool_panel.assets
-    mime = tree.mimeData([_row(page, "clip.mp4")])
-    payload = json.loads(bytes(mime.data(MEDIA_PART_MIME)).decode("utf-8"))
-    assert payload == {"asset_id": _asset(page, "clip.mp4"), "part": "both"}
+    tree.setCurrentIndex(_row(page, "clip.mp4"))
+    tree.startDrag(Qt.DropAction.CopyAction)
+    selection, = payloads
+    assert selection.asset_id == _asset(page, "clip.mp4") and selection.mode == "av"
+    assert (selection.source_in_ms, selection.source_out_ms) == (0, 4000)
 
 
 def test_drag_picture_only_onto_v2_shows_where_it_lands(page):
@@ -157,19 +161,17 @@ def test_drop_outside_the_lanes_is_refused(page):
 
 
 def test_chip_click_adds_at_the_playhead(page):
-    page.media_pool_panel.assets.setCurrentItem(_row(page, "clip.mp4"))
-    page.media_pool_panel._preview_selected()
+    _preview(page, "clip.mp4").select_video_target("V2")
     page.timeline.playhead_ms = 5_000
-    page.source_monitor.chips["both"].click()
+    page.source_monitor.mode_buttons["av"].click()
     clip = page.project.video_tracks[1].clips[0]
     assert clip.timeline_in_ms == 5_000 and clip.audio_enabled
     assert linked_audio_clip(page.project, "V2", clip.id) is not None
 
 
 def test_clip_menu_detaches_audio(page, monkeypatch):
-    page.media_pool_panel.assets.setCurrentItem(_row(page, "clip.mp4"))
-    page.media_pool_panel._preview_selected()
-    page.source_monitor.chips["both"].click()
+    _preview(page, "clip.mp4").select_video_target("V2")
+    page.source_monitor.mode_buttons["av"].click()
     clip = page.project.video_tracks[1].clips[0]
     menus = []
 

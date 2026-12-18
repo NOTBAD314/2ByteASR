@@ -149,6 +149,9 @@ class AIClient(AIProvider):
         from .llm_config import endpoint_from_settings
         effective_endpoint = endpoint_from_settings(self._settings, stage)
         self.model = str(effective_endpoint.get('model') or '')
+        self.native_chat_tools = (self.transport is AITransport.OPENAI_COMPATIBLE
+                                  and effective_endpoint.get('protocol') in {'openai_compatible_chat', 'chat'}
+                                  and bool(effective_endpoint.get('url')))
         if self.transport is AITransport.ANTIGRAVITY_CLI:
             self.provider_id = "google_antigravity"
         elif self.transport is AITransport.GROK_CLI:

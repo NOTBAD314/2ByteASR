@@ -96,7 +96,7 @@ export const SubtitleComposition: React.FC<SubtitleProps> = ({cues, recipes, fon
     if(fontsReady&&!fontGate.released){fontGate.released=true;continueRender(fontGate.handle);}
   },[fontsReady,fontGate]);
   const frame = useCurrentFrame();
-  const {fps, width, height} = useVideoConfig();
+  const {fps, width, height, durationInFrames} = useVideoConfig();
   const nowMs = frame / fps * 1000;
   // Ambient web-theme layers persist across the whole composition (contract:
   // they must stay low-presence so they never fight the video itself).
@@ -114,7 +114,7 @@ export const SubtitleComposition: React.FC<SubtitleProps> = ({cues, recipes, fon
     <style>{themeCss}</style>
     <style>{faceCss}</style>
     {fontsReady && activeStageTheme
-      ? <WebThemeStage key="wt-stage" theme={activeStageTheme} nowMs={nowMs} width={width} height={height}/>
+      ? <WebThemeStage key="wt-stage" theme={activeStageTheme} nowMs={nowMs} durationMs={durationInFrames / fps * 1000} width={width} height={height}/>
       : null}
     {fontsReady && activeCues(index, nowMs).map((cue) => {
       const recipe = cue.visual ?? recipes[cue.styleId];
@@ -127,8 +127,8 @@ export const SubtitleComposition: React.FC<SubtitleProps> = ({cues, recipes, fon
           text={cue.text}
           speaker={cue.speaker || ''}
           translation={cue.translation || ''}
-          localMs={localFrame / fps * 1000}
-          durationMs={durationFrames / fps * 1000}
+          {...window.__2byteCueTime(nowMs, cue)}
+          stageMs={nowMs}
           width={width}
           height={height}
           placement={(recipe.layout as any)?.webPlacement || {}}

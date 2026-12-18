@@ -475,6 +475,30 @@ def test_subtitle_visibility_is_latest_wins_actor_state(tmp_path):
     assert "sub-visibility" in _MpvCommandActor.OBSERVED_PROPERTIES
 
 
+def test_visibility_reload_retires_old_ass_before_native_can_reappear(tmp_path):
+    executable = tmp_path / "mpv.exe"
+    executable.write_bytes(b"mpv")
+    controller = MpvController(executable)
+    controller._process = _RunningProcess()
+    controller._subtitle_media_ready = True
+    actor = controller._actor = _RecordingActor()
+    operations = []
+    controller._send = lambda command: operations.append(command) or {"error": "success"}
+    controller.set_subtitle_file = lambda path: operations.append(["bind", path])
+    updated = tmp_path / "new-visible-only.ass"
+
+    assert controller.post_subtitle_file(updated, before_visibility=True)
+    assert controller.post_set_subtitle_visible(True)
+    assert actor.foreground == [True, True]
+    for callback, _ in actor.posts:
+        callback()
+    assert operations == [
+        ["set_property", "sub-visibility", False],
+        ["bind", str(updated.resolve())],
+        ["set_property", "sub-visibility", True],
+    ]
+
+
 def test_applied_visual_sequence_suppresses_native_before_advanced_overlay(tmp_path):
     executable = tmp_path / "mpv.exe"
     executable.write_bytes(b"mpv")

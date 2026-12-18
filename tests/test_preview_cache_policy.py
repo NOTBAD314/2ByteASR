@@ -115,12 +115,15 @@ w.write_chunk(root,Chunk(**json.loads((root/'request').read_bytes())),'test',lam
 def test_common_budget_excludes_both_generations_of_render_cache(monkeypatch):
     service=StorageService()
     monkeypatch.setattr(service,'policy',lambda:dict(retention_days=7,log_days=7,budget_bytes=100,log_budget_bytes=100))
-    from types import SimpleNamespace
+    from twobyteasr.storage.storage_service import CacheItem, ScanResult
     def item(path,category,size,producer):
-        return SimpleNamespace(path=path,category=category,size=size,last_used=1000,cleanable=True,warning='',producer=producer)
-    scan=SimpleNamespace(items=[item('wave','waveform',80,'waveform'),item('cache','render',300,'studio_render_cache'),
+        return CacheItem(path, category, size, 1000, producer)
+    scan=ScanResult(items=[item('wave','waveform',80,'waveform'),item('cache','render',300,'studio_render_cache'),
                                 item('legacy','preview',400,'studio_render_run')])
+    assert all(row.cleanable for row in scan.items)
     assert not service.recommended(scan,now=1001)
+    scan.items.append(CacheItem('another', 'waveform', 30, 1001, 'waveform'))
+    assert service.recommended(scan, now=1002) == [scan.items[0]]
 
 
 def test_capacity_failure_identifies_the_block_and_tells_the_ui(tmp_path,monkeypatch):

@@ -218,7 +218,7 @@ def run_window(output, shots, phase, media):
                                                    peaks=0 if monitor.peaks is None else len(monitor.peaks))
     if phase == 'after':
         # At the before run's waveform height too: warm (the kept picture) and cold (drawn again each time).
-        monitor.view_sizes['audio'] = {'height': 276}
+        monitor.view_sizes['audio'] = {'height': 276, 'fill': 1}
         monitor.picture_row.updateGeometry(); monitor.layout().activate(); monitor._fit_picture(); QTest.qWait(300)
         for label, cold in (('wave_paint_ms_before_height', False), ('wave_paint_ms_before_height_redrawn', True)):
             timings = []
@@ -254,18 +254,33 @@ def run_window(output, shots, phase, media):
     studio_source_monitor.open_source_monitor(page, clip_asset.asset_id)
     wait(lambda: not monitor.loading, 15); monitor.seek(3000); QTest.qWait(500)
     start_h = monitor.visual.height()
+    # 2026-12-17: by default the preview uses the panel up to the message line under the controls.
+    bezel = 2 * studio_source_monitor.SourcePictureRow.BEZEL
+    row = monitor.picture_row
+    check('the preview fills the panel by default',
+          (monitor.visual.width() >= row.width() - bezel - 1 or monitor.visual.height() >= row.height() - bezel - 1)
+          and monitor.height() - monitor.status.geometry().bottom() <= 5
+          and (monitor.sound_lane.isVisible() or not monitor.tail.isVisible()),
+          dict(visual=[monitor.visual.width(), monitor.visual.height()], row=[row.width(), row.height()],
+               lane=[monitor.sound_lane.isVisible(), monitor.sound_lane.height()], panel=[monitor.width(), monitor.height()]))
+    page.resize(1600, 1300); QTest.qWait(700)
+    wait(lambda: monitor.peaks is not None or not monitor.sound_lane.isVisible(), 15)
+    capture('video-tall-panel', monitor)
+    result['measurements']['tall'] = dict(lane=monitor.sound_lane.isVisible(), lane_height=monitor.sound_lane.height(),
+                                          visual=[monitor.visual.width(), monitor.visual.height()])
+    page.resize(1600, 1000); QTest.qWait(500)
     centre = QPointF(grip.width() / 2, grip.height() / 2)
     drag_by(grip, centre, 0, -90)
     QTest.qWait(300)
     smaller = monitor.visual.height()
     capture('video-smaller', monitor)
-    drag_by(grip, centre, 0, 150)
+    drag_by(grip, centre, 0, 60)
     QTest.qWait(300)
     larger = monitor.visual.height()
     capture('video-larger', monitor)
     saved = source_view_size.saved_sizes()
     check('dragging the grip makes the picture shorter, then taller, and keeps its shape',
-          smaller < start_h - 60 and larger > smaller + 100
+          smaller < start_h - 60 and larger > smaller + 40
           and abs(monitor.visual.width() / max(1, monitor.visual.height()) - 16 / 9) < .03,
           dict(start=start_h, smaller=smaller, larger=larger, width=monitor.visual.width()))
     check('the picture height is kept in the preferences', saved.get('video', {}).get('height') == larger,
@@ -280,14 +295,14 @@ def run_window(output, shots, phase, media):
     studio_source_monitor.open_source_monitor(page, song_asset.asset_id)
     wait(lambda: monitor.peaks is not None, 15); QTest.qWait(300)
     wave_before = [monitor.visual.width(), monitor.visual.height()]
-    drag_by(grip, centre, 0, 60)
+    drag_by(grip, centre, 0, -60)
     drag_by(grip, QPointF(grip.corner_rects()[1].center()), -70, 0)
     QTest.qWait(300)
     wave_after = [monitor.visual.width(), monitor.visual.height()]
     capture('audio-resized', monitor)
     saved = source_view_size.saved_sizes()
     check('the waveform gets its own height and width, kept apart from the picture\'s',
-          wave_after[1] > wave_before[1] + 40 and wave_after[0] < wave_before[0] - 100
+          wave_after[1] < wave_before[1] - 40 and wave_after[0] < wave_before[0] - 100
           and saved.get('audio', {}).get('height') == wave_after[1] and saved.get('audio', {}).get('width') == wave_after[0],
           dict(before=wave_before, after=wave_after, saved=saved))
     # Double-click resets this kind to its default size.
@@ -299,7 +314,7 @@ def run_window(output, shots, phase, media):
     reset = [monitor.visual.width(), monitor.visual.height()]
     check('a double-click on the grip puts the waveform back to its default size', reset == wave_before
           and 'audio' not in source_view_size.saved_sizes(), dict(reset=reset, default=wave_before))
-    drag_by(grip, centre, 0, 50)               # leave a size for the next steps' pictures
+    drag_by(grip, centre, 0, -50)              # leave a size for the next steps' pictures
     QTest.qWait(200)
 
     # ---- after: sound dragged from the waveform onto an A lane -----------------------------------

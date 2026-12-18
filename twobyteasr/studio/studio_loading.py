@@ -7,12 +7,13 @@ from pathlib import Path
 import sys
 import time
 import weakref
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QRegion
-from PySide6.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QStackedLayout, QVBoxLayout, QHBoxLayout, QWidget
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QRegion
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedLayout, QToolButton,
+                               QVBoxLayout, QWidget)
 from ..i18n import bind_text
-from .loading_faces import ReadinessSteps
 from ..design.typography import emphasis_qss
+from .loading_workbench import TOP
 
 TASKS = ('创建工作台界面', '读取工程', '建立时间轴', '准备播放器', '准备音频', '准备字幕', '首屏绘制')
 NATIVE_COVER_PENDING_TIMEOUT_MS = 3000  # Watchdog after the window is on screen, never a handoff delay.
@@ -48,11 +49,12 @@ def library_step_state(completed, detail=''):
 
 
 class StudioLoadingView(QFrame):
-    """The loading page: a poster for a project, the bunny and recent projects for the library.
+    """What is shown while a project or the library opens.
 
-    2026-11-02 redesign (user-approved drafts B and library 3). ``card`` stays
-    the same object for the whole request; the shared status label and
-    buttons move between the two faces.
+    A project: the workbench itself coming in, with the project's cover in the monitor (2026-12-18, the
+    user's draft A; ``loading_workbench``, moved by ``loading_motion``). The library: the bunny and the
+    recent projects (2026-11-02). ``card`` stays the same object for the whole request; the shared status
+    label and buttons move between the two faces.
     """
     painted = Signal()
     geometry_changed = Signal()
@@ -99,23 +101,29 @@ class StudioLoadingView(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self._surface_background = QColor('#18171c')
         self.library_mode = False
-        self._ambient = None
+        self.cover_pixmap = None
+        self.motion = None           # the opening as the compositor plays it, while it does
+        self.motion_origin = None    # the clicked cover or button, on the desktop
+        self.fresh_path = ''         # a project that was just created, and is empty
+        self._poster_path = ''
+        self.clicked_cover = None    # (project, its picture in the library): shown until the project's own is read
+        self._outline_seen = False   # the real workbench has been measured for this opening
+        self.part_source = None      # (name) -> the real part of the workbench as it looks now
         self._line_key = ''
         self.media_notice = ''
         self._progress_signature = None
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
         self.window_title_bar = None
         if self.uses_native_cover:
             from ..app.window_chrome_widgets import WindowTitleBar
             self.window_title_bar = WindowTitleBar(self.native_cover_owner)
             self.window_title_bar.setParent(self)
-            outer.addWidget(self.window_title_bar)
-        outer.addStretch(1)
+            # Its buttons stand exactly where the workbench and the library have theirs.
+            self.window_title_bar.setFixedHeight(TOP)
+            self.window_title_bar.setCursor(Qt.CursorShape.ArrowCursor)
+            self.window_title_bar.layout().setContentsMargins(8, 0, 12, 0)
+            self.window_title_bar.layout().setSpacing(1)
         self.card = QFrame(self)
         self.card.setObjectName('studioLoadingCard')
-        outer.addWidget(self.card, 0, Qt.AlignmentFlag.AlignHCenter)
-        outer.addStretch(1)
         self.faces = QStackedLayout(self.card)
         self._build_project_face()
         self._build_library_face()
@@ -144,7 +152,6 @@ class StudioLoadingView(QFrame):
         self.perch = BunnyMascot(self, height=150, motion='bob')
         self.perch.setVisible(self.perch.available)
         self.live_bunny = False      # 2026-11-27: the real 兔白 sits on the card; its own bunny steps aside
-        self.card.installEventFilter(self)
         self._seat_shared(library=False)
         host.installEventFilter(self)
         if self.coverage is not host:
@@ -153,52 +160,64 @@ class StudioLoadingView(QFrame):
 
     # ------------------------------------------------------------ the faces
     def _build_project_face(self):
-        from .loading_faces import CoverPane, ReadinessSteps
+        from .loading_workbench import MonitorCover, Playhead, WorkbenchSteps
         from ..design.elided_label import ElidedLabel
+        from ..design.themed_icons import install_themed_icon
         face = self.project_face = QFrame(self.card)
-        face.setObjectName('studioLoadingPoster')
-        row = QHBoxLayout(face)
-        row.setContentsMargins(0, 0, 30, 24)
-        row.setSpacing(8)
-        self.cover = CoverPane(face)
-        self.bar = self.cover.scrubber
+        face.setObjectName('studioLoadingWorkbench')
+        self.steps_view = WorkbenchSteps(TASKS, face)
+        self.cover = MonitorCover(face)
+        self.bar = Playhead(face)
         self.bar.setRange(0, len(TASKS))
-        row.addWidget(self.cover, 122)
-        info = QVBoxLayout()
-        info.setContentsMargins(8, 32, 0, 0)
-        info.setSpacing(0)
-        self.eyebrow = QLabel(face)
-        self.eyebrow.setObjectName('studioLoadingEyebrow')
-        info.addWidget(self.eyebrow, 0, Qt.AlignmentFlag.AlignLeft)
-        info.addSpacing(14)
+        self.cancel = QToolButton(face)
+        self.cancel.setObjectName('studioLoadingCancel')
+        self.cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cancel.setIconSize(QSize(18, 18))
+        install_themed_icon(self.cancel, 'fa5s.arrow-left')
         self.project_name = ElidedLabel('', face, minimum=40)
         self.project_name.setObjectName('studioLoadingProject')
-        info.addWidget(self.project_name)
-        info.addSpacing(12)
-        self.meta_row = QHBoxLayout()
-        self.meta_row.setSpacing(6)
-        self.meta_chips = []
-        for _index in range(3):
-            chip = QLabel(face)
-            chip.setObjectName('studioLoadingChip')
-            chip.hide()
-            self.meta_chips.append(chip)
-            self.meta_row.addWidget(chip)
-        self.meta_row.addStretch(1)
-        info.addLayout(self.meta_row)
-        info.addSpacing(20)
-        self.steps_view = ReadinessSteps(TASKS, face)
-        info.addWidget(self.steps_view)
-        info.addStretch(1)
+        # Only a failure has something to say and to press.
+        notice = self.notice = QFrame(face)
+        notice.setObjectName('studioLoadingNotice')
+        column = QVBoxLayout(notice)
+        column.setContentsMargins(24, 20, 24, 20)
+        column.setSpacing(14)
+        self.eyebrow = QLabel(notice)
+        self.eyebrow.setObjectName('studioLoadingEyebrow')
+        column.addWidget(self.eyebrow)
         self.project_status = QVBoxLayout()
-        self.project_status.setSpacing(12)
-        info.addLayout(self.project_status)
+        column.addLayout(self.project_status)
         self.project_actions = QHBoxLayout()
         self.project_actions.setSpacing(8)
         self.project_actions.addStretch(1)
-        info.addSpacing(10)
-        info.addLayout(self.project_actions)
-        row.addLayout(info, 100)
+        column.addLayout(self.project_actions)
+        notice.hide()
+
+    def _arrange_workbench(self):
+        """Every part of the project face in its place in the workbench."""
+        from .loading_workbench import HEADER, recall
+        width, height = self.width(), self.height()
+        steps = self.steps_view
+        steps.setGeometry(0, 0, width, height)
+        if steps.outline.get('size') != [width, height]:
+            steps.set_outline(recall(width, height))
+        monitor = steps.rect_of('monitor').toRect()
+        picture = steps.rect_of('picture').toRect() if 'picture' in steps.outline else monitor
+        self.cover.setGeometry(picture)
+        rows = steps.rect_of('timeline').toRect()
+        header = min(HEADER, rows.width() // 3)
+        self.bar.set_place(rows.adjusted(header, 0, 0, 0))
+        self.cancel.setGeometry(12, 9, 42, 33)
+        controls = 132 if self.window_title_bar is not None else 12
+        self.project_name.setGeometry(60, 7, max(60, min(360, width - controls - 72)), 38)
+        if not self.notice.isHidden():
+            room = min(560, max(320, monitor.width() - 48))
+            self.notice.setFixedWidth(room)
+            tall = self.notice.layout().heightForWidth(room)
+            self.notice.setFixedHeight(min(max(140, tall), height - TOP - 24))
+            self.notice.move(monitor.center().x() - room // 2,
+                             max(TOP + 12, monitor.center().y() - self.notice.height() // 2))
+            self.notice.raise_()
 
     def _build_library_face(self):
         from .loading_faces import ReadinessSteps, RecentFan
@@ -317,7 +336,15 @@ class StudioLoadingView(QFrame):
         self.faces.setCurrentWidget(self.library_face if library else self.project_face)
         self._seat_shared(library=library)
         self._show_perch()
+        if self.motion is not None:
+            self.motion.finish()     # another request: what still moves belongs to the last one
         self.bar.reset_progress()
+        self.steps_view.darken()
+        self._outline_seen = False
+        if not library and self.width() > 0:
+            from .loading_workbench import recall
+            self.steps_view.set_outline(recall(self.width(), self.height()))
+        self.notice.hide()
         self.cover.set_failed(False)
         self._line_key = ''
         self.media_notice = ''
@@ -343,12 +370,16 @@ class StudioLoadingView(QFrame):
         self.update()
 
     def _fill_poster(self, path, entries):
-        from ..i18n import tr
         import os
         key = os.path.normcase(os.path.normpath(path)) if path else ''
+        self._poster_path = str(path)
         entry = next((item for item in entries if item.get('path')
                       and os.path.normcase(os.path.normpath(item['path'])) == key), {})
         image = entry.get('cover_image')
+        if image is None and self.clicked_cover is not None and self.clicked_cover[0] == str(path):
+            early = self.clicked_cover[1]
+        else:
+            early = None
         self._direct_cover_wanted = None
         if key and image is None and 'cover_checked' not in entry:
             # Direct file opens may precede the recent-project list. Only the
@@ -360,35 +391,19 @@ class StudioLoadingView(QFrame):
                 image = cached[2]
             else:
                 self._start_direct_cover()
-        self._show_poster_image(image)
+        self._show_poster_image(image if image is not None else early)
         if entry.get('name'):
             self.project_name.setText(str(entry['name']))
-        duration = int(entry.get('duration_ms') or 0)
-        clock = ''
-        if duration > 0:
-            seconds = duration // 1000
-            clock = (f'{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}' if seconds >= 3600
-                     else f'{seconds // 60:02d}:{seconds % 60:02d}')
-        self.cover.right_chip = clock
-        self.cover.left_chip = tr('上次编辑 · {when}', when=entry['edited']) if entry.get('edited') else ''
-        chips = []
-        if entry.get('count'):
-            chips.append(tr('{count} 条字幕', count=entry['count']))
-        if clock:
-            chips.append(clock)
-        if entry.get('speakers'):
-            chips.append(tr('{count} 位说话人', count=entry['speakers']))
-        for chip, text in zip(self.meta_chips, chips + [''] * 3):
-            chip.setText(text)
-            chip.setVisible(bool(text))
 
     def _show_poster_image(self, image):
         from PySide6.QtGui import QPixmap
-        pixmap = QPixmap.fromImage(image) if image is not None else QPixmap()
-        self.cover.set_cover(pixmap)
-        self.cover_pixmap = pixmap
-        self._ambient = None
-        self.update()
+        self.cover_pixmap = QPixmap.fromImage(image) if image is not None else QPixmap()
+        self.cover.set_cover(self.cover_pixmap, blank=self._is_fresh())
+        if self.motion is not None:
+            self.motion.cover()
+
+    def _is_fresh(self) -> bool:
+        return bool(self.fresh_path) and self.fresh_path == self._poster_path
 
     def _start_direct_cover(self):
         import threading
@@ -427,7 +442,7 @@ class StudioLoadingView(QFrame):
         signature=(frozenset(completed),current,detail,failed,error,self.media_notice,self.library_mode,current_language())
         if getattr(self,'_progress_signature',None)==signature:return
         self._progress_signature=signature
-        from .loading_faces import DEFAULT_LINE, READY_LINE, STAGE_ICONS, STAGE_LINES, _tr, failure_line
+        from .loading_faces import DEFAULT_LINE, READY_LINE, STAGE_LINES, _tr, failure_line
         from ..i18n import tr
         if self.library_mode:
             done, group = library_step_state(completed, detail)
@@ -439,7 +454,6 @@ class StudioLoadingView(QFrame):
             bind_text(self.library_title, '没能打开工程库' if failed else '正在打开工程库')
         else:
             stage_for_line = current
-            self.bar.glyph = STAGE_ICONS.get(current, self.bar.glyph)
             self.bar.failed = bool(failed)
             self.bar.finished = len(completed) >= len(TASKS)
             self.bar.update()
@@ -460,12 +474,19 @@ class StudioLoadingView(QFrame):
                 self.bubble.setText(_tr(line))
             else:
                 self.cover.set_line(_tr(line))
+                self.bar.set_line(_tr(line))
         self.cover.set_failed(bool(failed) and not self.library_mode)
+        self.notice.setVisible(bool(failed) and not self.library_mode)
+        if self.motion is not None:
+            if failed:
+                self.motion.give_way()
+            else:
+                self.motion.progress()
         state = 'failed' if failed else 'ready' if not current else 'loading'
         if self.eyebrow.property('state') != state:
             self.eyebrow.setProperty('state', state)
-            self.eyebrow.setText('●  ' + (tr('没能打开') if failed else tr('准备好了') if state == 'ready'
-                                          else tr('正在打开工程')))
+            self.eyebrow.setText(tr('没能打开') if failed else tr('准备好了') if state == 'ready'
+                                 else tr('正在打开工程'))
             self.eyebrow.style().unpolish(self.eyebrow)
             self.eyebrow.style().polish(self.eyebrow)
         if self.label.property('failed') != bool(failed):
@@ -476,8 +497,6 @@ class StudioLoadingView(QFrame):
 
     # -------------------------------------------------------------- layout
     def eventFilter(self, watched, event):
-        if watched is self.card and event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
-            self._place_perch()
         if (self.page_stack and watched is self.parentWidget()
                 and event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest)):
             # The owner commits hidden-page geometry after the stack has
@@ -494,7 +513,12 @@ class StudioLoadingView(QFrame):
         return False
 
     def _show_perch(self):
-        self.perch.setVisible(self.perch.available and not self.library_mode and not self.live_bunny)
+        from ..app import bunny_events
+        prefs = bunny_events.load()
+        allowed = bunny_events.resident_wanted(prefs) and not self.live_bunny
+        self.perch.setVisible(bool(allowed and not prefs['hide_in_studio']
+                                   and self.perch.available and not self.library_mode))
+        self.library_bunny.setVisible(bool(allowed and self.library_mode and self.library_bunny.available))
 
     def set_live_bunny(self, seated: bool) -> None:
         """The living 兔白 sits on this card (bunny_scenes 'loading'): its own picture of her hides."""
@@ -503,8 +527,13 @@ class StudioLoadingView(QFrame):
             self._show_perch()
 
     def _place_perch(self):
-        card = self.card.geometry()
-        self.perch.move(card.right() - 64 - self.perch.width(), card.top() - self.perch.height() + 26)
+        """On the edge of the message when there is one, else on the edge of the timeline's toolbar."""
+        if self.notice.isHidden():
+            bar, monitor = self.steps_view.rect_of('bar'), self.steps_view.rect_of('monitor')
+            x, y = monitor.right() - 40, bar.top()
+        else:
+            x, y = self.notice.geometry().right() - 24, self.notice.geometry().top() + 1
+        self.perch.move(round(x) - self.perch.width(), round(y) - self.perch.height() + 26)
         self.perch.raise_()
 
     def sync_geometry(self):
@@ -532,6 +561,8 @@ class StudioLoadingView(QFrame):
         self.fit_card()
 
     def hideEvent(self, event):
+        if self.motion is not None and not self.motion.leaving:
+            self.motion.finish()
         self._invalidate_native_paint()
         super().hideEvent(event)
 
@@ -558,37 +589,73 @@ class StudioLoadingView(QFrame):
             QTimer.singleShot(0,self,lambda:setattr(self,'_native_observation',None))
         return dict(self._native_observation[1])
 
-    def _ambient_pixmap(self):
-        """Reuse the decoded poster and cache its soft-focus raster independently of layout."""
-        pixmap = getattr(self, 'cover_pixmap', None)
-        if self.library_mode or pixmap is None or pixmap.isNull() or self.size().isEmpty():
+    # ---------------------------------------------------------------- motion
+    def play_entrance(self, before, origin) -> bool:
+        """The compositor brings the workbench in (``transitions`` asks when this view is shown)."""
+        from .loading_motion import OpeningMotion, usable
+        if self.library_mode or not usable(self):
+            return False
+        motion = OpeningMotion(self)
+        if not motion.enter(before, origin):
+            return False
+        self.motion = motion
+        return True
+
+    def play_exit(self) -> bool:
+        """... and takes it off the real one, while this view is still on the screen."""
+        motion = self.motion
+        return bool(motion is not None and motion.running() and motion.leave(self._real_playhead()))
+
+    def entrance_left_ms(self) -> int:
+        return self.motion.left_ms() if self.motion is not None else 0
+
+    def _real_playhead(self):
+        if self.bar.value() < self.bar.maximum():
+            return None                                 # cancelled: there is no workbench under it
+        return self._part('playhead')
+
+    def _part(self, name):
+        try:
+            return self.part_source(name) if callable(self.part_source) else None
+        except Exception:  # noqa: BLE001 - the bare shape stays, an opening never fails over its looks
+            import logging
+            logging.getLogger(__name__).debug('no %s of the workbench', name, exc_info=True)
             return None
-        background = QColor(self._surface_background).name()
-        if self._ambient is None or getattr(self, '_ambient_background', None) != background:
-            # 2026-12-04 (user): the blurred cover looked muddy; its colours as soft light instead.
-            from ..design.soft_blur import ambient_glow
-            self._ambient = ambient_glow(pixmap, background)
-            self._ambient_background = background
-        return self._ambient
+
+    def light_parts(self, completed):
+        """The parts whose stages are done show what the real ones show."""
+        from .loading_workbench import LIGHTS
+        if self.library_mode or not callable(self.part_source):
+            return
+        if not self._outline_seen and '建立时间轴' in completed:
+            # It has its project and its final layout behind this view now.
+            outline = self._part('outline')
+            if outline:
+                self._outline_seen = True
+                head = self._part('playhead')
+                if head is not None and outline.get('timeline'):
+                    from .loading_workbench import HEADER
+                    self.bar.set_goal(head[0] - outline['timeline'][0] - HEADER)
+                if outline != self.steps_view.outline:
+                    self.steps_view.set_outline(outline)
+                    self._arrange_workbench()
+                    if self.motion is not None:
+                        self.motion.reshape()
+        if not self._outline_seen:
+            return
+        for stage in completed:
+            for name in LIGHTS.get(stage, ()):
+                if name in self.steps_view.lit:
+                    continue
+                picture = self._part(name)
+                if picture is not None and not picture.isNull() and self.steps_view.light(name, picture) \
+                        and self.motion is not None:
+                    self.motion.light(name)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.fillRect(self.rect(), self._surface_background)
-        backdrop = self._ambient_pixmap()
-        if backdrop is not None:
-            from .loading_faces import active_theme
-            theme = active_theme()
-            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            painter.drawPixmap(QRectF(self.rect()), backdrop, QRectF(backdrop.rect()))
-            grain = getattr(type(self), '_grain', None)
-            if grain is None:
-                from ..design.soft_blur import grain_tile
-                grain = type(self)._grain = grain_tile()
-            painter.setOpacity(.028 if theme.is_light else .04)
-            painter.drawTiledPixmap(self.rect(), grain)
-            painter.setOpacity(1.0)
         painter.end()
-        super().paintEvent(event)
         if self.uses_native_cover:
             stamp = self._cover_stamp()
             if stamp != self._cover_painted_stamp:
@@ -605,25 +672,26 @@ class StudioLoadingView(QFrame):
         return text + '\n\n' + detail if detail else text
 
     def fit_card(self):
-        """Size the card to the window: a poster up to 1160×580, the library up to 1180×600."""
-        title = self.window_title_bar.sizeHint().height() if self.window_title_bar is not None else 0
+        """The library's card up to 1180×600 in the middle; a project has the whole window."""
+        title = self.window_title_bar.height() if self.window_title_bar is not None else 0
         width, height = self.width(), self.height() - title
         if width <= 0 or height <= 0:
             return
+        if self.window_title_bar is not None:
+            self.window_title_bar.setGeometry(0, 0, width, title)
         if self.library_mode:
             size = QSize(max(820, min(1180, width - 100)), max(480, min(600, height - 120)))
+            place = QRect(QPoint((width - size.width()) // 2, title + (height - size.height()) // 2), size)
         else:
-            size = QSize(max(760, min(1160, width - 120)), max(460, min(580, height - 190)))
-            failed = bool(self.label.text() and self.label.property('failed'))
-            self.steps_view.set_dense(failed)
-            info_width = max(1, (size.width() - 38) * 100 // 222 - 8)
-            # The card keeps one size while loading; only a failure message grows it.
-            status = self.label.heightForWidth(info_width) + 12 if failed else 32
-            # Header (eyebrow, name, chips) + steps + status + actions + margins.
-            needed = 200 + self.steps_view.minimumHeight() + status + 48 + 34
-            size.setHeight(max(size.height(), min(height - 40, needed)))
-        if self.card.size() != size:
-            self.card.setFixedSize(size)
+            place = self.rect()
+        if self.card.geometry() != place:
+            self.card.setGeometry(place)
+        self.card.lower()
+        if not self.library_mode:
+            self._arrange_workbench()
+            if self.window_title_bar is not None:
+                # Only its controls: the rest of the strip is the workbench's toolbar.
+                self.window_title_bar.setGeometry(54, 0, width - 54, title)
         self._place_perch()
 
     def refresh_theme_palette(self):
@@ -643,16 +711,14 @@ class StudioLoadingView(QFrame):
         self.setStyleSheet(
             emphasis_qss(f'QFrame#studioLoadingSurface {{background:{background};}}'
             'QFrame#studioLoadingCard, QFrame#studioLoadingLibrary {background:transparent;border:0;}'
-            f'QFrame#studioLoadingPoster {{background:{theme.surface};border:1px solid {theme.border};border-radius:32px;}}'
+            'QFrame#studioLoadingWorkbench {background:transparent;border:0;}'
+            f'QFrame#studioLoadingNotice {{background:{theme.surface};border:1px solid {theme.border_strong};border-radius:18px;}}'
+            'QToolButton#studioLoadingCancel {background:transparent;border:0;border-radius:10px;padding:0;}'
+            f'QToolButton#studioLoadingCancel:hover {{background:{theme.surface_elevated};}}'
             f'QFrame#studioLoadingRecent {{background:{theme.surface};border:1px solid {theme.border};border-radius:32px;}}'
             f'QLabel {{color:{theme.text};background:transparent;border:0;}}'
-            f'QLabel#studioLoadingEyebrow {{color:{theme.accent_text};background:{theme.accent_soft};border-radius:13px;'
-            'padding:4px 12px;font-size:12px;font-weight:700;}'
-            f'QLabel#studioLoadingEyebrow[state="failed"] {{color:{theme.danger};background:{theme.danger_soft};}}'
-            f'QLabel#studioLoadingEyebrow[state="ready"] {{color:{theme.success};}}'
-            'QLabel#studioLoadingProject {font-size:28px;font-weight:900;}'
-            f'QLabel#studioLoadingChip {{color:{theme.text_secondary};background:{theme.panel};border:1px solid {theme.border};'
-            'border-radius:13px;padding:3px 11px;font-size:12px;}'
+            f'QLabel#studioLoadingEyebrow {{color:{theme.text};font-size:18px;font-weight:800;}}'
+            f'QLabel#studioLoadingProject {{color:{theme.text};font-size:15px;font-weight:600;}}'
             f'QLabel#studioLoadingStatus {{color:{theme.text_muted};font-size:12px;}}'
             f'QLabel#studioLoadingStatus[failed="true"] {{color:{theme.text_secondary};background:{theme.danger_soft};'
             'border-radius:14px;padding:10px 14px;font-size:12px;}'
@@ -670,9 +736,10 @@ class StudioLoadingView(QFrame):
             f'QPushButton#studioLoadingPick:checked {{background:{theme.accent_soft};color:{theme.accent_text};border-color:transparent;}}'
             + ('QFrame#windowTitleBar {background:transparent;border:0;}'
                'QPushButton#windowControl,QPushButton#windowControlClose '
-               '{padding:0;min-width:30px;max-width:30px;min-height:22px;max-height:22px;border:0;border-radius:6px;}'
+               '{padding:0;min-width:38px;max-width:38px;min-height:30px;max-height:30px;border:0;border-radius:8px;}'
                if self.uses_native_cover else '')))
-        for widget in (self.steps_view, self.library_steps, self.cover, self.fan):
+        self.cover._scaled = None
+        for widget in (self, self.steps_view, self.library_steps, self.cover, self.bar, self.fan):
             widget.update()
 
 
@@ -733,6 +800,7 @@ class StudioLoadingSession(QObject):
             steps.completion_painted.connect(self._completion_painted, Qt.ConnectionType.QueuedConnection)
             steps.completion_finished.connect(self._completion_finished, Qt.ConnectionType.QueuedConnection)
         self.view.back.clicked.connect(self.request_cancel)
+        self.view.cancel.clicked.connect(self.request_cancel)
         self.view.retry.clicked.connect(self.request_retry)
         if self.uses_native_cover:
             self.view.native_cover_changed.connect(self._native_cover_updated)
@@ -1022,7 +1090,9 @@ class StudioLoadingSession(QObject):
         self.return_target = return_target
         self.view.bar.setValue(0)
         self.view.project_name.setText(Path(path).stem if path else '工程库')
-        bind_text(self.view.back, '返回工程库' if return_target == 'hub' else '返回主页')
+        leave = '返回工程库' if return_target == 'hub' else '返回主页'
+        bind_text(self.view.back, leave)
+        bind_text(self.view.cancel, leave, property='toolTip')
         self.view.retry.hide()
         self.view.copy_error.hide()
         self.view.steps_view.skipped = {}
@@ -1106,6 +1176,8 @@ class StudioLoadingSession(QObject):
                 pass
 
     def _retire_view(self):
+        from ..app.bunny_resident import refresh_visibility
+        refresh_visibility(self.view.native_cover_owner, navigation=True)
         if self.uses_native_cover:
             generation = self.generation
             self._native_present_pending = None
@@ -1186,6 +1258,7 @@ class StudioLoadingSession(QObject):
             current = '' if len(self.completed) >= len(TASKS) else current
             self.view.steps_view.set_state(self.completed, current)
             self.view.show_progress(self.completed, current, self._detail)
+            self.view.light_parts(self.completed)
             self._record('complete_stage', stage=stage)
 
     def fail(self, stage, error, detail=''):
@@ -1285,6 +1358,10 @@ class StudioLoadingSession(QObject):
         # A queued finish from a retired face must not finish its successor.
         steps = self.view.library_steps if self.view.library_mode else self.view.steps_view
         if steps._finishing or steps._finish_started is None:
+            return
+        left = self.view.entrance_left_ms()
+        if left > 0:                                    # ready before the workbench has come in: let it land
+            QTimer.singleShot(left, self, self._completion_finished)
             return
         callback = self._completion_callback
         self._completion_callback = None

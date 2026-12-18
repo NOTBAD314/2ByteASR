@@ -113,7 +113,7 @@ def chunks(graph, start_ms, end_ms, renderer=None):
                 resources[path]=stamps[path]
             if image := (extra.get('canvas_background') or {}).get('image'):
                 dependency(image)
-            for k in ('playhead_image','track_image','played_image'):
+            for k in ('playhead_image','track_image','played_image','plate_image'):
                 if image := image_path((extra.get('chapter_bar') or {}).get(k)):
                     dependency(image)
             # Complex time-dependent features keep the global clock; false misses are safe.

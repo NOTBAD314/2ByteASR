@@ -216,12 +216,12 @@ class AIProvider:
             from . import strict_tool_output
             strict = strict_tool_output.request_for(endpoint, schema,
                 streamed=kwargs.get('on_stream_event') is not None,
-                stage='polish' if kwargs.get('operation_kind') == 'polish' else 'group')
+                stage='polish' if kwargs.get('operation_kind', 'polish') == 'polish' else 'group')
             if strict is not None:
                 try:
-                    return strict_tool_output.drop_strict_nulls(_extract_json_object(self.complete(
-                        messages, json_schema=dict(schema), strict_tool=strict, **kwargs)), schema)
-                except AIProviderError as error:
+                    return strict_tool_output.checked(self.complete(
+                        messages, json_schema=dict(schema), strict_tool=strict, **kwargs), schema)
+                except Exception as error:
                     if str(getattr(error, 'category', '')) not in strict_tool_output.FALLBACK_CATEGORIES:
                         raise
                     strict_tool_output.remember_rejection(endpoint, error)
@@ -350,6 +350,29 @@ class OpenAICompatibleProvider(AIProvider):
     def complete(self, messages, *, max_tokens=3500, temperature=0.2, timeout=120.0,
                  cancel_check=None, stage="", json_schema=None, on_stream_event=None,
                  **kwargs) -> str:
+        options = dict(max_tokens=max_tokens, temperature=temperature, timeout=timeout,
+                       cancel_check=cancel_check, stage=stage, json_schema=json_schema,
+                       on_stream_event=on_stream_event, **kwargs)
+        operation = kwargs.get('operation_kind')
+        if json_schema and not kwargs.get('strict_tool') and (
+                operation in {'polish', 'group', 'huazi', *self._DESIGN_OPERATIONS}
+                or stage.startswith(('studio_chapter', 'caption_theme', 'studio_web_theme'))):
+            from . import strict_tool_output as strict
+            endpoint = dict(self.endpoint, strict_output=True) if operation == 'huazi' else self.endpoint
+            tool = strict.request_for(endpoint, json_schema, streamed=on_stream_event is not None,
+                                      stage='group' if operation == 'group' else 'polish')
+            if tool:
+                try:
+                    result = self._complete_once(messages, strict_tool=tool, **options)
+                    return json.dumps(strict.checked(result, json_schema), ensure_ascii=False)
+                except Exception as exc:
+                    if getattr(exc, 'category', '') not in strict.FALLBACK_CATEGORIES:
+                        raise
+                    strict.remember_rejection(self.endpoint, exc)
+        return self._complete_once(messages, **options)
+
+    def _complete_once(self, messages, *, max_tokens, temperature, timeout, cancel_check, stage,
+                       json_schema, on_stream_event, **kwargs):
         self.last_invocation_trace = dict(provider_id=self.provider_id,model=self.model,reported_usage=None)
         operation=kwargs.pop('operation_kind',None)
         scope=kwargs.pop('input_scope',None)
@@ -367,12 +390,17 @@ class OpenAICompatibleProvider(AIProvider):
         # instead of repeating the design reasoning that exhausted 32K before.
         implementation_only=(self.endpoint.get('provider')=='deepseek' and isinstance(scope,dict)
             and scope.get('kind') in {'one_candidate','render_repair','implementation_completion'})
-        if implementation_only:
+        # 2026-12-15 (user): the design panel has its own 思考强度. A level asked for by name
+        # holds at every stage; its caller has reserved the output for it.
+        reasoning_override = kwargs.pop("reasoning_user_override", False)
+        if implementation_only or reasoning_override:
             design_thinking=False
+        if reasoning_override:
+            implementation_only=False
         if self.endpoint.get("reasoning_profile"):
             kwargs.setdefault("reasoning_profile", self.endpoint["reasoning_profile"])
         kwargs.setdefault("enable_thinking", self.endpoint.get("enable_thinking", False))
-        if kwargs.pop("reasoning_user_override", False) and kwargs.get("reasoning_profile"):
+        if reasoning_override and kwargs.get("reasoning_profile"):
             from .reasoning_adapter import encode_profile, requested_mode
             selected = json.loads(kwargs["reasoning_profile"])
             mode = requested_mode(kwargs["enable_thinking"])
@@ -431,8 +459,6 @@ class OpenAICompatibleProvider(AIProvider):
                 self.last_invocation_trace = dict(provider_id=self.provider_id, model=self.model,
                     response_boundary=get_last_llm_response_diagnostics(), reported_usage=diagnostics.get("usage"))
         strict_tool = kwargs.pop("strict_tool", None)
-        if strict_tool is not None and (on_stream_event is None or protocol == "responses"):
-            raise AIProviderError("严格结构化输出只用于流式请求。", category="configuration_error")
         if on_stream_event is not None and protocol != "responses":
             from .llm_adapter import LLMRequestError, post_chat_completion_stream
 
@@ -455,6 +481,7 @@ class OpenAICompatibleProvider(AIProvider):
                     stage=stage,
                     key_source=str(self.endpoint.get("key_source") or ""),
                     strict_tool=strict_tool,
+                    native_reply=kwargs.get("native_reply") if stage == "bunny_chat" else None,
                     on_stream_event=on_stream_event,
                     cancel_check=cancel_check,
                     enable_thinking=True if design_thinking else False if implementation_only else kwargs.get("enable_thinking"),
@@ -533,7 +560,17 @@ class OpenAICompatibleProvider(AIProvider):
         response_format = kwargs.pop("response_format", None)
         if (design_thinking or implementation_only) and not kwargs.get("reasoning_profile"):
             kwargs["enable_thinking"] = design_thinking
-        if json_schema is not None:
+        if strict_tool is not None:
+            from .strict_tool_output import fields
+            response_format = None
+            kwargs['extra_body'] = {**(kwargs.get('extra_body') or {}), **fields(strict_tool)}
+            if operation == 'huazi' and self.provider_id == 'deepseek':
+                # In thinking mode the model must decide to call the strict tool itself.
+                kwargs['extra_body'].pop('tool_choice', None)
+            if kwargs.get('request_diagnostics') is None:
+                kwargs['request_diagnostics'] = {}
+            kwargs['strict_answer'] = True
+        elif json_schema is not None:
             response_format = {"type": "json_object"}
         if kwargs.get("request_diagnostics") is not None:
             kwargs["cancel_check"] = cancel_check
@@ -542,7 +579,7 @@ class OpenAICompatibleProvider(AIProvider):
                 list(messages),
                 model=self.endpoint["model"],
                 api_key=self.endpoint["api_key"],
-                url=self.endpoint["url"],
+                url=strict_tool["url"] if strict_tool else self.endpoint["url"],
                 max_tokens=max_tokens,
                 temperature=temperature,
                 timeout=timeout,
@@ -598,6 +635,31 @@ class OpenAICompatibleProvider(AIProvider):
                 reported_usage={key: diagnostics[key] for key in ("prompt_tokens", "completion_tokens", "total_tokens", "reasoning_tokens")
                                 if diagnostics.get(key) is not None} or None,
                 actual_cost_usd=None, timings=dict(getattr(self, "last_timings", {})))
+
+
+# The app's levels, and every level an official CLI is known to list, least first.
+EFFORT_PREFERENCE = ('low', 'medium', 'high', 'max')
+_CLI_EFFORTS = ('minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+
+
+def cli_effort_choices(help_text, flag=''):
+    """The levels the installed CLI's own ``--help`` lists beside its effort flag; () when it lists none."""
+    flag = flag or next((name for name in ('--reasoning-effort', '--effort') if name in help_text), '')
+    if not flag:
+        return ()
+    after = help_text.split(flag, 1)[1]
+    after = re.split(r'\n\s*-', after, maxsplit=1)[0][:600]
+    return tuple(dict.fromkeys(re.findall(r'\b(minimal|low|medium|high|xhigh|max)\b', after)))
+
+
+def cli_effort_value(choices, level):
+    """``level`` in the CLI's own words: the same name, else the nearest it lists (the higher of two)."""
+    if level in choices:
+        return level
+    if not choices:
+        return 'high' if level == 'max' else level
+    at = _CLI_EFFORTS.index(level)
+    return min(choices, key=lambda name: (abs(_CLI_EFFORTS.index(name)-at), -_CLI_EFFORTS.index(name)))
 
 
 class CLIProvider(AIProvider):
@@ -656,6 +718,7 @@ class CLIProvider(AIProvider):
                         native_schema='--json-schema' in help_text,
                         reasoning_effort_argument=('--reasoning-effort' if '--reasoning-effort' in help_text else
                             '--effort' if '--effort' in help_text else None),
+                        reasoning_effort_choices=cli_effort_choices(help_text),
                         stream_formats=[name for name in ('stream-json', 'streaming-json', 'streaming-messages-json')
                                         if name in help_text])
         with self._json_capability_lock:
@@ -1803,7 +1866,12 @@ class CLIProvider(AIProvider):
                     model=self.model, provider=self.provider_id, cli_version=getattr(self, 'cli_version', 'unknown'),
                     failure_stage=None)
         effort_argument = None
-        if _kwargs.get('enable_thinking') is False:
+        # Off asks for the CLI's least thinking. A named level is only sent when the caller chose it
+        # for this request (the design panel); otherwise the command keeps its own level.
+        wanted_effort = ('low' if _kwargs.get('enable_thinking') is False else
+                         _kwargs.get('enable_thinking') if _kwargs.get('reasoning_user_override')
+                         and _kwargs.get('enable_thinking') in EFFORT_PREFERENCE else None)
+        if wanted_effort:
             evidence = self.json_capabilities(probe=True, cancel_check=cancel_check,
                 deadline=request_deadline, request_diagnostics=probe_diagnostics)
             effort_argument = evidence.get('reasoning_effort_argument')
@@ -1813,10 +1881,11 @@ class CLIProvider(AIProvider):
                 # agy rejects an effort argument combined with an explicit
                 # effort variant. Preserve the visible user-selected model.
                 effort_argument = None
+            wanted_effort = cli_effort_value(evidence.get('reasoning_effort_choices', ()), wanted_effort)
             diag['cli_reasoning_effort'] = {
-                'requested_enable_thinking': False, 'requested_effort': 'low',
+                'requested_enable_thinking': _kwargs.get('enable_thinking'), 'requested_effort': wanted_effort,
                 'argument': effort_argument,
-                'value': 'low' if effort_argument else None,
+                'value': wanted_effort if effort_argument else None,
                 'actual_model_suffix': model_suffix if suffix_owns_effort else None,
                 'not_applied_reason': 'selected_model_suffix_owns_effort' if suffix_owns_effort else
                     None if effort_argument else 'installed_help_has_no_effort_argument',
@@ -1934,9 +2003,9 @@ class CLIProvider(AIProvider):
                 # Request scoped: do not edit the account or CLI configuration.
                 existing = next((flag for flag in ('--reasoning-effort','--effort') if flag in command), None)
                 if existing:
-                    command[command.index(existing)+1] = 'low'
+                    command[command.index(existing)+1] = wanted_effort
                 else:
-                    command.extend([effort_argument, 'low'])
+                    command.extend([effort_argument, wanted_effort])
             budget.update(launch_budget(command),transmitted_prompt_utf8_bytes=len(prompt.encode('utf8')),
                           transmitted_prompt_characters=len(prompt))
             import math

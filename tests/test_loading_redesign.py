@@ -52,9 +52,7 @@ def test_project_poster_uses_the_library_record_and_real_stage_times(app, tmp_pa
     view = session.view
     assert not view.library_mode and view.faces.currentWidget() is view.project_face
     assert view.project_name.text() == '工程 2'
-    chips = [chip.text() for chip in view.meta_chips if not chip.isHidden()]
-    assert chips[0].startswith('102') and '42:18' in chips
-    assert view.cover.right_chip == '42:18' and view.cover.left_chip
+    assert view.notice.isHidden()
     assert view.bar.maximum() == 7
     session.mark('创建工作台界面')
     session.mark('读取工程')

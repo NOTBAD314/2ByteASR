@@ -15,7 +15,7 @@ from . import vocal_studio_bridge as bridge
 from ..runtime_paths import get_runtime_paths
 
 POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix='studio-local-audio')
-LABELS = {'vocal': ('🟢', '人声', '#30ae83'), 'other': ('🟣', '伴奏', '#a37dd6'),
+LABELS = {'vocal': ('🟢', '人声', '#30ae83'), 'other': ('🟣', '背景声', '#a37dd6'),
           'music': ('🔵', '音乐', '#518cec'), 'sfx': ('🟠', '音效', '#e49a42'), 'audio': ('🔷', '提取音轨', '#50a9bf')}
 
 
@@ -103,6 +103,22 @@ def render_lane(layers, start_ms, end_ms, work, control, *, dialogue=False):
     return target, expected
 
 
+def stem_loudness(path, columns, control):
+    """The loudest sample in each of ``columns`` equal parts of a stem, 0 to 1 (from the top byte of its PCM)."""
+    import numpy as np
+    (_rate, _channels, _bits, frames), start, _length = bridge._pcm_layout(path)
+    data = np.memmap(path, np.int8, 'r', start, (frames, 6))
+    edges = np.linspace(0, frames, columns + 1).astype(np.int64)
+    loud = np.zeros(columns, np.float32)
+    for index in range(columns):
+        if not index % 64:
+            control.check()
+        part = data[edges[index]:max(edges[index] + 1, edges[index + 1]), 2::3]
+        if part.size:
+            loud[index] = max(int(part.max()), -int(part.min())) / 128
+    return loud
+
+
 class SeparationService:
     def __init__(self, *, runtime=None, cache_root=None):
         self.runtime = runtime or bridge.discover()
@@ -117,8 +133,6 @@ class SeparationService:
         engine = self.runtime.engine(mode)
         if layers is not None and end_ms is None:
             raise ValueError('工程音轨需要明确结束时间')
-        if engine == 'htdemucs' and end_ms is not None and end_ms - start_ms > 30000:
-            raise ValueError('HTDemucs 只支持不超过 30 秒的区间')
         def identity():
             return lane_source_identity(layers) if layers is not None else bridge.file_identity(source)
         before = identity()
@@ -137,7 +151,7 @@ class SeparationService:
                 original, frames = render_lane(layers, start_ms, end_ms, work, control)
             else:
                 original, frames = bridge.prepare_pcm(Path(source).resolve(), work, control, stream_index=stream_index,
-                                                      start_ms=start_ms, end_ms=end_ms, limited=engine == 'htdemucs')
+                                                      start_ms=start_ms, end_ms=end_ms)
             key = bridge.digest(['pcm-stems-v1', mode, engine, signature, bridge.pcm_fingerprint(original, control)])
             hit = _cache_hit(root, key, mode, engine)
             if hit:

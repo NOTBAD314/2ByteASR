@@ -39,26 +39,65 @@ def _push(page, mutate, label):
     return True
 
 
-def targets(page, media, edge=None):
+def _edge_targets(project, media, explicit):
+    """Resolve the clicked edge first, then follow only its linked counterpart."""
+    kind, tid, cid, end = explicit
+    origin = project.video_tracks if kind == 'video' else project.audio_tracks
+    source = next((c for t in origin if t.id == tid for c in t.clips if c.id == cid), None)
+    if not source:
+        raise ValueError('所选片段已不存在')
+    boundary = 'timeline_in_ms' if end == 'in' else 'timeline_out_ms'
+    cut = getattr(source, boundary)
+    tracks = project.video_tracks if media == 'video' else project.audio_tracks
+    result = []
+    for track in tracks:
+        if track.locked:
+            continue
+        for clip in track.clips:
+            if kind == media:
+                linked = (track.id, clip.id) == (tid, cid)
+            elif media == 'audio':
+                linked = clip.linked_video_clip_id == cid
+            else:
+                linked = source.linked_video_clip_id == clip.id
+            if not linked or getattr(clip, boundary) != cut:
+                continue
+            other = 'timeline_out_ms' if end == 'in' else 'timeline_in_ms'
+            neighbor = next((c.id for c in track.clips if c.id != clip.id and getattr(c, other) == cut), '')
+            left, right = (neighbor, clip.id) if end == 'in' else (clip.id, neighbor)
+            result.append((track.id, left, right, 'seam' if neighbor else end))
+    if not result:
+        raise ValueError('对应轨道已锁定或没有联动片段')
+    return result
+
+
+def targets(page, media, edge=None, *, from_clip=False):
     project=page.project
     timeline=page.timeline
     tracks=project.video_tracks if media=='video' else project.audio_tracks
+    explicit = timeline.selected_clip_edge
+    if edge is None:
+        if explicit:
+            return _edge_targets(project, media, explicit)
+        current = _selected(page)
+        if current and current['edge'] == 'seam':
+            return _edge_targets(project, media, (current['media'], current['track_id'], current['left_clip_id'], 'out'))
     selected=set(timeline.selected_segment_ids if media=='video' else timeline.selected_audio_clip_ids)
     if media=='video' and timeline.selected_video_clip_id:
         selected.add(timeline.selected_video_clip_id)
     if media=='audio' and not selected:
-        selected={c.id for t in tracks for c in t.clips if c.linked_video_clip_id in timeline.selected_segment_ids
-                  or c.linked_video_clip_id==timeline.selected_video_clip_id}
-    explicit=timeline.selected_clip_edge
-    if edge is None and explicit and explicit[0]==media:
-        _,tid,cid,end=explicit
-        return [(tid,cid if end=='out' else '',cid if end=='in' else '',end)]
+        video_ids = set(timeline.selected_segment_ids) | {timeline.selected_video_clip_id}
+        selected={c.id for t in tracks for c in t.clips if c.linked_video_clip_id and c.linked_video_clip_id in video_ids}
     if edge in ('in','out'):
         matches=[(t,c) for t in tracks for c in t.clips if c.id in selected and not t.locked]
         if len(matches)!=1:
             raise ValueError('请选择一个片段，再指定淡入或淡出')
         t,c=matches[0]
         return [(t.id,c.id if edge=='out' else '',c.id if edge=='in' else '',edge)]
+    # A few frames either side of the playhead; choose the closest cut only.
+    tolerance = 80
+    if hasattr(timeline, '_x_to_time'):
+        tolerance = min(200, max(50, timeline._x_to_time(6) - timeline._x_to_time(0)))
     seams=[]
     for track in tracks:
         if track.locked:continue
@@ -68,32 +107,44 @@ def targets(page, media, edge=None):
             if len(selected)>1:
                 valid=left.id in selected and right.id in selected
             else:
-                valid=abs(timeline.playhead_ms-left.timeline_out_ms)<=1
-                if selected:valid=valid and bool({left.id,right.id}&selected)
+                # A selected clip names its own nearest adjoining seam even
+                # when the playhead is elsewhere. Never jump to an unrelated cut.
+                valid = (bool({left.id, right.id} & selected) if selected else
+                         abs(timeline.playhead_ms - left.timeline_out_ms) <= tolerance)
                 focused=timeline.selected_video_track_id if media=='video' else timeline.selected_audio_track_id
-                if focused:valid=valid and track.id==focused
-            if valid:seams.append((track.id,left.id,right.id,'seam'))
+                if not from_clip and selected:
+                    valid = valid and abs(timeline.playhead_ms - left.timeline_out_ms) <= tolerance
+                if focused and not selected:valid=valid and track.id==focused
+            if valid:seams.append((abs(timeline.playhead_ms-left.timeline_out_ms), (track.id,left.id,right.id,'seam')))
     if not seams:raise ValueError('请选择接缝或在目标轨剪辑点放置播放头')
-    return seams
+    if len(selected) <= 1:
+        return [min(seams, key=lambda row: row[0])[1]]
+    return [target for _, target in seams]
 
 
-def apply_default(page,media,edge=None,look=None):
+def apply_default(page,media,edge=None,look=None,*,from_clip=False):
     """Apply at the default duration. Video seams get ``look`` when given,
     otherwise the project's default look; clip ends always fade."""
     if page.project is None:return
-    try:resolved=targets(page,media,edge)
+    try:resolved=targets(page,media,edge,from_clip=from_clip)
     except ValueError as exc:
         page.save_state.setText(tr(str(exc)));return
     default=int(page.project.studio_state.get('default_'+media+'_transition_ms',500 if media=='video' else 300))
     chosen=normalize_look(look) if look is not None else default_look(page.project)
     applied=[]
+    notices=[]
     def mutate(working):
         for tid,left,right,end in resolved:
-            applied.append(set_transition(working,media,tid,left,right,end,default,look=chosen))
+            style = chosen if end == "seam" or look is not None else None
+            applied.append(set_transition(working, media, tid, left, right, end, default,
+                                          look=style, notices=notices))
     if _push(page,mutate,tr('应用视频转场' if media=='video' else '应用音频转场')):
         page.timeline.selected_transition_id=applied[-1]['id']
         show_properties(page,applied[-1]['id'])
-        bind_text(page.save_state,'已应用 {count} 个转场',count=len(applied))
+        if notices:
+            page.save_state.setText(tr(notices[0]))
+        else:
+            bind_text(page.save_state,'已应用 {count} 个转场',count=len(applied))
 
 
 def _selected(page):
@@ -122,7 +173,6 @@ def show_properties(page,transition_id):
     item=next((x for x in transition_records(page.project) if x['id']==transition_id),None) if page.project else None
     page.timeline.selected_transition_id=transition_id if item else ''
     if not _fill_properties(page,item):return
-    page._show_context_panel()
     from .tool_panel_pages import library_in_front
     if not library_in_front(page):      # 动效 › 过渡 already shows this cut point (2026-12-04)
         page.context_drawer.setCurrentIndex(page.video_transform_tab_index)
@@ -152,9 +202,7 @@ def _fill_properties(page,item):
     else:
         bind_text(page.transition_type,'交叉溶解' if item['media']=='video' else '恒定功率交叉淡化')
     bind_text(page.transition_end,'接缝' if item['edge']=='seam' else ('淡入' if item['edge']=='in' else '淡出'))
-    page.transition_duration.blockSignals(True)
-    page.transition_duration.setValue(item['duration_ms'])
-    page.transition_duration.blockSignals(False)
+    page.transition_length.show_item(page,item)
     _sync_look_controls(page,seam_video,look)
     return True
 
@@ -180,10 +228,25 @@ def _sync_look_controls(page,seam_video,look):
     page.transition_make_default.setEnabled(seam_video and default!=look)
 
 
-def change_duration(page):
+def change_duration(page,milliseconds):
     item=_selected(page)
-    if item and page.transition_duration.value()!=item['duration_ms']:
-        _update_selected(page,'调整转场时长',duration=page.transition_duration.value())
+    if item and milliseconds!=item['duration_ms']:
+        _update_selected(page,'调整转场时长',duration=milliseconds)
+
+
+def set_length(page,transition_id,milliseconds):
+    """The end of a transition let go on the timeline: one undo step."""
+    if page.project is None:return
+    page.timeline.selected_transition_id=transition_id
+    change_duration(page,milliseconds)
+
+
+def show_length(page,transition_id,milliseconds):
+    """While it is dragged there, the panels that show this transition follow."""
+    for length in (getattr(page,'transition_length',None),
+                   getattr(getattr(page,'effects_library',None),'seam_length',None)):
+        item=length.strip.item if length is not None else None
+        if item is not None and item['id']==transition_id:length.show_live(milliseconds)
 
 
 def change_look(page,look_id):
@@ -345,6 +408,8 @@ QPushButton#transitionLookTile { border: 1px solid palette(mid); border-radius: 
 QPushButton#transitionLookTile:hover { border-color: palette(highlight); }
 QPushButton#transitionLookTile:checked { border: 2px solid palette(highlight); }
 QLabel#transitionLookLabel { font-size: 12px; font-weight: 600; background: transparent; border: 0; }
+QLabel#transitionFactName, QLabel#transitionLengthHint { color: palette(placeholder-text); font-size: 12px; }
+QLabel#transitionFact, QLabel#transitionLengthTitle { font-size: 12px; font-weight: 700; }
 QPushButton#transitionSegment { border: 1px solid palette(mid); border-radius: 6px; padding: 1px 7px;
     min-height: 20px; max-height: 22px; min-width: 18px; font-size: 11px; background: transparent; }
 QPushButton#transitionSegment:hover { border-color: palette(highlight); }
@@ -355,13 +420,19 @@ QPushButton#transitionSegment:checked { background: palette(highlight); color: p
 
 def create_inspector(page,parent):
     from PySide6.QtCore import Qt,QTimer
-    from PySide6.QtWidgets import (QGroupBox,QFormLayout,QSpinBox,QLabel,QPushButton,QHBoxLayout,QWidget,
+    from PySide6.QtWidgets import (QGroupBox,QLabel,QPushButton,QHBoxLayout,QWidget,
                                    QVBoxLayout,QSlider,QButtonGroup)
     from ..caption_style.motion_inspector_ui import FlowLayout
+    from .transition_seam_strip import TransitionLength
     box=QGroupBox(tr('转场'));box.setObjectName('videoInspectorSection')
     box.setStyleSheet(emphasis_qss(STYLE))
     outer=QVBoxLayout(box);outer.setContentsMargins(10,6,10,8);outer.setSpacing(7)
     page.transition_properties=box
+    # Its length on the cut itself comes first (2026-12-17, the user's draft C): under the looks it was
+    # below the fold of the panel, and the length is what is adjusted most.
+    page.transition_length=TransitionLength(box)
+    page.transition_length.committed.connect(lambda ms:change_duration(page,ms))
+    outer.addWidget(page.transition_length)
     # Look cards, direction and strength: video seams only.
     host=QWidget();looks=QVBoxLayout(host);looks.setContentsMargins(0,0,0,0);looks.setSpacing(6)
     grid_host=QWidget();grid=FlowLayout(grid_host,spacing=6)
@@ -404,13 +475,15 @@ def create_inspector(page,parent):
     looks.addWidget(strength_row)
     page.transition_look_host=host
     outer.addWidget(host)
-    form=QFormLayout();form.setContentsMargins(0,0,0,0)
+    # Which one it is, in a line.
+    facts=QHBoxLayout();facts.setContentsMargins(0,2,0,0);facts.setSpacing(6)
     page.transition_type=QLabel();page.transition_end=QLabel()
-    page.transition_duration=QSpinBox();page.transition_duration.setRange(1,10000);page.transition_duration.setSuffix(' ms')
-    form.addRow(tr('类型'),page.transition_type);form.addRow(tr('作用端'),page.transition_end)
-    form.addRow(tr('持续时间'),page.transition_duration)
-    page.transition_duration.editingFinished.connect(lambda:change_duration(page))
-    outer.addLayout(form)
+    for name,value in (('类型',page.transition_type),('作用端',page.transition_end)):
+        label=bind_text(QLabel(),name);label.setObjectName('transitionFactName')
+        value.setObjectName('transitionFact')
+        facts.addWidget(label);facts.addWidget(value);facts.addSpacing(10)
+    facts.addStretch(1)
+    outer.addLayout(facts)
     buttons=QHBoxLayout();buttons.setContentsMargins(0,0,0,0)
     page.transition_make_default=bind_text(QPushButton(),'设为默认')
     bind_text(page.transition_make_default,'以后「应用默认转场」都用这个效果',property='toolTip')

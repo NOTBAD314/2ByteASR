@@ -12,7 +12,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QRect, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QFrame, QStyle, QStyledItemDelegate, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QAbstractItemView, QButtonGroup, QFrame, QStyle, QStyledItemDelegate, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QPushButton, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -258,6 +258,22 @@ def install_tab_management(page, selector):
 
 
 # ---------------------------------------------------------------- 动效: captions + effects library
+class _SearchBox(QLineEdit):
+    """Down and Enter go on into what was found; Esc empties the box first."""
+    entered = Signal()
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.entered.emit()
+        elif event.key() == Qt.Key.Key_Escape and self.text():
+            self.clear()
+        else:
+            super().keyPressEvent(event)
+
+
+_VIEW_KEY = 'studio/motion_page/view'
+
+
 class MotionPage(QWidget):
     SEGMENTS = ('字幕动效', '画面效果', '过渡')
     KINDS = (None, 'effect', 'transition')
@@ -288,23 +304,22 @@ class MotionPage(QWidget):
             row.addWidget(button)
         self.segments[0].setChecked(True)
         layout.addLayout(row)
+        # 2026-12-16 (user's pick, draft 3): the same effects as cards or as one line of text each.
+        self.listing, self.text_view, self._rows = False, None, None
+        self._wanted_view = str(_settings().value(_VIEW_KEY, 'cards'))      # built when the page is first shown
+        layout.addLayout(self._search_row())
         self.stack = QStackedWidget(self)
         self.stack.addWidget(motion_widget)
         layout.addWidget(self.stack, 1)
         self.library = None
         self.transition_footer = None
         # 2026-12-04 (user's pick D): each half says how much the selection already carries.
-        from ..design.theme_manager import theme_key
-        from ..design.ui_theme import theme_definition
-        theme = theme_definition(theme_key())
         self.counts = []
         for button in self.segments:
             badge = QLabel(button)
             badge.setObjectName('motionSegmentCount')
             badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
             badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            badge.setStyleSheet(f'QLabel#motionSegmentCount {{ background: {theme.accent}; color: {theme.text_on_accent};'
-                                ' border-radius: 8px; font-size: 10px; font-weight: 700; padding: 0; }}')
             badge.setFixedSize(16, 16)
             badge.hide()
             button.installEventFilter(self)
@@ -314,6 +329,7 @@ class MotionPage(QWidget):
         self._counting.setInterval(0)
         self._counting.timeout.connect(self._count)
         self._wired = False
+        self.refresh_theme_palette()
 
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.Resize and watched in self.segments:
@@ -327,21 +343,145 @@ class MotionPage(QWidget):
             page = self.page
             for signal in (page.undo_stack.indexChanged, page.timeline.video_clip_selected, page.timeline.segment_selected):
                 signal.connect(lambda *_: self.refresh_counts())
+            page.timeline.transition_selected.connect(self._transition_chosen)
+            self.set_view(self._wanted_view)
         self.refresh_counts()
+
+    # ---- cards or text, and the search both share
+    def _search_row(self):
+        from ..i18n import bind_text, tr
+        from .effects_stack_ui import icon_button
+        row = QHBoxLayout()
+        row.setContentsMargins(10, 0, 10, 8)
+        row.setSpacing(6)
+        self.search = _SearchBox()
+        self.search.setObjectName('motionSearch')
+        self.search.setClearButtonEnabled(True)
+        self.search.setMinimumWidth(1)
+        self.search.setFixedHeight(32)
+        self.search.setPlaceholderText(tr('搜名称、拼音或用途'))
+        bind_text(self.search, '搜索动效、效果和过渡', property='accessibleName')
+        self.search.textChanged.connect(self._searched)
+        self.search.entered.connect(lambda: self.text_view.enter() if self.listing else None)
+        row.addWidget(self.search, 1)
+        switch = self._switch = QFrame()
+        switch.setObjectName('motionViews')
+        line = QHBoxLayout(switch)
+        line.setContentsMargins(2, 2, 2, 2)
+        line.setSpacing(2)
+        self.views = {}
+        for view, icon, tip in (('cards', 'fa5s.th-large', '卡片：每个都在动'), ('list', 'fa5s.list-ul', '文字清单：一行一个，点了才播')):
+            button = self.views[view] = icon_button(icon, tip, name='motionView', checkable=True)
+            button.setAutoExclusive(True)
+            button.setFixedSize(28, 26)
+            button.clicked.connect(lambda _=False, view=view: self.set_view(view))
+            line.addWidget(button)
+        self.views['cards'].setChecked(True)
+        row.addWidget(switch)
+        return row
+
+    def refresh_theme_palette(self):
+        import qtawesome as qta
+        from ..design.theme_manager import theme_key
+        from ..design.ui_theme import theme_definition
+        theme = theme_definition(theme_key())
+        for badge in self.counts:
+            badge.setStyleSheet(f'QLabel#motionSegmentCount {{ background: {theme.accent}; color: {theme.text_on_accent};'
+                                ' border-radius: 8px; font-size: 10px; font-weight: 700; padding: 0; }'
+                                f' QLabel#motionSegmentCount[plain="true"] {{ background: transparent; color: {theme.text_muted};'
+                                ' font-weight: 400; font-size: 11px; }')
+        self._switch.setStyleSheet(f'QFrame#motionViews {{ background: {theme.surface}; border: 0; border-radius: 9px; }}'
+                             ' QToolButton#motionView { background: transparent; border: 0; border-radius: 7px; }'
+                             f' QToolButton#motionView:hover {{ background: {theme.surface_elevated}; }}'
+                             f' QToolButton#motionView:checked {{ background: {theme.accent}; }}')
+        for view, icon in (('cards', 'fa5s.th-large'), ('list', 'fa5s.list-ul')):
+            self.views[view].setIcon(qta.icon(icon, color=theme.text_secondary, color_on=theme.text_on_accent))
+
+    def set_view(self, view):
+        """'cards' or 'list'; the choice is kept for the next start."""
+        listing = view == 'list'
+        self.views['list' if listing else 'cards'].setChecked(True)
+        if listing == self.listing:
+            return
+        inspector = getattr(self.page, 'motion_inspector', None)
+        self.listing = listing
+        _settings().setValue(_VIEW_KEY, 'list' if listing else 'cards')
+        targets = self.page.motion_targets
+        if listing:
+            if self.text_view is None:
+                from .effects_list_view import EffectsListView
+                self.text_view = EffectsListView(self.page, self)
+                self.text_view.counted.connect(self._tell_counts)
+                self.stack.addWidget(self.text_view)
+            self.text_view.stand_at(inspector.stages[inspector.tabs.currentIndex()])
+            self.text_view.hold_caption_targets(targets)
+            self.text_view.rebuild()
+        else:
+            self.page.motion_panel.layout().addWidget(targets)
+            targets.show()
+            inspector.tabs.setCurrentIndex(inspector.stages.index(self.text_view.stage))
+        self.show_segment(self.group.checkedId())
+        self._searched(self.search.text())
+        self.refresh_counts()
+
+    def _searched(self, text):
+        if self.listing:
+            self.text_view.set_query(text)
+            return
+        if self.library is not None:
+            self.library.query.setText(text)
+        wanted = None
+        if text.strip():
+            if self._rows is None:
+                from .effects_list_data import Rows
+                self._rows = Rows(self.page)
+            wanted = {row.ident for _title, rows in self._rows.search(text)[0] for row in rows}
+        inspector = getattr(self.page, 'motion_inspector', None)
+        if inspector is not None:
+            inspector.show_only(wanted)
+
+    def _transition_chosen(self, identity):
+        """The text view opens the transition that was clicked on the timeline (the cards have their own way)."""
+        if not (self.listing and self.isVisible() and self.group.checkedId() in (1, 2)):
+            return
+        from ..timeline.studio_transitions import KEY
+        from .effects_library_ui import CATALOG
+        look = next((row.get('look') or {} for row in self.page.project.studio_state.get(KEY, []) if row.get('id') == identity), {})
+        if look.get('id') in CATALOG:
+            self.text_view.reveal('transition:' + look['id'])
+        else:
+            self.show_segment(2)
+            self.refresh_counts()
+
+    def _tell_counts(self, counts):
+        """Text view: how many each half holds, or how many of them the search found."""
+        if self.listing:
+            for index, count in enumerate(counts.values()):
+                self.set_count(index, count, plain=not self.text_view.query)
+            for index in range(len(counts)):              # their room depends on one another
+                self._place(index)
 
     def _place(self, index):
         button, badge = self.segments[index], self.counts[index]
         words = button.fontMetrics().horizontalAdvance(button.text())
+        if badge.property('plain'):                       # only a number to know: all three give way in a narrow panel
+            badge.setVisible(all(each.fontMetrics().horizontalAdvance(each.text()) + 2 * count.width() + 8 <= each.width()
+                                 for each, count in zip(self.segments, self.counts)))
         badge.move(min(button.width() - badge.width() - 4, (button.width() + words) // 2 + 5),
                    (button.height() - badge.height()) // 2)
 
-    def set_count(self, index, count):
+    def set_count(self, index, count, plain=False):
         from ..i18n import tr
         badge = self.counts[index]
+        if bool(badge.property('plain')) != plain:
+            badge.setProperty('plain', plain)
+            badge.style().unpolish(badge)
+            badge.style().polish(badge)
         badge.setText(str(count) if count < 100 else '99+')
         badge.setFixedWidth(16 if count < 10 else 22 if count < 100 else 28)
         badge.setVisible(count > 0)
-        self.segments[index].setAccessibleDescription(tr('已有 {count} 项', count=count) if count > 0 else '')
+        says = '' if count <= 0 else tr('共 {count} 项', count=count) if self.listing else tr('已有 {count} 项', count=count)
+        self.segments[index].setAccessibleDescription(says)
         self._place(index)
 
     def refresh_counts(self):
@@ -350,6 +490,9 @@ class MotionPage(QWidget):
             self._counting.start()
 
     def _count(self):
+        if self.listing:
+            self.text_view.refresh_state()
+            return
         from ..timeline.studio_transitions import KEY
         from .effects_library_ui import CATALOG, entries, selected_target
         page, project = self.page, self.page.project
@@ -372,6 +515,7 @@ class MotionPage(QWidget):
             self.library = EffectsLibrary(self.page)
             self.page.effects_library = self.library
             self.stack.addWidget(self.library)
+            self.library.query.setText(self.search.text())
         return self.library
 
     def set_transition_footer(self, widget):
@@ -404,7 +548,11 @@ class MotionPage(QWidget):
     def show_segment(self, index):
         if self.transition_footer is not None:
             self.transition_footer_area.setVisible(index == 2)
-        if index in (1, 2):
+        if self.listing:
+            from .effects_list_data import FAMILIES
+            self.text_view.show_family(FAMILIES[index])
+            self.stack.setCurrentWidget(self.text_view)
+        elif index in (1, 2):
             library = self.ensure_library()
             library.set_kind(self.KINDS[index])
             self.stack.setCurrentWidget(library)
@@ -420,16 +568,16 @@ def library_in_front(page) -> bool:
     another one on the timeline must not flip the panel to 视频.
     """
     host = getattr(page, 'motion_page', None)
-    return bool(host is not None and host.library is not None and host.stack.currentWidget() is host.library
-                and page.context_drawer.currentWidget() is host)
+    return bool(host is not None and page.context_drawer.currentWidget() is host
+                and (host.group.checkedId() in (1, 2) or host.listing and host.text_view.query))
 
 
 def show_effects_library(page, kind='effect'):
-    """Open 动效 on 画面效果 (kind 'effect') or 过渡 (kind 'transition')."""
+    """Open 动效 on 画面效果 (kind 'effect') or 过渡 (kind 'transition'); answers the cards or the text view."""
     show_tool_panel(page, 'motion')
     host = page.motion_page
     host.show_segment(MotionPage.KINDS.index(kind) if kind in MotionPage.KINDS[1:] else 1)
-    return host.library
+    return host.text_view if host.listing else host.library
 
 
 # ---------------------------------------------------------------- 蒙版

@@ -144,7 +144,7 @@ def _say(page, text):
         state.setText(text)
 
 
-def timeline_plan(page, point, media, other, modifiers=Qt.KeyboardModifier.NoModifier):
+def timeline_plan(page, point, media, other, modifiers=Qt.KeyboardModifier.NoModifier, *, futures=None):
     """Where the files go if let go at ``point`` (timeline coordinates), as the timeline paints it.
 
     Pictures and videos one after another from the drop time on one lane; sound files from the same
@@ -156,7 +156,8 @@ def timeline_plan(page, point, media, other, modifiers=Qt.KeyboardModifier.NoMod
     if not media:
         lane = lanes.resolve(timeline, point)
         return dict(lane=lane, message=unsupported_text(other), fallback_track=lanes.nearest_track(timeline, point))
-    futures = [probe(p, project.project_id) for p in media]
+    if futures is None:
+        futures = [probe(p, project.project_id) for p in media]
     pictures = [(p, f) for p, f in zip(media, futures) if not sound_only(p, f)]
     total = sum(length_of(p, f) for p, f in zip(media, futures))
     visual = sum(length_of(p, f) for p, f in pictures)
@@ -243,7 +244,8 @@ def commit(page, media, start, *, track_id='', new_index=None, transform=None, s
                 if command.made_track else tr('已加入 {count} 个文件到 {track}；Ctrl+Z 撤销', track=where, count=len(results)))
         if skipped:
             text += tr('；跳过不支持的文件：{names}', names='、'.join(p.name for p in skipped[:3]))
-        _say(page, text)
+        from ..media.media_ingest import alpha_notices
+        _say(page, alpha_notices(results) or text)          # a lost transparency matters more than the count
 
     when_probed(page, futures, finish)
 
@@ -253,10 +255,7 @@ def _refresh_after(page, command, results):
     if command.made_track:
         page._ensure_timeline_lane_space()
     page._sync_video_empty_state()
-    page.timeline.refresh_media_graph()
-    page._refresh_edit_playback_state()
-    page._sync_multitrack_preview_at(int(page.timeline.playhead_ms))
-    page._generate_project_waveforms()
+    # The media transaction already published timeline, playback, preview and waveforms.
     from .studio_link_import import offer_companion_choices
     offer_companion_choices(page, results)
 
@@ -271,6 +270,7 @@ class _FileDragFilter(QObject):
     def __init__(self, page, widget):
         super().__init__(page)
         self.page = page
+        self._drag_probes = None
         self.held = None                      # (point, media, other, modifiers) of the drag in progress
         self.timer = QTimer(self, interval=80, timeout=self._refresh_pending)
         widget.setAcceptDrops(True)
@@ -278,8 +278,17 @@ class _FileDragFilter(QObject):
 
     def clear(self):
         self.held = None
+        self._drag_probes = None
         self.timer.stop()
         self.hide()
+
+    def _futures(self, media):
+        pending = self._drag_probes
+        if pending is not None and pending[0] is self.page.project and pending[1] is media:
+            return pending[2]
+        futures = [probe(p, self.page.project.project_id) for p in media]
+        self._drag_probes = self.page.project, media, futures
+        return futures
 
     def _show(self, point, media, other, modifiers):
         plan = self.plan(point, media, other, modifiers)
@@ -305,7 +314,13 @@ class _FileDragFilter(QObject):
             return False
         if kind not in (QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop):
             return False
-        taken = taken_here(self.page, event.mimeData())
+        # A native drag has a fixed payload. Recheck the files at drop, not
+        # on each mouse movement or timer tick over a sleeping drive.
+        if (kind == QEvent.Type.DragMove and self.held is not None and self._drag_probes is not None
+                and self._drag_probes[0] is self.page.project):
+            taken = self.held[1:3]
+        else:
+            taken = taken_here(self.page, event.mimeData())
         if taken is None:
             if self.held is not None:
                 self.clear()
@@ -340,7 +355,7 @@ class TimelineFileDrop(_FileDragFilter):
         self.timeline = page.timeline
 
     def plan(self, point, media, other, modifiers):
-        return timeline_plan(self.page, point, media, other, modifiers)
+        return timeline_plan(self.page, point, media, other, modifiers, futures=self._futures(media))
 
     def show(self, plan):
         self.timeline.set_file_drop_preview(plan)
@@ -499,7 +514,7 @@ class CanvasFileDrop(_FileDragFilter):
         if not media:
             text = unsupported_text(other)
             return dict(rect=rect, point=local, box=QRectF(), text=text, message=text, refused=True, pending=False)
-        futures = [probe(p, project.project_id) for p in media]
+        futures = self._futures(media)
         pictures = [(p, f) for p, f in zip(media, futures) if not sound_only(p, f)]
         if not pictures:
             text = tr('画面上只能放视频、GIF 或图片；音频请拖到时间线')

@@ -120,6 +120,7 @@ class PlaybackPlan:
             (asset := self.assets.get(clip.asset_id)) is not None and not asset.offline))
         self.tracks = []
         self.window_clips = {}
+        self.edit_clips = {}
         upcoming = []
         for track in sorted(project.video_tracks, key=lambda item: item.z_index):
             if not track.enabled and mattes is None:
@@ -136,6 +137,7 @@ class PlaybackPlan:
                 if window:
                     clip = copy.copy(original)
                     self.window_clips[original.id] = clip
+                    self.edit_clips[track.id, original.id] = original
                     for name in ('source_in_ms', 'source_out_ms', 'timeline_in_ms', 'timeline_out_ms'):
                         setattr(clip, name, window[name])
                 clips.append(clip)
@@ -148,8 +150,6 @@ class PlaybackPlan:
         self.upcoming = tuple(sorted(upcoming, key=lambda x: x[0]))
         self.upcoming_starts = tuple(row[0] for row in self.upcoming)
         self.audio_graph = capture_audio_graph(project)
-        self._single_linked_audio = (len(project.video_tracks)==len(project.audio_tracks)==len(project.av_track_groups)==1
-                                     and project.av_track_groups[0].linked)
         self.audio_index = IntervalIndex(self.audio_graph['segments'],
                                         lambda x: x['timeline_in_ms'], lambda x: x['timeline_out_ms'])
         self.build_ms = (perf_counter() - began) * 1000
@@ -180,38 +180,43 @@ class PlaybackPlan:
         return edges[i] if i<len(edges) else self.duration_ms
 
     def audio_at(self, milliseconds, *, decoder_spans=False):
-        active = [{**row, 'project_ms': int(milliseconds),
-                 'source_ms': row['source_in_ms'] + round((milliseconds-row['timeline_in_ms'])*row['playback_rate'])}
-                for row in self.audio_index.at(milliseconds)]
-        if decoder_spans and len(active)==1 and self._single_linked_audio:
-            if not hasattr(self,'_decoder_audio_runs'):
-                self._decoder_audio_runs = self._build_audio_runs()
-            stops,runs = self._decoder_audio_runs
-            i = bisect_right(stops,milliseconds)
-            if i<len(runs) and runs[i][0]<=milliseconds:
-                active[0]['decoder_span'] = runs[i]
+        if decoder_spans and not hasattr(self, '_decoder_audio_runs'):
+            self._decoder_audio_runs = self._build_audio_runs()
+        active = []
+        for row in self.audio_index.at(milliseconds):
+            layer = dict(row, project_ms=int(milliseconds),
+                         source_ms=row['source_in_ms'] + round((milliseconds-row['timeline_in_ms'])*row['playback_rate']))
+            if decoder_spans:
+                span = self._decoder_audio_runs.get(id(row))
+                if span is not None:
+                    layer['decoder_span'] = span
+            active.append(layer)
         return active
 
     def _build_audio_runs(self):
-        """One decoder may span adjacent clips only while every PCM input remains identical."""
-        rows=self.audio_graph['segments']
-        if self.audio_graph['clip_transitions'] or len(self.audio_graph['mix_order'])!=1:
-            return (),()
-        runs=[]
-        previous=None
-        for row in rows:
-            start,end=row['timeline_in_ms'],row['timeline_out_ms']
-            if (row['playback_rate']!=1 or row['audio_envelopes']
-                    or end-start!=row['source_out_ms']-row['source_in_ms'] or runs and start<runs[-1][1]):
-                return (),()
-            identity=tuple(row[k] for k in ('source_path','asset_id','track_id','audio_track_id','stream_index',
-                                             'stream_start_ms','gain_db','project_gain_db'))
-            if runs and identity==previous and start==runs[-1][1] and row['source_in_ms']==runs[-1][3]:
-                runs[-1]=(runs[-1][0],end,runs[-1][2],row['source_out_ms'],row['asset_id'],row['stream_index'],row['stream_start_ms'])
-            else:
-                runs.append((start,end,row['source_in_ms'],row['source_out_ms'],row['asset_id'],row['stream_index'],row['stream_start_ms']))
-            previous=identity
-        return tuple(r[1] for r in runs),tuple(runs)
+        """Index each resolved lane independently, including splits made by another lane."""
+        tails, groups = {}, []
+        for row in self.audio_graph['segments']:
+            key = tuple(row[k] for k in ('source_path', 'asset_id', 'track_id', 'audio_track_id',
+                        'stream_index', 'stream_start_ms', 'gain_db', 'project_gain_db', 'playback_rate'))
+            start, end = row['timeline_in_ms'], row['timeline_out_ms']
+            if (row['audio_envelopes'] or end <= start or
+                    round((end-start)*row['playback_rate']) != row['source_out_ms']-row['source_in_ms']):
+                continue
+            run = tails.pop((key, start, row['source_in_ms']), None)
+            if run is None:
+                run = []
+                groups.append(run)
+            run.append(row)
+            tails[key, end, row['source_out_ms']] = run
+        spans = {}
+        for run in groups:
+            first, last = run[0], run[-1]
+            span = (first['timeline_in_ms'], last['timeline_out_ms'], first['source_in_ms'],
+                    last['source_out_ms'], first['asset_id'], first['stream_index'], first['stream_start_ms'])
+            for row in run:
+                spans[id(row)] = span
+        return spans
 
     def prewarm_at(self, milliseconds, horizon_ms=1500):
         first = bisect_right(self.upcoming_starts, milliseconds)
@@ -295,6 +300,7 @@ class PlaybackPlan:
         replaced_layers = replace_rows(layers[index])
         replaced_segments = replace_rows(segments[index])
         plan = copy.copy(self)
+        vars(plan).pop("_decoder_audio_runs", None)
         video = video_index.splice_partition(index,len(removed),
             [(c,c.timeline_in_ms,c.timeline_out_ms) for c in clips])
         plan.tracks = [(video_track,video,seams)]

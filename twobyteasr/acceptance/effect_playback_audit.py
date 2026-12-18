@@ -408,9 +408,8 @@ def start(window, output: Path):
         splitter.setSizes(sizes)
 
     def motion_split(restarted):
-        """2026-12-09 变换页: names whole, the divider lights under the mouse and drags, the share holds
-        after a restart. The caption's list: the clip's 视频 list has a fixed left column since draft
-        A3 (``transform_card_audit``)."""
+        """2026-12-09 变换页: names whole, the divider lights under the mouse and drags, the width holds
+        after a restart (the caption's list; the clip's list has the same divider since 12-15)."""
         from PySide6.QtCore import QPoint, QRect, QSettings
         from PySide6.QtGui import QFont, QFontMetrics
         from PySide6.QtTest import QTest
@@ -430,8 +429,8 @@ def start(window, output: Path):
             for name, row in listing.rows.items():
                 font = QFont(row.label.font()); font.setWeight(QFont.Weight.DemiBold)
                 needed[name] = (QFontMetrics(font).horizontalAdvance(row.label.text()), row.label.width())
-            return dict(name_w=listing.name_w, value_w=listing.value_w, ratio=listing.split_ratio,
-                        saved=QSettings('2ByteASR', '2ByteASR').value(listing.split_key), width=listing.width(),
+            return dict(left=listing.left, stages=listing.split_stages(), lane=listing.rows['position'].track.width(),
+                        saved=QSettings('2ByteASR', '2ByteASR').value(listing.SPLIT_KEY), width=listing.width(),
                         names_needed_and_shown=needed, cursor=int(listing.divider.cursor().shape().value),
                         hot=listing.divider.hot)
 
@@ -451,7 +450,6 @@ def start(window, output: Path):
             record['restart'] = state(listing)
             shot(listing, 'motion-split-restart')
             return
-        QSettings('2ByteASR', '2ByteASR').remove(listing.split_key)
         listing.reset_split()
         settle(400)
         record['default'] = state(listing)

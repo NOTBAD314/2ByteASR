@@ -143,6 +143,9 @@ def test_resize_undo_redo_save_reopen(scene, tmp_path):
 
 def test_snap_target_hysteresis_alt_release_and_minimum(scene):
     timeline, project, _ = scene
+    # Same-track caption hysteresis keeps its old 8px entry / 14px release.
+    project.cues[1].speaker_id = project.cues[0].speaker_id
+    timeline.set_project(project)
     timeline.set_snap_enabled(True)
     cue = project.cues[0]
     point = edge_point(timeline, cue, "right")
@@ -157,7 +160,7 @@ def test_snap_target_hysteresis_alt_release_and_minimum(scene):
     if shots:
         folder = Path(shots); folder.mkdir(parents=True, exist_ok=True)
         timeline.grab().save(str(folder / "snap-feedback.png"))
-    # Enter at ~6px; release at ~10.5px (existing 8px time threshold *1.75).
+    # Existing same-lane hysteresis keeps the target when the pointer moves past 8 px.
     move_mouse(timeline, QPoint(target_x+9, point.y()))
     QTest.qWait(5)
     assert timeline._snap_target and timeline._snap_target["time"] == 6200
@@ -227,6 +230,8 @@ def test_visible_snap_targets_use_same_screen_distance(scene, zoom):
     move_mouse(timeline, QPoint(target_x-17,point.y()))
     assert timeline._snap_target is None
     move_mouse(timeline, QPoint(target_x-6,point.y()))
+    assert timeline._snap_target is None
+    move_mouse(timeline, QPoint(target_x-1,point.y()))
     assert timeline._snap_target["time"] == 6200
     assert timeline._snap_target["label"] == "S02 轨 · 字幕开头"
     if shots:
@@ -235,11 +240,13 @@ def test_visible_snap_targets_use_same_screen_distance(scene, zoom):
     assert timeline._snap_target is None
     video_x = round(timeline._time_to_x(7300))
     move_mouse(timeline, QPoint(video_x-6,point.y()))
+    assert timeline._snap_target is None
+    move_mouse(timeline, QPoint(video_x-1,point.y()))
     assert timeline._snap_target["time"] == 7300
     assert timeline._snap_target["label"] == "V1 素材结尾"
     if shots:
         timeline.grab().save(str(Path(shots) / f"real-video-edge-{zoom}.png"))
-    QTest.mouseRelease(timeline.windowHandle(), Qt.MouseButton.LeftButton, pos=QPoint(video_x-6,point.y()))
+    QTest.mouseRelease(timeline.windowHandle(), Qt.MouseButton.LeftButton, pos=QPoint(video_x-1,point.y()))
     assert timeline._snap_target is None
 
 
@@ -260,6 +267,8 @@ def test_high_zoom_no_hidden_25ms_floor_and_both_display_tracks(scene, moving):
     move_mouse(timeline,QPoint(x-18,point.y()))
     assert timeline._snap_target is None
     move_mouse(timeline,QPoint(x-6,point.y()))
+    assert timeline._snap_target is None
+    move_mouse(timeline,QPoint(x-1,point.y()))
     assert timeline._snap_target["time"] == target
     assert label in timeline._snap_target["label"]
-    QTest.mouseRelease(timeline.windowHandle(),Qt.MouseButton.LeftButton,pos=QPoint(x-6,point.y()))
+    QTest.mouseRelease(timeline.windowHandle(),Qt.MouseButton.LeftButton,pos=QPoint(x-1,point.y()))

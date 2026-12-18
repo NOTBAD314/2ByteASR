@@ -26,6 +26,7 @@ class Guide:
 
 
 VISIBLE_KEY, PERCENT_KEY = 'studio/canvas_rulers_visible', 'studio/canvas_rulers_percent'
+GUIDES_ONLY_KEY = 'studio/canvas_guides_only'
 
 
 def _stored(key):
@@ -59,6 +60,7 @@ class CanvasRulers(QWidget):
         self.setObjectName('canvasRulersGuides')
         self.picture = picture; self.document_size = document_size; self.project = None
         self.guides = []; self.drag = None; self.percent = _stored(PERCENT_KEY); self.magnet = True
+        self.guides_only = _stored(GUIDES_ONLY_KEY)    # 2026-12-17 (user): the lines without the two rulers
         self.blocked = None          # callable: True while the project loads (no rulers over the loading card)
         self._drag_point = None; self._editor = None
         self.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
@@ -101,6 +103,23 @@ class CanvasRulers(QWidget):
         if remember: QSettings('2ByteASR', '2ByteASR').setValue(VISIBLE_KEY, self.requested)
         self._sync_geometry()
 
+    @property
+    def edge(self):
+        """How far the rulers reach into the picture: nothing when only the lines are shown."""
+        return 0 if self.guides_only else self.gutter
+
+    def set_guides_only(self, only):
+        self.guides_only = bool(only)
+        QSettings('2ByteASR', '2ByteASR').setValue(GUIDES_ONLY_KEY, self.guides_only)
+        self._sync_geometry()
+
+    def add_guide(self, axis):
+        """A line of one's own without pulling it off a ruler: in the middle, or beside a line there."""
+        taken = [line.fraction for line in self.guides if line.axis == axis]
+        at = next((f for f in (.5, 1/3, 2/3, .25, .75, .4, .6, .1, .9) if all(abs(f-other) > .01 for other in taken)), .5)
+        self.guides.append(Guide(axis, at))
+        self.persist()
+
     def _held_back(self):
         """No picture to measure yet: a project is opening, or none is open."""
         if self.project is None: return True
@@ -127,7 +146,7 @@ class CanvasRulers(QWidget):
         # come with the picture, once the project is open.
         if held != self._gate_timer.isActive():
             self._gate_timer.start() if held else self._gate_timer.stop()
-        visible = (self.requested and not held
+        visible = (self.requested and not held and (not self.guides_only or bool(self.guides))
                    and (not self.floating or (picture.isVisible() and not picture.window().isMinimized())))
         self.setVisible(visible)
         if visible: self.raise_()
@@ -148,7 +167,9 @@ class CanvasRulers(QWidget):
             from ..projects.studio_runtime_state import DirtyDomain as D, state_for
             with state_for(self.project).transaction(self.project, action_id='canvas_guides', dirty=D.AUTOSAVE):
                 self.project.studio_state['canvas_guides'] = [asdict(line) for line in self.guides]
-        self.redraw(); self.guides_changed.emit()
+        if self.guides_only: self._sync_geometry()      # shown only while there are lines
+        else: self.redraw()
+        self.guides_changed.emit()
 
     def preset(self, name):
         for index, (axis, fraction) in enumerate(PRESETS[name]):
@@ -183,13 +204,14 @@ class CanvasRulers(QWidget):
         return nearest if nearest and distance(nearest) <= 4 else None
 
     def redraw(self):
-        region = QRegion(0, 0, self.width(), self.gutter) | QRegion(0, 0, self.gutter, self.height())
+        region = QRegion(0, 0, self.width(), self.edge) | QRegion(0, 0, self.edge, self.height())
         for line in self.guides:
             coord = self.coordinate(line)
             region |= QRegion(coord-3, 0, 7, self.height()) if line.axis == 'x' else QRegion(0, coord-3, self.width(), 7)
         chip = self._chip_rect()
         if chip is not None: region |= QRegion(chip.adjusted(-2, -2, 2, 2))
-        self.setMask(region); self.update()
+        if not region.isEmpty(): self.setMask(region)       # an empty mask would mean "all of it"
+        self.update()
 
     def readout(self, line):
         """'X 562 px · 29.3%': both units while a line moves (user: no live value)."""
@@ -226,10 +248,12 @@ class CanvasRulers(QWidget):
         return False
 
     def paintEvent(self, event):
-        painter = QPainter(self); painter.fillRect(0, 0, self.width(), self.gutter, QColor('#1c2837'))
-        painter.fillRect(0, 0, self.gutter, self.height(), QColor('#1c2837'))
+        painter = QPainter(self); edge = self.edge
+        painter.fillRect(0, 0, self.width(), edge, QColor('#1c2837'))
+        painter.fillRect(0, 0, edge, self.height(), QColor('#1c2837'))
         font = painter.font(); font.setPixelSize(10); painter.setFont(font)
-        for axis, extent, pixels in (('x', self.width(), self.document_size[0]), ('y', self.height(), self.document_size[1])):
+        for axis, extent, pixels in (() if self.guides_only else (
+                ('x', self.width(), self.document_size[0]), ('y', self.height(), self.document_size[1]))):
             painter.save()
             if axis == 'y': painter.translate(self.gutter, 0); painter.rotate(90)
             span = 100 if self.percent else max(1, pixels)
@@ -242,7 +266,7 @@ class CanvasRulers(QWidget):
             painter.restore()
         for line in self.guides:
             pos = self.coordinate(line)
-            ends = (pos, self.gutter, pos, self.height()) if line.axis == 'x' else (self.gutter, pos, self.width(), pos)
+            ends = (pos, edge, pos, self.height()) if line.axis == 'x' else (edge, pos, self.width(), pos)
             painter.setPen(QPen(QColor('#251228'), 4)); painter.drawLine(*ends)
             color = '#ff40c8' if line.key.startswith('preset:中心:') else '#43edf2'
             painter.setPen(QPen(QColor('#ffcb77' if line.locked else color), 2,
@@ -264,7 +288,8 @@ class CanvasRulers(QWidget):
     def mousePressEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton: return super().mousePressEvent(event)
         point = event.position(); self.drag = None
-        if point.y() < self.gutter and point.x() >= self.gutter: self.drag = Guide('y', 0.)
+        if self.guides_only: pass
+        elif point.y() < self.gutter and point.x() >= self.gutter: self.drag = Guide('y', 0.)
         elif point.x() < self.gutter and point.y() >= self.gutter: self.drag = Guide('x', 0.)
         if self.drag: self.guides.append(self.drag)
         else:
@@ -283,8 +308,8 @@ class CanvasRulers(QWidget):
         if self.drag and event.button() == Qt.MouseButton.LeftButton:
             self._move(event.position()); line = self.drag
             self.drag = self._drag_point = None; self.releaseMouse()
-            # Pulled back onto its ruler: the line is put away (as in Photoshop / Premiere).
-            back = event.position().x() < self.gutter if line.axis == 'x' else event.position().y() < self.gutter
+            # Pulled back onto its ruler (or out of the picture without rulers): the line is put away.
+            back = event.position().x() < self.edge if line.axis == 'x' else event.position().y() < self.edge
             if back and line in self.guides: self.guides.remove(line)
             self.persist()
 
@@ -310,9 +335,14 @@ class CanvasRulers(QWidget):
             lock = menu.addAction('解锁' if line.locked else '锁定'); remove = menu.addAction('删除这条参考线')
             remove.setEnabled(not line.locked); menu.addSeparator()
         clear = menu.addAction('清除全部参考线'); clear.setEnabled(any(not each.locked for each in self.guides))
+        only = menu.addAction('显示标尺' if self.guides_only else '只显示参考线，收起标尺')
         hide = menu.addAction('隐藏标尺和参考线    Ctrl+R')
         action = menu.exec(event.globalPos())
         if action is None: return
+        if action == only:
+            switch = getattr(self, 'actions', {}).get('guides_only')
+            switch.trigger() if switch is not None else self.set_guides_only(not self.guides_only)
+            return
         if action == hide:
             toggle = getattr(self, 'actions', {}).get('shown')
             toggle.setChecked(False) if toggle is not None else self.set_requested(False)
@@ -406,7 +436,7 @@ class RulerPanel(QWidget):
     """The 标尺 card (design B): switch with Ctrl R, 像素 / 百分比, preset rows with their
     lines, 吸附 switch, a hint. Every control triggers the matching QAction."""
 
-    def __init__(self, shown, units, presets, snap):
+    def __init__(self, shown, units, presets, snap, only, add_guide):
         from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
         from ..design.studio_theme import _active_theme
         from ..design.ui_widgets import SwitchControl
@@ -414,6 +444,7 @@ class RulerPanel(QWidget):
         self.setObjectName('rulerPanel')
         self.setFixedWidth(330)
         self.shown_action, self.unit_actions, self.preset_actions, self.snap_action = shown, units, presets, snap
+        self.only_action = only
         t = _active_theme(None)
         self.setStyleSheet(f"""
             QWidget#rulerPanel {{ background: transparent; }}
@@ -424,6 +455,9 @@ class RulerPanel(QWidget):
             QFrame#rulerUnits QPushButton {{ background: transparent; color: {t.text_secondary}; border: 0;
                 border-radius: 6px; padding: 5px 0; min-height: 22px; }}
             QFrame#rulerUnits QPushButton:checked {{ background: {t.surface_elevated}; color: {t.text}; font-weight: 700; }}
+            QPushButton#rulerAdd {{ background: {t.surface}; color: {t.text_secondary}; border: 1px solid {t.border};
+                border-radius: 6px; padding: 3px 12px; min-height: 22px; }}
+            QPushButton#rulerAdd:hover {{ color: {t.text}; border-color: {t.border_strong}; }}
             QFrame#rulerPresetRow {{ border-radius: 8px; }}
             QFrame#rulerPresetRow:hover {{ background: {t.selected}; }}
             QFrame#rulerLine {{ background: {t.border}; max-height: 1px; }}
@@ -444,6 +478,21 @@ class RulerPanel(QWidget):
         key = QLabel('Ctrl R', self); key.setProperty('muted', True); head.addWidget(key)
         self.shown_switch = switch(shown); head.addWidget(self.shown_switch)
         layout.addLayout(head)
+        row = QHBoxLayout(); row.setSpacing(10)
+        words = QVBoxLayout(); words.setSpacing(0)
+        label = QLabel('只显示参考线', self); label.setStyleSheet('font-weight: 700;'); words.addWidget(label)
+        hint = QLabel('收起上、左两条标尺，只留下线', self); hint.setProperty('muted', True); words.addWidget(hint)
+        row.addLayout(words, 1)
+        self.only_switch = switch(only); row.addWidget(self.only_switch)
+        layout.addLayout(row)
+        row = QHBoxLayout(); row.setSpacing(6)
+        row.addWidget(QLabel('加一条线', self)); row.addStretch(1)
+        self.add_buttons = {}
+        for axis, text in (('x', '竖线'), ('y', '横线')):
+            button = QPushButton(text, self); button.setObjectName('rulerAdd'); button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _=False, key=axis: add_guide(key))
+            row.addWidget(button); self.add_buttons[axis] = button
+        layout.addLayout(row)
         row = QHBoxLayout(); row.setSpacing(10)
         row.addWidget(QLabel('单位', self))
         box = QFrame(self); box.setObjectName('rulerUnits')
@@ -479,14 +528,15 @@ class RulerPanel(QWidget):
         self.snap_switch = switch(snap); row.addWidget(self.snap_switch)
         layout.addLayout(row)
         line()
-        note = QLabel('从上 / 左标尺拖出参考线，拖回标尺就收掉；双击线输入位置，右键锁定、删除或隐藏标尺。', self)
+        note = QLabel('从上 / 左标尺拖出参考线，拖回标尺（或拖出画面）就收掉；双击线输入位置，右键锁定或删除。', self)
         note.setProperty('muted', True); note.setWordWrap(True); layout.addWidget(note)
-        for action in (shown, snap, *units.values(), *presets.values()):
+        for action in (shown, snap, only, *units.values(), *presets.values()):
             action.toggled.connect(self.sync)
         self.sync()
 
     def sync(self, *_):
         pairs = [(self.shown_switch, self.shown_action), (self.snap_switch, self.snap_action),
+                 (self.only_switch, self.only_action),
                  *((self.unit_buttons[key], action) for key, action in self.unit_actions.items()),
                  *((self.preset_boxes[name], action) for name, action in self.preset_actions.items())]
         for widget, action in pairs:
@@ -529,7 +579,11 @@ def install_guides(page, row=None):
         action.setToolTip('再点一次收回这组线；锁定过的线会留下'); presets[name] = action
     snap = QAction('吸附到中心和参考线', menu); snap.setCheckable(True); snap.setChecked(rulers.magnet)
     snap.setToolTip('拖字幕位置或画面图层时吸附；按住 Alt 暂停')
-    card = RulerPanel(shown, unit_actions, presets, snap)
+    only = QAction('只显示参考线', menu); only.setCheckable(True); only.setChecked(rulers.guides_only)
+    only.setToolTip('收起上、左两条标尺，只留下参考线')
+    def add_guide(axis):
+        show(True); rulers.add_guide(axis)
+    card = RulerPanel(shown, unit_actions, presets, snap, only, add_guide)
     holder = QWidgetAction(menu); holder.setDefaultWidget(card); menu.addAction(holder); rulers.panel = card
 
     def paint():
@@ -552,7 +606,11 @@ def install_guides(page, row=None):
     def magnet(checked):
         rulers.magnet = checked
         if checked: show(True)
+    def lines_only(checked):
+        rulers.set_guides_only(checked)
+        if checked: show(True)
     shown.toggled.connect(show)
+    only.toggled.connect(lines_only)
     units.triggered.connect(units_changed)
     for name, action in presets.items():
         action.triggered.connect(lambda _=False, preset=name: apply_preset(preset))
@@ -562,7 +620,7 @@ def install_guides(page, row=None):
     shortcut = QShortcut(QKeySequence('Ctrl+R'), page); shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
     shortcut.activated.connect(lambda: show(not rulers.requested)); rulers.shortcut = shortcut
     page.ruler_button = button; rulers.menu = menu
-    rulers.actions = dict(shown=shown, pixels=unit_actions[False], percent=unit_actions[True], snap=snap, **presets)
+    rulers.actions = dict(shown=shown, pixels=unit_actions[False], percent=unit_actions[True], snap=snap, guides_only=only, **presets)
     paint()
     if row is not None: row.addWidget(button)
     overlay = getattr(page, 'position_overlay', None)

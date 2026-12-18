@@ -21,7 +21,7 @@ def preset_command(project,cue_ids,patch,*,layer='original',apply_geometry=False
     # Older complete presets predate the four explicit font-face fields.
     # Their absent fields mean defaults, whereas genuinely sparse patches
     # continue to inherit unspecified properties.
-    full=(APPEARANCE_FIELDS-{'font_weight','font_style_name','font_file','font_face_index'}) <= patch.keys()
+    full=(APPEARANCE_FIELDS-{'font_weight','font_style_name','font_file','font_face_index','latin_font_family'}) <= patch.keys()
     source=asdict(template) if full else patch
     style_fields={k:copy.deepcopy(v) for k,v in source.items() if k in APPEARANCE_FIELDS-GEOMETRY}
     recipe=copy.deepcopy(patch.get('recipe') or {})

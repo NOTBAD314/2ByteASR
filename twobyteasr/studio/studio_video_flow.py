@@ -891,6 +891,48 @@ class StudioVideoFlowMixin:
         self._commit_clip_edit(track_id, 'trim', clip_id=clip_id,
                                start=int(timeline_in_ms), end=int(timeline_out_ms))
 
+    def _audio_clip_trim_committed(self, _track_id: str, clip_id: str, start: int, end: int) -> None:
+        self._push_audio_trim({clip_id: (int(start), int(end))})
+
+    def _push_audio_trim(self, edits) -> bool:
+        from ..timeline.audio_clip_trim import trim_command
+        try:
+            command = trim_command(self.project, edits, page=self)
+        except (ValueError, KeyError) as exc:
+            self.save_state.setText(str(exc))
+            self.save_state.setToolTip(str(exc))
+            return False
+        self.undo_stack.push(command)
+        return True
+
+    def _trim_audio_to_playhead(self, edge: str) -> bool:
+        """Q / W with sound chosen: its start / end goes to the playhead and nothing else moves.
+
+        True when the key was for a sound (2026-12-17, user: it used to ripple-cut the video track).
+        Chosen: sound clips standing on their own, or the one under the playhead of a chosen A track."""
+        from ..timeline.audio_clip_trim import owner, to_playhead
+        timeline, project = self.timeline, self.project
+        point = int(timeline.playhead_ms)
+        header = timeline.selected_track_header
+        if header and header[0] == 'audio':
+            chosen = {clip.id for track in project.audio_tracks if track.id == header[1] for clip in track.clips
+                      if clip.timeline_in_ms < point < clip.timeline_out_ms}
+        elif timeline.selected_segment_ids or timeline.selected_video_clip_id:
+            return False
+        else:
+            chosen = set(timeline.selected_audio_clip_ids)
+        chosen = {key for key in chosen if not owner(project, key)}
+        if not chosen:
+            return False
+        try:
+            edits, note = to_playhead(project, chosen, edge, point)
+        except (ValueError, KeyError) as exc:
+            self.save_state.setText(str(exc))
+            return True
+        if edits and self._push_audio_trim(edits) or note:
+            self.save_state.setText(note)
+        return True
+
     def _video_clip_selected(self, track_id: str, clip_id: str) -> None:
         self.timeline.selected_gap = None
         self.timeline.selected_video_track_id = str(track_id)
@@ -908,7 +950,6 @@ class StudioVideoFlowMixin:
             self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
         self._video_effects_preview_overrides.pop(str(clip_id), None)
         self._refresh_video_transform_panel()
-        self._show_context_panel()
         # Browsing the footage is part of choosing a clip. Keep that workspace
         # open until the user explicitly chooses another tool page.
         from .tool_panel_pages import library_in_front
@@ -1464,8 +1505,10 @@ class StudioVideoFlowMixin:
         timeline = getattr(self, "timeline", None)
         if timeline is None:
             return
-        timeline.refresh_media_graph()
-        timeline.update()
+        runtime = getattr(self.project, '_studio_state_runtime', None)
+        if runtime is None or getattr(self, '_media_graph_refreshed', None) != (id(self.project), runtime.revision):
+            timeline.refresh_media_graph()
+            timeline.update()
         needed_widget = int(timeline.minimumHeight())
         host = timeline.parentWidget()
         needed_host = needed_widget + 48
@@ -1513,7 +1556,7 @@ class StudioVideoFlowMixin:
         project = self.project
         if project is None:
             return
-        from ..timeline.studio_media_commands import media_graph_command
+        from ..timeline.studio_media_commands import TrackStateCommand
         from ..timeline.studio_media_pool import (
             rename_video_track,
             set_video_track_state,
@@ -1571,7 +1614,7 @@ class StudioVideoFlowMixin:
             label = "解锁视频轨" if track.locked else "锁定视频轨"
         else:
             return
-        self.undo_stack.push(media_graph_command(project, label, mutate))
+        self.undo_stack.push(TrackStateCommand(project, label, mutate))
         if hasattr(self,'media_availability'):self.media_availability.refresh()
 
     def _audio_track_action(self, audio_track_id: str, action: str) -> None:
@@ -1597,7 +1640,7 @@ class StudioVideoFlowMixin:
             if video_track_id and group.linked:
                 self._video_track_action(video_track_id, action)
             else:
-                from ..timeline.studio_media_commands import media_graph_command
+                from ..timeline.studio_media_commands import TrackStateCommand
                 track = next((t for t in project.audio_tracks if t.id == audio_track_id), None)
                 if track is None:return
                 field = 'soloed' if action == 'solo' else 'muted'
@@ -1606,13 +1649,27 @@ class StudioVideoFlowMixin:
                     target = next(t for t in working.audio_tracks if t.id == audio_track_id)
                     setattr(target, field, value)
                     if action == 'solo':
-                        working.studio_state['audio_solo_track_ids'] = [key for key in working.studio_state.get('audio_solo_track_ids', []) if key != audio_track_id]
-                self.undo_stack.push(media_graph_command(project, 'Solo / 独听音轨' if action == 'solo' else '音轨静音', mutate))
+                        working.studio_state['audio_solo_track_ids'] = [key for key in (working.studio_state.get('audio_solo_track_ids') or []) if key != audio_track_id]
+                self.undo_stack.push(TrackStateCommand(project, 'Solo / 独听音轨' if action == 'solo' else '音轨静音', mutate))
                 if hasattr(self,'media_availability'):self.media_availability.refresh()
 
     def _show_track_gain(self, track_id="") -> None:
         from ..timeline.studio_track_gain import show_track_gain
         show_track_gain(self, track_id)
+
+    def _frame_hold(self, kind) -> bool:
+        from .frame_hold_menu import run
+        return run(self, kind)
+
+    def _paste_attributes(self) -> bool:
+        from .clip_attributes_ui import paste
+        return paste(self)
+
+    def _show_gain(self) -> None:
+        """G (2026-12-16, user): the volume of the chosen clips, or the track mixer when none is chosen."""
+        from .clip_gain_popup import open_clip_gain
+        if not open_clip_gain(self):
+            self._show_track_gain()
 
     def _video_track_reorder_to(self, track_id: str, target_track_id: str) -> None:
         """四十六轮：拖轨道头换序——把 track 移到 target 的位置（整轨对调泳道
@@ -1682,11 +1739,11 @@ class StudioVideoFlowMixin:
                 append_action = menu.addAction('移到 V1 并接在末尾')
                 append_action.setEnabled(not track.locked)
                 append_action.triggered.connect(lambda: self._append_video_clips_to_primary(track_id, clip_id))
-                here = int(self.timeline.playhead_ms)
-                freeze = menu.addAction(tr('在播放头生成静止帧') + '    Ctrl+Shift+K')
-                freeze.setToolTip('把播放头这一帧定住，放到上方轨道；默认 5 秒，可拖长，可以直接抠这一帧')
-                freeze.setEnabled(clip.timeline_in_ms <= here < clip.timeline_out_ms)
-                freeze.triggered.connect(lambda: (self._video_clip_selected(track_id, clip_id), self._freeze_frame_at_playhead()))
+                from . import clip_attributes_ui, frame_hold_menu
+                frame_hold_menu.add_menu(self, menu, track_id, clip, global_pos)     # 静止帧, as in Premiere (2026-12-16)
+                clip_attributes_ui.add_clip_menu(self, menu, clip_id, chosen)        # 复制 / 粘贴属性 (2026-12-16)
+                if any(sound.linked_video_clip_id == clip_id for lane in project.audio_tracks for sound in lane.clips):
+                    menu.addAction(tr('片段音量…    {key}', key=self._shortcut_key_text('track_gain')), self._show_gain)
                 asset = next((a for a in project.media_pool if a.asset_id == clip.asset_id), None)
                 if asset is not None and asset.offline:
                     menu.addAction('重新链接素材…',
@@ -1916,7 +1973,20 @@ class StudioVideoFlowMixin:
         if layers is None:
             layers = self._multitrack_preview_layers(timeline_ms)
         if layers:
-            return layers[0]
+            base = layers[0]
+            if len(layers) > 1 and base.get('transition_active'):
+                # A handle extends the raster only. At the authored edit the
+                # incoming clip owns the decoder, even during a dissolve.
+                from ..playback.playback_plan import playback_plan
+                plan = playback_plan(self.project)
+                for layer in layers:
+                    if layer['track_id'] != base['track_id']:
+                        break
+                    original = plan.edit_clips.get((layer['track_id'], layer['clip_id']))
+                    if original and original.timeline_in_ms <= timeline_ms < original.timeline_out_ms:
+                        return dict(layer, source_in_ms=original.source_in_ms, source_out_ms=original.source_out_ms,
+                                    timeline_in_ms=original.timeline_in_ms, timeline_out_ms=original.timeline_out_ms)
+            return base
         # Audio-only projects may retain a disabled legacy V1 clip after a
         # project is migrated from the recognition flow. Treat both that
         # linked A/V audio layer and a standalone A-track as a first-class
@@ -2421,6 +2491,7 @@ class StudioVideoFlowMixin:
             if layer['audio_track_id'] in overrides:
                 from ..timeline.studio_track_gain import track_gain_db
                 layer['gain_db'] += overrides[layer['audio_track_id']] - track_gain_db(self.project, layer['audio_track_id'])
+            layer['gain_db'] += (getattr(self, '_clip_gain_preview', None) or {}).get(layer.get('audio_clip_id'), 0.)
             layer['gain_db'] += float(getattr(self, '_project_gain_preview', None)
                 if getattr(self, '_project_gain_preview', None) is not None else layer.get('project_gain_db', 0.))
         return layers
@@ -2428,6 +2499,8 @@ class StudioVideoFlowMixin:
     def _refresh_audio_mix_only(self):
         if self.project is None:
             return
+        from .timeline_track_gain import show_previews
+        show_previews(self.timeline, getattr(self, '_gain_preview_values', None))
         cut = getattr(self, '_cut_preview', None)
         if cut is not None and cut.bound is not None:
             cut.abandon()
@@ -2445,13 +2518,15 @@ class StudioVideoFlowMixin:
     def _sync_video_compositor(self, timeline_ms: int, *, layers=None, audio_layers=None) -> None:
         if getattr(self, '_closing_project', False):
             return
+        from . import project_canvas
+        project_canvas.refresh(self)            # an undo or a new main film may have changed it
         scene = getattr(self, "video_compositor", None)
         if scene is not None and self.project is not None:
             from ..playback.playback_plan import playback_plan
             plan = playback_plan(self.project)
             warm = []
             for _, track, clip, asset in plan.prewarm_at(timeline_ms):
-                warm.append({'clip_id': clip.id, 'source_ms': clip.source_in_ms, 'track_id': track.id,
+                warm.append({'clip_id': clip.id, 'source_ms': max(0, clip.source_in_ms), 'track_id': track.id,
                     'timeline_in_ms': clip.timeline_in_ms,
                     'source_path': self._overlay_playback_path(self._preview_media_path(asset.canonical_source), asset=asset),
                     'seek_token':self.video.playback_position_snapshot().playback_generation})
@@ -2482,10 +2557,24 @@ class StudioVideoFlowMixin:
             layers = self._multitrack_preview_layers(timeline_ms)
         cut = getattr(self, '_cut_preview', None)
         prepared = cut.current() if cut is not None else None
+        from ..playback.project_edl import EditList
+        edl = prepared is not None and isinstance(prepared[1], EditList)
         if prepared is not None:
-            audio_layers = cut.audio_layers(timeline_ms)
-            # cut_preview: mpv's clock is the prepared file's, not the clip's source time (mpv_motion).
-            layers = [dict(layer, source_path=prepared[2], source_ms=timeline_ms, cut_preview=True) for layer in layers]
+            if edl:
+                # The EDL owns only mpv's clock/base. Transition and effect
+                # followers must decode the original paths at source time.
+                if (prepared[1].sound is not None
+                        and not getattr(self, '_gain_preview_values', None)
+                        and not getattr(self, '_clip_gain_preview', None)
+                        and getattr(self, '_project_gain_preview', None) is None
+                        and getattr(cut, 'refused_audio_path', None) != prepared[2]
+                        and os.environ.get('TWOBYTEASR_AUDIO_PYAV') != '0'):
+                    audio_layers = cut.audio_layers(timeline_ms)
+                layers = [dict(layer, cut_preview=True, edl_base=layer['track_id'] == prepared[1].track_id)
+                          for layer in layers]
+            else:
+                audio_layers = cut.audio_layers(timeline_ms)
+                layers = [dict(layer, source_path=prepared[2], source_ms=timeline_ms, cut_preview=True) for layer in layers]
         stream_audio = bool(prepared is not None and hasattr(cut, 'request_play') and audio_layers)
         redaction = getattr(self, "_redaction", None)
         if redaction is not None:
@@ -2556,10 +2645,10 @@ class StudioVideoFlowMixin:
         if area is not None and not paused:
             if area.running:
                 area.cancel.set()
-            if prepared is None and not snapshot.seeking and not snapshot.exact_seek_pending:
+            if (edl or prepared is None) and not snapshot.seeking and not snapshot.exact_seek_pending:
                 cached = area.layer(timeline_ms)
         if area is not None:
-            candidate=area.layer(timeline_ms) if paused and prepared is None else cached
+            candidate=area.layer(timeline_ms) if paused and (edl or prepared is None) else cached
             cached=area.handoff.stage(scene,candidate,snapshot.playback_generation,paused,rate,
                                       float(getattr(area,'fps',60)))
         if cached is not None:
@@ -2746,9 +2835,11 @@ class StudioVideoFlowMixin:
                 return (target, False) if target is not None else None
             cut.abandon()
         from ..media.animated_gif import is_frame_image
-        if target is not None and is_frame_image(target.get('source_path', '')):
+        if target is not None and (target.get('one_frame') or is_frame_image(target.get('source_path', ''))):
             # A GIF has no transport/audio clock. Its base and overlay frames
             # follow the existing unattached ProjectClock, just like a gap.
+            # So does a made picture (2026-12-15): hiding the film left the player holding the empty
+            # file behind a text layer, shown as a white picture without the text.
             key = str(target.get('key') or target['clip_id'])
             switched = key != self._active_video_preview_key or not self.video._clock_only
             self._active_video_preview_key = key
@@ -2907,6 +2998,17 @@ class StudioVideoFlowMixin:
             if asset is not None:
                 self.video._duration = asset.duration_ms / 1000.0
         switched = key != self._active_video_preview_key or source_path != self._active_video_preview_source_path
+        if (switched and not getattr(self, '_explicit_project_seek', False)
+                and source_path == self._active_video_preview_source_path
+                and getattr(self.video, '_media_attached', False)
+                and self._active_video_preview_track_id == target['track_id']
+                and getattr(self, '_last_decoder_exit', None) == (
+                    self._active_video_preview_clip_id, target['timeline_in_ms'], target['source_in_ms'],
+                    target.get('playback_rate', 1.), target.get('mode'))):
+            switched = False
+            self._active_video_preview_key = key
+        self._last_decoder_exit = (target['clip_id'], target.get('timeline_out_ms'), target.get('source_out_ms'),
+                                   target.get('playback_rate', 1.), target.get('mode'))
         # The page mode follows the mapping set above on EVERY resolve, before
         # any early return: a cut/undo refresh between two frames of the same
         # clip used to leave "mapped" on a project-time canvas (2026-12-06).

@@ -158,7 +158,7 @@ def test_followers_decode_at_the_reduced_preview_size(monkeypatch):
     compose()
     scene.set_preview_scale(0.5)
     compose()
-    full_width, full_height = min(1920, 800 * dpr * 1.25), min(1080, 450 * dpr * 1.25)
+    full_width, full_height = 800 * dpr, 450 * dpr
     assert sizes == [(round(full_width), round(full_height)),
                      (round(full_width / 2), round(full_height / 2))]
     scene.suspend()

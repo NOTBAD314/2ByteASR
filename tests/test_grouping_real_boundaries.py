@@ -129,7 +129,7 @@ def test_model_sees_real_sources_constraints_and_estimated_timing(sample):
     assert body['read_only_context']=={'before':'上一句','after':'下一句'}
     assert body['source_timing'][0]['basis']=='uniform_display_estimate'
     assert not body['source_timing'][0]['reliable_internal_timing']
-    assert body['length_policy']['hard_max']==16 and body['length_policy']['max_seconds']==5
+    assert body['length_policy']['hard_max']==14 and body['length_policy']['max_seconds']==5
     assert body['length_policy']['hard_max_is_target'] is False
     assert '400ms' in messages[0]['content']
 
@@ -148,7 +148,9 @@ def test_verbs_keep_objects_without_swallowing_a_new_source_subject(sample):
     q=quality_for_segments(rows)
     assert 6 in q.forbidden
     cuts,_=q.repair([7,q.total])
-    assert cuts==[7,q.total]
+    assert cuts[0] == 7 and cuts[-1] == q.total
+    assert all(len(piece) <= 14 for piece in q.index.pieces(cuts))
+    assert "".join(q.index.pieces(cuts)) == "".join(r.text for r in rows)
     assert not q.accept_change(cuts,[6,q.total])[0]
 
 

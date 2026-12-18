@@ -333,3 +333,25 @@ def test_default_validated_effects_allow_cuda_but_authored_blend_and_key_do_not(
     clip['effects']['blendMode']='multiply'
     with pytest.raises(route.Unsupported,match='effects'):
         route.eligible(job,graph,'ffmpeg.exe')
+
+
+def test_4k_cuda_feeder_allocation_failure_retries_with_one_lane(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from twobyteasr.exports import studio_render
+    job, graph = _project(tmp_path, monkeypatch, width=3840, height=2160,
+                          shape=(3840, 2160, Fraction(30), 1, Fraction(60), True, (1, 1, 1, 1)))
+    calls = []
+    @contextmanager
+    def prepare(ffmpeg, job, graph, spec, folder, cancelled, progress):
+        calls.append(spec.get('retry_lanes') or 2)
+        errors = [RuntimeError('cuMemAlloc: CUDA_ERROR_OUT_OF_MEMORY')] if len(calls) == 1 else []
+        yield replace(job, export_context=dict(cuda_effects_stream=dict(errors=errors)))
+    def encode(*args, **kwargs):
+        if len(calls) == 1:
+            raise RuntimeError('no packets from feeder')
+        return job.output_path
+    monkeypatch.setattr(route, 'prepared', prepare)
+    monkeypatch.setattr(route, 'lane_count', lambda _: 2)
+    monkeypatch.setattr(studio_render, '_run_render_attempt', encode)
+    assert route.attempt('ffmpeg.exe', job, graph) == job.output_path
+    assert calls == [2, 1]

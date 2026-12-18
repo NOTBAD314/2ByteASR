@@ -100,6 +100,9 @@ def prepare_candidate_input(snapshot, cache_root, *, token=None):
                 write_text_atomic(manifest,json.dumps(receipt,ensure_ascii=False,indent=2))
             from .cache import record_run_event
             record_run_event('candidate_input_reused',**receipt)
+            from ..storage.storage_service import register_cache
+            for artifact in (target, manifest):
+                register_cache(artifact, 'evidence', producer='candidate_input', rebuild='recovery')
             return str(target)
         finally:
             mapping=getattr(audio,'_mmap',None)

@@ -282,7 +282,10 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
                 observe_reasoning(diag)
         else:
             choice=payload["choices"][0]
-            message_evidence(payload, diag, api_key=api_key)
+            if ignored.get('native_reply') is None and diag.get('stage') not in ('bunny_chat', 'huazi'):
+                message_evidence(payload, diag, api_key=api_key)
+            else:
+                diag['response_model'] = payload.get('model')
             message = choice.get("message") or {}
             from .reasoning_adapter import has_reasoning
             diag.update(finish_reason=choice.get("finish_reason"),
@@ -300,7 +303,19 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
                 # Preserve the actionable error so the caller's bounded
                 # batch splitter can run; the transport itself never retries.
                 raise LLMRequestError("HTTP正文因长度限制被截断。",category=category, diagnostics=diag)
-            content=extract_chat_message_text(choice["message"], prefer_structured=True)
+            native = ignored.get("native_reply")
+            if native is not None and message.get("reasoning_content"):
+                native['reasoning_content'] = message['reasoning_content']
+            if native is not None and message.get("tool_calls"):
+                # Ephemeral per-question state, never put reasoning in receipts or the saved chat.
+                native.update({key: message[key] for key in ("content", "tool_calls", "reasoning_content")
+                               if key in message})
+                content = "[tool_calls]"
+            elif ignored.get("strict_answer"):
+                from .strict_tool_output import arguments
+                content = arguments(message)
+            else:
+                content=extract_chat_message_text(choice["message"], prefer_structured=native is None)
     except (KeyError, IndexError, TypeError) as exc:
         raise LLMRequestError("HTTP响应缺少正文结构。", category="format_mismatch") from exc
     diag["raw_response_length"]=len(content)

@@ -405,7 +405,9 @@ def delete_label(project, kind, track_id):
 
 def delete_clips(page, track_id, clip_ids):
     if page.project is None:return
-    try:command = DeleteTrackCommand(page.project, 'video', track_id, page, clip_ids=clip_ids)
+    from .studio_selection import ClipSelection, delete_selection_command
+    try:
+        command = delete_selection_command(page.project, ClipSelection(video_ids=set(clip_ids)), page=page)
     except (ValueError, KeyError) as exc:
         page.save_state.setText(str(exc));return
     page.undo_stack.push(command)
@@ -421,13 +423,16 @@ def delete_current(page):
     if timeline.hasFocus() and header:
         delete_track(page,*header)
         return
-    if timeline.hasFocus() and timeline.selected_segment_ids:
+    if (getattr(page, '_manual_selection_hold', False) and not getattr(timeline, 'selected_video_clip_id', '')
+            and not getattr(timeline, '_unified_selection', False)):
+        return page.cue_controller.delete_current()
+    if timeline.selected_segment_ids:
         track = next((t for t in page.project.video_tracks if timeline.selected_segment_ids <= {c.id for c in t.clips}), None)
         if track:
             delete_clips(page, track.id, timeline.selected_segment_ids)
         return
     clip_id = str(getattr(timeline,'selected_video_clip_id','') or '')
-    if timeline.hasFocus() and clip_id and not timeline.selected_segment_ids:
+    if clip_id and not timeline.selected_segment_ids:
         track = next((t for t in page.project.video_tracks if any(c.id==clip_id for c in t.clips)),None)
         if track:
             delete_clips(page,track.id,[clip_id])
@@ -469,10 +474,23 @@ def track_menu(page, kind, track_id, pos):
         from ..i18n import tr
         track = next((t for t in page.project.audio_tracks if t.id == track_id), None)
         if track is None:return
-        menu.addAction(tr('轨道音量…    {key}', key=page._shortcut_key_text('track_gain')),
+        from ..studio.clip_gain_popup import chosen
+        if chosen(page):
+            menu.addAction(tr('片段音量…    {key}', key=page._shortcut_key_text('track_gain')), page._show_gain)
+        sounds = {c.id for c in track.clips} & set(page.timeline.selected_audio_clip_ids)
+        if sounds:
+            menu.addAction(tr('查看源素材    {key}', key=page._shortcut_key_text('match_frame')), lambda: page._match_frame())
+        menu.addAction(tr('轨道音量…    {key}', key=page._shortcut_key_text('track_mixer')),
                        lambda:page._show_track_gain(track_id))
         menu.addAction('恢复声音' if track.muted else '静音轨道',lambda:page._audio_track_action(track_id,'muted'))
         menu.addAction('取消 Solo' if track.soloed else 'Solo / 独听此轨',lambda:page._audio_track_action(track_id,'solo'))
+        if track.clips:
+            # 2026-12-17 (user: the panel was hard to find): both tools open on the track that was clicked.
+            from ..studio.vocal_separation_ui import open_panel
+            menu.addSeparator()
+            menu.addAction(tr('人声分离…'), lambda: open_panel(page, 0, track_id=track_id, clip_ids=sounds))
+            menu.addAction(tr('BGM 自动闪避与关键帧…'), lambda: open_panel(page, 1, track_id=track_id))
+            menu.addSeparator()
         missing = {a.asset_id for a in page.project.media_pool if a.offline}
         clip = next((c for c in track.clips if c.asset_id in missing and c.timeline_in_ms <= page.timeline.playhead_ms < c.timeline_out_ms),None)
         if clip:menu.addAction('重新链接素材…',lambda:page.media_availability.choose_relink(clip.asset_id))

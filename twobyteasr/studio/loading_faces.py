@@ -13,12 +13,11 @@ from __future__ import annotations
 
 import math
 import time
-from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter,
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QLinearGradient, QPainter,
                            QPainterPath, QPen, QPixmap, QTransform)
-from PySide6.QtWidgets import QProgressBar, QWidget
+from PySide6.QtWidgets import QWidget
 from ..design.typography import weighted_font
 
 STAGE_ICONS = {
@@ -127,7 +126,6 @@ class ReadinessSteps(QWidget):
     ROW = 44
     completion_painted = Signal()
     completion_finished = Signal()
-    FINISH_SECONDS = .28
 
     def __init__(self, tasks, parent=None, *, compact=False):
         super().__init__(parent)
@@ -213,17 +211,26 @@ class ReadinessSteps(QWidget):
             return 'active'
         return 'waiting'
 
-    def paintEvent(self, _event):
-        theme = active_theme()
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        ratio = self.devicePixelRatioF()
-        now = time.perf_counter()
+    def paintEvent(self, event):
         final = self._finishing and not self.failed and set(self.tasks) <= self.completed
         first_final_paint = final and self._finish_started is None
         if first_final_paint:
-            self._finish_started = now
-        finish_progress = 1. if final else 0.
+            self._finish_started = time.perf_counter()
+        painter = QPainter(self)
+        self._paint_rows(painter, event.rect() if event is not None else self.rect())
+        painter.end()
+        if first_final_paint:
+            self.completion_painted.emit()
+        if final:
+            self._finishing = False
+            self._sync_timer()
+            self.completion_finished.emit()
+
+    def _paint_rows(self, painter, clip):
+        theme = active_theme()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        ratio = self.devicePixelRatioF()
+        now = time.perf_counter()
         base = QFont(self.font())
         mono = QFont('Cascadia Mono')
         mono.setStyleHint(QFont.StyleHint.Monospace)
@@ -232,7 +239,6 @@ class ReadinessSteps(QWidget):
         if self.compact:
             painter.setPen(QPen(QColor(theme.border), 2))
             painter.drawLine(QPointF(15, self.row / 2), QPointF(15, self.row * (len(self.tasks) - .5)))
-        clip=_event.rect() if _event is not None else self.rect()
         for index, task in enumerate(self.tasks):
             top = index * self.row
             if not clip.intersects(QRect(0,top,width,self.row)):continue
@@ -271,7 +277,7 @@ class ReadinessSteps(QWidget):
                 painter.drawRoundedRect(tile, 11, 11)
             center = tile.center()
             if state in ('done','reused'):
-                _draw_check(painter, center, ink, 1.0 + .18*math.sin(math.pi*finish_progress))
+                _draw_check(painter, center, ink)
             elif state == 'failed':
                 _draw_cross(painter, center, ink)
             else:
@@ -321,61 +327,12 @@ class ReadinessSteps(QWidget):
                 painter.drawText(QRectF(width - right_space - 14, top, right_space, self.row),
                                  Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                                  _tr('失败') if state == 'failed' else _tr('等待'))
-        painter.end()
-        if first_final_paint:
-            self.completion_painted.emit()
-        if final and finish_progress >= 1.:
-            self._finishing = False
-            self._sync_timer()
-            self.completion_finished.emit()
 
 
 def _rounded(rect: QRectF, radius: float) -> QPainterPath:
     path = QPainterPath()
     path.addRoundedRect(rect, radius, radius)
     return path
-
-
-def _draw_glass_chip(painter, text, anchor: QPointF, *, right=False, mono=False):
-    font = QFont('Cascadia Mono') if mono else QFont(painter.font())
-    font.setPixelSize(12)
-    metrics = QFontMetricsF(font)
-    width = metrics.horizontalAdvance(text) + 24
-    rect = QRectF(anchor.x() - width if right else anchor.x(), anchor.y(), width, 28)
-    painter.setPen(QPen(QColor(255, 255, 255, 40), 1))
-    painter.setBrush(QColor(20, 14, 20, 100))
-    painter.drawRoundedRect(rect, 14, 14)
-    painter.setFont(font)
-    painter.setPen(QColor('#ffffff'))
-    painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
-
-
-_outlined_rasters = {}
-
-def _outlined_text(painter, rect: QRectF, text: str, pixel_size: int, *, scale=1.0, opacity=1.0):
-    ratio=painter.device().devicePixelRatioF()
-    key=(text,pixel_size,round(rect.width()),painter.font().toString(),ratio)
-    image=_outlined_rasters.get(key)
-    if image is None:
-        from PySide6.QtGui import QImage
-        from ..design.loading_font import loading_font
-        font=loading_font();font.setPixelSize(pixel_size);weighted_font(font, QFont.Weight.Normal)
-        metrics=QFontMetricsF(font)
-        while metrics.horizontalAdvance(text)>rect.width() and font.pixelSize()>14:
-            font.setPixelSize(font.pixelSize()-2);metrics=QFontMetricsF(font)
-        path=QPainterPath();path.addText(0,0,font,text)
-        stroke=max(2.5,font.pixelSize()/10)
-        box=path.boundingRect().adjusted(-stroke,-stroke,stroke,stroke)
-        image=QImage(max(1,round(box.width()*ratio)),max(1,round(box.height()*ratio)),QImage.Format.Format_ARGB32_Premultiplied)
-        image.setDevicePixelRatio(ratio);image.fill(Qt.GlobalColor.transparent)
-        raster=QPainter(image);raster.setRenderHint(QPainter.RenderHint.Antialiasing)
-        raster.translate(-box.topLeft())
-        raster.setPen(QPen(QColor('#1a1410'),stroke,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
-        raster.setBrush(Qt.BrushStyle.NoBrush);raster.drawPath(path);raster.fillPath(path,QColor('#ffffff'));raster.end()
-        if len(_outlined_rasters)>=32:_outlined_rasters.pop(next(iter(_outlined_rasters)))
-        _outlined_rasters[key]=image
-    painter.save();painter.setOpacity(opacity);painter.translate(rect.center());painter.scale(scale,scale)
-    painter.drawImage(QPointF(-image.width()/ratio/2,-image.height()/ratio/2),image);painter.restore()
 
 
 def cover_placeholder(size: QSize) -> QPixmap:
@@ -396,220 +353,6 @@ def cover_placeholder(size: QSize) -> QPixmap:
     painter.drawText(QRectF(pixmap.rect()), Qt.AlignmentFlag.AlignCenter, 'CC')
     painter.end()
     return pixmap
-
-
-class CoverScrubber(QProgressBar):
-    """The loading progress, drawn like a player's seek bar over the cover."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setTextVisible(False)
-        # The global QSS caps progress bars at a thin line; this one is a 48 px pill.
-        self.setStyleSheet('QProgressBar {min-height:48px; max-height:48px; border:0; background:transparent;}')
-        self.setFixedHeight(48)
-        self.glyph = 'fa5s.folder-open'
-        self.failed = False
-        self.finished = False
-        self._shown = 0.0
-        self._ease_from = 0.0
-        self._ease_started = time.perf_counter()
-        self._face = None
-        self._timer = QTimer(self)
-        self._timer.setInterval(16)
-        self._timer.timeout.connect(self._ease)
-        self.valueChanged.connect(self._retarget)
-
-    def _retarget(self, _value):
-        self._ease_from = self._shown
-        self._ease_started = time.perf_counter()
-        self._timer.start()
-
-    def _target(self):
-        span = max(1, self.maximum() - self.minimum())
-        return (self.value() - self.minimum()) / span + (.5 / span if self.failed else 0.0)
-
-    def _ease(self):
-        target = self._target()
-        progress = min(1., max(0., (time.perf_counter()-self._ease_started)/.18))
-        self._shown = self._ease_from + (target-self._ease_from)*(1.-(1.-progress)**3)
-        if progress >= 1.:
-            self._shown = target
-            self._timer.stop()
-        self.update()
-
-    def reset_progress(self):
-        self._timer.stop()
-        self._shown = 0.0
-        self._ease_from = 0.0
-        self._ease_started = time.perf_counter()
-        self.failed = self.finished = False
-        self.update()
-
-    def show_terminal_value(self):
-        """The ready frame shows the actual completed value before the cover retires."""
-        self._timer.stop()
-        self._shown = self._target()
-        self.update()
-
-    def paintEvent(self, _event):
-        from ..design.bunny_mascot import bunny_face_pixmap
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        ratio = self.devicePixelRatioF()
-        rect = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
-        painter.setPen(QPen(QColor(255, 255, 255, 36), 1))
-        painter.setBrush(QColor(20, 14, 20, 108))
-        painter.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2)
-        # Left: the current stage's icon in a white disc.
-        disc = QRectF(8, (self.height() - 32) / 2, 32, 32)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor('#ffffff'))
-        painter.drawEllipse(disc)
-        if self.failed:
-            _draw_cross(painter, disc.center(), '#c0362f')
-        elif self.finished:
-            _draw_check(painter, disc.center(), '#2f7a45')
-        else:
-            icon = stage_icon(self.glyph, '#2a2133', 15, ratio)
-            painter.drawPixmap(QPointF(disc.center().x() - 7.5, disc.center().y() - 7.5), icon)
-        painter.setPen(Qt.PenStyle.NoPen)
-        count = f'{min(self.value() + (0 if self.finished or self.failed else 1), self.maximum())}/{self.maximum()}'
-        mono = QFont('Cascadia Mono')
-        mono.setPixelSize(12)
-        count_width = QFontMetricsF(mono).horizontalAdvance(count) + 4
-        track = QRectF(disc.right() + 20, self.height() / 2 - 4, self.width() - disc.right() - 40 - count_width - 16, 8)
-        painter.setBrush(QColor(255, 255, 255, 56))
-        painter.drawRoundedRect(track, 4, 4)
-        fraction = max(0.0, min(1.0, self._shown))
-        filled = QRectF(track.left(), track.top(), track.width() * fraction, track.height())
-        if filled.width() > 0:
-            gradient = QLinearGradient(filled.topLeft(), filled.topRight())
-            gradient.setColorAt(0, QColor('#f3866b' if self.failed else '#ffd6a0'))
-            gradient.setColorAt(1, QColor('#f3866b' if self.failed else '#ffffff'))
-            painter.setBrush(QBrush(gradient))
-            painter.drawRoundedRect(filled, 4, 4)
-        steps = max(1, self.maximum() - self.minimum())
-        painter.setBrush(QColor(20, 14, 20, 90))
-        for index in range(1, steps):
-            x = track.left() + track.width() * index / steps
-            painter.drawRect(QRectF(x - 1, track.top(), 2, track.height()))
-        knob = 34
-        if self._face is None or self._face[0] != ratio:
-            self._face = (ratio, bunny_face_pixmap(knob, ratio))
-        center = QPointF(track.left() + track.width() * fraction, self.height() / 2)
-        painter.setBrush(QColor('#ffffff'))
-        painter.drawEllipse(center, knob / 2 + 3, knob / 2 + 3)
-        painter.drawPixmap(QPointF(center.x() - knob / 2, center.y() - knob / 2), self._face[1])
-        painter.setFont(mono)
-        painter.setPen(QColor(255, 255, 255, 230))
-        painter.drawText(QRectF(self.width() - count_width - 16, 0, count_width, self.height()),
-                         Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, count)
-        painter.end()
-
-
-class CoverPane(QWidget):
-    """The project's cover, its two info chips and the bunny's subtitle line."""
-
-    INSET = 14
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.cover = QPixmap()
-        self.left_chip = ''
-        self.right_chip = ''
-        self.line = ''
-        self.failed = False
-        self._line_at = 0.0
-        self._scaled = None
-        self.scrubber = CoverScrubber(self)
-        self._timer = QTimer(self)
-        self._timer.setInterval(16)
-        self._timer.timeout.connect(self._tick)
-
-    def set_cover(self, pixmap: QPixmap):
-        self.cover = pixmap if pixmap is not None else QPixmap()
-        self._scaled = None
-        self.update()
-
-    def set_line(self, text: str):
-        if text != self.line:
-            self.line = text
-            self._line_at = time.perf_counter()
-            self._timer.start()
-            self.update()
-
-    def set_failed(self, failed: bool):
-        if failed != self.failed:
-            self.failed = failed
-            self._scaled = None
-            self.update()
-
-    def _tick(self):
-        if time.perf_counter() - self._line_at > .45:
-            self._timer.stop()
-        inner = self.inner_rect()
-        # Only the status line moves. The poster, chips and ambient image
-        # keep their backing-store pixels throughout the short text reveal.
-        self.update(QRect(round(inner.left()+12), round(inner.bottom()-144),
-                          max(1, round(inner.width()-24)), 84))
-
-    def inner_rect(self) -> QRectF:
-        return QRectF(self.rect()).adjusted(self.INSET, self.INSET, -self.INSET, -self.INSET)
-
-    def resizeEvent(self, event):
-        inner = self.inner_rect().toRect()
-        self.scrubber.setGeometry(inner.left() + 18, inner.bottom() - 18 - 48, inner.width() - 36, 48)
-        self._scaled = None
-        super().resizeEvent(event)
-
-    def _cover_pixmap(self, size: QSize, ratio: float) -> QPixmap:
-        key = (size.width(), size.height(), ratio, self.failed, self.cover.cacheKey())
-        if self._scaled is None or self._scaled[0] != key:
-            target = QSize(round(size.width() * ratio), round(size.height() * ratio))
-            source = self.cover if not self.cover.isNull() else cover_placeholder(target)
-            scaled = source.scaled(target, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                                   Qt.TransformationMode.SmoothTransformation)
-            x, y = (scaled.width() - target.width()) // 2, (scaled.height() - target.height()) // 2
-            scaled = scaled.copy(x, y, target.width(), target.height())
-            if self.failed:
-                image = scaled.toImage().convertToFormat(QImage.Format.Format_Grayscale8)
-                scaled = QPixmap.fromImage(image)
-            scaled.setDevicePixelRatio(ratio)
-            self._scaled = (key, scaled)
-        return self._scaled[1]
-
-    def paintEvent(self, _event):
-        inner = self.inner_rect()
-        if inner.width() <= 0 or inner.height() <= 0:
-            return
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        painter.setClipPath(_rounded(inner, 24))
-        painter.drawPixmap(inner.topLeft(), self._cover_pixmap(inner.size().toSize(), self.devicePixelRatioF()))
-        if self.failed:
-            painter.fillRect(inner, QColor(20, 14, 20, 60))
-        shade = QLinearGradient(inner.topLeft(), inner.bottomLeft())
-        shade.setColorAt(0, QColor(20, 14, 20, 64))
-        shade.setColorAt(.22, QColor(20, 14, 20, 0))
-        shade.setColorAt(.55, QColor(20, 14, 20, 0))
-        shade.setColorAt(1, QColor(20, 14, 20, 154))
-        painter.fillRect(inner, shade)
-        if self.left_chip:
-            _draw_glass_chip(painter, self.left_chip, QPointF(inner.left() + 16, inner.top() + 16))
-        if self.right_chip:
-            _draw_glass_chip(painter, self.right_chip, QPointF(inner.right() - 16, inner.top() + 16), right=True, mono=True)
-        if self.line:
-            age = time.perf_counter() - self._line_at
-            k = min(1.0, age / .42)
-            ease = 1 - (1 - k) ** 3
-            overshoot = 1 + .06 * math.sin(k * math.pi) if k < 1 else 1.0
-            # Full opacity from the first paint: if the GUI thread stalls the
-            # line must still read; only a small bounce is animated.
-            band = QRectF(inner.left() + 24, inner.bottom() - 84 - 40 + (1 - ease) * 8, inner.width() - 48, 56)
-            _outlined_text(painter, band, self.line, 34, scale=(.96 + .04 * ease) * overshoot)
-        painter.end()
 
 
 class RecentFan(QWidget):
@@ -769,5 +512,5 @@ class RecentFan(QWidget):
         event.accept()
 
 
-__all__ = ['CoverPane', 'CoverScrubber', 'ReadinessSteps', 'RecentFan', 'STAGE_LINES', 'FAILED_LINE', 'READY_LINE',
+__all__ = ['ReadinessSteps', 'RecentFan', 'STAGE_LINES', 'FAILED_LINE', 'READY_LINE',
            'STAGE_ICONS', 'active_theme', 'cover_placeholder']

@@ -13,18 +13,21 @@ def ticks(value):
     return math.floor(value*TICKS_PER_MS+.5)
 
 
-def motion_schedule(spec, duration_ms):
+def phase_windows(spec, duration_ms):
     # Extreme short cues use a settled pose. Still validate the authored
     # ownership on a normal cue so a short sample cannot hide bad tracks.
     readable=spec.get('timingProfile')=='readable-pixel'
-    short=duration_ms<=(260 if readable else 700 if spec.get('version')==2 else 100)
+    short=duration_ms<=(260 if readable else 700 if spec.get('version') in (2,3,4) else 100)
     duration=ticks(max(50,1000 if short else duration_ms))
-    build=min(ticks(spec['buildMs']),math.floor(duration*.20+.5))
-    resolve=min(ticks(spec['resolveMs']),math.floor(duration*.15+.5))
-    if spec.get('version')==2 and not short and duration_ms<1600:
+    extended = spec.get('version') in (3,4)
+    build=min(ticks(spec['buildMs']),math.floor(duration*(.27 if extended else .20)+.5))
+    resolve=min(ticks(spec['resolveMs']),math.floor(duration*(.18 if extended else .15)+.5))
+    if spec.get('version')==4 and not short and duration_ms<1800:
+        build=min(build,ticks(300));resolve=min(resolve,ticks(175))
+    elif spec.get('version') in (2,3) and not short and duration_ms<1600:
         build=min(build,ticks(160));resolve=min(resolve,ticks(100))
     boundaries={'build':(0,build),'breathe':(build,duration-resolve),'resolve':(duration-resolve,duration)}
-    if spec.get('version')==2 and not short:
+    if spec.get('version') in (2,3,4) and not short:
         clear=min(ticks(45),math.floor(resolve*.45+.5))
         boundaries['resolve']=(duration-resolve,duration-clear)
     tier='full' if duration_ms>3000 else 'compact' if duration_ms>=1800 else 'short'
@@ -34,6 +37,11 @@ def motion_schedule(spec, duration_ms):
         # Reserve an actual encoded-frame interval, not an arbitrary fraction.
         clear=min(ticks(45),math.floor(resolve*.45+.5))
         boundaries={'build':(0,build),'breathe':(build,duration-resolve),'resolve':(duration-resolve,duration-clear)}
+    return short,tier,boundaries
+
+
+def motion_schedule(spec, duration_ms):
+    short,tier,boundaries = phase_windows(spec,duration_ms)
     rows=[]
     for index,track in enumerate(spec['tracks']):
         begin,finish=boundaries[track['phase']];span=finish-begin
@@ -54,7 +62,7 @@ def motion_schedule(spec, duration_ms):
             row['min_cue_ms']=track['minCueMs']
             row['omitted_for_duration']=duration_ms<track['minCueMs']
         if 'wiggle' in track:row['procedural']='wiggle'
-        if readable:row['cue_tier']=tier
+        if spec.get('timingProfile')=='readable-pixel':row['cue_tier']=tier
         rows.append(row)
     return rows
 
@@ -62,6 +70,7 @@ def motion_schedule(spec, duration_ms):
 def motion_ownership_issues(spec, cue_html=None, duration_ms=3000):
     rows=motion_schedule(spec,duration_ms);dom=ThemeDOM(cue_html) if cue_html is not None else None
     ownership={};issues=[]
+    bindings = properties = 0
     for row in rows:
         targets=dom.targets(row['selector']) if dom else {row['selector']}
         # {{words}} expands only when actual text is known. The real DOM check
@@ -75,6 +84,11 @@ def motion_ownership_issues(spec, cue_html=None, duration_ms=3000):
                 track_indices=[row['track_index']],selector=row['selector'],actual='selector匹配0个实际节点',
                 expected='定位cueHtml中真实存在的内容节点',duration_ms=duration_ms))
             continue
+        if spec.get('version') in (3,4):
+            bindings += len(targets)
+            properties += len(targets) * len(row['properties'])
+            if bindings > 2048 or properties > 4096:
+                raise ValueError('MotionSpec v3 超出累计目标或动画属性预算（2048/4096）')
         if row['end_tick']==row['start_tick']:
             # Zero build/resolve is a deterministic instantaneous pose. It
             # owns no time interval, but its ordering remains phase/track order.

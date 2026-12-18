@@ -3,6 +3,7 @@
 // Read a synthetic page, never a user browser profile or authored theme text.
 import {openBrowser} from '@remotion/renderer';
 import fs from 'node:fs/promises';
+import {realpathSync} from 'node:fs';
 import path from 'node:path';
 
 export async function existingExecutable(executable) {
@@ -20,7 +21,11 @@ export async function localBrowserExecutable(root, configured) {
     ? (process.arch === 'arm64' ? 'mac-arm64' : 'mac-x64')
     : (process.arch === 'arm64' ? 'linux-arm64' : 'linux64');
   const executable=tag === 'win64' ? 'chrome-headless-shell.exe' : tag === 'linux-arm64' ? 'headless_shell' : 'chrome-headless-shell';
-  const bundled=path.join(root,'node_modules/.remotion/chrome-headless-shell',tag,'chrome-headless-shell-'+tag,executable);
+  // A renderer view in the user-data cache links node_modules to the shared dependencies. Through the link the
+  // browser sits about 300 characters deep on Windows, too long to start; the link's target is a shorter name.
+  let modules=path.join(root,'node_modules');
+  try { modules=realpathSync(modules); } catch {}
+  const bundled=path.join(modules,'.remotion/chrome-headless-shell',tag,'chrome-headless-shell-'+tag,executable);
   const system=process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
     : process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/chromium';
   for (const candidate of [configured, bundled, system]) {

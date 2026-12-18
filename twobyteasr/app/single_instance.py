@@ -41,6 +41,7 @@ class SingleInstanceGuard(QObject):
         self.server.newConnection.connect(self._answer_pending_connections)
         self._owns_endpoint = False
         self._mutex_handle: int | None = None
+        self._owner_confirmed = False
         self._last_owner_responded = False
         self._requests = []
         self._seen_requests = {}
@@ -75,6 +76,7 @@ class SingleInstanceGuard(QObject):
         return cls._send_payload(endpoint, {"paths": []}, 200, None)
 
     def acquire(self, *, connect_timeout_ms: int = 250) -> bool:
+        self._owner_confirmed = False
         role = str(os.environ.get("TWOBYTEASR_PROCESS_ROLE") or "main-gui")
         if role != "main-gui":
             return False
@@ -86,6 +88,7 @@ class SingleInstanceGuard(QObject):
             )
             return False
         if os.name != "nt" and self._live_owner_responds(connect_timeout_ms):
+            self._owner_confirmed = True
             self._last_owner_responded = True
             return False
         QLocalServer.removeServer(self.endpoint)
@@ -94,6 +97,24 @@ class SingleInstanceGuard(QObject):
             return True
         self._release_windows_mutex()
         return False
+
+    def route_launch(self, paths, browser_request=None):
+        """Keep file/browser failures visible; an empty wake has nothing to lose."""
+        if self.acquire():
+            return "owner"
+        activation_only = not paths and browser_request is None
+        if browser_request is not None:
+            accepted = self.forward_browser(browser_request, timeout_ms=30_000)
+        else:
+            accepted = self.forward(paths, timeout_ms=1_500 if activation_only else 30_000)
+        if accepted:
+            return "forwarded"
+        # A crashed owner releases the mutex; an alive owner must remain alone.
+        if self.acquire():
+            return "owner"
+        if activation_only and self._owner_confirmed:
+            return "duplicate_activation"
+        return "failed"
 
     def release(self) -> None:
         if not self._owns_endpoint:
@@ -117,6 +138,7 @@ class SingleInstanceGuard(QObject):
         if not handle:
             return False
         if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            self._owner_confirmed = True
             kernel32.CloseHandle(handle)
             return False
         self._mutex_handle = int(handle)

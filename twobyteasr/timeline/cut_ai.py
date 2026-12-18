@@ -36,7 +36,8 @@ GUIDE = """你是视频剪辑师，按配音给画面。只回一份剪辑稿 JS
      {"placeholder": "缺的素材写清楚", "dur": 3}
    ],
    "layers": [                                                     // 叠在画面上
-     {"kind": "title", "text": "字卡文字\\n可换行", "at": 0.3, "dur": "shot", "pos": [0.5, 0.46], "size": 84},
+     {"kind": "title", "text": "字卡文字\\n可换行", "at": 0.3, "dur": "shot", "pos": [0.5, 0.46], "size": 84,
+      "style": "variety", "anim": "rise"},                         // 外观和入场可省略
      {"kind": "image", "media": "pv1", "in": "01:03.0", "at": 0, "dur": "shot", "pos": [0.25, 0.5], "scale": 0.49},
      {"kind": "box", "rect": [0.36, 0.22, 0.28, 0.42], "at": 1.0, "dur": 2.5, "color": "#ff3b30"},
      {"kind": "placeholder", "text": "待替换：表情包名字", "at": {"quote": "原话里的几个字"}, "dur": "shot", "pos": [0.8, 0.74]}
@@ -54,6 +55,9 @@ GUIDE = """你是视频剪辑师，按配音给画面。只回一份剪辑稿 JS
 - 只用 media 里有的素材和索引里看得到的时间段；脚本写了素材时间码就照写。
 - 没有的素材（表情包、音效、配乐、logo）用 placeholder 写清楚是什么，不要编路径。
 - pos 是画面中心的比例（0–1），scale 是相对画布的比例，rect 是 [左, 上, 宽, 高] 的比例。
+- 字卡 style（外观）：plain 干净、outline 黑描边、variety 综艺、shadow 柔影、neon 霓虹、gold 金字、plate 底框、hollow 镂空；
+  anim（入场）：type 打字、fade 逐字淡入、rise 逐字上浮、pop 逐字弹出、words 逐词出现、lines 逐行滑入、spread 字距收拢、shake 抖动。
+  不写就是白字黑边、直接出现；color 会盖过外观的字色。
 - 已有剪辑稿时在它的基础上改：保留人改过的地方（标着 manual 的镜头和片段），只改用户要求的部分，回完整的一份；
   没要求改的镜头原样抄回（id 不变），note 里只写改了哪几镜、怎么改的。
 """

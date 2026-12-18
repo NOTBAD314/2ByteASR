@@ -35,6 +35,74 @@ class TimelinePointerPressMixin:
                                                          layer=selection.subtitle_layer)
         self.interaction_changed.emit(True)
 
+    def _begin_group_or_track_drag(self, lane, key, event):
+        """A drag of chosen clips: sideways it is the group move (with its snapping); once the pointer goes into
+        another track it becomes a clip drag, which changes tracks (``_switch_to_track_drag``)."""
+        self._begin_group_drag(event)
+        if self._track_change_clip(lane, key) is not None:
+            self._group_drag['track_change'] = (lane, key)
+
+    def _switch_to_track_drag(self, point):
+        """Hand a group drag over to a clip drag when the pointer has left the lane it was pressed in."""
+        drag = self._group_drag
+        if not drag.get('track_change') or drag['copy'] or abs(point.y() - drag['origin'].y()) < QApplication.startDragDistance():
+            return False
+        lane, key = drag['track_change']
+        if self._lane_and_item_at(point.toPoint())[0] == lane:
+            return False
+        origin = drag['origin']
+
+        class Press:            # the press that began the drag, as the clip drag reads it
+            def position(self):
+                return QPointF(origin)
+
+        self._group_drag = None
+        self._snap_target = None
+        if not self._begin_track_change_drag(lane, key, Press()):
+            self._group_drag = drag
+            drag['track_change'] = None
+            return False
+        return True
+
+    def _track_change_clip(self, lane, key):
+        """The video clip whose drag would carry the chosen clips (of one video track, with their sound), or None.
+
+        2026-12-18 (user: a chosen V2 clip would not go to V3 or V1): the group drag moves in time only;
+        clips chosen by a marquee, by clicking their sound or by an earlier selection now change tracks too.
+        """
+        if self.tool_mode != 'selection' or not self.project:
+            return None
+        selection = self.clip_selection()
+        if selection.cue_ids or selection.alone or not selection.video_ids:
+            return None
+        tracks = {c.id: t for t in self.project.video_tracks for c in t.clips}
+        owners = {c.id: c.linked_video_clip_id for t in self.project.audio_tracks for c in t.clips
+                  if c.linked_video_clip_id in tracks}
+        if lane[0] == 'audio':
+            key = owners.get(key, '')
+        if key not in selection.video_ids or any(owners.get(a) not in selection.video_ids for a in selection.audio_ids):
+            return None
+        track = tracks[key]
+        if any(tracks.get(v) is not track for v in selection.video_ids):
+            return None
+        from ..timeline.studio_clip_edit import video_track_locked
+        if video_track_locked(self.project, track):
+            return None
+        return track, next(c for c in track.clips if c.id == key)
+
+    def _begin_track_change_drag(self, lane, key, event):
+        found = self._track_change_clip(lane, key)
+        if found is None:
+            return False
+        track, clip = found
+        self.selected_video_track_id, self.selected_video_clip_id = track.id, clip.id
+        self._begin_video_drag(track.id, clip, event)
+        if self._clip_drag.get('mode') != 'move':
+            self._clip_drag = None
+            self.interaction_changed.emit(False)
+            return False
+        return True
+
     def _begin_caption_roll(self, pair, x, boundary=None):
         left, right = pair
         previous_preview = dict(self._timing_preview) if boundary is not None else {}
@@ -61,12 +129,48 @@ class TimelinePointerPressMixin:
         self.setCursor(Qt.SizeHorCursor)
         self.setFocus(Qt.MouseFocusReason)
 
+    def _begin_lane_gap(self, track_id, gap, point, event):
+        self.selected_gap = (track_id, *gap) if gap else None
+        self._marquee_origin = point
+        self._marquee_rect = QRectF(point, point)
+        self._marquee_base = self._selection_before_press
+        self._marquee_modifiers = event.modifiers()
+        self._marquee_candidates = self._selection_items()
+        if gap:
+            self.edit_blocked.emit(tr('已选择 {track_id} 空白：{key} 同步闭合工程时间；其他轨道有素材或受锁定保护时停止',
+                                      track_id=track_id, key=self._delete_key_text()))
+
     def mousePressEvent(self, event: QMouseEvent):
+        # Track selection owns the entire time area, including empty translation,
+        # waveform and resize strips. A blank click uses time, not a clip anchor.
+        point = event.position().toPoint()
+        if event.button() == Qt.LeftButton and not event.modifiers() & Qt.AltModifier:
+            self._alone_selection = None        # an Alt+click's "this half only" lasts until the next plain click
+        if (self.project and self.tool_mode == 'track_forward' and event.button() == Qt.LeftButton
+                and self.TRACK_HEADER_WIDTH <= point.x() <= self._content_right()
+                and self.RULER_HEIGHT <= point.y() < self._canvas_bottom()):
+            from ..timeline.studio_selection import forward_selection
+            self._click_navigation = self.selected_clip_edge = None
+            self.selected_transition_id = ''
+            self.set_subtitle_layer('original')
+            lane, key, start = self._lane_and_item_at(point)
+            single = lane if event.modifiers() & Qt.ShiftModifier else None
+            if lane[0] == 'video':
+                self.selected_video_track_id = lane[1]
+            self.setFocus(Qt.MouseFocusReason)
+            self._publish_clip_selection(forward_selection(self.project, start, lane=single,
+                                                           locked_speakers=self.locked_speakers))
+            if key and self.clip_selection().count:
+                self._begin_group_drag(event)
+            event.accept()
+            return
         if self.waveform_timing.press(event):
             event.accept()
             return
         from .timeline_track_gain import press
-        if press(self, event) or self.puppet_rows is not None and self.puppet_rows.press(event):
+        transition = (self._transition_at(event.position().toPoint())
+                      if event.button() == Qt.LeftButton and self.tool_mode == 'selection' else None)
+        if (not transition and press(self, event)) or self.puppet_rows is not None and self.puppet_rows.press(event):
             event.accept()
             return
         self._click_navigation = None
@@ -144,10 +248,13 @@ class TimelinePointerPressMixin:
             event.accept()
             return
         if self.project and event.button()==Qt.LeftButton and point.x()>=self.TRACK_HEADER_WIDTH and point.y()>=self.RULER_HEIGHT:
-            transition=self._transition_at(point)
-            if transition and self.tool_mode=='selection':
+            if transition:
+                self.setFocus(Qt.MouseFocusReason)
+                self.selected_clip_edge = None
                 self.selected_transition_id=transition['id']
                 self.transition_selected.emit(transition['id'])
+                from .transition_length import press as press_length
+                press_length(self, event, transition)
                 self.update();event.accept();return
             self.selected_transition_id=''
             lane,key,start=self._lane_and_item_at(point)
@@ -163,6 +270,11 @@ class TimelinePointerPressMixin:
                 if self.clip_selection().count:
                     self.setFocus(Qt.MouseFocusReason)
                     self._begin_group_drag(event)
+                    if lane[0] in ('video', 'audio'):
+                        # 2026-12-18: Alt+click without dragging picks only this picture or sound (Alt+drag still copies the pair).
+                        alone = ClipSelection(alone=True)
+                        getattr(alone, lane[0] + '_ids').add(key)
+                        self._group_drag['alone'] = alone
                 event.accept()
                 return
             if key and lane[0]=='subtitle' and self.tool_mode=='selection' and event.modifiers() & Qt.ControlModifier and self._cue_at(point)[1]=='move':
@@ -184,13 +296,19 @@ class TimelinePointerPressMixin:
                     distance,edge=min((abs(point.x()-self._time_to_x(clip.timeline_in_ms)),'in'),
                                       (abs(point.x()-self._time_to_x(clip.timeline_out_ms)),'out'))
                     if distance<=5:self.selected_clip_edge=(lane[0],lane[1],key,edge)
-            if self.tool_mode=='track_forward':
-                from ..timeline.studio_selection import forward_selection
-                single=lane if event.modifiers() & Qt.ShiftModifier else None
-                self.selected_video_track_id=lane[1] if lane[0]=='video' else self.selected_video_track_id
-                self._publish_clip_selection(forward_selection(self.project,start,lane=single,locked_speakers=self.locked_speakers))
+            if (key and lane[0] in ('video', 'audio') and self.tool_mode == 'selection'
+                    and event.modifiers() & Qt.ControlModifier):
+                from ..timeline.studio_selection import expand_linked_selection, remove_linked_selection
+                selection = self.clip_selection()
+                if not self._unified_selection:
+                    selection.cue_ids.clear()  # automatic playhead captions are not an explicit marquee
+                ids = getattr(selection, lane[0] + '_ids')
+                if key in ids:
+                    remove_linked_selection(self.project, selection, lane[0], key)
+                else:
+                    ids.add(key)
                 self.setFocus(Qt.MouseFocusReason)
-                if key:self._begin_group_drag(event)
+                self._publish_clip_selection(expand_linked_selection(self.project, selection))
                 event.accept()
                 return
             if self._unified_selection and not ctrl_duration and not self._media_edge_at(point) and key and key in (self.selected_segment_ids|self.selected_audio_clip_ids|self.selected_ids):
@@ -200,20 +318,29 @@ class TimelinePointerPressMixin:
                     remove_linked_selection(self.project,selection,lane[0],key)
                     self._publish_clip_selection(selection)
                 else:
-                    self._begin_group_drag(event)
+                    self._begin_group_or_track_drag(lane, key, event)
                 event.accept()
                 return
         if self.project and event.button()==Qt.LeftButton and point.x()>=self.TRACK_HEADER_WIDTH and self._audio_track_at(point):
             lane,key,_=self._lane_and_item_at(point)
+            edge = self._sound_edge_at(point) if self.tool_mode == 'selection' else None
+            if edge:
+                self.selected_audio_track_id = lane[1]
+                self.setFocus(Qt.MouseFocusReason)
+                self._begin_edge_trim(edge, event)
+                self.update()
+                event.accept();return
             if key and self.tool_mode=='selection':
                 from ..timeline.studio_selection import ClipSelection,expand_linked_selection
-                self.selected_audio_track_id=lane[1]
-                self._publish_clip_selection(expand_linked_selection(self.project,ClipSelection(audio_ids={key})))
-                self.setFocus(Qt.MouseFocusReason);self._begin_group_drag(event)
+                self.selected_audio_track_id = lane[1]
+                picked = expand_linked_selection(self.project, ClipSelection(audio_ids={key}))
+                self._publish_clip_selection(picked)
+                self.setFocus(Qt.MouseFocusReason)
+                if not picked.count:
+                    self.edit_blocked.emit(tr('轨道已锁定，请先解锁'))
+                else:
+                    self._begin_group_or_track_drag(lane, key, event)
                 event.accept();return
-        self._unified_selection=False
-        self.selected_audio_clip_ids.clear()
-        self.selection_count_changed.emit(0)
         cue, _mode = self._cue_at(point)
         ruler_area = (
             event.button() == Qt.MouseButton.LeftButton
@@ -223,12 +350,15 @@ class TimelinePointerPressMixin:
         ruler_pan = ruler_area and bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         middle_pan = event.button() == Qt.MouseButton.MiddleButton and cue is None
         if ruler_area and not ruler_pan:
+            self.selected_clip_edge = None
+            self.selected_transition_id = ''
             self.setFocus(Qt.FocusReason.MouseFocusReason)
             self._scrub_interrupt_timer.stop()
             self._scrub_drag = True
             self.interaction_changed.emit(True)
             self.setCursor(Qt.CursorShape.SizeHorCursor)
-            milliseconds = self._bounded_time_ms(self._x_to_time(event.position().x()))
+            from .shot_overlay import scrub_time
+            milliseconds = scrub_time(self, event.position().x(), event.modifiers())
             self._paint_playhead_at(milliseconds)
             self.seek_requested.emit(milliseconds / 1000.0)
             event.accept()
@@ -244,9 +374,27 @@ class TimelinePointerPressMixin:
         if event.button() != Qt.MouseButton.LeftButton:
             return
         self.setFocus(Qt.FocusReason.MouseFocusReason)
+        self._unified_selection=False
+        self.selected_audio_clip_ids.clear()
+        self.selection_count_changed.emit(0)
         self.selected_track_header = None
         audio_track_id = self._audio_track_at(point)
         self.selected_audio_track_id = audio_track_id or ""
+        if self.project and audio_track_id and point.x() >= self.TRACK_HEADER_WIDTH and self.tool_mode == 'selection':
+            from ..timeline.studio_clip_edit import lane_gap
+            track = next(t for t in self.project.audio_tracks if t.id == audio_track_id)
+            self.selected_video_clip_id = self.selected_segment_id = ''
+            self.selected_segment_ids.clear()
+            self.set_selected('')
+            self.selection_changed.emit(set())
+            self.segment_selection_changed.emit(set())
+            if track.locked:
+                self.edit_blocked.emit(tr('轨道已锁定，请先解锁'))
+            else:
+                self._begin_lane_gap(audio_track_id, lane_gap(self.project, audio_track_id, self._x_to_time(point.x())), point, event)
+            self.update()
+            event.accept()
+            return
         if audio_track_id and point.x() < self.TRACK_HEADER_WIDTH:
             self.selected_track_header = ('audio', audio_track_id)
             row = self._audio_track_rects()[audio_track_id]
@@ -328,16 +476,8 @@ class TimelinePointerPressMixin:
                     self.update()
                     return
                 gap = lane_gap(self.project, track_id, click_ms)
-                self.selected_gap = (track_id, *gap) if gap and self.tool_mode == 'selection' else None
-                if self.tool_mode == "selection":
-                    self._marquee_origin=point
-                    self._marquee_rect=QRectF(point,point)
-                    self._marquee_base=self._selection_before_press
-                    self._marquee_modifiers=event.modifiers()
-                    self._marquee_candidates=self._selection_items()
-                if self.selected_gap:
-                    self.edit_blocked.emit(tr('已选择 {track_id} 空白：{key} 同步闭合工程时间；其他轨道有素材或受锁定保护时停止',
-                                              track_id=track_id, key=self._delete_key_text()))
+                if self.tool_mode == 'selection':
+                    self._begin_lane_gap(track_id, gap, point, event)
                 self.update()
                 return
             if self.tool_mode == 'selection':
@@ -372,6 +512,13 @@ class TimelinePointerPressMixin:
                 self.update()
                 return
             if self.tool_mode == 'selection':
+                # Keep the native video drag (track changes, snapping and trim)
+                # while exposing the same linked selection as a waveform click.
+                from ..timeline.studio_selection import ClipSelection, expand_linked_selection
+                picked = expand_linked_selection(self.project, ClipSelection(video_ids=set(selected)))
+                self.selected_segment_ids = picked.video_ids
+                self.selected_audio_clip_ids = picked.audio_ids
+                self.selection_count_changed.emit(picked.count)
                 self._begin_video_drag(track_id, clip, event)
                 self.update()
                 return
@@ -413,9 +560,8 @@ class TimelinePointerPressMixin:
                         event.accept()
                         return
                     if action_at('subtitle', point.x(), point.y(), rect) == 'visibility':
-                        visible = speaker_id in self.hidden_speakers
-                        (self.hidden_speakers.remove if visible else self.hidden_speakers.add)(speaker_id)
-                        self.subtitle_visibility_changed.emit(speaker_id, visible)
+                        visibility = self.project.studio_state.get('subtitle_track_visibility', {})
+                        self.subtitle_visibility_changed.emit(speaker_id, not visibility.get(speaker_id, True))
                     elif action_at('subtitle', point.x(), point.y(), rect) == 'lock':
                         (self.locked_speakers.remove if speaker_id in self.locked_speakers else self.locked_speakers.add)(speaker_id)
                         if self.project:self.project.studio_state["locked_speakers"]=sorted(self.locked_speakers)
@@ -468,7 +614,7 @@ class TimelinePointerPressMixin:
                     self.edit_blocked.emit(tr('轨道已锁定，请先解锁'))
                     self._razor_swallow_release = True
                     return
-                self._start_razor_drag(target.id, event.position().x())
+                self._start_razor_drag(target.id, event.position().x(), event.modifiers())
                 return
             if self.tool_mode == "merge" and mode != "translation":
                 # Click anchors this cue; slide left/right picks the merge
@@ -521,7 +667,7 @@ class TimelinePointerPressMixin:
             ):
                 nearest = self._nearest_cue_for_razor(self._x_to_time(point.x()), self._speaker_at(point))
                 if nearest is not None and nearest.speaker_id not in self.locked_speakers:
-                    self._start_razor_drag(nearest.id, event.position().x())
+                    self._start_razor_drag(nearest.id, event.position().x(), event.modifiers())
                     self.update()
                     return
             self._marquee_origin = point
@@ -573,6 +719,7 @@ class TimelinePointerPressMixin:
         audio_id = self._audio_track_at(event.pos())
         if audio_id:
             self.selected_audio_track_id = audio_id
+            self._choose_sound_at(audio_id, self._x_to_time(event.pos().x()))
             self.track_menu_requested.emit('audio', audio_id, event.globalPos())
             return
         track_id = self._video_track_at(event.pos())
@@ -637,6 +784,11 @@ class TimelinePointerPressMixin:
         nest = self._video_clip_at(track_id, self._x_to_time(point.x())) if track_id else None
         if nest is not None and (nest.effects or {}).get("nestedSequence"):
             self.nested_sequence_requested.emit(track_id, nest.id)     # 2026-12-09: opens the nest
+            event.accept()
+            return
+        if (nest is not None and self.tool_mode == 'selection' and event.button() == Qt.LeftButton
+                and point.x() >= self.TRACK_HEADER_WIDTH):
+            self.match_frame_requested.emit(nest.id, self._x_to_time(point.x()))
             event.accept()
             return
         cue, mode = self._cue_at(event.position().toPoint())

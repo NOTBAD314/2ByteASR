@@ -5,20 +5,20 @@ from pathlib import Path
 from PySide6.QtGui import QUndoCommand
 
 from ..timeline.studio_edit_sequence import VideoSegment, sequence_of, replace_runtime_sequence
-from ..timeline.studio_media_pool import (add_media_asset, add_video_clip, create_video_track, insert_video_track,
+from ..timeline.studio_media_pool import (MediaAssetLookup, add_media_asset, add_video_clip, create_video_track, insert_video_track,
                                           primary_video_track_id)
 from ..projects.studio_runtime_state import DirtyDomain, state_for
 from ..media.animated_gif import is_frame_image
 from .timeline_lane_target import OUTSIDE
 
 
-def _pool_asset(working, result, *, materialize_audio=True):
+def _pool_asset(working, result, lookup, *, materialize_audio=True):
     """The pool asset for a probed file (the one already there for the same file).
     ``materialize_audio=False`` when the caller places the file's sound itself."""
     if result.error or result.duration_ms <= 0:
         raise ValueError(result.error or f"媒体时长无效：{result.source_path}")
     return add_media_asset(working, result.source_path, fingerprint=result.fingerprint,
-        materialize_audio=materialize_audio,
+        materialize_audio=materialize_audio, lookup=lookup,
         duration_ms=result.duration_ms,
         video_metadata={"width":result.width,"height":result.height,"fps":result.fps,
             "has_video":result.has_video,"source_start_ms":result.source_start_ms},
@@ -37,8 +37,9 @@ class MediaDropCommand(QUndoCommand):
     def __init__(self, project, results, position_ms, track_id=""):
         super().__init__("拖入媒体")
         self.project = project
-        self.before = self._snapshot(project)
-        working = copy.deepcopy(project)
+        self.before = copy.deepcopy(self._snapshot(project))
+        working = self._working(project)
+        lookup = MediaAssetLookup(working.media_pool)
         total = sum(r.duration_ms for r in results)
         position = max(0, int(position_ms))
         selected = track_id or str(working.studio_state.get("selected_video_track_id") or "")
@@ -64,7 +65,7 @@ class MediaDropCommand(QUndoCommand):
             sequence.source_duration_ms = first.duration_ms
             sequence.video_track_locked = False
         for result in results:
-            asset = _pool_asset(working, result)
+            asset = _pool_asset(working, result, lookup)
             if track is None:
                 track = create_video_track(working, locked=False,
                     synchronize=not is_frame_image(result.source_path))
@@ -81,27 +82,74 @@ class MediaDropCommand(QUndoCommand):
             position += result.duration_ms
         sequence.segments.sort(key=lambda s: (s.timeline_in_ms, s.id))
         working.studio_state["selected_video_track_id"] = track.id
-        working.validate()
+        self._finish(working)
+
+    _graph = ("media", "media_pool", "video_tracks", "audio_tracks", "av_track_groups")
+    _selection = "selected_video_track_id"
+
+    @classmethod
+    def _snapshot(cls, project):
+        state = project.studio_state
+        return dict({k: getattr(project, k) for k in cls._graph},
+                    sequence=sequence_of(project),
+                    selection={cls._selection: state[cls._selection]} if cls._selection in state else {})
+
+    def _working(self, project):
+        from ..timeline.studio_edit_sequence import EditSequenceRuntime
+        # A shallow project must never share the mutable sequence runtime.
+        from ..projects.save_ownership import access
+        with access(project):
+            working = copy.copy(project)
+        for key in self._graph:
+            setattr(working, key, copy.deepcopy(self.before[key]))
+        working._edit_sequence_runtime = EditSequenceRuntime(copy.deepcopy(self.before["sequence"]))
+        working.studio_state = {key: project.studio_state[key] for key in
+                                (self._selection, "primary_video_track_id", "audio_track_gain_db", "audio_master_track_id")
+                                if key in project.studio_state}
+        return working
+
+    def _finish(self, working):
+        from ..timeline.studio_media_pool import validate_media_graph
+        validate_media_graph(working)
+        sequence_of(working).validate()
         self.after = self._snapshot(working)
 
-    @staticmethod
-    def _snapshot(project):
-        return {"media":copy.deepcopy(project.media), "media_pool":copy.deepcopy(project.media_pool),
-            "video_tracks":copy.deepcopy(project.video_tracks), "audio_tracks":copy.deepcopy(project.audio_tracks),
-            "av_track_groups":copy.deepcopy(project.av_track_groups),
-            "sequence":copy.deepcopy(sequence_of(project)),
-            "selected_video_track_id":project.studio_state.get("selected_video_track_id", "")}
+    def journal_delta(self, project, changes):
+        from ..projects.studio_project import borrowed_record
+        from .history_drawer_ui import FIELDS
+        records = []
+        for name in FIELDS:
+            if name == "studio_state":
+                changes(self.before["selection"], self.after["selection"], [name], records)
+            elif name == "edit_sequence":
+                changes(self.before["sequence"].to_dict(), sequence_of(project).to_dict(), [name], records)
+            elif name in self._graph:
+                old, new = self.before[name], getattr(project, name)
+                if old != new:
+                    changes(borrowed_record(old), borrowed_record(new), [name], records)
+        # borrowed_record retains nested metadata from the live media graph.
+        return copy.deepcopy(records)
 
     def _apply(self, data):
         dirty = (DirtyDomain.MEDIA_POOL | DirtyDomain.VIDEO_TRACKS | DirtyDomain.AUDIO_TRACKS
                  | DirtyDomain.SEQUENCE_STRUCTURE | DirtyDomain.TIMELINE_INDEX | DirtyDomain.TIMELINE_PIXELS
-                 | DirtyDomain.MEDIA_TIMING | DirtyDomain.VIDEO_COMPOSITION | DirtyDomain.AUTOSAVE
-                 | DirtyDomain.PROJECT_METADATA)
-        with state_for(self.project).transaction(self.project, action_id="media_drop", dirty=dirty):
-            for key in ("media","media_pool","video_tracks","audio_tracks","av_track_groups"):
+                 | DirtyDomain.MEDIA_TIMING | DirtyDomain.VIDEO_COMPOSITION | DirtyDomain.AUTOSAVE)
+        main_changed = self.before["media"] != self.after["media"]
+        if main_changed:
+            dirty |= DirtyDomain.PROJECT_METADATA
+        runtime = state_for(self.project)
+        with runtime.transaction(self.project, action_id="media_drop", dirty=dirty,
+                                 studio_state_keys=None if main_changed else {self._selection},
+                                 replace_media=runtime._active is None):
+            for key in self._graph:
+                if key == "media" and not main_changed:
+                    continue
                 setattr(self.project, key, copy.deepcopy(data[key]))
             replace_runtime_sequence(self.project, copy.deepcopy(data["sequence"]))
-            self.project.studio_state["selected_video_track_id"] = data["selected_video_track_id"]
+            if data["selection"]:
+                self.project.studio_state.update(data["selection"])
+            else:
+                self.project.studio_state.pop(self._selection, None)
 
     def redo(self):
         self._apply(self.after)
@@ -126,8 +174,9 @@ class PlacedMediaDropCommand(MediaDropCommand):
         from ..timeline.studio_media_pool import add_audio_clip, create_audio_track, free_sound_lane
         from ..projects.studio_project import sync_linked_av_contract
         self.project = project
-        self.before = self._snapshot(project)
-        working = copy.deepcopy(project)
+        self.before = copy.deepcopy(self._snapshot(project))
+        working = self._working(project)
+        lookup = MediaAssetLookup(working.media_pool)
         if not working.media.path:
             raise ValueError("工程还没有主媒体")
         position = max(0, int(position_ms))
@@ -136,7 +185,7 @@ class PlacedMediaDropCommand(MediaDropCommand):
         # Into the pool first: adding an asset settles the A rows, which would give a new, still empty track one.
         # Every clip and its sound is placed below; the pool's own placement would add a second copy
         # of a sound file at 0 ms on a new A lane (2026-12-10 review).
-        assets = [_pool_asset(working, result, materialize_audio=False) for result in results]
+        assets = [_pool_asset(working, result, lookup, materialize_audio=False) for result in results]
         track = next((t for t in working.video_tracks if t.id == track_id), None) if track_id else None
         if track is not None and (track.locked or any(c.timeline_in_ms < position + span and c.timeline_out_ms > position
                                                      for c in track.clips)):
@@ -179,8 +228,7 @@ class PlacedMediaDropCommand(MediaDropCommand):
         self.track_id = track.id if track is not None else ""
         if track is not None:
             working.studio_state["selected_video_track_id"] = track.id
-        working.validate()
-        self.after = self._snapshot(working)
+        self._finish(working)
 
 
 def track_of(project, track_id):

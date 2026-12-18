@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from .studio_track_header import CONTROL_LEFT, button_rect
 from functools import wraps
-from PySide6.QtCore import QPoint, QRect, QRectF
+from PySide6.QtCore import QPoint, QRect, QRectF, QTimer
+from PySide6.QtWidgets import QWidget
 from ..timeline.studio_edit_sequence import sequence_of
 from ..projects.studio_project import StudioCue
 from .studio_video_track import CANDIDATE_LANE_HEIGHT, VIDEO_TRACK_HEIGHT
@@ -176,8 +177,16 @@ class TimelineGeometryMixin:
     # lane shares one, every audio lane, every subtitle row), the height while
     # dragging; a double click restores the default. The 轨道高度 button above
     # the track names (timeline_track_height.py) sets the same heights.
-    RESIZE_EDGE_LANE = 6      # px either side of an edge on the lanes
+    # 2026-12-17 (user: the hint came up all the time while merely passing, and
+    # the place on the right was gone): the edges on the lanes are no handles
+    # any more. Each lane has a small ↕ handle at its right end instead, faint
+    # until the pointer comes near; the header edge stays. The words come only
+    # when the pointer rests on one (RESIZE_HINT_MS) or drags it.
+    RESIZE_GRIP = (30, 14)    # the handle at the right end of a lane's edge
+    RESIZE_GRIP_REACH = 8     # px either side of the edge there
+    RESIZE_GRIP_NEAR = 130    # px from the right end at which the handles light up
     RESIZE_EDGE_HEADER = 4    # px either side in the track header
+    RESIZE_HINT_MS = 350
 
     @_paint_geometry
     def _track_resize_targets(self) -> list[tuple[str, str, float, int, bool]]:
@@ -205,13 +214,40 @@ class TimelineGeometryMixin:
             targets.append(("subtitle", "subtitle:", viewport.bottom(), max(1, rows), False))
         return targets
 
+    def _track_resize_grip(self, y: float) -> QRectF:
+        """Where the ↕ handle of the edge at ``y`` sits: at the right end of the lanes."""
+        width, height = self.RESIZE_GRIP
+        return QRectF(self._content_right() - width - 4, y - height / 2, width, height)
+
+    def _approach_resize_grips(self, point) -> None:
+        """Light the handles up while the pointer is near that end of the lanes."""
+        right = self._content_right()
+        near = (point is not None and right - self.RESIZE_GRIP_NEAR <= point.x() <= right
+                and self.RULER_HEIGHT <= point.y() < self.height())
+        if near != getattr(self, "_track_resize_near", False):
+            self._track_resize_near = near
+            # They lie over the kept picture of the lanes: only their column is shown again.
+            width = self.RESIZE_GRIP[0] + 10
+            QWidget.update(self, int(right - width), 0, width, self.height())
+
+    def _rest_on_track_edge(self, key: str) -> None:
+        def rested():
+            if self._track_resize_hover_target == key and not getattr(self, "_track_resize_hint", False):
+                self._track_resize_hint = True
+                QWidget.update(self)
+        QTimer.singleShot(self.RESIZE_HINT_MS, self, rested)
+
     def _track_resize_target_at(self, point: QPoint) -> tuple[str, str, float, int, bool] | None:
         """The edge a press at ``point`` would drag, nearest first; header buttons win."""
         x, y = point.x(), point.y()
         if y < self.RULER_HEIGHT or x < 0 or self._puppets_open and self.puppet_rows.over(point):
             return None
         in_header = x < self.TRACK_HEADER_WIDTH
-        reach = self.RESIZE_EDGE_HEADER if in_header else self.RESIZE_EDGE_LANE
+        if not in_header:
+            grip = self._track_resize_grip(y)
+            if not grip.left() - 3 <= x <= self._content_right():
+                return None
+        reach = self.RESIZE_EDGE_HEADER if in_header else self.RESIZE_GRIP_REACH
         # A press inside the translation row selects there (mousePressEvent
         # asks it first), so its part of the band is not offered either.
         translation = self._track_layout()[1] if self.bilingual else None
@@ -635,18 +671,28 @@ class TimelineGeometryMixin:
         return button_rect(kind, action, track).adjusted(-2, -2, 2, 2).toAlignedRect()
 
     def _transition_rects(self):
-        if not self.project:return []
-        from ..timeline.studio_transitions import transition_records
+        from ..timeline.studio_transitions import KEY, transition_records
+        if not self.project or not self.project.studio_state.get(KEY):
+            return []
         video=self._video_track_rects();audio=self._audio_track_rects()
         result=[]
         for item in transition_records(self.project):
             row=(video if item['media']=='video' else audio).get(item['track_id'])
             if row is None:continue
             start=item.get('start_ms',0);end=item.get('end_ms',start)
+            if self._transition_drag is not None and self._transition_drag['id'] == item['id']:
+                from .transition_length import span
+                start, end = span(item, self._transition_drag['value'])
             if end<self.visible_start_ms or start>self.visible_start_ms+self.visible_duration_ms:continue
-            # Bottom of the row: clip names sit at the top-left of each clip,
-            # and the incoming clip's name starts exactly at the cut.
-            height=min(14,row.height()-6)
-            result.append((item,QRectF(self._time_to_x(start),row.bottom()-3-height,
-                max(2,self._time_to_x(end)-self._time_to_x(start)),height)))
+            height = min(24, row.height() - 6)
+            if height <= 0:
+                continue
+            x1, x2 = self._time_to_x(start), self._time_to_x(end)
+            width = max(24, x2 - x1)
+            x = (x1 + x2 - width) / 2
+            if item['edge'] == 'in':
+                x = x1
+            elif item['edge'] == 'out':
+                x = x2 - width
+            result.append((item, QRectF(x, row.center().y() - height / 2, width, height)))
         return result

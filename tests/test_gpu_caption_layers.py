@@ -375,3 +375,26 @@ def test_a_project_without_captions_gets_no_caption_line(tmp_path, monkeypatch):
     graph = dict(video_tracks=[])
     prepared = native_frame_windows.prepare(job, graph, _effects_spec(geometry=dict(scale=1.2)), str(tmp_path), None)
     assert 'caption_route' not in prepared.completion_metadata
+
+
+@pytest.mark.parametrize('shape', [(2, 2), (6, 2), (2, 24), (138, 1288)])
+def test_sparse_chroma_is_identical_to_full_frame_calculation(shape):
+    h, w = shape
+    rng = np.random.default_rng(220)
+    y = rng.random(shape)
+    y[:h//2, :w//2] = rng.integers(0, 2, size=(h//2, w//2))
+    c = rng.random((h//2, w//2))
+    original = y.copy()
+    lo, hi = np.clip(4*y-3, 0, 1), np.clip(4*y, 0, 1)
+    def blocks(values):
+        return values.reshape(h//2, 2, w//2, 2)
+    def up(values):
+        return values.repeat(2, axis=0).repeat(2, axis=1)
+    expected = np.clip(y + up(c - blocks(y).mean(axis=(1, 3))), lo, hi)
+    for _ in range(6):
+        need = up(c - blocks(expected).mean(axis=(1, 3)))
+        room = np.where(need > 0, hi - expected, expected - lo)
+        total = up(blocks(room).sum(axis=(1, 3)))
+        expected = np.clip(expected + np.where(total > 1e-9, need*4*room / np.maximum(total, 1e-9), 0), lo, hi)
+    np.testing.assert_array_equal(layers._chroma_alpha(y, c), expected)
+    np.testing.assert_array_equal(y, original)

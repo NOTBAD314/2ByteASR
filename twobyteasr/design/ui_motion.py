@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 
-from PySide6.QtCore import QCoreApplication, QEvent, QEasingCurve, QVariantAnimation, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QEasingCurve, QVariantAnimation, Qt, QObject, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget, QSplitter
 
@@ -36,6 +36,28 @@ def reduced_motion() -> bool:
     app = QApplication.instance()
     explicit = app.property("reduceMotion") if app is not None else None
     return bool(explicit) if explicit is not None else system_reduced_motion()
+
+
+class _MotionPolicy(QObject):
+    changed = Signal(bool)
+
+    def eventFilter(self, watched, event):
+        # QApplication filters receive all UI events. Share one filter across mascots.
+        if (watched is self.app and event.type() == QEvent.Type.DynamicPropertyChange
+                and event.propertyName() == b"reduceMotion"):
+            self.changed.emit(reduced_motion())
+        return False
+
+
+def watch_motion(slot):
+    app = QApplication.instance()
+    policy = getattr(app, "_motion_policy", None)
+    if policy is None:
+        policy = app._motion_policy = _MotionPolicy(app)
+        policy.app = app
+        from .app_events import listen
+        listen(policy, (QEvent.Type.DynamicPropertyChange,))
+    policy.changed.connect(slot)
 
 
 def motion_duration(token_ms: int) -> int:

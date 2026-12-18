@@ -156,6 +156,7 @@ def test_length_spinbox_range_and_coupling(tmp_path):
 def test_analysis_auto_collapses_settings(tmp_path):
     _app()
     panel = HighlightAssistantPanel()
+    panel.clips_tab_button.click()
     project = _project([StudioCue("c0", 0, 2_000, "开场白")], 30_000)
     panel.set_project_status(project, "")
     assert panel.config_body.isVisibleTo(panel), "无候选时设置区应可见"

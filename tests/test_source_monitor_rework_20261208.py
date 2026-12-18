@@ -243,25 +243,24 @@ def test_frames_are_whole_inside_the_picture_row(app, workbench, monkeypatch, wi
         frame = QRect(monitor.visual.mapTo(row, QPoint()), monitor.visual.size())
         assert row.rect().contains(frame), (size, frame, row.rect())
         assert abs(frame.width() / frame.height() - width / height) < .02 * width / height + 1 / frame.height()
-        # As large as the row allows: it touches both sides or both ends.
-        assert frame.width() >= row.width() - 1 or frame.height() >= row.height() - 1
+        # As large as the stage allows: it touches both sides or both ends of its frame.
+        bezel = 2 * row.BEZEL
+        assert frame.width() >= row.width() - bezel - 1 or frame.height() >= row.height() - bezel - 1
 
 
-def test_the_desk_follows_the_picture_and_the_spare_room_stays_below(app, workbench, monkeypatch):
-    """2026-12-10 (user): the preview took a little too much of the panel. By default the picture is
-    at most ``SHARE`` of the monitor's height with no plate above or below it, and the desk follows
-    it right under the size grip (it used to take every pixel the desk left, 2026-12-04)."""
-    from twobyteasr.studio import source_view_size
+def test_the_desk_is_compact_and_the_stage_takes_the_rest(app, workbench, monkeypatch):
+    """2026-12-17 (user: far too much empty room): the stage takes what the desk leaves, no plate
+    above or below the picture unless the picture is as wide as the panel."""
     monitor, _asset = _open(workbench, monkeypatch)
     monitor.view_sizes.clear()
     workbench.resize(1500, 980); QApplication.processEvents()
     monitor._fit_picture(); QApplication.processEvents()
-    assert monitor.content.height() <= 180, monitor.content.height()      # the old desk took 263 px
-    assert monitor.picture_row.height() == monitor.visual.height()
-    assert monitor.visual.height() <= round(source_view_size.SHARE * monitor.height()) + 1
+    assert monitor.content.height() <= 184, monitor.content.height()      # the old desk took 263 px
     grip = monitor.size_grip.geometry()
     assert grip.top() == monitor.picture_row.geometry().bottom() + 1
-    assert 0 <= monitor.content.geometry().top() - grip.bottom() <= 8
+    above = monitor.sound_lane.geometry().bottom() if monitor.sound_lane.isVisible() else grip.bottom()
+    assert 0 <= monitor.content.geometry().top() - above <= 8
+    assert monitor.height() - monitor.status.geometry().bottom() <= 5
 
 
 def test_mascot_keeps_out_of_the_source_monitor_and_is_never_masked(app, workbench, monkeypatch):

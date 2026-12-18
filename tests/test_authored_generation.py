@@ -6,6 +6,12 @@ import pytest
 from twobyteasr.caption_design.authored_generation import generate_staged
 from twobyteasr.caption_design.caption_creative_pipeline import ThemeLedger
 
+@pytest.fixture(autouse=True)
+def accept_plain_lettering(monkeypatch):
+    """These sources are small on purpose; sending plain lettering back has its own tests (test_ai_caption_lettering)."""
+    monkeypatch.setattr('twobyteasr.caption_design.lettering_check.problems',lambda *a,**k:[])
+
+
 def fixture():
     rows=json.loads((Path(__file__).parent/'fixtures/balatro-deepseek-4f5564.json').read_text('utf8'))['candidates']
     directions=copy.deepcopy(rows)
@@ -60,7 +66,8 @@ def test_one_bad_source_does_not_erase_or_regenerate_good_peers(tmp_path):
     assert client.calls[2][1]['input_scope']['kind']=='implementation_completion'
     assert result.concepts[0]['technical_status']=='failed'
     assert [c.get('technical_status','passed') for c in result.concepts[1:]]==['passed','passed']
-    assert result.concepts[1]['authored_theme']['cueCss']==rows[1]['generated_source']['cueCss']
+    # The author's own CSS, plus the host's one rule for subtitles of two lines (keep_line_breaks).
+    assert result.concepts[1]['authored_theme']['cueCss']==rows[1]['generated_source']['cueCss'].rstrip()+'\n.wt-cue [data-caption-text]{white-space:pre-wrap}'
     assert ledger.value['candidate_states']['A']['status']=='failed'
 
 def test_resume_uses_saved_directions_and_successful_sources(tmp_path):

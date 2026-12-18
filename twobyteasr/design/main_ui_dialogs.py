@@ -186,7 +186,10 @@ class _FadingBackdrop(QFrame):
 
     def retire(self) -> None:
         if self.shade is not None:
-            if hasattr(self.shade,'release'):
+            if hasattr(self.shade, 'play'):
+                self.shade.release()
+                self.shade.deleteLater()
+            elif hasattr(self.shade,'release'):
                 self.shade.release()
                 if self.shade is not getattr(self.shade.cover,'_idle_scrim',None):
                     self.shade.deleteLater()
@@ -257,6 +260,12 @@ class _FadingBackdrop(QFrame):
         if self._fade is not None:
             self._fade.stop()
             self._fade = None
+        if hasattr(self.shade, 'play') and enabled() and tween.ms > 0:      # the compositor fades it
+            self.alpha = alpha
+            self.shade.play(alpha, tween)
+            if callable(then):
+                QTimer.singleShot(tween.ms + 24, self, then)
+            return
         start = self.alpha
         if not enabled() or tween.ms <= 0:
             self.set_progress(alpha)
@@ -469,7 +478,8 @@ class SpringDialog(QDialog):
             # Close on release so the complete click is consumed by the
             # backdrop and cannot activate an underlying destructive button.
             def _press_backdrop(e):
-                backdrop._close_pressed = e.button() == Qt.LeftButton
+                # The second click of a double click, while the dialog still grows, is not "close".
+                backdrop._close_pressed = e.button() == Qt.LeftButton and not flying(self)
                 e.accept()
             def _release_backdrop(e):
                 e.accept()
@@ -480,20 +490,23 @@ class SpringDialog(QDialog):
             backdrop.mouseReleaseEvent = _release_backdrop
             from . import motion_tokens as tokens
             from .dialog_surface_motion import DialogSurfaceMotion
-            from .transitions import handles, stage_cover
+            from .transitions import flying, handles, stage_cover
             self._modal_backdrop = backdrop
             # 2026-12-08 (user: opening the AI settings, only the bands above and below darkened,
             # then everything): the page stack is a native child window, and a dim inside the main
             # window is drawn under it, so only the title area and the bottom bar went dark (and
             # the rectangle of the dialog's own window, which paints the dim itself). Every dim is
             # now drawn in the kept cover over the whole window, as the settings' already was.
+            from .window_scrim import acquire, acquire_over
             cover = stage_cover(host)
-            if cover is not None:
+            backdrop.shade = acquire_over(backdrop, host)
+            if backdrop.shade is not None:
+                backdrop.setUpdatesEnabled(False)      # it only takes clicks: do not draw the page under it again
+            elif cover is not None:
                 cover.stack_over_owner()
-                from .window_scrim import acquire
                 backdrop.shade = acquire(backdrop,cover) or _SettingsShade(backdrop, cover)
             if self.UNIFIED_TRANSITION:
-                backdrop.flight_owned = handles(self)
+                backdrop.flight_owned = handles(self) and not hasattr(backdrop.shade, 'play')
             backdrop.show()
             backdrop.raise_()
             # One clock for the dim: a dialog that grows on its own surface sets the dim with each

@@ -342,7 +342,7 @@ def snap_cue_starts_to_vad_onsets(
     timeline_fps=TIMELINE_FPS,
 ):
     """句首在明确静音区时向后贴到下一次起音（静音区的字幕绝不提前）；
-    开启一段人声却晚了 100–450ms 的句首，提前到 FireRedVAD 起音。"""
+    仅在有独立人声证据且句级起点明显滞后时微调。"""
     if not cues or not speech_regions:
         return cues
     regions = sorted(
@@ -414,23 +414,21 @@ def snap_cue_starts_to_vad_onsets(
 # 540 of the 628 "边界待看" items were these. The upload is plain PCM WAV, so
 # this is the online model's sentence start, not a container delay; its ends
 # run later still (median 340 ms past the region end).
+FIRERED_ONSET_PADDING = 0.08
 LATE_START_MIN_SECONDS = 0.10
+MAX_ONSET_CORRECTION = 0.05
 LATE_START_MAX_SECONDS = 0.45
 
 
 def pull_late_starts_to_vad_onsets(cues, speech_regions, timeline_fps=TIMELINE_FPS):
-    """A line that opens a FireRedVAD speech region 100–450 ms late starts at the region.
-
-    Only when no other line starts between the onset and it. The same
-    speaker's previous line, still showing from an earlier region, then ends
-    at the onset (if it keeps 0.35 s). Lines inside continuous speech keep
-    their word times; energy-VAD regions (180 ms padding) are not used.
-    """
+    """Only adjust sentence starts with corroborated speech, never measured edges."""
     from bisect import bisect_left, bisect_right
+    from math import ceil
+    from ..recognition.speech_coverage import automatic_speech
+
     regions = sorted((float(r["start"]), float(r["end"])) for r in speech_regions or ()
-                     if float(r["end"]) > float(r["start"]) and not r.get("processing_only")
-                     and r.get("confidence_bounds_verified") is not False
-                     and r.get("detector", "firered_vad") == "firered_vad")
+                     if r.get("detector") == "firered_vad" and automatic_speech(r)
+                     and float(r["end"]) > float(r["start"]))
     if not cues or not regions:
         return cues
     region_starts = [a for a, _ in regions]
@@ -443,7 +441,8 @@ def pull_late_starts_to_vad_onsets(cues, speech_regions, timeline_fps=TIMELINE_F
         previous = dict(by_speaker)
         by_speaker[cue.speaker] = max(by_speaker.get(cue.speaker,0),cue.end)
         if (getattr(cue, "timing_locked", False)
-                or getattr(cue,"start_timing_basis","") in {"provider_words","aligner_words","forced_aligner_word"}
+                # Unknown provenance may hide word timing in older snapshots.
+                or getattr(cue, "start_timing_basis", None) != "source_segment"
                 or any(label != cue.speaker and end >= cue.start-LATE_START_MAX_SECONDS
                        for label,end in previous.items())):
             continue
@@ -452,10 +451,13 @@ def pull_late_starts_to_vad_onsets(cues, speech_regions, timeline_fps=TIMELINE_F
         if index < 0:
             continue
         onset, region_end = regions[index]
-        if not LATE_START_MIN_SECONDS <= start - onset <= LATE_START_MAX_SECONDS or start > region_end:
+        voice_start = onset + FIRERED_ONSET_PADDING
+        if (start > region_end or start - onset > LATE_START_MAX_SECONDS
+                or start - voice_start < LATE_START_MIN_SECONDS):
             continue
-        target = max(round(onset * timeline_fps) / timeline_fps, float(cue.end) - limit)
-        if start - target < LATE_START_MIN_SECONDS:
+        earliest = max(voice_start, start - MAX_ONSET_CORRECTION, float(cue.end) - limit)
+        target = ceil(earliest * timeline_fps - 1e-7) / timeline_fps
+        if target >= start - 1e-7:
             continue
         low, high = bisect_left(cue_starts, onset - .02), bisect_right(cue_starts, start)
         if high - low > 1:
@@ -471,7 +473,7 @@ def pull_late_starts_to_vad_onsets(cues, speech_regions, timeline_fps=TIMELINE_F
         pulls.append(start - target)
     if pulls:
         pulls.sort()
-        print(f"   [句首起音校准] {len(pulls)}/{len(cues)} 条开启人声却晚出现的字幕提前到起音；"
+        print(f"   [句首起音校准] {len(pulls)}/{len(cues)} 条句级起点经人声佐证后微调；"
               f"中位 {pulls[len(pulls)//2] * 1000:.0f}ms，最大 {pulls[-1] * 1000:.0f}ms。")
         record_run_event("vad_onset_pull", changed=len(pulls), total=len(cues),
                          median_shift_ms=round(pulls[len(pulls)//2] * 1000),
@@ -670,7 +672,9 @@ def lock_cue_endpoints_to_frames(cues, timeline_fps=TIMELINE_FPS, *, preserve_lo
     return moved
 
 
-def finish_display_handoffs(cues, *, stage="", moved_to_frame_grid=0, protected_boundaries=()):
+def finish_display_handoffs(cues, *, stage="", moved_to_frame_grid=0, protected_boundaries=(),
+                            natural_pause_boundaries=(), protected_voice_onsets=(),
+                            preserve_overlaps=False):
     """Close display-only gaps after the last operation that can move a caption."""
     from math import isfinite
     from bisect import bisect_left
@@ -681,20 +685,28 @@ def finish_display_handoffs(cues, *, stage="", moved_to_frame_grid=0, protected_
            for c in cues):
         raise ValueError("最终字幕显示时间非法。")
     cuts = sorted(protected_boundaries)
+    pauses = sorted(round(t) for t in natural_pause_boundaries)
+    voices = sorted(round(t) for t in protected_voice_onsets)
 
     def protection(left, right, end, start):
         from .display_continuity import AUTO_GAP_MS
         # A change of speaker is not a boundary (2026-12-07): the earlier caption
         # holds until the next one starts, whoever speaks next. be0262ed3c kept
         # the gap there and captions 50 ms apart blinked.
-        if start-end > AUTO_GAP_MS:
+        pause = bisect_left(pauses, end)
+        if start-end > AUTO_GAP_MS or pause < len(pauses) and pauses[pause] <= start:
             return "audible_pause"
         for cue, edge in ((cues[left], "end"), (cues[right], "start")):
+            if preserve_overlaps and getattr(cue, "preserve_overlap", False):
+                return "protected_overlap"
             reason = display_boundary_reason(cue, edge, getattr(cue, "display_timing_receipt", {}))
             if reason:
                 return reason
         cut = bisect_left(cuts, end)
-        return "protected_clip_boundary" if cut < len(cuts) and cuts[cut] <= start else ""
+        if cut < len(cuts) and cuts[cut] <= start:
+            return "protected_clip_boundary"
+        voice = bisect_left(voices, end)
+        return "protected_hidden_voice" if voice < len(voices) and voices[voice] < start else ""
 
     def visible(cue):
         transform = getattr(cue, "transform", {}) or {}

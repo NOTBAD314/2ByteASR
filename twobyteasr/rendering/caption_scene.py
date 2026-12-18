@@ -25,6 +25,9 @@ from ..i18n import tr
 # Wall-clock bound for keeping the previous raster while the next cue set's
 # raster is still being drawn during ordinary playback.
 HOLD_PREVIOUS_MS = 300
+# The same captions over the same picture after a clip, transition or effect edit (2026-12-18): the old bitmap is
+# right until the new one arrives, which in a long project can take a while.
+HOLD_SAME_CAPTIONS_MS = 4000
 # How often a long-lived cue set re-checks that the coming boundaries are warm.
 PREHEAT_INTERVAL_S = 0.25
 # Look-ahead in WALL seconds; media look-ahead scales with the preview rate.
@@ -666,7 +669,8 @@ class CaptionScene(QObject):
             if previous is not None and self.shows_other_content(previous, token):
                 with self.lock:
                     ready = self.frames.get(self.frame_key(token))
-                if (ready is None and cues and (self.follows_parent(previous, token)
+                same = self.same_captions(previous, token)
+                if (ready is None and cues and (same or self.follows_parent(previous, token)
                         or self.continuous_handoff(previous, token)
                         and float(getattr(page.video,'_playback_rate',1.) or 1.)<=1.)):
                     # 2026-10-12: ordinary playback reached the next cue set
@@ -676,7 +680,7 @@ class CaptionScene(QObject):
                     # hold is bounded: a late raster retires the old one.
                     now = time.perf_counter()
                     self._hold = (token, stale_since if stale_since is not None else now)
-                    remaining = HOLD_PREVIOUS_MS - (now - self._hold[1]) * 1000.0
+                    remaining = (HOLD_SAME_CAPTIONS_MS if same else HOLD_PREVIOUS_MS) - (now - self._hold[1]) * 1000.0
                     self._arm_hold_deadline(max(1, int(remaining)))
                     page._studio_trace('CAPTION_SCENE_HELD', previous_cue_ids=list(previous[4]),
                                        cue_ids=list(token[4]))
@@ -938,6 +942,11 @@ class CaptionScene(QObject):
         return (not bool(getattr(video, '_paused', True))
                 and tuple(previous[:4]) == tuple(token[:4])
                 and tuple(previous[-4:]) == tuple(token[-4:]))
+
+    @staticmethod
+    def same_captions(previous, token):
+        """Only revisions or the clock moved: the same cues of the same project in the same place."""
+        return previous[0] == token[0] and previous[4] == token[4] and previous[-4:] == token[-4:]
 
     @staticmethod
     def follows_parent(previous, token):

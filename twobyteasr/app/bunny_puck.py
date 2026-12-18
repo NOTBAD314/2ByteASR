@@ -563,8 +563,9 @@ class BunnyPuck:
         yield
         self.carrier.hold(self.mascot, (start - self.mascot.room).toPoint())
         yield
-        self.carrier.show()
-        self.carrier.raise_()
+        if not getattr(self.chat, '_resident_suppressed', False):
+            self.carrier.show()
+            self.carrier.raise_()
         yield
         self.mascot.setParent(self.carrier)
         self.mascot.show()

@@ -137,3 +137,62 @@ def test_independent_audio_on_linked_lane_extends_sequence(tmp_path):
     SourceInsertCommand(project,SourceSelection(asset.asset_id,30000,45000,'audio'),10000,
                         audio_target=command.placement['audio_track_id']).redo()
     assert timeline_duration_ms(project)==25000
+
+
+@pytest.mark.parametrize("mode", ["av", "video", "audio"])
+def test_overlay_insert_history_matches_full_capture_and_replays_branches(tmp_path, mode):
+    from PySide6.QtWidgets import QWidget
+    from twobyteasr.studio import edit_journal_capture as local
+    from twobyteasr.studio.history_drawer_ui import HistoryStack, _capture, _diff, _changes, journal
+
+    app = QApplication.instance() or QApplication([])
+    project, asset = fixture_project(tmp_path)
+    page = QWidget()
+    page.project = project
+    create_video_track(project)
+    create_video_track(project)
+    project.studio_state['primary_video_track_id'] = 'V2'
+    project.video_tracks[1].locked = False
+    sequence_of(project).video_track_locked = False
+    main = SourceSelection(asset.asset_id, 0, 5000, 'video')
+    assert local.scope(SourceInsertCommand(project, main, 0, 'V2')) is None
+
+    stack = HistoryStack(page)
+    def insert(at):
+        return SourceInsertCommand(project, SourceSelection(asset.asset_id, 10000, 15000, mode), at)
+
+    first = insert(60000)
+    spec = local.scope(first)
+    assert spec and not spec[0]
+    old, narrow = _capture(project), local.capture(project, spec)
+    stack.push(first)
+    delta = local.delta(narrow, local.capture(project, spec, narrow), _changes)
+    assert sorted(delta, key=repr) == sorted(_diff(old, _capture(project)), key=repr)
+    after = copy.deepcopy((project.video_tracks, project.audio_tracks, project.av_track_groups))
+    node = journal(project)['head']
+    stack.undo()
+    stack.push(insert(90000))
+    other = journal(project)['head']
+    assert stack.checkout(node)
+    assert after == (project.video_tracks, project.audio_tracks, project.av_track_groups)
+    assert stack.checkout(other)
+    assert project.cues[0].text == '不要移动'
+    assert not sequence_of(project).segments
+    page.close()
+
+
+def test_insert_journal_includes_normalization_of_existing_asset(tmp_path):
+    from twobyteasr.studio import edit_journal_capture as local
+    from twobyteasr.studio.history_drawer_ui import _capture, _diff, _changes
+
+    project, asset = fixture_project(tmp_path)
+    create_video_track(project)
+    command = SourceInsertCommand(project, SourceSelection(asset.asset_id, 0, 5000, 'video'), 0)
+    asset.display_name = ""
+    spec = local.scope(command)
+    old, narrow = _capture(project), local.capture(project, spec)
+    command.redo()
+    assert project.media_pool[0].display_name
+    delta = local.delta(narrow, local.capture(project, spec, narrow), _changes)
+    assert any(record[0][0] == 'media_pool' for record in delta)
+    assert sorted(delta, key=repr) == sorted(_diff(old, _capture(project)), key=repr)

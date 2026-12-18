@@ -323,7 +323,7 @@ def start(window, out):
                     dialog.resize(1120,760);pump(.2)
                     positions=[dialog.candidate_list.visualItemRect(dialog.candidate_list.item(i)).y() for i in range(expected_count)]
                     check('candidate cards form one horizontal strip',len(set(positions))==1)
-                    check('adopt action stays in the workbench',dialog.rect().contains(dialog.primary.geometry()))
+                    check('adopt action stays in the workbench',dialog.rect().contains(dialog.primary.rect().translated(dialog.primary.mapTo(dialog,dialog.primary.rect().topLeft()))))
                     check('operational evidence is in details', '本地：' not in dialog.status.text() and '本地：' in dialog.details['生成记录'].toPlainText())
                     check('candidate source is preserved', 'motionSpec' in dialog.details['源码与诊断'].toPlainText())
                     seen=[];dialog.movie.frameChanged.connect(seen.append)
@@ -453,32 +453,28 @@ def start(window, out):
                 check('explicit app recovery produced previewable candidate',any(c['id']==config['recover_candidate'] and c.get('motion_preview') and c.get('technical_status')!='failed' for c in concepts))
             if config.get('rebuild_preview'):
                 dialog=drafts._concept_dialog;menu=dialog.more.menu()
-                action=next(a for a in menu.actions() if a.text()=='仅重建预览')
+                action=dialog.menu_items['preview']
                 QTimer.singleShot(150,lambda:QTest.mouseClick(menu,Qt.LeftButton,pos=menu.actionGeometry(action).center()))
                 click(dialog.more,'rebuild preview without provider',panel=False)
                 wait(lambda:drafts.phase in {'VISUAL_REVIEW','CHOOSING','FAILED','CANCELLED'},config['review_timeout_seconds'],'local preview rebuild')
                 concepts=drafts.design.get('concepts',[])
                 check('local preview rebuild retained complete source',bool(concepts and concepts[0].get('motion_preview')))
             if config.get('redo_candidate'):
-                from PySide6.QtWidgets import QInputDialog,QPlainTextEdit,QDialogButtonBox
                 original_ids=[c['id'] for c in concepts]
                 index=original_ids.index(config['redo_candidate'])
                 dialog=drafts._concept_dialog
                 dialog.grab().save(str(out/'before-redo-cards.png'))
                 prior_operation=drafts.operation
-                def enter_feedback():
-                    prompt=next(w for w in QApplication.topLevelWidgets() if isinstance(w,QInputDialog) and w.isVisible())
-                    field=prompt.findChild(QPlainTextEdit)
-                    check('normal redo feedback editor available',field is not None)
-                    old=QApplication.clipboard().text();QApplication.clipboard().setText(config['redo_feedback'])
-                    QTest.mouseClick(field,Qt.LeftButton);QTest.keyClick(field,Qt.Key_A,Qt.ControlModifier);QTest.keyClick(field,Qt.Key_V,Qt.ControlModifier)
-                    QApplication.clipboard().setText(old)
-                    QTest.mouseClick(prompt.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok),Qt.LeftButton)
-                QTimer.singleShot(300,enter_feedback)
                 QTest.mouseClick(dialog.candidate_list.viewport(),Qt.LeftButton,pos=dialog.candidate_list.visualItemRect(dialog.candidate_list.item(index)).center())
-                menu=dialog.more.menu();action=next(a for a in menu.actions() if a.text()=='完整重做该方向…')
+                menu=dialog.more.menu();action=dialog.menu_items['redo']
                 QTimer.singleShot(150,lambda:QTest.mouseClick(menu,Qt.LeftButton,pos=menu.actionGeometry(action).center()))
-                click(dialog.more,'redo this art direction',panel=False)
+                click(dialog.more,'redo this art direction',panel=False);pump(.4)
+                change=dialog.rail.change;field=change.text
+                check('normal redo feedback editor available',change.isVisible() and change.redo)
+                old=QApplication.clipboard().text();QApplication.clipboard().setText(config['redo_feedback'])
+                QTest.mouseClick(field.viewport(),Qt.LeftButton);QTest.keyClick(field,Qt.Key_A,Qt.ControlModifier);QTest.keyClick(field,Qt.Key_V,Qt.ControlModifier)
+                QApplication.clipboard().setText(old)
+                click(change.send_button,'send the new direction',panel=False)
                 wait(lambda:drafts.operation!=prior_operation and drafts.phase in {'VISUAL_REVIEW','CHOOSING','FAILED','CANCELLED'},
                      config['review_timeout_seconds'],'new art direction and actual render')
                 if drafts.phase in {'FAILED','CANCELLED'}:raise AssertionError('Actual redo failed: '+drafts.error)
@@ -576,7 +572,7 @@ def start(window, out):
                     click(switches[0],'return to subject preview',panel=False)
                 native_frame('direction-motion-playing')
                 movie.close();pump(.1)
-            choose_buttons = [b for b in dialog.findChildren(QPushButton) if b.text()=='采用这个方向']
+            choose_buttons = [b for b in dialog.findChildren(QPushButton) if b.text()=='采用这个字幕']
             check('workbench has one fixed choose button for selected candidate', len(choose_buttons)==1)
             click(dialog.primary, 'choose reviewed direction', panel=False)
             wait(lambda: drafts.phase in {'READY', 'APPLIED', 'FAILED', 'CANCELLED'},

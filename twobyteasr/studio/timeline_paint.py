@@ -21,7 +21,7 @@ from ..timeline.acoustic_span import acoustic_span, cache_key
 from ..timeline.selection_scope import SelectionMode
 from .studio_cue_table import _speaker_color, _speaker_name
 from ..timeline.studio_edit_sequence import runtime_of, sequence_of
-from .studio_helpers import _format_ms
+from .studio_helpers import _format_ms, format_timeline_timecode
 from ..projects.studio_project import StudioCue
 from ..timeline.studio_sequence_mapper import source_to_timeline
 from .studio_video_track import paint_candidate_lane, paint_markers
@@ -32,15 +32,49 @@ from .timeline_geometry import format_timeline_ruler_label
 
 
 class TimelinePaintMixin:
+    def _paint_track_resize_grips(self, painter: QPainter, palette: TimelinePalette) -> None:
+        """The ↕ handles at the right end of the lanes (2026-12-17): barely there while working,
+        plain when the pointer is near that end, the one under it in the accent."""
+        if self.project is None or self._content_right() - self.TRACK_HEADER_WIDTH < 4 * self.RESIZE_GRIP_NEAR:
+            return
+        drag = self._track_resize_drag
+        active = str(drag.get("key", "")) if drag else self._track_resize_hover_target
+        near = bool(active) or getattr(self, "_track_resize_near", False)
+        painter.save()
+        painter.setOpacity(1.0 if near else 0.45)
+        for _kind, key, y, _divisor, header_only in self._track_resize_targets():
+            if header_only or y > self.height():
+                continue
+            grip = self._track_resize_grip(y)
+            if key == active:
+                fill = QColor(palette.playhead)
+                ink = QColor("#1a1a1a") if fill.lightnessF() > 0.55 else QColor("#ffffff")
+                edge = fill
+            else:
+                fill, ink, edge = QColor(palette.background), QColor(palette.waveform_header_text), QColor(palette.grid_minor)
+            painter.setBrush(fill)
+            painter.setPen(QPen(edge, 1))
+            painter.drawRoundedRect(grip.adjusted(0.5, 0.5, -0.5, -0.5), 7, 7)
+            painter.setPen(QPen(ink, 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            middle = grip.center()
+            for side in (-1, 1):
+                tip = middle.y() + side * 4.5
+                painter.drawLine(QPointF(middle.x() - 3, tip - side * 2.6), QPointF(middle.x(), tip))
+                painter.drawLine(QPointF(middle.x() + 3, tip - side * 2.6), QPointF(middle.x(), tip))
+        painter.restore()
+
     def _paint_track_resize_feedback(self, painter: QPainter, palette: TimelinePalette) -> None:
-        """The edge under the pointer or being dragged (2026-12-10).
+        """The edge being dragged, or on which the pointer rests (2026-12-10).
 
         An accent line across the header and the lanes with a grip in the
         header, the other edges of the same kind faint (they move with it),
         and a label with the kind and its height; while dragging the label
-        says that every track of that kind changes."""
+        says that every track of that kind changes. Passing over an edge shows
+        none of this (2026-12-17): only a short rest does."""
         from .timeline_track_height import edge_label
         drag = self._track_resize_drag
+        if not drag and not getattr(self, "_track_resize_hint", False):
+            return
         key = str(drag.get("key", "")) if drag else self._track_resize_hover_target
         targets = self._track_resize_targets() if key else []
         current = next((target for target in targets if target[1] == key), None)
@@ -73,7 +107,7 @@ class TimelinePaintMixin:
         width = metrics.horizontalAdvance(text) + 18
         # Beside the pointer, but never over the track names.
         anchor = float(drag.get("x", 0) if drag else getattr(self, "_track_resize_hover_x", 0))
-        left = max(self.TRACK_HEADER_WIDTH + 8.0, min(anchor + 14, right - width - 6))
+        left = max(self.TRACK_HEADER_WIDTH + 8.0, min(anchor + 14, right - width - self.RESIZE_GRIP[0] - 12))
         top = y - 26 if y - 26 >= self.RULER_HEIGHT + 2 else y + 6
         badge = QRectF(left, top, width, 20)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -283,6 +317,31 @@ class TimelinePaintMixin:
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
         painter.restore()
 
+    def _grid_spans(self):
+        """(top, bottom) of the canvas outside the video lanes, where the grid is drawn with the ruler."""
+        spans, top, bottom = [], self.RULER_HEIGHT, self._canvas_bottom()
+        for rect in sorted(self._video_track_rects().values(), key=lambda rect: rect.top()):
+            spans.append((top, min(bottom, rect.top())))
+            top = max(top, rect.bottom())
+        return [(first, last) for first, last in (*spans, (top, bottom)) if last > first]
+
+    def _paint_lane_grid(self, painter, palette):
+        """The major grid lines of the video lanes, before their clips are painted over them."""
+        rects = self._video_track_rects().values()
+        left, right = self.TRACK_HEADER_WIDTH, self._content_right()
+        major, _minor = adaptive_timeline_ticks(self.visible_duration_ms, max(1, right - left))
+        tick = int(self.visible_start_ms // major) * major
+        last = min(self._duration_ms(), self.visible_start_ms + self.visible_duration_ms)
+        color = QColor(palette.grid_major)
+        while tick <= last:
+            x = round(self._time_to_x(tick))
+            if left <= x <= right:
+                for rect in rects:
+                    top = max(self.RULER_HEIGHT, rect.top())
+                    if rect.bottom() > top:
+                        painter.fillRect(QRectF(x - 0.5, top, 1, rect.bottom() - top), color)
+            tick += major
+
     def _count_paint_item(self, kind, count=1, *, bounds=None):
         if bounds is not None and (bounds.bottom() <= self.RULER_HEIGHT or bounds.top() >= self.height()):
             return False
@@ -329,6 +388,8 @@ class TimelinePaintMixin:
             if sequence_runtime is not None else None
         )
         video_rect = self._video_tracks_rect()
+        # Under the clips: a grid line over a picture would read as a cut in it.
+        self._paint_lane_grid(painter, palette)
         if sequence is not None and not timing_only and media_partition != "audio":
             if hit(video_rect):
                 self._paint_video_lanes(
@@ -464,7 +525,8 @@ class TimelinePaintMixin:
         # One set of pens for every tick: building them took 5 ms of a repaint.
         major_pen, minor_pen = QPen(QColor(palette.grid_major), 1), QPen(QColor(palette.grid_minor), 1)
         time_label, label_fill = QColor(palette.time_label), mix(palette.ruler, palette.header_hover, 0.32)
-        ruler, canvas_bottom, tick_right = self.RULER_HEIGHT, self._canvas_bottom(), self._content_right()
+        ruler, tick_right = self.RULER_HEIGHT, self._content_right()
+        spans = self._grid_spans()
         font = painter.font()
         font.setPointSize(9)
         painter.setFont(font)
@@ -474,7 +536,9 @@ class TimelinePaintMixin:
             is_major = tick % major_ms == 0
             if is_major:
                 painter.setPen(major_pen)
-                painter.drawLine(round(x), ruler - 10, round(x), canvas_bottom)
+                painter.drawLine(round(x), ruler - 10, round(x), ruler)
+                for top, bottom in spans:
+                    painter.fillRect(QRectF(round(x) - 0.5, top, 1, bottom - top), major_pen.color())
                 label = format_timeline_ruler_label(tick, major_ms)
                 label_width = label_metrics.horizontalAdvance(label) + 10
                 label_left = round(x - label_width / 2)
@@ -936,7 +1000,11 @@ class TimelinePaintMixin:
             for rect in (*self._video_track_rects().values(), *self._audio_track_rects().values()):
                 media = rect if media.isEmpty() else media.united(rect)
         if not timing_only and (media is None or self._patch_intersects(media)):
-            self._paint_linked_audio_tracks(painter, palette)
+            # The audio cut knots can extend above the lane. A patch on
+            # a higher video track cannot reach them or any waveform.
+            if media is None or any(self._patch_intersects(rect.adjusted(0, -12, 0, 12))
+                                    for rect in self._audio_track_rects().values()):
+                self._paint_linked_audio_tracks(painter, palette)
             self._paint_media_boundaries(painter, palette)
         self._paint_selection_feedback(painter,palette)
         if self._speaker_reorder_drag and self._speaker_reorder_drag.get("moved"):
@@ -983,12 +1051,8 @@ class TimelinePaintMixin:
         # held this line still for ~110 ms even though the overlay painted at
         # the clock cadence (and jumps were larger on scaled displays).
         painter.drawLine(QPointF(x, 0), QPointF(x, self._canvas_bottom()))
-        playhead_label = _format_ms(self.playhead_ms)
-        label_width = 82
-        label_left = max(
-            content_left,
-            min(self._time_to_x(self.playhead_ms) - label_width / 2, self._content_right() - label_width),
-        )
+        playhead_label = format_timeline_timecode(self.playhead_ms)
+        label_left, label_width = self._playhead_label_bounds(x, self.playhead_ms)
         label_rect = QRectF(label_left, 4, label_width, 23)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(palette.playhead))

@@ -40,8 +40,14 @@ def test_frozen_main_response_hash_and_source_identity(number):
 @pytest.mark.parametrize('workers,reverse',[(1,False),(4,True)])
 def test_actual_grouping_entry_known_bad_edges_and_independent_short_answers(workers,reverse):
     from twobyteasr.acceptance.grouping_decision_audit import replay
-    result,_,_=replay(FIXTURE,workers=workers,reverse_completion=reverse)
-    assert result['passed'],result['checks']
+    result,_,cues=replay(FIXTURE,workers=workers,reverse_completion=reverse)
+    # The recorded second opinion echoes every cut. Since Dec 7 no local
+    # splitter may substitute its own answer for remaining overlong lines.
+    assert {key for key, ok in result["checks"].items() if not ok} == {"all_at_most_14"}
+    retained = [cue for cue in cues if core.display_length(cue.text) > 14]
+    assert len(retained) == 13
+    assert all(c.grouping_origin == "ai_overlimit_retained" and
+               c.grouping_boundary_receipt["requires_review"] for c in retained)
     assert sum(e['state']=='unchanged_with_violations' for e in result['events'] if e['event']=='grouping_model_quality') == 4
     # 2026-11-18: advisory windows may be sent back for a second look; a
     # recorded answer keeps every window, so no correction is adopted.
@@ -115,7 +121,8 @@ def test_retry_reconsiders_local_stable_boundary_and_current_constraints():
 
 def test_unchanged_invalid_retry_remains_unresolved():
     from twobyteasr.subtitle_rules.grouping import GROUPING_SCHEMA
-    q=BoundaryQuality('SuperLongPlayerIdentifier')
+    # A single English identifier fits the weighted Chinese limit.
+    q=BoundaryQuality('今天我们先去市场买一点新鲜水果再回来')
     events=[]
     result=retry_quality_windows(q,[q.total],[q.total],provider=SimpleNamespace(
         complete=lambda messages,**k:json.dumps({'windows':[dict(id=w['id'],boundaries=w['current_boundaries'])

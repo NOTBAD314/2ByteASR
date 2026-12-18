@@ -1,27 +1,26 @@
 """The caption's 视频 page in the clip page's form (2026-12-06, user: "all of them the new keyframes").
 
 Four rows — 位置, 缩放 (with the link), 旋转, 不透明度 — each with its coloured numbers, ‹ ◆ ›
-and a key track over the cue, as ``studio/video_motion_list.MotionList`` shows a clip. The
-numbers, the ◆ buttons and the writing stay the panel's own (``CaptionTransformPanel``,
-``CaptionKeys``, ``CaptionKeyframeEditor``); this module only lays them out and draws the tracks.
-A click on a diamond picks that key: the easing / copy / paste / delete row of the key editor
-opens for it, and closes on a click on an empty part of a track.
+and a key track over the cue, made of the same parts as ``studio/video_motion_list.MotionList``
+and with the same divider (``LaneSplit``). The numbers, the ◆ buttons and the writing stay the
+panel's own (``CaptionTransformPanel``, ``CaptionKeys``, ``CaptionKeyframeEditor``); this module
+only lays them out and draws the tracks. A click on a diamond picks that key: the easing / copy /
+paste / delete row of the key editor opens for it, and closes on a click on an empty part of a track.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
-from ..studio.video_motion_list import (DIVIDER_W, KEYS_W, NAME_W, VALUE_W, SplitColumns, ValueGrid, _Icon, _dark, _theme,
-                                       colour, short_time, style_number)
+from ..studio.video_motion_list import (KEYS_GAP, LANE_GAP, LINE_H, ROW_RIGHT, RULER_H, STEP_KEYS, TRACK_MIN, LaneSplit,
+                                       MotionList, NumberLine, RulerMarks, _assemble, _dark, _head, _theme, colour,
+                                       compact_keys, dress_row, paint_lane, style_number)
 from .caption_keyframes import layer
 
 GROUPS = dict(position=('position_x', 'position_y'), scale=('scale_x', 'scale_y'), rotation=('rotation',),
               opacity=('opacity',))
 TITLES = dict(position='位置', scale='缩放', rotation='旋转', opacity='不透明度')
-# Caption numbers keep two decimals (100.00%); the clip list's 150 px column cut them (real window).
-CAPTION_VALUE_W = VALUE_W + 26
 
 
 class _CueStrip(QWidget):
@@ -31,7 +30,7 @@ class _CueStrip(QWidget):
     def __init__(self, owner):
         super().__init__()
         self.owner = owner
-        self.setMinimumWidth(48)
+        self.setMinimumWidth(TRACK_MIN)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -58,49 +57,34 @@ class _CueStrip(QWidget):
         stamp = self.owner.stamp
         if stamp is None:
             return
-        painter.setPen(QPen(QColor(_theme().accent), 1.5))
+        painter.setPen(QPen(QColor(_theme().accent), 2.))
         x = self.x_of(stamp)
         painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
 
 
-class CueRuler(_CueStrip):
+class CueRuler(_CueStrip, RulerMarks):
     def __init__(self, owner):
         super().__init__(owner)
-        self.setFixedHeight(22)
+        self.setFixedHeight(RULER_H)
         self.setToolTip('点击移动播放头')
 
+    def project_span(self):
+        cue = self.owner.cue
+        return (cue.start_ms, cue.end_ms) if cue is not None else None
+
+    def x_at(self, project_ms):
+        return self.x_of(project_ms - self.owner.cue.start_ms)
+
     def paintEvent(self, _event):
-        theme, cue = _theme(), self.owner.cue
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        base = self.height() - 1.5
-        painter.setPen(QPen(QColor(theme.border_strong), 1.))
-        painter.drawLine(QPointF(self.INSET, base), QPointF(self.width() - self.INSET, base))
-        if cue is None:
-            return
-        font = QFont(self.font())
-        font.setPixelSize(10)
-        painter.setFont(font)
-        painter.setPen(QColor(theme.text_muted))
-        for value, align in ((cue.start_ms, Qt.AlignmentFlag.AlignLeft), (cue.end_ms, Qt.AlignmentFlag.AlignRight)):
-            painter.drawText(QRectF(0, 0, self.width(), 12), align, short_time(value))
-        for step in range(1, 4):
-            x = self.INSET + (self.width() - 2 * self.INSET) * step / 4
-            painter.drawLine(QPointF(x, base - 4), QPointF(x, base))
         stamp = self.owner.stamp
-        if stamp is not None:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.accent))
-            marker = QPainterPath()
-            marker.addRoundedRect(QRectF(self.x_of(stamp) - 5, base - 9, 10, 10), 3, 3)
-            painter.drawPath(marker)
+        self.paint_ruler(self.x_of(stamp) if stamp is not None else None)
 
 
 class CueKeyTrack(_CueStrip):
     def __init__(self, owner, name):
         super().__init__(owner)
-        self.name = name
-        self.setFixedHeight(34)
+        self.name, self.last = name, False
+        self.setFixedHeight(LINE_H)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setToolTip('点菱形选中这个关键帧（下面出现缓动、复制、删除），左右拖动移动它；点空白处移动播放头')
 
@@ -148,6 +132,7 @@ class CueKeyTrack(_CueStrip):
         theme = _theme()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        paint_lane(painter, QRectF(self.rect()), bottom=self.last)
         middle = self.height() / 2
         painter.setPen(QPen(QColor(theme.border), 1.))
         painter.drawLine(QPointF(self.INSET, middle), QPointF(self.width() - self.INSET, middle))
@@ -173,54 +158,33 @@ class CueKeyTrack(_CueStrip):
 
 
 class CaptionMotionRow(QFrame):
+    wash = None
+
     def __init__(self, owner, name, values, keys):
         super().__init__()
+        self.name = self.kind = name
         self.setObjectName('motionRow')
-        self.setFixedHeight(42)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(4, 0, 4, 0)
-        row.setSpacing(0)
-        self.head = head = QWidget()
-        head.setFixedWidth(NAME_W)
-        head_row = QHBoxLayout(head)
-        head_row.setContentsMargins(2, 0, 4, 0)
-        head_row.setSpacing(6)
-        self.icon = _Icon(name)
-        head_row.addWidget(self.icon)
-        self.label = label = QLabel(TITLES[name])
-        label.setObjectName('motionRowName')
-        head_row.addWidget(label, 1)
-        row.addWidget(head)
-        for widget in values:
-            if hasattr(widget, 'value'):
-                style_number(widget, name)
-        self.box = box = ValueGrid(values)
-        box.setFixedWidth(CAPTION_VALUE_W)
-        row.addWidget(box)
-        holder = QWidget()
-        holder.setFixedWidth(KEYS_W)
-        key_row = QHBoxLayout(holder)
-        key_row.setContentsMargins(0, 0, 0, 0)
-        key_row.addWidget(keys, 0, Qt.AlignmentFlag.AlignCenter)
-        keys.prev.setFixedSize(15, 28)
-        keys.next.setFixedSize(15, 28)
-        keys.diamond.setFixedSize(22, 22)
-        row.addWidget(holder)
-        row.addSpacing(DIVIDER_W)                  # the list's divider sits here
+        self.setFixedHeight(LINE_H)
+        numbers = [widget for widget in values if hasattr(widget, 'value')]
+        self.beside = [widget for widget in values if widget not in numbers]      # the 等比 link
+        for widget in numbers:
+            style_number(widget, name)
+        self.head, self.icon, self.label, line, self.cell = _head(name, TITLES[name])
+        for widget in self.beside:
+            self.cell.layout().insertWidget(1, widget)
+        self.box = NumberLine(numbers)
+        compact_keys(keys)
+        line.addWidget(self.box, 1)
+        line.addSpacing(KEYS_GAP)
+        line.addWidget(keys)
         self.track = CueKeyTrack(owner, name)
-        row.addWidget(self.track, 1)
-        tint = colour(name).name()
-        theme = _theme()
-        self.setStyleSheet(
-            f" QLabel#motionRowName {{ color: {theme.text}; font-weight: 500; }}"
-            f" QAbstractSpinBox {{ background: transparent; border: 0;"
-            f" color: {tint}; font-size: 14px; font-weight: 600; padding: 0 1px; border-radius: 4px; }}"
-            f" QAbstractSpinBox:hover {{ background: {theme.surface_elevated}; }}"
-            f" QAbstractSpinBox:disabled {{ color: {theme.disabled}; }}")
+        _assemble(self, self.head, self.track)
 
 
-class CaptionMotionList(QWidget, SplitColumns):
+class CaptionMotionList(LaneSplit, QWidget):
     """Ruler and four rows over the cue; ``refresh`` follows the playhead and the keys."""
+    KEYS_ROOM = STEP_KEYS                                # no ×: the ◆ button and the key editor delete
+    NUMBERS_ROOM = {2: (88, 98)}                         # two decimals (119.85)
 
     def __init__(self, panel, editor):
         super().__init__()
@@ -230,14 +194,15 @@ class CaptionMotionList(QWidget, SplitColumns):
         self.setObjectName('captionMotionList')
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
+        layout.setSpacing(0)                             # the lanes touch: one band, one playhead line
         header = QHBoxLayout()
-        header.setContentsMargins(4, 0, 4, 0)
-        self.hint = hint = QLabel('数字按住左右拖：Shift 快 · Alt 细')
-        hint.setObjectName('softMeta')
-        hint.setFixedWidth(NAME_W + CAPTION_VALUE_W + KEYS_W)
-        header.addWidget(hint)
-        header.addSpacing(DIVIDER_W)
+        header.setContentsMargins(0, 0, ROW_RIGHT, 0)
+        header.setSpacing(0)
+        self.corner = QWidget()
+        self.corner.setObjectName('motionListCorner')
+        self.corner.setToolTip(MotionList.HINT)
+        header.addWidget(self.corner)
+        header.addSpacing(LANE_GAP)
         self.ruler = CueRuler(self)
         header.addWidget(self.ruler, 1)
         layout.addLayout(header)
@@ -249,17 +214,22 @@ class CaptionMotionList(QWidget, SplitColumns):
             'opacity': CaptionMotionRow(self, 'opacity', [controls['opacity']], keys['opacity']),
         }
         for row in self.rows.values():
+            row.label.setToolTip(MotionList.HINT)
+            row.icon.setToolTip(row.label.text())        # the name, also when only the icon is left
             layout.addWidget(row)
-        self._init_split('studio/caption_motion_split', CAPTION_VALUE_W)
+        row.track.last = True                            # the band's round corners end here
+        self._init_split()
+        self.restyle()
+
+    def split_rows(self):
+        return list(self.rows.values())
+
+    def restyle(self):
+        for row in self.split_rows():
+            dress_row(row)
         self.apply_split()
 
-    def showEvent(self, event):
-        super().showEvent(event)
-        self.apply_split()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self.apply_split()
+    refresh_theme_palette = restyle
 
     def pick(self, name, ms):
         """A diamond (or nothing): the key editor's selection follows, and its row opens or closes."""

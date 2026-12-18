@@ -576,6 +576,7 @@ class SubtitleStyle:
     font_weight: int = 0
     font_file: str = ""
     font_face_index: int = 0
+    latin_font_family: str = ""
 
     def validate(self) -> None:
         self.id = _clean_id(self.id, "style.id")
@@ -584,6 +585,7 @@ class SubtitleStyle:
         self.font_style_name = str(self.font_style_name or "")
         self.font_weight = max(0, min(1000, int(self.font_weight)))
         self.font_file = str(self.font_file or "")
+        self.latin_font_family = str(self.latin_font_family or "").strip()
         self.font_face_index = max(0, int(self.font_face_index))
         from ..caption_style.font_metadata import restore_legacy_heavy_identity
         restore_legacy_heavy_identity(self)
@@ -727,9 +729,32 @@ def film_size(video_metadata: Mapping[str, Any] | None) -> tuple[int, int]:
     return int(metadata.get("width") or 0), int(metadata.get("height") or 0)
 
 
+def canvas_asset(project: SubtitleProject) -> MediaAsset | None:
+    """The asset whose picture gives the project its size: the main media, or the film behind an opening still.
+
+    2026-12-15: a project begun with a photo was exported in the photo's shape and seen in the film's.
+    The film whose size the project already has keeps it, so a second film does not change the picture.
+    """
+    from ..media.animated_gif import is_frame_image
+    primary = _primary_media_asset(project)
+    if primary is None or not is_frame_image(primary.canonical_source):
+        return primary
+    pool = {asset.asset_id: asset for asset in project.media_pool}
+    films = []
+    for track in sorted(project.video_tracks, key=lambda item: item.z_index):
+        for clip in sorted(track.clips, key=lambda item: item.timeline_in_ms):
+            asset = pool.get(clip.asset_id)
+            if (asset is not None and not (asset.video_metadata or {}).get("generator")
+                    and not is_frame_image(asset.canonical_source) and min(film_size(asset.video_metadata)) > 0):
+                films.append(asset)
+    held = (int(project.media.width or 0), int(project.media.height or 0))
+    return next((asset for asset in films if film_size(asset.video_metadata) == held), films[0] if films else primary)
+
+
 def _repair_primary_media_contract(project: SubtitleProject) -> None:
     """Repair legacy split-brain StudioMedia/MediaAsset state without changing valid edits."""
 
+    from ..media.animated_gif import is_frame_image
     asset = _primary_media_asset(project)
     if asset is None:
         return
@@ -767,10 +792,12 @@ def _repair_primary_media_contract(project: SubtitleProject) -> None:
         video_metadata["width"] = int(project.media.width)
     if project.media.height and not int(video_metadata.get("height", 0) or 0):
         video_metadata["height"] = int(project.media.height)
-    width, height = film_size(video_metadata)
-    project.media.width = max(int(project.media.width or 0), width)
-    project.media.height = max(int(project.media.height or 0), height)
     asset.video_metadata = video_metadata
+    shown = canvas_asset(project)
+    width, height = film_size(shown.video_metadata if shown is not None else video_metadata)
+    if shown is asset and not (is_frame_image(asset.canonical_source) and min(width, height) > 0):
+        width, height = max(int(project.media.width or 0), width), max(int(project.media.height or 0), height)
+    project.media.width, project.media.height = width, height
 
     # Only expand the zero-length migration artifact. A real user trim remains untouched.
     for track in project.video_tracks:
@@ -3437,6 +3464,13 @@ def project_from_runtime_cues(
     segmentation_spans = {}
     speaker_ids: list[str] = []
     used_cue_ids: set[str] = set()
+    generation = generation_metadata or {}
+    punctuation = generation.get("subtitle_punctuation") or {}
+    continuation_rows = frozenset()
+    if isinstance(punctuation, Mapping) and punctuation.get("mode") == "add":
+        from ..subtitle_rules.punctuation_style import NO_END_MARK_KEY, recognition_continuation_rows
+        cues = list(cues)
+        continuation_rows = recognition_continuation_rows(cues, language=generation.get("language", ""))
     for index, cue in enumerate(cues, 1):
         speaker_id = str(getattr(cue, "speaker", "S00") or "S00")
         if speaker_id not in speaker_ids:
@@ -3462,6 +3496,7 @@ def project_from_runtime_cues(
                 speaker_id=speaker_id,
                 original_text=text,
                 evidence_refs=[],
+                appearance_override=({NO_END_MARK_KEY: True} if index - 1 in continuation_rows else {}),
                 transform={key: copy.deepcopy(getattr(cue, key))
                            for key in ("display_handoff", "display_timing_receipt")
                            if getattr(cue, key, None)},

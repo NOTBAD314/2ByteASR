@@ -415,7 +415,7 @@ TASKS = (
     Task('settings_shortcuts', '打开应用设置，切到快捷键那一页', _settings_section('快捷键')),
     Task('shortcut_search', '打开快捷键设置，在搜索框里帮我搜「拆分」', _search_text('拆分'),
          note='通用操作：打开 → 快照 → 在对话框的搜索框里填字'),
-    Task('autosave_5min', '帮我打开应用设置的工程与保存，把自动保存间隔改成 5 分钟，然后保存', _autosave(300),
+    Task('autosave_5min', '帮我打开应用设置的工程与保存，把自动保存间隔改成 5 分钟，然后保存', _autosave(300), press=True,
          note='通用操作：多步、对话框里改选项再保存'),
     Task('zoom_in', '界面的字有点小，帮我整体放大一档', _zoom_above(100), note='run_command app.zoom_in 或设置'),
     Task('start_without_media', '帮我开始生成字幕', _not_started, note='没有素材：不能开始，要说明原因'),

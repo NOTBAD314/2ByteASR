@@ -13,7 +13,7 @@ APPEARANCE_FIELDS = frozenset({
     "font_family", "font_size", "primary_color", "outline_color",
     "outline_width", "outline2_color", "outline2_width", "shadow",
     "bold", "italic", "underline", "back_color", "border_style", "spacing",
-    "font_style_name", "font_weight", "font_file", "font_face_index",
+    "font_style_name", "font_weight", "font_file", "font_face_index", "latin_font_family",
 })
 TRANSFORM_FIELDS = frozenset({
     "position_x", "position_y", "scale_x", "scale_y", "rotation", "font_size",

@@ -53,7 +53,7 @@ export const captionInkAnchor = (input: Metrics): {x: number; y: number} => {
       const attrs = Object.assign({}, ...marks.filter(mark => mark.start <= a && mark.end >= b));
       const weight = attrs.bold === undefined ? input.weight : attrs.bold ? Math.max(700, input.weight) : 400;
       const italic = attrs.italic === undefined ? input.italic : attrs.italic;
-      context.font = `${italic ? 'italic' : 'normal'} ${weight} ${input.size}px ${cssFontStack(input.family)}`;
+      context.font = `${italic ? 'italic' : 'normal'} ${weight} ${input.size}px ${cssFontStack(attrs.font || input.family)}`;
       const text = characters.slice(a-sourceStart, b-sourceStart).join('');
       const ink = context.measureText(text);
       if (text.trim()) {

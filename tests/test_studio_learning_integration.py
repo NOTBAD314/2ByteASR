@@ -5,6 +5,8 @@ test_studio_cue_controller, with an isolated LOCALAPPDATA."""
 import json
 import os
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
@@ -13,6 +15,12 @@ from twobyteasr.studio.studio_find_replace import replace_all, replace_next
 from twobyteasr.timeline.studio_commands import MutationOrigin
 from twobyteasr.studio.studio_ui import SubtitleStudioPage
 from tests.test_studio_cue_controller import _finish, _page
+
+
+@pytest.fixture(autouse=True)
+def _isolate_learning_store(tmp_path, monkeypatch):
+    # The suite-wide root takes priority over _page's per-test LOCALAPPDATA.
+    monkeypatch.setenv("2BYTEASR_USER_DATA_ROOT", str(tmp_path / "local"))
 
 
 def _seed_text(page, cue_id: str, text: str):

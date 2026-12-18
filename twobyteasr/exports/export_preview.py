@@ -7,6 +7,16 @@ import threading
 PREVIEW_SCALE = "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
 
 
+STATIC_PREVIEW_SCALE = PREVIEW_SCALE.replace('1920', '960')
+
+
+def preview_enabled(job):
+    """Only the GUI thread polls QWidget visibility. Workers read its last observation."""
+    callback = job.preview_callback
+    owner = getattr(callback, '__self__', None)
+    return bool(callback) and getattr(owner, '_export_preview_visible', True)
+
+
 class ExportPreview:
     def __init__(self, callback, start=0, *, job=None, warning=None, phase='已烧录字幕'):
         from .export_run_log import current_export_log
@@ -111,15 +121,16 @@ def run_streaming_with_preview(command, job, runner, *, warning=None, **kwargs):
     feeder = composed_stream_feeder(job)
     if feeder:
         kwargs['stdin_feeder'] = feeder
-    if not job.preview_callback:
+    if not preview_enabled(job):
         return runner(command, **kwargs)
     preview = ExportPreview(job.preview_callback, job.start_seconds or 0, job=job, warning=warning)
     try:
         command = list(command)
         map_at = command.index('-map') + 1
         original = command[map_at]
+        scale = STATIC_PREVIEW_SCALE if job.completion_metadata.get('caption_assets', {}).get('static') else PREVIEW_SCALE
         preview_graph = (f';{original}split=2[finalpreviewbase][previewfull];'
-            '[previewfull]fps=2:round=up:start_time=0:eof_action=pass,'+PREVIEW_SCALE+'[exportpreview]')
+            '[previewfull]fps=2:round=up:start_time=0:eof_action=pass,'+scale+'[exportpreview]')
         if '-/filter_complex' in command:
             # A long graph lives in a script file (many streamed caption windows).
             from pathlib import Path

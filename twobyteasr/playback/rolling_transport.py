@@ -69,8 +69,8 @@ def _render(request, target, ctl):
     graph = Graph.from_message(request)
     schedule = Schedule(graph)
     fps = int(request["fps"])
-    width = int(request.get("width", 640))
-    height = int(request.get("height", 360))
+    width = int(request["width"])
+    height = int(request["height"])
     if fps <= 0 or SAMPLE_RATE%fps or width < 2 or height < 2 or width%2 or height%2:
         raise ValueError("Invalid preview cadence or geometry")
     step = SAMPLE_RATE//fps

@@ -58,3 +58,39 @@ def test_caption_rows_pick_a_key_open_the_easing_and_drag_it(tmp_path):
         assert listing.picked is None and editor.actions.isHidden()
     finally:
         close(page)
+
+
+def test_a_linked_project_stays_linked_without_the_switch_until_the_scope_leaves_all(tmp_path):
+    """2026-12-15 (user): the hint, 重设变换, 全局联动 and 套用至全部字幕 left the card. A project whose
+    positions were linked before keeps moving as one, and 应用到 on the 样式 page ends it."""
+    from PySide6.QtWidgets import QCheckBox, QPushButton
+    from twobyteasr.caption_style.caption_group_transform import LINK_KEY
+    from twobyteasr.caption_style.caption_layer_transform import resolved_values
+    app, page = make_page(tmp_path)
+    try:
+        panel = page.caption_transform_panel
+        assert not panel.findChildren(QCheckBox)
+        assert [button.text() for button in panel.findChildren(QPushButton)
+                if not panel.key_editor.isAncestorOf(button) and button.text() and '变换' in button.text()] == []
+        where = lambda cue, language='original': resolved_values(page.project, page._cue_lookup[cue], language)['position_x']  # noqa: E731
+        page.project.studio_state[LINK_KEY] = True
+        for selector, value in ((page.style_scope, 'all'), (page.style_layer, 'group')):
+            selector.setCurrentIndex(selector.findData(value))
+        panel.refresh()
+        assert panel.linked() and '3' in panel.target.text()             # 全工程原文与译文 · 3 条字幕
+        before = {cue: where(cue) for cue in 'abc'}
+        step = page.undo_stack.index()
+        panel.apply({'position_x': before['a'] + 60})
+        assert page.undo_stack.index() == step + 1
+        assert all(abs(where(cue) - before[cue] - 60) < .01 for cue in 'abc')
+        page.undo_stack.undo()
+        assert {cue: where(cue) for cue in 'abc'} == before and panel.linked()
+        page.style_scope.setCurrentIndex(page.style_scope.findData('current'))
+        assert not panel.linked() and page.project.studio_state[LINK_KEY] is False
+        step = page.undo_stack.index()
+        page.select_cue('a')
+        panel.apply({'position_x': before['a'] + 60})
+        assert page.undo_stack.index() == step + 1
+        assert abs(where('a') - before['a'] - 60) < .01 and where('b') == before['b'] and where('c') == before['c']
+    finally:
+        close(page)

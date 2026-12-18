@@ -131,6 +131,29 @@ def supervise(request, cancel, retire, leases, publish, finished):
     reported = False
     mode = 'lookup' if request.get('lookup') else 'automatic' if request.get('automatic') else 'manual'
     try:
+        if mode == 'lookup':
+            # Already in studio-prerender. Reuse the renderer's fingerprints
+            # and receipt checks without importing a second desktop process.
+            from ..exports.render_cache_worker import run
+            def stopped():
+                return cancel.is_set() or retire.is_set()
+            def receive(row):
+                if stopped():
+                    return
+                if row.get('path'):
+                    path = Path(row['path']).resolve()
+                    if not path.is_relative_to(root):
+                        return
+                    leases.keep(path, service, retire)
+                if not stopped():
+                    publish(row)
+            if not stopped():
+                service = StorageService()
+                # Match the JSON boundary used by the renderer. Do not let
+                # export_tracks mutate records retained by the GUI across edits.
+                run(deepcopy(request), receive, stopped)
+            finished(not stopped())
+            return
         with TemporaryDirectory(prefix='2byte-render-') as tmp:
             spec, rows, marker = [Path(tmp)/name for name in ('request','results','stop')]
             spec.write_bytes(json.dumps(request,ensure_ascii=False).encode())
@@ -172,6 +195,9 @@ def supervise(request, cancel, retire, leases, publish, finished):
                     yield_marker.touch()
                 if cancel.is_set() or retire.is_set():
                     if stopping is None:
+                        # Keep genuine child failures distinct from forced
+                        # cancellation in the process.end diagnostic.
+                        proc._cancellation_requested = True
                         marker.touch()
                         stopping = monotonic()
                     elif monotonic()-stopping > 1:
@@ -380,7 +406,11 @@ class WorkArea(QObject):
         self.error=''
         overlay=getattr(getattr(self.page,'timeline',None),'_transport_overlay',None)
         if overlay is not None:overlay.setToolTip('')
-        self.action.setToolTip('')
+        # An asynchronous probe can invalidate cache rows immediately after
+        # a manual failure. Keep its explanation until retry or project switch.
+        if self.project is not self.page.project:
+            self._manual_error = ''
+        self.action.setToolTip(getattr(self, '_manual_error', ''))
         self.last_busy = monotonic()
         self.bar_dirty = True
 
@@ -394,6 +424,7 @@ class WorkArea(QObject):
 
     def request(self):
         if self.page.project:
+            self._manual_error = ''
             self._reset_warning()
             if self.running:
                 self.queued_manual=True
@@ -542,7 +573,7 @@ class WorkArea(QObject):
             request = result.value
             from ..playback.render_cache_settings import profile,automatic
             self.lookup=not self.manual and not automatic()
-            # A look costs about a second whatever the length, so it covers what a manual pass covers.
+            # Reattach cached blocks across the entire manual work area.
             whole=self.manual or self.lookup
             request['range']=work_range(request['range'],request['position'],whole)
             self.auto_window=None if whole else request['range']
@@ -605,6 +636,7 @@ class WorkArea(QObject):
                 return
             self.error = tr(row['error'])
             if mode == 'manual':
+                self._manual_error = self.error
                 hint = getattr(self.page, "_show_studio_hint", None)
                 if callable(hint):
                     hint(self.error)
@@ -750,7 +782,8 @@ class WorkArea(QObject):
     def _verified(self,token,key,mean,psnr,maximum):
         if token is not self.retire or token.is_set():return
         from ..playback.render_cache_verify import acceptable
-        info=getattr(self,'codec_info',{})
+        info=next((row for row in self.rows.values() if row['key']==key and 'profile' in row),
+                  getattr(self,'codec_info',{}))
         self.page._studio_trace('RENDER_CACHE_VERIFY',key=key,mean=mean,psnr=psnr,maximum=maximum)
         if acceptable(info.get('profile','exact'),info.get('encoder'),mean,psnr,maximum):return
         from ..playback.render_cache_verify import reject_receipt

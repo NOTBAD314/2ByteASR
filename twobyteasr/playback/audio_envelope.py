@@ -46,6 +46,8 @@ def _filter_option(expression):
             replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
+    from ..storage.storage_service import register_cache
+    register_cache(path, 'preview', producer='audio_envelope')
     value = path.as_posix().replace(':', '\\:').replace("'", "\\'")
     return "/exprs='" + value.replace("'", "'\\''") + "'"
 

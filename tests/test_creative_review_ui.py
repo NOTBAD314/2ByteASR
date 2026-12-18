@@ -11,6 +11,8 @@ def test_unreviewed_pixels_hold_selection_and_application(tmp_path,monkeypatch):
         page.ai_prompt.setPlainText('Balatro 三个不同构图')
         page._ai_request_generation+=1
         controller=page._theme_drafts();controller.begin(page._ai_request_generation,'a')
+        # This fixture simulates the final reply, not a still-streaming partial.
+        controller.generation_running=False
         controller.design=dict(schema_version=4,brief=result.brief,concepts=result.concepts,selected_concept_id='')
         controller._concepts_ready(controller.operation,{c:'not-shown.png' for c in 'ABC'})
         assert controller.phase=='VISUAL_REVIEW'

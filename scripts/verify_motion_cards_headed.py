@@ -203,7 +203,7 @@ def main():
         wait(lambda: view.isVisible(), 3)
         QTest.qWait(300)
         view.grab().save(str(output / 'opening-card.png'))
-        results['opening_card'] = dict(glow=view._ambient_pixmap() is not None)
+        results['opening_card'] = dict(cover=not view.cover.cover.isNull())
         view.close()
     finally:
         page.undo_stack.setClean()

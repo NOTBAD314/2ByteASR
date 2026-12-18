@@ -241,7 +241,8 @@ class SplitterDragState(QObject):
             # Only while the line is shown (the application-wide filter).
             if kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
                 self._finish(None)                 # where the line was last shown
-            elif kind == QEvent.Type.ApplicationStateChange and event.applicationState() != Qt.ApplicationState.ApplicationActive:
+            elif (kind == QEvent.Type.ApplicationStateChange       # a plain QEvent in PySide: ask the application
+                  and QApplication.applicationState() != Qt.ApplicationState.ApplicationActive):
                 self._finish(None)
             return False
         if not isinstance(watched, QSplitterHandle):

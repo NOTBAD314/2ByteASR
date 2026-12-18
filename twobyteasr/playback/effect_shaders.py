@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import transition_motion
 from .video_effects_catalog import CATALOG, sample_parameters
 
 UNIFORMS = 24
@@ -74,7 +75,7 @@ float turb0(float2 p,float f,float t){return sin(f*(1.7*p.x+1.1*p.y)+t)+.5*sin(f
 float turb1(float2 p,float f,float t){return sin(f*(-1.3*p.x+1.9*p.y)+.7+1.2*t)+.5*sin(f*(6.1*p.x+4.3*p.y)+2.6-1.5*t)
   +.25*sin(f*(-11.9*p.x+15.3*p.y)+.4+2.1*t);}
 int2 inpic(int2 p){return clamp(p,(int2)0,S-1);}
-// straight colour from a premultiplied one, and the other way
+'''+transition_motion.MIRROR_HELPER+'''// straight colour from a premultiplied one, and the other way
 float4 plain(float4 p){return p.a<=0.?(float4)0.:float4(min(p.rgb*255./p.a,255.),p.a);}
 float4 part(float4 c){return float4(c.rgb*c.a/255.,c.a);}
 float4 between(float4 a,float4 b,float t){if(a.a==b.a)return mix(a,b,t);return plain(mix(part(a),part(b),t));}
@@ -272,20 +273,9 @@ BODIES = {
       s/=float(n*n);return over(b,CLEAR?plain(s):s);''',
     # ---- transitions: every body ends in the incoming side's own transparency (u[23] = 1) through show()
     't:plain': 'return show(here(),u[0]);',
-    't:offset_blend': '''float4 c=here(),o=turn(P-int2(int(u[0]),0));
-      return CLEAR?between(c,o,.48):floor(mix(c,o,.48)+.004);''',
-    't:move': '''float4 m=affine(src,0),c=here();if(CLEAR){m=plain(m);c=plain(c);}
-      return u[23]>0.?show(m,u[7]):over(c,m);''',
-    't:film_roll': 'return show(wrap(float2(x+.014*sin(40.*y)*u[1],y-u[0]*(1.+u[2]*.15))),u[7]);',
-    't:fold_motion': '''float s=x>.5?1.:-1.;float4 c=wrap(float2(.5+(x-.5)/(1.-.55*u[1]),.5+(y-.5)*(1.+.6*u[1]*s*(x-.5)*2.)));
-      c.rgb=cut(c.rgb*clamp(1.-.32*u[1]*x,0.,1.));return show(c,u[7]);''',
+    't:motion': transition_motion.SHADER,
     't:block_motion': 'return show(wrap(float2(x,y+u[0]*sin(floor(x*6.)*2.4+.7)*(.6+.3*u[2]))),u[7]);',
     't:split_slide': 'return show(wrap(float2(x+(y>.5?1.:-1.)*u[3]*.75,y)),u[7]);',
-    't:spin_3d': '''float4 c=wrap(float2(.5+(x-.5)/(1.-.65*u[1]),.5+(y-.5)*(1.+(x-.5)*u[0]*1.4)));
-      c.rgb=cut(c.rgb*clamp(1.-.32*u[1]*x,0.,1.));return show(c,u[7]);''',
-    't:spinback_3d': 'return show(wrap(float2(.5-(.5-x)*cos(u[0]*2.7)+u[0]*.35,.5+(y-.5)*(1.+(x-.5)*u[0]*1.9))),u[7]);',
-    't:roll_3d': '''float4 c=wrap(float2(x+(y-.5)*u[0]*.26,y+sin(y*PI)*u[0]*(.2+.5*u[2])));
-      c.rgb=cut(c.rgb*clamp(1.-.32*u[1]*(1.-y),0.,1.));return show(c,u[7]);''',
     't:gain': 'float4 c=here();return show(float4(cut(c.rgb*u[1]),c.a),u[0]);',
     't:blurred': 'return show(CLEAR?plain(soft(aux)):float4(soft(aux).rgb,here().a),u[0]);',
     't:tint': 'float4 c=here();return show(float4(cut(mix(c.rgb,float3(u[1],u[2],u[3]),u[4])),c.a),u[0]);',
@@ -660,60 +650,16 @@ def stack_plan(plan, entries, progress, *, seconds=0., history=None, canvas=None
 def _move(plan, name, incoming, progress, values, mask, last):
     """``video_effects_engine._move_layer``."""
     extent = progress if not incoming else progress - 1
-    pulse, power, angle = math.sin(math.pi * progress), values['amount'], math.radians(values['angle'])
+    pulse, power, angle = math.sin(math.pi * progress), values['amount'], transition_motion.angle(values)
     shift = extent * (.55 + .45 * power)
     horizontal, vertical = math.cos(angle), math.sin(angle)
-    scale, rotation, aspect, offset = 1., 0., 1., (0., 0.)
-    source = plan.current
-    if name in ('film_roll', 'fold_motion', 'block_motion', 'split_slide', 'spin_3d', 'spinback_3d', 'roll_3d'):
+    if name in ('block_motion', 'split_slide'):
         return last('t:' + name, extent, pulse, power, shift, 0, 0, 0, mask)
     if name == 'rgb_whip':
         return last('t:rgb_whip', extent, .12 * pulse * power, .025 * pulse * power, horizontal, vertical * .22, 0, 0, mask)
     if name == 'blinds_switch':
         return last('t:blinds_switch', progress, power, 0, 0, 0, 0, 0, mask)
-    if name in ('impact_push', 'impact_whip', 'travel_motion', 'stretch_slide'):
-        offset = (extent * horizontal, extent * vertical)
-        if name == 'impact_whip':
-            offset = (math.copysign(abs(extent) ** .7, extent) * horizontal, extent * .22 * vertical)
-            source = plan.run('t:offset_blend', round(plan.size[0] * .08 * pulse * power))
-        if name == 'travel_motion':
-            offset = (shift * .75 * horizontal, shift * (.6 + vertical * .4))
-            scale += .24 * pulse
-        if name == 'stretch_slide':
-            aspect += .8 * pulse * power
-    elif name == 'impact_spin':
-        rotation, scale = extent * (1.6 + power * 2), scale + pulse * .45
-    elif name == 'impact_zoom':
-        scale = math.exp(extent * (.65 + power))
-    elif name == 'spring_motion':
-        offset = (shift * .25, extent * (.46 + power * .2) + pulse * math.sin(progress * 13) * .23)
-    elif name == 'pop_motion':
-        scale = max(.08, 1 + extent * (.82 + power * .1) + math.sin(progress * 11) * pulse * .2)
-    elif name == 'shake_transition':
-        offset = (math.sin(progress * 51) * pulse * power * .16, math.cos(progress * 73) * pulse * power * .085)
-        scale += .24 * pulse
-    elif name == 'tween_transition':
-        offset, rotation, scale = (shift * .36 * horizontal, shift * .25 * vertical), extent * .27, scale + extent * .34
-    elif name == 'pull_motion':
-        scale = math.exp(-abs(extent) * (.85 + power * .5))
-    elif name == 'roll_slide':
-        rotation, offset = extent * (.85 + power), (shift * .68, 0)
-    elif name == 'motion_camera':
-        rotation, scale = extent * .38, math.exp(abs(extent) * (.62 + power))
-        offset = (shift * .42, shift * -.16)
-    elif name == 'flip_motion':
-        aspect, offset = max(.045, abs(math.cos(extent * math.pi / 2))), (shift * .31, 0)
-    elif name == 'elastic_zoom_cut':
-        if incoming:
-            settle = min(1., max(0., (progress - .45) / .55))
-            scale = 1 + (.45 + .3 * power) * math.exp(-4.5 * settle) * abs(math.cos(10 * settle))
-        else:
-            scale = 1 + (.9 + .6 * power) * progress * progress
-    else:
-        return None
-    if name not in ('impact_push', 'travel_motion', 'impact_whip', 'stretch_slide', 'tween_transition', 'elastic_zoom_cut'):
-        offset = (offset[0] + .09 * extent * math.sin(angle), offset[1] + .05 * extent * math.sin(angle))
-    return last('t:move', *affine_numbers(plan.size, scale, rotation, offset, aspect), 0, mask, src=plan.source(source))
+    return None
 
 
 def _optical(plan, name, progress, values, last, incoming=False):
@@ -802,6 +748,18 @@ def transition_plan(plan, name, incoming, progress, params=None, keyframes=None)
         plan.opaque = False
         return True
     values = sample_parameters(preset, params, keyframes, progress)
+    if name in transition_motion.MOTIONS:
+        motion = transition_motion.spec(name, incoming, progress, values, plan.size)
+        numbers = (*transition_motion.uniforms(motion), *([0.] * (UNIFORMS - 15)), float(incoming))
+        source = plan.current
+        if plan.opaque:
+            for direction, radius in (((1, 0), motion.blur[0]), ((0, 1), motion.blur[1])):
+                if radius:
+                    source = plan.run('box', *direction, radius, src=source)
+        plan.current = plan.run('t:motion', *numbers, src=source)     # it premultiplies by itself
+        plan.opaque = plan.opaque and not incoming and transition_motion.covers(motion, plan.size)
+        return True
+    progress = transition_motion.ease(name, preset.family, progress)
     pulse = math.sin(progress * math.pi) * values['amount']
 
     def last(program, *numbers, **inputs):

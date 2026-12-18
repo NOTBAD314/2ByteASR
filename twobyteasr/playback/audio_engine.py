@@ -216,6 +216,16 @@ def _decode_input(source, seek_ms, stream_index, decode_source):
     return path, seek_ms, stream_index
 
 
+# An input seek decodes this much before the target and trims it by timestamp:
+# FFmpeg's own accurate seek drops the AAC frame that holds the target in some
+# containers (an M4A started up to 23 ms early, 2026-12-18).
+SEEK_PREROLL_MS = 100
+
+
+def _seek_preroll_ms(seek_ms) -> int:
+    return min(SEEK_PREROLL_MS, max(0, int(seek_ms)))
+
+
 def stream_lead_filter(stream_start_ms, source_ms) -> str:
     """Silence a late-starting stream keeps before its first sample (2026-10-24).
 
@@ -278,6 +288,9 @@ def build_audio_decode_command(
     use_seek = seek_ms >= 250
     source, seek_ms, stream_index = _decode_input(source, seek_ms, stream_index, decode_source)
     filters = []
+    preroll_ms = _seek_preroll_ms(seek_ms) if use_seek else 0
+    if preroll_ms:
+        filters.extend((f"atrim=start={preroll_ms/1000:.6f}", "asetpts=PTS-STARTPTS"))
     # Input -ss at/near zero skips AAC priming twice in the bundled FFmpeg.
     # Decode the short head normally and trim samples after decoding instead.
     head_ms = max(0, int(source_ms)) if source_ms < 250 else 0
@@ -285,7 +298,7 @@ def build_audio_decode_command(
         filters.extend((f"atrim=start={head_ms/1000:.6f}", "asetpts=PTS-STARTPTS"))
     lead = stream_lead_filter(stream_start_ms, source_ms)
     if lead:
-        filters.extend(([] if head_ms else ["asetpts=PTS-STARTPTS"]) + [lead.rstrip(",")])
+        filters.extend(([] if head_ms or preroll_ms else ["asetpts=PTS-STARTPTS"]) + [lead.rstrip(",")])
     if source_out_ms is not None:
         filters.append(f"atrim=duration={max(0, source_out_ms-source_ms)/1000.0:.6f}")
     if source_out_ms is not None and abs(rate-1.) > .000001:
@@ -301,7 +314,7 @@ def build_audio_decode_command(
         filters.append(envelope.rstrip(','))
     return [
         str(Path(ffmpeg)), "-hide_banner", "-loglevel", "error", "-nostdin",
-        *(["-ss", f"{max(0, seek_ms) / 1000.0:.6f}"] if use_seek else []),
+        *(["-ss", f"{max(0, seek_ms - preroll_ms) / 1000.0:.6f}"] if use_seek else []),
         "-i", str(Path(source)),
         "-map", f"0:a:{int(stream_index)}", "-vn", "-sn", "-dn", "-af", ",".join(filters),
         "-f", str(pcm_format), "-ac", str(max(1, int(channels))),
@@ -336,9 +349,12 @@ def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
         input_path, seek_ms, stream_index = _decode_input(
             layer['source_path'], seek_ms, int(layer.get('stream_index', 0)), layer.get('decode_source'))
         layer = {**layer, 'stream_index': stream_index}
-        command += (["-ss", f"{max(0, seek_ms)/1000:.6f}"] if use_seek else [])
+        preroll_ms = _seek_preroll_ms(seek_ms) if use_seek else 0
+        command += (["-ss", f"{max(0, seek_ms - preroll_ms)/1000:.6f}"] if use_seek else [])
         command += ["-i", str(input_path)]
         head = f"atrim=start={source_ms/1000:.6f},asetpts=PTS-STARTPTS," if 0 < source_ms < 250 else ""
+        if preroll_ms:
+            head = f"atrim=start={preroll_ms/1000:.6f},asetpts=PTS-STARTPTS,"
         rate = max(.125, float(layer.get('playback_rate') or 1.) * transport_rate)
         if layer.get('source_out_ms') is not None:
             durations.append(max(0, int(layer['source_out_ms'])-int(layer.get('source_ms', 0)))/1000/rate)
@@ -1135,7 +1151,8 @@ class _AudioEngineWorker(QObject):
         lanes = []
         for source, source_ms, rate, source_out_ms, stream_index, decode_source, stream_start_ms, envelope in layers:
             source_ms = max(0, int(source_ms or 0))
-            if not source or abs(float(rate) - 1.) > .000001 or envelope or stream_lead_filter(stream_start_ms, source_ms):
+            if (not source or envelope or stream_lead_filter(stream_start_ms, source_ms)
+                    or (abs(float(rate)-1.) > .000001 and not getattr(self, '_project_pcm', False))):
                 return None
             path, seek_ms, stream_index = _decode_input(source, source_ms, int(stream_index or 0), decode_source)
             if str(path) in self._av_rejected:
@@ -1143,7 +1160,8 @@ class _AudioEngineWorker(QObject):
             lanes.append(dict(
                 path=str(path), stream_index=int(stream_index), source_ms=source_ms,
                 seek_ms=int(seek_ms) if source_ms >= 250 else None,
-                duration_ms=None if source_out_ms is None else max(0, int(source_out_ms) - source_ms)))
+                duration_ms=None if source_out_ms is None else max(0, int(source_out_ms) - source_ms),
+                **({'stream_start_ms': float(stream_start_ms)} if stream_start_ms else {})))
         return lanes
 
     def _start_av_decoder(self, generation: int, specs) -> bool:
@@ -1160,14 +1178,24 @@ class _AudioEngineWorker(QObject):
         device = self.device
         spec = self._output_spec
         sources, lanes = [], []
+        project_pcm = None
         try:
             for item in specs:
+                if getattr(self, '_project_pcm', False):
+                    from .project_pcm import ProjectPcm, TempoPcm
+                    project_pcm = ProjectPcm(item['path'], cache, spec, item['source_ms'], self._source_out_ms)
+                    lanes.append(project_pcm if abs(self._effective_rate-1.) < 1e-6
+                                 else TempoPcm(project_pcm, self._effective_rate))
+                    continue
                 source = cache.acquire(item['path'], item['stream_index'])
                 sources.append(source)
                 lanes.append(AvLane(source, source_ms=item['source_ms'], seek_ms=item['seek_ms'],
-                                    duration_ms=item['duration_ms'], sample_rate=spec.sample_rate, channels=spec.channels))
+                                    duration_ms=item['duration_ms'], sample_rate=spec.sample_rate, channels=spec.channels,
+                                    stream_start_ms=item.get('stream_start_ms', 0.)))
             blocks = [lane.read(FIRST_BLOCK_FRAMES) for lane in lanes]
         except Exception as error:  # av.error.*, OSError, ValueError: this file stays on FFmpeg
+            if project_pcm is not None:
+                project_pcm.close(broken=True)
             for source in sources:
                 cache.release(source, broken=True)
             self._av_rejected.update(item['path'] for item in specs)
@@ -1225,6 +1253,8 @@ class _AudioEngineWorker(QObject):
                     self._decoder_error = f'pyav {type(error).__name__}: {error}'[:400]
                 self._av_rejected.update(item['path'] for item in specs)
             finally:
+                if project_pcm is not None:
+                    project_pcm.close(broken=failed)
                 for source in sources:
                     cache.release(source, broken=failed)
                 handle.returncode = 1 if failed else 0
@@ -1301,6 +1331,11 @@ class _AudioEngineWorker(QObject):
         self._decoder_backend = 'ffmpeg'
         specs = self._av_lane_specs()
         if specs and self._start_av_decoder(generation, specs):
+            return
+        if getattr(self, '_project_pcm', False):
+            # An EDL is a video demux description, never an FFmpeg input.
+            # Have the page resubmit its regular, current audio graph.
+            self._emit('PROJECT_PCM_REFUSED')
             return
         self._decoder_backend = 'ffmpeg'
         self._decoder_first_read_at = 0.0
@@ -1558,6 +1593,7 @@ class _AudioEngineWorker(QObject):
             discontinuity = discontinuity or mix_identity != self._mix_identity
             self._mix_layers, self._mix_identity = mix_layers, mix_identity
             self._transport_rate = float(request.get("transport_rate") or 1.)
+            self._project_pcm = bool(request.get('project_pcm'))
             self._audio_envelopes = request.get('audio_envelopes',())
             self._project_start_ms = request.get('project_ms',0)
             self._stream_index = int(request.get('stream_index',0))
@@ -1726,7 +1762,7 @@ class _AudioEngineWorker(QObject):
                         self._emit('DECODER_FAILED');return
                     self._decode_recoveries.append(now)
                 self._start_decoder(source_path, source_ms, effective_rate)
-                if self._output_setup_failure:
+                if self._output_setup_failure or self._last_state == 'PROJECT_PCM_REFUSED':
                     return  # the failure was emitted; never overwrite it with PAUSED/SYNCED
             if self.sink is not None and self._sink_started:
                 if self.device is not None:

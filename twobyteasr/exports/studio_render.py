@@ -845,7 +845,15 @@ def build_render_command(
                f'pad={settings.width}:{settings.height}:(ow-iw)/2:(oh-ih)/2,setsar=1')
         ass_filter = f'{fit},{ass_filter}'
         scale = ''
-    if job.direct_video_graph:
+    static_ffmpeg = job.export_context.get('static_ffmpeg')
+    transition_cuda = job.export_context.get('transition_cuda')
+    if transition_cuda:
+        from .transition_cuda import arguments
+        command.extend(arguments(job))
+    elif static_ffmpeg:
+        from .static_caption_ffmpeg import arguments
+        command.extend(arguments(job))
+    elif job.direct_video_graph:
         from .export_filtergraph import compile_video_filtergraph, script_long_filtergraph
         command = script_long_filtergraph(command + compile_video_filtergraph(ffmpeg_path, job, ass_filter))
     elif slices:
@@ -931,9 +939,13 @@ def build_render_command(
             pixel_format = 'cuda'
         if (native.get('geometry') and not job.ass_path) or native.get('caption_hwdecode'):
             pixel_format = 'nv12'
-        if native.get('shader_gpu'):
+        if transition_cuda or static_ffmpeg or native.get('shader_gpu'):
             pixel_format = 'cuda'
         command.extend(["-pix_fmt", pixel_format])
+    if static_ffmpeg or (transition_cuda and transition_cuda.get('sparse')):
+        from .gpu_caption_layers import bitstream_filter
+        size = dict(zip(('width','height'),transition_cuda['padded'])) if transition_cuda else static_ffmpeg
+        command.extend(bitstream_filter(encoder, size, settings.width, settings.height))
     if native_spec.get('caption_layers'):
         from .gpu_caption_layers import bitstream_filter
         command.extend(bitstream_filter(encoder, native_spec['caption_layers'], native_spec['width'], native_spec['height']))
@@ -1125,6 +1137,8 @@ def _encode_to_partial(ffmpeg_path, job, output, temporary, progress, cancelled,
             if int(stream.get('nb_frames',0)) != ceil(Fraction(str(job.duration_seconds))*rate):
                 raise NativeRouteUnavailable('output sample count differs from the requested frame grid')
         if trace: trace('validated_output',metadata)
+        from .smart_gop import remember_output
+        remember_output(temporary, ffmpeg_path, job, cancelled)
         publish_output(temporary, output, job, metadata, cancelled=cancelled)
     finally:
         temporary.unlink(missing_ok=True)
@@ -1356,6 +1370,17 @@ def run_render_job(
     if current.settings.encoder == 'auto':
         current = replace(current, settings=replace(current.settings,
             encoder=select_encoder(ffmpeg_path, current.settings)))
+    from .smart_gop import has_receipts
+    if current.export_context.get('smart_gop_receipt') or has_receipts():
+        from .smart_gop import attempt as try_smart_gop
+        result = try_smart_gop(ffmpeg_path,current,progress=progress,cancelled=cancelled,trace=trace)
+        if result is not None:
+            return result
+    if current.direct_video_graph:
+        from .transition_cuda import attempt as try_device
+        result = try_device(ffmpeg_path,current,progress=progress,cancelled=cancelled,trace=trace)
+        if result is not None:
+            return result
     from .parallel_video_export import NativeSegmentMismatch, parallel_native_supported, render_parallel_native
     parallel = parallel_native_supported(current,ffmpeg_path)
     spec = current.export_context.get('native_windows') or {}
@@ -1376,9 +1401,10 @@ def run_render_job(
             # A driver can exhaust its session budget after the initial target
             # probe. Retry only that resource failure, after all children and
             # private files have been closed by the parallel route.
-            message = str(error).lower()
-            if not any(marker in message for marker in ('openencodesessionex failed',
-                    'too many concurrent sessions', 'no free encode sessions', 'out of memory (10)')):
+            from .parallel_video_export import session_exhausted
+            if (selection.get('segments') == 1 or not session_exhausted(error)
+                    or current.completion_metadata.get('published_monotonic')
+                    or (cancelled and cancelled())):
                 raise
             from .export_run_log import note_export
             note_export('parallel_retry', dict(segments=1, reason='NVENC concurrent session budget exhausted', error=str(error)))

@@ -20,7 +20,7 @@ def _path(value, *, file=True):
     return path.resolve()
 
 
-def _output(settings, page, name, destination):
+def _output(settings, page, name, destination, *, suffix='.mp4'):
     saved = page.session.project_path
     if not saved:
         raise BridgeError('unsaved_project', '请先保存工程')
@@ -36,7 +36,7 @@ def _output(settings, page, name, destination):
             raise BridgeError('not_permitted', '请在原生MCP设置中选择已存在的导出文件夹')
     else:
         raise BridgeError('bad_params', 'destination只能为project_folder或authorized_folder')
-    target = directory / (stem + '.mp4')
+    target = directory / (stem + suffix)
     _check_output(root, target)
     return root, target
 
@@ -109,9 +109,12 @@ def _render(project, project_path, root, target, token, progress):
 
 
 class MediaOperations:
+    def _can_create_in_library(self):
+        return self.bridge.settings.get('scope', 'current') == 'library'
+
     def _create_media_target(self, media_path, name):
         from ..projects.studio_project import project_library_root, PROJECT_SUFFIX
-        if self.bridge.settings.get('scope', 'current') != 'library':
+        if not self._can_create_in_library():
             raise BridgeError('out_of_scope', '新建工程需要工程库范围，请在应用设置 → 外部 AI（MCP）中选择工程库；当前范围未改变')
         media = _path(media_path)
         stem = common.safe_file_stem(name or media.stem)
@@ -319,21 +322,41 @@ class MediaOperations:
         QTimer.singleShot(120000, timeout)
         return self.public_job(job)
 
-    def op_create_media_project(self, media_path, name='', socket=None):
+    def op_create_media_project(self, media_path, name='', subtitles=None, style=None, theme=None,
+                                style_id='default', socket=None):
         self.require_access('allow_edits')
         self._create_media_target(media_path, name)
+        handoff = self._handoff_start(subtitles, style, theme, style_id)
         return self._prepare_media_page('create_media_project',
-                    lambda page, job: self._create_media_project(page, media_path, name, job))
+                    lambda page, job: self._create_media_project(page, media_path, name, job, handoff))
 
-    def _create_media_project(self, page, media_path, name, job):
+    def _handoff_start(self, subtitles, style, theme, style_id):
+        """Captions and look for a new project (agent handoff), checked before anything starts."""
+        from .production_handoff import file_arg, handoff_call, theme_arg
+        from ..timeline import agent_handoff as ah
+        if subtitles is not None and not isinstance(subtitles, list):
+            raise BridgeError('bad_params', 'subtitles 要是字幕文件绝对路径的列表')
+        chosen = ah.UNSET
+        if theme is not None:
+            chosen = theme_arg(theme)
+            chosen = handoff_call(lambda: ah.preflight_theme(ah.read_json(chosen, 'Web 主题')))
+        if style is not None and not isinstance(style, dict):
+            raise BridgeError('bad_params', 'style 要是 {字段: 值} 的对象')
+        return {'subtitles': [file_arg(path, 'subtitles') for path in subtitles or ()], 'style': style,
+                'theme': chosen, 'style_id': str(style_id or 'default'),
+                'asked': bool(subtitles or style or theme is not None)}
+
+    def _create_media_project(self, page, media_path, name, job, handoff=None):
         media, target = self._create_media_target(media_path, name)
+        handoff = handoff or {'subtitles': [], 'style': None, 'theme': None, 'style_id': 'default', 'asked': False}
         initial_project = page.project
         initial_generation = getattr(page.session, 'generation', None)
         initial_identity = (media.stat().st_size, media.stat().st_mtime_ns)
         def work(token, progress):
             from ..media.media_service import GLOBAL_MEDIA_SERVICE
-            from ..projects.studio_project import StudioMedia, SubtitleProject, hydrate_media_contract, save_project
-            from ..timeline.studio_edit_sequence import identity_sequence, store_sequence
+            from ..projects.studio_project import save_project
+            from ..timeline import agent_handoff as ah
+            from .production_handoff import handoff_call
             if token.is_cancelled:
                 raise InterruptedError('创建工程已取消')
             if target.parent.exists():
@@ -345,14 +368,11 @@ class MediaOperations:
                 raise BridgeError('invalid_media', '原生媒体探测未取得有效时长，未创建空时间轴工程')
             if (media.stat().st_size, media.stat().st_mtime_ns) != initial_identity:
                 raise BridgeError('input_changed', '创建期间素材已变化，未建立工程')
-            project = SubtitleProject(media=StudioMedia(str(media), display_name=media.name,
-                        duration_ms=identity.duration_ms, width=identity.width, height=identity.height,
-                        fingerprint=identity.fingerprint))
-            hydrate_media_contract(project, identity.to_dict(), source_path=media)
-            # Match first-media ingestion in Studio: establish the editable
-            # full-source sequence before validation materializes the V1 lane.
-            store_sequence(project, identity_sequence(project.media))
-            project.validate()
+            # As first-media ingestion in the Studio (the editable full-source sequence before validation
+            # makes the V1 lane), then the agent's captions and look: the same code as `--ai-cut new`.
+            project, report = handoff_call(lambda: ah.new_project(
+                media, identity=identity, subtitles=handoff['subtitles'], style=handoff['style'],
+                theme=ah.UNSET if handoff['theme'] is None else handoff['theme'], style_id=handoff['style_id']))
             if token.is_cancelled:
                 raise InterruptedError('创建工程已取消')
             if self._create_media_target(media_path, name) != (media, target):
@@ -362,10 +382,12 @@ class MediaOperations:
             saved = save_project(project, target)
             if (media.stat().st_size, media.stat().st_mtime_ns) != initial_identity:
                 raise BridgeError('input_changed', '创建期间素材已变化，新工程保留但不自动打开')
-            return {'project': str(saved)}
+            return {'project': str(saved), 'handoff': report if handoff['asked'] else None}
         def apply(result, job):
             from .production import DEFERRED
             self.require_access('allow_edits')
+            if result.get('handoff'):
+                self.update_job(job, handoff=result['handoff'])    # captions and look made, warnings included
             if (page.project is not initial_project or getattr(page.session, 'generation', None) != initial_generation
                     or (page.project is not None and not page.undo_stack.isClean())):
                 raise BridgeError('unsaved_changes', '创建期间工程发生修改，新工程已保留但未切换')

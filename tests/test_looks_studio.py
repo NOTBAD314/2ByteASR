@@ -17,7 +17,7 @@ from twobyteasr.studio.looks_drawer import ToolList
 from twobyteasr.studio.looks_tools_ui import QUICK, LookDraft, ToolFields, TrackSlider
 from twobyteasr.studio.looks_widgets import ORIGINAL
 
-from .studio_layers import select, studio
+from .studio_layers import add_adjustment, select, studio
 from .test_looks_panel import click, effects_of
 from .test_looks_render import mask
 from .test_w2e_object_mask_and_tracking import await_gui
@@ -615,8 +615,29 @@ def test_the_object_of_the_clip_is_used(tmp_path, monkeypatch):
         dialog.reject()
 
 
-def test_without_a_clip_the_window_stays_closed(tmp_path, monkeypatch):
+def test_without_a_selection_the_picture_at_the_playhead_is_graded(tmp_path, monkeypatch):
+    """2026-12-15 (user): "点 Looks 工作室完全打不开": nothing was selected, and the click said nothing."""
     with studio(tmp_path, monkeypatch) as page:
+        film = page.project.video_tracks[0].clips[0]
+        _track, adjustment = add_adjustment(page)
         page.timeline.selected_video_clip_id = ''
         page.timeline.selected_segment_ids = set()
+        dialog = looks_studio_dialog.open_looks_studio(page)
+        assert dialog is not None and dialog.isVisible()
+        assert dialog.identity[2] == film.id            # the film, not the adjustment layer over it
+        dialog.reject()
+
+
+def test_where_nothing_can_be_graded_the_window_stays_closed_and_says_why(tmp_path, monkeypatch):
+    with studio(tmp_path, monkeypatch) as page:
+        said = []
+        monkeypatch.setattr(looks_studio_dialog, '_say', lambda _page, text: said.append(text))
+        page.timeline.selected_video_clip_id = ''
+        page.timeline.selected_segment_ids = set()
+        page.project.video_tracks[0].locked = True
         assert looks_studio_dialog.open_looks_studio(page) is None
+        assert 'V1' in said[-1] or page.project.video_tracks[0].name in said[-1]
+        page.project.video_tracks[0].locked = False
+        page.timeline.playhead_ms = 5_000_000           # past the end
+        assert looks_studio_dialog.open_looks_studio(page) is None
+        assert '视频片段' in said[-1]

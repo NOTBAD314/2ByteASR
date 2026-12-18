@@ -394,7 +394,7 @@ def _ass_lines(
     karaoke_tag="",
 ):
     styles = sorted(styles, key=lambda item: (item.id != "default", item.id))
-    from ..caption_style.text_marks import remap_caption_marks, layer_marks
+    from ..caption_style.caption_font_faces import effective_text_marks
     from .marked_glyphs import marked_ass_text
     from ..caption_style.word_animation import compile_word_ass, word_part, needs_word_plan, build_word_animation
     from ..caption_style.glyph_sheet import caption_sheet
@@ -486,9 +486,7 @@ def _ass_lines(
         if geometry.get('caption_keys') or geometry.get('caption_opacity', 1.) != 1. or cue.id in (carriers or ()):
             pivot = _style_anchor_position(caption.style, play_res_x, play_res_y)
             lines.append(f'; CaptionPivot={pivot[0]},{pivot[1]}')
-        marks = layer_marks(cue)
-        if marks:
-            marks = remap_caption_marks(cue.text, caption, marks)
+        marks = effective_text_marks(cue, caption)
         effect = effects.get(cue.effect_id, effects.get("none", {}))
         karaoke_text = None
         if karaoke_tag and not marks and not word_part(effect) and cue.effect_id not in plan_effects:

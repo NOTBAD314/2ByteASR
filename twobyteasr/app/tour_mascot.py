@@ -538,13 +538,14 @@ def syllable_pcm(consonant: str, vowel: str, spread: int = 2, glide: int = 2, mo
 
 
 def voice_enabled() -> bool:
-    from .onboarding import load_state
-    return bool(load_state().get('mascot_voice', True))
+    from .bunny_audio_policy import load
+    settings = load()
+    return not (settings['mute_voice'] and settings['mute_effects'])
 
 
 def set_voice_enabled(on: bool) -> None:
-    from .onboarding import load_state, save_state
-    save_state(dict(load_state(), mascot_voice=bool(on)))
+    from .bunny_audio_policy import master
+    master(on)
 
 
 class _BabbleStream(QIODevice):
@@ -558,8 +559,22 @@ class _BabbleStream(QIODevice):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._pending = None
         self._channels = {}
+        self._mix_lock = threading.RLock()
+        self._levels = (100, 100)
+        self._fading = None
+
+    def set_levels(self, effects, voice):
+        with self._mix_lock:
+            levels = (effects, voice)
+            for name in list(self._channels):
+                group = int(name == 'voice')
+                if not levels[group] and self._levels[group]:
+                    self.fade(name, .08)
+                    fading = self._channels.pop(name, None)
+                    if fading is not None:
+                        self._fading = self._mixed(self._fading, (fading * (self._levels[group]/100)).astype('int32'))
+            self._levels = levels
 
     @staticmethod
     def _mixed(old, new):
@@ -574,40 +589,47 @@ class _BabbleStream(QIODevice):
     def push(self, pcm: bytes, channel: str = '') -> None:
         import numpy as np
         new = np.frombuffer(pcm, '<i2').astype(np.int32)
-        if channel:
-            self._channels[channel] = self._mixed(self._channels.get(channel), new)
-        else:
-            self._pending = self._mixed(self._pending, new)
+        with self._mix_lock:
+            if self._levels[int(channel == 'voice')]:
+                self._channels[channel] = self._mixed(self._channels.get(channel), new)
 
     def fade(self, channel: str, seconds: float) -> None:
         """What is left on ``channel`` ('*': every channel) fades to silence within ``seconds``."""
         import numpy as np
-        for name in (list(self._channels) if channel == '*' else [channel]):
-            data = self._channels.get(name)
-            if data is None or not len(data):
-                continue
-            frames = max(1, min(len(data) // 2, int(RATE * max(0.0, seconds))))
-            ramp = np.repeat(np.linspace(1.0, 0.0, frames) ** 1.5, 2)
-            self._channels[name] = (data[:2 * frames] * ramp).astype(np.int32)
+        with self._mix_lock:
+            for name in (list(self._channels) if channel == '*' else [channel]):
+                data = self._channels.get(name)
+                if data is None or not len(data):
+                    continue
+                frames = max(1, min(len(data) // 2, int(RATE * max(0.0, seconds))))
+                ramp = np.repeat(np.linspace(1.0, 0.0, frames) ** 1.5, 2)
+                self._channels[name] = (data[:2 * frames] * ramp).astype(np.int32)
 
     def readData(self, maxlen):  # noqa: N802 - Qt override
+        with self._mix_lock:
+            return self._read(maxlen)
+
+    def _read(self, maxlen):
         import numpy as np
         maxlen -= maxlen % 4
         wanted = maxlen // 2
         out, used = None, 0
-        sources = [('', self._pending)] + list(self._channels.items())
+        sources = [(None, self._fading)] + list(self._channels.items())
         for name, data in sources:
             if data is None or not len(data):
                 continue
             take = min(wanted, len(data))
             if out is None:
                 out = np.zeros(wanted, np.int32)
-            out[:take] += data[:take]
+            level = 100 if name is None else self._levels[int(name == 'voice')]
+            out[:take] += data[:take] if level == 100 else (data[:take] * (level / 100)).astype(np.int32)
             used = max(used, take)
-            if name:
+            if name is None:
+                self._fading = data[take:] if take < len(data) else None
+            elif take < len(data):
                 self._channels[name] = data[take:]
             else:
-                self._pending = data[take:]
+                self._channels.pop(name, None)
         if out is None:
             return bytes(maxlen)
         chunk = np.clip(out[:used], -32767, 32767).astype('<i2').tobytes()
@@ -633,14 +655,30 @@ class MascotVoice(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.enabled = voice_enabled()
+        from . import bunny_audio_policy
         from .mascot_audio import MascotAudio
         self._audio = MascotAudio(self)
         self._last = 0.0
+        self.apply_levels(bunny_audio_policy.load())
+        self.enabled = voice_enabled()
+        bunny_audio_policy.subscribe(self)
+
+    settings_changed = Signal()
+    effects_audible = True
+    voice_audible = True
+
+    def apply_levels(self, settings):
+        self.enabled = not (settings['mute_voice'] and settings['mute_effects'])
+        effects = 0 if settings['mute_effects'] else settings['effects_volume']
+        voice = 0 if settings['mute_voice'] else settings['voice_volume']
+        self.effects_audible = effects > 0
+        self.voice_audible = voice > 0
+        self._audio.set_levels(effects, voice)
+        self.settings_changed.emit()
 
     def warm_up(self) -> None:
         """Start the isolated audio output before the first word."""
-        if self.enabled:
+        if self.enabled and (self.effects_audible or self.voice_audible):
             self._audio.warm()
 
     def close(self) -> None:
@@ -650,8 +688,6 @@ class MascotVoice(QObject):
     def set_enabled(self, on: bool) -> None:
         self.enabled = bool(on)
         set_voice_enabled(self.enabled)
-        if not self.enabled:
-            self.fade_channel('*', 0.08)         # a purr still on its way stops with the switch
 
     def syllable_for(self, char: str) -> tuple[str, str, int, int]:
         """(consonant, vowel, pitch step, glide): the same character always sounds the same."""
@@ -665,14 +701,14 @@ class MascotVoice(QObject):
 
     def play_pcm(self, pcm: bytes) -> bool:
         """Queue ready 48 kHz stereo int16 samples on the same output as the voice."""
-        return bool(self.enabled and pcm and self._audio.send(b'P' + pcm))
+        return bool(self.enabled and self.effects_audible and pcm and self._audio.send(b'P' + pcm))
 
     def play_effect(self, name: str, variant: int, pitch: float, volume: float, style: str = 'bunny',
                     channel: str = '') -> bool:
         """One of her sound effects (``bunny_sfx``) in ``style``, made and played in her audio process;
         on ``channel`` it can be faded out later (``fade_channel``)."""
         packet = json.dumps((name, variant, pitch, volume, style, channel)).encode('ascii')
-        return self.enabled and self._audio.send(b'E' + packet)
+        return self.enabled and self.effects_audible and self._audio.send(b'E' + packet)
 
     def fade_channel(self, channel: str, seconds: float) -> bool:
         """Fade what is left on ``channel`` ('*': all) — only if her audio process is already running."""
@@ -688,7 +724,7 @@ class MascotVoice(QObject):
         if now - self._last < self.GAP:
             return False
         self._last = now
-        if not self.enabled:
+        if not self.enabled or not self.voice_audible:
             return True   # the mouth still moves
         syllable = (*self.syllable_for(char), mood if mood in VOICE_MOODS else '')
         self._audio.send(b'V' + json.dumps(syllable).encode('ascii'))

@@ -68,11 +68,11 @@ def export_issues(project, cues=None, *, start_ms=None, end_ms=None, validate_st
     from ..timeline.studio_edit_sequence import projected_cues, source_cue_id_of
     from ..caption_style.bilingual_layout import settings_from_state
     from ..subtitle_rules.subtitle_translation import records_of
-    views = list(projected_cues(project, domain='timeline') if cues is None else cues)
-    hidden = project.hidden_speaker_ids()
-    visibility = project.studio_state.get('subtitle_track_visibility', {})
-    views = [cue for cue in views if cue.speaker_id not in hidden and visibility.get(cue.speaker_id, True)
-             and (start_ms is None or cue.end_ms > start_ms) and (end_ms is None or cue.start_ms < end_ms)]
+    from ..caption_style.subtitle_visibility import layer_visible
+    from ..subtitle_rules.display_continuity import visible_display_cues
+    views = projected_cues(project, domain='timeline') if cues is None else cues
+    views = [cue for cue in visible_display_cues(project, views)
+             if (start_ms is None or cue.end_ms > start_ms) and (end_ms is None or cue.start_ms < end_ms)]
     speakers = {s.id: s.name for s in project.speakers}
     tracks = project.generation_metadata.get('subtitle_imports', {}).get('tracks', {})
     records = records_of(project)
@@ -93,7 +93,8 @@ def export_issues(project, cues=None, *, start_ms=None, end_ms=None, validate_st
         track_language = str(tracks.get(cue.speaker_id, {}).get('language') or '').split('-')[0]
         independent_translation = role == 'independent' and source_language and track_language and track_language != source_language
         if (mode == 'translation' or role == 'translation' or independent_translation or view.id.endswith('#tr')
-                or str(cue.text).strip() or not str(cue.original_text).strip()):
+                or not layer_visible(project, cue, 'original') or str(cue.text).strip()
+                or not str(cue.original_text).strip()):
             continue
         version = empty_version(project, cue)
         confirmation = decisions.get(cue.id, {}) if isinstance(decisions, dict) else {}

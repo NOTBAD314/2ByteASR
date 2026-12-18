@@ -458,14 +458,14 @@ def main():
                 # Show its true first image, without claiming a fabricated PTS=0.
                 if not candidates and frames and target_ms == 0:
                     candidates = [frames[0]]
-                if candidates and candidates[-1][0] != published_pts and (
+                if candidates and (candidates[-1][0], request.get("max_size")) != published_pts and (
                         request['paused'] or now >= next_publish):
                     pts, frame, codec_decoded_at = candidates[-1]
                     sar = float(stream.sample_aspect_ratio or 1)
                     started = time.perf_counter()
                     costs = {}
                     preview=str(request['path']).lower().endswith(('.preview.mkv','.preview.ffconcat'))
-                    width, height, pixels = display_bgra(frame, sar, request.get('max_size') or (1920,1080), costs=costs,
+                    width, height, pixels = display_bgra(frame, sar, request.get('max_size') or (frame.width, frame.height), costs=costs,
                         src_colorspace='ITU709' if preview else None,src_color_range='MPEG' if preview else None)
                     converted_at = time.perf_counter()
                     stats.update(converted=stats['converted']+1, convert_ms=(converted_at-started)*1000,
@@ -488,7 +488,7 @@ def main():
                                    budget_due_before=due_before, budget_due_after=due_after,
                                    paused=bool(request['paused']), rate=request['rate'])}
                               if request.get('capture_pixel_costs') else None), pixels)
-                    published_pts = pts
+                    published_pts = (pts, request.get("max_size"))
                     next_publish = due_after
                 elif now-last_heartbeat > .5:
                     publish(dict(epoch=epoch, heartbeat=True))

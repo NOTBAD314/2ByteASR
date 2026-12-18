@@ -78,8 +78,11 @@ class CanvasReconcileMixin:
         if not callable(get_observation):return
         observation=get_observation()
         if observation.get('position') is None:return
+        if int(observation.get('source_generation', 0)) != self._playback_clock.generation:
+            return
         properties = getattr(self.controller, 'observed_properties', lambda: {})()
-        if properties.get('eof-reached') and self._offer_project_eof():
+        if (not self._playback_clock.exact_seek_pending and properties.get('eof-reached')
+                and self._offer_project_eof()):
             return
         previous=self._playback_clock.snapshot()
         sequence=int(observation.get('actor_sequence',0))
@@ -171,11 +174,15 @@ class CanvasReconcileMixin:
                 return
             failure = getattr(self.controller, '_last_media_failure', None)
             if failure and failure['media_epoch'] == self.controller._subtitle_binding_epoch:
+                if getattr(getattr(page, '_cut_preview', None), 'recover_original', lambda: False)():
+                    return
                 self._fail_player_recovery('媒体读取失败，播放器无法解码当前素材。请重新定位或检查素材文件。')
                 return
             failure = getattr(self.controller, '_last_async_failure', None)
             if (failure and failure['media_epoch'] == self.controller._subtitle_binding_epoch
                     and failure['command_id'] == 'loadfile' and failure['category'] == 'command_rejected'):
+                if getattr(getattr(page, '_cut_preview', None), 'recover_original', lambda: False)():
+                    return
                 self._fail_player_recovery('媒体加载命令失败。请检查素材是否存在并可读取。')
                 return
         if (
@@ -239,7 +246,10 @@ class CanvasReconcileMixin:
                 authorized_picture = not open_tail or open_tail['project'] is not page.project or (
                     getattr(page, '_active_video_preview_clip_id', None) == open_tail['clip_id']
                     and frame_in_clip(current_frame, open_tail['source_range']))
-                if page is not None and current_frame['ready'] and authorized_picture:
+                # At a demux boundary mpv may revoke video-frame-info
+                # while its last seek witness remains valid.
+                if (page is not None and current_frame['ready'] and authorized_picture
+                        and isinstance(frame_info, Mapping)):
                     page._studio_mark_startup_milestone('MPV_FILE_LOADED',
                         media_path=self._media_path, instance_id=getattr(self.controller, 'instance_id', None))
                     page._studio_mark_startup_milestone(
@@ -334,22 +344,11 @@ class CanvasReconcileMixin:
                         # Cold-open Play goes through the same PCM/frame gate
                         # as a normal pause→play transition.
                         self._queue_requested_startup_play()
-            if self._duration_override > 0:
-                self._duration = self._duration_override
-            elif duration is not None:
-                self._duration = max(0.0, float(duration))
             # Decoder timestamps belong to the current source, whose in-point
             # can be beyond the entire project's duration. Clamp only after
             # mapping to the project clock; otherwise B@102s in a 15s edit is
             # mistaken for EOF and a paused seek can never settle.
             actual = max(0.0, float(value or 0.0))
-            project_seconds = self._source_position_to_project_ms(actual) / 1000.0
-            at_end = self._duration > 0.0 and project_seconds >= self._duration - 0.001
-            if eof_reached or (at_end and (paused or idle_active)):
-                if not self._offer_project_eof():
-                    self._set_eof(True)
-                return
-            self._eof_reached = False
             position_metadata = getattr(self.controller, "observed_position", None)
             observation = position_metadata() if callable(position_metadata) else {}
             observed_value = observation.get("position")
@@ -368,7 +367,21 @@ class CanvasReconcileMixin:
                 actor_sequence = self._fallback_observation_sequence
                 observed_at = time.monotonic()
                 source = "legacy_property_poll"
+            # A queued EOF/time-pos from the preceding file has no meaning
+            # under the new source mapping. Let the seek witness settle first.
+            if source_generation != self._playback_clock.generation:
+                return
+            if self._duration_override > 0:
+                self._duration = self._duration_override
+            elif duration is not None and not self._playback_clock.exact_seek_pending:
+                self._duration = max(0.0, float(duration))
             project_actual_ms = self._source_position_to_project_ms(actual)
+            at_end = self._duration > 0 and project_actual_ms >= self._duration*1000 - 1
+            if not self._playback_clock.exact_seek_pending and (eof_reached or (at_end and (paused or idle_active))):
+                if not self._offer_project_eof():
+                    self._set_eof(True)
+                return
+            self._eof_reached = False
             # A target time-pos can arrive before the decoder has a picture.
             # Real mpv witnesses carry the seek epoch; legacy backends expose PTS.
             witnessed = (video_frame_witness(self, settling_seek=True)["ready"] if

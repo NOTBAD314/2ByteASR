@@ -1,8 +1,9 @@
 """Track height from lane edges and the 轨道高度 button (2026-12-10 user feedback).
 
-The grips in the right-hand column were removed: a lane's lower edge, in the track header or on
-the lanes, shows the resize cursor, a highlighted edge and the height, and drags; a double click
-restores the default; the button above the track names sets 默认 / 小 / 中 / 大 per kind.
+A lane's lower edge drags in the track header and at the small handle at the right end of the
+lanes (2026-12-17: no longer in between, where the hint came up while merely passing); the edge
+and the height show after a short rest; a double click restores the default; the button above the
+track names sets 默认 / 小 / 中 / 大 per kind.
 """
 import os
 
@@ -13,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QColor, QMouseEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidgetAction
 
 
@@ -63,17 +65,59 @@ def _drag(timeline, x, y, dy):
     timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, x, y + dy, LEFT, LEFT))
 
 
-def test_lane_edge_hover_keeps_the_resize_cursor_and_says_what_it_does(timeline):
-    # Before 2026-12-10 the hover code further down reset the cursor to an
-    # arrow, so the lanes never showed that the edge drags.
+def _grip(timeline, kind="video", key="V1"):
+    rects = timeline._video_track_rects() if kind == "video" else timeline._audio_track_rects()
+    return timeline._track_resize_grip((rects.get(key) or next(iter(rects.values()))).bottom()).center()
+
+
+def test_passing_over_an_edge_on_the_lanes_shows_nothing(timeline):
     bottom = round(timeline._video_track_rects()["V1"].bottom())
-    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, 800, bottom))
+    for x in (300, 800, 1200):
+        for dy in (-5, 0, 5):
+            timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, x, bottom + dy))
+            assert timeline._track_resize_hover_target == "" and timeline.cursor().shape() != Qt.CursorShape.SizeVerCursor
+            assert timeline._track_resize_target_at(QPoint(x, bottom + dy)) is None
+
+
+def test_the_handle_at_the_right_end_drags_and_speaks_only_after_a_rest(app, timeline):
+    at = _grip(timeline)
+    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, at.x(), at.y()))
     assert timeline.cursor().shape() == Qt.CursorShape.SizeVerCursor
-    assert timeline._track_resize_hover_target == "video:V1"
-    assert "视频轨" in timeline.toolTip() and "双击" in timeline.toolTip()
-    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, 800, bottom - 20))
-    assert timeline._track_resize_hover_target == ""
+    assert timeline._track_resize_hover_target == "video:V1" and timeline._track_resize_near
+    assert not timeline._track_resize_hint and timeline.toolTip() == ""
+    QTest.qWait(timeline.RESIZE_HINT_MS + 80)
+    assert timeline._track_resize_hint
+    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, at.x(), at.y() - 20))
+    assert timeline._track_resize_hover_target == "" and not timeline._track_resize_hint
     assert timeline.cursor().shape() != Qt.CursorShape.SizeVerCursor
+    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, 700, at.y() - 20))
+    assert not timeline._track_resize_near
+    before = timeline._video_track_height()
+    _drag(timeline, at.x(), at.y(), 30)
+    assert timeline._video_track_height() == before + 30
+    timeline.mouseReleaseEvent(_mouse(QEvent.Type.MouseButtonRelease, at.x(), at.y() + 30, Qt.MouseButton.NoButton, LEFT))
+    timeline._reset_track_height_kind("")
+
+
+def test_the_handles_are_drawn_faint_and_light_up_when_near(app):
+    timeline = _speakers_timeline(app)
+    try:
+        edge = next(target for target in timeline._track_resize_targets() if not target[4])[2]     # no pictures here
+        box = timeline._track_resize_grip(edge).center()
+
+        def strength():
+            app.processEvents()
+            image = timeline.grab().toImage()
+            ratio = image.devicePixelRatio() or 1.0
+            away = image.pixelColor(round((box.x() - 60) * ratio), round(box.y() * ratio))
+            return max(sum(abs(a - b) for a, b in zip(image.pixelColor(round((box.x() + dx) * ratio), round((box.y() + dy) * ratio)).getRgb()[:3],
+                                                      away.getRgb()[:3])) for dx in range(-4, 5) for dy in (-5, -4, -3, 3, 4, 5))
+        timeline._approach_resize_grips(None)
+        idle = strength()
+        timeline._approach_resize_grips(box)
+        assert 0 < idle < strength()
+    finally:
+        timeline.close()
 
 
 def test_header_edge_is_a_handle_but_header_buttons_win(timeline):
@@ -131,7 +175,8 @@ def test_translation_row_keeps_its_presses_in_bilingual_view(app):
         foot = round(translation.bottom())
         assert timeline._track_resize_target_at(QPoint(900, foot - 3)) is None
         assert timeline._track_resize_target_at(QPoint(60, foot - 3)) is None
-        target = timeline._track_resize_target_at(QPoint(900, foot + 3))
+        assert timeline._track_resize_target_at(QPoint(900, foot + 3)) is None      # the lanes are no handle
+        target = timeline._track_resize_target_at(QPoint(round(timeline._content_right()) - 12, foot + 3))
         assert target is not None and target[0] == "subtitle"
     finally:
         timeline.close()
@@ -139,12 +184,12 @@ def test_translation_row_keeps_its_presses_in_bilingual_view(app):
 
 def test_hovered_edge_is_drawn_in_the_accent(app, timeline):
     bottom = round(timeline._video_track_rects()["V1"].bottom())
-    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, 300, bottom))
-    app.processEvents()
+    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, 60, bottom))
+    QTest.qWait(timeline.RESIZE_HINT_MS + 80)
     image = timeline.grab().toImage()
     ratio = image.devicePixelRatio() or 1.0
     accent = QColor(timeline._timeline_palette().playhead)
-    x = timeline._content_right() - 40
+    x = timeline._content_right() - 60
     edge = image.pixelColor(round(x * ratio), round((bottom - 0.5) * ratio))
     assert abs(edge.red() - accent.red()) + abs(edge.green() - accent.green()) + abs(edge.blue() - accent.blue()) < 40
     timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, 300, bottom - 20))

@@ -440,16 +440,23 @@ class StudioMediaFlowMixin:
             return
         self._set_media_ingest_state("READY")
         self._sync_video_empty_state()
-        self.timeline.refresh_media_graph()
-        self._refresh_edit_playback_state()
+        # Regular drops already published the new graph in _dispatch_state_delta.
+        refresh = first_media or has_subtitles
+        if refresh:
+            self.timeline.refresh_media_graph()
+            self._refresh_edit_playback_state()
         if first_media:
             # 空工程首媒体：播放头/视口归零，预览从第一帧开始。
             self._reset_playhead_for_first_media(
                 reason="drop_first_media", position_ms=int(payload.get("position_ms") or 0)
             )
-        self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
-        self._generate_project_waveforms()
+        if refresh:
+            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+            self._generate_project_waveforms()
         bind_text(self.save_state, '素材已加入时间线')
+        from ..media.media_ingest import alpha_notices
+        if notice := alpha_notices(payload["results"]):
+            self.save_state.setText(notice)
         if getattr(command, "result", {}).get("cue_count"):
             self.save_state.setText(tr("已导入 {count} 条配套字幕", count=command.result["cue_count"]))
         self.video.set_paused(True)
@@ -760,9 +767,14 @@ class StudioMediaFlowMixin:
                 self.timeline.refresh_media_graph()
             self._refresh_edit_playback_state()
             self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+            if pending_mode == 'timeline':
+                from .shot_review_ui import media_added
+                media_added(self)
             self._generate_project_waveforms()
             return
         self.position_overlay.set_video_size(media.width or 1920, media.height or 1080)
+        from . import project_canvas
+        project_canvas.refresh(self)
         self.timeline.waveform_caches.clear()
         self.timeline.waveform_clip_keys.clear()
         self.timeline.set_project(project)
@@ -790,6 +802,8 @@ class StudioMediaFlowMixin:
         if highlight_surface(self) is not None:
             # Same discovery as drag-drop and reopening: beside the original file.
             self._schedule_danmaku_discovery()
+        from .shot_review_ui import media_added
+        media_added(self)
         bind_text(self.save_state, '媒体可用 · 元数据 {value0:.0f} ms', value0=result.elapsed_ms)
         if result.has_audio:
             self._generate_project_waveforms()

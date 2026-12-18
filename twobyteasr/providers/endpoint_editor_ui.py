@@ -887,10 +887,10 @@ class EndpointEditor(QFrame):
         self.escalate_on_failure.setToolTip("对符合条件的失败字幕缩小批次或增加输出预算，继续使用同一思考模式。")
         grid.addWidget(self.escalate_on_failure, 10, 1)
         # 2026-11-18: DeepSeek's strict tool call makes the answer follow the JSON contract.
-        self.strict_output = QCheckBox("严格结构化输出（DeepSeek 官方，测试中）")
-        self.strict_output.setChecked(bool(models.get(f"{prefix}_strict_output", False)))
+        self.strict_output = QCheckBox("严格结构化输出（支持时优先使用）")
+        self.strict_output.setChecked(bool(models.get(f"{prefix}_strict_output", True)))
         self.strict_output.setToolTip(
-            "只对 DeepSeek 官方服务的流式请求生效：用 beta 接口的严格工具调用让模型按字段契约回答。"
+            "支持的 DeepSeek 和 OpenAI 模型会用严格工具调用按字段回答。"
             "服务拒绝或回答不可用时，同一请求自动改用 JSON Mode，之后本次运行不再尝试。")
         grid.addWidget(self.strict_output, 11, 1)
         self.reasoning_custom = QPlainTextEdit()
@@ -1545,7 +1545,7 @@ class EndpointEditor(QFrame):
         self._reasoning_drafts.clear()
         self._load_reasoning_scope()
         self.escalate_on_failure.setChecked(bool(values.get("escalate_on_failure", True)))
-        self.strict_output.setChecked(bool(values.get("strict_output", False)))
+        self.strict_output.setChecked(bool(values.get("strict_output", True)))
         self.refresh_secret_status()
         self._refresh_endpoint_hint()
 

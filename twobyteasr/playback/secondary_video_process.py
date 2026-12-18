@@ -61,7 +61,7 @@ class SecondaryVideoSource(QObject):
         self.playback_state = "StoppedState"
         self._last_frame_ts = 0.0
         self._pipe: VideoDecodePipe | None = None
-        self._preview_size = (1920,1080)
+        self._preview_size = (3840,2160)
         self._epoch = -1
         self._published_epoch = -1
         self._rejected_regressions = 0
@@ -140,7 +140,8 @@ class SecondaryVideoSource(QObject):
     def set_preview_size(self, width, height):
         # Fit the BGRA transport to actual screen pixels. Decoding time/epoch,
         # the native V1 and final export resolution are independent of this cap.
-        self._preview_size = (max(128,min(1920,int(width))),max(72,min(1080,int(height))))
+        from .video_decode_pipe import bounded_size
+        self._preview_size = bounded_size(width, height)
         if self._pipe is not None: self._pipe.max_size = self._preview_size
 
     def _poll(self) -> None:
@@ -168,7 +169,9 @@ class SecondaryVideoSource(QObject):
             return
         if self._suspended or frame.epoch != self._epoch or frame.generation != self.generation or frame.path != self._pending_path:
             return
-        if frame.generation == self._image_generation and frame.pts_ms <= self.pts_ms:
+        same_size = (frame.width, frame.height) == (self.image.width(), self.image.height())
+        if frame.generation == self._image_generation and (
+                frame.pts_ms < self.pts_ms or frame.pts_ms == self.pts_ms and same_size):
             self._rejected_regressions += 1
             return
         # The receiver thread already owns immutable pixels; no GUI copy.

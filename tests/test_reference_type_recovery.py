@@ -71,7 +71,7 @@ def test_search_failure_is_honest_cached_fallback(tmp_path):
     assert value['status']=='cached_reference_only' and not value['new_web_search_this_request']
 
 
-def test_single_balatro_finishes_in_one_model_call_without_source_regeneration(tmp_path):
+def test_one_template_draft_finishes_in_one_model_call_without_source_regeneration(tmp_path):
     from twobyteasr.caption_design.authored_generation import generate_staged
     calls=[]
     class Client:
@@ -80,7 +80,7 @@ def test_single_balatro_finishes_in_one_model_call_without_source_regeneration(t
             return {'candidates':[dict(name='传奇显像',design='厚边说明窗、磷光中文字与封签收束的完整设计',components=examples()[0])]}
     ledger=ThemeLedger(tmp_path,'Balatro')
     result=generate_staged(ledger,Client(),SimpleNamespace(provider='fixture',model='test'),'unused',
-        {'models':{'ai_design_mode':'single','ai_design_candidate_count':1}},request_id='test')
+        {'models':{'ai_design_mode':'drafts','ai_design_candidate_count':1}},request_id='test')
     assert len(calls)==1 and len(result.concepts)==1
     assert result.concepts[0].get('technical_status')!='failed'
     assert result.concepts[0]['source_origin']=='model_components_new'
@@ -120,7 +120,8 @@ def test_saved_source_completion_uses_only_missing_sections_and_preserves_source
     candidate=result.concepts[0]
     assert candidate.get('technical_status')!='failed'
     assert candidate['authored_theme']['cueHtml']==theme['cueHtml']
-    assert candidate['authored_theme']['cueCss']==recovery['parts']['CSS'].strip()
+    # The author's own CSS, plus the host's one rule for subtitles of two lines (keep_line_breaks).
+    assert candidate['authored_theme']['cueCss']==recovery['parts']['CSS'].strip()+'\n.wt-cue [data-caption-text]{white-space:pre-wrap}'
     assert candidate['source_origin']==('saved_source_revalidated' if complete else 'model_source_completed')
 
 
@@ -167,13 +168,15 @@ def test_short_preview_failure_keeps_valid_primary_preview(tmp_path,monkeypatch)
 
 
 def test_failed_peer_and_aesthetic_advice_do_not_disable_valid_candidate():
-    from PySide6.QtWidgets import QApplication,QPushButton
+    from PySide6.QtWidgets import QApplication
     from twobyteasr.caption_design.theme_concept_dialog import ThemeConceptDialog
     app=QApplication.instance() or QApplication([])
     good=dict(id='A',name='已完成',creative_version='test',authored_theme=compose(examples()[0]),
         motion_preview={'status':'motion_ready'},preview_integrity_verified=True,visual_review={'accepted':False,'notes':'继续改进字体'})
     bad=dict(id='B',name='未完成',creative_version='test',technical_status='failed',source_recovery=inspect_source('','task'))
     dialog=ThemeConceptDialog([good,bad],{})
-    buttons=[b for b in dialog.findChildren(QPushButton) if b.text()=='采用这个方向']
-    assert [b.isEnabled() for b in buttons]==[True,False]
+    offered=[]
+    for row in range(2):
+        dialog.candidate_list.setCurrentRow(row);offered.append(dialog.primary.text()=='采用这个字幕' and dialog.primary.isEnabled())
+    assert offered==[True,False]
     dialog.close()

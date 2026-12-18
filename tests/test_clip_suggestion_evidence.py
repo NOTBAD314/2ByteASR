@@ -125,6 +125,8 @@ def test_old_caption_overlap_cannot_become_evidence_for_a_new_recording():
     sequence_of(p).segments=[VideoSegment('v','last.flv',0,600000,0,600000)]
     p.studio_state['caption_timeline']={'instances':{c.id:{'source_path':'recording.flv'} for c in p.cues}}
     assert source_project(p).cues==[]
+    assert source_project(p, count_only=True) == 0
     # A receipt for the retained source is admitted, without borrowing other speech.
     p.studio_state['caption_timeline']['instances']['core']={'source_spans':[{'source_path':'last.flv'}]}
     assert [c.id for c in source_project(p).cues]==['core']
+    assert source_project(p, count_only=True) == 1

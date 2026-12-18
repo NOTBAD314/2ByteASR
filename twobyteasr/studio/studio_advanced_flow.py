@@ -115,7 +115,9 @@ class StudioAdvancedFlowMixin:
             raster_only = getattr(getattr(self.video, 'controller', None), 'supports_native_subtitles', True) is False
             audio_tail = getattr(self, '_audio_tail_visual_active', lambda:False)()
             from ..timeline.studio_caption_timeline import independent_captions
-            if len(cues) < 2 and not raster_only and not audio_tail and not independent_captions(self.project) and not getattr(self,'_caption_transform_preview',{}):
+            from .project_canvas import player_fills
+            if (len(cues) < 2 and not raster_only and not audio_tail and not independent_captions(self.project)
+                    and not getattr(self,'_caption_transform_preview',{}) and player_fills(self)):
                 return False
             scene = self._caption_scene = CaptionScene(self)
         presented = scene.present(cues, milliseconds)
@@ -229,6 +231,7 @@ class StudioAdvancedFlowMixin:
             cache=self._caption_pixel_cache=CaptionPixelCache(self,raw_folder=self.video._compositor_overlay_dir/'caption-prepared')
             cache.ready.connect(self._caption_pixels_ready)
             cache.failed.connect(lambda key,error:self._studio_trace('CAPTION_PIXELS_FAILED',key=str(key),error=error))
+        from ..subtitle_rules.display_continuity import visible_display_cues
         for prepared in prepared_cues:
             key=self._caption_pixel_key(prepared)
             cache.request(key,prepared.snapshot,prepared.web,*self._caption_pixel_target(prepared))
@@ -236,8 +239,7 @@ class StudioAdvancedFlowMixin:
             snapshot=prepared.snapshot
             cue=lookup_for_runtime(self.session.runtime).get(snapshot.cue_id)
             if (direct and pixels is not None and pixels.raw_path is not None and cue is not None
-                    and self._subtitle_track_visibility.get(cue.speaker_id,True)
-                    and cue.speaker_id not in getattr(self.timeline,'hidden_speakers',set())):
+                    and visible_display_cues(self.project, (cue,))):
                 self.video.register_caption_boundary(token,snapshot,pixels,target,getattr(revision,'frame_rate',None))
 
     def _caption_pixels_ready(self, key):
@@ -2083,11 +2085,13 @@ class StudioAdvancedFlowMixin:
 
     def _renderer_cue_at_playhead(self) -> StudioCue | None:
         """Return the visual owner independently of editor selection."""
-        timing = getattr(self, "_cue_timing_preview", None)
-        if timing is not None and timing.active:
-            return timing.cue_at_playhead()
+        from ..subtitle_rules.display_continuity import visible_display_cues
         if not self.project or not hasattr(self, "timeline"):
             return None
+        timing = getattr(self, "_cue_timing_preview", None)
+        if timing is not None and timing.active:
+            cue = timing.cue_at_playhead()
+            return cue if cue is not None and visible_display_cues(self.project, (cue,)) else None
         sample=getattr(self,'_caption_sample_ms',None)
         playhead=sample() if callable(sample) else int(getattr(self.timeline, "playhead_ms", 0) or 0)
         runtime = self.session.runtime
@@ -2095,11 +2099,7 @@ class StudioAdvancedFlowMixin:
             cue for cue in self.project.cues
             if cue.start_ms <= playhead < cue.end_ms
         ]
-        candidates = [
-            cue for cue in candidates
-            if self._subtitle_track_visibility.get(cue.speaker_id, True)
-            and cue.speaker_id not in getattr(self.timeline, "hidden_speakers", set())
-        ]
+        candidates = visible_display_cues(self.project, candidates)
         selected = next(
             (cue for cue in candidates if cue.id == self.selected_cue_id), None,
         )
@@ -2119,26 +2119,34 @@ class StudioAdvancedFlowMixin:
 
     def _apply_subtitle_visibility(self, speaker_id: str, visible: bool) -> None:
         """Make the timeline eye action the source for rendered subtitle visibility."""
+        project = self.project
+        if project is None:
+            return
         speaker_id = str(speaker_id or "")
-        clear=getattr(self.video,'clear_caption_boundaries',None)
-        if callable(clear):clear()
+        key = 'subtitle_track_visibility'
+        visibility = dict(project.studio_state.get(key, {}))
+        visibility[speaker_id] = bool(visible)
+        # The eye only owns one presentation map. A full metadata snapshot
+        # tries to serialize unrelated, lazily loaded recognition evidence.
+        from ..timeline.studio_commands import _commit_mutation
+        from ..projects.studio_runtime_state import DirtyDomain
+        _commit_mutation(project, action_id='字幕轨可见性',
+            dirty=DirtyDomain.PROJECT_METADATA | DirtyDomain.AUTOSAVE | DirtyDomain.CUE_STYLE |
+                DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.TIMELINE_PIXELS,
+            cue_ids=(), snapshot_cues=False, studio_state_keys=(key,), replace_state_keys=(key,),
+            mutate=lambda: project.studio_state.__setitem__(key, visibility),
+            changed=self._changed)
+        # Publish visual mirrors only after the document operation succeeds.
         self._subtitle_track_visibility[speaker_id] = bool(visible)
         (self.timeline.hidden_speakers.discard if visible else self.timeline.hidden_speakers.add)(speaker_id)
-        if self.project is not None:
-            # Visibility is persisted presentation, not a private preview flag.
-            # Advance the revision so snapshots, autosave and cached scenes agree.
-            from ..timeline.studio_commands import _commit_mutation
-            from ..projects.studio_runtime_state import DirtyDomain
-            _commit_mutation(self.project, action_id='字幕轨可见性',
-                dirty=DirtyDomain.PROJECT_METADATA | DirtyDomain.AUTOSAVE | DirtyDomain.CUE_STYLE |
-                    DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.TIMELINE_PIXELS,
-                cue_ids=(), snapshot_cues=False,
-                mutate=lambda: self.project.studio_state.setdefault('subtitle_track_visibility', {}).__setitem__(speaker_id, bool(visible)),
-                changed=self._changed)
+        clear = getattr(self.video, 'clear_caption_boundaries', None)
+        if callable(clear):
+            clear()
         self._advanced_preview_state.generation += 1
-        if not visible:
-            if hasattr(self, "position_overlay"):
-                self.position_overlay.hide()
+        self._subtitle_visibility_ass_pending = id(project)
+        self.video.set_native_subtitle_visible(False)
+        if not visible and hasattr(self, "position_overlay"):
+            self.position_overlay.hide()
         # Recompile the Native ASS view with the track's cues removed (or
         # restored). This keeps per-track visibility independent from mpv's
         # global sub-visibility property and prevents stale hidden events from

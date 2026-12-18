@@ -140,7 +140,7 @@ def test_an_answer_is_typed_points_at_the_place_and_offers_to_go(app, chat_env, 
     chat = bunny_chat.open_bunny_chat(window)
     chat.input.setText('模型去哪里下载')
     chat.send()
-    assert chat.busy and not chat.send_button.isEnabled()
+    assert chat.busy and chat.send_button.isEnabled()
     assert _until(app, lambda: not chat.busy)
     chat.reveal_all()
     lines = _shown_lines(chat)
@@ -256,6 +256,7 @@ def test_the_dialog_box_goes_on_by_itself_and_keeps_the_answer_together(app, cha
     bunny_chat, window, _calls = chat_env
     _ready(monkeypatch, bunny_chat)
     from twobyteasr.app import bunny_persona
+    monkeypatch.setattr('twobyteasr.design.ui_motion.reduced_motion', lambda: False)
     monkeypatch.setattr(bunny_chat, 'LINE_PAUSE_MS', 10)
     chat = bunny_chat.open_bunny_chat(window)
     assert chat.mode == 'dialog' and not bunny_chat.click_lines()

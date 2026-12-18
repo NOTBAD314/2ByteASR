@@ -431,6 +431,15 @@ class CanvasSeekMixin:
         prepare_tail = getattr(page, '_prepare_audio_tail_seek', None)
         if callable(prepare_tail):
             prepare_tail(content_seconds, project_ms if project_ms is not None else round(clock_ms))
+        from ..playback.studio_mpv import MpvController
+        if isinstance(self.controller, MpvController):
+            import weakref
+            canvas = weakref.ref(self)
+            def notify(controller, generation):
+                owner = canvas()
+                if owner is not None:
+                    owner._seek_frame_ready.emit(controller, generation)
+            self.controller._seek_frame_ready = notify
         self._sync_timer.start(16)
         self._eof_reached = False
         self._adopt_playback_snapshot(snapshot)

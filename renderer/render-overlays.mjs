@@ -1,7 +1,7 @@
 // Production HTML overlays: one bundle/browser, bounded Remotion pages.
 import fs from 'node:fs/promises';
 import {writeFileSync} from 'node:fs';
-import {deliverFrames, writeFrame} from './src/ordered-frame-pipe.mjs';
+import {batchPolicy, deliverFrames, writeFrame} from './src/ordered-frame-pipe.mjs';
 import {spawn} from 'node:child_process';
 import {selectComposition, renderMedia, renderFrames} from '@remotion/renderer';
 import {openExportBrowser} from './export-browser.mjs';
@@ -59,7 +59,7 @@ async function renderWindowsRle(composition,segments,onFrame,onWindow){
         onWindow(state.segment);
       }
       onFrame();
-    });
+    }, batchPolicy(inputProps.cues));
   } finally {
     for (const state of states) {
       if (state.encoder && !state.closed) {

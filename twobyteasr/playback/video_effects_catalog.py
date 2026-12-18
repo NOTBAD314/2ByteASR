@@ -48,6 +48,8 @@ TEXT_TO = Parameter('to_text', '目标文字', 'BLOOM', 'text')
 COLOR = Parameter('color', '颜色', '#ffbf50', 'color')
 END_COLOR = Parameter('end_color', '终点色', '#5542cf', 'color')
 ANGLE = Parameter('angle', '角度', 18., minimum=-180, maximum=180, step=1.)
+# 2026-12-18: the 运镜 transitions move straight unless told otherwise (18° pushed on a slant).
+MOVE_ANGLE = Parameter('angle', '角度', 0., minimum=-180, maximum=180, step=1.)
 QUALITY = Parameter('quality', '量化质量', 18, 'integer', 1, 95, 1)
 SOFT = Parameter('softness', '羽化', .12, minimum=.005, maximum=.8)
 
@@ -199,7 +201,7 @@ rgb_jitter|RGB Jitter 抖动错位|抖动错位|RGB 抖动|色彩抖动|rgb jitt
 old_film|Old Film 老电影|老电影|划痕|胶片闪烁|旧胶片|old film
 ''')
 
-_group('transition', '运镜转场', 'move', (POWER, ANGLE), '''
+_group('transition', '运镜转场', 'move', (POWER, MOVE_ANGLE), '''
 impact_push|Impact Push 推镜|推移|推镜
 impact_whip|Impact Whip 甩镜|甩镜|鞭甩
 impact_spin|Impact Spin 旋转|旋转转场|Spin Motion
@@ -286,7 +288,7 @@ _group('transition', '光学与溶解', 'optical', (POWER, SOFT), '''
 film_burn|Film Burn 胶片灼烧|胶片灼烧|烧胶片|film burn
 iris_punch|Iris Punch 光圈冲镜|光圈冲镜|光圈转场|iris
 ''')
-_group('transition', '运镜转场', 'move', (POWER, ANGLE), '''
+_group('transition', '运镜转场', 'move', (POWER, MOVE_ANGLE), '''
 rgb_whip|RGB Whip 错位甩镜|错位甩镜|色散甩镜
 blinds_switch|Blinds 动感百叶|动感百叶|百叶翻转|格栅切换
 elastic_zoom_cut|Elastic Zoom 弹性缩放切|弹性缩放切|弹性缩放

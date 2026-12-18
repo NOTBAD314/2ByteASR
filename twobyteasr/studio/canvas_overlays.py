@@ -760,7 +760,9 @@ class CanvasOverlaysMixin:
 
     def set_native_subtitle_visible(self, visible: bool) -> None:
         """Apply owner-driven libass visibility without GUI-thread IPC."""
-        if getattr(getattr(self._studio_page(), '_caption_scene', None), 'active', False):
+        page = self._studio_page()
+        if (getattr(getattr(page, '_caption_scene', None), 'active', False)
+                or getattr(page, '_subtitle_visibility_ass_pending', None) == id(getattr(page, 'project', None))):
             visible = False
         visible = bool(visible)
         controller = self.controller

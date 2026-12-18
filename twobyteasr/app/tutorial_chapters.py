@@ -603,7 +603,7 @@ def audio_steps(w) -> list:
         TourStep('这是==播放音量==：只影响你自己耳朵听到的，==不改导出==', s.part('volume_slider'),
                  enter=s.pause, ready=lambda: on() and s.part('volume_slider')() is not None, page=s.open,
                  patience=45000),
-        TourStep(lambda: tr('按 **{value0}** 打开==轨道音量==调音台：每条音轨一个推子', value0=key('track_gain')),
+        TourStep(lambda: tr('按 **{value0}** 打开==轨道音量==调音台：每条音轨一个推子', value0=key('track_mixer')),
                  s.part('timeline'), note='例如游戏声小 6 分贝、麦克风不动；范围 -60 到 +24 分贝，一次应用可整体撤销',
                  ready=on, page=s.open),
         TourStep('==工程音量 / 响度==：一段很轻一段很吵时用', s.part('project_loudness_button'),

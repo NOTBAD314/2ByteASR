@@ -23,6 +23,12 @@ class MediaPoolAssetsCommand(QUndoCommand):
         self.before=copy.deepcopy(project.media_pool)
         self.after=copy.deepcopy(after)
 
+    def journal_delta(self, project, changes):
+        from ..projects.studio_project import borrowed_record
+        records = []
+        changes(borrowed_record(self.before), borrowed_record(self.after), ['media_pool'], records)
+        return copy.deepcopy(records)
+
     def _apply(self, pool):
         with state_for(self.project).transaction(self.project, action_id='media_pool_import',
                 dirty=DirtyDomain.ASSET_CATALOG | DirtyDomain.AUTOSAVE,snapshot_cues=False):
@@ -34,10 +40,18 @@ class MediaPoolAssetsCommand(QUndoCommand):
 
 
 def media_pool_import_command(project, mutate):
-    working=copy.copy(project)
+    from ..projects.save_ownership import access
+    from ..projects.document_read import read_fields
+    with access(project):
+        working = copy.copy(project)
     for name in ('media_pool','video_tracks','audio_tracks','av_track_groups'):
         setattr(working,name,copy.deepcopy(getattr(project,name)))
-    working.studio_state=dict(project.studio_state)
+    # The temporary AV graph reads lane ownership and gain only. Iterating
+    # all studio fields would release the managed caption directory.
+    state = read_fields(project, 'studio_state')
+    working.studio_state = {key: state[key] for key in
+                            ('primary_video_track_id', 'audio_master_track_id', 'audio_track_gain_db')
+                            if key in state}
     mutate(working)
     if working.media_pool==project.media_pool:return None
     return MediaPoolAssetsCommand(project,working.media_pool)
@@ -290,6 +304,73 @@ class MediaGraphCommand(QUndoCommand):
             self.before_av_track_groups,
             self.before_state,
         )
+
+
+class TrackStateCommand(QUndoCommand):
+    """Only scalar track switches, names, linked sound and legacy solo aliases."""
+
+    _solo = 'audio_solo_track_ids'
+
+    def __init__(self, project, text, mutate):
+        from ..projects.save_ownership import access
+        from .studio_edit_sequence import sequence_of
+        from .studio_media_pool import primary_video_track_id
+        super().__init__(text)
+        self.project = project
+        with access(project):
+            working = copy.copy(project)
+            working.video_tracks = [copy.copy(t) for t in project.video_tracks]
+            working.audio_tracks = [copy.copy(t) for t in project.audio_tracks]
+            self.old_state = {self._solo: copy.deepcopy(project.studio_state[self._solo])} if self._solo in project.studio_state else {}
+            working.studio_state = copy.deepcopy(self.old_state)
+            mutate(working)
+            self.new_state = working.studio_state
+            self.edits = []
+            self.dirty = DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS
+            for name, domain in (('video_tracks', DirtyDomain.VIDEO_TRACKS), ('audio_tracks', DirtyDomain.AUDIO_TRACKS)):
+                for old, new in zip(getattr(project, name), getattr(working, name)):
+                    for field in ('enabled', 'locked', 'muted', 'name', 'soloed'):
+                        if getattr(old, field) != getattr(new, field):
+                            self.edits.append((name, old.id, field, getattr(old, field), getattr(new, field)))
+                            self.dirty |= domain
+                            if field == 'enabled' and name == 'video_tracks':
+                                self.dirty |= DirtyDomain.VIDEO_COMPOSITION
+            primary = primary_video_track_id(project)
+            self.old_lock = sequence_of(project).video_track_locked
+            self.new_lock = next((t.locked for t in working.video_tracks if t.id == primary), self.old_lock)
+            if self.old_lock != self.new_lock:
+                self.dirty |= DirtyDomain.SEQUENCE_STRUCTURE
+
+    def _apply(self, forward):
+        from .studio_edit_sequence import sequence_of
+        state = self.new_state if forward else self.old_state
+        with state_for(self.project).transaction(self.project, action_id=self.text(), dirty=self.dirty,
+                                                  studio_state_keys={self._solo}):
+            for name, key, field, old, new in self.edits:
+                track = next(t for t in getattr(self.project, name) if t.id == key)
+                setattr(track, field, new if forward else old)
+            if self.old_state != self.new_state:
+                if self._solo in state:
+                    self.project.studio_state[self._solo] = copy.deepcopy(state[self._solo])
+                else:
+                    self.project.studio_state.pop(self._solo, None)
+            if self.old_lock != self.new_lock:
+                sequence_of(self.project).video_track_locked = self.new_lock if forward else self.old_lock
+
+    def redo(self):
+        self._apply(True)
+
+    def undo(self):
+        self._apply(False)
+
+    def journal_delta(self, project, changes):
+        result = []
+        for name, key, field, old, new in self.edits:
+            rank = next(i for i, track in enumerate(getattr(project, name)) if track.id == key)
+            changes(old, new, [name, rank, field], result)
+        changes(self.old_state, self.new_state, ['studio_state'], result)
+        changes(self.old_lock, self.new_lock, ['edit_sequence', 'video_track_locked'], result)
+        return result
 
 
 def media_graph_command(

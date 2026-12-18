@@ -4,7 +4,7 @@ type Loop = {type: string; offset?: number; start: number; end: number; duration
   i?: number; a?: number; b?: number};
 export type WordAnimation = {
   mode?: string; color?: string;
-  marks?: {start: number; end: number; bold?: boolean; italic?: boolean; highlight?: boolean; color?: string}[];
+  marks?: {start: number; end: number; bold?: boolean; italic?: boolean; highlight?: boolean; color?: string; font?: string}[];
   spans?: {char_start: number; char_end: number; start_ms: number; end_ms: number}[];
   channels?: string[];
   units?: {char_start: number; char_end: number; frames: number[][]; shards?: {rect: number[]; x: number; y: number}[];
@@ -127,7 +127,7 @@ export const TimedText: React.FC<{
       const end = edges[i+1];
       const attrs = Object.assign({},...marks.filter(m=>m.start<=start&&m.end>=end));
       const color = tint || attrs.color || (attrs.highlight ? '#FFD166' : undefined);
-      return <span key={start} style={{fontWeight: attrs.bold===undefined ? undefined : attrs.bold?700:400,
+      return <span key={start} style={{fontFamily: attrs.font || undefined, fontWeight: attrs.bold===undefined ? undefined : attrs.bold?700:400,
         fontStyle: attrs.italic===undefined?undefined:attrs.italic?'italic':'normal',
         ...(fill&&color?{color,WebkitTextFillColor:color}: {})}}>{letters.slice(start,end).join('')}</span>;
     });
@@ -200,7 +200,7 @@ export const TimedText: React.FC<{
         <span style={{display:'inline-block',position:'relative',whiteSpace:'pre',
           transform:`translate(${x}em,${y}em) rotate(${rotation}deg)${Math.abs(skew)>.01?` skewX(${skew}deg)`:''} scale(${scale*sx},${scale*sy})`,
           transformOrigin:'50% 50%'}}>
-          <span style={{opacity:0}}>{part}</span>
+          <span style={{opacity:0}}>{plan?.marks?.length ? marked(partStart,partEnd) : part}</span>
           {fill&&halo>.001&&tile({...plainColor(color),opacity:Math.min(1,opacity*halo),filter:'blur(.22em)'},'halo')}
           {fill&&ghost>.001&&[3,2,1].map(k=>tile({opacity:opacity*ghost*GHOST_ALPHA[k-1],
             transform:`translate(${gx*k/3}em,${gy*k/3}em) scale(${1+gs*k/3})`},`ghost${k}`))}

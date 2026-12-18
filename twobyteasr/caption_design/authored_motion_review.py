@@ -7,6 +7,20 @@ import io
 from pathlib import Path
 
 
+def review_times(spec, duration):
+    """Use the shared build/reading/resolve windows, with an exact EOF sample."""
+    from .motion_ownership import phase_windows, TICKS_PER_MS
+    defaults = dict(buildMs=800,resolveMs=500)
+    _, _, windows = phase_windows({**defaults, **spec},duration)
+    build = windows['build'][1] / TICKS_PER_MS
+    start, end = (tick / TICKS_PER_MS for tick in windows['resolve'])
+    return {
+        'motion_entry': [0, build * .2, build * .5, build * .8, build],
+        'motion_hold': [build + (start-build)*n for n in (.05,.25,.5,.75,.95)],
+        'motion_exit': [start, *(start+(end-start)*n for n in (.30,.60,.85)), duration],
+    }
+
+
 def capture_motion_review(service, theme, text, folder, *, cancel_check=lambda: False):
     from PIL import Image, ImageDraw
     from .web_theme import theme_archive_html
@@ -17,16 +31,7 @@ def capture_motion_review(service, theme, text, folder, *, cancel_check=lambda: 
     bounds = []
     samples = []
     for duration in (6000, 1500):
-        build = min(float(spec.get('buildMs', 800)), duration * .20)
-        resolve = min(float(spec.get('resolveMs', 500)), duration * .15)
-        if spec.get('version')==2 and duration<1600:
-            build=min(build,160);resolve=min(resolve,100)
-        times = {
-            'motion_entry': [0, build * .2, build * .5, build * .8, build],
-            'motion_hold': [build + (duration - resolve - build) * n for n in (.05, .25, .5, .75, .95)],
-            'motion_exit': [duration - resolve, duration - resolve * .65,
-                            duration - resolve * .3, duration - resolve * .06, duration],
-        }
+        times = review_times(spec,duration)
         service.live_set(theme_archive_html(theme, sample_text=text,
                          duration_seconds=duration / 1000, auto_replay=False), width=1920, height=1080)
         for label, stamps in times.items():

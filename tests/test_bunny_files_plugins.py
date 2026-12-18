@@ -156,12 +156,12 @@ def test_files_anywhere_is_off_by_default_and_opens_full_paths(folder, tmp_path,
     assert '整台电脑' in bunny_permissions.describe()
 
 
-def test_file_tools_respect_auto_permission_without_enabling_extensions(folder):
+def test_file_writes_always_need_approval_without_enabling_extensions(folder):
     from twobyteasr.app import bunny_permissions, bunny_tools
     values = dict(bunny_permissions.load(), level='auto')
     for name in ('edit_file', 'export_subtitles', 'write_file'):
         tool = bunny_tools.TOOLS[name]
-        assert not bunny_permissions.needs_confirmation(tool, values), name
+        assert bunny_permissions.needs_confirmation(tool, values), name
         assert bunny_permissions.needs_confirmation(tool, {**values, 'level': 'ask'}), name
     assert bunny_permissions.needs_confirmation(bunny_tools.TOOLS['edit_script'], values)
     for name in ('script_guide', 'read_change'):

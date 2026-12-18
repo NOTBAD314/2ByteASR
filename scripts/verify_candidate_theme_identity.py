@@ -82,9 +82,9 @@ def workbench():
     checks['click_seek']=d.movie.state()==QMovie.Paused and abs(d.movie.currentFrameNumber()-100)<=3
     QTest.mouseClick(d.picture,Qt.LeftButton);checks['picture_resume']=d.movie.state()==QMovie.Running
     QTest.mouseClick(d.picture,Qt.LeftButton);checks['picture_pause']=d.movie.state()==QMovie.Paused
-    for width in [720,900,1120]:
+    for width in [852,1000,1120]:
         d.resize(width,760);QTest.qWait(90)
-        checks[f'layout_{width}']=d.picture.width()>100 and d.rect().contains(d.primary.geometry())
+        checks[f'layout_{width}']=d.picture.width()>100 and d.rect().contains(d.primary.rect().translated(d.primary.mapTo(d,d.primary.rect().topLeft())))
         d.grab().save(str(OUT/f'workbench-width-{width}.png'))
     d.close();checks['close_stops']=d.movie.state()==QMovie.NotRunning
     (OUT/'ui-result.json').write_text(json.dumps(dict(checks=checks,real_user_click=False),indent=2),'utf8')

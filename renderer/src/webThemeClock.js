@@ -1,6 +1,32 @@
 // Shared by the standalone/LIVE page and Remotion. Never edit authored CSS
 // to fit a short cue: adjust the browser animation timing, deterministically.
 (function (runtime) {
+  // Fragment identifiers are document-global. Keep authored IDs unchanged on
+  // disk while binding each caption only to its own validated SVG geometry.
+  let useSerial = 0;
+  const isolatedShapes = new WeakSet();
+  runtime.__2byteIsolateSvgUses = function(root) {
+    const owners = new Map();
+    for (const use of root.querySelectorAll('svg use[href]')) {
+      if (isolatedShapes.has(use)) continue;
+      const svg = use.ownerSVGElement;
+      if (!svg) throw new Error('SVG use has no local owner');
+      if (!owners.has(svg)) {
+        const local = new Map();
+        for (const shape of svg.querySelectorAll('defs > path[id], defs > g[id]')) {
+          if (local.has(shape.id)) throw new Error('Duplicate SVG shape');
+          local.set(shape.id, {shape, id: 'wt-instance-' + (++useSerial)});
+        }
+        owners.set(svg, local);
+      }
+      const ref = use.getAttribute('href');
+      const record = ref.startsWith('#') && owners.get(svg).get(ref.slice(1));
+      if (!record) throw new Error('Missing SVG shape inside this caption');
+      record.shape.id = record.id;
+      use.setAttribute('href', '#' + record.id);
+      isolatedShapes.add(use);
+    }
+  };
   // Declarative emphasis matches content, never character positions. The
   // author supplies phrases, but only the host's real cue supplies text.
   runtime.__2byteEmphasisSegments = function(text, raw) {
@@ -164,6 +190,7 @@
     const first=root.firstElementChild;
     const prior=captionReady.get(root);
     if(prior&&prior.first===first)return prior.promise;
+    runtime.__2byteIsolateSvgUses(root);
     root.style.visibility='hidden';
     prepareEmphasis(root);
     prepareMarks(root);
@@ -292,6 +319,53 @@
         row.node.style.width=css.width;row.node.style.maxWidth=css.width;
         row.size=main.size;row.height=main.height;
       }
+      // Fit the shared illustration only once, after fonts and text have settled.
+      // Keep the cue intact. A measured gap is permitted only at a real word break.
+      const stage=root.querySelector('.mg-scene');
+      if(stage && stage.querySelector('.mg-main') && stage.querySelector('.mg-rig')){
+        const main=records.find(r=>r.node.closest('.mg-main'));
+        const sub=stage.querySelector('.mg-sub');
+        if(main && sub){
+          const unit=Math.min(stage.clientWidth/1920,stage.clientHeight/1080);
+          const text=main.node.textContent.trim();
+          const line=parseFloat(getComputedStyle(main.node).lineHeight);
+          const lines=Math.max(1,Math.round(main.node.offsetHeight/line));
+          const words=text.split(/\s+/u);
+          const glyphs=Array.from(main.node.querySelectorAll('.wt-w'));
+          const split=words.length===2 ? Array.from(words[0]).length : -1;
+          let joined=false;
+          if(stage.classList.contains('mg-bridge') && lines===1 && !text.includes('\n')
+              && glyphs.length<=18 && glyphs[split] && main.node.offsetWidth+unit*450<available){
+            const right=glyphs[split].getBoundingClientRect().left;
+            const center=main.node.getBoundingClientRect().left+main.node.getBoundingClientRect().width/2;
+            if(Math.abs(right-center)<75*unit){
+              const gap=unit*428;
+              for(const row of records.filter(row=>stage.contains(row.node))){
+                const part=row.node.querySelectorAll('.wt-w')[split];
+                if(part){
+                  part.style.marginLeft=gap+'px';
+                  row.node.style.width='max-content';
+                  row.node.style.maxWidth=available+'px';
+                }
+              }
+              joined=true;
+              stage.style.setProperty('--lift','0');
+              stage.style.setProperty('--extent','.77');
+              stage.querySelector('.mg-rig').style.left='calc(50% + '+(right-center)+'px)';
+            }
+          }
+          // Translation is separately typeset, below the actual body, even on two lines.
+          const safeEnd=stage.clientHeight*.95;
+          const offset=joined ? unit*192 : main.node.offsetHeight*.5+unit*8;
+          sub.style.top='calc(50% + '+offset+'px)';
+          const top=Math.min(stage.clientHeight*.74,safeEnd-offset-sub.offsetHeight);
+          stage.style.setProperty('--top',Math.max(stage.clientHeight*.36,top)+'px');
+          if(!joined && lines>1){
+            stage.style.setProperty('--lift',String(-117-main.node.offsetHeight*.5/Math.max(.01,unit)));
+            stage.style.setProperty('--extent','.84');
+          }
+        }
+      }
       // Resolve once behind the font barrier, never during playback ticks.
       // A Range reports actual rendered line boxes, including per-word spans.
       for(const row of records){
@@ -385,12 +459,20 @@
         duration: row.finite ? row.duration*scale : row.duration});
     }
   };
+  // Frame numbers select the sample time, not the boundaries of an authored cue.
+  runtime.__2byteCueTime = (nowMs, cue) => ({
+    localMs: nowMs - cue.startMs + (cue.localOffsetMs || 0),
+    durationMs: cue.cueDurationMs ?? (cue.endMs - cue.startMs),
+  });
+  const activeSeek = new WeakMap();
   runtime.__2byteDriveAnimations = async function (root, timeMs) {
     if (!root) return 0;
+    const turn = (activeSeek.get(root) || 0) + 1;
+    activeSeek.set(root, turn);
     const motion=runtime.__2byteSeekMotion?.(root,timeMs);
     if(motion!=null)return motion;
     const scope=root.closest('.wt-scope');
-    const rawDuration=scope ? getComputedStyle(scope).getPropertyValue('--wt-dur').trim() : '';
+    const rawDuration=scope && root.classList.contains('wt-cue') ? getComputedStyle(scope).getPropertyValue('--wt-dur').trim() : '';
     const cueDuration=(parseFloat(rawDuration)||0)*(/ms$/.test(rawDuration)?1:1000);
     // The same explicit local clock drives legacy CSS and the exported page.
     // Sub-100ms cues use a stable hold; no invented per-character timings.
@@ -411,6 +493,7 @@
             await Promise.all(animations.map(animation=>animation.ready.catch(error=>{
               if(error.name!=='AbortError')throw error;
             })));
+            if (activeSeek.get(root) !== turn) return 0;
             const current=root.getAnimations({subtree:true});
             if(current.length!==animations.length || current.some((animation,i)=>animation!==animations[i] || animation.pending))continue;
             if(root.classList.contains('wt-cue')){

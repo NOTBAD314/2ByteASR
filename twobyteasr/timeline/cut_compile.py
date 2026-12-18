@@ -255,6 +255,21 @@ def _text_layer(size, text, *, font_px, color, stroke=True, plate=None, pos=(.5,
     return clean(layer)
 
 
+def _title_preset(layer, item, length):
+    """A title's ``style`` (a one-click look of the text card) and ``anim`` (a one-click entrance), as the
+    text card makes them, so they stay editable there; ``color`` still wins over the look's fill."""
+    from . import text_presets as tp
+    look, anim = cs.title_look(item.get('style')), cs.title_anim(item.get('anim'))
+    if look:
+        layer = tp.apply_look(layer, look)
+        if item.get('color'):
+            layer['doc']['paint']['fill'].update(color=item['color'], gradient=None)
+    if anim:
+        start, end = tp.default_span(layer, anim, 0, 0, length)
+        layer = tp.apply_anim(layer, anim, start, end)
+    return layer
+
+
 def _box_layer(size, rect, color, width):
     from .content_shapes import clean, new_item
     w, h = size
@@ -372,8 +387,9 @@ def place(working, sheet, lay, identities, *, generated_dir=None, previous_ids=(
                                         plate=dict(color='#1c1c1e', opacity=.88, pad_x=30., pad_y=18., r=14.))
                 else:
                     font = (item.get('size') or 96) * item['scale']
-                    layer = _text_layer(size, item['text'], font_px=font, color=item.get('color') or '#ffffff',
-                                        pos=item['pos'])
+                    layer = _title_preset(_text_layer(size, item['text'], font_px=font,
+                                                      color=item.get('color') or '#ffffff', pos=item['pos']),
+                                          item, length)
                 clip.effects['contentLayer'] = layer
                 clip.transform.opacity = item['opacity']
             else:
@@ -627,6 +643,23 @@ def _clip_rows(project):
     return rows
 
 
+def _title_read(content, layer):
+    """The look and entrance a title has now on the text card (``{}`` when they are what the sheet says)."""
+    from . import text_presets as tp
+    said = {}
+    try:
+        look = tp.look_of(content)
+        entrances = [item['preset']['kind'] for item in content['doc'].get('animators') or ()
+                     if item.get('preset') and not item['preset'].get('out')]
+    except (KeyError, TypeError, ValueError):
+        return said
+    if look and look != cs.title_look(layer.get('style')):
+        said['style'] = look
+    if entrances and entrances[-1] != cs.title_anim(layer.get('anim')):
+        said['anim'] = entrances[-1]
+    return said
+
+
 def read_back(project, sidecar) -> dict:
     """The sheet as the timeline now says it is: positions, trims, texts and new or removed clips."""
     sheet = copy.deepcopy({k: v for k, v in sidecar.items() if k != 'compiled'})
@@ -706,9 +739,12 @@ def read_back(project, sidecar) -> dict:
             if clip.timeline_in_ms != record['start'] or clip.timeline_out_ms != record['end']:
                 layer['at'] = _seconds(clip.timeline_in_ms - start)
                 layer['dur'] = _seconds(clip.timeline_out_ms - clip.timeline_in_ms)
-            text = ((clip.effects.get('contentLayer') or {}).get('doc') or {}).get('text')
+            content = clip.effects.get('contentLayer') or {}
+            text = (content.get('doc') or {}).get('text')
             if layer.get('kind') in ('title', 'placeholder') and text:
                 layer['text'] = text
+            if layer.get('kind') == 'title' and content.get('doc'):
+                layer.update(_title_read(content, layer))
             asset = assets.get(clip.asset_id)
             if layer.get('kind') == 'image' and asset is not None:
                 layer['media'] = _key_for(asset.canonical_source, media)
@@ -744,8 +780,10 @@ def read_back(project, sidecar) -> dict:
         layer = {'at': _seconds(clip.timeline_in_ms - start), 'dur': _seconds(clip.timeline_out_ms - clip.timeline_in_ms),
                  'origin': 'manual', 'track': track.name}
         if generator.get('kind') == 'text':
-            text = ((clip.effects.get('contentLayer') or {}).get('doc') or {}).get('text') or ''
-            layer.update(kind='title', text=text)
+            content = clip.effects.get('contentLayer') or {}
+            layer.update(kind='title', text=(content.get('doc') or {}).get('text') or '')
+            if content.get('doc'):
+                layer.update(_title_read(content, {}))
         elif generator.get('kind') == 'shape':
             layer.update(kind='box', rect=[.25, .25, .5, .5])
         elif generator:

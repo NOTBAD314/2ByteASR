@@ -10,6 +10,10 @@
       "sha256": "731f22973349404b15a88a99ef3b5dd4104c0965c23b7e485c1f11e84fea99e2"
     },
     {
+      "file": "SourceHanSerifSC-Medium.otf",
+      "sha256": "1d4dc4b757c07034e2412d6edf48f54f94ec7172d4deb3b90a3e4fc9dcb94f5d"
+    },
+    {
       "file": "SourceHanSansSC-Heavy.otf",
       "sha256": "6374b11bc4c2cd4bd7be1a1d64cf5047906c8a6a025c64e023c6792e50ba985e"
     },
@@ -32,6 +36,30 @@
     {
       "file": "JetBrainsMono-Regular.ttf",
       "sha256": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f"
+    },
+    {
+      "file": "ZhuqueFangsong-Regular.woff2",
+      "sha256": "c9868022314ba7f0946c50ec45b4665816e0e6387b58bd6a4ec676d794335bd5"
+    },
+    {
+      "file": "ZCOOLXiaoWei-Regular.woff2",
+      "sha256": "5437bdb559e47847c8c40d1640f4c50957df660eb974115cdaf923b21b2fc8d7"
+    },
+    {
+      "file": "MaShanZheng-Regular.woff2",
+      "sha256": "31563e1b1d107037b3ba46890fd4af7d0bb06d12dc87ab87a53c9757f7cb024a"
+    },
+    {
+      "file": "ZhiMangXing-Regular.woff2",
+      "sha256": "2a66a2291d5ff7aec26e59a062adeb1eeb8791c6c32f4359cf142a15306a0b44"
+    },
+    {
+      "file": "Orbitron-Variable.ttf",
+      "sha256": "f42db2dd16e642258e35782916eceb1dcdbea06fb958d77ad71dc5963587e8fd"
+    },
+    {
+      "file": "Oxanium-Variable.ttf",
+      "sha256": "2ce01d946e1e1ffc8d7eecfffbda8623bedd63eaf811a20488c4b69af45babb0"
     }
   ]
 }

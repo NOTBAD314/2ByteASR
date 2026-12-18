@@ -132,3 +132,19 @@ def test_null_image_is_a_failure_not_a_silent_completed(tmp_path):
         assert key not in cache.completed
         assert cache.attempts.get(key)==1
     finally:cache.close();cache.thread.join(2)
+
+
+def test_still_tile_is_shared_by_metadata_and_cells_and_replaced_when_source_changes(tmp_path):
+    from PIL import Image
+    from twobyteasr.media.animated_gif import frame_metadata, still_tile, _still_tile
+    p = tmp_path / 'photo.jpg'
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new('RGB', (1600, 800), 'red').save(p, exif=exif)
+    assert frame_metadata(p)['height'] == 1600
+    initial = _still_tile.cache_info()
+    a = still_tile(p)
+    assert a[:2] == (36, 72) and still_tile(p) is a
+    assert _still_tile.cache_info().hits == initial.hits + 2
+    Image.new('RGB', (800, 800), 'blue').save(p)
+    assert still_tile(p)[:2] == (72, 72)

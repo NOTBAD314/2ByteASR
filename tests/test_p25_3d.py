@@ -181,7 +181,8 @@ def test_apply_style_speaker(tmp_path, monkeypatch):
 def test_copy_paste_style(tmp_path, monkeypatch):
     app, page = _page(tmp_path, monkeypatch)
     page.project.styles[0].position_x = 300; page.project.styles[1].position_x = 900
-    page.project.cues[0].style_id = "game"; page.select_cue("a"); page._copy_subtitle_style()
+    # Both, as choosing a preset does: the preset a line names is what it is drawn with, and what is copied (2026-12-16).
+    page.project.cues[0].style_id = page.project.cues[0].base_preset_id = "game"; page.select_cue("a"); page._copy_subtitle_style()
     page.select_cue("b"); before = (page.project.cues[1].text, page.project.cues[1].start_ms)
     page._paste_subtitle_style(); app.processEvents()
     style = next(s for s in page.project.styles if s.id == page.project.cues[1].style_id)
