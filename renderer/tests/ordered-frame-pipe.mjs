@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {deliverFrames, writeFrame} from '../src/ordered-frame-pipe.mjs';
+import {batchPolicy, deliverFrames, writeFrame} from '../src/ordered-frame-pipe.mjs';
 
 test('out of order pages cannot start another batch until stdin drains', async () => {
   const stream = new EventEmitter();
@@ -27,3 +27,24 @@ for (const event of ['close','error']) {
     assert.equal(stream.listenerCount('drain'),0);
   });
 }
+
+test('legacy, mixed and scanned glyphs keep their original cadence',()=>{
+  const cue=(version,cueHtml)=>({visual:{webTheme:{motionSpec:{version},cueHtml}}});
+  const art=cue(4,'geo-inlay');
+  assert.equal(batchPolicy([art]).byteBudget,96*1024*1024);
+  for(const sibling of [cue(4,'geo-inscription'),cue(4,'mg-dial'),cue(3,'old'),{}])
+    assert.deepEqual(batchPolicy([art,sibling]),{});
+  assert.deepEqual(batchPolicy([]),{});
+});
+
+test('v4 grows batches after measuring PNG bytes, keeps order and bounds the retry',async()=>{
+  const starts=[], received=[];
+  const frames=Array.from({length:20},(_,i)=>i);
+  await deliverFrames(frames,2,async(batch,emit)=>{
+    starts.push(batch.length);
+    for(const i of batch.slice().reverse())emit(Buffer.alloc(i<3?1:8,i),i);
+  },async (n,b)=>received.push(b[0]),{byteBudget:16});
+  assert.ok(starts[1]>2);
+  assert.deepEqual(received,frames);
+  assert.ok(starts.length<=11);
+});

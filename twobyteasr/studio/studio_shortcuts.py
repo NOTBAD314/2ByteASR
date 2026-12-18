@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import shortcut_registry as registry
+from .palette_key import HOTKEY_ID, VK_PROCESSKEY, WM_HOTKEY, taken_space
 from ..design.presentation import button_role
 from ..i18n import bind_text, tr
 from ..design.typography import emphasis_qss
@@ -126,6 +127,9 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
             if availability is not None and int(msg.wParam) in {0x0007,0x8000,0x8004}:
                 availability.device_changed()
             return False,0
+        if msg.message == WM_HOTKEY and int(msg.wParam) == HOTKEY_ID:
+            self.page.palette_key.pressed()
+            return True, 0
         if msg.message in (0x0101, 0x0105):
             self.page._cancel_frame_step()
             return False, 0
@@ -151,6 +155,8 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
         if user32.GetKeyState(0x5B) & 0x8000 or user32.GetKeyState(0x5C) & 0x8000:
             return False, 0
         virtual_key = int(msg.wParam)
+        if virtual_key == VK_PROCESSKEY and user32.GetKeyState(0x11) & 0x8000 and taken_space(msg):
+            virtual_key = 0x20  # 2026-12-16: an input method took Ctrl+Space (its on / off key)
         if 0x41 <= virtual_key <= 0x5A or 0x30 <= virtual_key <= 0x39:
             key = Qt.Key(virtual_key)
         elif 0x70 <= virtual_key <= 0x7B:

@@ -34,3 +34,48 @@ def test_tool_row_is_on_top_and_switches_tools():
     assert panel.rough_tab_button.isChecked()
     assert panel.rough_cut_bar.isVisible() and not panel.clip_tools.isVisible()
     panel.close()
+
+
+def test_deferred_rough_cut_opens_without_hidden_controls_and_binds_latest_project():
+    from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia
+
+    panel = HighlightAssistantPanel(deferred=True)
+    built = []
+    panel.controls_created = built.append
+    panel.resize(310, 760)
+    panel.set_project_status(None)
+    panel.show()
+    APP.processEvents()
+    assert panel.rough_cut_bar.isVisible() and not panel.controls_ready and not built
+    project = SubtitleProject(media=StudioMedia(path="current.mp4", duration_ms=30000))
+    panel.set_project_status(project)
+    assert not panel.controls_ready
+    panel.pauses_tab_button.click()
+    APP.processEvents()
+    assert panel.pause_area.isVisible() and panel._project is project
+    panel.set_tool("rough")
+    panel.set_tool("clips")
+    APP.processEvents()
+    assert panel.clip_tools.isVisible() and panel.clips_tab_button.isChecked()
+    assert built == [panel]
+    panel.close()
+
+
+def test_deferred_existing_candidates_open_without_an_extra_click():
+    from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia
+    from twobyteasr.timeline.studio_edit_sequence import HighlightCandidate, sequence_of
+
+    project = SubtitleProject(media=StudioMedia(path="current.mp4", duration_ms=30000))
+    sequence_of(project).clip_candidates = [HighlightCandidate(
+        id="first", title="clip", source_path="current.mp4", source_duration_ms=30000,
+        source_in_ms=5000, source_out_ms=13000)]
+    for visible in (True, False):
+        panel = HighlightAssistantPanel(deferred=True)
+        if visible:
+            panel.show()
+        panel.set_project_status(project)
+        panel.show()
+        APP.processEvents()
+        assert panel.controls_ready and panel.results.count() == 1
+        assert panel.clip_tools.isVisible() and panel.clips_tab_button.isChecked()
+        panel.close()

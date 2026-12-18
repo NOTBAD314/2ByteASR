@@ -12,11 +12,17 @@ def register_production_tools(server, call):
     text_ai = {**write, "openWorldHint": True}
 
     @server.tool(annotations=write)
-    def create_media_project(ctx: Context, media_path: str, name: str = "") -> dict:
+    def create_media_project(ctx: Context, media_path: str, name: str = "", subtitles: list[str] | None = None,
+                             style: dict | None = None, theme: dict | str | None = None,
+                             style_id: str = "default") -> dict:
         """Create a new native project for one local media file, without recognition.
+        Optional agent handoff: subtitles (absolute paths of SRT/ASS/VTT… files) become caption tracks; style
+        sets SubtitleStyle fields on style_id and theme puts a web theme on it, as set_caption_style does.
         Requires existing MCP edit permission and library scope. Never discards unsaved edits or overwrites a project.
-        Query returned job_id until terminal before starting another operation."""
-        return call("create_media_project", ctx, media_path=media_path, name=name)
+        Query returned job_id until terminal before starting another operation; the job's handoff field lists
+        the captions and look made and their warnings."""
+        return call("create_media_project", ctx, media_path=media_path, name=name, subtitles=subtitles,
+                    style=style, theme=theme, style_id=style_id)
 
     @server.tool(annotations=write)
     def open_project(ctx: Context, project_path: str) -> dict:

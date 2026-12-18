@@ -14,7 +14,17 @@ import threading
 import uuid
 import time
 import traceback
-import time
+import queue
+import re
+
+STREAM_BYTES = 4 * 1024 * 1024
+EVENT_BYTES = 16 * 1024 * 1024
+_LOG_FILE = re.compile(
+    r'manifest\.json|(?:processes|renderer-children)\.jsonl|'
+    r'\d+\.(?:(?:stdout|stderr)\.log|encoding\.jsonl)|'
+    r'(?:process-)?\d+(?:\.\d+)*\.filter_complex\.txt'
+)
+
 
 _CURRENT = ContextVar('studio_export_log', default=None)
 
@@ -55,6 +65,9 @@ class ExportRunLog:
         # A log name is an internal identifier, never an arbitrary user path.
         identity = ''.join(c for c in str(context['job_id']) if c.isalnum() or c in '-_')[:100]
         root = Path(os.environ.get('TWOBYTEASR_EXPORT_LOG_ROOT') or studio_data_root() / 'logs' / 'exports')
+        self._managed = not os.environ.get('TWOBYTEASR_EXPORT_LOG_ROOT')
+        self._event_bytes = 0
+        self._dropped_events = 0
         self.path = root / (identity or uuid.uuid4().hex) / uuid.uuid4().hex
         self.path.mkdir(parents=True, exist_ok=True)
         context['diagnostics_path'] = str(self.path)
@@ -98,9 +111,14 @@ class ExportRunLog:
         from ..providers.provider_diagnostics import redact_diagnostics
         record = dict(timestamp=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
             job_id=self.job.export_context['job_id'], monotonic_seconds=time.monotonic()-self._started, event=event, payload=payload)
-        with self._lock, (self.path / 'processes.jsonl').open('a', encoding='utf-8') as stream:
-            stream.write(json.dumps(redact_diagnostics(record), ensure_ascii=False) + '\n')
-            stream.flush()
+        data = (json.dumps(redact_diagnostics(record), ensure_ascii=False) + '\n').encode('utf8')
+        with self._lock:
+            if self._event_bytes + len(data) > EVENT_BYTES:
+                self._dropped_events += 1
+                return
+            with (self.path / 'processes.jsonl').open('ab') as stream:
+                stream.write(data)
+            self._event_bytes += len(data)
 
     def process_started(self, command, purpose, process, cwd=None, redirected=None,
                         capture_stdout=True, stderr_merged=False):
@@ -203,9 +221,21 @@ class ExportRunLog:
         self.manifest.update(failure=failure, published=bool(self.job.completion_metadata.get('output_path')))
         if self.job.export_context.get('preview_warning'):
             self.manifest['preview_warning'] = self.job.export_context['preview_warning']
-        self._save_manifest()
         self.note('job_finished', dict(error_type=type(error).__name__ if error else None,
             failure=failure, published=self.manifest['published']))
+        self.manifest.update(dropped_log_chunks=sum(log.dropped_chunks for log in self._process_logs),
+                             dropped_log_events=self._dropped_events,
+                             log_write_errors=sum(bool(log.write_error) for log in self._process_logs))
+        self._save_manifest()
+        # Register only closed diagnostics created by this job. Custom roots belong to the caller.
+        if self._managed and all(not log._active for log in self._process_logs):
+            from ..storage.storage_service import register_cache
+            try:
+                for path in self.path.iterdir():
+                    if _LOG_FILE.fullmatch(path.name) and not path.is_symlink() and path.is_file():
+                        register_cache(path, 'log', producer='studio_export_log')
+            except OSError:
+                pass  # Accounting cannot turn an already published export into a failure.
 
 
 class ProcessLog:
@@ -213,6 +243,12 @@ class ProcessLog:
         self.owner, self.identity, self.redirected = owner, identity, redirected
         self.capture_stdout = capture_stdout
         self._streams = {}
+        self._queue = queue.Queue(maxsize=1024)
+        self._writer = None
+        self._guard = threading.Lock()
+        self._bytes = {}
+        self._active = False
+        self._written = {}
         self._finished = False
         self.observer = None
         self._exited = False
@@ -225,40 +261,88 @@ class ProcessLog:
             return
         if channel == 'stdout' and not self.capture_stdout:
             return  # Raw video/PCM/image pixels are media payload, never diagnostics.
-        from ..providers.provider_diagnostics import redact_diagnostics
         text = value.decode('utf-8', errors='replace') if isinstance(value, bytes) else str(value)
-        if channel=='stdout' and self.observer:self.observer.feed(text)
-        text = redact_diagnostics(text)
-        with self.owner._lock:
-            if self._finished:
-                with (self.owner.path / f'{self.identity}.{channel}.log').open('a', encoding='utf8') as stream:
-                    stream.write(text)
+        if channel == 'stdout' and self.observer:
+            self.observer.feed(text)
+        # Pipe readers must keep draining when the disk is slow. Drop whole chunks,
+        # never split a secret before redaction. Bound queued bytes as well as count.
+        size = len(text.encode('utf8'))
+        with self._guard:
+            used = self._bytes.get(channel, 0)
+            if self._finished or used + size > STREAM_BYTES or self._queue.full():
+                self.dropped_chunks += 1
                 return
-            stream = self._streams.get(channel)
-            if stream is None:
-                stream = (self.owner.path / f'{self.identity}.{channel}.log').open('a', encoding='utf8')
-                self._streams[channel] = stream
-            stream.write(text)
-            stream.flush()
+            self._bytes[channel] = used + size
+            self._queue.put_nowait((channel, text))
+            if not self._active:
+                self._active = True
+                self._writer = threading.Thread(target=self._write_buffers, name='export-log', daemon=True)
+                self._writer.start()
 
-    def close_channel(self, channel):
-        with self.owner._lock:
-            stream = self._streams.pop(channel, None)
-            if stream is not None:
-                stream.close()
+    def _write_buffers(self):
+        from ..providers.provider_diagnostics import redact_diagnostics
+        while True:
+            try:
+                item = self._queue.get(timeout=.2)
+            except queue.Empty:
+                item = None
+            if item is None:
+                # Release handles and threads between bursts. A late reader may
+                # enqueue more output while the process is already exiting.
+                for stream in self._streams.values():
+                    try:
+                        stream.close()
+                    except OSError as exc:
+                        self.write_error = type(exc).__name__
+                self._streams.clear()
+                with self._guard:
+                    if self._queue.empty():
+                        self._active = False
+                        return
+                continue
+            if isinstance(item, threading.Event):
+                item.set()
+                continue
+            channel, text = item
+            try:
+                data = redact_diagnostics(text).encode('utf8')
+                total = self._written.get(channel, 0) + len(data)
+                if total > STREAM_BYTES:
+                    self.dropped_chunks += 1
+                    continue
+                stream = self._streams.get(channel)
+                if stream is None:
+                    stream = (self.owner.path / f'{self.identity}.{channel}.log').open('ab')
+                    self._streams[channel] = stream
+                stream.write(data)
+                stream.flush()
+                self._written[channel] = total
+            except (OSError, ValueError, RecursionError) as exc:
+                self.write_error = type(exc).__name__
+                self.dropped_chunks += 1
 
     def flush(self):
-        with self.owner._lock:
-            for stream in self._streams.values():stream.flush()
+        with self._guard:
+            if not self._active or self._queue.full():
+                return
+            mark = threading.Event()
+            self._queue.put_nowait(mark)
+        if not mark.wait(timeout=1):
+            self.write_error = 'flush_timeout'
 
     def finish(self):
-        if self.observer:self.observer.close()
-        # Acquire once; never call another lock-taking method from this block.
-        with self.owner._lock:
-            for stream in self._streams.values():
-                stream.close()
-            self._streams.clear()
+        if self.observer:
+            self.observer.close()
+        with self._guard:
+            if self._finished:
+                return
             self._finished = True
+            if self._active and not self._queue.full():
+                self._queue.put_nowait(None)
+        if self._writer is not None:
+            self._writer.join(timeout=3)
+            if self._writer.is_alive():
+                self.write_error = 'writer_timeout'
 
     def exited(self, code):
         self._exited=True
@@ -266,9 +350,17 @@ class ProcessLog:
         # File redirects (FFV1/decode) are copied before their temp directories disappear.
         for channel, filename in self.redirected.items():
             try:
-                self.output(channel, Path(filename).read_bytes())
+                if channel == 'stdout' and not self.capture_stdout:
+                    continue
+                with Path(filename).open('rb') as stream:
+                    data = stream.read(STREAM_BYTES + 1)
+                    if len(data) > STREAM_BYTES:
+                        self.dropped_chunks += 1
+                        data = data[:STREAM_BYTES].rpartition(b'\n')[0]
+                    self.output(channel, data)
             except (OSError, TypeError):
                 pass
+        self.flush()
         self.owner.note('process_exited', dict(process_id=self.identity, phase='exit', returncode=code, elapsed_seconds=time.monotonic()-self._started))
 
 
@@ -281,26 +373,18 @@ class LoggedPipe:
         return self
 
     def __next__(self):
-        try:
-            value = next(self.stream)
-        except StopIteration:
-            self.log.close_channel(self.channel)
-            raise
+        value = next(self.stream)
         self.log.output(self.channel, value)
         return value
 
     def readline(self, *args, **kwargs):
         value = self.stream.readline(*args, **kwargs)
         self.log.output(self.channel, value)
-        if not value:
-            self.log.close_channel(self.channel)
         return value
 
     def read(self, *args, **kwargs):
         value = self.stream.read(*args, **kwargs)
         self.log.output(self.channel, value)
-        if not value or not args and not kwargs:
-            self.log.close_channel(self.channel)
         return value
 
     def __getattr__(self, name):

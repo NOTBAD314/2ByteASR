@@ -138,15 +138,19 @@ class LookModel:
         return json.dumps(self.answer, ensure_ascii=False)
 
 
+DRAWN = "<svg viewBox='0 0 40 40'><rect width='40' height='40' fill='#225588'/><circle cx='20' cy='20' r='12' fill='#ffcc33'/></svg>"
 ANSWER = dict(candidates=[
-    dict(name='霓虹闪电', note='斜切条纹', look=dict(shape='slant', fill='stripes', played='#00e5ff', glow=80)),
-    dict(name='霓虹闪电', note='同名第二套', look=dict(shape='arrow', played='#ff3df2')),
+    dict(name='霓虹闪电', note='斜切条纹', look=dict(shape='slant', track_svg=DRAWN, played='#00e5ff', glow=80)),
+    dict(name='霓虹闪电', note='同名第二套', look=dict(shape='arrow', track_svg=DRAWN, played='#ff3df2')),
     dict(name='坏的', look='not a look'),
     dict(name='赛博细线', note='细线', look=dict(height=4, title_mode='current'))])
 
 
-def test_three_ai_looks_are_checked_and_a_reference_picture_travels(monkeypatch):
+def test_three_ai_looks_are_checked_and_a_reference_picture_travels(monkeypatch, tmp_path):
+    from functools import partial
     from twobyteasr.studio import chapter_bar_ai
+    monkeypatch.setattr(chapter_bar_ai, 'design_looks',
+                        partial(chapter_bar_ai.design_looks, folder=tmp_path, effort='high'))
     model = LookModel(ANSWER)
     found = chapter_bar_ai.design_looks('热血游戏实况', titles=['开场', '装 CPU 散热'], provider=model)
     assert [name for name, _note, _values in found] == ['霓虹闪电', '霓虹闪电2']   # the broken one is dropped; at most 3
@@ -699,3 +703,108 @@ def test_the_card_opens_the_wizard_and_alt_c_is_its_key():
     finally:
         page.deleteLater()
         app.processEvents()
+
+
+# ---------------------------------------------------------------- 2026-12-14 user report: reference picture → error, 兔白 in a 哆啦A梦 look
+
+LOOK = dict(shape='round', played='#1e90ff', playhead='capsule', track_svg=DRAWN)
+
+
+def test_wordy_and_fenced_answers_still_give_the_looks():
+    """A model that drops the JSON mode (some endpoints do when a picture goes along) writes words around
+    its JSON, a fenced block per look, trailing commas or its own list key: every look in it is kept."""
+    from twobyteasr.studio import chapter_bar_ai
+    one = lambda name: json.dumps(dict(name=name, note='说明', look=LOOK), ensure_ascii=False)
+    answers = {
+        'words around': '好的，下面是三套设计：\n' + json.dumps({'candidates': [json.loads(one('甲'))]}, ensure_ascii=False)
+                        + '\n希望你喜欢 {笑}',
+        'block per look': '方案一：\n```json\n' + one('甲') + '\n```\n方案二：\n```json\n' + one('乙') + '\n```\n'
+                          '方案三：\n```\n' + one('丙') + '\n```',
+        'objects in prose': '第一套 ' + one('甲') + ' 第二套 ' + one('乙') + ' 第三套 ' + one('丙'),
+        'trailing commas': '{"candidates": [{"name": "甲", "look": {"shape": "round", "played": "#1e90ff",},},]}',
+        'bare list': '[' + one('甲') + ',' + one('乙') + ']',
+        'own list key': json.dumps({'designs': [json.loads(one('甲')), json.loads(one('乙'))]}, ensure_ascii=False),
+        'named looks': json.dumps({'方案一': json.loads(one('甲')), '方案二': json.loads(one('乙'))}, ensure_ascii=False),
+    }
+    expected = {'words around': ['甲'], 'block per look': ['甲', '乙', '丙'], 'objects in prose': ['甲', '乙', '丙'],
+                'trailing commas': ['甲'], 'bare list': ['甲', '乙'], 'own list key': ['甲', '乙'],
+                'named looks': ['甲', '乙']}
+    for kind, raw in answers.items():
+        found = chapter_bar_ai.parse_designs(raw)
+        assert [name for name, _note, _values in found] == expected[kind], kind
+        assert found[0][2]['played'] == '#1e90ff' and found[0][2]['shape'] == 'round', kind
+    with pytest.raises(chapter_bar_ai.LookDesignError, match='一段话'):
+        chapter_bar_ai.parse_designs('抱歉，我没法看这张图。')
+
+
+def test_the_reference_picture_can_be_the_playhead_and_bunny_only_when_asked(tmp_path, monkeypatch):
+    from functools import partial
+    from twobyteasr.studio import chapter_bar_ai
+    monkeypatch.setattr(chapter_bar_ai, 'design_looks',
+                        partial(chapter_bar_ai.design_looks, folder=tmp_path / 'drawn', effort='high'))
+    picture = QImage(1200, 900, QImage.Format.Format_ARGB32)
+    picture.fill(QColor('#ff8a1e'))
+    kept = chapter_bar_ai.reference_of(picture, can_see=False, folder=tmp_path / 'chapter-bar')
+    path = kept['path']
+    assert path and QImage(path).width() == chapter_bar_ai.PLAYHEAD_SIDE and QImage(path).height() == 384
+    assert chapter_bar_ai.reference_of(picture, can_see=False, folder=tmp_path / 'chapter-bar')['path'] == path
+    assert len(list((tmp_path / 'chapter-bar').iterdir())) == 1          # the same picture is kept once
+
+    answer = dict(candidates=[
+        dict(name='机器人头', note='天蓝胶囊+参考图播放头', look=dict(LOOK, playhead='image', playhead_image='reference')),
+        dict(name='铃铛圆珠', note='天蓝圆珠，兔白头像行走', look=dict(LOOK, playhead='image', playhead_image='builtin:bunny')),
+        dict(name='细线', note='细线', look=dict(LOOK, playhead='image', playhead_image='C:/evil.png')),
+        dict(name='橙块', note='圆角橙灰分段，机器人兔头作播放头', look=dict(LOOK, playhead='image', playhead_image='builtin:bunny'))])
+    model = LookModel(answer)
+    found = chapter_bar_ai.design_looks('以橙色机器人为主题，用参考图当播放头', reference=kept, provider=model)
+    looks = {name: (note, values) for name, note, values in found}
+    assert looks['机器人头'][1]['playhead'] == 'image' and looks['机器人头'][1]['playhead_image'] == path
+    # 兔白 was not asked for: her face becomes the reference picture, and the note stops talking about her
+    assert looks['铃铛圆珠'][1]['playhead_image'] == path and looks['铃铛圆珠'][0] == '天蓝圆珠'
+    assert looks['细线'][1]['playhead'] == 'dot' and looks['细线'][1]['playhead_image'] == ''
+    assert '橙块' not in looks                                           # at most three candidates
+    note = chapter_bar_ai.parse_designs(json.dumps(dict(candidates=answer['candidates'][3:]), ensure_ascii=False),
+                                        reference_path=path, bunny_ok=False)[0][1]
+    assert note == '圆角橙灰分段'                                        # a live DeepSeek note said 「兔头」
+    payload = json.loads(model.messages[1]['content'])
+    assert 'reference' in payload['参考图能当播放头']
+    assert 'reference' in model.kwargs['json_schema']['properties']['candidates']['items']['properties']['look'][
+        'properties']['playhead_image']['enum']
+    assert '只回一个 JSON 对象' in model.messages[0]['content'] and '只在用户点名要兔白时用' in model.messages[0]['content']
+
+    # no reference picture: "reference" and an unasked 兔白 both fall back to a dot
+    found = chapter_bar_ai.design_looks('哆啦A梦配色', provider=LookModel(answer))
+    assert [values['playhead'] for _name, _note, values in found] == ['dot', 'dot', 'dot']
+    # asked for 兔白: she stays
+    found = chapter_bar_ai.design_looks('兔白在条上走', provider=LookModel(answer))
+    assert found[1][2]['playhead_image'] == 'builtin:bunny' and '兔白' in found[1][1]
+
+
+def test_wizard_still_has_the_same_video_graph_without_reading_caption_history():
+    from twobyteasr.exports.video_export import capture_video_graph
+    from twobyteasr.projects.project_snapshot import document_snapshot, video_frame_snapshot
+
+    class IndexedState(dict):
+        def __getitem__(self, key):
+            assert key not in ("caption_timeline", "editor_branch_journal_v1")
+            return super().__getitem__(key)
+
+    page = _page()
+    project = page.project
+    project.studio_state.update(chapter_bar=bar.normalized(dict(enabled=True, chapters=CHAPTERS)),
+                                caption_timeline={"instances": {}}, editor_branch_journal_v1={"nodes": []})
+    project.generation_metadata["translations"] = {"c1": "line"}
+    project.asr_evidence["line"] = {"words": []}
+    full = document_snapshot(project)
+    expected = capture_video_graph(document_snapshot(project, cues=[]))
+    project.studio_state = IndexedState(project.studio_state)
+    frame = video_frame_snapshot(project)
+    assert capture_video_graph(frame) == expected
+    assert not frame.cues and not frame.asr_evidence and "translations" not in frame.generation_metadata
+    assert full.cues and full.asr_evidence and full.generation_metadata["translations"]["c1"] == "line"
+    frame.studio_state["chapter_bar"]["chapters"].clear()
+    assert project.studio_state["chapter_bar"]["chapters"]
+    project._studio_state_runtime = SimpleNamespace(_active=object())
+    with pytest.raises(RuntimeError):
+        video_frame_snapshot(project)
+    page.deleteLater()

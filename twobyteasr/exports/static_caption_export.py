@@ -311,7 +311,14 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         encoder=select_encoder(ffmpeg,job.settings)
         if not native.cues:
             from .static_caption_cuda import attempt
-            result = attempt(job, ffmpeg, sparse, encoder, width, height, fps, duration, progress, cancelled, trace)
+            result = None
+            if job.direct_video_graph:
+                from dataclasses import replace
+                from .transition_cuda import attempt as try_device
+                proposed = replace(job, ass_path='', settings=replace(job.settings,width=width,height=height,fps=fps,encoder=encoder))
+                result = try_device(ffmpeg,proposed,progress=progress,cancelled=cancelled,trace=trace,sparse=sparse)
+            if result is None:
+                result = attempt(job, ffmpeg, sparse, encoder, width, height, fps, duration, progress, cancelled, trace)
             if result is not None:
                 from .export_run_log import note_export
                 timings.update(wall=time.perf_counter()-started, encoder=encoder, temporary_png_bytes=total_png)
@@ -320,6 +327,19 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                 return result
         else:
             job.completion_metadata['caption_route'] = dict(route='cpu', reason='mixed')
+        from dataclasses import replace
+        from .static_caption_fallback import attempt as parallel_cpu, thread_budget
+        effective = replace(job, settings=replace(job.settings, width=width, height=height,
+                            fps=fps, encoder=encoder), duration_seconds=duration)
+        encode_start = time.perf_counter()
+        result = parallel_cpu(effective, ffmpeg, sparse, native_filter, progress, cancelled, trace)
+        if result is not None:
+            from .export_run_log import note_export
+            timings.update(wall=time.perf_counter()-started, encoder=encoder,
+                           parallel_total=time.perf_counter()-encode_start, temporary_png_bytes=total_png)
+            note_export('static_caption_timings', timings)
+            notify_after_publication(job, trace, 'static_caption_timings', timings)
+            return result
         layers=[sparse]
         box=sparse['bounds']
         inputs=caption_input(sparse)
@@ -328,13 +348,13 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         from .caption_composite_region import append_region_overlay
         base=append_region_overlay(filters,base,label,bounds=box,width=width,height=height,
             pixel_format=job.settings.pixel_format,tag='captioned')
-        command=[str(ffmpeg),'-hide_banner','-loglevel','level+info','-xerror','-y','-benchmark','-filter_complex_threads','2']
+        command=[str(ffmpeg),'-hide_banner','-loglevel','level+info','-xerror','-y','-benchmark']
         if job.direct_video_graph:
-            from dataclasses import replace
             from .export_filtergraph import compile_video_filtergraph
-            effective=replace(job,settings=replace(job.settings,width=width,height=height))
             command+=compile_video_filtergraph(ffmpeg,effective,'null',caption_overlays=layers,caption_filter=native_filter)
         else:
+            filters_n, decoder_n = thread_budget()
+            command += ['-filter_complex_threads', str(filters_n), '-threads', str(decoder_n)]
             if start>0 and not job.composition_resolved:command+=['-ss',f'{start:.9f}']
             from .video_export import composed_input_args
             media_args, audio_map = composed_input_args(job, inputs)

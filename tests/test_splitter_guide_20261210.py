@@ -159,6 +159,20 @@ def test_a_release_elsewhere_puts_the_divider_where_the_line_is(drag):
     splitter.close()
 
 
+def test_switching_to_another_app_ends_the_drag(drag, monkeypatch):
+    """PySide hands the state change over as a plain QEvent: the state itself is the application's to ask."""
+    splitter = _splitter()
+    drag.watch(splitter)
+    before = splitter.sizes()
+    _drag(splitter.handle(1), [40], release=False)
+    for state, shown in ((Qt.ApplicationState.ApplicationActive, True), (Qt.ApplicationState.ApplicationInactive, False)):
+        monkeypatch.setattr(QApplication, 'applicationState', staticmethod(lambda state=state: state))
+        QApplication.sendEvent(APP, QEvent(QEvent.Type.ApplicationStateChange))
+        assert drag.guiding() is shown
+    assert splitter.sizes()[0] == before[0] + 40, 'it lands where the line was'
+    splitter.close()
+
+
 def test_the_drag_stays_active_until_release_however_slow(drag):
     from PySide6.QtTest import QTest
     from twobyteasr.studio.splitter_drag import SETTLE_MS

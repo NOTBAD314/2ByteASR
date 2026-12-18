@@ -480,8 +480,9 @@ def _set_combo_item_enabled(combo, row, enabled):
     return bool(model.setData(index, flags.value, int(Qt.ItemDataRole.UserRole)-1))
 
 
-def populate_available_asr_choices(primary, review, timeline, settings, root=APP_ROOT, *, installed=None):
-    """Populate selectors from complete local installs, never from catalog claims."""
+def populate_available_asr_choices(primary, review, timeline, settings, root=APP_ROOT, *, installed=None,
+                                   scan_status=""):
+    """Only confirmed installs are selectable. Keep an unchecked saved row disabled."""
     from ..local_models.model_workshop import MODELS, model_platform_available
     unavailable_backends = {backend for model in MODELS if not model_platform_available(model)
                             for _role, backend in model.adapter_bindings}
@@ -497,6 +498,9 @@ def populate_available_asr_choices(primary, review, timeline, settings, root=APP
         rows=[]
         for label,value,required in local_choices:
             if value == 'haas_native' and desired.get('primary_asr_backend') != 'haas_ja':
+                continue
+            if scan_status and value == wanted and value not in unavailable_backends:
+                rows.append((label + " · " + tr(scan_status), value, False))
                 continue
             if value == 'haas_ja':
                 from ..local_models.haas_preparation import readiness
@@ -571,8 +575,11 @@ def _language_preflight_values(values: dict, spoken: str, settings: dict) -> dic
     return result
 
 
-def missing_selected_local_models(values: dict, root=APP_ROOT, *, models=None) -> tuple[str, ...]:
-    installed = sys.modules[__name__].installed_model_keys(Path(root))
+def missing_selected_local_models(values: dict, root=APP_ROOT, *, models=None) -> tuple[str, ...] | None:
+    """None means the selected local model has not been scanned yet."""
+    from ..local_models.model_status_cache import cached_registry, registry_is_current
+    registry = cached_registry(root)
+    installed = None
     requirements = {
         "primary": {value: required for _label, value, required in PRIMARY_MODEL_CHOICES},
         "review": {value: required for _label, value, required in REVIEW_MODEL_CHOICES},
@@ -586,20 +593,37 @@ def missing_selected_local_models(values: dict, root=APP_ROOT, *, models=None) -
     labels = {"primary": "主力转写", "review": "文字复核", "timeline": "字幕时间轴"}
     missing = []
     for role, selected in selections.items():
-        if role == 'timeline' and models is not None:
-            from ..local_models.alignment_readiness import qwen_task_snapshot
-            from ..local_models.model_status_cache import cached_registry
-            snapshot = qwen_task_snapshot(cached_registry(root), models, selected)
-            if snapshot is not None:
-                if not snapshot.get('ready'):
-                    missing.append(f"字幕时间轴：{snapshot.get('label', 'Qwen3 对齐')}（{snapshot['reason']}）")
-                continue
         required = requirements[role].get(selected, set())
         if selected == 'haas_ja':
-            from ..local_models.haas_preparation import readiness
             from ..recognition.haas_backend import configuration
             config = configuration({'models': models or values})
             required = {config.model_key}
+        if models is not None:
+            if role == 'timeline':
+                from ..local_models.alignment_readiness import qwen_task_snapshot
+                snapshot = qwen_task_snapshot(registry, models, selected)
+                if snapshot is not None:
+                    if (registry is None or not registry_is_current(root, registry)
+                            or snapshot.get('state') == 'checking'
+                            or (snapshot.get('state') == 'experiment_unready'
+                                and 'qwen_ultra_head' in registry.pending_keys)):
+                        return None
+                    if not snapshot.get('ready'):
+                        missing.append(f"字幕时间轴：{snapshot.get('label', 'Qwen3 对齐')}（{snapshot['reason']}）")
+                    continue
+            if not required:
+                continue
+            if registry is None or not registry_is_current(root, registry) or not required.isdisjoint(registry.pending_keys):
+                return None
+            if getattr(registry, 'error', ''):
+                return ("无法读取本地模型状态，请到模型工坊重新检查",)
+        if not required:
+            continue
+        if installed is None:
+            installed = (set(registry.installed_keys()) if models is not None else
+                         sys.modules[__name__].installed_model_keys(Path(root)))
+        if selected == 'haas_ja':
+            from ..local_models.haas_preparation import readiness
             if required <= installed and readiness(config) != 'installed':
                 missing.append(f"{labels[role]}：Haas CrispASR {config.device.upper()} 尚未通過工坊驗證")
         absent = sorted(required - installed)
@@ -834,6 +858,7 @@ def persist_ai_configuration(
     dry_run: bool = False,
     prefer_arabic_numbers: bool | None = None,
     local_without_key: bool = False,
+    vision: dict | None = None,
 ) -> dict:
     """Validate and persist AI form values without requiring a subtitle run.
 
@@ -901,6 +926,9 @@ def persist_ai_configuration(
         "group_model": group["model"],
         "group_base_url": group["base_url"],
     }
+    if vision is not None:
+        from .vision_settings_ui import FIELDS
+        models.update({field: vision[field] for field in FIELDS if field in vision})
     # Active service + per-provider profile: the profile store is the single
     # source of truth for provider endpoint state; the flat fields above are
     # the resolved active view consumed by the request path. In unified mode
@@ -1150,7 +1178,7 @@ def _bind_home_shortcuts(window, owner):
     """Home keys from the shared registry: start, choose media, search (2026-10-13).
 
     The shortcuts belong to the home action bar, which is only visible on
-    the home page, so Studio keys such as Ctrl+P (万能秒搜) stay with Studio.
+    the home page, so Studio keeps its own use of the same keys.
     """
     from PySide6.QtGui import QShortcut
     from ..studio import shortcut_registry as keys
@@ -1194,6 +1222,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
     # 2026-10-13: background results for the home "现在先做什么" card and the example project.
     _completion_loaded = Signal(object)
     _home_cover_ready = Signal(str, str)
+    _home_registry_ready = Signal(object)
     _onboarding_facts_ready = Signal(object)
     _sample_ready = Signal(object)
 
@@ -1205,6 +1234,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         from ..design.native_surfaces import isolate_native_children
         isolate_native_children()
         self._completion_loaded.connect(self._completion_received)
+        self._home_registry_ready.connect(self._home_registry_received, Qt.ConnectionType.QueuedConnection)
         self._onboarding_facts_ready.connect(self._onboarding_facts_received)
         self._sample_ready.connect(self._sample_project_ready)
         self._workshop_page_instance = None
@@ -2036,6 +2066,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if completion and self.__dict__.get('_completion_preview_dirty',False):
             self._flush_pending_completion_preview(force=True)
         self._update_bottom_bar_visibility(index)
+        if any(self.__dict__.get(key) is not None for key in ('_bunny_chat', '_bunny_chat_pending', '_bunny_resident')):
+            from .bunny_resident import refresh_visibility
+            refresh_visibility(self, navigation=True)
 
     def _prepare_page_presentation(self, current):
         language = getattr(self, "_ui_language", current_language())
@@ -2622,6 +2655,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             session.on_reveal = self._reveal_prepared_studio
             session.view.painted.connect(self._loading_surface_painted)
             session.view.geometry_changed.connect(self._queue_hidden_studio_geometry)
+            session.view.part_source = self._loading_part
             # Compatibility name for instrumentation, never a separate page.
             self._studio_entry_loading = session.view
             self._studio_entry_status = session.view.label
@@ -2634,11 +2668,15 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if studio is not None:
             session.attach_surface(studio.video)
         if not session.active or session.path != target:
+            from ..design.transitions import pressed_rect
+            # 2026-12-18 (user: 「新建工程」 at the top right still opened from the left): the workbench
+            # comes from what was clicked, whichever way led here.
+            session.view.motion_origin = options.get('motion_origin') or pressed_rect()
             if session.uses_native_cover and not session.view.isVisible():
                 from ..design.transitions import enabled, stage_cover
                 in_editor = studio is not None and self.pages.currentWidget() is studio and studio.project is not None
                 if not in_editor and enabled() and stage_cover(self) is not None:
-                    session.view._entry_picture = self.grab()
+                    session.view._entry_picture = self._window_as_painted()
             session.recent_entries = self._loading_recent_entries(target)
             continuation = session.active or (session.state == 'failed' and session.path == target)
             previous_origin = session.return_target if continuation else None
@@ -2647,24 +2685,59 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             session.begin(target, on_cancel=self._cancel_studio_construction,
                 on_retry=lambda: self.open_studio_project(path, **options), return_target=origin, present=False)
             session.origin_widget = origin_widget
-            session.view.motion_origin = options.get('motion_origin')
         self._page_changed(self.pages.currentIndex())
         self.layout().activate()
         self.pages.layout().activate()
         session.present()
         return session
 
+    def _window_as_painted(self):
+        """What the window shows, copied from what it has painted (drawing it again took 30-60 ms)."""
+        from ..design.panel_flight import pixels
+        picture = QPixmap.fromImage(pixels(self))
+        picture.setDevicePixelRatio(self.devicePixelRatioF())
+        return picture
+
+    def _loading_part(self, name):
+        """For the opening: a part of the workbench as it looks now, or where its playhead is."""
+        studio = self.built_page('studio')
+        if studio is None or studio.project is None or self.pages.currentWidget() is not studio:
+            return None
+        rows, host = studio.timeline, studio.timeline_host
+        if name == 'outline':
+            from ..studio.loading_workbench import measure
+            return measure(self, studio)
+        if name == 'playhead':
+            from ..studio.studio_helpers import format_timeline_timecode
+            x = rows._time_to_x(rows.playhead_ms)
+            if not rows.isVisible() or not rows.TRACK_HEADER_WIDTH <= x <= rows.width():
+                return None
+            return rows.mapTo(self, QPoint()).x() + x, format_timeline_timecode(rows.playhead_ms)
+        if name == 'bar':
+            return host.grab(QRect(0, 0, host.width(), rows.mapTo(host, QPoint()).y())) if host.isVisible() else None
+        widget = {'timeline': rows, 'list': studio.source_tabs, 'tools': studio.context_panel}.get(name)
+        if widget is None or not widget.isVisible():
+            return None
+        # A picture of the timeline is not its first paint on the screen, which the opening waits for.
+        gate = getattr(studio, '_readiness', None)
+        painted = getattr(gate, 'painted', None)
+        picture = widget.grab()
+        if painted is not None:
+            gate.painted = painted
+        return picture
+
+    def _keep_workbench_outline(self):
+        studio = self.built_page('studio')
+        if studio is not None and studio.project is not None and self.pages.currentWidget() is studio:
+            from ..studio.loading_workbench import remember
+            remember(self, studio)
+
     def _loading_recent_entries(self, target=None):
         """Recent projects for the loading page (cover, name, counts); never raises."""
         try:
             studio = self.built_page('studio')
-            if studio is not None:
-                records = studio._recent_records_unchecked()
-            else:
-                from ..projects.studio_project import studio_settings_path
-                payload = json.loads(studio_settings_path().read_text('utf-8-sig'))
-                records = payload.get('recent_projects', []) if isinstance(payload, dict) else []
-            from .recent_project_checks import checked_entries
+            from .recent_project_checks import checked_entries, home_records
+            records = home_records(self, studio)
             if target and all(str(r.get("path") if isinstance(r, dict) else r) != str(target) for r in records):
                 records = [dict(path=str(target), name=Path(target).stem), *records]
             return checked_entries(self, records)
@@ -2700,6 +2773,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         studio = self.built_page('studio')
         if self.pages.currentWidget() is studio and studio is not None and studio.project is not None:
             self._commit_studio_first_frame(studio)
+            QTimer.singleShot(600, self, self._keep_workbench_outline)
         if self.pages.isVisible() and self.pages.testAttribute(Qt.WidgetAttribute.WA_NativeWindow):
             page_rect = QRect(self.pages.mapTo(self, QPoint()), self.pages.size())
             shell = QRegion(self.rect()).subtracted(QRegion(page_rect))
@@ -2741,7 +2815,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # the native cover still owns the screen, or before the next paint.
         from PySide6.QtCore import QCoreApplication
         for widget in (studio, studio.workspace_host, studio.workspace_splitter,
-                       studio.upper_splitter, studio.center_splitter, studio.source_tabs):
+                       studio.upper_splitter, studio.lower_splitter, studio.center_splitter, studio.source_tabs):
             layout = widget.layout()
             if layout is not None:
                 layout.activate()
@@ -3258,6 +3332,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self, action: str, media_path: str, project_path: str, *, noninteractive: bool = False,
         handoff_guard=None, handoff_done=None, _save_ready=False,
     ) -> None:
+        if self.__dict__.get('_model_wait') is not None:
+            self._run_block_reason = "正在检查本次识别的模型，请等待完成或先取消。"
+            self._run_block_code = 'not_ready'
+            return
         self._ensure_recognition_page()
         media = Path(str(media_path or ""))
         project = Path(str(project_path or ""))
@@ -3689,15 +3767,29 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         panel.refresh()
 
     @navigation_timed('home.asr_choices')
-    def _cached_home_model_keys(self):
+    def _cached_home_model_keys(self, *, refresh=False):
         """Static Home construction never scans weights or waits for a disk."""
         from ..local_models.model_status_cache import cached_registry, request_registry
         registry = cached_registry(APP_ROOT)
-        if registry is not None:
-            self._home_installed_model_keys = set(registry.installed_keys())
+        pending = registry is None or bool(getattr(registry, "pending_keys", ()))
+        if pending or refresh:
+            request_registry(APP_ROOT, self._home_registry_ready.emit)
+        if pending:
+            # The workshop also publishes an empty snapshot at the start of a
+            # rescan. Join that scan without discarding the last complete set.
+            self._home_scan_status = "检查中"
+        elif getattr(registry, "error", ""):
+            self._home_scan_status = "检查失败"
         else:
-            request_registry(APP_ROOT)
+            self._home_scan_status = ""
+            self._home_installed_model_keys = set(registry.installed_keys())
         return set(self.__dict__.get('_home_installed_model_keys') or ())
+
+    def _home_registry_received(self, registry):
+        # Re-read the cache on the GUI thread. A newer scan or an explicit
+        # selection may already have superseded this queued notification.
+        if registry is not None:
+            self._refresh_available_asr_choices()
 
     def _refresh_available_asr_choices(self):
         """Refresh selectors after a model workshop install or uninstall."""
@@ -3727,13 +3819,19 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             }
         }
         installed = self._cached_home_model_keys()
-        self._home_installed_model_keys = set(installed)
+        scan_status = getattr(self, "_home_scan_status", "")
+        if scan_status == "检查中":
+            return
+        if scan_status and hasattr(self, "_home_installed_model_keys"):
+            self._refresh_asr_summary()
+            return
         self._missing_saved_asr_backends = populate_available_asr_choices(
             self.primary_asr_backend,
             self.qwen_asr_backend,
             self.firered_asr_backend,
             live_settings,
             installed=installed,
+            scan_status=scan_status,
         )
         self._apply_asr_backend_mode()
 
@@ -3741,11 +3839,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         page = self.built_page('workshop')
         if page is None or page._registry is None:
             return
+        if getattr(page._registry, "pending_keys", ()):
+            self._cached_home_model_keys()
+            return
         from ..local_models.model_state_events import active_task
         status_token=(frozenset(page._installed),repr(getattr(page._registry,'alignment_readiness',{})),repr([active_task(k) for k in ['qwen_ultra_aligner','mfa_aligner']]))
         if status_token==self.__dict__.get('_home_model_status_token'):return
         self._home_model_status_token=status_token
-        self._home_installed_model_keys=set(page._installed)
         self._refresh_available_asr_choices()
 
     def _open_terms_from_workshop(self):
@@ -4303,7 +4403,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 # small one vanished and an empty dialog box popped up and typed its hello): only
                 # the big 兔白 now, her dialog box folded until she is clicked, and she is made
                 # before the small one so the small one never shows first.
-                if (bunny_events.resident_wanted() and self.isVisible() and not self.isMinimized()
+                if (bunny_events.auto_visible(self) and self.isVisible() and not self.isMinimized()
                         and not bunny_resident.tour_open(self)):
                     from .bunny_chat import show_bunny
                     show_bunny(self, defer_panel=True, on_ready=lambda: bunny_resident.install(self))
@@ -5556,6 +5656,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self.firered_asr_backend,
             settings,
             installed=self._cached_home_model_keys(),
+            scan_status=self._home_scan_status,
         )
         asr_form.addRow("主力转写模型", self.primary_asr_backend)
         asr_form.addRow("文字复核模型", self.qwen_asr_backend)
@@ -6061,20 +6162,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if not hasattr(self, "studio_entry_recent"):
             return
         studio = self.built_page("studio")
-        if studio is not None:
-            records = studio._recent_records_unchecked()
-        else:
-            from ..projects.studio_project import studio_settings_path
-            try:
-                payload = json.loads(studio_settings_path().read_text('utf-8-sig'))
-                records = payload.get('recent_projects', []) if isinstance(payload, dict) else []
-            except FileNotFoundError:
-                records = []
-            except (OSError, ValueError) as exc:
-                bind_text(self.studio_entry_recent, '工程记录读取失败：{exc}', exc=exc)
-                self.studio_entry_card.set_cover_path("")
-                return
-        from .recent_project_checks import checked_entries
+        from .recent_project_checks import checked_entries, home_records
+        try:
+            records = home_records(self, studio)
+        except (OSError, ValueError) as exc:
+            bind_text(self.studio_entry_recent, '工程记录读取失败：{exc}', exc=exc)
+            self.studio_entry_card.set_cover_path("")
+            return
         entries = checked_entries(self, records)
         by_path = {str(r.get("path")): r for r in records if isinstance(r, dict)}
         missing = [dict(by_path.get(e["path"], {}), path=e["path"], cover_checked=True)
@@ -6626,6 +6720,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         body_layout.setSpacing(0)
         panel.setParent(body)
         body_layout.addWidget(panel)
+        from .vision_settings_ui import VisionSettings
+        self.ai_vision_settings = VisionSettings(body)
+        self.ai_vision_settings.changed.connect(self._mark_ai_configuration_dirty)
+        body_layout.addWidget(self.ai_vision_settings)
         body_layout.addStretch(1)
         panel.header.hide()
         self.save_ai_button.hide()
@@ -6731,6 +6829,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             callback = visit.pop('callback')
             if not visit.pop('saved'):
                 self._restore_ai_settings(original)
+                self.ai_vision_settings.load(self.legacy.RUNTIME_SETTINGS)
             self._ai_settings_dialog = None
             self.ai_dialog_state_label = None
             self.ai_dialog_save_button = None
@@ -6748,6 +6847,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
 
         dialog.finished.connect(finished_reading_keys_once)
         def begin_visit(original, enable, callback):
+            self.ai_vision_settings.load(self.legacy.RUNTIME_SETTINGS)
             visit.update(snapshot=original, callback=callback, saved=False)
             if not getattr(dialog, '_ai_retained', False):
                 retain(self, dialog, 'ai')
@@ -11024,7 +11124,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             timeline_name = translate(language_stage["name"], language)
         timeline_short = dict(timeline_short, **{timeline_backend: timeline_name})
         installed = self._cached_home_model_keys()
-        self._home_installed_model_keys = set(installed)
         # The files each choice needs, from the selectors' own lists. A copy
         # kept here lacked the Apple Silicon (MLX) choices, so on a Mac the
         # downloaded Qwen3 aligner always said 需要下载 (2026-10-28).
@@ -11047,6 +11146,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 if key_ready:
                     return ("在线", "已配置", "good")
                 return ("在线", "未配置", "warn")
+            if backend in required[role] and self._home_scan_status:
+                return ("本地", self._home_scan_status, "muted")
             limit = unavailable_on_host(role, backend, host)
             if limit:
                 return ("本地", limit, "warn")  # downloading would not help
@@ -11162,6 +11263,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                         text += " · " + translate("开始前还需处理：", language)
                 else:
                     text = "⚠ " + translate("开始前还需处理：", language)
+            elif self._home_scan_status and any(
+                    role["status_key"] == self._home_scan_status for role in state["roles"].values()):
+                self.action_status.setObjectName("statusWarn")
+                text = tr("正在检查本地模型…") if self._home_scan_status == "检查中" else tr("本地模型检查失败，请打开模型工坊重试")
             else:
                 self.action_status.setObjectName("statusGood")
                 text = "✔ " + tr('识别方案已就绪')
@@ -11207,19 +11312,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         _t0 = _t.perf_counter()
         try:
             # 1) Model install status (used by workshop + picker cards)
-            from ..local_models.model_status_cache import request_registry, cached_registry
-            request_registry(APP_ROOT)
-            registry = cached_registry(APP_ROOT)
-            keys = registry.installed_keys() if registry is not None else set()
-            # Warm the workshop cache (cheap assignment, no UI rebuild). The
-            # page itself is built on first use and picks these keys up then.
-            self._preloaded_installed_model_keys = set(keys)
-            workshop = self.built_page("workshop")
-            if workshop is not None:
-                try:
-                    workshop._installed = set(keys)
-                except Exception:
-                    pass
+            # The workshop owns its progressive inventory. Never replace it
+            # with an empty or partial Home snapshot.
+            self._preloaded_installed_model_keys = self._cached_home_model_keys(refresh=True)
         except Exception:
             pass
         try:
@@ -12026,14 +12121,17 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # 隐式保存（保存按钮/工坊应用/API 预设/识别启动/Studio 弹窗回写）同步
         # 当前方案的 ASR 快照——只更新激活方案，其他方案不受影响。
         active = getattr(self, "current_project_profile", None)
-        if active is not None and not getattr(self, "_applying_profile", False):
+        from ..recognition.recognition_profiles import normalize_asr_config
+        if (active is not None and not getattr(self, "_applying_profile", False)
+                and getattr(active, "asr_config", None) != normalize_asr_config(av)):
             try:
                 self.current_project_profile = self.profile_store.update_asr_config(
                     active.id, copy.deepcopy(av)
                 )
+                if self.current_project_profile.recognition_plan != active.recognition_plan:
+                    self._refresh_project_profile_combo()
             except Exception:
                 pass
-        self._refresh_project_profile_combo()
         self._refresh_workshop_after_asr_change()
         self._refresh_asr_summary()
         return True
@@ -12132,6 +12230,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 enable_ai_polish=self.ai_polish.isChecked(),
                 prefer_arabic_numbers=self.prefer_arabic_numbers.isChecked() if hasattr(self,'prefer_arabic_numbers') else None,
                 local_without_key=local_without_key,
+                vision=(self.ai_vision_settings.values() if getattr(self, '_ai_settings_dialog', None)
+                        and self._ai_settings_dialog.isVisible() else None),
             )
             self._text_ai_local_roles = tuple(result.get("local_roles") or ())
             _secret_save_trace("after_persist_ai_configuration", self.polish_editor, self.polish_editor.values(), extra={"editor": "polish"})
@@ -12613,7 +12713,78 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         finally:
             self._preparing_glossary_for_task = False
 
+    def _model_wait_identity(self):
+        context = self.__dict__.get('_studio_recognition_context')
+        page = self.built_page('studio') if context else None
+        return (tuple(self.media_paths), self._asr_values(), self._subtitle_language_options(),
+                getattr(self.current_project_profile, 'id', None), id(context),
+                id(page.project) if page else None, page.session.generation if page else None,
+                getattr(page, '_autosave_generation', None),
+                copy.deepcopy(self.legacy.RUNTIME_SETTINGS.get('models', {})))
+
+    def _end_model_wait(self, reason=''):
+        pending = self.__dict__.pop('_model_wait', None)
+        if pending is None:
+            return
+        self.start_button.setText(pending['caption'])
+        self._release_run_state()
+        if reason:
+            self._run_block_reason = reason
+            if pending['context'] is not None and self._studio_recognition_context is pending['context']:
+                self._studio_recognition_context = None
+                page = self.built_page('studio')
+                if page and page.project is pending['project']:
+                    page.fail_recognition_runtime(reason)
+            else:
+                bind_text(self.asr_save_status, reason)
+
+    def _wait_for_selected_models(self, effective, caption):
+        from ..local_models.model_status_cache import request_registry
+        context = self.__dict__.get('_studio_recognition_context')
+        page = self.built_page('studio') if context else None
+        pending = dict(identity=self._model_wait_identity(), context=context,
+                       project=page.project if page else None, caption=caption)
+        request_registry(APP_ROOT)
+        deadline = time.monotonic() + 30
+        self._model_wait = pending
+        self.cancel_run_button.setEnabled(True)
+
+        def resume():
+            if self.__dict__.get('_model_wait') is not pending:
+                return
+            try:
+                if time.monotonic() >= deadline:
+                    self._end_model_wait('模型检查超时，未开始识别。')
+                    return
+                if pending['identity'] != self._model_wait_identity():
+                    self._end_model_wait('素材、工程或识别配置已更改，未开始识别。')
+                    return
+                result = missing_selected_local_models(effective, models=pending['identity'][-1])
+                if result is None:
+                    QTimer.singleShot(50, self, resume)
+                    return
+                self._end_model_wait()
+                self._start_run()
+                if context is not None and not self._run_in_progress:
+                    page.fail_recognition_runtime(self._run_block_reason or '识别未能启动')
+            except Exception as exc:
+                if self.__dict__.get('_model_wait') is pending:
+                    self._end_model_wait(f'模型检查失败：{exc}')
+                elif not self._run_in_progress:
+                    if page:
+                        page.fail_recognition_runtime(f'启动识别失败：{exc}')
+                    else:
+                        QMessageBox.warning(self, tr('无法开始识别'), str(exc))
+        QTimer.singleShot(50, self, resume)
+
     def _start_run(self, *, noninteractive=False):
+        # A launch resolves the same endpoints repeatedly. Writes invalidate
+        # this scoped read cache, and the next launch always starts fresh.
+        from ..providers.llm_config import secrets_read_once
+        with secrets_read_once():
+            return self._prepare_recognition_run(noninteractive=noninteractive)
+
+    def _prepare_recognition_run(self, *, noninteractive=False):
         # P1-4 重入守卫：任意时刻最多一个 active run。必须在任何耗时准备
         # （CUDA 探测、配置保存、文件检查、token/worker 构建）之前声明占用；
         # 重复调用为 no-op（不创建 token、不覆盖 worker、不重置 UI）。
@@ -12703,6 +12874,17 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             if reuse_candidates:
                 effective.update(primary_asr_backend='api', qwen_asr_backend='off')
             missing_models = missing_selected_local_models(effective, models=self.legacy.RUNTIME_SETTINGS.get('models', {}))
+            if missing_models is None:
+                if noninteractive:
+                    # The bridge needs a worker identity before it returns.
+                    # A rejected request must never start after that response.
+                    from ..local_models.model_status_cache import request_registry
+                    request_registry(APP_ROOT)
+                    self._run_block_code = 'not_ready'
+                    self._run_block_reason = '正在检查所选模型，未启动识别。'
+                else:
+                    self._wait_for_selected_models(effective, start_caption)
+                return
             if missing_models:
                 self._run_block_reason = "所选模型尚未就绪：" + "、".join(missing_models)
                 if noninteractive:
@@ -12914,9 +13096,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             except (OSError, ValueError) as exc:
                 bind_text(self.profile_recommendation, '识别已启动；上次运行配置保存失败：{exc}', exc=exc)
         finally:
-            self.start_button.setText(start_caption)
-            if not launched:
-                self._release_run_state()
+            if self.__dict__.get('_model_wait') is None:
+                self.start_button.setText(start_caption)
+                if not launched:
+                    self._release_run_state()
 
     def _resume_with_audio_tracks(self, paths, request):
         """The home track picker's 开始识别: start the run with these picks."""
@@ -14187,6 +14370,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._refresh_progress_cards()
 
     def _cancel_run(self):
+        if self.__dict__.get('_model_wait') is not None:
+            self._end_model_wait('已取消识别，尚未启动。')
+            return
         if not self.token or self.token.is_cancelled or not self._active_recognition_job():
             return
         self._cancelled_job_ids.add(self._active_job_id)
@@ -14228,13 +14414,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         previous = self._completion_dialog
         if previous is not None:
             previous.close()
-        QApplication.beep()
-        QApplication.alert(self, 0)
-        from .window_constraints import restore_minimized_window
-        restore_minimized_window(self)
-        self.raise_()
-        self.activateWindow()
-
         from .completion_dialog import delivery_hint
         dialog = CompletionDialog(title, message, icon, details, self,
             result_hint=delivery_hint(getattr(self, '_completion_tasks', ()), self.built_page('studio')))
@@ -14245,7 +14424,22 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 self._completion_dialog = None
 
         dialog.finished.connect(clear_dialog)
-        dialog.open()
+
+        def present():
+            if self._completion_dialog is not dialog:
+                return
+            from .window_constraints import restore_minimized_window
+            if self.isMinimized() or not self.isVisible():
+                restore_minimized_window(self)
+            dialog.open()
+            QApplication.beep()
+            if not self.isActiveWindow() and not dialog.isActiveWindow():
+                QApplication.alert(self, 0)
+                dialog.raise_()
+                dialog.activateWindow()
+
+        # Return to the event loop before native activation and attention calls.
+        QTimer.singleShot(0, dialog, present)
 
     def _update_completion_delivery_hint(self, *, synced=False):
         dialog = getattr(self, '_completion_dialog', None)
@@ -14679,6 +14873,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.close()
 
     def closeEvent(self, event):
+        if self.__dict__.get('_model_wait') is not None:
+            self._end_model_wait('正在关闭窗口，已取消识别。')
         from ..local_models.model_removal_jobs import defer_close
         if defer_close(self):
             event.ignore()
@@ -14827,19 +15023,17 @@ def run_desktop_app(
     _configure_windows_app_identity()
     app = QApplication.instance() or QApplication(sys.argv)
     _startup_mark("QAPPLICATION_CREATED")
+    from ..projects.studio_project import studio_settings_path
+    from ..storage.studio_settings import protect_studio_settings
+    protect_studio_settings(studio_settings_path())
     from ..i18n import invalidate_language_cache
     from ..i18n_widgets import prepare_desktop_language
     invalidate_language_cache()
     prepare_desktop_language(app, current_language())
-    from .application_settings import read_studio_preferences
-    from ..design.ui_motion import system_reduced_motion
+    from .application_settings import effective_reduce_motion, read_studio_preferences
 
     preferences = read_studio_preferences()
-    motion_preference = preferences.get("reduce_motion")
-    app.setProperty(
-        "reduceMotion",
-        system_reduced_motion() if motion_preference is None else bool(motion_preference),
-    )
+    app.setProperty("reduceMotion", effective_reduce_motion(preferences))
     if os.environ.get("TWOBYTEASR_AUDIT_TOP_LEVELS") == "1":
         from twobyteasr.acceptance.window_audit import TopLevelWindowAudit
 

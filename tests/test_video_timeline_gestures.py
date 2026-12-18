@@ -32,7 +32,9 @@ def test_video_snap_cross_track_exact_with_scroll_zoom(timeline,view,zoom):
     t.set_visible_window(view,zoom);t.set_playhead(35000)
     drag=drag_state(t)
     threshold=8*t.visible_duration_ms/(t._content_right()-t.TRACK_HEADER_WIDTH)
-    start=12347+int(threshold*.7)
+    far=12347+int(threshold*.7)
+    assert t._snap_video_interval(far,far+5000,drag)==(far,far+5000)
+    start=12347+int(threshold*.3)
     a,b=t._snap_video_interval(start,start+5000,drag)
     assert (a,b)==(12347,17347)
     assert t._snap_target['time']==12347
@@ -61,14 +63,14 @@ def test_precise_video_right_edge_hit(timeline):
     assert t._clip_drag is None
 
 
-def test_narrow_clip_right_edge_uses_nearest_handle(timeline):
+def test_narrow_clip_right_edge_moves_without_trimming(timeline):
     from types import SimpleNamespace
     from PySide6.QtCore import QPointF
     t=timeline
     edit(t.project,'V2','trim',start=5000,end=5200)
     c=clip(t.project,'V2')
     t._begin_video_drag('V2',c,SimpleNamespace(position=lambda:QPointF(t._time_to_x(5200),100)))
-    assert t._clip_drag['mode']=='trim_right'
+    assert t._clip_drag['mode']=='move'
 
 
 @pytest.mark.parametrize('change',['scope','ids','tool','cue'])

@@ -48,11 +48,13 @@ def test_independent_surface_axes_are_safe_portable_source(definition):
 
 
 def test_motion_ready_label_without_source_or_verified_preview_is_not_adoptable():
-    from PySide6.QtWidgets import QApplication,QPushButton
+    from PySide6.QtWidgets import QApplication
     from twobyteasr.caption_design.theme_concept_dialog import ThemeConceptDialog
     app=QApplication.instance() or QApplication([])
     dialog=ThemeConceptDialog([dict(id='A',name='未完成',creative_version='test',motion_preview={'status':'motion_ready'})],{})
-    assert not next(b for b in dialog.findChildren(QPushButton) if b.text()=='采用这个方向').isEnabled()
+    assert dialog.primary.text()!='采用这个字幕'
+    dialog.choose('A')
+    assert not dialog.selected_id
 
 
 def test_compact_source_contract_keeps_phase_and_layout_semantics(tmp_path):

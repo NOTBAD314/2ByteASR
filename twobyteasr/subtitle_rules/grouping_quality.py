@@ -29,7 +29,8 @@ def _dictionary_identity():
 from functools import lru_cache
 _dictionary_identity = lru_cache(maxsize=1)(_dictionary_identity)
 
-QUALITY_VERSION = "grouping-quality-v14-hard-repair-once"
+QUALITY_VERSION = "grouping-quality-v16-source-phrase-retry"
+MAI_GROUPING_VERSION = "mai-chinese-acoustic-seams-v2"
 
 _LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:[-'’.][A-Za-z0-9]+)*")
 _FIXED_PHRASE = re.compile(r"二[选選]一")
@@ -49,7 +50,7 @@ MODAL_WORDS = frozenset({'可以', '能', '能够', '会', '要', '应该', '应
 MEASURE_CHARS = frozenset('个条位张块枚轮只次本部件项份台名届种套款把支首段句集期页步回')
 AGENT_SUFFIXES = frozenset({'人', '者', '员', '们', '家'})
 SUBJECT_MARKERS = frozenset({'是', '就是', '也是', '会', '能', '可以', '要'})
-LOCALIZERS = frozenset({'后', '里', '中', '内', '时', '之后', '以后', '里面', '之前', '以前'})
+LOCALIZERS = frozenset({'上', '下', '上的', '下的', '后', '里', '中', '内', '时', '之后', '以后', '里面', '之前', '以前'})
 DEMONSTRATIVE_OBJECTS = frozenset({'这个', '那个', '这里', '那里', '这边', '那边'})
 CLAUSE_TAKING_VERBS = frozenset({'记得', '记住', '别忘了', '别忘', '忘了', '注意', '建议', '试着', '打算'})
 STANDALONE_RESPONSES = frozenset({'对撞', '不急', '等一下', '没错', '明白', '知道了', '好的', '对的', '是的', '好吧', '可以的'})
@@ -119,6 +120,113 @@ def mixed_chinese_length_cost(text, max_chars=None, english_max_chars=None):
     cjk = len(content) - sum(len(content_exact(word)) for word in words)
     spaces = sum(char.isspace() for char in stripped)
     return cjk + (latin + spaces) * float(max_chars) / float(english_max_chars)
+
+
+# A marked breath may occur between a preposition and its object. Evaluate
+# the neighbouring words even when pause_edges cleared a POS warning.
+def long_relative_clause(quality, left, edge, right):
+    """An over-limit passive relative with a short, self-contained nominal head."""
+    text = quality.index.content
+    return (quality.length_cost(left, right) > quality.max_chars and edge-left >= 9
+            and re.search(r"被.{2,6}所.{1,4}的$", text[left:edge]) is not None
+            and re.fullmatch(r".{2,4}之.", text[edge:right]) is not None)
+
+
+def mai_seam_damage(left, right, raw_left):
+    """Recognize whole local phrases even when MAI supplies a pause on the seam."""
+    if not left or not right or raw_left.rstrip().endswith(tuple("。！？；：.!?;:")):
+        return ""
+    if (left.endswith(("一", "异", "異")) and right.startswith(("环", "環")) and
+            (re.search(r"(?:当做|当作|遊戲|游戏|玩|说|說)[一异異]$", left)
+             or re.match(r"[环環](?:的|抽卡|新版本)", right))):
+        return "game_title_split"
+    if left.endswith(("当做", "当作")) and re.match(r"[一异異][环環]", right):
+        return "verb_object_split"
+    if left.endswith("相当于") and right.startswith("是"):
+        return "comparison_copula_split"
+    if (re.search(r"(?:我|你|他|她|它)(?:们)?(?:这|那)个$", left)
+            and re.match(r"[零一二两三四五六七八九十0-9０-９]+共鸣", right)):
+        return "demonstrative_without_head"
+    if (re.search(r"(?:我|你|他|她|它)(?:们)?(?:抽了|抽到|抽出|出了|拿到|拿了)$", left)
+            and re.match(r"[零〇一二两三四五六七八九十百0-9０-９]+[个张只把份次]", right)):
+        return "verb_quantity_split"
+    if re.search(r".{3,}(?:首先呢|(?:啊|呀|吧|啦)来)$", left):
+        return "next_clause_opener_attached_left"
+    return ""
+
+
+def correction_seam(quality, left, edge, right):
+    """Return (damage, strong alternative) for one proposed Chinese line break."""
+    if edge in quality.required:
+        return "", False
+    text = quality.index.content
+    before, after = text[left:edge], text[edge:right]
+    if not before or not after:
+        return "", False
+    raw = quality.index.slice(left, edge).rstrip()
+    if getattr(quality, "mai_pause_aware", False):
+        damage = mai_seam_damage(text[max(0, edge-24):edge], text[edge:edge+16], raw)
+        if damage:
+            return damage, False
+    if raw.endswith(tuple("，。！？；：,!?;:")):
+        return "", True
+    if before.endswith("的") and not after.startswith(("是", "都", "话")) and not long_relative_clause(quality, left, edge, right):
+        from .ai_boundary_policy import _token_maps
+        if (_token_maps(quality)[1].get(edge, {}).get("pos", "").startswith(("n", "a"))
+                or _token_maps(quality)[1].get(edge, {}).get("pos") == "d" and not after.startswith(("也", "就", "还"))):
+            return "modifier_without_head", False
+    if edge not in quality.pause_edges:
+        from .ai_boundary_policy import _token_maps
+        ends, starts = _token_maps(quality)
+        head = starts.get(edge, {})
+        if after.startswith(("上的", "下的")) or (head.get("text") in ("上", "下") and head["pos"] == "f"):
+            return "localizer_opener", False
+        if (before.endswith(("一定", "肯定", "必定", "必然")) and after.startswith(tuple(MODAL_WORDS))
+                or before.endswith(("足够", "十分", "非常")) and head.get("pos", "").startswith(("v", "a"))):
+            return "stranded_adverb", False
+        if (ends.get(edge, {}).get("text") in CLAUSE_TAKING_VERBS
+                and head.get("pos", "").startswith(("p", "v", "d", "r"))):
+            return "clause_taking_verb", False
+        if ends.get(edge, {}).get("text") == "来" and (
+                head.get("pos", "").startswith("v") or re.search(r"(?:靠|用|借助|通过).{1,8}来$", before)):
+            return "purpose_verb_split", False
+    if before.endswith(("也", "就", "还", "都")) and after.startswith(("是", "不是", "只是", "会", "要")):
+        return "stranded_adverb", False
+    if before.endswith(("整个", "每个", "那种", "这种", "那些", "这些", "这个", "那个")):
+        if after.startswith(("是", "就", "这", "那", "一套", "一个")) or edge-2 in quality.pause_edges:
+            return "stranded_determiner", False
+    if (before.endswith(("只是", "不是", "就是")) and not before.endswith("是不是")
+            and not after.startswith(("吗", "吧", "呢"))
+            or before.endswith(("因为", "所以", "但是", "如果", "以及", "虽然", "而且"))):
+        return "stranded_connective", False
+    if (before.endswith(("在", "向", "把", "被", "从", "对于", "关于"))
+            and not before.endswith(("现在", "存在", "所在", "实在", "自在", "方向", "一把"))
+            and after.startswith(("这个", "那个", "这些", "那些", "自己", "一", "他", "她", "我", "你"))):
+        return "stranded_preposition", False
+    if (before.endswith(("可以", "必须", "应该", "能够"))
+            and not after.startswith(("你", "我", "他", "她", "这", "那", "不过", "但", "然后", "所以"))
+            and edge not in quality.pause_edges or
+            before.endswith("会") and not before.endswith(("社会", "机会", "会议", "学会", "大会", "误会"))
+            and after.startswith(("为", "去", "在", "对", "把", "被", "让", "有", "给", "感到", "继续"))):
+        return "stranded_modal", False
+    if re.search(r"被.{1,8}$", before) and re.match(r"所.{1,4}的", after):
+        return "passive_predicate_split", False
+    # Purpose compounds (…用 + noun) stay intact. An explicit breath
+    # followed by 用 + a new action introduces a different clause.
+    if (edge not in quality.pause_edges and re.search(r"的.{2,8}$", before)
+            and (purpose := re.match(r".{0,2}用(?=.{2,6}$)", after))):
+        from .ai_boundary_policy import _token_maps
+        following = _token_maps(quality)[1].get(edge + purpose.end(), {})
+        if following.get("pos", "").startswith("n"):
+            return "compound_purpose_split", False
+    # A reporting verb introduces a subordinate clause. In particular an
+    # unknown subject and 会 can be tokenized as a single proper noun.
+    clause = (before.endswith(("保证", "在乎", "知道", "认为", "相信", "发现", "觉得", "确定"))
+              and re.match(r".{1,5}(?:会|能|是|应该|可以|已经|不会)", after))
+    topic = (before.endswith(("轮到", "的话")) or after.startswith(("现在", "目前", "就只是", "也不是", "却是", "已经"))
+             or before.endswith("的是") and after.startswith(("我的", "你的", "他的", "她的", "我们的")))
+    return "", bool(clause or topic or edge in quality.pause_edges
+                    or long_relative_clause(quality, left, edge, right))
 
 
 class BoundaryQuality:
@@ -450,6 +558,25 @@ class BoundaryQuality:
         return (text in STANDALONE_RESPONSES
                 or bool(re.fullmatch(r'[对嗯哎诶哦啊呀唉好是行]+', text or ' ')))
 
+    def intact_overhang(self, start, end):
+        """One extra Han character for an unbroken predicate with a modified noun."""
+        if (self.max_chars != 14 or end-start != 15 or (start, end) not in self.source_ranges
+                or self.units and self.duration(start, end) > self.max_seconds):
+            return False
+        if any(i in self.required or i in self.semantic_required or i in self.independent_edges
+               or i in self.clause_edges or i in self.pause_edges or self.pauses.get(i, 0) >= .18
+               for i in range(start+1, end)):
+            return False
+        raw = self.index.slice(start, end).strip().rstrip("，。！？,.!?")
+        if not re.fullmatch(r"[㐀-鿿]{8,12}的[㐀-鿿]{2,6}", raw):
+            return False
+        from .ai_boundary_policy import _token_maps
+        starts = _token_maps(self)[1]
+        head = start + raw.rindex("的") + 1
+        return (starts.get(head, {}).get("pos", "").startswith("n")
+                and any(starts.get(i, {}).get("pos", "").startswith("v") for i in range(start, head))
+                and not re.search(r"然后|但是|所以|不过|可是|如果|[啊呀呢吧吗]", raw[1:-1]))
+
     def can_join(self, start, cut, end):
         """Only optional cuts in one readable continuous expression can go."""
         if cut in self.required | self.semantic_required | self.independent_edges or self.length_cost(start, end) > self.max_chars:
@@ -555,7 +682,7 @@ class BoundaryQuality:
                 issues.append(issue)
             elif end in self.awkward and end not in self.required:
                 issues.append(dict(kind="semantic_cohesion", start=end, end=end))
-            if self.length_cost(start, end) > self.max_chars:
+            if self.length_cost(start, end) > self.max_chars and not self.intact_overhang(start, end):
                 issues.append(dict(kind="length", start=start, end=end, length=end-start))
             duration = self.duration(start, end)
             if self.units and duration > self.max_seconds+.05:
@@ -885,7 +1012,6 @@ def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence
                               required=required, pauses=pauses)
     quality.measured_edges = measured_edges
     quality.commercial_rules = acoustic_evidence is not None
-    quality.commercial_rules = acoustic_evidence is not None
     quality.acoustic_starts, quality.acoustic_ends = {}, {}
     quality.acoustic_words = {}
     offset = 0
@@ -987,6 +1113,18 @@ def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence
         cursor += display_length(left.text)
         if left.speaker != right.speaker:
             handoffs.add(cursor)
+    # Preserve a source pause unless timing is contradicted by measured words
+    # or a split would break an immutable name/number.
+    cursor = 0
+    for left, right in zip(segments, segments[1:]):
+        cursor += display_length(left.text)
+        gap = measured_edges.get(cursor, {}).get("gap_ms", (right.start-left.end)*1000)
+        if (gap >= 499.999 and re.search(r"[\u3400-\u9fff]", left.text + right.text)
+                and cursor not in global_unsafe and cursor not in quality.required
+                and cursor not in quality.hard_lexical_interiors | quality.explicit_word_interiors):
+            quality.required.add(cursor)
+            quality.forbidden.discard(cursor)
+            quality.boundary_reasons[cursor] = 'source_silence'
     quality.protected_conflicts = (quality.required & global_unsafe) - handoffs
     quality.allowed = sorted(set(range(1,quality.total+1))-quality.forbidden)
     return quality

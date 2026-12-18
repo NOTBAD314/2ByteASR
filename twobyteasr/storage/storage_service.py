@@ -14,6 +14,7 @@ from pathlib import Path
 import shutil
 import sqlite3
 
+from . import storage_reclaim
 from .sqlite_paths import read_only_uri
 import stat
 import threading
@@ -32,7 +33,12 @@ LABELS['uv']='运行库下载缓存（uv）'
 LOCAL_CATEGORIES = {'render','overlay', 'media', 'waveform', 'thumbnail', 'audio', 'preview', 'log', 'download'}
 _TOUCHES = {}
 _TOUCH_LOCK = threading.Lock()
+# A decoder can register hundreds of tiles. Keep its WAL connection open
+# for that thread's lifetime, never share a transaction between threads.
+_registration = threading.local()
 _UNTRACKED_ACTIVE = {}
+_MISSING_AUX = '原素材不可访问；辅助预览需手动确认，已登记的标准缩略图和波形超过保留期后自动复核'
+_MISSING_AUDIO = '原素材不可访问；识别音频超过保留期且核实有独立原件后才可自动清理'
 
 
 def _source_unavailable(category,source):
@@ -171,8 +177,17 @@ class CleanupResult:
     pending: list[dict] = field(default_factory=list)
     cancelled: bool = False
     logical_removed_bytes: int = 0
+    empty_dirs_removed: int = 0
     observed_free_delta: dict[str, int] = field(default_factory=dict)
     note: str = '卷空闲空间变化含其他进程活动；逻辑删除量不等于物理释放量。'
+
+
+def _studio_metadata(path: Path) -> bool:
+    # A stale producer registration must never turn settings into disposable cache.
+    name = path.name.casefold()
+    if name.startswith(("settings.json", "library-index.json")):
+        return path.parent.name.casefold() == "subtitlestudiopreview"
+    return name.startswith("studio.json") and path.parent.name.casefold() == "settings-backup"
 
 
 class StorageService:
@@ -220,15 +235,39 @@ class StorageService:
             pass
         db.execute('CREATE TABLE IF NOT EXISTS entries(path TEXT PRIMARY KEY, category TEXT, producer TEXT, source TEXT, rebuild TEXT, protected TEXT, used REAL)')
         db.execute('CREATE TABLE IF NOT EXISTS leases(path TEXT, owner TEXT, token TEXT PRIMARY KEY)')
+        db.execute('CREATE INDEX IF NOT EXISTS leases_path ON leases(path)')
         return db
+
+    @contextmanager
+    def _registration_db(self):
+        if not getattr(self, '_reuse_registration', False):
+            with self._db() as db:
+                yield db
+            return
+        db = getattr(_registration, 'connection', None)
+        if db is not None and (_registration.path != self.db_path
+                               or not safe_path(self.db_path, (self.state_root,))
+                               or not self.db_path.is_file()):
+            db.close()
+            _registration.connection = db = None
+        if db is None:
+            db = _registration.connection = self._connect()
+            _registration.path = self.db_path
+        try:
+            with db:  # committed before returning, including immediately before a lease
+                yield db
+        except sqlite3.Error:
+            _registration.connection = None
+            db.close()
+            raise
 
     def register(self, path, category, *, source='', producer='', rebuild='local', protected_reason=''):
         path = str(Path(path).absolute())
         if not safe_path(path, self.roots):
             return False
-        if category not in LABELS or not producer:
+        if category not in LABELS or not producer or _studio_metadata(Path(path)):
             return False
-        with self._db() as db:
+        with self._registration_db() as db:
             db.execute('INSERT INTO entries VALUES(?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET category=excluded.category, producer=excluded.producer, source=excluded.source, rebuild=excluded.rebuild, protected=excluded.protected, used=excluded.used',
                        (path, category, producer, str(source), rebuild, protected_reason, time.time()))
         return True
@@ -291,17 +330,8 @@ class StorageService:
             try:temporary.unlink(missing_ok=True)
             except OSError:pass
 
-    def forget_missing(self,limit=256):
-        if not self.db_path.exists():return 0
-        count=0
-        with self._db() as db:
-            for path, in db.execute('SELECT path FROM entries').fetchall():
-                if count>=limit:break
-                if not safe_path(path,self.roots) or os.path.lexists(path):continue
-                owners=db.execute('SELECT owner FROM leases WHERE path=?',(path,)).fetchall()
-                if any(_alive(o[0]) for o in owners):continue
-                db.execute('DELETE FROM entries WHERE path=?',(path,));db.execute('DELETE FROM leases WHERE path=?',(path,));count+=1
-        return count
+    def forget_missing(self, limit=None, *, cancel=None, batch_size=256, missing_paths=None):
+        return storage_reclaim.forget(self, limit, cancel or threading.Event(), batch_size, missing_paths)
 
     def _registered(self, *, read_only=False):
         if not self.db_path.exists():
@@ -374,6 +404,10 @@ class StorageService:
                         elif child.is_dir(follow_symlinks=False):
                             visit(path)
                         else:
+                            if _studio_metadata(path):
+                                result.items.append(CacheItem(str(path), 'unknown', st.st_size, None, '',
+                                                              reason='工作台设置、备份或工程索引，保留'))
+                                continue
                             row = registered.get(str(path))
                             category, producer, source, rebuild, protected, used = row or ('unknown', '', '', 'unknown', '无法确认生成归属', None)
                             if path.is_relative_to(self.paths.managed_runtime_root/'download-cache'):
@@ -382,17 +416,19 @@ class StorageService:
                             if recognition_dependency(path):
                                 reason = '未完成识别任务的恢复产物；保留以供继续处理'
                             warning=''
-                            if protected.startswith('仅手动确认：'):
+                            if protected.startswith('仅手动确认：') and reason == protected:
                                 warning=protected.removeprefix('仅手动确认：')
                                 reason='原素材不可访问；辅助预览仅可手动确认清理'
                             if str(path) in leases:
                                 reason = '正在生成或使用（活动进程租约）'
                             elif rebuild != 'local':
                                 reason = reason or '需要重新下载／远程服务，普通清理排除'
-                            elif _source_unavailable(category,source):
+                            elif not reason and _source_unavailable(category,source):
                                 if category in {'waveform','thumbnail'}:
                                     warning='原素材未恢复前无法重新生成这些预览'
-                                    reason='原素材不可访问；辅助预览仅可手动确认清理'
+                                    reason = _MISSING_AUX
+                                elif category == 'audio':
+                                    reason = _MISSING_AUDIO
                                 else:reason = '原素材不可访问；可能是唯一副本，请保存为工程资产或重新定位'
                             if index_failed:reason='消费者索引读取失败；无法确认占用'
                             elif st.st_nlink>1 and category!='uv':reason='共享硬链接；需单独核对依赖'
@@ -544,6 +580,8 @@ class StorageService:
         return [i for i in scan.items if i.manual_cleanable and (categories is None or i.category in categories)]
 
     def automatic_reason(self,item,scan=None):
+        if item.reason and self._expired_missing(item, time.time() - self.policy()['retention_days']*86400):
+            return '超过保留期；清理时复核来源和任务占用，失联音频须有已校验的独立原件'
         if item.warning:return '自动保留：'+item.warning
         if not item.cleanable:return item.reason or '自动保留：尚未确认登记归属'
         if item.category=='overlay':return '一次性覆盖层：消费者已结束时可自动即时清理'
@@ -551,6 +589,10 @@ class StorageService:
         if scan is not None and item.path in {i.path for i in self.recommended(scan)}:return '符合自动期限／预算'
         days=self.policy()['log_days' if item.category=='log' else 'retention_days']
         return f'自动保留：未达{days}天且未超预算；可手动清理'
+
+    def _expired_missing(self, item, cutoff):
+        return (item.reason in {_MISSING_AUX, _MISSING_AUDIO}
+                and storage_reclaim.expired_derivative(self.paths, item, cutoff))
 
     def recommended(self, scan, *, now=None):
         now = time.time() if now is None else now
@@ -566,12 +608,21 @@ class StorageService:
                 if item.path not in selected:
                     selected[item.path] = item
                     total -= item.size
+        cutoff = now - policy['retention_days'] * 86400
+        selected.update((i.path, i) for i in scan.items if self._expired_missing(i, cutoff))
         return list(selected.values())
 
     def clean(self, items, cancel=None, *, adopt_legacy=False, allow_missing_aux=False, automatic=False):
         cancel = cancel or threading.Event()
         items=list({i.path:i for i in items}.values())
         result = CleanupResult()
+        cutoff = time.time() - self.policy()['retention_days'] * 86400
+        # Keep metadata until its payload has actually been removed.
+        if any(i.category == 'audio' for i in items):
+            items.sort(key=lambda i: i.category == 'audio' and Path(i.path).name == 'audio_meta.json')
+            backups = storage_reclaim.audio_backups(self, items, cutoff, cancel)
+        else:
+            backups = {}
         before = {}
         checked_media={}
         media=[i for i in items if i.category=='media' and i.producer]
@@ -605,6 +656,9 @@ class StorageService:
                     break
                 result.skipped.append(dict(record, reason=reason))
                 continue
+            if _studio_metadata(Path(item.path)):
+                result.skipped.append(dict(record, reason='工作台设置、备份或工程索引，保留'))
+                continue
             if recognition_dependency(item.path):
                 result.skipped.append(dict(record, reason='未完成识别任务仍依赖此产物'));continue
             if item.path in adoption_skips:
@@ -612,13 +666,15 @@ class StorageService:
             if item.path in media_blocks:
                 result.skipped.append(dict(record,reason=media_blocks[item.path]));continue
             permissible=item.cleanable or adopt_legacy and item.manual_cleanable or allow_missing_aux and bool(item.warning) and item.manual_cleanable
-            if not permissible or (item.warning and not allow_missing_aux) or not safe_path(item.path, self.roots):
+            expired = self._expired_missing(item, cutoff)
+            if (not expired and (not permissible or (item.warning and not allow_missing_aux))) or not safe_path(item.path, self.roots):
                 result.skipped.append(dict(record, reason=item.reason or '归属／路径不符合普通清理'))
                 continue
             path = Path(item.path)
             volume = path.anchor
             try:
-                before.setdefault(volume, shutil.disk_usage(path.parent).free)
+                if volume not in before:
+                    before[volume] = shutil.disk_usage(path.parent).free
                 if connection is None:
                     connection = self._connect()
                 with connection as db:
@@ -646,7 +702,10 @@ class StorageService:
                             recovery=verified_relinked_asset(item,self.paths,cancel=cancel)
                             if not recovery.verified:
                                 result.skipped.append(dict(record,reason=recovery.reason));continue
-                    if _source_unavailable(row[0],row[2]) and not (allow_missing_aux and row[0] in {'waveform','thumbnail'} or recovery and recovery.verified):
+                    if _source_unavailable(row[0],row[2]) and not (
+                            allow_missing_aux and not automatic and row[0] in {'waveform','thumbnail'}
+                            or recovery and recovery.verified
+                            or storage_reclaim.disposable(self.paths, item, cutoff, backups)):
                         result.skipped.append(dict(record, reason='原素材丢失，唯一中间副本保护'))
                         continue
                     if row[0]=='media':
@@ -683,6 +742,8 @@ class StorageService:
                         raise OSError('文件仍存在')
                     db.execute('DELETE FROM entries WHERE path=?', (item.path,))
                     db.execute('DELETE FROM leases WHERE path=?', (item.path,))
+                    if storage_reclaim.remove_leaf(db, self.paths, self.roots, item, recognition_dependency):
+                        result.empty_dirs_removed += 1
                     result.deleted.append(record)
                     result.logical_removed_bytes += st.st_size
             except FileNotFoundError:
@@ -699,12 +760,17 @@ class StorageService:
             except OSError:
                 pass
         # One bounded receipt, not an ever-growing log. Failed entries remain registered.
-        payload = asdict(result)
+        detail_keys = ('deleted', 'skipped', 'failed', 'pending')
+        payload = asdict(replace(result, **{k: getattr(result,k)[:200] for k in detail_keys}))
         payload['time'] = time.time()
-        payload['counts']={key:len(payload[key]) for key in ('deleted','skipped','failed','pending')}
-        payload['details_truncated']=any(len(payload[key])>200 for key in ('deleted','skipped','failed','pending'))
-        for key in ('deleted', 'skipped', 'failed', 'pending'):
-            payload[key] = payload[key][:200]
+        payload['counts']={key:len(getattr(result,key)) for key in detail_keys}
+        payload['details_truncated']=any(n > 200 for n in payload['counts'].values())
+        # Settings refuses receipts over 256 KiB. Budget UTF-8 bytes as well
+        # as row count, including CRLF expansion on Windows.
+        while any(payload[k] for k in detail_keys) and len(json.dumps(payload, ensure_ascii=False, indent=2).replace('\n', os.linesep).encode('utf8')) > 256 * 1024:
+            payload['details_truncated'] = True
+            for key in detail_keys:
+                payload[key] = payload[key][:len(payload[key]) // 2]
         self.write_state_json('last-cleanup.json',payload)
         return result
 
@@ -716,7 +782,9 @@ def register_cache(path, category, **kwargs):
         if now-_TOUCHES.get(key,-1000)<60:return True
         if len(_TOUCHES)>4096:_TOUCHES.clear()
     try:
-        registered=StorageService().register(path, category, **kwargs)
+        service = StorageService()
+        service._reuse_registration = True
+        registered = service.register(path, category, **kwargs)
         if registered:
             with _TOUCH_LOCK:_TOUCHES[key]=now
         return registered

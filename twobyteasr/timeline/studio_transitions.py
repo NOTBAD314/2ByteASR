@@ -72,7 +72,7 @@ def transition_records(project, media=None):
     return [dict(t) for t in records if isinstance(t, dict) and (media is None or t.get('media') == media)]
 
 
-def _constraint(graph, item):
+def _constraint(graph, item, *, bounds=None):
     media = item['media']
     tracks = graph.get(media + '_tracks', [])
     track = next((t for t in tracks if t['id'] == item['track_id']), None)
@@ -96,10 +96,17 @@ def _constraint(graph, item):
         rrate = (right['source_out_ms']-right['source_in_ms']) / max(1, right['timeline_out_ms']-right['timeline_in_ms'])
         lhandle = max(0, limit-left['source_out_ms']) / max(.01, lrate)
         rhandle = right['source_in_ms'] / max(.01, rrate)
-        available = min(left['timeline_out_ms']-left['timeline_in_ms'], right['timeline_out_ms']-right['timeline_in_ms'], int(lhandle*2), int(rhandle*2))
-        duration = min(requested, available)
+        duration = min(requested, left['timeline_out_ms']-left['timeline_in_ms'],
+                       right['timeline_out_ms']-right['timeline_in_ms'])
         if duration < 2:
-            raise ValueError('接缝素材余量不足，请选择片段边缘淡入或淡出')
+            raise ValueError('接缝两边的片段至少需要 2 毫秒')
+        # Preserve the original clamp where there are usable handles. Without
+        # handles keep the edit intact and derive padding at render time only.
+        available = min(int(lhandle) * 2, int(rhandle) * 2)
+        if available >= 2:
+            duration = min(duration, available)
+        elif bounds is not None:
+            bounds['limit'] = limit
         seam = left['timeline_out_ms']
         start = seam-duration//2
         end = start+duration
@@ -169,8 +176,8 @@ def reconcile_transitions(project):
 
 
 def set_transition(project, media, track_id, left_clip_id='', right_clip_id='', edge='seam', duration_ms=500,
-                   look=_KEEP):
-    """Create or update one transition. ``look`` applies to video seams only;
+                   look=_KEEP, *, notices=None):
+    """Create or update one transition. ``look`` applies to video transitions;
     omitted, an existing seam keeps its look (also an unknown newer one)."""
     if media not in ('video', 'audio'):
         raise ValueError('转场仅适用于视频或音频')
@@ -184,15 +191,26 @@ def set_transition(project, media, track_id, left_clip_id='', right_clip_id='', 
     item = dict(id=existing['id'] if existing else 'transition-'+uuid.uuid4().hex[:12], media=media,
                 track_id=track_id, left_clip_id=left_clip_id, right_clip_id=right_clip_id,
                 edge=edge, duration_ms=duration_ms)
-    if media == 'video' and edge == 'seam':
+    if media == 'video':
         chosen = (existing or {}).get('look') if look is _KEEP else normalize_look(look)
         if chosen is not None:
             item['look'] = copy.deepcopy(chosen)
-    item = _constraint(graph, item)
+    bounds = {}
+    item = _constraint(graph, item, bounds=bounds)
+    if notices is not None and bounds:
+        notices.append('已应用转场，素材余量不足处保持首尾帧' if media == 'video'
+                       else '已应用转场，音频余量不足，接缝两侧分别淡出、淡入')
+    elif notices is not None and item['duration_ms'] < duration_ms:
+        notices.append('已应用转场，时长已缩短至可用范围')
     records = [t for t in records if t.get('id') != item['id']]
     records.append(item)
     project.studio_state[KEY] = records
     return item
+
+
+def longest(project, item):
+    """The longest this transition can be where it is, ms: what its clips and their material allow."""
+    return _constraint(_graph(project), dict(item, duration_ms=10_000))['duration_ms']
 
 
 def transition_windows(project, media):
@@ -205,7 +223,8 @@ def transition_windows(project, media):
     result = {}
     for raw in transition_records(graph, media):
         try:
-            item = _constraint(graph, raw)
+            bounds = {}
+            item = _constraint(graph, raw, bounds=bounds)
         except (ValueError, KeyError, TypeError):
             continue
         for role, key in (('out','left_clip_id'), ('in','right_clip_id')):
@@ -215,14 +234,30 @@ def transition_windows(project, media):
             identity=(item['track_id'],clip['id'])
             window = result.setdefault(identity, dict(clip, track_id=item['track_id'], envelopes=[]))
             if counts[clip['id']]==1:result[clip['id']]=window
+            if bounds and media == 'audio':
+                # A silence crossing instead of reading beyond EOF or
+                # repeating a block of speech. Both halves belong to one seam.
+                window['envelopes'].append(dict(
+                    start_ms=item['start_ms'] if role == 'out' else clip['timeline_in_ms'],
+                    end_ms=item['end_ms'] if role == 'in' else clip['timeline_out_ms'],
+                    role=role, curve='equal_power', transition_id=item['id']))
+                continue
             if item['edge'] == 'seam':
                 start = min(window['timeline_in_ms'], item['start_ms'])
                 end = max(window['timeline_out_ms'], item['end_ms'])
                 rate = (clip['source_out_ms']-clip['source_in_ms'])/max(1,clip['timeline_out_ms']-clip['timeline_in_ms'])
-                window.update(timeline_in_ms=start,timeline_out_ms=end,
-                    source_in_ms=clip['source_in_ms']+round((start-clip['timeline_in_ms'])*rate),
-                    source_out_ms=clip['source_out_ms']+round((end-clip['timeline_out_ms'])*rate))
-            look = normalize_look(item.get('look')) if media == 'video' and item['edge'] == 'seam' else None
+                if role == 'in':
+                    # Keep the virtual origin so frame zero coincides with
+                    # the cut. The mapper clamps only the actual samples.
+                    window.update(timeline_in_ms=start,
+                                  source_in_ms=clip['source_in_ms']+round((start-clip['timeline_in_ms'])*rate))
+                else:
+                    stop = clip['source_out_ms']+round((end-clip['timeline_out_ms'])*rate)
+                    if bounds and stop > bounds['limit']:
+                        stop = bounds['limit']
+                        window['hold_tail'] = True
+                    window.update(timeline_out_ms=end, source_out_ms=stop)
+            look = normalize_look(item.get('look')) if media == 'video' else None
             if look:
                 # Both sides move under a look; transition_effect samples them.
                 window['envelopes'].append(dict(start_ms=item['start_ms'], end_ms=item['end_ms'], role=role,

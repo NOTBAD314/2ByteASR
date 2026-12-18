@@ -47,6 +47,22 @@ def review_model_id(backend):
     return 'qwen3-asr' if raw.casefold() == 'local' else canonical_model_id(raw)
 
 
+def text_review_status(*, selected, skipped_reason, has_text, receipt):
+    """Classify independent ASR evidence, not whether any caption was edited."""
+    if not selected:
+        return "not_selected", ""
+    if skipped_reason:
+        return "skipped", skipped_reason
+    reason = str(receipt.get("failure_reason") or "")
+    if receipt.get("skipped"):
+        return "skipped", reason or "review_skipped"
+    if receipt.get("failed") and reason != "empty_result":
+        return "failed", reason or "review_failed"
+    if not has_text:
+        return "empty", "empty_result"
+    return "completed", ""
+
+
 def event_model_id(event):
     model = canonical_model_id(event.get('model_id'))
     backend = str(event.get('backend') or '').strip()

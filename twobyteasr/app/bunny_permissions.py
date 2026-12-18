@@ -54,7 +54,7 @@ DEFAULTS = {'level': 'ask', 'style': 'lively', 'sound_style': 'bunny', 'read_sub
 FOLDERS_KEY = 'folders'      # 2026-11-16: folders she may list, read and write new files in (default none)
 MAX_FOLDERS = 12
 FILE_TOOLS = {'list_folder', 'search_files', 'read_file', 'write_file', 'edit_file', 'export_subtitles', 'import_terms_file'}
-SUBTITLE_READS = {'read_cues', 'find_cues', 'learned_edits', 'edit_cue', 'merge_cues', 'refine_cues',
+SUBTITLE_READS = {'huazi', 'read_cues', 'find_cues', 'learned_edits', 'replace_text', 'ai_refine', 'edit_cue', 'merge_cues', 'refine_cues',
                   'ui_snapshot', 'ui_set', 'recent_actions', 'replay_action'}
 DIAGNOSTIC_READS = {'diagnostics', 'last_task', 'history', 'recent_results', 'open_result',
                     'recent_projects', 'open_project', 'ui_snapshot', 'recent_actions', 'replay_action',
@@ -174,19 +174,22 @@ def refusal(tool, values: dict) -> str:
         return '小兔纸还没在「兔白权限」里打开“让兔白截图看 2ByteASR 的画面”'
     if tool.name in FILE_TOOLS and not values.get('folders') and not values.get('files_anywhere'):
         return '小兔纸还没在「兔白权限」里加“兔白可以看的文件夹”'
-    if values['level'] == 'guide' and (tool.acts or tool.edit or tool.paid or tool.name in MEMORY_TOOLS):
+    if values['level'] == 'guide' and (tool.name in ALWAYS_ASK or tool.acts or tool.edit or tool.paid or tool.name in MEMORY_TOOLS):
         return '小兔纸把兔白设成了「只指路」，兔白只讲不动手'
     return ''
 
 
+ALWAYS_ASK = frozenset({'save_project','write_file','edit_file','export_subtitles','import_terms_file',
+                        'repair_json','external_list','external_call','change_terms','term_update','quick_capture_terms',
+                        'puppet_import','retry_failed','save_recipe','use_recipe','set_break_rule','forget','puppet_clear_faces'})
+
+
 def needs_confirmation(tool, values: dict) -> bool:
+    if tool.name in ALWAYS_ASK or getattr(tool, 'persistent', False):
+        return True
     if tool.paid:                                   # spends the user's own AI credit
         return not (values['level'] == 'auto' and values['allow_paid'])
-    if tool.name in {'write_file', 'edit_file', 'export_subtitles', 'import_terms_file'}:
-        return values['level'] != 'auto'
-    if getattr(tool, 'persistent', False):          # persisted app extensions have their own confirmation
-        return True
-    return bool(tool.edit) and values['level'] != 'auto'
+    return bool(tool.edit or tool.name in {'set_in_out','clear_in_out'}) and values['level'] != 'auto'
 
 
 def screen_explained() -> bool:

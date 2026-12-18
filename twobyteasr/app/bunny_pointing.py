@@ -167,6 +167,9 @@ def hidden_page_targets(window) -> list[Target]:
 # ------------------------------------------------------------------ matching
 def _score(target: Target, wanted: str) -> int:
     label = _norm(target.label)
+    if target.kind == 'text':
+        wanted = re.sub(r'^搜(?!索)', '搜索', wanted)
+        label = re.sub(r'^搜(?!索)', '搜索', label)
     if not label or not wanted:
         return 0
     if label == wanted:
@@ -185,6 +188,10 @@ def _score(target: Target, wanted: str) -> int:
         score += 6                                   # a control beats the same words printed beside it
     if target.kind == 'group':
         score += 2
+    if target.kind == 'button' and score >= WORDS_ONLY:
+        from PySide6.QtWidgets import QDialogButtonBox
+        if isinstance(target.widget.parentWidget(), QDialogButtonBox):
+            score += 4
     try:
         if target.widget.isEnabled():
             score += 1
@@ -268,7 +275,7 @@ def current_label(target: Target) -> str:
         return _plain(widget.tabText(target.index)) or _plain(widget.tabToolTip(target.index))
     if target.kind == 'item':
         item = widget.item(target.index)
-        return _plain(item.text())[:TEXT_LIMIT] if item is not None else ''
+        return _plain(item.text())[:TEXT_LIMIT] if item is not None and not item.isHidden() else ''
     if target.kind == 'group':
         return _plain(widget.title())[:TEXT_LIMIT]
     if target.kind == 'label':
@@ -292,6 +299,10 @@ def verify(target: Target, *, wanted: str = '') -> tuple[list[str], list[str]]:
     try:
         from .bunny_chat import reveal_widget
         reveal_widget(widget)
+        if target.kind == 'item':
+            item = widget.item(target.index)
+            if item is not None and not item.isHidden():
+                widget.scrollToItem(item)
     except Exception:  # noqa: BLE001 - scrolling into view is a nicety
         pass
     rect = sub_rect(target)
@@ -362,6 +373,73 @@ def _feature_for(window, text: str):
     return best
 
 
+def _kind_intent(question):
+    """An explicitly requested control must not resolve to a nearby heading."""
+    if not HINT_INTENT.search(question):
+        return ''
+    words = HINT_QUOTED.sub('', question)
+    for pattern, kind in (
+            ('输入框|輸入框|搜索框|搜尋框|文字框|文本框', 'text'),
+            ('页签|頁籤|标签页|標籤頁|选项卡|選項卡', 'tab'),
+            ('下拉框|下拉菜单|下拉選單', 'dropdown'),
+            ('复选框|複選框|勾选框', 'checkbox'),
+            ('开关|開關', 'toggle'),
+            ('按钮|按鈕', 'button')):
+        if re.search(pattern, words):
+            return kind
+    return ''
+
+
+def _kind_matches(target, kind):
+    if not kind or target.kind == kind:
+        return True
+    if kind == 'toggle':
+        return target.kind == 'checkbox'
+    if kind == 'tab':
+        return target.kind == 'item' or (target.kind == 'toggle' and 'tab' in target.widget.objectName().casefold())
+    return False
+
+
+def _on_page(window, widget, page):
+    if page not in NAV_PAGES:
+        return True
+    if widget.window() is not window:
+        return False
+    key = page_of(window, widget)[0]
+    if key:
+        return key == page
+    # Shared header and footer controls belong to the page currently on screen.
+    pages = getattr(window, 'pages', None)
+    return pages is not None and page_of(window, pages.currentWidget())[0] == page
+
+
+def matches_intent(window, target):
+    """Check the current request again, including direct feature and snapshot shortcuts."""
+    current_question = getattr(window, '_bunny_question', '')
+    from .bunny_actions import PAGES
+    from .bunny_ui_control import _kind, _label_for
+    if not HINT_INTENT.search(current_question):
+        return True
+    if target is None:
+        return False
+    if not isinstance(target, Target):
+        target = Target(target, 'feature', '')
+    if not _alive(target.widget):
+        return False
+    if target.kind == 'feature':
+        target = Target(target.widget, _kind(target.widget), _label_for(target.widget))
+    page = _page_intent(current_question)
+    if not _kind_matches(target, _kind_intent(current_question)) or not _on_page(window, target.widget, page):
+        return False
+    names = hint_names(current_question)
+    if (page and names and target.kind in ('button', 'toggle', 'item', 'tab', 'label')
+            and _norm(PAGES[page]) in _norm(target.label) and _norm(names[-1][0]) != _norm(PAGES[page])):
+        return False
+    if len(names) == 1 and names[0][1]:
+        return bool(best_matches([target], names[0][0]))
+    return True
+
+
 def locate(window, args) -> Located:
     """The place a point_at call means. Raises PointError with the closest names when there is none."""
     from .bunny_ui_control import _REFS, _plain
@@ -374,18 +452,37 @@ def locate(window, args) -> Located:
         target = Target(widget, held[2], held[3], index=held[1])
         _key, name = page_of(window, widget)
         target.where = name or _plain(widget.window().windowTitle())
+        if not matches_intent(window, target):
+            raise PointError('编号与请求的控件类型、名称或页面不符')
         return Located(target)
     text = _plain(args.get('text') or args.get('name'))
     if not text:
         raise PointError('要给 text（控件上的字）或 ref（ui_snapshot 的编号）')
     where = _plain(args.get('window'))
     visible = visible_targets(window, where=where)
-    scored = _unique(best_matches(visible, text))
     page = _plain(args.get('page'))
-    if scored and scored[0][0] < WORDS_ONLY:
+    from .bunny_actions import PAGES
+    page = next((key for key in NAV_PAGES if PAGES.get(key) == page), page)
+    kind = args.get('kind')
+    visible = [t for t in visible if _kind_matches(t, kind) and _on_page(window, t.widget, page)]
+
+    def hidden_candidates():
+        return [t for t in hidden_page_targets(window)
+                if (not page or t.page == page) and _kind_matches(t, kind)]
+    scored = _unique(best_matches(visible, text))
+    if where and not scored:
+        raise PointError(f'「{where}」窗口里没有找到「{text}」')
+    if page in NAV_PAGES and not where and not scored:
+        root = next((root for key, _, root in page_roots(window) if key == page), None)
+        if root is None or not root.isVisible():
+            # Lazy pages can exist as empty shells until the user visits them.
+            hidden = hidden_candidates()
+            matches = _unique(best_matches(hidden, text))
+            return Located(matches[0][1] if matches else None, go_page=page)
+    if not where and scored and scored[0][0] < WORDS_ONLY:
         # 2026-11-22 live run: 「快捷键」 matched only the 说明 button's tooltip; the settings section of that
         # name (or a control named so on another page) is what was meant.
-        hidden = [target for target in hidden_page_targets(window) if not page or target.page == page]
+        hidden = hidden_candidates()
         strong = [(score, target) for score, target in _unique(best_matches(hidden, text)) if score >= WORDS_ONLY]
         if strong:
             return Located(strong[0][1], go_page=strong[0][1].page)
@@ -405,9 +502,7 @@ def locate(window, args) -> Located:
                 rows.append(f'{key} {target.describe()}')
             raise PointError(f'「{text}」对得上好几个，用 ref 指定是哪一个：' + '；'.join(rows))
         return Located(controls[0] if controls else tied[0])
-    hidden = hidden_page_targets(window)
-    if page:
-        hidden = [target for target in hidden if target.page == page] or hidden
+    hidden = hidden_candidates()
     scored = _unique(best_matches(hidden, text))
     if scored:
         return Located(scored[0][1], go_page=scored[0][1].page)
@@ -427,9 +522,11 @@ def locate(window, args) -> Located:
 
 
 # ------------------------------------------------------------------ the request the chat draws
-def request(window, target: Target | None = None, *, text: str = '', where: str = '', wait_open: bool = False) -> None:
+def request(window, target: Target | None = None, *, text: str = '', where: str = '', wait_open: bool = False,
+            requested_kind='', requested_page='') -> None:
     """Leave the point for the chat to draw with her answer (her words and the outline arrive together)."""
-    data = {'text': text, 'where': where, 'deadline': time.monotonic() + OPEN_WAIT_S if wait_open else 0.0}
+    data = {'text': text, 'where': where, 'requested_kind': requested_kind, 'requested_page': requested_page,
+            'deadline': time.monotonic() + OPEN_WAIT_S if wait_open else 0.0}
     if target is not None:
         data.update(widget=weakref.ref(target.widget), kind=target.kind, label=target.label, index=target.index,
                     target_where=target.where)
@@ -455,9 +552,10 @@ def resolve_request(window, data: dict) -> tuple[Target | None, list[str], list[
     widget = held() if held is not None else None
     if widget is not None and _alive(widget):
         target = Target(widget, data['kind'], data['label'], data.get('target_where', ''), data.get('index', -1))
-    elif data.get('text'):
+    elif held is None and data.get('text'):
         try:
-            found = locate(window, {'text': data['text'], 'window': data.get('where', '')})
+            found = locate(window, {'text': data['text'], 'window': data.get('where', ''),
+                                    'kind': data.get('requested_kind'), 'page': data.get('requested_page')})
         except PointError as exc:
             return None, [str(exc)], []
         target = found.target if found.target is not None and not found.go_page and found.open_entry is None else None
@@ -465,18 +563,29 @@ def resolve_request(window, data: dict) -> tuple[Target | None, list[str], list[
             return None, [f'「{data["text"]}」现在不在屏幕上'], []
     else:
         return None, ['要指的控件已经不在了'], []
+    if (not matches_intent(window, target) or not _on_page(window, target.widget, data.get('requested_page'))
+            or not _kind_matches(target, data.get('requested_kind'))):
+        return None, ['目标与请求的页面或控件类型不符'], []
     problems, notes = verify(target, wanted=data.get('text', ''))
     return (None if problems else target), problems, notes
 
 
 def resolve_text(window, text: str) -> tuple[Target | None, list[str], list[str]]:
     """A ``point_to`` that names a control by its words instead of a feature key (on screen only)."""
+    current_question = getattr(window, '_bunny_question', '')
+    from .bunny_actions import PAGES
+    names = hint_names(current_question)
+    page = _page_intent(current_question) if names else ''
+    if page and _norm(PAGES[page]) in _norm(text):
+        text = names[-1][0]
     try:
-        found = locate(window, {'text': text})
+        found = locate(window, {'text': text, 'kind': _kind_intent(current_question), 'page': page})
     except PointError as exc:
         return None, [str(exc)], []
     if found.target is None or found.go_page or found.open_entry is not None:
         return None, [f'「{text}」现在不在屏幕上'], []
+    if not matches_intent(window, found.target):
+        return None, ['目标与请求的页面或控件类型不符'], []
     problems, notes = verify(found.target, wanted=text)
     return (None if problems else found.target), problems, notes
 
@@ -496,7 +605,7 @@ def _after_going(window, args, text: str, page_name: str) -> Located:
     while True:
         QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
         try:
-            again = locate(window, {**args, 'page': ''})
+            again = locate(window, args)
             if again.target is not None and not again.go_page and again.open_entry is None \
                     and not verify(again.target, wanted=text)[0]:
                 return again
@@ -508,11 +617,11 @@ def _after_going(window, args, text: str, page_name: str) -> Located:
         time.sleep(0.03)
 
 
-HINT_INTENT = re.compile(r'在哪|哪里|哪儿|哪个按钮|指(给|一下|出|指)|位置在|怎么找到|找不到.{0,8}(按钮|选项|开关)')
+HINT_INTENT = re.compile(r'在哪|哪里|哪裡|哪儿|哪个按钮|指(给|給|一下|出|指)|位置在|怎么找到|找不到.{0,8}(按钮|选项|开关)')
 HINT_QUOTED = re.compile(r'[「“"『]([^」”"』]{1,30})[」”"』]')
-HINT_BEFORE = re.compile(r'([^\s，。？！,.?!「」“”]{2,24}?)(?:的)?(?:按钮|按键|开关|选项|输入框|框|那一页|页面|那个|这个)?(?=在哪|在哪里|在哪儿|在什么地方)')
+HINT_BEFORE = re.compile(r'([^\s，。？！,.?!「」“”]{2,24}?)(?:的)?(?:按钮|按鈕|按键|开关|開關|选项|输入框|輸入框|文字框|框|页签|頁籤|标签页|選項卡|选项卡|那一页|页面|那个|这个)?(?=在哪|在哪里|在哪儿|在什么地方)')
 HINT_LIMIT = 4
-HINT_PREFIX = re.compile(r'^(请问|那个|这个窗口|这个页面|这个对话框|这个|我想知道|帮我看看|帮我指一下|帮我找|一下|这里|这页|这一页|窗口|页面|对话框)+')
+HINT_PREFIX = re.compile(r'^(请问|那个|当前窗口|当前对话框|这个窗口|这个页面|这个对话框|这个|我想知道|帮我看看|帮我指一下|帮我找|一下|这里|这页|这一页|窗口|页面|对话框)+')
 
 
 def hint_names(question: str) -> list[tuple[str, bool]]:
@@ -527,7 +636,7 @@ def hint_names(question: str) -> list[tuple[str, bool]]:
         for name in guessed:
             name = HINT_PREFIX.sub('', name)
             names.append((name, False))
-            tail = re.split(r'里面|里的|里|中的|上的', name)[-1]     # 「术语库里添加词条」 -> 「添加词条」
+            tail = re.split(r'里面|里的|里|裡面|裡的|裡|中的|上的|内的', name)[-1]     # 「术语库里添加词条」 -> 「添加词条」
             if tail and tail != name:
                 names.append((HINT_PREFIX.sub('', tail), False))
     seen = []
@@ -537,12 +646,26 @@ def hint_names(question: str) -> list[tuple[str, bool]]:
     return seen[:HINT_LIMIT]
 
 
+def _page_intent(question):
+    from .bunny_actions import PAGES
+    question = str(question or '')
+    for page in NAV_PAGES:
+        label = PAGES.get(page)
+        if label and re.search(re.escape(label) + r'(?:页面)?(?:里面|里的|里|裡面|裡的|裡|中的|上的|内的)', question):
+            return page
+    return ''
+
+
 def hint_for(window, question: str) -> str:
     """2026-11-22 (live run: asked for 「交给兔白」 on the completion page, she guessed it did not exist):
     for a "where is X" question the live widget tree is searched before she answers; what was found
     (or that nothing was) goes with the question. No AI request, nothing is pointed at yet."""
     rows = []
     names = hint_names(question)
+    page = _page_intent(question) if names else ''
+    if page and len(names) > 1 and not names[0][1]:
+        names = names[-1:]
+    open_now = []
     if HINT_INTENT.search(str(question or '')):
         try:                     # 2026-11-22 live run: asked about "this window", she did not know one was open
             from PySide6.QtWidgets import QDialog
@@ -560,7 +683,11 @@ def hint_for(window, question: str) -> str:
             rows.append(f'- 现在开着的窗口：{"、".join("「" + title + "」" for title in open_now[:3])}（在主窗口上面，“这个窗口”多半指它）')
     for name, quoted in names:
         try:
-            found = locate(window, {'text': name})
+            options = dict(text=name, page=page)
+            if open_now and re.search('这个窗口|这个对话框|当前窗口|当前对话框', question):
+                options['window'] = open_now[0]
+            options['kind'] = _kind_intent(question)
+            found = locate(window, options)
         except PointError as exc:
             if quoted:            # a guessed name that matches nothing says nothing about the screen
                 rows.append(f'- 「{name}」：{str(exc).split("。")[0]}')
@@ -591,6 +718,21 @@ def _guide() -> bool:
 
 def _point_at(window, args) -> str:
     from .bunny_tools import ToolError
+    # For an explicit request for a control inside a page, a page launcher
+    # is only the route to the target. Resolve the actual control there.
+    current_question = getattr(window, '_bunny_question', '')
+    from .bunny_actions import PAGES
+    page = _page_intent(current_question)
+    names = hint_names(current_question) if page else []
+    kind = _kind_intent(current_question)
+    if kind:
+        args = dict(args, kind=kind)
+    if names and not args.get('ref') and not args.get('window'):
+        label = _norm(args.get('text'))
+        if _norm(PAGES[page]) in label or label == _norm(names[-1][0]):
+            args = dict(args, page=page, text=names[-1][0])
+        elif len(label) >= 2 and label in _norm(names[-1][0]):
+            args = dict(args, page=page)
     try:
         found = locate(window, args)
     except PointError as exc:
@@ -603,7 +745,7 @@ def _point_at(window, args) -> str:
                             f'用 offer_open={entry.key} 让他按「带我去」，到了再指')
         from PySide6.QtCore import QTimer
         QTimer.singleShot(0, entry.run)
-        request(window, text=text, wait_open=True)
+        request(window, text=text, wait_open=True, requested_kind=kind)
         return f'「{text}」在「{entry.where}」，现在帮小兔纸打开，打开后外框会框住它（打开后可以再 point_at 确认）'
     if found.go_page:
         from .bunny_actions import PAGES, _open_page
@@ -624,10 +766,12 @@ def _point_at(window, args) -> str:
     else:
         gone_to = ''
     target = found.target
+    if not matches_intent(window, target):
+        raise ToolError('目标与请求的页面或控件类型不符，未指向其他地方')
     problems, notes = verify(target, wanted=text)
     if problems:
         raise ToolError('；'.join(problems) + '。没有指，照实告诉小兔纸')
-    request(window, target, text=text)
+    request(window, target, text=text, requested_kind=kind, requested_page=page or args.get('page'))
     target.where = page_of(window, target.widget)[1] or target.where
     return f'{gone_to}指好了：{target.describe()}' + (f'；{"；".join(notes)}' if notes else '') + '。回答时外框会框住它'
 

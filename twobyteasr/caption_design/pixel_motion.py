@@ -55,6 +55,7 @@ def capability_text():
         '该轨from:{"--pixel-progress":0},to:{"--pixel-progress":1},ease:none，不混用其他属性/重复/wiggle/stagger。'
         'selector定位有实际宽高的内部字框容器（不能宿主、不能SVG目标），按源图alpha切块，不复制正文。'
         'alchemy分簇成形/暖色余烬上浮，mineral格块短移归位/分批重力下坠，sigil多邻域召唤/向左右锚点回收。'
+        '整句或大面积用mineral时blockSize取24以上：每小块单独合成，6像素要几秒才画出一帧；alchemy与sigil按簇合成，不受此限。'
         '稳定阅读恢复原像素，短cue用阅读态。Noita组件version:9继承v8全部静态美术，新增entryEffect/exitEffect独立三选，'
         'intensity默认1、seed默认731、blockSize默认16、quality默认full；例如'
         '{"version":9,"direction":"reaction","entryEffect":"alchemy","exitEffect":"sigil","intensity":1}。'

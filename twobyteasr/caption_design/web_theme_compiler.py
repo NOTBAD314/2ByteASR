@@ -130,7 +130,9 @@ def prepare_static_v3_options(payload, text, *, asset_root, background_data=""):
         ('整体轮廓', lambda d:d['composition_silhouette']['description']),
         ('字体', lambda d:d['font_family']),
     ):
-        if len({getter(c['design']) for c in concepts}) != 3:
+        applicable = [c['design'] for c in concepts
+                      if key != '底板结构' or c['design']['local_backplate']['enabled']]
+        if len({getter(d) for d in applicable}) != len(applicable):
             raise DesignSpecError('三个静态方向必须有不同的'+key)
     asset_status={c['id']:optional_motif(c['design'],asset_root)[1] for c in concepts}
     return dict(visual_contract_version=3, selected_concept_id='', motion_authored=False,

@@ -80,15 +80,15 @@ const MARKED_PNG = encodePng(MARKED);
 // ---------------------------------------------------------------- hello and describe (as protocol 1)
 
 test('version constants', () => {
-  assert.equal(ENGINE_VERSION, '0.3.0');
-  assert.equal(PROTOCOL, 3);
+  assert.equal(ENGINE_VERSION, '0.5.0');
+  assert.equal(PROTOCOL, 4);
 });
 
 test('hello reports the engine, the protocol and the document formats it reads', () => {
   assert.deepEqual(handle({ id: 1, op: 'hello' }), {
     id: 1,
     ok: true,
-    result: { engine: '0.3.0', protocol: 3, formats: [1] },
+    result: { engine: '0.5.0', protocol: 4, formats: [1], videoUV: true, chainKeys: true },
   });
 });
 
@@ -275,6 +275,24 @@ test('a render that fails has no frame; the session goes on', () => withTextures
     assert.equal(outcome.frame, undefined, code);
   }
   assert.ok(session.handle(renderRequest(8, 'd')).frame);
+}));
+
+test('meshes hands out what the engine generated: stored in the document instead, it draws the same bytes', () => withTextures({ 'marked.png': MARKED_PNG }, (paths) => {
+  const session = new Session();
+  const generated = draggable();
+  const textures = [{ id: 't0', path: paths['marked.png'] }];
+  const pose = { pins: { drag: { x: 30, y: 22 } } };
+  const drawn = (doc: string, document: Fields): Buffer => {
+    assert.equal(session.handle({ id: 1, op: 'open', doc, document, textures }).reply.ok, true);
+    return Buffer.from(session.handle({ id: 2, op: 'render', doc, width: 48, height: 48, pose, deform: 'arap' }).frame as Uint8Array);
+  };
+  const first = drawn('a', generated);
+  const { meshes } = (session.handle({ id: 3, op: 'meshes', doc: 'a' }).reply as { result: { meshes: Record<string, Fields> } }).result;
+  const [mesh] = generated.meshes as Fields[];
+  const stored = { ...mesh, ...meshes[mesh.id as string] };
+  delete stored.generator;
+  assert.deepEqual(drawn('b', { ...generated, meshes: [stored] }), first);
+  assert.deepEqual((session.handle({ id: 4, op: 'meshes', doc: 'b' }).reply as { result: unknown }).result, { meshes: {} });
 }));
 
 test('close forgets a document; rendering it again is unknown_doc; closing twice is harmless', () => withTextures({ 'marked.png': MARKED_PNG }, (paths) => {

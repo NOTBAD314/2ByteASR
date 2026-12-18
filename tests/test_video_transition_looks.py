@@ -78,10 +78,16 @@ def test_look_saved_kept_on_duration_and_replaced_explicitly(tmp_path):
     assert roles == ['in']  # unknown looks play as the original dissolve
 
 
-def test_clip_ends_and_audio_never_store_a_look():
+def test_video_ends_keep_explicit_look_but_audio_does_not():
     p = project()
     tail = set_transition(p, 'video', 'V2', 'v2b', edge='out', duration_ms=500, look='flash')
-    assert 'look' not in tail
+    assert tail['look']['id'] == 'flash'
+    env = transition_windows(p, 'video')['v2b']['envelopes'][0]
+    assert env['role'] == 'out' and env['curve'] == 'look'
+    from twobyteasr.playback.video_effects_engine import CATALOG, known_seams
+    preset = next(key for key, value in CATALOG.items() if value.kind == 'transition')
+    tail['look'] = dict(id=preset, params={}, keyframes={})
+    assert known_seams([tail]) == {tail['id']: tail['look']}
     audio = next(t for t in p.audio_tracks if t.linked_video_track_id == 'V2')
     left, right = audio.clips[:2]
     assert 'look' not in set_transition(p, 'audio', audio.id, left.id, right.id, duration_ms=300, look='push')
@@ -195,6 +201,7 @@ def test_motion_blur_keeps_brightness_and_soft_edges():
     (dict(id='push', direction='left'), 'split'),
     (dict(id='flash'), 'white'),
     (None, 'dissolve'),
+    (None, 'no-handles'),
 ])
 def test_export_draws_the_look_at_the_seam(tmp_path, look, check):
     from twobyteasr.system.processes import run_hidden_subprocess
@@ -214,6 +221,10 @@ def test_export_draws_the_look_at_the_seam(tmp_path, look, check):
     # red 0–1.5 s, then blue from source 2.5 s, cut at 1.5 s with handles.
     p.video_tracks[0].clips = [VideoClip('red', asset.asset_id, 0, 1500, 0, 1500),
                                VideoClip('blue', asset.asset_id, 2500, 4000, 1500, 3000)]
+    if check == 'no-handles':
+        # The end of the blue shot followed by frame zero of the red shot.
+        p.video_tracks[0].clips = [VideoClip('red', asset.asset_id, 2500, 4000, 0, 1500),
+                                   VideoClip('blue', asset.asset_id, 0, 1500, 1500, 3000)]
     p.video_tracks[0].locked = False
     sequence_of(p).video_track_locked = False
     sync_linked_av_contract(p)

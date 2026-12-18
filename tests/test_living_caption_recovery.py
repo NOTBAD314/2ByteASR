@@ -175,10 +175,9 @@ def test_dialog_emits_distinct_recovery_actions():
     concept=dict(id='A',name='未完成方向',technical_status='failed',technical_errors=[],authored_theme=theme())
     dialog=ThemeConceptDialog([concept],{})
     events=[];dialog.recovery_requested.connect(lambda ident,mode:events.append((ident,mode)))
-    from twobyteasr.caption_design.design_recovery import recovery_actions
-    labels={mode:label for mode,label,_ in recovery_actions(concept)}
     for mode in ['implementation','preview','rebuild']:
-        next(a for a in dialog.more.menu().actions() if a.text()==labels[mode]).trigger()
+        assert dialog.menu_items[mode] in dialog.more.menu().actions()
+        dialog.menu_items[mode].trigger()
     assert events==[('A',m) for m in ['implementation','preview','rebuild']]
     dialog.primary.click()
     assert events[-1]==('A',dialog._action)

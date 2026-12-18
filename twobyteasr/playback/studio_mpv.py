@@ -121,6 +121,9 @@ def mpv_startup_arguments(
         "--idle=yes",
         "--keep-open=yes",
         "--hr-seek-demuxer-offset=0.35",
+        # With automatic probing mpv may treat the MP4 edit-list origin
+        # as zero, while PyAV/ffprobe rebase to the container start.
+        "--demuxer-lavf-probe-info=yes",
         "--force-window=yes",
         "--terminal=no",
         "--input-default-bindings=no",
@@ -138,6 +141,12 @@ def mpv_startup_arguments(
         f"--sub-fonts-dir={caption_fonts}",
         *(graphics_args if graphics is not None else ["--hwdec=auto-safe"]),
         "--vo=gpu-next",
+        "--dscale=lanczos",
+        "--dscale-antiring=0.15",
+        "--correct-downscaling=yes",
+        # 2026-12-15 (user: "纯白"): behind a transparent file (a text layer at the bottom, a ProRes 4444
+        # clip) mpv lays near-white tiles. The canvas, like the export, is black there.
+        "--background=color",
         video_arguments[0],
         # Audio belongs to Studio's separate PCM sink. Display-sync may retime
         # video to a misreported monitor refresh rate without changing that
@@ -795,6 +804,12 @@ class _MpvCommandActor:
                 self._frame_observation = witness
                 if witness['status'] == 'ready':
                     self._proven_frame_identity = (generation, media_epoch, seek['perf_counter'])
+            wake = getattr(self.controller, '_seek_frame_ready', None)
+            if witness['status'] == 'ready' and wake is not None:
+                try:
+                    wake(self.controller, generation)
+                except RuntimeError:
+                    pass  # retired Qt receiver
 
     def _handle_event(self, payload: dict[str, Any]) -> None:
         name=payload.get('event')
@@ -1215,6 +1230,17 @@ class _MpvCommandActor:
         if self.recovery_exhausted():
             return  # The canvas serializes bounded process replacement.
         try:
+            # _run drains observations before calling us. A current time-pos
+            # event already answered the question, even while seeking. Keep a
+            # periodic round trip to check that writes still work.
+            observation = self.position_observation()
+            if (self._pipe is not None and not self._degraded
+                    and observation.get("source") == "property_change"
+                    and observation.get("position") is not None
+                    and observation.get("source_generation") == self._source_generation
+                    and time.monotonic() - observation["observed_monotonic_ts"] < .035
+                    and self.seconds_since_exchange() < .25):
+                return
             # This response also drains every queued property-change event from
             # the persistent observed client connection.
             self.controller._send(["get_property", "time-pos"], timeout=0.5)
@@ -1327,7 +1353,7 @@ class _MpvCommandActor:
             interval=.008 if now<self._seek_poll_until else .075
             if (now >= next_heartbeat or next_heartbeat-now>interval) and not self._stopping:
                 self._heartbeat()
-                next_heartbeat = now + interval
+                next_heartbeat = time.monotonic() + interval
         self._drop_pipe()
 
     def request_metrics(self, *, include_raw=False):
@@ -1919,6 +1945,12 @@ class MpvController:
               'cache-pause': 'no', 'force-seekable': 'no',
               'sub-delay': f'{subtitle_delay:.6f}'} if streaming else {"start": f"{target:.6f}"}),
         ]
+        if not streaming and source.lower().endswith('.edl'):
+            # Decode across the next GOP while the VO presents queued pictures.
+            # File-local: editing a normal source retains low-latency seeks.
+            command[-1].update({'vd-queue-enable': 'yes', 'vd-queue-max-samples': '12',
+                                'vd-queue-max-bytes': '192MiB', 'vd-queue-max-secs': '0.20',
+                                'hwdec-extra-frames': '14'})
         if paused is not None:
             self._remember_desired('pause', ['set_property', 'pause', bool(paused)])
         if source_audio_stream is not None:
@@ -2285,16 +2317,21 @@ class MpvController:
             coalesce_key="audio-output",
         )
 
-    def post_subtitle_file(self, ass_path: str | os.PathLike[str]) -> bool:
+    def post_subtitle_file(self, ass_path: str | os.PathLike[str], *, before_visibility: bool = False) -> bool:
         path = str(Path(ass_path).resolve())
         # Store this session's intent before a same-project proxy rebind can
         # advance the media epoch. Only clear_media clears subtitle ownership.
         self._desired_subtitle_path = path
         epoch = self._subtitle_binding_epoch
-        return self._post(
-            lambda: self.set_subtitle_file(path) if epoch == self._subtitle_binding_epoch else None,
-            coalesce_key="subtitle-file",
-        )
+        def bind():
+            if epoch != self._subtitle_binding_epoch:
+                return
+            # A foreground enable can otherwise overtake the replacement file
+            # and flash the old, now-hidden track over still-visible captions.
+            if before_visibility and self._subtitle_media_ready:
+                self._send(["set_property", "sub-visibility", False])
+            self.set_subtitle_file(path)
+        return self._post(bind, coalesce_key="subtitle-file", foreground=before_visibility)
 
     def post_set_subtitle_visible(self, visible: bool) -> bool:
         value = bool(visible)
@@ -2479,6 +2516,22 @@ class MpvController:
         # authoritative; removing that unloaded id would abort the new sub-add.
         if epoch != self._subtitle_binding_epoch:
             return
+        # Initialising libass for a header-only Studio preview can occupy
+        # the sole player IPC actor for hundreds of milliseconds. Retire
+        # the old external track above, but never attach an empty one.
+        if path.lower().endswith('.ass'):
+            try:
+                with open(path, 'rb') as stream:
+                    header = stream.read(4097)
+            except OSError:
+                header = b''
+            if (len(header) <= 4096 and b'; Generated by 2ByteASR Subtitle Studio' in header
+                    and b'[Events]' in header and b'dialogue:' not in header.lower()):
+                if epoch == self._subtitle_binding_epoch:
+                    self._send(['set_property', 'sid', 'no'])
+                    self._studio_subtitle_sid = None
+                    self._studio_subtitle_path = path
+                return
         self._send(["sub-add", path, "select"])
         try:
             sid = self.get_property("sid")

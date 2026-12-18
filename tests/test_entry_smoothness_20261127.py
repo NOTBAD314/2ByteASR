@@ -50,7 +50,7 @@ def test_cover_crop_fills_without_distortion(width, height):
     assert crop.width() == pytest.approx(640) or crop.height() == pytest.approx(360)
 
 
-def test_loading_view_reuses_backdrop_on_resize_and_clears_for_missing_cover(tmp_path):
+def test_loading_view_keeps_its_cover_on_resize_and_clears_for_missing_cover(tmp_path):
     from twobyteasr.studio.studio_loading import StudioLoadingView
     host = QWidget()
     view = StudioLoadingView(host)
@@ -62,16 +62,16 @@ def test_loading_view_reuses_backdrop_on_resize_and_clears_for_missing_cover(tmp
     assert source.save(str(cover))
     view._fill_poster(project, [])
     deadline = time.monotonic()+2
-    while view._ambient_pixmap() is None and time.monotonic()<deadline:
+    while view.cover.cover.isNull() and time.monotonic()<deadline:
         QTest.qWait(5)
-    first = view._ambient_pixmap()
-    assert first.size() == source.size()
+    first = view.cover.cover.cacheKey()
+    assert view.cover.cover.size() == source.size()
     assert view.cover_pixmap.toImage().pixelColor(320, 180).red() > 250
     view.resize(950, 700)
     view.fit_card()
-    assert view._ambient_pixmap() is first
+    assert view.cover.cover.cacheKey() == first
     view._fill_poster(tmp_path / 'missing' / project.name, [])
-    assert view._ambient_pixmap() is None
+    assert view.cover.cover.isNull()
     view.close()
 
 

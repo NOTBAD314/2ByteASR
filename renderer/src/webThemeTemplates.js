@@ -187,7 +187,8 @@
         m._sx = sx; m._sy = sy; g.appendChild(m); marks.push(m);
       });
       tag = document.createElement('div'); tag.className = 'hud-tag'; tag.setAttribute('aria-hidden', 'true'); tag.textContent = 'LOCK';
-      tag.style.left = (x + w + pad - 2) + 'px'; tag.style.top = (y - pad * .4) + 'px'; g.appendChild(tag);
+      // Pin above the plate rather than covering REC or the running time code.
+      tag.style.right = '0'; tag.style.top = '0'; g.appendChild(tag);
     }
     const settled = () => {
       tl.set([plate, head, foot, ...halves, ...brackets, ...marks].filter(Boolean), { opacity: 1 }, 0);

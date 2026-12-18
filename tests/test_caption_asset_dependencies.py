@@ -81,3 +81,16 @@ def test_runtime_identity_is_computed_once_per_export_and_refreshed_next_export(
     assert export()==['before','before'] and calls==['before']
     version[0]='after dependency update'
     assert export()==['after dependency update']*2 and len(calls)==2
+
+
+def test_only_bunny_cue_local_web_themes_skip_gaps():
+    p = props()
+    cue = p['cues'][0]
+    cue['styleId'] = 'bunny-huazi-example'
+    cue['visual']['webTheme'] = {'cueHtml':'{{text}}'}
+    assert asset_windows(p,600) == [(60,119),(300,359)]
+    cue['visual']['webTheme']['stageHtml'] = '<div>ambient</div>'
+    assert asset_windows(p,600) == [(0,599)]
+    del cue['visual']['webTheme']['stageHtml']
+    p['recipes']['other'] = {'webTheme':{'cueHtml':'{{text}}'}}
+    assert asset_windows(p,600) == [(0,599)]

@@ -31,21 +31,26 @@ def _rate(clip):
 
 
 def media_edit_limit(asset):
-    """GIF cycles repeat (and a picture holds) within an explicitly finite, undoable clip span."""
-    from ..media.animated_gif import is_frame_image
-    return 2_147_483_647 if is_frame_image(asset.canonical_source) else asset.duration_ms
+    """GIF cycles repeat (and a picture or a made layer holds) within an explicitly finite, undoable clip span."""
+    from .held_pictures import ENDLESS, held
+    return ENDLESS if held(asset) else asset.duration_ms
 
 
-def trim_bounds(clip, asset_duration):
+def trim_bounds(clip, asset_duration, asset=None):
+    """Where the clip's edges may be pulled to. ``asset``: a held picture has no beginning to stop at."""
+    from .held_pictures import head_room
     rate = _rate(clip)
-    return (max(0, clip.timeline_in_ms - int(Fraction(clip.source_in_ms) / rate)),
+    return (0 if asset is not None and head_room(clip, asset) else max(0, clip.timeline_in_ms - int(Fraction(clip.source_in_ms) / rate)),
             clip.timeline_out_ms + int(Fraction(max(0, asset_duration - clip.source_out_ms)) / rate))
 
 
 def lane_gap(project, track_id, time_ms):
     """Only bounded leading/interior gaps; never the infinite tail viewport."""
     cursor = 0
-    for clip in sorted(track_by_id(project, track_id).clips, key=lambda c: (c.timeline_in_ms, c.id)):
+    track = next((t for t in project.audio_tracks if t.id == track_id), None)
+    if track is None:
+        track = track_by_id(project, track_id)
+    for clip in sorted(track.clips, key=lambda c: (c.timeline_in_ms, c.id)):
         if cursor <= time_ms < clip.timeline_in_ms:
             return cursor, clip.timeline_in_ms
         if clip.timeline_in_ms <= time_ms < clip.timeline_out_ms:
@@ -172,7 +177,10 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
     else:
         reconcile_transitions(working)
     for original in project.video_tracks:
-        after = track_by_id(working, original.id)
+        after = next((t for t in working.video_tracks if t.id == original.id), None)
+        if after is None:
+            _editable(project, original.id)
+            continue
         if original != after:
             after_clips = {c.id:c for c in after.clips}
             # 2026-12-10 (user: Looks 确定 did nothing): a change to a clip's picture only (effects, transform)
@@ -183,6 +191,10 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
                         and not _picture_only(c, after_clips.get(c.id))}
             _editable(project, original.id, clip_ids=affected)
             _check_collisions(original, after)
+    from .studio_media_pool import prune_emptied_tracks
+    occupied = {t.id for tracks in (project.video_tracks, project.audio_tracks) for t in tracks if t.clips}
+    if any(t.id in occupied and not t.clips for tracks in (working.video_tracks, working.audio_tracks) for t in tracks):
+        prune_emptied_tracks(working, occupied)
     sounds = {t.id: t for t in working.audio_tracks}
     for original in project.audio_tracks:
         if original.locked and original != sounds.get(original.id):
@@ -221,7 +233,7 @@ def push_playhead_edit(stack, project, action, time_ms, *, page=None):
 
 
 def _prepare_playhead_edit(project, action, time_ms, page, locked_speakers, target_track_id):
-    """Keyboard scope is all unlocked video lanes, independent of UI selection."""
+    """Split all covering video; Q/W resolve only one interval before ripple."""
     point = int(time_ms)
     tracks = [t for t in project.video_tracks if not video_track_locked(project, t)]
     if action == 'split':
@@ -260,22 +272,13 @@ def _prepare_playhead_edit(project, action, time_ms, page, locked_speakers, targ
                               locked_speakers=locked_speakers), None
     if action not in {'ripple_start', 'ripple_end'}:
         raise ValueError('未知播放头编辑操作')
-    target_track_id = target_track_id or (getattr(page.timeline, 'selected_video_track_id', '') if page else '')
-    def covering(track):
-        return [c for c in track.clips if c.timeline_in_ms <= point < c.timeline_out_ms
-                or (action == 'ripple_start' and c.timeline_in_ms < point == c.timeline_out_ms)]
-    target = next((t for t in tracks if t.id == target_track_id and covering(t)), None)
-    if target is None:
-        target = next((t for t in reversed(tracks) if covering(t)), None)
-    if target is None:
-        raise ValueError('播放头没有可编辑的视频片段；锁定轨道保持原位')
-    _editable(project, target.id)
-    clip = covering(target)[-1]
-    start, end = (clip.timeline_in_ms, point) if action == 'ripple_start' else (point, clip.timeline_out_ms)
-    if end <= start:
-        raise ValueError('播放头已在剪辑边界')
+    from .studio_ripple_target import resolve
+    target = resolve(project, point, action == 'ripple_start',
+                     timeline=page.timeline if page else None, track_id=target_track_id, locked_speakers=locked_speakers)
+    start, end = target.start, target.end
     return _prepare_ripple_ranges(project, [(start, end)], page=page,
-        locked_speakers=locked_speakers,
+        locked_speakers=locked_speakers, video_ids=target.video_ids,
+        empty_project_gap=target.gap, include_independent_audio=target.independent_audio,
         label=f'{"Q" if action == "ripple_start" else "W"} 波纹删除 {start / 1000:.3f}–{end / 1000:.3f} 秒')
 
 
@@ -289,9 +292,44 @@ def merge_ranges(ranges):
     return merged
 
 
-def ripple_ranges_command(project, ranges, *, page=None, locked_speakers=(), label='压缩口播停顿', empty_project_gap=False):
+def _ripple_independent_audio(working, a, b):
+    """Linked streams are rebuilt from picture. Slice only stand-alone sound here."""
+    linked = {g.id for g in working.av_track_groups if g.linked}
+    for track in working.audio_tracks:
+        if track.locked or track.stream_ordinal >= 0:
+            continue
+        kept = []
+        for clip in track.clips:
+            start, end = clip.timeline_in_ms, clip.timeline_out_ms
+            if end <= a or (clip.linked_video_clip_id and clip.link_group_id in linked):
+                kept.append(clip)
+                continue
+            if start >= b:
+                _shift(clip, a - b)
+                kept.append(clip)
+                continue
+            if start < a:
+                left = copy.copy(clip)
+                left.timeline_out_ms = a
+                left.source_out_ms = clip.source_in_ms + round((a - start) * _rate(clip))
+                if left.source_out_ms > left.source_in_ms:
+                    kept.append(left)
+            if end > b:
+                right = copy.copy(clip)
+                if start < a:
+                    right.id = 'audio-' + uuid.uuid4().hex[:12]
+                right.source_in_ms += round((b - start) * _rate(clip))
+                right.timeline_in_ms, right.timeline_out_ms = a, end + a - b
+                if right.source_out_ms > right.source_in_ms:
+                    kept.append(right)
+        track.clips = kept
+
+
+def ripple_ranges_command(project, ranges, *, page=None, locked_speakers=(), label='压缩口播停顿', empty_project_gap=False,
+                          include_independent_audio=False):
     command, _ = _prepare_ripple_ranges(project, ranges, page=page, locked_speakers=locked_speakers,
-                                        label=label, empty_project_gap=empty_project_gap)
+                                        label=label, empty_project_gap=empty_project_gap,
+                                        include_independent_audio=include_independent_audio)
     return command
 
 
@@ -299,7 +337,8 @@ from ..projects.save_ownership import reads_owned_project
 
 
 @reads_owned_project
-def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), label, empty_project_gap=False):
+def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), label, empty_project_gap=False,
+                           include_independent_audio=False, video_ids=None):
     ranges = merge_ranges(ranges)
     if not ranges:
         raise ValueError('没有可删除的有效区间')
@@ -326,7 +365,9 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
         media.cues, media.studio_state, media.generation_metadata = [], light, {}
         media._caption_extent = after.tree.max_end_ms
         command, draft = _prepare_ripple_ranges(media, ranges, page=page, locked_speakers=locked_speakers,
-                                               label=label, empty_project_gap=empty_project_gap)
+                                               label=label, empty_project_gap=empty_project_gap,
+                                               include_independent_audio=include_independent_audio,
+                                               video_ids=video_ids)
         command.project = project
         command.caption_roots = before, after
         command.before_cues, command.after_cues = before.tree, after.tree
@@ -335,8 +376,9 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
         return command, draft
     shared_cues = _split_preserves_captions(project)
     working = _working_copy(project, preserve_captions=shared_cues, ripple_receipts=shared_cues)
-    track_ids = [t.id for t in project.video_tracks if not video_track_locked(project, t)]
-    if not track_ids:
+    track_ids = ([t.id for t in project.video_tracks if not video_track_locked(project, t)]
+                 if video_ids is None else video_ids)
+    if not track_ids and not include_independent_audio and not empty_project_gap:
         raise ValueError('视频轨道均已锁定，请先解锁')
     point = int(page.timeline.playhead_ms) if page else None
     sequence = sequence_of(working)
@@ -354,7 +396,8 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
             track = track_by_id(working, track_id)
             if not any(c.timeline_out_ms > a for c in track.clips):
                 continue
-            _editable(project, track_id)
+            _editable(project, track_id, clip_ids=None if video_ids is None else
+                      (c.id for c in track.clips if c.timeline_out_ms > a))
             for clip in list(track.clips):
                 if clip.timeline_in_ms < a < clip.timeline_out_ms:
                     _split(working, track, clip, a)
@@ -366,7 +409,9 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
                 if clip.timeline_in_ms >= b:
                     _shift(clip, a - b)
             track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
-        if empty_project_gap:
+        if include_independent_audio:
+            _ripple_independent_audio(working, a, b)
+        elif empty_project_gap:
             for track in working.audio_tracks:
                 for clip in track.clips:
                     if clip.timeline_in_ms >= b:
@@ -481,8 +526,7 @@ def preview_clip_edit(project, drag, locked_speakers=()):
             if item.id in ids:
                 _shift(item, delta)
     else:
-        _trim(clip, drag['preview_in'], drag['preview_out'],
-              media_edit_limit(asset_by_id(project, clip.asset_id)))
+        _trim(clip, drag['preview_in'], drag['preview_out'], asset_by_id(project, clip.asset_id))
     track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
     _check_collisions(track_by_id(project, source), track)
     if source == primary_video_track_id(project):
@@ -496,11 +540,15 @@ def preview_clip_edit(project, drag, locked_speakers=()):
     return videos, audios, groups, sequence
 
 
-def _trim(clip, start, end, asset_duration):
-    low, high = trim_bounds(clip, asset_duration)
+def _trim(clip, start, end, asset):
+    from .held_pictures import begin_earlier, head_room
+    asset_duration = media_edit_limit(asset)
+    low, high = trim_bounds(clip, asset_duration, asset)
     start, end = int(start), int(end)
     if start < low or end > high or end <= start:
         raise ValueError('裁切超出可用素材范围或片段时长为空')
+    if start < clip.timeline_in_ms and head_room(clip, asset):
+        begin_earlier(clip, asset, round((clip.timeline_in_ms - start) * _rate(clip)) - clip.source_in_ms)
     # Interpolate inside the two committed endpoints, avoiding cumulative
     # half-millisecond rounding when repeatedly trimming a speed-adjusted clip.
     # Restoration outside those endpoints uses the unchanged requested rate.
@@ -763,7 +811,8 @@ class ClipEditCommand(QUndoCommand):
         self.after_state = {key: encode_snapshot(after.studio_state[key]) for key in snapshot_keys if key in after.studio_state}
         self.skipped_caption_speakers = frozenset()
         self.selection = {name: copy.deepcopy(getattr(page.timeline, name)) for name in (
-            'selected_video_track_id', 'selected_video_clip_id', 'selected_segment_id', 'selected_segment_ids') } if page else {}
+            'selected_video_track_id', 'selected_video_clip_id', 'selected_segment_id', 'selected_segment_ids',
+            'selected_audio_track_id', 'selected_audio_clip_ids', '_unified_selection') if hasattr(page.timeline, name)} if page else {}
         self.playhead_before = int(page.timeline.playhead_ms) if page else None
         self.playhead_after = playhead_after
 
@@ -900,7 +949,7 @@ class ClipEditCommand(QUndoCommand):
                                    replace_cues=replacement and cues is not None,
                                    caption_switch=switch, affected_ranges=self.root_ranges if switch else (),
                                    affected_cue_ids=self.affected_cues,
-                                   studio_state_keys=scoped_metadata if dirty & D.PROJECT_METADATA else None,
+                                   studio_state_keys=scoped_metadata if dirty & D.PROJECT_METADATA else (),
                                    replace_state_keys=self.state_keys if replacement and scoped_metadata is not None else (),
                                    generation_metadata_keys=generation_keys,
                                    replace_generation_keys=generation_keys if replace_translations else ()) as transaction:
@@ -958,6 +1007,8 @@ class ClipEditCommand(QUndoCommand):
                 setattr(page.timeline, name, copy.deepcopy(value))
             ids = {c.id for t in project.video_tracks for c in t.clips}
             page.timeline.selected_segment_ids.intersection_update(ids)
+            if hasattr(page.timeline, 'selected_audio_clip_ids'):
+                page.timeline.selected_audio_clip_ids.intersection_update(c.id for t in project.audio_tracks for c in t.clips)
             if page.timeline.selected_video_clip_id not in ids:
                 page.timeline.selected_video_clip_id = ''
             if page.timeline.selected_segment_id not in ids:
@@ -996,6 +1047,9 @@ class ClipEditCommand(QUndoCommand):
 
     def redo(self):
         self._apply(self._after, self.playhead_after, self.after_cues, self.after_settings, self.after_state)
+        if getattr(self, 'clipboard_selection', None) is not None and self.page and self.page.project is self.project:
+            self.page.timeline.selected_clip_edge = None
+            self.page.timeline._publish_clip_selection(self.clipboard_selection)
 
     def undo(self):
         self._apply(self._before, self.playhead_before, self.before_cues, self.before_settings, self.before_state)
@@ -1004,7 +1058,10 @@ class ClipEditCommand(QUndoCommand):
 def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=None,
                       time_ms=None, page=None, locked_speakers=(), changed=None, clip_ids=()):
     """Preflight all linked locks and collisions before publishing one change."""
-    original_track = _editable(project, track_id, clip_ids=(clip_id,) if clip_id else clip_ids or None)
+    audio = next((t for t in project.audio_tracks if t.id == track_id), None) if action == 'gap' else None
+    if audio is not None and audio.locked:
+        raise ValueError('音频轨道已锁定，请先解锁')
+    original_track = audio if audio is not None else _editable(project, track_id, clip_ids=(clip_id,) if clip_id else clip_ids or None)
     if action == 'split':
         from .razor_splice import RazorSplice
         target = next((c for c in original_track.clips if c.id == clip_id), None)
@@ -1063,7 +1120,7 @@ def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=
             if item.id in ids:
                 _shift(item, delta)
     elif action == 'trim':
-        _trim(clip, start, end, media_edit_limit(asset_by_id(working, clip.asset_id)))
+        _trim(clip, start, end, asset_by_id(working, clip.asset_id))
     elif action == 'split':
         _split(working, track, clip, int(time_ms))
     else:

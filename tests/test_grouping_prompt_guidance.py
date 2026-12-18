@@ -44,22 +44,21 @@ def test_builtin_prompts_use_the_effective_language_policy(task):
     from twobyteasr.subtitle_rules.english_segmentation import ENGLISH_GROUPING_SYSTEM_PROMPT, build_ai_messages
     with task("zh"):
         prompt=gr.grouping_system_prompt(core.MAX_SUBTITLE_CHARS,core.MAX_SUBTITLE_SECONDS)
-        assert 'cue maximum 16' in prompt and 'duration maximum 5s' in prompt and '"boundaries"' in prompt
+        assert 'cue maximum 14' in prompt and 'duration maximum 5s' in prompt and '"boundaries"' in prompt
         assert gr.grouping_prompt_key('zh').startswith('subtitle-language-policy-v1:zh:')
     with task("en"):
         prompt=build_ai_messages([('1',['hi'])])[0]['content']
-        assert 'cue maximum 84' in prompt and 'duration maximum 7s' in prompt and '"breaks"' in prompt
+        assert 'cue maximum 40' in prompt and 'duration maximum 7s' in prompt and '"breaks"' in prompt
         assert gr.grouping_prompt_key('en').startswith('subtitle-language-policy-v1:en:')
 
 
 def test_spaced_languages_never_select_the_chinese_prompt(task):
-    """VibeVoice English reaches call_grouping_api (84 characters / 6 s): the
-    boundary-offset prompt, never the English word-number prompt (port 2026-10-21)."""
+    """The effective English policy takes precedence over legacy caller limits."""
     from twobyteasr.subtitle_rules.english_segmentation import grouping_prompt_version
     from twobyteasr.subtitle_rules.european_text import lexicon
     with task("en", {"en": "Break less often.", "zh": ""}):
         assert gr.task_prompt_language() == "en"
-        assert 'English' in gr.grouping_system_prompt(16,5.) and 'cue maximum 84' in gr.grouping_system_prompt(16,5.)
+        assert 'English' in gr.grouping_system_prompt(16,5.) and 'cue maximum 40' in gr.grouping_system_prompt(16,5.)
         # The English word-break pass's cache key follows the user's English rules.
         assert grouping_prompt_version().endswith('+custom-'+sha('Break less often.')[:12])
     with task("es", {"en": "Break less often."}):

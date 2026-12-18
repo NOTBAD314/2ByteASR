@@ -243,7 +243,7 @@ def normalize_delivered_cue_text(cues, legacy=None):
     for cue in cues:
         text = getattr(cue, "text", None)
         if not isinstance(text, str) or getattr(cue, 'grouping_origin', '') in {
-                'ai_accepted', 'ai_targeted_correction', 'unresolved', 'source_unchanged_short',
+                'ai_accepted', 'ai_targeted_correction', 'unresolved', 'source_unchanged_short', 'local_phrase_alignment',
                 'source_retained_after_local_rejection', 'local_measured_pause_fallback'}:
             continue
         cleaned = normalize_format_whitespace(text)
@@ -306,7 +306,7 @@ def finalize_cues(    cues,
     grouped_cues = copy.deepcopy(cues)
     from ..subtitle_rules.grouping_quality import QUALITY_VERSION
     ai_boundaries = any(getattr(c, 'grouping_origin', '') in {
-        'ai_accepted', 'ai_targeted_correction', 'unresolved', 'source_unchanged_short',
+        'ai_accepted', 'ai_targeted_correction', 'unresolved', 'source_unchanged_short', 'local_phrase_alignment',
         'source_retained_after_local_rejection'} for c in cues)
     quality_managed = ai_boundaries or (bool(cues) and all(
         f'quality={QUALITY_VERSION}' in str(getattr(c,'timing_basis','')) for c in cues))
@@ -585,6 +585,7 @@ def complete_media_run(
     real_three_source_cues=None,
     cache_owners=None,
     background_lyrics=None,
+    timeline_fps=None,
 ):
     """Write outputs transactionally, finish the report, and return public paths."""
     runtime_context = runtime_context or get_runtime_context()
@@ -604,7 +605,7 @@ def complete_media_run(
         audio_seconds=audio_seconds, txt_path=txt_path, srt_path=srt_path, stage_index=stage_index,
         stage_total=stage_total, include_srt=include_srt, model_statuses=model_statuses,
         review_classification=review_classification, real_three_source_cues=real_three_source_cues,
-        cache_owners=cache_owners)
+        cache_owners=cache_owners, timeline_fps=timeline_fps)
     from .language_diagnostics import merge_language_notices
     runtime_context.review_items[:]=merge_language_notices(runtime_context.review_items)
     # Before the project and its delivery digest exist: never a later rewrite.
@@ -625,8 +626,13 @@ def complete_media_run(
         background_lyrics = dict(request=uuid4().hex,status='pending') if cues and pending_request(runtime_context) else {}
     lyrics = {(row["start_ms"], row["end_ms"], row["text"]) for row in background_lyrics.get("lines", ())}
     display_cues = [cue for cue in cues if (round(cue.start*1000), round(cue.end*1000), cue.text) not in lyrics]
-    optional(lambda: finish_display_handoffs(display_cues, stage="delivery", protected_boundaries=cuts),
-             display_cues, legacy, step='display_handoffs', category=CHECK,
+    def finish_display():
+        from . import mai_boundaries
+        if mai_boundaries.enabled(runtime_context, legacy):
+            return mai_boundaries.finish_delivery_display(display_cues, segments, audio_seconds, cuts, timeline_fps)
+        return finish_display_handoffs(display_cues, stage="delivery", protected_boundaries=cuts)
+
+    optional(finish_display, display_cues, legacy, step='display_handoffs', category=CHECK,
              detail='相邻字幕之间的短空隙没有补上，播放时可能闪一下；文字和时间没有变。')
     delivery_arguments["background_lyrics"] = background_lyrics
     # Cached timing, optional aligners and delivered-script conversion can all

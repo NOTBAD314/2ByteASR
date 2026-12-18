@@ -106,17 +106,34 @@ def _chroma_alpha(ay, ac):
     The other three copies carry (4*ay - a)/3, which must stay inside [0, 1].
     """
     h, w = ay.shape
-    lo = np.clip(4 * ay - 3, 0, 1)
-    hi = np.clip(4 * ay, 0, 1)
-    blocks = lambda a: a.reshape(h // 2, 2, w // 2, 2)
-    up = lambda a: np.repeat(np.repeat(a, 2, 0), 2, 1)
-    a = np.clip(ay + up(ac - blocks(ay).mean(axis=(1, 3))), lo, hi)
-    for _ in range(6):                    # hand what clipping took away to pixels that still have room
-        need = up(ac - blocks(a).mean(axis=(1, 3)))
+    # A 2x2 chroma block whose four luma alphas are all 0 or 1 is
+    # already fixed: lo == hi at every pixel. Only redistribute coverage
+    # in blocks containing a partially covered pixel. Keep the row-pair
+    # reduction order of mean(axis=(1, 3)) and all six clipping passes.
+    blocks = ay.reshape(h // 2, 2, w // 2, 2).transpose(0, 2, 1, 3).reshape(-1, 4)
+    active = ((blocks > 0) & (blocks < 1)).any(axis=1)
+    if not active.any():
+        return ay
+
+    def total(values):
+        if w == 2:  # both reduced axes are contiguous in the original view
+            return values.sum(axis=1, keepdims=True)
+        return ((values[:, 0] + values[:, 1]) + (values[:, 2] + values[:, 3]))[:, None]
+
+    y = blocks[active]
+    target = ac.reshape(-1, 1)[active]
+    lo = np.clip(4 * y - 3, 0, 1)
+    hi = np.clip(4 * y, 0, 1)
+    a = np.clip(y + (target - total(y) * .25), lo, hi)
+    for _ in range(6):
+        need = target - total(a) * .25
         room = np.where(need > 0, hi - a, a - lo)
-        total = up(blocks(room).sum(axis=(1, 3)))
-        a = np.clip(a + np.where(total > 1e-9, need * 4 * room / np.maximum(total, 1e-9), 0), lo, hi)
-    return a
+        available = total(room)
+        a = np.clip(a + np.where(available > 1e-9, need * 4 * room / np.maximum(available, 1e-9), 0), lo, hi)
+    if np.shares_memory(blocks, ay):
+        blocks = blocks.copy()
+    blocks[active] = a
+    return blocks.reshape(h // 2, w // 2, 2, 2).transpose(0, 2, 1, 3).reshape(h, w)
 
 
 def layer_planes(dark, bright):
@@ -329,7 +346,15 @@ def route_text(route):
     reason = {
         'memory': tr('显存或可用内存不足'),
         'disk': tr('临时磁盘空间不足'),
-        'clock': tr('素材尺寸、帧率或时间范围不匹配'),
+        'decoder_pool': tr('FFmpeg 显卡解码需要同时打开超过 16 段素材'),
+        'stream': tr('无法验证素材视频流或首帧'),
+        'dimensions': tr('素材尺寸或宽高比不匹配'),
+        'rate': tr('素材帧率与输出帧率不同'),
+        'vfr': tr('素材显示时间不连续或帧间隔变化过大'),
+        'subframe': tr('切点附近找不到对应画面'),
+        'range': tr('起点或时长超出素材范围'),
+        'end': tr('片段末尾超出素材时长'),
+        'surface': tr('画面尺寸超出显卡合成范围'),
         'mixed': tr('同时有普通和高级字幕'),
         'static_failed': tr('静态字幕显卡合成失败，已用原路线重试'),
         'off': tr('显卡叠加已关闭'),
@@ -342,7 +367,9 @@ def route_text(route):
         'error': tr('准备字幕图层时出错'),
         'mask': tr('工程有蒙版或前景遮挡'),
         'geometry': tr('工程有关键帧或画面变换'),
+        'range_clock': tr('保留原有画面帧对齐'),
         'cut': tr('工程剪成了多段'),
+        'static_cut': tr('片段有空隙、重叠或转场'),
         'start_failed': tr('显卡叠加没有启动成功，已改用 CPU 重新压制'),
     }.get(route.get('reason')) or tr('其他原因')
     return tr('字幕：CPU 绘制（{reason}）', reason=reason)

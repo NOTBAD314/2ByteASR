@@ -220,7 +220,8 @@ QFrame#studioToolbar QPushButton[emphasis="warning"]:hover {{ background: {theme
 QFrame#studioToolbar QPushButton[hasMenu="true"] {{ padding-right: 24px; }}
 QFrame#studioToolbar QPushButton[hasMenu="true"]::menu-indicator {{
     subcontrol-origin: padding; subcontrol-position: right center; right: 8px; width: 8px; height: 8px; }}
-QFrame#studioToolbar QToolButton[hideMenuIndicator="true"]::menu-indicator {{ image: none; width: 0; height: 0; }}
+QFrame#studioToolbar QToolButton[hideMenuIndicator="true"]::menu-indicator,
+QToolButton#studioTool[hideMenuIndicator="true"]::menu-indicator {{ image: none; width: 0; height: 0; }}
 QFrame#studioToolbar QLabel#studioFilename {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 15px; font-weight: 600; }}
 QFrame#studioToolbar QLabel#studioSaveState {{ color: {theme.text_muted}; font-size: {t.caption_size}px; font-weight: 500; }}
 QWidget#studioTimelineCommandBar QPushButton#studioButton {{
@@ -616,7 +617,8 @@ QWidget#studioSourceMonitor QSlider#sourceVolume::sub-page:horizontal {{ height:
 QWidget#studioSourceMonitor QSlider#sourceVolume::handle:horizontal {{
     width: 8px; height: 8px; margin: -4px 0; border-radius: 7px; background: {theme.text}; border: 3px solid {theme.accent}; }}
 /* 2026-12-04: cards again, a prompt while nothing is open, the three ways of adding as real buttons. */
-QWidget#studioSourceMonitor QFrame#sourceDesk {{ background: transparent; border: 0; }}
+/* 2026-12-17: the controls are one card under the preview, so the two read as separate things. */
+QWidget#studioSourceMonitor QFrame#sourceDesk {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
 QWidget#studioSourceMonitor QFrame#sourceCard {{ border-radius: 14px; }}
 QWidget#studioSourceMonitor QFrame#sourceEmpty {{
     background: {theme.input_surface}; border: 1px dashed {theme.border_strong}; border-radius: 16px; }}

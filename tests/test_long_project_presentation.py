@@ -43,10 +43,10 @@ def test_complete_waits_for_final_paint_and_animation_then_reveals_once(tmp_path
 
 
 def test_cover_progress_finishes_by_elapsed_time_after_delayed_timer(monkeypatch):
-    import twobyteasr.studio.loading_faces as faces
+    import twobyteasr.studio.loading_workbench as bench
     now=[100.]
-    monkeypatch.setattr(faces.time,'perf_counter',lambda:now[0])
-    bar=faces.CoverScrubber();bar.setRange(0,7);bar.setValue(7)
+    monkeypatch.setattr(bench.time,'perf_counter',lambda:now[0])
+    bar=bench.Playhead();bar.setRange(0,7);bar.setValue(7)
     now[0]+=.25
     bar._ease()
     assert bar._shown==1. and not bar._timer.isActive()

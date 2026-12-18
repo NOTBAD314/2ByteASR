@@ -74,6 +74,8 @@ class SourceFailed(Exception):
 
 def write_line(text):
     """One whole line on stdout; batch threads never interleave halves of lines."""
+    if sys.stdout is None:          # inside the packaged window app, which reports on screen instead
+        return
     with _OUTPUT_LOCK:
         sys.stdout.write(text + '\n')
         sys.stdout.flush()

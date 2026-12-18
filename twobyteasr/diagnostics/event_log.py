@@ -12,7 +12,9 @@ from collections import Counter, deque
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
+import base64
 import hashlib
+import zlib
 import hmac
 import itertools
 import json
@@ -79,6 +81,13 @@ _ACTIONS={"cue.select":"選取字幕","cue.add":"新增字幕","cue.edit":"修�
 _RESULTS={"started":"開始","completed":"完成","failed":"失敗","cancelled":"取消","skipped":"跳過",
           "not_run":"未執行","waiting":"等待","unknown":"未知","observed":"已記錄","accepted":"接納",
           "partial":"部分完成","received":"已收到"}
+_FREQUENT_COMMANDS = {"player.state", "player.seek", "player.toggle", "play_pause", "forward",
+                      "backward", "cue.deselect"}
+_ROUTINE_POSITION = {"cached_video_frame", "local_pause_state",
+                     "heartbeat", "property_change"}
+_HOT_PLAYBACK = {"MEDIA_CLOCK_POSITION", "POSITION_MUTATION", "AUDIO_SYNC_FORWARD",
+                 "audio.endpoint.lifecycle", "player.ipc", "player.command",
+                 "player.state", "player.intent"}
 _SAMPLED = {"INPUT_RECEIVED", "INPUT_PAINT", "INPUT_METHOD_QUERY", "STUDIO_STATE", "GC_PAUSE",
             "PLAYHEAD", "PLAYBACK_TICK", "POSITION_CHANGED", "TIMELINE_PAINT"}
 _BOUNDARIES={'operation.start','operation.end','data.begin','data.commit','data.rollback','view.failed',
@@ -343,12 +352,108 @@ FLUSH_EVERY = 1.0
 _MISSING = object()
 _RESERVED = ("format_version", "time", "monotonic_ms", "session_id", "pid", "thread_id", "thread",
              "sequence", "event_name", "kind", "level", "message")
+_NULL_DEFAULTS = ("project_id", "task_id", "operation_id", "revision_before", "revision_after",
+                  "duration_ms", "source")
 _TRUNCATED_KEEP = ("format_version","time","monotonic_ms","session_id","pid","thread_id","thread","event_name",
                    "kind","level","message","result","module","project_id","task_id","operation_id","duration_ms",
                    "revision_before","revision_after","sequence")
 _MEDIA_EVENTS = {"media", "p74c.t1.media.pool", "media.contract.probe.ready"}
 _DEFAULT_LEVELS = {}
 _EVENT_NAMES = {}
+
+
+# Private on-disk layout only. Never reorder the V1 table. Public search
+# keys stay at the top level, and the report reader expands the payload
+# before validation, indexing and export. Old plain JSONL remains readable.
+_JOURNAL_V1 = ("format_version", "monotonic_ms", "pid", "thread_id", "thread", "module",
+               "source", "message", "revision_before", "revision_after", "duration_ms")
+_JOURNAL_ADAPTER_V1 = ("format_version", "time", "monotonic_ms", "session_id", "pid", "thread_id",
+                       "thread", "sequence", "event_name", "kind", "level", "message")
+_JOURNAL_MARKERS = {"@j1", "@z1", "@r1"}
+_JOURNAL_INDEX = frozenset(("time", "sequence", "kind", "event_name", "level", "result",
+                           "session_id", "project_id", "task_id", "operation_id", "action",
+                           "error_code", "command_id", "request_id", "phase"))
+_JOURNAL_KINDS = _HOT_PLAYBACK | _SAMPLED | {"command.result", "operation.start", "operation.end",
+                  "PLAYBACK_HEALTH", "SeekTrace", "ROUTE_PREPARE", "SEEK_HOLD_BEGIN", "SEEK_HOLD_END"}
+
+
+def _journal_bytes(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf8")
+
+
+def _journal_line(row, disk):
+    if (row["kind"] in _JOURNAL_KINDS and row["level"] == "INFO"
+            and _JOURNAL_MARKERS.isdisjoint(row)):
+        # Legacy adapters can carry an original envelope alongside ours.
+        # Store its field names once, referring to equal values by bit.
+        if "reported_time" in disk:
+            present = shared = 0
+            extra = []
+            for i, key in enumerate(_JOURNAL_ADAPTER_V1):
+                alias = "reported_" + key
+                if alias in disk:
+                    present |= 1 << i
+                    value = disk.pop(alias)
+                    if type(value) is type(row[key]) and value == row[key]:
+                        shared |= 1 << i
+                    else:
+                        extra.append(value)
+            disk["@r1"] = [present, shared, *extra]
+        for key in _JOURNAL_V1:
+            disk.pop(key, None)
+        disk["@j1"] = [row[key] for key in _JOURNAL_V1]
+        # Keep uncommon fields directly readable unless the nested state
+        # alone is large enough to benefit from compression.
+        if row["kind"] in ("PLAYBACK_HEALTH", "STUDIO_STATE", "player.intent", "command.result"):
+            payload = {k: v for k, v in disk.items() if k not in _JOURNAL_MARKERS and k not in _JOURNAL_INDEX}
+            raw = _journal_bytes(payload)
+            if 384 <= len(raw) <= MAX_EVENT_BYTES:
+                packed = base64.b64encode(zlib.compress(raw, 1))
+                if len(packed) + 16 < len(raw) <= 16 * len(packed):
+                    for key in payload:
+                        del disk[key]
+                    disk["@z1"] = packed.decode("ascii")
+    return _journal_bytes(disk) + b"\n"
+
+
+def expand_journal(row):
+    header = row.pop("@j1", None)
+    if type(header) is not list or len(header) != len(_JOURNAL_V1) or header[0] != FORMAT_VERSION:
+        raise ValueError("invalid journal header")
+    if not row.keys().isdisjoint(_JOURNAL_V1):
+        raise ValueError("duplicate journal header")
+    row.update(zip(_JOURNAL_V1, header))
+    if "@r1" in row:
+        values = row.pop("@r1")
+        if (type(values) is not list or len(values) < 2
+                or any(type(v) is not int or not 0 <= v < 1 << len(_JOURNAL_ADAPTER_V1) for v in values[:2])):
+            raise ValueError("invalid adapter header")
+        present, shared, *extra = values
+        if shared & ~present or len(extra) != (present ^ shared).bit_count():
+            raise ValueError("invalid adapter snapshot")
+        for i, key in enumerate(_JOURNAL_ADAPTER_V1):
+            if present & (1 << i):
+                if key not in row or "reported_" + key in row:
+                    raise ValueError("invalid adapter key")
+                row["reported_" + key] = row[key] if shared & (1 << i) else extra.pop(0)
+    if "@z1" not in row:
+        return
+    packed = row.pop("@z1")
+    if type(packed) is not str or len(packed) > MAX_EVENT_BYTES:
+        raise ValueError("invalid snapshot length")
+    decoder = zlib.decompressobj()
+    try:
+        limit = min(MAX_EVENT_BYTES, len(packed) * 16)
+        raw = decoder.decompress(base64.b64decode(packed, validate=True), limit + 1)
+        if len(raw) > limit or not decoder.eof or decoder.unused_data:
+            raise ValueError("invalid compressed snapshot")
+        payload = json.loads(raw)
+    except (zlib.error, RecursionError) as exc:
+        raise ValueError("invalid snapshot") from exc
+    if (not isinstance(payload, dict) or not row.keys().isdisjoint(payload)
+            or not _JOURNAL_INDEX.isdisjoint(payload) or not _JOURNAL_MARKERS.isdisjoint(payload)):
+        raise ValueError("invalid snapshot fields")
+    row.update(payload)
 
 
 def _iso(wall):
@@ -410,6 +515,38 @@ class _Barrier:
         self.done, self.box, self.cutoff = done, box, cutoff
 
 
+def _critical(level, event_name, fields):
+    return (level in {"WARN", "ERROR", "CRITICAL"} or event_name in _BOUNDARIES
+            or fields.get("result") == "failed"
+            or bool(fields.get("error") or fields.get("error_code") or fields.get("exception") or fields.get("slow"))
+            or any(type(v) in (float, int) and v >= 100
+                   for v in (fields.get("duration_ms"), fields.get("total_ms"))))
+
+
+def _priority(level, kind, event_name, fields):
+    if _critical(level, event_name, fields):
+        return "urgent"
+    return "low" if level == "DEBUG" or kind in _SAMPLED else "normal"
+
+
+_PLAYBACK_STATE_FIELDS = ("paused", "requested_paused", "previous_paused", "value", "generation",
+                          "source_generation", "source_epoch", "transport_generation", "endpoint_generation",
+                          "session_generation", "playback_generation", "media_epoch", "connection_generation",
+                          "instance_id", "startup_state", "startup_play_requested", "buffered_pending")
+
+
+def _routine_observation(kind, fields):
+    reason = fields.get("reason")
+    if kind != "POSITION_MUTATION":
+        return not reason
+    if reason and (not isinstance(reason, str) or reason not in _ROUTINE_POSITION):
+        return False
+    delta = fields.get("delta", fields.get("delta_ms"))
+    if delta is None and not reason:
+        return True
+    return type(delta) in (int, float) and abs(delta) <= 250
+
+
 class EventStore:
     def __init__(self, root, *, capacity=2048, file_bytes=FILE_BYTES):
         self.root = Path(root)
@@ -455,6 +592,7 @@ class EventStore:
         self._start = time.perf_counter()
         self._detail_until = 0.0
         self._rates = {}
+        self._command_context = threading.local()
         try:
             self.inherited_context = json.loads(os.environ.get("TWOBYTEASR_DIAGNOSTIC_PARENT", "{}"))
         except (ValueError, TypeError):
@@ -509,23 +647,93 @@ class EventStore:
     def record(self, kind, fields, *, message=None):
         """O(1) on the calling thread: copy, gate and queue. No scrubbing, no JSON."""
         try:
-            if kind in _SAMPLED and not self.detailed:
+            if type(fields) is not dict:
+                fields = dict(fields)
+            level = fields.get("level", _MISSING)
+            level = _default_level(kind) if level is _MISSING else str(level).upper()
+            if level == "WARNING":
+                level = "WARN"
+            event_name = _event_name(kind)
+            priority = _priority(level, kind, event_name, fields)
+            urgent = priority == "urgent"
+            if kind in {"operation.start", "command.received", "command.result", "operation.end"}:
+                op_id = fields.get("operation_id") or _CONTEXT.get().get("operation_id")
+                active = getattr(self._command_context, "active", None)
+                if active is None:
+                    active = self._command_context.active = {}
+                if op_id and kind == "operation.start" and fields.get("action") in _FREQUENT_COMMANDS:
+                    if len(active) >= 32:
+                        active.clear()
+                    active[op_id] = (fields.get("action"), None)
+                elif op_id and kind in {"operation.end", "command.result"}:
+                    _, prior = active.pop(op_id, (None, None))
+                    if prior is not None:
+                        fields = {**fields, "before": prior}
+            if (not urgent and kind in {"command.received", "command.result"} and not self.detailed
+                    and fields.get("action") in _FREQUENT_COMMANDS
+                    and fields.get("level", "INFO") == "INFO"
+                    and fields.get("result", "observed") in ("observed", "completed")
+                    and not any(fields.get(k) for k in ("error", "exception", "error_code", "slow"))):
+                # The operation boundary already identifies the action, caller
+                # and revision. Do not serialize the entire timeline mapping,
+                # render state and selected cues twice per playback callback.
+                side = "before" if kind == "command.received" else "after"
+                state = fields.get(side)
+                if type(state) is dict:
+                    compact = {key: state[key] for key in ("project_playhead_ms", "paused", "revision",
+                               "selected_subtitle_id") if key in state and state[key] != ""}
+                    player = state.get("player")
+                    if type(player) is dict:
+                        compact["player"] = {key: player[key] for key in ("position", "source_generation")
+                                             if key in player}
+                    if (side == "before" and op_id and op_id in active
+                            and active[op_id][0] == fields.get("action") and not fields.get("target_ids")):
+                        # operation.start is queued before dispatch. Carry
+                        # its state to command.result (or failure boundary).
+                        active[op_id] = (fields["action"], snapshot_fields(compact))
+                        self.losses["coalesced_snapshots"] += 1
+                        return
+                    fields = {**fields, side: compact, "snapshot_compact": True}
+            if not urgent and kind in _HOT_PLAYBACK and not self.detailed:
+                if (fields.get("level", "INFO") in ("INFO", "DEBUG")
+                        and fields.get("result", "observed") in
+                        ("observed", "started", "submitted", "received")
+                        and not fields.get("error_code") and not fields.get("error")
+                        and fields.get("command_id") not in ("loadfile", "stop", "frame-step", "frame-back-step")
+                        and not (kind == "player.ipc" and fields.get("command_id") == "seek"
+                                 and fields.get("request_id") is not None)
+                        and not fields.get("exception") and not fields.get("slow")
+                        and _routine_observation(kind, fields)
+                        and (kind != "player.state" or fields.get("phase") in ("property-change", "playback-restart"))
+                        and (kind != "audio.endpoint.lifecycle" or fields.get("phase") in
+                             ("output_device_open", "media_open", "first_pcm", "first_consumption"))):
+                    # A submitted command must not silence its receipt, an
+                    # unrelated command or a playback-restart observation.
+                    key = (kind, fields.get("command_id"), fields.get("phase"),
+                           fields.get("property_id") or fields.get("property"), fields.get("result"))
+                    stamp = time.monotonic()
+                    # Compare with the last observation, not a bucket per
+                    # value: play -> pause -> play must keep both edges.
+                    state = () if kind == "POSITION_MUTATION" else tuple(
+                        tuple(v) if type(v) is list else v
+                        for v in (fields.get(name) for name in _PLAYBACK_STATE_FIELDS))
+                    previous, saved_at = self._rates.get(key, (None, -100))
+                    if state == previous and stamp - saved_at < 10:
+                        self.losses["sampled_events"] += 1
+                        return
+                    self._rates[key] = (state, stamp)
+            if not urgent and kind in _SAMPLED and not self.detailed:
                 stamp = time.monotonic()
                 if stamp - self._rates.get(kind, -100) < (5 if kind == "STUDIO_STATE" else 1):
                     self.losses["sampled_events"] += 1
                     return
                 self._rates[kind] = stamp
-            if type(fields) is not dict:
-                fields = dict(fields)
-            level = fields.get("level", _MISSING)
-            level = _default_level(kind) if level is _MISSING else str(level).upper()
-            if level == "DEBUG" and not self.detailed:
+            if not urgent and level == "DEBUG" and not self.detailed:
                 self.losses["debug_not_collected"] += 1
                 return
             # Gated first: an event that is not kept costs no copy.
             fields = snapshot_fields(fields)
             fields.pop("level", None)
-            event_name = _event_name(kind)
             # Errors retain the first few occurrences, then an explicit storm counter.
             if level in {"ERROR", "WARN"}:
                 rate_key = (event_name, str(fields.get("error_code", "")))
@@ -537,9 +745,8 @@ class EventStore:
                     self.losses["storm_suppressed"] += 1
                     return
             latency = float(fields.get("total_ms", 0)) if kind == "INPUT_PAINT" else None
-            urgent = level in {"WARN", "ERROR"} or event_name in _BOUNDARIES
             entry = [0, level, kind, event_name, message, fields, _CONTEXT.get(), time.time(), time.perf_counter(),
-                     threading.get_ident(), threading.current_thread().name]
+                     threading.get_ident(), threading.current_thread().name, priority]
             with self._condition:
                 self._sequence += 1
                 entry[0] = self._sequence
@@ -552,19 +759,19 @@ class EventStore:
                     pending = self._pending
                     victim = None
                     if self._queued_low:
-                        victim = next((i for i,v in enumerate(pending) if type(v) is list and (v[1]=="DEBUG" or v[2] in _SAMPLED)), None)
+                        victim = next((i for i,v in enumerate(pending) if type(v) is list and v[-1] == "low"), None)
                         if victim is not None: self._queued_low -= 1
                     elif urgent and self._queued_info:
-                        victim = next((i for i,v in enumerate(pending) if type(v) is list and v[1]=="INFO" and v[3] not in _BOUNDARIES),None)
+                        victim = next((i for i,v in enumerate(pending) if type(v) is list and v[-1] == "normal"),None)
                         if victim is not None: self._queued_info -= 1
                     if victim is None:
                         self.losses["critical_dropped" if urgent else "queue_dropped"] += 1
                         return
                     del pending[victim]
                     self.losses["evicted_dropped"] += 1
-                if level == "DEBUG" or kind in _SAMPLED:
+                if priority == "low":
                     self._queued_low += 1
-                elif level == "INFO" and not urgent:
+                elif priority == "normal":
                     self._queued_info += 1
                 self._pending.append(entry)
                 if urgent or len(self._pending) >= BATCH_EVENTS:
@@ -576,7 +783,7 @@ class EventStore:
     def _cook(self, entry):
         """One queued entry -> (row, encoded line). Writer thread (or a reader of
         ``recent``); the same envelope, scrub and size limit as before."""
-        sequence, level, kind, event_name, message, fields, context, wall, perf, thread_id, thread = entry
+        sequence, level, kind, event_name, message, fields, context, wall, perf, thread_id, thread, _priority_tag = entry
         if event_name in _MEDIA_EVENTS:
             if "duration_ms" in fields:
                 fields["media_duration_ms"] = fields.pop("duration_ms")
@@ -597,7 +804,13 @@ class EventStore:
         row.update(data)
         row.update(event_name=event_name, kind=str(kind), level=level,
                    message=sanitizer.string(message or _LABELS.get(event_name, "技術狀態記錄")), sequence=sequence)
-        line = (json.dumps(row, ensure_ascii=False, separators=(",", ":"))+"\n").encode("utf8")
+        # Only the local journal is sparse. Rehydrate the nullable envelope
+        # when reading the report. Always retain differing adapter evidence.
+        disk = row.copy()
+        for key in _NULL_DEFAULTS:
+            if disk[key] is None:
+                del disk[key]
+        line = _journal_line(row, disk)
         if len(line) > MAX_EVENT_BYTES:
             self.losses["truncated_events"] += 1
             row = dict({k:row[k] for k in _TRUNCATED_KEEP}, truncated=True, original_fields=list(row)[:64])

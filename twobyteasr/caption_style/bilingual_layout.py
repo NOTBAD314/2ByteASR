@@ -259,6 +259,12 @@ def _translation_font(settings: BilingualSettings, text: str, style) -> str:
     return ""
 
 
+def translation_font_fields(family):
+    # A family override replaces the whole old face selection, not just its
+    # label. The per-cue translation layer may override these fields below.
+    return dict(font_family=family, font_style_name='', font_weight=0, font_file='', font_face_index=0)
+
+
 def _translation_appearance(cue, shown):
     layer = cue.appearance_override.get('translation', {})
     shown.appearance_override = copy.deepcopy(shown.appearance_override)
@@ -508,7 +514,7 @@ def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], setti
             shown = _with_transform(shown, font_size=round(base.font_size * settings.translation_scale, 2))
             font = _translation_font(settings, text, base)
             if font:
-                shown.appearance_override = dict(shown.appearance_override or {}, font_family=font)
+                shown.appearance_override = dict(shown.appearance_override or {}, **translation_font_fields(font))
             _translation_appearance(cue, shown)
             shown=motion_layout_layer(shown,'translation',effects)
             out.append(_single_language_row(materialize_layer(shown,'translation'), cue, 'translation', **alone))
@@ -533,7 +539,7 @@ def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], setti
         companion.transform["font_size"] = round(base.font_size * settings.translation_scale, 2)
         font = _translation_font(settings, text, base)
         if font:
-            companion.appearance_override = dict(cue.appearance_override or {}, font_family=font)
+            companion.appearance_override = dict(cue.appearance_override or {}, **translation_font_fields(font))
         _translation_appearance(cue, companion)
         companion=motion_layout_layer(layout_layer(companion,'translation'),'translation',effects)
         companion_caption = resolve_caption_style(styles, speakers, companion, style_recipes, play_res_x, play_res_y)
@@ -676,7 +682,7 @@ def group_extra_for(project, cue, play_res_x: int = 1920) -> float:
     companion.transform["font_size"] = round(base.font_size * settings.translation_scale, 2)
     font = _translation_font(settings, text, base)
     if font:
-        companion.appearance_override = dict(cue.appearance_override or {}, font_family=font)
+        companion.appearance_override = dict(cue.appearance_override or {}, **translation_font_fields(font))
     original_caption = resolve_caption_style(project.styles, project.speakers, original, project.style_recipes, play_res_x, play_res_y)
     companion_caption = resolve_caption_style(project.styles, project.speakers, companion, project.style_recipes, play_res_x, play_res_y)
     em = max(float(original_caption.style.font_size), float(companion_caption.style.font_size))

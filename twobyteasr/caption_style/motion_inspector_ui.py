@@ -352,6 +352,7 @@ class MotionEffectTile(QPushButton):
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setMinimumWidth(TILE_MIN_WIDTH)
+        self._card_height = TILE_HEIGHT
         self.setFixedHeight(TILE_HEIGHT)
         self.setAccessibleName(tr(label))
         # 2026-12-04 (user's pick C): what the card does is told by the bar above the grid
@@ -509,7 +510,8 @@ class MotionEffectTile(QPushButton):
             self.preview.setFixedHeight(picture)
             self.preview.font_pixel_size = max(TILE_FONT_PX, round(picture * .26))
             self.preview._backdrop_cache = None
-            self.setFixedHeight(picture + card_grid.NAME_ROOM - GRID_GAP)
+            self._card_height = picture + card_grid.NAME_ROOM - GRID_GAP
+            self.setFixedHeight(self._card_height)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -521,6 +523,12 @@ class MotionEffectTile(QPushButton):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        # 2026-12-16 (user's picture: the chosen card sat too low, cut off and without its name):
+        # styling one card again gives it the app's button height (30-40 px). theme_manager does
+        # that to every button shown or chosen once a sheet with a bold ``QPushButton:checked`` was
+        # used (the 链接下载 window's). The height is the card's own, so it is put back here.
+        if self.height() != self._card_height:
+            self.setFixedHeight(self._card_height)
         self.star.place()
         if self.badge is not None:
             # Left of the favourite star (2026-12-09), which has the corner.
@@ -669,6 +677,7 @@ class MotionInspector(QWidget):
         self.category = dict.fromkeys(STAGES, 'all')
         self.favourites_only = dict.fromkeys(STAGES, False)       # 2026-12-09: the ★ 收藏 chip
         self.favourite_chips, self.empty_notes = {}, {}
+        self.wanted = None               # what the 动效 page's search found: {'motion:entry:…'}; None: everything
         self.directions = {'entry': None, 'exit': None}
         self.columns = 0
         self._showcase_row = 0
@@ -1001,6 +1010,14 @@ class MotionInspector(QWidget):
         elif still is not None and still.image is not None:
             tile.set_backdrop(still.image, still.generation)
 
+    def show_only(self, wanted):
+        """Only the cards the 动效 page's search found; None shows every card again."""
+        if wanted != self.wanted:
+            self.wanted = wanted
+            self.reflow(self.columns)
+            self.fit_stack()
+            self.cards_scroll.verticalScrollBar().setValue(0)
+
     def show_favourites(self, stage, on):
         self.favourites_only[stage] = bool(on)
         self.reflow(self.columns)
@@ -1047,12 +1064,15 @@ class MotionInspector(QWidget):
             favourites = self.favourites_only.get(stage, False)
             shown = [key for key in made
                      if self.category[stage] in ('all', CATEGORY.get((stage, key)))
-                     and (not favourites or store.is_favourite(self._cards[stage, key].card_key))]
+                     and (not favourites or store.is_favourite(self._cards[stage, key].card_key))
+                     and (self.wanted is None or f'motion:{stage}:{key}' in self.wanted)]
             for key in made:
                 self._cards[stage, key].setVisible(key in shown)
             note = self.empty_notes.get(stage)
             if note is not None:
-                note.setVisible(favourites and not shown)
+                note.setText(tr('还没有收藏：点卡片右上角的星标收藏，或右键选「收藏」。') if self.wanted is None else
+                             tr('没有匹配的效果，换个词或分类试试。'))
+                note.setVisible(not shown and (favourites or self.wanted is not None))
             width = self._tile_width(columns)
             still = getattr(self.page, '_motion_backdrop_still', None)
             for i, key in enumerate(shown):
@@ -1171,9 +1191,10 @@ class MotionInspector(QWidget):
             self.workflow.motion_changed()
         self.sync()
 
-    def duration_control(self):
+    def duration_control(self, stage=None):
+        """The duration of ``stage``, else of the stage in front."""
         return getattr(self.page, {'entry': 'effect_duration', 'exit': 'effect_out_duration',
-                                  'loop': 'effect_loop_duration'}.get(self.stages[self.tabs.currentIndex()], 'effect_duration'))
+                                  'loop': 'effect_loop_duration'}.get(stage or self.stages[self.tabs.currentIndex()], 'effect_duration'))
 
     def drag_duration(self, stage, milliseconds):
         """A timeline handle moved: the same edit as typing the duration."""

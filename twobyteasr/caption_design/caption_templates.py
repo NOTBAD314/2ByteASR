@@ -179,6 +179,14 @@ def compose(value):
                                 template=dict(id=c['template'], params=dict(seed=c['seed'], intensity=c['intensity']))))
 
 
+def asks_for_template(prompt):
+    """The user named a built-in template or kit: then, and only then, the model may use one (2026-12-15)."""
+    import re
+    text = str(prompt or '').lower()
+    return any(name in text for name in _DESC) or bool(re.search(
+        r'(?:内置|內置|內建|现成|現成|自带|自帶)的?(?:模板|样式|樣式|套件)|用模板|模板[「『“"]|訊號干擾|信号干扰|戰術鎖定|战术锁定', text))
+
+
 def capability_text():
     rows = '\n'.join(f'- {name}：{_DESC[name]}' for name in _DESC)
     return f'''动态模板 {VERSION}（components.version=12）：手工设计并经用户认可的整套特效字幕，入场/阅读期/出场与故障效果都已编排好。优先使用。

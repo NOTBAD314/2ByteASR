@@ -53,10 +53,22 @@ def paste_captions(page):
 
 
 def handle_key(page, event):
-    if event.matches(QKeySequence.StandardKey.Copy):
-        return not page._editing_has_focus() and copy_captions(page)
+    if event.matches(QKeySequence.StandardKey.Cut) or event.matches(QKeySequence.StandardKey.Copy):
+        if page._editing_has_focus() or getattr(page, '_studio_ime_composing', False):
+            return False
+        from .media_clipboard import copy_media
+        cut = event.matches(QKeySequence.StandardKey.Cut)
+        if copy_media(page, cut=cut):
+            return True
+        if cut:
+            return False
+        from . import clip_attributes_ui
+        return not page._editing_has_focus() and (clip_attributes_ui.copy_selected(page) or clip_attributes_ui.copy_captions(page))
     if event.matches(QKeySequence.StandardKey.Paste):
-        return not page._editing_has_focus() and paste_captions(page)
+        if page._editing_has_focus() or getattr(page, '_studio_ime_composing', False):
+            return False
+        from .media_clipboard import paste_media
+        return paste_media(page) or paste_captions(page)
     return False
 
 

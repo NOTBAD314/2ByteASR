@@ -152,7 +152,7 @@ export const TrustedSubtitle: React.FC<{text: string; recipe: Recipe; frame: num
       const order = glyphIndex++;
       const attrs = Object.assign({}, ...marks.filter(mark => mark.start <= index && mark.end > index));
       const color = attrs.color || (attrs.highlight ? '#FFD166' : undefined);
-      return <span key={`${character}-${index}`} style={{display:'inline-block',
+      return <span key={`${character}-${index}`} style={{display:'inline-block',fontFamily: attrs.font || undefined,
         fontWeight: attrs.bold === undefined ? undefined : attrs.bold ? 700 : 400,
         fontStyle: attrs.italic === undefined ? undefined : attrs.italic ? 'italic' : 'normal',
         ...(fill && color ? {color, WebkitTextFillColor: color, backgroundImage:'none'} : {}),

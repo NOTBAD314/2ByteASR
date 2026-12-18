@@ -91,7 +91,7 @@ export function clearBox(surface: Surface, box: Box | null): void {
 // Draws the mesh and answers the box of pixels it may have written (every pixel it did write is in it;
 // null when it wrote none).
 export function drawMesh(surface: Surface, texture: Texture, positions: Float64Array, uvs: Float64Array,
-                         triangles: Uint32Array, opacity: number): Box | null {
+                         triangles: Uint32Array, opacity: number, uv?: Uint8Array): Box | null {
   checkSurface(surface);
   const tw = texture.width;
   const th = texture.height;
@@ -245,6 +245,14 @@ export function drawMesh(surface: Surface, texture: Texture, positions: Float64A
 
         const tx = ua + eCA * kub + eAB * kuc - 0.5;
         const ty = va + eCA * kvb + eAB * kvc - 0.5;
+        if (uv) {
+          // 1..65535 covers the whole texture edge to edge. (0,0) means outside the mesh.
+          const u = 1 + Math.round(Math.min(1, Math.max(0, (tx + 0.5) / tw)) * 65534);
+          const v = 1 + Math.round(Math.min(1, Math.max(0, (ty + 0.5) / th)) * 65534);
+          uv[o] = u; uv[o + 1] = u >>> 8;
+          uv[o + 2] = v; uv[o + 3] = v >>> 8;
+          continue;
+        }
         let ix = Math.floor(tx);
         let iy = Math.floor(ty);
         const fx = tx - ix;

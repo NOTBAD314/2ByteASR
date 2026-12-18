@@ -13,6 +13,50 @@ SEEK_STEP_MS = 1000
 NUDGE_STEP_MS = 100
 
 
+def ripple_delete(page):
+    if page.project is None or page._editing_has_focus():
+        return
+    timeline = page.timeline
+    if timeline.selected_transition_id or timeline.selected_track_header:
+        return
+    if timeline.selected_gap:
+        page._delete_timeline_gap()
+        return
+    from ..timeline.studio_selection import ClipSelection, expand_linked_selection
+    from ..timeline.studio_clip_edit import ripple_ranges_command
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    project = page.project
+    selection = timeline.clip_selection()
+    if not timeline._unified_selection:
+        if timeline.selected_video_clip_id:
+            selection.video_ids.add(timeline.selected_video_clip_id)
+        # Playback also paints a selected cue. Never cut that interval implicitly.
+        if getattr(page, '_manual_selection_hold', False) and not timeline.selected_video_clip_id:
+            selection = ClipSelection(cue_ids=set(page.selected_cue_ids()))
+        else:
+            selection.cue_ids.clear()
+    selected = expand_linked_selection(project, selection)
+    from ..timeline.studio_caption_timeline import DISABLED_KEY
+    locks = locked_caption_speakers(project, page, timeline.locked_speakers)
+    locks.update(project.studio_state.get(DISABLED_KEY, ()))
+    ranges = [(c.timeline_in_ms, c.timeline_out_ms)
+              for tracks, ids in ((project.video_tracks, selected.video_ids),
+                                  (project.audio_tracks, selected.audio_ids))
+              for track in tracks for c in track.clips if c.id in ids]
+    if selected.cue_ids:
+        from ..timeline.studio_edit_sequence import projected_cues
+        ranges.extend((c.start_ms, c.end_ms) for c in projected_cues(project)
+                      if c.id in selected.cue_ids and c.speaker_id not in locks)
+    try:
+        command = ripple_ranges_command(project, ranges, page=page, label="波纹删除",
+                                        locked_speakers=locks, include_independent_audio=True)
+    except (ValueError, KeyError) as exc:
+        page.save_state.setText(str(exc))
+        return
+    page.undo_stack.push(command)
+    timeline._publish_clip_selection(ClipSelection())
+
+
 def _seek_ms(page, ms: int) -> None:
     if page.project:
         page._seek(max(0, int(ms)) / 1000.0)

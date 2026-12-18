@@ -143,18 +143,15 @@ class _CutJob(DialogWorker):
 
     def run(self):
         try:
-            from ..media.footage_index import index_media
+            from ..media.footage_index import prepare_index
             folders = []
             for number, path in enumerate(self.footage, 1):
-                out = self.folder / Path(path).stem
-                folders.append(out)
-                if (out / 'index.json').is_file():
-                    continue
                 self.progress.emit(tr('正在给素材建索引（{n}/{total}）：{name}', n=number, total=len(self.footage),
                                       name=Path(path).name))
-                index_media(path, out, ocr=self.ocr)
-                if self.isInterruptionRequested():
-                    raise InterruptedError(tr('已取消'))
+                out, _ = prepare_index(self.folder, path, ocr=self.ocr, cancelled=self.isInterruptionRequested)
+                folders.append(out)
+            if self.isInterruptionRequested():
+                raise InterruptedError(tr('已取消'))
             messages = cut_ai.build_messages(footage=cut_ai.footage_pages(folders), **self.request)
             sheet, _reply = cut_ai.ask(self.provider, messages, base_dir=self.base_dir,
                                        cancel_check=self.isInterruptionRequested, progress=self.progress.emit)

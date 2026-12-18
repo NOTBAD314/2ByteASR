@@ -40,7 +40,7 @@ def _block(style,text):
 
 def geometry_pair(project,cue,text,settings):
     """Exact ink_v1 geometry; unsupported authored/legacy paths return None."""
-    from .bilingual_layout import theme_owns_translation,_translation_font,group_positions
+    from .bilingual_layout import theme_owns_translation,_translation_font,group_positions,translation_font_fields
     from .caption_layer_transform import GEOMETRY,layer_values
     from .visual_snapshot import _anchor
     layers=cue.appearance_override
@@ -59,7 +59,7 @@ def geometry_pair(project,cue,text,settings):
     companion=_thin(cue);companion.text=str(text).strip()
     companion.transform['font_size']=round(base.font_size*settings.translation_scale,2)
     font=_translation_font(settings,companion.text,base)
-    if font:companion.appearance_override['font_family']=font
+    if font:companion.appearance_override.update(translation_font_fields(font))
     translated=layers.get('translation',{}).get('style',{})
     companion.appearance_override.update({k:v for k,v in translated.items() if k in APPEARANCE_FIELDS})
     for key in ('font_size','position_x','position_y','scale_x','scale_y'):

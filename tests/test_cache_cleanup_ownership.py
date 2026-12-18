@@ -37,10 +37,11 @@ def test_recognition_cleanup_preserves_just_reused_timeline_input(owned_storage,
     from twobyteasr.exports import timeline_media
 
     # Exercise the real warm-hit validation, including WAV format and SHA.
-    snapshot = dict(version=2, duration_ms=1000, audio_graph={"segments": []},
+    layer = dict(timeline_in_ms=0, timeline_out_ms=1000)
+    snapshot = dict(version=2, duration_ms=1000, audio_graph={"segments": [layer]},
                     sequence={}, sources={}, media_time_contract=timeline_media.TIME_CONTRACT,
                     media_timebases={})
-    snapshot["fingerprint"] = recognition_input._digest(snapshot)
+    snapshot["fingerprint"] = recognition_input._digest({**snapshot, "audio_preparation": "validated-mix-v3"})
     container = owned_storage.paths.cache_root / "timeline-inputs"
     folder = container / snapshot["fingerprint"]
     folder.mkdir(parents=True)

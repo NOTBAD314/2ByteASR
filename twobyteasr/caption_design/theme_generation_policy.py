@@ -47,7 +47,17 @@ def authored_request_budget(provider, models, override=None, *, candidate_count=
     if provider=='deepseek':
         tokens=48000 if candidate_count==3 else 32000
         # Reasoning changes the output allowance, never the user's total wait.
+    if candidate_count!=3 and models.get('ai_design_effort_sent'):
+        # 2026-12-15: the design thinks on purpose (design_effort); the source needs its own room after it.
+        # DeepSeek documents 384,000; with 48,000 one of three real designs spent it all before its first line.
+        tokens=(128000 if models['ai_design_effort_sent']=='max' else 96000) if provider=='deepseek' else 24000
     return tokens,limits
+
+
+def direction_tokens(provider, models):
+    """Output for the short list of directions, with the thinking before it."""
+    thinking=bool(models.get('ai_design_effort_sent'))
+    return (32000 if thinking else 16000) if provider=='deepseek' else 16000 if thinking else 8000
 
 
 SUBTITLE_CODE_SYSTEM = '''你是字幕主题设计师。只实现输入 selected_concept 的一个完整轻量主题。

@@ -92,9 +92,12 @@ def judge(provider: str, model: str, transport: str, runtime_vision, declared: b
     return False, f'兔白不确定现在用的 {shown} 能不能看图，为了不白花钱先不发截图。'
 
 
+OCR_HINT = '当前模型暂时看不了图。可以先用工作台的【画面文字识别（OCR）】提取视频里的文字，再把结果贴给兔白处理。'
+
+
 def advice(reason: str) -> str:
     """What to tell the user when she cannot see."""
-    return (f'{reason}想让兔白看画面，可以在「AI 设置」把「字幕校对」用的服务换成能看图的模型：{SEEING_MODELS}。'
+    return (f'{reason}{OCR_HINT}想让兔白看画面，可以在「AI 设置」把「字幕校对」用的服务换成能看图的模型：{SEEING_MODELS}。'
             '注意 AI 断句、校对、翻译也会一起换成它。')
 
 

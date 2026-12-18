@@ -114,9 +114,12 @@ def test_a_question_has_a_time_budget():
     assert BunnyChat._time_budget(chat) == QUESTION_SECONDS['plain']
     assert BunnyChat._time_left(chat) > QUESTION_SECONDS['plain'] - 5
     chat._asked_at = time.monotonic() - QUESTION_SECONDS['plain'] - 1
-    assert BunnyChat._time_left(chat) < 0                            # out of time: answer from what she has
+    from twobyteasr.app.bunny_progress import Progress
+    chat._progress = Progress()
+    assert BunnyChat._time_left(chat) == 480  # waiting does not spend model time
+    chat._progress.spent = 480
     chat._ui_mode = True
-    assert BunnyChat._time_left(chat) > 0                            # working the screen gets longer
+    assert BunnyChat._time_left(chat) == 0
     chat._task_mode = True
     assert BunnyChat._time_budget(chat) == QUESTION_SECONDS['task']
 

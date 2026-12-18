@@ -8,7 +8,7 @@ from PySide6.QtGui import QWheelEvent, QImage, QPainter, QColor
 from PySide6.QtWidgets import QApplication
 from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia, StudioCue
 from twobyteasr.studio.studio_timeline import WaveformTimeline
-from twobyteasr.studio.media_clip_shape import media_clip_shape as media_shape
+from twobyteasr.studio.media_clip_folder import clip_shape
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def test_small_zoom_keeps_mouse_anchor_and_scale_continuous(timeline):
 @pytest.mark.parametrize('left,right',[(50,300),(-10000,300),(50,10000),(50,52)])
 def test_media_shape_clips_only_at_real_edges(left,right):
     image=QImage(500,60,QImage.Format_ARGB32);image.fill(QColor('white'))
-    p=QPainter(image);rect,shape=media_shape(left,right,5,50,0,500)
+    p=QPainter(image);card=clip_shape(left,right,5,50,0,500);rect,shape=card.body,card.path()
     p.setClipPath(shape);p.fillRect(rect,QColor('blue'));p.end()
     if right<498:
         assert image.pixelColor(int(right)+1,30)==QColor('white')

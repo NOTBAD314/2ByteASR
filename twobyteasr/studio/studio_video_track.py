@@ -19,8 +19,8 @@ from ..system.processes import run_hidden_subprocess
 from ..projects.studio_project import MediaAsset, SubtitleProject, VideoTrack, studio_data_root
 from ..design.timeline_theme import TimelinePalette, mix, rgba_color
 from ..design.themed_icons import paint_cached_icon
+from .media_clip_folder import card_band
 from .studio_track_header import ACTIONS, action_at, button_rect, paint_button, CONTROL_LEFT
-from .media_clip_shape import media_clip_shape
 from ..design.typography import weighted_font
 
 
@@ -190,23 +190,19 @@ def paint_folder_media_clip(
     offline: bool,
     thumbnails=None,
     cutout=None,
-    join_left: bool = False,
-    join_right: bool = False,
     flush_left: bool = False,
     flush_right: bool = False,
     fold: bool | None = None,
 ):
-    """One video clip in draft D style (2026-11-23): full-bleed 16:9 cells,
-    a source-colour bottom line and the name in a frosted pill."""
+    """One video clip: full-bleed 16:9 cells, a source-colour bottom line, its name over them."""
     from .media_clip_folder import (
-        clip_shape, format_clip_duration, media_colors, paint_name_pill,
+        clip_shape, format_clip_duration, media_colors, paint_clip_name,
         paint_video_card, paint_video_card_finish, thumbnail_cells, thumbnail_height,
     )
     from .video_filmstrip import filmstrip_lod_ms
 
     colors = media_colors(palette, source, offline=offline)
     shape = clip_shape(left, right, top, height, header_width, content_right,
-                       join_left=join_left, join_right=join_right,
                        flush_left=flush_left, flush_right=flush_right)
     if shape.body.width() <= 0:
         return shape
@@ -227,39 +223,20 @@ def paint_folder_media_clip(
                                  cells, 0.0, mix(colors.base, colors.ink, 0.1))
             painter.restore()
     paint_video_card_finish(painter, shape, colors, palette, selected)
-    paint_name_pill(painter, shape, colors, label, format_clip_duration(duration_ms), header_width, content_right,
+    paint_clip_name(painter, shape, colors, label, format_clip_duration(duration_ms), header_width, content_right,
                     fold=fold)
     return shape
 
 
-def paint_cut_bridges(painter, palette, cuts, time_to_x, header_width, content_right, top, height):
-    """Draft B bridges under razor cuts inside one source.
+def paint_cut_creases(painter, palette, cuts, time_to_x, header_width, content_right, top, height):
+    """``cuts``: (start of the clip before, the cut, end of the clip after), in ms. After the clips."""
+    from .media_clip_folder import CREASE_THIN, paint_cut_crease
 
-    ``cuts``: (ms, before_key, after_key, continuous, before_offline,
-    after_offline). Draw before the clips; cuts between different sources
-    get a flush seam from ``paint_cut_seams`` after the clips instead.
-    """
-    from .media_clip_folder import media_colors, paint_cut_bridge
-
-    for ms, before, after, continuous, before_offline, after_offline in cuts:
-        x = time_to_x(ms)
-        if not continuous or x < header_width - 20 or x > content_right + 20:
-            continue
-        paint_cut_bridge(painter, x, top, height,
-                         media_colors(palette, before, offline=before_offline).ink,
-                         media_colors(palette, after, offline=after_offline).ink,
-                         continuous=True)
-
-
-def paint_cut_seams(painter, palette, cuts, time_to_x, header_width, content_right, top, height):
-    """Draft D seams over cuts between two different sources (after the clips)."""
-    from .media_clip_folder import paint_cut_seam
-
-    for ms, _before, _after, continuous, _before_offline, _after_offline in cuts:
-        x = time_to_x(ms)
-        if continuous or x < header_width or x > content_right:
-            continue
-        paint_cut_seam(painter, palette, x, top, height)
+    for before, cut, after in cuts:
+        x = time_to_x(cut)
+        if header_width <= x <= content_right:
+            paint_cut_crease(painter, palette, x, top, height,
+                             thin=min(x - time_to_x(before), time_to_x(after) - x) < CREASE_THIN)
 
 
 def video_track_header_action_at(x: float, y=None, row=None) -> str:
@@ -356,8 +333,10 @@ def paint_video_track(
     effects: dict[str, dict] | None = None,
     mattes=None,
     folds=None,
+    names: dict[str, str] | None = None,
 ) -> None:
-    """``folds(track id, clip id, effects)``: the ``fold`` of a clip's name (``paint_name_pill``)."""
+    """``folds(track id, clip id, effects)``: the ``fold`` of a clip's name (``paint_name_pill``).
+    ``names``: what to call a source whose file name says nothing (a text or shape layer's is a hash)."""
     video_fill = QColor(getattr(palette, "video_clip", "") or mix(palette.track_background, palette.clip_selected_border, 0.35))
     # The timeline already painted the empty canvas and time grid. Only the
     # actual clip shapes below may cover it.
@@ -376,6 +355,7 @@ def paint_video_track(
 
     painter.save()
     painter.setClipRect(QRectF(header_width, track.top(), max(0.0, content_right - header_width), track.height()))
+    top, height = card_band(track)
     visible_segments = tuple(segments) if segments is not None else tuple(sequence.segments)
     ordered = visible_segments
     offline_sources = offline_sources or set()
@@ -407,33 +387,17 @@ def paint_video_track(
         for left, right in occupied:
             if paint_stats is not None and track.top()+8 < paint_stats.get('viewport_height', float('inf')):
                 paint_stats['dense_video_spans'] = paint_stats.get('dense_video_spans', 0) + 1
-            _, shape = media_clip_shape(left, right, track.top() + 4, track.height() - 8, header_width, content_right)
-            painter.drawPath(shape)
+            painter.drawRect(QRectF(max(left, header_width), top, min(right, content_right) - max(left, header_width), height))
         painter.setBrush(QColor(palette.playhead))
         for left, right in offline_spans:
-            _, shape = media_clip_shape(left, right, track.top() + 4, track.height() - 8, header_width, content_right)
-            painter.drawPath(shape)
+            painter.drawRect(QRectF(max(left, header_width), top, min(right, content_right) - max(left, header_width), height))
         visible_segments = tuple(
             item for item in visible_segments if item.id in selected_set
         )
     by_out = {item.timeline_out_ms: item for item in ordered}
     by_in = {item.timeline_in_ms: item for item in ordered}
-    def continuous_cut(before, after):
-        return ((before.source_path or sequence.source_path) == (after.source_path or sequence.source_path)
-                and before.source_out_ms == after.source_in_ms)
-
-    cuts = []
-    if not dense_lod:
-        for segment in ordered:
-            previous = by_out.get(segment.timeline_in_ms)
-            if previous in (None, segment):
-                continue
-            before, after = previous.source_path or sequence.source_path, segment.source_path or sequence.source_path
-            cuts.append((segment.timeline_in_ms, before, after,
-                         before == after and previous.source_out_ms == segment.source_in_ms,
-                         before in offline_sources, after in offline_sources))
-        paint_cut_bridges(painter, palette, cuts, time_to_x, header_width, content_right,
-                          track.top() + 4, track.height() - 8)
+    cuts = [(previous.timeline_in_ms, segment.timeline_in_ms, segment.timeline_out_ms) for segment in ordered
+            if (previous := by_out.get(segment.timeline_in_ms)) not in (None, segment)]
     for index, segment in enumerate(visible_segments):
         if damage is not None and (segment.timeline_out_ms < damage[0] or segment.timeline_in_ms > damage[1]):
             continue
@@ -446,28 +410,23 @@ def paint_video_track(
         selected = segment.id == selected_id or segment.id in (selected_ids or set())
         source = segment.source_path or sequence.source_path
         offline = source in offline_sources
-        name_text = Path(source).name or "源视频"
+        name_text = (names or {}).get(source) or Path(source).name or "源视频"
         if offline:
             name_text = f"媒体脱机 · {name_text}"
         name_text = matte_mark(segment.id, (effects or {}).get(segment.id), mattes) + name_text
         previous, following = by_out.get(segment.timeline_in_ms), by_in.get(segment.timeline_out_ms)
         previous = None if previous is segment else previous
         following = None if following is segment else following
-        split_left = previous is not None and continuous_cut(previous, segment)
-        split_right = following is not None and continuous_cut(segment, following)
         paint_folder_media_clip(
-            painter, palette, left=left, right=right, top=track.top() + 4, height=track.height() - 8,
+            painter, palette, left=left, right=right, top=top, height=height,
             header_width=header_width, content_right=content_right, source=source,
             source_in=segment.source_in_ms, source_out=segment.source_out_ms, label=name_text,
             duration_ms=segment.duration_ms, selected=selected, offline=offline,
-            thumbnails=thumbnails, join_left=split_left, join_right=split_right,
-            flush_left=previous is not None and not split_left,
-            flush_right=following is not None and not split_right,
+            thumbnails=thumbnails, flush_left=previous is not None, flush_right=following is not None,
             fold=folds(track_id, segment.id, (effects or {}).get(segment.id)) if folds is not None else None,
         )
-    if not dense_lod:
-        paint_cut_seams(painter, palette, cuts, time_to_x, header_width, content_right,
-                        track.top() + 4, track.height() - 8)
+    if not dense_lod:       # an overview's blocks are a few px wide: creases would hide them
+        paint_cut_creases(painter, palette, cuts, time_to_x, header_width, content_right, top, height)
     painter.restore()
 
 
@@ -540,19 +499,9 @@ def paint_project_video_track(
         spans[clip.id] = (preview[0], preview[1]) if preview else (clip.timeline_in_ms, clip.timeline_out_ms)
     by_out = {spans[clip.id][1]: clip for clip in clips}
     by_in = {spans[clip.id][0]: clip for clip in clips}
-    cuts = []
-    for clip in clips:
-        previous = by_out.get(spans[clip.id][0])
-        if previous in (None, clip):
-            continue
-        before_asset, after_asset = assets.get(previous.asset_id), assets.get(clip.asset_id)
-        cuts.append((spans[clip.id][0],
-                     before_asset.canonical_source if before_asset else previous.asset_id,
-                     after_asset.canonical_source if after_asset else clip.asset_id,
-                     previous.asset_id == clip.asset_id and previous.source_out_ms == clip.source_in_ms,
-                     before_asset is None or before_asset.offline, after_asset is None or after_asset.offline))
-    paint_cut_bridges(painter, palette, cuts, time_to_x, header_width, content_right,
-                      track.top() + 4, track.height() - 8)
+    top, height = card_band(track)
+    cuts = [(spans[previous.id][0], spans[clip.id][0], spans[clip.id][1]) for clip in clips
+            if (previous := by_out.get(spans[clip.id][0])) not in (None, clip)]
     for index, clip in enumerate(clips):
         in_ms, out_ms = spans[clip.id]
         left = time_to_x(in_ms)
@@ -572,20 +521,16 @@ def paint_project_video_track(
         following = None if following is clip else following
         records = (clip.effects or {}).get('object_masks') or ()
         cutout = (clip.id, records) if any(r.get('use') == 'cutout' for r in records) else None
-        split_left = previous is not None and previous.asset_id == clip.asset_id and previous.source_out_ms == clip.source_in_ms
-        split_right = following is not None and following.asset_id == clip.asset_id and clip.source_out_ms == following.source_in_ms
         paint_folder_media_clip(
-            painter, palette, left=left, right=right, top=track.top() + 4, height=track.height() - 8,
+            painter, palette, left=left, right=right, top=top, height=height,
             header_width=header_width, content_right=content_right, source=source or clip.asset_id,
             source_in=clip.source_in_ms, source_out=clip.source_out_ms, label=label,
             duration_ms=out_ms - in_ms, selected=clip.id == selected_clip_id, offline=offline,
-            thumbnails=thumbnails if source else None, cutout=cutout, join_left=split_left, join_right=split_right,
-            flush_left=previous is not None and not split_left,
-            flush_right=following is not None and not split_right,
+            thumbnails=thumbnails if source else None, cutout=cutout,
+            flush_left=previous is not None, flush_right=following is not None,
             fold=folds(video_track.id, clip.id, clip.effects) if folds is not None else None,
         )
-    paint_cut_seams(painter, palette, cuts, time_to_x, header_width, content_right,
-                    track.top() + 4, track.height() - 8)
+    paint_cut_creases(painter, palette, cuts, time_to_x, header_width, content_right, top, height)
     painter.restore()
 
 

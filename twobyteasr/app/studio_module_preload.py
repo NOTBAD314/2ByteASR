@@ -50,6 +50,9 @@ BUILD_MODULES = (
     'studio.studio_timing_preview', 'studio.studio_toolbar_layout', 'studio.timeline_add_track',
     'studio.timeline_overview', 'studio.timeline_scrub', 'timeline.studio_track_gain',
     'studio.timeline_track_gain', 'studio.transport_cursor_overlay',
+    # 2026-12-16: the first Ctrl+Space would wait for these.
+    'studio.ai_palette_ui', 'studio.palette_match', 'studio.palette_aliases', 'studio.palette_place',
+    'studio.palette_effects', 'studio.palette_places',
 )
 
 MODULES = (

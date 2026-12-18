@@ -21,7 +21,7 @@ Required CSS variables consumed by the theme (injected by the runtime):
   ``--wt-w/--wt-h/--wt-u``                         stage size and scaled unit
   ``--wt-dur``                                     cue duration in seconds
   ``--wt-t``                                       cue-relative time in seconds
-  ``--wt-at``                                      absolute stage time in seconds
+  ``--wt-at``                                      absolute stage time in milliseconds
 
 Animation scrubbing: the runtime pauses every animation inside the stage and
 sets ``animation.currentTime`` each frame (stage-scoped animations advance
@@ -56,7 +56,7 @@ _PLACEHOLDER_RE = re.compile(r"\{\{\s*(text|words|speaker|translation)\s*\}\}")
 # gradients, shapes and filters without scripting or external references.
 _ALLOWED_TAGS: frozenset[str] = frozenset({
     "div", "span", "p", "br", "i", "b", "em", "strong",
-    "svg", "g", "defs", "mask", "clipPath", "pattern", "linearGradient",
+    "svg", "g", "use", "defs", "mask", "clipPath", "pattern", "linearGradient",
     "radialGradient", "stop", "filter", "feGaussianBlur", "feColorMatrix",
     "feOffset", "feBlend", "feTurbulence", "feDisplacementMap", "feFlood",
     "feComposite", "feMerge", "feMergeNode", "path", "circle", "rect", "ellipse", "line", "polyline",
@@ -65,7 +65,7 @@ _ALLOWED_TAGS: frozenset[str] = frozenset({
 _VOID_TAGS: frozenset[str] = frozenset({"br", "stop", "circle", "rect", "ellipse", "line", "path", "polygon", "polyline"})
 
 _ALLOWED_ATTRS: frozenset[str] = frozenset({
-    "class", "id",
+    "class", "id", "href", "pathLength",
     "aria-hidden", "data-semantic-text", "data-block", "data-emphasis",
     # SVG geometry / paint.  Values are checked for forbidden substrings.
     "d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "viewBox",
@@ -75,7 +75,7 @@ _ALLOWED_ATTRS: frozenset[str] = frozenset({
     "x1", "y1", "x2", "y2", "gradientUnits", "patternUnits", "patternTransform",
     "preserveAspectRatio", "mask", "clip-path", "filter", "font-size",
     "font-family", "text-anchor", "font-weight", "letter-spacing",
-    "stdDeviation", "flood-color", "flood-opacity", "in", "in2", "result",
+    "filterUnits", "primitiveUnits", "stdDeviation", "flood-color", "flood-opacity", "in", "in2", "result",
     "values", "type", "mode", "dx", "dy", "baseFrequency", "numOctaves", "seed",
     "scale", "xChannelSelector", "yChannelSelector", "operator",
 })
@@ -94,7 +94,71 @@ class WebThemeValidationError(ValueError):
     """Raised when a theme document violates the v1 contract."""
 
 
+_GEOMETRY = {'path','rect','circle','ellipse','polygon','polyline','line'}
+_LOCAL_FRAGMENT = re.compile(r'#[A-Za-z_][A-Za-z0-9_.-]{0,63}')
+
+
+def _validate_svg_instances(markup):
+    """Check the reconstructed, bounded fragment. Never resolve a URL or expand a use."""
+    from xml.etree import ElementTree as ET
+    try:
+        root = ET.fromstring('<root>'+markup+'</root>')
+    except ET.ParseError as exc:
+        raise WebThemeValidationError('复用图形的 SVG 结构不完整或属性重复') from exc
+    parent = {node: container for container in root.iter() for node in container}
+    ids = {}
+    uses = list(root.iter('use'))
+    if len(uses) > 128:
+        raise WebThemeValidationError('单个字幕片段最多复用 128 次图形')
+    for node in root.iter():
+        if any('{{' in value for value in node.attrib.values()):
+            raise WebThemeValidationError('复用图形时占位符只能用于正文')
+        if 'id' in node.attrib:
+            key = node.get('id')
+            if key in ids:
+                raise WebThemeValidationError('复用图形的 id 不能重复')
+            ids[key] = node
+        if 'pathLength' in node.attrib and not any(node in svg.iter() for svg in root.iter('svg')):
+            raise WebThemeValidationError('pathLength 只能用于 SVG 内的几何图元')
+    nodes = size = 0
+    for use in uses:
+        if len(use) or (use.text or '').strip() or 'href' not in use.attrib:
+            raise WebThemeValidationError('use 必须为空且具有本地 href')
+        svg = parent[use]
+        while svg.tag == 'g':
+            svg = parent[svg]
+        if svg.tag != 'svg' or any(svg in other.iter() for other in root.iter('svg') if other is not svg):
+            raise WebThemeValidationError('use 只能置于同一非嵌套 SVG 的画面分组中')
+        target = ids.get(use.get('href')[1:])
+        owner = parent.get(parent.get(target))
+        while owner is not None and owner.tag == 'g':
+            owner = parent.get(owner)
+        if (target is None or target.tag not in {'path','g'} or parent[target].tag != 'defs'
+                or owner is not svg):
+            raise WebThemeValidationError('use 只能引用同一 SVG 的 defs 直接定义的 path 或 g')
+        shapes = list(target.iter())
+        if len(shapes) > 32 or not any(n.tag in _GEOMETRY for n in shapes):
+            raise WebThemeValidationError('单个复用图形须含几何图元且节点不超过 32 个')
+        for shape in shapes:
+            if (shape.tag not in _GEOMETRY | {'g'} or (shape.text or '').strip()
+                    or any('url(' in value.lower() for value in shape.attrib.values())):
+                raise WebThemeValidationError('图形定义不能嵌套引用或使用非几何节点')
+            nodes += 1
+            size += sum(len(value.encode('utf8')) for value in shape.attrib.values())
+            if nodes > 1024 or size > 128*1024:
+                raise WebThemeValidationError('复用后的图形超过 1024 个节点或 128 KiB 属性预算')
+
+
 def inline_svg_attribute_problem(tag, name, value):
+    key = str(name).casefold()
+    if key == 'href':
+        if tag != 'use' or not _LOCAL_FRAGMENT.fullmatch(str(value or '')):
+            return 'href 仅可用于 use 引用本地 #id'
+    if key == 'pathlength':
+        length = str(value or '')
+        if (tag not in _GEOMETRY or len(length) > 24 or not re.fullmatch(r'(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)', length)
+                or not 0 < float(length) <= 1_000_000):
+            return 'pathLength 须为 SVG 几何图元的正数且不超过 1000000'
     if str(name).casefold() == 'seed':
         if str(tag).casefold() != 'feturbulence' or not re.fullmatch(r'\d{1,4}', str(value or '')) or int(value) > 4096:
             return 'feTurbulence seed 必须为 0–4096 整数'
@@ -126,6 +190,7 @@ def _sanitize_html_text(text: str, section: str) -> str:
             self.parts: list[str] = []
             self.depth = 0
             self.nodes = 0
+            self.check_instances = False
 
         def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
             self._emit(tag, attrs, self_closing=False)
@@ -142,11 +207,15 @@ def _sanitize_html_text(text: str, section: str) -> str:
             if self.nodes > _MAX_HTML_NODES:
                 raise WebThemeValidationError(f"{section} HTML 节点数超过 {_MAX_HTML_NODES}")
             keep: list[str] = []
+            if tag == 'use' or any(key == 'pathlength' for key, _ in attrs):
+                self.check_instances = True
             for name, value in attrs:
                 # HTMLParser lowercases SVG attributes; restore their canonical
                 # spelling so viewBox/gradientUnits survive safe import.
                 name = _CANONICAL_ATTR_NAMES.get(name.casefold(), name)
                 if name not in _ALLOWED_ATTRS:
+                    if tag == 'use' or name == 'xlink:href':
+                        raise WebThemeValidationError('禁止使用外部或不受支持的 SVG 引用属性')
                     continue
                 cleaned = str(value if value is not None else "").strip()
                 problem = inline_svg_attribute_problem(tag, name, cleaned)
@@ -156,7 +225,7 @@ def _sanitize_html_text(text: str, section: str) -> str:
                     from .theme_texture_resource import valid_data_block
                     if not valid_data_block(cleaned):raise WebThemeValidationError('data-block must be a bounded declarative identifier')
                 if name == 'id' and (not re.fullmatch(r'[A-Za-z_][\w:.-]*', cleaned)
-                                     or cleaned in {'wt-cue', 'wt-frame', 'wt-theme-data'}):
+                                     or cleaned.startswith('wt-instance-') or cleaned in {'wt-cue', 'wt-frame', 'wt-theme-data'}):
                     raise WebThemeValidationError(f'{section} HTML 含无效或保留的 id')
                 from .theme_texture_resource import checked_css_urls
                 try:
@@ -202,7 +271,12 @@ def _sanitize_html_text(text: str, section: str) -> str:
         raise WebThemeValidationError(f"{section} HTML 解析失败：{exc}") from exc
     if rebuilder.depth != 0:
         raise WebThemeValidationError(f"{section} HTML 存在未闭合标签")
-    return "".join(rebuilder.parts)
+    result = ''.join(rebuilder.parts)
+    if rebuilder.check_instances:
+        if len(result) > _MAX_HTML_CHARS:
+            raise WebThemeValidationError('重建后的 SVG 超出 HTML 字符上限')
+        _validate_svg_instances(result)
+    return result
 
 
 def sanitize_css(source: str, *, section: str) -> str:
@@ -1338,6 +1412,12 @@ window.__2byteSeek = async function (cueMs, stageMs) {
   var scope = document.querySelector('.wt-scope');
   var rawDuration = scope ? getComputedStyle(scope).getPropertyValue('--wt-dur').trim() : '0s';
   var durationMs = (parseFloat(rawDuration) || 0) * (/ms$/.test(rawDuration) ? 1 : 1000);
+  if (scope) {
+    var progress = durationMs > 0 ? Math.max(0, Math.min(1, cueMs / durationMs)) : 0;
+    scope.style.setProperty('--wt-t', (Math.max(0, cueMs) / 1000).toFixed(6) + 's');
+    scope.style.setProperty('--wt-at', Math.max(0, stageMs) + 'ms');
+    scope.style.setProperty('--wt-p', progress.toFixed(4));
+  }
   await window.__2bytePrepareCaption(cue);
   if(window.__2byteMotionSpec){
     cue.getBoundingClientRect();
@@ -1353,19 +1433,6 @@ window.__2byteSeek = async function (cueMs, stageMs) {
   var count = counts.reduce((total,value)=>total+value,0);
   metrics.seeks++; metrics.animationCount = count;
   metrics.seekMs = performance.now()-started;
-  // 二十四轮：与 TSX 运行时同款 token——部分主题用 var(--wt-t) 参与计算。
-  try {
-    var scope = document.querySelector('.wt-scope');
-    if (scope) {
-      var dRaw = getComputedStyle(scope).getPropertyValue('--wt-dur') || '0s';
-      var durMs = (parseFloat(dRaw) || 0) * (/ms$/.test(dRaw.trim()) ? 1 : 1000);
-      var progress = durMs > 0 ? Math.max(0, Math.min(1, cueMs / durMs)) : 0;
-      var s = scope.style;
-      s.setProperty('--wt-t', Math.max(0, cueMs) + 'ms');
-      s.setProperty('--wt-at', Math.max(0, stageMs) + 'ms');
-      s.setProperty('--wt-p', String(Math.round(progress * 1000) / 1000));
-    }
-  } catch (e) {}
 };
 // 二十轮引入自由播放；二十四轮修正 play() 语义：已完成的有限动画（入场/
 // 出场这类一次性 keyframes）钉在末态，只有未完成/无限动画继续走。
@@ -1446,13 +1513,15 @@ window.__2bytePrepareCue = function (text, speaker, translation) {
 window.__2byteSetCue = function(text,speaker,durationMs,translation) {
   var started=performance.now(), cue=document.getElementById('wt-cue');
   if(!cue) return false;
+  var wholeFamily=window.__titleFamily && window.__titleFamily(String(text||'').split('\\u0001')[0]);
   var key=cuePoolKey(text,speaker,translation), hit=preparedCues.has(key);
   if(!hit && !window.__2bytePrepareCue(text,speaker,translation)) return false;
   var nodes=preparedCues.get(key);
   // Retain node identity, including on revisits; only the active cue is attached.
   preparedCues.delete(key); preparedCues.set(key,nodes);
   var scope=document.querySelector('.wt-scope');
-  if(scope && Number.isFinite(durationMs)) scope.style.setProperty('--wt-dur',Math.max(50,durationMs)+'ms');
+  if(scope && wholeFamily) scope.style.setProperty('--wt-font',JSON.stringify(wholeFamily));
+  if(scope && Number.isFinite(durationMs)) scope.style.setProperty('--wt-dur',Math.max(1,durationMs)+'ms');
   if(window.__2byteUnmountMotion)window.__2byteUnmountMotion(cue);
   cue.replaceChildren(...nodes);
   var metrics = window.__2byteMetrics || (window.__2byteMetrics = {seeks:0,domSwaps:0});
@@ -1488,7 +1557,11 @@ def theme_archive_html(
     animation_runtime = (detect_install_root() / 'renderer/src/webThemeClock.js').read_text(encoding='utf8')
     motion_runtime=''
     if document.motion_spec:
-        motion_runtime=(detect_install_root()/'renderer/node_modules/gsap/dist/gsap.min.js').read_text('utf8')+'\n'+(detect_install_root()/'renderer/src/webThemeMotion.js').read_text('utf8')
+        gsap = detect_install_root()/'renderer/node_modules/gsap/dist/gsap.min.js'
+        if not gsap.is_file():
+            from ..rendering.renderer_environment import renderer_root
+            gsap = renderer_root()/'node_modules/gsap/dist/gsap.min.js'
+        motion_runtime=gsap.read_text('utf8')+'\n'+(detect_install_root()/'renderer/src/webThemeMotion.js').read_text('utf8')
         if document.motion_spec.get('template'):
             motion_runtime+='\n'+(detect_install_root()/'renderer/src/webThemeTemplates.js').read_text('utf8')
     motion_json=json.dumps(document.motion_spec,ensure_ascii=False).replace('</','<\\/') if document.motion_spec else 'null'
@@ -1500,10 +1573,13 @@ def theme_archive_html(
     )
     # 十八轮：档案演示注入主题自带外观（像素字体栈/主题文字色），
     # 双击浏览器打开就是主题设计本貌，而不是工程默认外观。
-    look = effective_appearance(document.to_dict())
+    from .title_fonts import resolve_theme
+    from .title_art import protect_swaps
+    look = effective_appearance(resolve_theme(document.to_dict(), sample_text))
+    backup, swap_code = protect_swaps(document.appearance.get('fontFamily',''))
     from .web_theme_fonts import offline_font_css, css_font_stack
-    font_css=offline_font_css(look['fontFamily'])
-    duration = max(0.05, float(duration_seconds))
+    font_css=offline_font_css(backup or look['fontFamily'])
+    duration = max(0.001, float(duration_seconds))
     replay_script = ("<script>(function(){var timer=null,enabled=true;"
         "window.__2byteStopReplay=function(){enabled=false;clearTimeout(timer);};"
         "async function replay(){clearTimeout(timer);await window.__2bytePlay(0,0,1);"
@@ -1536,7 +1612,7 @@ def theme_archive_html(
     --wt-font: {css_font_stack(look["fontFamily"])};
     --wt-size: {float(look["fontSize"])/10.8:.6f}vh; --wt-weight: {look.get("fontWeight", 700 if look["bold"] else 400)}; --wt-slant: {"italic" if look["italic"] else "normal"}; --wt-color: {look["color"]};
     --wt-stroke: {look["strokeColor"]}; --wt-stroke-w: {float(look["strokeWidth"])/10.8:.6f}vh; --wt-stroke2: {look["stroke2Color"]}; --wt-stroke2-w: {float(look["stroke2Width"])/10.8:.6f}vh;
-    --wt-spacing: {float(look["letterSpacing"])/10.8:.6f}vh; --wt-u: 1.111111vh; --wt-w: 100vw; --wt-h: 100vh; --wt-dur: {duration:.3f}s; --wt-t: 0s; --wt-at: 0s; --wt-p: 0;
+    --wt-spacing: {float(look["letterSpacing"])/10.8:.6f}vh; --wt-u: 1.111111vh; --wt-w: 100vw; --wt-h: 100vh; --wt-dur: {duration:.6f}s; --wt-t: 0s; --wt-at: 0s; --wt-p: 0;
     box-sizing: border-box;
   }}
   .wt-stage {{ position: absolute; inset: 0; }}
@@ -1557,7 +1633,7 @@ def theme_archive_html(
  </subtitle-placement>
 </div>
 <script type="application/json" id="wt-theme-data">{payload}</script>
-<script>window.__2byteCueTemplate = {cue_template_json};</script>
+<script>window.__2byteCueTemplate = {cue_template_json};{swap_code}</script>
 <script>
 {motion_runtime}
 window.__2byteMotionSpec={motion_json};

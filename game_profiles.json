@@ -1329,6 +1329,615 @@
         "lexicons/arknights_operators.json",
         "lexicons/arknights_terms.json"
       ]
+    },
+    "白银之城": {
+      "identity": "白银之城",
+      "updated": "2026-12-15",
+      "source_url": "https://silverpalace.leyuansu.com/",
+      "lexicons": [
+        "lexicons/silver_palace_characters.json",
+        "lexicons/silver_palace_terms.json"
+      ],
+      "terms": [
+        {
+          "canonical": "白银之城",
+          "aliases": [],
+          "category": "game_term",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "白银城",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "厄什栗",
+          "aliases": [
+            "厄什丽",
+            "厄什莉",
+            "俄什栗"
+          ],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "馨西亚二世",
+          "aliases": [
+            "馨西雅二世",
+            "欣西亚二世",
+            "辛西亚二世"
+          ],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "库拉蒂",
+          "aliases": [
+            "库拉第",
+            "库拉迪"
+          ],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "汀思黎",
+          "aliases": [
+            "汀思丽",
+            "汀斯黎",
+            "听思黎"
+          ],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "考狄莱",
+          "aliases": [
+            "考狄萊",
+            "考迪莱",
+            "考狄来"
+          ],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "雷可司",
+          "aliases": [
+            "雷可思",
+            "雷克司"
+          ],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "红蔷薇",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "灰姑娘",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "雾宁",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "海基",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "法索",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "阿芙",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "尔阁",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "摩戈",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "边沁",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "梭闪",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "古科",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "咯噔队长",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "蓝舌",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "菲斯",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "劳伦",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "格林",
+          "aliases": [],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "艾尔宁",
+          "aliases": [
+            "艾尔凝"
+          ],
+          "category": "character",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "焚尽灰姑娘",
+          "aliases": [],
+          "category": "enemy",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "反应釜",
+          "aliases": [
+            "反应斧"
+          ],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "液态银马",
+          "aliases": [],
+          "category": "game_term",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "液态白银",
+          "aliases": [],
+          "category": "game_term",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "潮汐骑士团",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "环河警队",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "环河警局",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "朔那家族",
+          "aliases": [
+            "朔纳家族"
+          ],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "绯落拉家族",
+          "aliases": [
+            "绯洛拉家族"
+          ],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "盎世冶金学校",
+          "aliases": [
+            "盎司冶金学校"
+          ],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "联合矿物公司",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "女仆协会",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "雀鸟邮政处",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "棱地帮",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "斜角诊所",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "仲夏夜宴会厅",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "回忆录酒馆",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "白银大剧院",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "希尔伯特旅馆",
+          "aliases": [
+            "希尔伯特旅社"
+          ],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "爵区",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "砾区",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "中岛影尾",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "菲莉亚娜",
+          "aliases": [
+            "菲莉娅娜"
+          ],
+          "category": "game_term",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "动机卡",
+          "aliases": [],
+          "category": "weapon",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "审视弹",
+          "aliases": [],
+          "category": "item",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "解谜弹",
+          "aliases": [],
+          "category": "item",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "演绎弹",
+          "aliases": [],
+          "category": "item",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "首演剧目",
+          "aliases": [],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "限时剧目",
+          "aliases": [],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "红藤秘弈",
+          "aliases": [
+            "红藤秘意"
+          ],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "深层思维",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "假想实验",
+          "aliases": [],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "追凶演练",
+          "aliases": [],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "十四日推演",
+          "aliases": [],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "极锥",
+          "aliases": [],
+          "category": "location",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "破幕",
+          "aliases": [],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "行装",
+          "aliases": [],
+          "category": "item",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "盎司",
+          "aliases": [],
+          "category": "item",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "余料",
+          "aliases": [],
+          "category": "item",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "谐振效应",
+          "aliases": [],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "奇袭技",
+          "aliases": [],
+          "category": "skill",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "电激",
+          "aliases": [],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "甜度过量",
+          "aliases": [],
+          "category": "skill",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "明快节律",
+          "aliases": [],
+          "category": "skill",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "洞悉之眼",
+          "aliases": [],
+          "category": "skill",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "石中流火之谜",
+          "aliases": [],
+          "category": "weapon",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "午间梦之谜",
+          "aliases": [],
+          "category": "weapon",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "皇家学会",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "象牙塔",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "咯噔小队",
+          "aliases": [],
+          "category": "faction",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "永恒号",
+          "aliases": [],
+          "category": "game_term",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "反应釜晶体",
+          "aliases": [],
+          "category": "item",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "古董币",
+          "aliases": [],
+          "category": "item",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "万物研究",
+          "aliases": [],
+          "category": "item",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        },
+        {
+          "canonical": "启示",
+          "aliases": [],
+          "category": "mechanic",
+          "source": "silver_palace_public_2026-12",
+          "confirmed": true
+        }
+      ]
     }
   }
 }

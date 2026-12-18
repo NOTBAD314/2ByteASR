@@ -54,6 +54,20 @@ def _poll_due(owned, now, last):
     return now-last>=(.5 if young else _SETTLED_POLL_S)
 
 
+def _parent_pid(process):
+    # psutil.ppid on Windows snapshots the whole process table with the
+    # interpreter lock held, even when checking just one newly started child.
+    if os.name == 'nt':
+        from ..system.process_snapshot import process_snapshot
+        try:
+            row = process_snapshot().get(process.pid)
+        except OSError:
+            pass
+        else:
+            return row[0] if row else None
+    return process.ppid()
+
+
 def _run():
     from ..system.processes import _window_snapshot
     try:
@@ -75,7 +89,7 @@ def _run():
             if payload['phase']=='start' and payload.get('child_pid') and psutil:
                 try:
                     process=psutil.Process(payload['child_pid'])
-                    if process.ppid()==os.getpid():owned[process.pid]=(process,path,payload,time.monotonic())
+                    if _parent_pid(process)==os.getpid():owned[process.pid]=(process,path,payload,time.monotonic())
                 except psutil.Error:pass
         except queue.Empty:pass
         if not psutil or not owned:continue

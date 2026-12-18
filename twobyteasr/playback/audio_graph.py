@@ -23,12 +23,24 @@ def audio_graph_signature(project):
 
 
 def _stream_start_ms(asset, ordinal):
-    """Late start of a further audio stream; 0 for the first (as before)."""
-    if ordinal <= 0:
-        return 0.
+    """How late an audio stream starts after the container (0 when it starts with it).
+
+    2026-12-18: the first stream counts too. A clip whose sound starts 279 ms
+    after its picture played that sound 279 ms early from any position before
+    it, and exported it so. Under a millisecond stays 0, keeping the faster
+    paths for ordinary files.
+    """
     from ..media.audio_streams import stream_by_ordinal
     row = stream_by_ordinal(asset, ordinal)
-    return max(0., float(row.get('start_ms') or 0.)) if row else 0.
+    start = max(0., float(row.get('start_ms') or 0.)) if row else 0.
+    if row is None and ordinal <= 0:
+        # Probed before stream records existed: the same two starts, absolute.
+        meta = getattr(asset, 'audio_metadata', None) or {}
+        try:
+            start = max(0., float(meta.get('start_time_ms') or 0.) - float(meta.get('source_start_ms') or 0.))
+        except (TypeError, ValueError, AttributeError):
+            start = 0.
+    return start if ordinal > 0 or start >= 1. else 0.
 
 
 def capture_audio_graph(project):

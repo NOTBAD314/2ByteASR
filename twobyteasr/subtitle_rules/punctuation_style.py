@@ -6,9 +6,10 @@ stores one choice in ``studio_state['punctuation']``:
 * ``original`` — 不添加标点: retain the manuscript except sentence question
   and exclamation marks. Older original settings receive this reversible output policy;
 * ``add``      — 添加标点: pause spaces between Chinese/Japanese characters
-  become ，/、 and each subtitle ends with 。 (or ``.`` for Latin-only text).
+  become ，/、 and subtitles can end with 。 (or ``.`` for Latin-only text).
   This is a free local inference from the pauses already in the text, not a
-  language model; existing marks are kept;
+  language model; existing marks are kept. New recognition outputs skip the
+  automatic terminal mark when close, same-speaker cues clearly continue a clause;
 * ``none``     — 不加标点: general sentence marks (，。、；：！？… and their
   ASCII forms) are removed. Removed marks between words become one space so
   the pause stays visible and English words never run together.
@@ -44,7 +45,7 @@ STATE_KEY = 'punctuation'
 MODE_LABELS = {MODE_ORIGINAL: '不添加标点（去问叹号）', MODE_ADD: '添加标点', MODE_NONE: '纯文字（去标点）'}
 MODE_HINTS = {
     MODE_ORIGINAL: '去掉语句问号和感叹号，其他标点与文稿保留',
-    MODE_ADD: '停顿处加逗号，句末加句号',
+    MODE_ADD: '停顿处加逗号，句末加句号；连续分行不强加句号',
     MODE_NONE: '去掉语句标点，用空格分开',
 }
 
@@ -62,7 +63,7 @@ _SPACE_CLEANUP = re.compile(r'^[ 　]|[ 　]$|[ 　]{2}', re.MULTILINE)
 _PROTECTED = (
     re.compile(r'(?:https?://|www\.)[^\s，。！？；：、“”「」（）()<>]+', re.IGNORECASE),
     re.compile(r'[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+'),
-    re.compile(r'(?<![0-9.])[vV]?\d+(?:[.．,:：]\d+)+%?'),        # 下午12:30  1,000  v1.2.3
+    re.compile(r'(?<![0-9.])[vV]?\d+(?:[.．,，:：]\d+)+%?'),        # 下午12:30  1,000  v1.2.3
     re.compile(r'(?<![\w\d])[-−]\d+(?:\.\d+)?%?'),                 # -5  −3.5
     re.compile(r'(?<![A-Za-z])(?:[A-Za-z]\.){2,}'),               # U.S.A.  e.g. adjacent to Han
     re.compile(r'(?<![A-Za-z])(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|etc|No|Vol|Ep|Lv|ver)\.', re.IGNORECASE),
@@ -189,6 +190,47 @@ def _remap_after_trim(before: str, after: str, mapping: list) -> list:
             position[i] = j
             j += 1
     return [position.get(value) if value is not None else None for value in mapping]
+
+
+# A display cut is not necessarily a sentence boundary. These are deliberately
+# narrow cues, used at first generation (not recalculated on project load).
+_CN_LINKS = (
+    (re.compile(r"(?:如果|假如|要是|只要|除非|一旦)"), re.compile(r"^(?:就|才|那麼|那么|否則|否则)")),
+    (re.compile(r"(?:因为|因為|既然)"), re.compile(r"^(?:所以|因此|就)")),
+    (re.compile(r"(?:虽然|雖然|即使|尽管|儘管)"), re.compile(r"^(?:但是|可是|仍然|還是|还是|卻|却)")),
+)
+_CN_DANGLING = re.compile(r"(?:以及|並且|并且|而且|或者|還有|还有)$")
+_JA_DANGLING = re.compile(r"(?:んで|ので|けど|けれど(?:も)?|であり|たら|なら)$")
+_JA_NEW_TURN = re.compile(r"^(?:はい|うん|いいえ|そう(?:か|だね|なんだ)|なるほど)(?:[、，,。！!？?\s]|$)")
+_EN_DANGLING = re.compile(r"\b(?:and|or|because|but)$", re.IGNORECASE)
+
+
+def recognition_continuation_rows(cues, *, language='') -> frozenset[int]:
+    """Indices of clear run-on cues in runtime order; never touch explicit marks."""
+    order = sorted(range(len(cues)), key=lambda i: (cues[i].start, cues[i].end, i))
+    continuations = set()
+    hint = str(language or '').lower().replace('_', '-').split('-')[0]
+    for i, j in zip(order, order[1:]):
+        left, right = cues[i], cues[j]
+        first, following = left.text.strip(), right.text.strip()
+        gap = round(float(right.start) * 1000) - round(float(left.end) * 1000)
+        if (not left.speaker or left.speaker != right.speaker or not 0 <= gap <= 350
+                or not first or not following or first[-1] in SENTENCE_MARKS | CLOSERS):
+            continue
+        lang = text_language(first, hint)
+        if lang != text_language(following, hint):
+            continue
+        if lang == 'zh':
+            tail_clause = re.split(r"[。！？.!?…｡]", first)[-1]
+            linked = _CN_DANGLING.search(tail_clause) or any(
+                lead.search(tail_clause) and carry.search(following) for lead, carry in _CN_LINKS)
+        elif lang == 'ja':
+            linked = _JA_DANGLING.search(first) and not _JA_NEW_TURN.match(following)
+        else:
+            linked = lang == 'en' and _EN_DANGLING.search(first) and following[0].islower()
+        if linked:
+            continuations.add(i)
+    return frozenset(continuations)
 
 
 def add_pause_punctuation(text: str, *, language: str = '', protected_terms=(), math: bool = False,
@@ -358,7 +400,8 @@ def cue_verbatim(state, cue):
 
 # 2026-12-13 (user): under 添加标点 the editors and batch replace show the caption as the
 # picture does. Deleting the automatic final mark of one caption stores this key in its
-# appearance_override; that caption gets no final mark from then on.
+# appearance_override; that caption gets no final mark from then on. New recognition
+# may use the same flag for a clear continuation; typing the mark can restore it.
 NO_END_MARK_KEY = 'punctuation_no_end_mark'
 
 

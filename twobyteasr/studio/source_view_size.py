@@ -1,24 +1,23 @@
 """How large the source monitor shows its picture or waveform, and what the user chose (2026-12-10).
 
-User, 12-10: the preview took a little too much of the panel by default; let the picture or the
-waveform be made taller / shorter and wider / narrower. A picture keeps its shape, so one number
-(its height) says its size; a waveform has a height and a width of its own. What the user drags is
-kept in the Studio preferences of the settings file, under one new key::
+User, 12-10: let the picture or the waveform be made taller / shorter and wider / narrower. A picture
+keeps its shape, so one number (its height) says its size; a waveform has a height and a width of its
+own. What the user drags is kept in the Studio preferences of the settings file, under one key::
 
-    "studio_preferences": {"source_monitor_view": {"video": {"height": 210},
-                                                   "audio": {"height": 180, "width": 300}}}
+    "studio_preferences": {"source_monitor_view": {"video": {"height": 210, "fill": 1},
+                                                   "audio": {"height": 180, "width": 300, "fill": 1}}}
 
-A kind that is missing (never dragged, or reset with a double-click) takes the default: the picture
-at most ``SHARE`` of the monitor's height and never wider than the panel, the waveform
-``AUDIO_HEIGHT`` high and as wide as the panel.
+2026-12-17 (user: far too much of the panel stays empty; it should fill by default): a kind that is
+missing (never dragged, or reset with a double-click) takes all the room the panel has for it. Sizes
+written before that day carry no ``fill`` mark; they were dragged against the old small default, so
+they are not read any more (an older version still reads the ones written now).
 """
 from __future__ import annotations
 
 import json
 
 KEY = 'source_monitor_view'
-SHARE = .42             # the default picture / waveform takes at most this share of the monitor's height
-AUDIO_HEIGHT = 150
+MARK = 'fill'           # on sizes chosen since the preview fills the panel by default
 MIN_HEIGHT = 72
 MIN_WIDTH = 120
 LIMIT = 4000            # larger saved numbers are not sizes anybody chose; they are ignored
@@ -41,7 +40,8 @@ def sizes_from(preferences) -> dict:
     stored = preferences.get(KEY) if isinstance(preferences, dict) else None
     if not isinstance(stored, dict):
         return {}
-    return {kind: entry for kind in ('video', 'audio') if (entry := _clean(stored.get(kind)))}
+    return {kind: entry for kind in ('video', 'audio')
+            if isinstance(stored.get(kind), dict) and stored[kind].get(MARK) and (entry := _clean(stored[kind]))}
 
 
 def saved_sizes() -> dict:
@@ -62,11 +62,10 @@ def save_size(kind: str, size: dict | None) -> None:
         preferences = payload.get('studio_preferences')
         preferences = dict(preferences) if isinstance(preferences, dict) else {}
         stored = preferences.get(KEY)
-        stored = {name: _clean(value) for name, value in stored.items() if name in ('video', 'audio')} \
-            if isinstance(stored, dict) else {}
+        stored = {name: {**entry, MARK: 1} for name, entry in sizes_from(preferences).items()}
         entry = _clean(size)
         if entry:
-            stored[kind] = entry
+            stored[kind] = {**entry, MARK: 1}
         else:
             stored.pop(kind, None)
         stored = {name: value for name, value in stored.items() if value}
@@ -79,24 +78,14 @@ def save_size(kind: str, size: dict | None) -> None:
     _write_settings_json(update)
 
 
-def default_height(kind: str, aspect: float, room_width: int, monitor_height: int) -> int:
-    """The height shown when the user has not chosen one."""
-    cap = max(MIN_HEIGHT, round(SHARE * max(0, monitor_height))) if monitor_height > 0 else 10**6
-    if kind == 'audio':
-        return min(AUDIO_HEIGHT, cap)
-    return max(1, min(round(max(1, room_width) / max(.05, aspect)), cap))
+def box(kind: str, aspect: float, room_width: int, room_height: int, chosen: dict | None) -> tuple[int, int]:
+    """(width, height) of the picture or waveform inside a room of ``room_width`` x ``room_height``.
 
-
-def box(kind: str, aspect: float, room_width: int, room_height: int, chosen: dict | None,
-        monitor_height: int) -> tuple[int, int]:
-    """(width, height) of the picture or waveform inside a row of ``room_width`` x ``room_height``.
-
-    A picture keeps ``aspect`` and is never wider than the row nor taller than the row or the chosen /
-    default height; a waveform is the chosen / default height and the chosen width (else the row's)."""
+    By default as large as the room: a picture keeps ``aspect`` (it touches both sides or both ends),
+    a waveform takes all of it. A chosen height / width makes it smaller, never larger than the room."""
     chosen = chosen or {}
     room_width, room_height = max(1, int(room_width)), max(1, int(room_height))
-    height = chosen.get('height') or default_height(kind, aspect, room_width, monitor_height)
-    height = max(1, min(room_height, int(height)))
+    height = max(1, min(room_height, int(chosen.get('height') or room_height)))
     if kind == 'audio':
         width = min(room_width, int(chosen.get('width') or room_width))
         return max(1, width), height
@@ -104,11 +93,6 @@ def box(kind: str, aspect: float, room_width: int, room_height: int, chosen: dic
     width = min(room_width, round(height * aspect))
     height = min(height, round(width / aspect))
     return max(1, width), max(1, height)
-
-
-def wanted_height(kind: str, aspect: float, room_width: int, chosen: dict | None, monitor_height: int) -> int:
-    """The row height the monitor asks its layout for: the box with no limit from the row's height."""
-    return box(kind, aspect, room_width, 10**6, chosen, monitor_height)[1]
 
 
 def resized(kind: str, aspect: float, start: tuple[int, int], dx: float, dy: float, side: int,

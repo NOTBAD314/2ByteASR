@@ -65,6 +65,7 @@ class Plan:
     created: float = field(default_factory=time.monotonic)
     status: str = "previewed"
     undo_index: int | None = None
+    undo_revision: int | None = None
     label: str = ""
     message: str = ""
     results: list = field(default_factory=list)
@@ -627,6 +628,12 @@ class McpBridge(QObject):
             plan.status = "stale"
             raise BridgeError("stale", "工程在预览之后已被修改，请重新预览")
 
+    def op_apply_huazi(self, socket=None, plan_id="", wait_seconds=60):
+        plan = self.plans.get(str(plan_id))
+        if plan is None or plan.kind != "huazi":
+            raise BridgeError("unknown_plan", "没有这个花字方案")
+        return self.op_apply_plan(socket, plan_id, wait_seconds)
+
     def op_apply_plan(self, socket=None, plan_id: str = "", wait_seconds: float = 60):
         """Ask the user in Studio. The answer comes from the dialog, never the client."""
         plan = self.plans.get(str(plan_id))
@@ -640,6 +647,8 @@ class McpBridge(QObject):
             page = None
         else:
             page, _project = self._project()
+        if plan.kind == "huazi":
+            self._production._selection(plan.id, review=True)
         if plan.status != "awaiting_approval":
             self._check_fresh(plan, page)
             plan.status = "awaiting_approval"
@@ -656,13 +665,16 @@ class McpBridge(QObject):
         self._require_edits()
         page, _project = self._project()
         if plan.status == "applied":
-            if page.undo_stack.index() != plan.undo_index or page.project.project_id != plan.project_id:
+            if (page.undo_stack.index() != plan.undo_index or page.project.project_id != plan.project_id
+                    or plan.undo_revision != self.revision):
                 raise BridgeError("not_undoable", "之后已有其他修改，请在 Studio 中用撤销历史处理")
             plan.status = "awaiting_undo_approval"
             self._ask(plan, undo=True)
         return self._wait(plan, socket, wait_seconds)
 
     def _wait(self, plan: Plan, socket, wait_seconds):
+        if socket is None:
+            return plan.public()
         timer = QTimer(self)
         timer.setSingleShot(True)
         timer.timeout.connect(lambda plan_id=plan.id: self._answer_waiting(plan_id))
@@ -698,7 +710,10 @@ class McpBridge(QObject):
         if not approved:
             plan.status, plan.message = ("applied", tr("用户拒绝撤销")) if undo else ("rejected", tr("用户拒绝"))
         elif undo:
-            if page is None or page.undo_stack.index() != plan.undo_index:
+            if plan.kind == 'huazi' and (not self.settings.get('enabled') or not self.settings.get('allow_edits')):
+                plan.status, plan.message = "applied", tr("权限已关闭，未撤销")
+            elif (page is None or page.undo_stack.index() != plan.undo_index or self.revision != plan.undo_revision
+                    or getattr(getattr(page, 'project', None), 'project_id', None) != plan.project_id):
                 plan.status, plan.message = "applied", tr("之后已有其他修改，未撤销")
             else:
                 page.undo_stack.undo()
@@ -712,6 +727,7 @@ class McpBridge(QObject):
                 else:
                     self._apply(plan, page)
                     plan.status, plan.undo_index = "applied", page.undo_stack.index()
+                    plan.undo_revision = self.revision
                     plan.message = tr("已套用，可在 Studio 中撤销")
             except BridgeError as exc:
                 plan.message = str(exc)
@@ -723,6 +739,9 @@ class McpBridge(QObject):
     def _apply(self, plan: Plan, page) -> None:
         from ..timeline.studio_commands import MutationOrigin
         plan.label = tr("外部 AI：{summary}", summary=plan.summary)[:80]
+        if plan.kind == "huazi":
+            self._production.apply_huazi(plan, page)
+            return
         stack = page.undo_stack
         stack.beginMacro(plan.label)
         try:

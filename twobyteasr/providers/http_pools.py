@@ -92,7 +92,9 @@ class _Adapter(requests.adapters.HTTPAdapter):
             return_connection = type(raw).release_conn
             def release_conn():
                 try:
-                    return_connection(raw_ref())
+                    stream = raw_ref()
+                    if stream is not None:
+                        return_connection(stream)
                 finally:
                     release()
             raw.release_conn = release_conn

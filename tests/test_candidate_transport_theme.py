@@ -64,8 +64,8 @@ def test_live_theme_and_pending_to_ready(app,tmp_path,monkeypatch):
         assert d.details['设计说明'].palette().color(QPalette.Text).name().lower()==t.text_secondary.lower()
     d.update_concepts([candidate(tmp_path)],{})
     assert d.play_button.isEnabled() and d.movie.state()==QMovie.Running
-    d.segment.setCurrentIndex(1);QTest.qWait(300)
+    d.show_part(0);QTest.qWait(300)
     assert d.movie.currentFrameNumber()<=4
-    d.segment.setCurrentIndex(2);QTest.qWait(300)
+    d.show_part(2);QTest.qWait(300)
     assert d.movie.currentFrameNumber()>=8
     d.close()

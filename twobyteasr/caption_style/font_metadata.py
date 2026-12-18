@@ -218,14 +218,21 @@ def warm_local_faces() -> None:
 @lru_cache(maxsize=512)
 def resolve_local_face(family: str, weight: int = 0, style: str = '', bold: bool = False,
                        filename: str = '', index: int = 0) -> tuple[FontMetadata, str]:
-    faces = local_faces()
     if filename:
         try:
+            if index < 0:
+                raise IndexError(index)
             explicit = read_faces(filename)[index]
-            return explicit, ''
+            # A face file pins an exact weight/index only when its identity
+            # belongs to the requested family. Older overlays can leave the
+            # previous family's file behind after changing the family name.
+            if (_matches_family(explicit, family)
+                    and (not weight or explicit.weight == weight)
+                    and (not style or explicit.style.casefold() == style.casefold())):
+                return explicit, ''
         except (OSError, IndexError, KeyError, struct.error):
             pass
-    candidates = [face for face in faces if family.casefold() in {name.casefold() for name in face.aliases}]
+    candidates = _faces_by_alias().get(family.strip().casefold(), ())
     reason = ''
     if candidates:
         # A legacy full face name already unambiguously identifies Heavy.
@@ -238,8 +245,13 @@ def resolve_local_face(family: str, weight: int = 0, style: str = '', bold: bool
             # the family IS used, only the requested weight does not exist.
             reason = f'{family} 没有 {style or requested} 字重，正在使用它的 {chosen.style or chosen.weight}（{chosen.weight}）'
         return chosen, reason
-    chosen = next(face for face in faces if face.family == 'Source Han Sans SC' and face.weight == 500)
+    chosen = next(face for face in local_faces() if face.family == 'Source Han Sans SC' and face.weight == 500)
     return chosen, f'缺失字体：{family}；临时使用 {chosen.full_name}，原始选择保留'
+
+
+def _matches_family(face: FontMetadata, family: str) -> bool:
+    name = str(family).strip().casefold()
+    return bool(name and any(name == alias.strip().casefold() for alias in (*face.aliases, face.display_family)))
 
 
 @lru_cache(maxsize=1)
@@ -247,7 +259,7 @@ def _faces_by_alias() -> dict[str, tuple[FontMetadata, ...]]:
     """Casefolded alias -> faces, in local_faces() order (built once)."""
     index: dict[str, list[FontMetadata]] = {}
     for face in local_faces():
-        for alias in dict.fromkeys(name.casefold() for name in face.aliases):
+        for alias in dict.fromkeys(name.strip().casefold() for name in (*face.aliases, face.display_family) if name):
             index.setdefault(alias, []).append(face)
     return {alias: tuple(faces) for alias, faces in index.items()}
 

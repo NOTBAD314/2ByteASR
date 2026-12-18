@@ -1,4 +1,4 @@
-// Engine protocol 3: one JSON request per line in; one JSON reply per line out, and a render's reply
+// Engine protocol 4: one JSON request per line in; one JSON reply per line out, and a render's reply
 // followed at once by its frame, exactly `bytes` raw bytes. A Session holds the open documents with
 // their sway simulations and maps one request to its reply and frame; index.ts only moves the bytes.
 // The ops (README.md has the wire format):
@@ -14,6 +14,7 @@
 //             engine took per stage
 //   step      {doc, sim}: advances and keeps the simulation as render does, draws nothing
 //   simulate  {doc, sim}: where each simulated pin is drawn at every frame of the sim (for baking)
+//   meshes    {doc}: the meshes the engine generated for the document
 //   close     {doc}: forgets the document and its simulations
 // At most MAX_DOCUMENTS are kept; opening one more drops the least recently used (opened, rendered,
 // stepped or simulated) with its simulations, and a request for a dropped doc answers unknown_doc
@@ -29,7 +30,7 @@ import type { EngineError, ErrorCode } from './errors.ts';
 import { decodePng } from './png.ts';
 import { PRESET_IDS, PRESETS } from './presets.ts';
 import type { Texture } from './raster.ts';
-import { checkFrame, describeOpen, drawFrame, newScratch, openDocument, renderFrame } from './render.ts';
+import { checkFrame, describeOpen, drawFrame, generatedMeshes, newScratch, openDocument, renderFrame } from './render.ts';
 import type { OpenDocument, Stages } from './render.ts';
 import { advance, drawnPose, readSim, simulateNodes, Simulations } from './sim.ts';
 import { DOCUMENT_VERSION, ENGINE_VERSION, PROTOCOL } from './version.ts';
@@ -190,15 +191,18 @@ export class Session {
     try {
       switch (request.op) {
         case 'hello':
-          return { reply: { id, ok: true, result: { engine: ENGINE_VERSION, protocol: PROTOCOL, formats: [DOCUMENT_VERSION] } } };
+          return { reply: { id, ok: true, result: { engine: ENGINE_VERSION, protocol: PROTOCOL, formats: [DOCUMENT_VERSION], videoUV: true, chainKeys: true } } };
         case 'describe':
           return { reply: describe(id, request.document) };
         case 'open':
           return { reply: { id, ok: true, result: this.open(request) } };
+        case 'videoUV':
         case 'render': {
           const stages: Stages | undefined = request.timings === true ? { clock, solve_ms: 0, raster_ms: 0, bytes_ms: 0 } : undefined;
-          const { frame, sim_ms } = this.render(request, stages);
-          const result: Fields = { width: request.width, height: request.height, format: 'bgra8', bytes: frame.length };
+          const video = request.op === 'videoUV' ? { opacity: 1 } : undefined;
+          const { frame, sim_ms } = this.render(request, stages, video);
+          const result: Fields = { width: request.width, height: request.height, format: request.op === 'videoUV' ? 'uv16le' : 'bgra8', bytes: frame.length };
+          if (video) result.opacity = video.opacity;
           if (stages !== undefined) {
             const timings: Fields = { solve_ms: rounded(stages.solve_ms), raster_ms: rounded(stages.raster_ms), bytes_ms: rounded(stages.bytes_ms) };
             if (sim_ms !== null) timings.sim_ms = rounded(sim_ms);
@@ -210,6 +214,8 @@ export class Session {
           return { reply: { id, ok: true, result: this.step(request) } };
         case 'simulate':
           return { reply: { id, ok: true, result: this.simulate(request) } };
+        case 'meshes':
+          return { reply: { id, ok: true, result: { meshes: generatedMeshes(this.opened(request).open) } } };
         case 'close': {
           const doc = docOf(request);
           this.simulations.delete(doc);
@@ -264,10 +270,11 @@ export class Session {
 
   // The frame, and for a render with sim and timings the milliseconds spent reading the sim's poses
   // and stepping its chains (null without sim).
-  render(request: Fields, stages?: Stages): { frame: Uint8Array; sim_ms: number | null } {
+  render(request: Fields, stages?: Stages, videoUV?: { opacity: number }): { frame: Uint8Array; sim_ms: number | null } {
     const { doc, open } = this.opened(request);
     const deform = request.deform as 'arap' | 'mls';
-    const options = { stages, scratch: this.scratch };
+    if (videoUV && open.parts.length > 1) throw engineError('bad_request', 'video needs a single texture');
+    const options = { stages, scratch: this.scratch, videoUV };
     if (request.sim === undefined) {
       return { frame: renderFrame(open, request.width as number, request.height as number, request.pose, deform, options), sim_ms: null };
     }

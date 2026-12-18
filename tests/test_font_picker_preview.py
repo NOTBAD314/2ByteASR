@@ -44,7 +44,9 @@ def test_genuinely_unsupported_name_uses_ui_but_example_remains_target():
     from twobyteasr.caption_style.font_metadata import resolve_local_face
     face,_=resolve_local_face('Arial')
     if face.family!='Arial':pytest.skip('Arial is not installed')
-    spec=FontPreviewRequest('中文名称',filename=face.file,face_index=face.index)
+    # A label can contain characters absent from the chosen font. It is
+    # only the display string, not a different requested font family.
+    spec=FontPreviewRequest(face.family,filename=face.file,face_index=face.index)
     _,state=paint(spec,'中文名称')
     assert not state['name_uses_target'] and state['actual']=='Arial'
     assert state['sample']=='示例ABC123' and state['sample_supported']

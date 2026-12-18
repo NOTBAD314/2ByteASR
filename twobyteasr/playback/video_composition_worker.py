@@ -317,7 +317,7 @@ class VideoCompositionWorker:
                             compose_end=time.perf_counter(),composition_ms=(time.perf_counter()-start)*1000,
                             frame_replay=True))
                 continue
-            if in_space and self.pace.scale<1. and not verify:
+            if in_space and not state.get('full_preview', True) and self.pace.scale<1. and not verify:
                 # As if the monitor were that much smaller: the player stretches the picture back.
                 width,height=max(2,round(width*self.pace.scale)),max(2,round(height*self.pace.scale))
                 drawn=dict(state,size=(width,height))
@@ -431,7 +431,7 @@ class VideoCompositionWorker:
                         edges=[math.hypot(quad[i].x()-quad[(i+1)%4].x(),quad[i].y()-quad[(i+1)%4].y()) for i in range(4)]
                         sizes[identity]=(model_epoch, moment,max(edges[0],edges[2])/width,max(edges[1],edges[3])/height)
                     self.projected=sizes
-                if self.space.last.get('engine'):self.pace.took((time.perf_counter()-start)*1000,since)
+                if self.space.last.get('engine') and not state.get('full_preview', True):self.pace.took((time.perf_counter()-start)*1000,since)
                 else:self.pace.reset()  # drawn flat: exactly what a film without 3D layers gets
             if state.get('chapter_bar') is not None and state['base']:
                 # 章节进度条 at this picture's own time, over the clips and under the captions.

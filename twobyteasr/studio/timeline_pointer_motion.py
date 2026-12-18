@@ -24,12 +24,16 @@ class TimelinePointerMotionMixin:
             event.accept()
             return
         from .timeline_track_gain import move, hit
-        if move(self, event):
+        from .transition_length import move as move_length, side_at
+        if move(self, event) or move_length(self, event):
             event.accept(); return
         gain_key = hit(self, event.position()) if event.buttons() == Qt.NoButton else ''
-        if gain_key != getattr(self, '_track_gain_hover', ''):
-            self._track_gain_hover = gain_key
-            self.update()
+        transition = (self._transition_at(event.position().toPoint())
+                      if self.tool_mode == 'selection' and event.buttons() == Qt.NoButton else None)
+        if transition:
+            gain_key = ''
+        from .timeline_track_gain import aim
+        aim(self, event.position())
         if gain_key:
             self.setCursor(Qt.SizeVerCursor)
             event.accept(); return
@@ -42,23 +46,7 @@ class TimelinePointerMotionMixin:
             event.accept()
             return
         if self._group_drag is not None:
-            drag=self._group_drag
-            moved=(event.position()-drag['origin']).manhattanLength()>=QApplication.startDragDistance()
-            if moved and not drag['moved']:
-                from ..timeline.studio_selection import expand_linked_selection
-                selection=expand_linked_selection(self.project,drag['selection'])
-                drag['selection']=selection
-                self._publish_clip_selection(selection)
-            drag['delta']=max(-drag['minimum'],self._x_to_time(event.position().x())-drag['origin_ms'])
-            held, self._snap_target = self._snap_target, None
-            if moved and self.snap_enabled and not self._snap_bypass:
-                from ..timeline.studio_group_snap import snap_group_delta
-                threshold = 8.0 * self.visible_duration_ms / max(1, self._content_right()-self.TRACK_HEADER_WIDTH)
-                drag['delta'], self._snap_target = snap_group_delta(self.project, drag['selection'], drag['delta'],
-                    playhead=self.playhead_ms, threshold=threshold, held=held)
-            if moved or drag['moved']:
-                drag['speakers'] = self._group_speaker_shift(drag, event.position().toPoint())
-            drag['moved']=moved or drag['moved']
+            self._move_clip_group(event.position(), event.modifiers())
             self.setCursor(Qt.ClosedHandCursor)
             self.update()
             event.accept()
@@ -85,15 +73,23 @@ class TimelinePointerMotionMixin:
             or self._segment_drag
             or self._marquee_origin is not None
         )
+        if target or pointer_busy:
+            transition = None
+        key = transition['id'] if transition else ''
+        if key != getattr(self, '_transition_hover', ''):
+            self._transition_hover = key
+            self._static_timeline_dirty = True
+            self.update()
         if target is not None and not pointer_busy:
             # 2026-12-10: the edge owns the pointer here. Returning keeps the
             # cursor: the hover code below used to reset it to an arrow, so
             # the lanes never showed that the edge can be dragged.
-            from .timeline_track_height import EDGE_TOOLTIPS
             kind, key = target[0], target[1]
             if self._track_resize_hover_target != key:
                 self._track_resize_hover_x = event.position().x()
-                self.update()
+                self._track_resize_hint = False
+                self._rest_on_track_edge(key)
+                QWidget.update(self)
             self._track_resize_hover = True
             self._track_resize_hover_kind = kind
             self._track_resize_hover_target = key
@@ -108,17 +104,21 @@ class TimelinePointerMotionMixin:
             if self._merge_hover_id:
                 self._merge_hover_id = ""
                 self._refresh_merge_preview()
+            from .timeline_track_gain import aim
+            aim(self, None)
+            self._approach_resize_grips(event.position())
             self.setCursor(Qt.CursorShape.SizeVerCursor)
-            bind_text(self, EDGE_TOOLTIPS[kind], property='toolTip')
+            self.setToolTip("")          # the label beside the edge says it; one hint is enough
             event.accept()
             return
         if getattr(self, "_track_resize_hover", False) or self._track_resize_hover_target:
-            self._track_resize_hover = False
+            self._track_resize_hover = self._track_resize_hint = False
             self._track_resize_hover_kind = ""
             self._track_resize_hover_target = ""
             self.setToolTip("")
             self.unsetCursor()
-            self.update()
+            QWidget.update(self)
+        self._approach_resize_grips(event.position() if not pointer_busy else None)
         if self._razor_drag is not None:
             drag = self._razor_drag
             if abs(event.position().x() - float(drag["origin_x"])) >= QApplication.startDragDistance():
@@ -207,7 +207,8 @@ class TimelinePointerMotionMixin:
                 return
             point = event.position().toPoint()
             if point.x() >= self.TRACK_HEADER_WIDTH:
-                milliseconds = self._bounded_time_ms(self._x_to_time(point.x()))
+                from .shot_overlay import scrub_time
+                milliseconds = scrub_time(self, point.x(), event.modifiers())
                 self._paint_playhead_at(milliseconds)
                 self.seek_requested.emit(milliseconds / 1000.0)
             event.accept()
@@ -230,6 +231,12 @@ class TimelinePointerMotionMixin:
             return
         if not self._drag:
             point = event.position().toPoint()
+            if transition:
+                self._media_edge_hover = None
+                end = side_at(self, transition, event.position())
+                self.setCursor(Qt.SizeHorCursor if end else Qt.PointingHandCursor)
+                self.setToolTip(tr('拖动，改过渡的长短') if end else tr('选择转场'))
+                return
             range_handle = self._update_range_hover(point)
             if range_handle is not None:
                 self._clear_razor_preview()
@@ -411,6 +418,18 @@ class TimelinePointerMotionMixin:
         self._timing_paint_input = (received, self.timing_preview_metrics[-1])
         QWidget.update(self)
 
+    def rehearse_timing(self, values) -> None:
+        """Show captions at other times without changing them, while a timing window is open; None: as they are."""
+        if self._drag or self.waveform_timing.gesture or not (values or self._rehearsing):
+            return
+        self._rehearsing = bool(values)
+        self._timing_preview = dict(values or {})
+        self._visible_cue_window_key = None
+        if values:
+            QWidget.update(self)
+        else:
+            self.update()
+
     def cancel_timing_edit(self) -> bool:
         if not self._drag:
             return False
@@ -443,7 +462,8 @@ class TimelinePointerMotionMixin:
 
     def cancel_selection_gesture(self) -> bool:
         from .timeline_track_gain import finish
-        if finish(self, cancel=True): return True
+        from .transition_length import finish as finish_length
+        if finish(self, cancel=True) or finish_length(self, cancel=True): return True
         if self.puppet_rows is not None and self.puppet_rows.cancel(): return True
         if self.finish_scrub():
             return True
@@ -479,17 +499,24 @@ class TimelinePointerMotionMixin:
         return True
 
     def leaveEvent(self, event) -> None:
+        if getattr(self, '_transition_hover', ''):
+            self._transition_hover = ''
+            self._static_timeline_dirty = True
+            self.update()
         self._clear_media_razor()
         self._media_edge_hover = None
+        from .timeline_track_gain import aim
+        aim(self, None)
         if self._razor_drag is None and self._razor_hover is not None:
             self._clear_razor_preview()
         if self._merge_drag is None and self._merge_hover_id:
             self._merge_hover_id = ""
             self._refresh_merge_preview()
         self._resize_hover = None
-        self._track_resize_hover = False
+        self._track_resize_hover = self._track_resize_hint = False
         self._track_resize_hover_kind = ""
         self._track_resize_hover_target = ""
+        self._approach_resize_grips(None)
         QWidget.update(self)
         previous_hover = self._hover_header_action
         self._hover_header_action = None
@@ -504,7 +531,8 @@ class TimelinePointerMotionMixin:
             event.accept()
             return
         from .timeline_track_gain import finish
-        if event.button() == Qt.LeftButton and finish(self):
+        from .transition_length import finish as finish_length
+        if event.button() == Qt.LeftButton and (finish(self) or finish_length(self)):
             event.accept(); return
         if self.puppet_rows is not None and self.puppet_rows.release(event):
             event.accept(); return
@@ -520,11 +548,35 @@ class TimelinePointerMotionMixin:
             self._last_navigation_click = (*click[:4], perf_counter())
             self.cue_navigation_requested.emit(click[1])
 
+    def _move_clip_group(self, point, modifiers):
+        from ..timeline.studio_snap_policy import SAME_LANE_PX
+        drag = self._group_drag
+        moved = (point - drag['origin']).manhattanLength() >= QApplication.startDragDistance()
+        if moved and not drag['moved']:
+            from ..timeline.studio_selection import expand_linked_selection
+            selection = expand_linked_selection(self.project, drag['selection'])
+            drag['selection'] = selection
+            self._publish_clip_selection(selection)
+        drag['moved'] = moved or drag['moved']
+        drag['delta'] = max(-drag['minimum'], self._x_to_time(point.x()) - drag['origin_ms'])
+        held, self._snap_target = self._snap_target, None
+        if drag['moved']:
+            drag['speakers'] = self._group_speaker_shift(drag, point.toPoint())
+            if self.snap_enabled and not self._snap_bypass and not modifiers & Qt.AltModifier:
+                from .shot_overlay import near
+                from ..timeline.studio_group_snap import snap_group_delta
+                threshold = SAME_LANE_PX * self.visible_duration_ms / max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+                drag['delta'], self._snap_target = snap_group_delta(self.project, drag['selection'], drag['delta'],
+                    playhead=self.playhead_ms, threshold=threshold, held=held, cue_destinations=drag['speakers'],
+                    extra_targets=lambda value, radius: near(self, value, radius))
+
     def _release_pointer(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton and self._range_release():
             event.accept()
             return
         if event.button()==Qt.LeftButton and self._group_drag is not None:
+            if self._group_drag['moved']:
+                self._move_clip_group(event.position(), event.modifiers())
             drag,self._group_drag=self._group_drag,None
             self._snap_target=None
             self.interaction_changed.emit(False)
@@ -557,7 +609,8 @@ class TimelinePointerMotionMixin:
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton and self._scrub_drag:
-            self._paint_playhead_at(self._x_to_time(max(self.TRACK_HEADER_WIDTH, event.position().x())))
+            from .shot_overlay import scrub_time
+            self._paint_playhead_at(scrub_time(self, max(self.TRACK_HEADER_WIDTH, event.position().x()), event.modifiers()))
             self.finish_scrub()
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             event.accept()
@@ -656,9 +709,13 @@ class TimelinePointerMotionMixin:
         if self._clip_drag:
             from ..timeline.studio_media_pool import primary_video_track_id
             drag = self._clip_drag
+            if drag.get('moved') and (drag['pointer'] != event.position()
+                    or bool(drag['modifiers'] & Qt.AltModifier) != bool(event.modifiers() & Qt.AltModifier)):
+                self._update_clip_drag(event.position(), event.modifiers())
             self.hold_manual_view()
             self._clip_drag = None
             self._snap_target = None
+            self._snap_bypass = False
             self.interaction_changed.emit(False)
             self._clip_scroll_timer.stop()
             self.setToolTip("")
@@ -688,7 +745,7 @@ class TimelinePointerMotionMixin:
                         source_track, str(drag["clip_id"]), int(drag["preview_in"])
                     )
             else:
-                self.video_clip_trim_committed.emit(
+                (self.audio_clip_trim_committed if drag.get('sound') else self.video_clip_trim_committed).emit(
                     str(drag["track_id"]),
                     str(drag["clip_id"]),
                     int(drag["preview_in"]),

@@ -186,7 +186,19 @@ def _signal(key, image, params, phase, previous):
     elif key in ('jlitch', 'digital_glitch'):
         band = max(2, height // (23 if key == 'jlitch' else 9))
         rows = math.ceil(height / band)
-        shifts = ((rng.random(rows) - .5) * (rng.random(rows) > .38)).repeat(band)[:height, None] * amount
+        shifts = ((rng.random(rows) - .5) * (rng.random(rows) > .38))[:, None] * amount
+        if key == 'jlitch' and array.shape[2] == 3:
+            # All rows in a band share the same x samples. Keep the float32
+            # normalized axis and round each column, including half-pixel ties.
+            output = np.empty_like(array)
+            for channel, axis in enumerate((xpos + shifts * .55 + .012 * amount,
+                                            xpos + shifts * .4, xpos - shifts * .16)):
+                columns = np.rint(axis * (width - 1)).astype(np.int32) % width
+                for i, indices in enumerate(columns):
+                    block = slice(i * band, (i + 1) * band)
+                    output[block, :, channel] = array[block, :, channel][:, indices]
+            return Image.fromarray(output)
+        shifts = shifts.repeat(band, axis=0)[:height]
         shifted = _sample(array, xpos + shifts * .4, ypos, True)
         if key == 'jlitch':
             shifted = _joined(_sample(array, xpos + shifts * .55 + .012 * amount, ypos, True), shifted,
@@ -1038,7 +1050,7 @@ def to_qimage(image):
 
 def known_seams(records):
     return {row['id']: row['look'] for row in records if row.get('media') == 'video'
-            and row.get('edge') == 'seam' and isinstance(row.get('look'), dict)
+            and row.get('edge') in ('in', 'out', 'seam') and isinstance(row.get('look'), dict)
             and (preset := CATALOG.get(row['look'].get('id'))) and preset.kind == 'transition'}
 
 

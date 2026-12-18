@@ -9,7 +9,7 @@ Now, once a question has more than ``SUMMARY_AFTER_ROUNDS`` rounds or its words 
 the user's own question: the goal, the steps done with their outcomes, and what is still to do (her
 latest step list). The question itself is never cut, so the user's original words always go whole.
 The note is rebuilt from the full turn every time (no summary of a summary), it costs no AI request,
-and ``bound`` then keeps the whole request under ``REQUEST_CHARS`` (oldest history first).
+and ``bound`` then keeps the conversation under ``REQUEST_CHARS`` (oldest history first).
 """
 from __future__ import annotations
 
@@ -21,7 +21,11 @@ RESULT_TAG = '【兔白操作结果'
 SUMMARY_AFTER_ROUNDS = 6         # a question with more rounds than this has its older rounds folded
 KEEP_ROUNDS = 3                  # the newest rounds always go whole
 SUMMARY_CHARS = 30000            # ... or once the question's own rounds pass this many characters
-REQUEST_CHARS = 60000            # one request's words at most (pictures are not counted)
+# One request's words at most, beside her fixed instructions (pictures are not counted). Until 2026-12-15
+# this was 60000 with the instructions counted in; they grew to 58000, so the sentence before was dropped
+# and a tool's result was cut to 2000 characters. The whole still has to fit provider_input_budget's
+# 'bunny_chat' limit with every native tool (tests/test_bunny_point_subtask.py holds the two together).
+REQUEST_CHARS = 22000
 STEP_CHARS = 150
 MAX_STEPS = 30
 SHORT_RESULT = 400
@@ -35,6 +39,11 @@ def _words(content) -> str:
 
 def size(messages) -> int:
     return sum(len(_words(row.get('content'))) for row in messages)
+
+
+def talk_size(messages) -> int:
+    """``size`` without her fixed instructions (the leading system prompt)."""
+    return size(messages[1:] if messages and messages[0].get('role') == 'system' else messages)
 
 
 def _short(text, limit: int = STEP_CHARS) -> str:
@@ -147,9 +156,9 @@ def summarize(messages: list[dict], start: int, *, keep_rounds: int = KEEP_ROUND
 
 
 def bound(messages: list[dict], start: int, limit: int = REQUEST_CHARS) -> list[dict]:
-    """Keep one request under ``limit`` words: shorten older tool results, then drop the oldest history.
+    """Keep one conversation under ``limit`` words: shorten older tool results, then drop the oldest history.
     The system prompt, the user's question and her newest round always stay whole."""
-    if size(messages) <= limit:
+    if talk_size(messages) <= limit:
         return messages
     rows = list(messages)
     results = [index for index, row in enumerate(rows) if index > start and row.get('role') == 'user'
@@ -158,17 +167,17 @@ def bound(messages: list[dict], start: int, limit: int = REQUEST_CHARS) -> list[
         content = rows[index].get('content')
         if isinstance(content, str) and len(content) > SHORT_RESULT:
             rows[index] = dict(rows[index], content=content[:SHORT_RESULT] + '\n（较早一轮的结果太长，已省略后面部分；需要的话重新查）')
-        if size(rows) <= limit:
+        if talk_size(rows) <= limit:
             return rows
     first = 1 if rows and rows[0].get('role') == 'system' else 0
-    while size(rows) > limit and start > first:            # older questions and answers before this one
+    while talk_size(rows) > limit and start > first:            # older questions and answers before this one
         del rows[first]
         start -= 1
-    if size(rows) > limit and results:
+    if talk_size(rows) > limit and results:
         last = next((i for i in range(len(rows) - 1, start, -1) if rows[i].get('role') == 'user'
                      and _words(rows[i].get('content')).startswith(RESULT_TAG)), None)
         if last is not None and isinstance(rows[last].get('content'), str):
-            room = max(2000, len(rows[last]['content']) - (size(rows) - limit))
+            room = max(2000, len(rows[last]['content']) - (talk_size(rows) - limit))
             rows[last] = dict(rows[last], content=rows[last]['content'][:room] + '\n（结果太长，后面省略了）')
     return rows
 
@@ -180,4 +189,4 @@ def prepare(messages: list[dict], start: int) -> tuple[list[dict], int]:
 
 
 __all__ = ['KEEP_ROUNDS', 'REQUEST_CHARS', 'SUMMARY_MARK', 'bound', 'prepare', 'size', 'split_rounds',
-           'summarize', 'summary_note']
+           'summarize', 'summary_note', 'talk_size']

@@ -15,11 +15,13 @@ class Page(StudioPlaybackFlowMixin, QWidget):
         for speed in (1., 2., 4., 8.):
             self.speed_box.addItem(str(speed), speed)
         self.timeline = SimpleNamespace(playhead_ms=0)
-        self.project = object()
+        from twobyteasr.projects.studio_project import StudioMedia, SubtitleProject
+        self.project = SubtitleProject(media=StudioMedia(path="recording.mp4", duration_ms=30000))
+        self.project.validate()
         self.audio_transitions = []
         self.video = SimpleNamespace(controller=object(), _paused=True, rate=1., at_eof=False)
         self.video.playback_position_snapshot = lambda: SimpleNamespace(paused=self.video._paused)
-        def paused(value):
+        def paused(value, *, align_position=True):
             self.video._paused = bool(value)
             self._sync_play_button(value)
         self.video.set_paused = paused

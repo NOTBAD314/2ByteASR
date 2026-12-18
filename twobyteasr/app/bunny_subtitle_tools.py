@@ -315,7 +315,7 @@ def _fix_subtitles(window, args):
 def _cue_number(project, value):
     cues = _cues(project)
     try:
-        number = int(value)
+        number = int(str(value).strip())
     except (TypeError, ValueError):
         raise ToolError('number 要给第几条（从 1 开始）') from None
     if not 1 <= number <= len(cues):
@@ -332,54 +332,108 @@ def _clean_text(value) -> str:
     return text
 
 
+def _check_word_change(question, current, proposed):
+    """A quoted substitution never authorizes throwing away the surrounding sentence."""
+    import re
+    words = re.findall(r'[「『“"‘]([^「『“"‘」』”’\n]+)[」』”"’]', question)
+    if len(words) < 2:
+        return
+    for old, new in zip(words, words[1:]):
+        if old and old in current and old != current and proposed == new and current.replace(old, new) != proposed:
+            raise ToolError('只替换指定词不能覆盖整句。请用 replace_text 的 number、find、replace 保留其余文字。')
+
+
 def _edit_cue(window, args):
     page = _studio(window)
     number, cue = _cue_number(page.project, args.get('number'))
-    text = _clean_text(args.get('text'))
+    from .bunny_readback import assign, checked
+    from ..timeline.studio_commands import (MutationOrigin, SetCueFieldsCommand,
+                                             SetCueTranslationCommand, seal_undo_merge)
     layer = str(args.get('layer') or 'original').strip()
-    before = page.undo_stack.index()
-    if layer == 'translation':
-        from ..timeline.studio_commands import SetCueTranslationCommand
-        old = str((page.project.generation_metadata.get('translations') or {}).get(cue.id, '') or '')
-        if old == text:
-            raise ToolError('译文本来就是这样')
-        page.undo_stack.push(SetCueTranslationCommand(page.project, cue.id, text, page._changed))
-        what = '译文'
-    elif layer == 'original':
-        from ..timeline.studio_commands import MutationOrigin, SetCueFieldsCommand
-        old = cue.text
-        if old == text:
-            raise ToolError('原文本来就是这样')
-        page.undo_stack.push(SetCueFieldsCommand(page.project, cue.id, {'text': text}, '兔白改字幕', page._changed,
-                                                 origin=MutationOrigin.MODEL_ADOPTION))
-        what = '原文'
-    else:
+    if layer not in ('original','translation'):
         raise ToolError('layer 只能是 original（原文）或 translation（译文）')
-    return f'第 {number} 条{what}：「{old[:30]}」→「{text[:40]}」（Ctrl+Z 可以撤销）', _pushed(page, before, '改字幕')
+    if 'text' in args and not isinstance(args['text'], str):
+        raise ToolError('新的文字必须是字符串。')
+    text = _clean_text(args['text']) if 'text' in args else None
+    if text is None and 'speaker' not in args:
+        raise ToolError('请给出新文字或要指定的说话人。')
+    target, operation = assign(page, cue, args['speaker']) if 'speaker' in args else (None,None)
+    def read_text():
+        if layer == 'translation':
+            return (page.project.generation_metadata.get('translations') or {}).get(cue.id, '')
+        return next(c.text for c in page.project.cues if c.id == cue.id)
+
+    before = page.undo_stack.index()
+    from .bunny_readback import capture
+    restore = capture(page, speaker=target.id if target else None, generation=cue if text is not None else None)
+    if text is not None and text != read_text():
+        _check_word_change(getattr(window, '_bunny_question', ''), read_text(), text)
+        if layer == 'translation':
+            edit = SetCueTranslationCommand(page.project, cue.id, text, page._changed)
+        else:
+            edit = SetCueFieldsCommand(page.project, cue.id, {'text': text}, '兔白改字幕', page._changed,
+                                       origin=MutationOrigin.MODEL_ADOPTION)
+        seal_undo_merge(page.undo_stack)
+        page.undo_stack.push(edit)
+        seal_undo_merge(page.undo_stack)
+        if operation:
+            # SpeakerStateCommand snapshots cue content. Build it after the text edit.
+            current = next(c for c in page.project.cues if c.id == cue.id)
+            target, operation = assign(page, current, args['speaker'])
+    if operation:
+        page.undo_stack.push(operation)
+
+    def matches():
+        current = next(c for c in page.project.cues if c.id == cue.id)
+        return ((text is None or read_text() == text) and (target is None or
+                (current.speaker_id == target.id and any(s.id == target.id and s.name == target.name
+                                                        for s in page.project.speakers))))
+
+    record = checked(page, before, '修改字幕', matches)
+    record.restore = restore
+    fields = []
+    if text is not None:
+        fields.append(('译文' if layer == 'translation' else '原文') + f'「{read_text()[:40]}」')
+    if target is not None:
+        fields.append(f'说话人「{target.name or target.id}」')
+    return f'第 {number} 条' + '、'.join(fields) + '（可以撤销）', record
 
 
 def _replace_text(window, args):
     page = _studio(window)
     find = str(args.get('find') or '')
-    replace = str(args.get('replace') if args.get('replace') is not None else '')
+    if not isinstance(args.get('replace'), str):
+        raise ToolError('请明确给出替换后的文字。')
+    replace = args['replace']
     if not find.strip():
         raise ToolError('要给要换掉的字（find）')
     if find == replace:
         raise ToolError('换前换后一样')
-    scope = str(args.get('scope') or 'all').strip()
-    ids = set(_scope_ids(page, scope) or [cue.id for cue in page.project.cues])
+    if set(args)-{'find','replace','scope','number'}:
+        raise ToolError('替换参数有误，请只传原词、新词和明确的编号或范围。')
+    scope = str(args.get('scope') or '').strip()
+    if 'number' in args:
+        if args.get('scope') not in (None,'','current'):
+            raise ToolError('单句替换不能同时指定其他范围。')
+        ids = {_cue_number(page.project,args['number'])[1].id}
+    else:
+        ids = set(_scope_ids(page, scope) or [cue.id for cue in page.project.cues])
     values = {cue.id: cue.text.replace(find, replace) for cue in page.project.cues if cue.id in ids and find in cue.text}
     if not values:
         raise ToolError(f'{"选中的" if scope == "selected" else "全片"}字幕里没有「{find}」')
     if any(not value.strip() for value in values.values()):
         raise ToolError('换完会有字幕变成空的，兔白不做；换个更具体的词')
+    from .bunny_readback import checked
     hits = sum(cue.text.count(find) for cue in page.project.cues if cue.id in values)
     from ..timeline.studio_commands import BatchReplaceTextCommand, MutationOrigin
     before = page.undo_stack.index()
+    from .bunny_readback import capture
+    restore = capture(page)
     page.undo_stack.push(BatchReplaceTextCommand(page.project, values, needle=find, changed=page._changed,
                                                  origin=MutationOrigin.MODEL_ADOPTION))
-    return (f'把「{find}」换成「{replace}」：{len(values)} 条字幕、{hits} 处（一步，Ctrl+Z 可以撤销）',
-            _pushed(page, before, '替换'))
+    record = checked(page,before,'替换',lambda:{c.id:c.text for c in page.project.cues if c.id in values}==values)
+    record.restore = restore
+    return f'把「{find}」换成「{replace}」：{len(values)} 条字幕、{hits} 处（一步，Ctrl+Z 可以撤销）',record
 
 
 def _merge_cues(window, args):
@@ -399,8 +453,14 @@ def _merge_cues(window, args):
         page.undo_stack.push(merge_cues_command(page.project, [cue.id for cue in cues], page.cue_controller.model_changed))
     except ValueError as exc:
         raise ToolError(f'合不了：{exc}') from None
-    joined = ''.join(cue.text for cue in cues)
-    return f'把第 {first}–{last} 条合成一条：「{joined[:40]}」（Ctrl+Z 可以撤销）', _pushed(page, before, '合并')
+    from .bunny_readback import checked
+    selected = {c.id for c in cues}
+    remaining = [c for c in page.project.cues if c.id in selected]
+    expected = ''.join(cue.text for cue in cues)
+    record = checked(page, before, '合并', lambda: len(remaining) == 1 and
+                     ''.join(remaining[0].text.split()) == ''.join(expected.split()))
+    joined = remaining[0].text
+    return f'把第 {first}–{last} 条合成一条：「{joined[:40]}」（Ctrl+Z 可以撤销）', record
 
 
 # ------------------------------------------------------------------ learning from the user's own corrections
@@ -650,7 +710,7 @@ def tools() -> tuple:
              '空白、重复、碎片……列出第几条，和能安全自动修的数量', _check_subtitles),
         Tool('fix_subtitles', '{}', '【修改】工作台：一步做完体检里「能安全自动修」的（格式、时间重叠/空隙、重复碎片），可撤销', _fix_subtitles,
              edit=True),
-        Tool('edit_cue', '{"number": 12, "text": "新的文字", "layer": "original"}', '【修改】工作台：改第几条字幕的文字，layer=original 原文 '
+        Tool('edit_cue', '{"number": 12, "speaker": "小明", "text": "新的文字", "layer": "original"}', '【修改】工作台：只改指定的一句。speaker 为这句的说话人名或编号（新名字会创建说话人），text 为新文字，两者可以只填一个。layer=original 原文 '
              '/ translation 译文（改错字、润色译文、换口吻）；可撤销', _edit_cue, edit=True),
         Tool('replace_text', '{"find": "元神", "replace": "原神", "scope": "all"}', '【修改】工作台：全片（all）或选中的（selected）'
              '字幕里把某些字换掉（统一术语、错字、删口头禅），一步可撤销', _replace_text, edit=True),

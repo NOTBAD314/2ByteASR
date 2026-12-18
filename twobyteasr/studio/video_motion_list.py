@@ -17,11 +17,15 @@ column that starts right after the longest name, then ‹ ◇ › and × (clear 
 one column. Names and numbers are one size; numbers are the row's colour, without the dotted
 line. The usage hint is a tooltip; 清除全部关键帧 sits where it was, shown while anything is keyed.
 
+2026-12-15 (user: the left side took most of the width and wasted it, the lanes stayed tiny with
+the divider at its end): the left column takes the width its texts need and the lanes the rest, and
+a divider (``LaneSplit``) gives the lanes more: the names go, then the numbers. The caption's list
+(``caption_style/caption_motion_list``) is made of the same parts.
+
 Nothing here owns data. Values stay in the page's existing boxes (the rest of Studio reads
 them); keys are written by ``video_property_keys``; curves go through the keyframe section's
 ``set_curves`` / live preview; the anchor through ``anchor_compensation.apply_anchor``. Every
-edit is one undo step as before. The caption list (``caption_style/caption_motion_list``) keeps
-the older columns (``NAME_W`` …, ``SplitColumns``, ``ValueGrid``) from this module.
+edit is one undo step as before.
 """
 from __future__ import annotations
 
@@ -40,19 +44,22 @@ from .studio_widgets import ScrubDoubleSpinBox
 COLORS = {'position': ('#9A5A0C', '#E0A75A'), 'scale': ('#3F7D4E', '#7CC48E'),
           'rotation': ('#2F6FB5', '#79AEEA'), 'opacity': ('#7A55B8', '#B596EA'),
           'anchor': ('#A8456A', '#E38FA3'), 'orientation': ('#1F7F78', '#6FD0C4')}
-# The caption list's columns (the clip's list uses the A3 sizes below).
-NAME_W, VALUE_W, KEYS_W = 84, 150, 56
-# The left column (icon, name, numbers, ‹ ◆ › ×), the gap before the lanes and the row heights:
-# since 2026-12-10 every row is one line (a lane that draws its value is as tall as the others).
-LEFT_W, LANE_GAP, INDENT = 232, 6, 26
+# Since 2026-12-10 every row is one line (a lane that draws its value is as tall as the others).
 TALL_H, LINE_H, NUMBER_H = 30, 30, 24
-ICON_PX, TEXT_PX, NAME_GAP = 14, 13, 5      # the outline icon; names and numbers share one size
-DROP_W, LINK_PX = 12, 18
-KEYS_COLUMN = 9 + 18 + 9 + DROP_W              # ‹ ◆ › × (``MotionRow``)
-SLOT_MAX, SLOT_GAP, INLINE_GAP = 60, 6, 4
+ICON_PX, TEXT_PX = 14, 13                   # the outline icon; names and numbers share one size
+DROP_W, LINK_PX, LINK_GAP = 12, 18, 3
+STEP_KEYS = 9 + 18 + 9                         # ‹ ◆ ›
+KEYS_COLUMN = STEP_KEYS + DROP_W               # ‹ ◆ › × (``MotionRow``)
+SLOT_MAX, SLOT_LEAST, SLOT_GAP = 60, 30, 4
 FIT_LEAST = 10        # px: a long number (-180.0°, 37.42) gets smaller before it is cut
-# 2026-12-09 (user): a handle between the numbers and the key tracks shares the width.
-DIVIDER_W, TRACK_MIN, VALUE_MAX = 9, 60, 360
+# The left column: margins, the gaps after the icon, the name and the numbers; then the gap before the lanes.
+HEAD_LEFT, HEAD_RIGHT, ICON_GAP, NAME_GAP, KEYS_GAP, LANE_GAP, ROW_RIGHT = 2, 1, 4, 3, 2, 6, 2
+NAME_LEAST = 44       # px: a longer name is shortened with … down to this, then only the icon stays
+NUMBERS_W = {2: (80, 88), 3: (98, 98)}         # least and full width of a row's two / three numbers
+# 2026-12-09 (user): a handle between the numbers and the key lanes shares the width.
+DIVIDER_W, LEFT_EXTRA, TRACK_MIN = 10, 60, 48
+LEFT_SHARE, LEFT_MOST = .46, .6                # of the list: the left column by itself, and dragged as wide as it goes
+LANES_LEAST = 88      # px: in a narrow panel the names can still be dragged into view, down to this
 # (name, 出 %, 入 %) of the draft's six presets.
 PRESETS = (('线性', 0, 0), ('缓入', 55, 0), ('缓出', 0, 55), ('缓入缓出', 50, 50),
            ('急起缓停', 8, 85), ('缓起急停', 85, 8))
@@ -74,23 +81,16 @@ def colour(name):
 
 
 class _Icon(QWidget):
-    def __init__(self, name, parent=None, size=24, block=True):
+    def __init__(self, name, parent=None):
         super().__init__(parent)
-        self.name, self.block = name, block
-        self.setFixedSize(size, size)
+        self.name = name
+        self.setFixedSize(ICON_PX, ICON_PX)
 
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.scale(self.width() / 24, self.height() / 24)      # drawn on a 24 px grid
-        tint = colour(self.name)
-        if self.block:
-            back = QColor(tint)
-            back.setAlpha(40)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(back)
-            painter.drawRoundedRect(QRectF(0, 0, 24, 24), 7, 7)
-        painter.setPen(QPen(tint, 1.5 if self.block else 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+        painter.setPen(QPen(colour(self.name), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                             Qt.PenJoinStyle.RoundJoin))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         line = lambda x1, y1, x2, y2: painter.drawLine(QPointF(x1, y1), QPointF(x2, y2))
@@ -115,22 +115,11 @@ class _Icon(QWidget):
             line(12, 6, 12, 18); line(14.5, 7, 14.5, 17); line(16.5, 9, 16.5, 15)
 
 
-# ------------------------------------------------------------ time strip
-
-
-def name_width(labels):
-    """The name column: the icon and the widest name in its selected (bold) weight, so 不透明度 is never cut."""
-    widest = 0
-    for label in labels:
-        label.ensurePolished()
-        font = QFont(label.font())
-        font.setWeight(QFont.Weight.DemiBold)
-        widest = max(widest, QFontMetrics(font).horizontalAdvance(label.text()))
-    return max(NAME_W, 2 + 24 + 6 + widest + 8)
+# ------------------------------------------------------------ the left column and its divider
 
 
 class _Divider(QWidget):
-    """The handle between the numbers and the key tracks: lights on hover, drags, double-click resets."""
+    """The handle between the numbers and the key lanes: lights on hover, drags, double-click resets."""
 
     def __init__(self, owner):
         super().__init__(owner)
@@ -154,11 +143,11 @@ class _Divider(QWidget):
         theme = _theme()
         lit = self.hot or self.grab is not None
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(theme.accent if lit else theme.border))
-        width = 2. if lit else 1.
-        painter.drawRoundedRect(QRectF((self.width() - width) / 2, 3, width, self.height() - 6), 1, 1)
-        if lit:                                   # a grip in the middle says "drag me"
-            painter.drawRoundedRect(QRectF((self.width() - 5) / 2, self.height() / 2 - 13, 5, 26), 2.5, 2.5)
+        painter.setBrush(QColor(theme.accent if lit else theme.border_strong))
+        wide = 4. if lit else 3.                  # the grip says "drag me"; the line shows only while it is used
+        painter.drawRoundedRect(QRectF((self.width() - wide) / 2, self.height() / 2 - 13, wide, 26), wide / 2, wide / 2)
+        if lit:
+            painter.drawRoundedRect(QRectF((self.width() - 2) / 2, 3, 2, self.height() - 6), 1, 1)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -185,69 +174,121 @@ class _Divider(QWidget):
             event.accept()
 
 
-class SplitColumns:
-    """Mixed into a transform list (the clip's and the caption's): the name, numbers and ◆ columns
-    on the left and the key tracks on the right share the width through ``_Divider``. The left share
-    is kept in the user's settings as a fraction of the list's width; double-click forgets it.
-    Rows carry ``head`` (name column), ``box`` (numbers) and ``label``; the list has ``hint``."""
-    MARGIN = 4
+class LaneSplit:
+    """Mixed into a transform list (the clip's and the caption's): the left column — icon, name,
+    numbers, ‹ ◆ › — and the key lanes share the width through ``_Divider``.
 
-    def _init_split(self, settings_key, value_default):
-        # The numbers never go narrower than the width they were laid out for (at 110 px 缩放's two
-        # numbers ran together in the real window); dragging gives them more, or gives it back.
-        self.split_key, self.value_default = settings_key, value_default
-        self.value_least = value_default
-        self.name_w, self.value_w = NAME_W, value_default
-        try:
-            ratio = float(QSettings('2ByteASR', '2ByteASR').value(settings_key, 0) or 0)
-        except (TypeError, ValueError):
-            ratio = 0.
-        self.split_ratio = ratio if 0 < ratio < 1 else None
+    The left column never takes more than its texts need plus a little (``LEFT_EXTRA``), nor more
+    than ``LEFT_MOST`` of the list (in a narrow panel: room for the names). Narrower than its full size the numbers close up, a long name is
+    shortened, then the names go (the icons stay, with the name as tooltip), and at the left end
+    the numbers go too: icons, ‹ ◆ › and lanes. The width is kept in pixels for both
+    lists in the user's settings, so a wider panel widens the lanes; double-click forgets it. (Until
+    2026-12-15 the caption's list kept a share of the width that could not get small:
+    ``studio/caption_motion_split``, not read any more.)
+
+    The list has ``split_rows()`` (rows made by ``_head`` / ``_assemble``, with ``beside``: the
+    controls in the name cell) and ``corner``, the widget beside the ruler."""
+    SPLIT_KEY = 'studio/motion_left_width'
+    KEYS_ROOM, NUMBERS_ROOM = KEYS_COLUMN, NUMBERS_W
+
+    def _init_split(self):
+        self.left = 0
+        self.names_shown = self.numbers_shown = True
+        self.saved_left = None
         self.divider = _Divider(self)
 
-    def content_width(self):
-        return max(1, self.width() - 2 * self.MARGIN - DIVIDER_W)
+    def _read_saved(self):
+        try:
+            saved = int(float(QSettings('2ByteASR', '2ByteASR').value(self.SPLIT_KEY, 0) or 0))
+        except (TypeError, ValueError, OverflowError):
+            saved = 0
+        self.saved_left = saved if saved > 0 else None
 
-    def value_bounds(self):
-        low, high = self.value_least, VALUE_MAX
-        if self.width() >= 300:                   # not laid out yet: no room to keep for the tracks
-            high = max(low, min(high, self.content_width() - self.name_w - KEYS_W - TRACK_MIN))
-        return low, high
+    def _measure(self):
+        """(everything but name and numbers, the link, the longest name, least and full numbers)."""
+        explicit = Qt.WidgetAttribute.WA_WState_ExplicitShowHide      # a row not shown yet is not a hidden one
+        rows = [row for row in self.split_rows() if not (row.isHidden() and row.testAttribute(explicit))]
+        names = [_bold_width(row.label) + len(row.beside) * (LINK_GAP + LINK_PX) for row in rows]
+        link = max((len(row.beside) * LINK_PX for row in rows), default=0)
+        least, full = self.NUMBERS_ROOM[max([2, *(len(row.box.numbers) for row in rows)])]
+        frame = HEAD_LEFT + ICON_PX + ICON_GAP + NAME_GAP + KEYS_GAP + self.KEYS_ROOM + HEAD_RIGHT
+        return frame, link, max(names, default=0), least, full
+
+    def split_stages(self):
+        """Left widths: icons and ‹ ◆ › only; with the numbers; with the names; everything at full size."""
+        frame, link, name, least, full = self._measure()
+        short = min(name, NAME_LEAST + (LINK_GAP + link if link else 0))
+        return frame, frame + link + least, frame + short + least, frame + name + full
+
+    def lanes_room(self):
+        """What the left column and the lanes share."""
+        return max(1, self.width() - LANE_GAP - ROW_RIGHT)
+
+    def left_most(self):
+        """The widest the left column gets."""
+        _bare, numbers, names, full = self.split_stages()
+        room = self.lanes_room()
+        return max(numbers, min(full + LEFT_EXTRA, max(round(room * LEFT_MOST), min(names, room - LANES_LEAST))))
+
+    def default_left(self):
+        """Everything at full size when that is at most ``LEFT_SHARE`` of the list, so the lanes get
+        the larger part; otherwise closed up, with the names as long as ``LEFT_MOST`` allows them."""
+        _bare, numbers, names, full = self.split_stages()
+        room = self.lanes_room()
+        return max(min(full, round(room * LEFT_SHARE)), names if names <= room * LEFT_MOST else numbers)
 
     def apply_split(self):
-        rows = list(self.rows.values())
-        if rows:
-            self.name_w = name_width([row.label for row in rows])
-        want = (self.value_default if self.split_ratio is None
-                else round(self.split_ratio * self.content_width()) - self.name_w - KEYS_W)
-        low, high = self.value_bounds()
-        self.set_value_width(min(high, max(low, want)))
+        self.set_left(self.default_left() if self.saved_left is None else self.saved_left)
 
-    def set_value_width(self, width):
-        self.value_w = int(width)
-        for row in self.rows.values():
-            row.head.setFixedWidth(self.name_w)
-            row.box.setFixedWidth(self.value_w)
-        self.hint.setFixedWidth(self.name_w + self.value_w + KEYS_W)
+    def set_left(self, left):
+        frame, link, name, least, _full = self._measure()
+        bare, numbers, names, _ = self.split_stages()
+        left = min(int(left), self.left_most())
+        left = bare if left < (bare + numbers) / 2 else max(left, numbers)
+        self.left, self.numbers_shown, self.names_shown = left, left > bare, left >= names
+        cell = min(name, left - frame - least) if self.names_shown else link
+        for row in self.split_rows():
+            row.head.setFixedWidth(left)
+            row.cell.setVisible(self.names_shown or bool(link and self.numbers_shown))
+            row.cell.setFixedWidth(cell)
+            row.label.setVisible(self.names_shown)
+            row.label.setFixedWidth(max(1, min(_bold_width(row.label), cell - len(row.beside) * (LINK_GAP + LINK_PX))))
+            row.box.setVisible(self.numbers_shown)
+        self.corner.setFixedWidth(left)
         self.place_divider()
 
     def place_divider(self):
-        self.divider.setGeometry(self.MARGIN + self.name_w + self.value_w + KEYS_W, 0, DIVIDER_W, self.height())
+        self.divider.setGeometry(self.left + (LANE_GAP - DIVIDER_W) // 2, 0, DIVIDER_W, self.height())
         self.divider.raise_()
 
-    def drag_split(self, left):
-        """``left``: where the divider's left edge is wanted, in the list's coordinates."""
-        low, high = self.value_bounds()
-        self.set_value_width(min(high, max(low, round(left) - self.MARGIN - self.name_w - KEYS_W)))
+    def drag_split(self, x):
+        """``x``: where the divider's left edge is wanted, in the list's coordinates."""
+        self.set_left(round(x) - (LANE_GAP - DIVIDER_W) // 2)
 
     def save_split(self):
-        self.split_ratio = (self.name_w + self.value_w + KEYS_W) / self.content_width()
-        QSettings('2ByteASR', '2ByteASR').setValue(self.split_key, round(self.split_ratio, 4))
+        self.saved_left = self.left
+        QSettings('2ByteASR', '2ByteASR').setValue(self.SPLIT_KEY, self.left)
 
     def reset_split(self):
-        self.split_ratio = None
-        QSettings('2ByteASR', '2ByteASR').remove(self.split_key)
+        self.saved_left = None
+        QSettings('2ByteASR', '2ByteASR').remove(self.SPLIT_KEY)
         self.apply_split()
+
+    def minimumSizeHint(self):
+        """A wide left column must not keep the panel from getting narrow: it gives way."""
+        return QSize(self.split_stages()[1] + LANE_GAP + TRACK_MIN + ROW_RIGHT, super().minimumSizeHint().height())
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._read_saved()                        # the other list may have moved it
+        self.apply_split()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.apply_split()
+
+
+# ------------------------------------------------------------ time strip
 
 
 class _Strip(QWidget):
@@ -257,7 +298,7 @@ class _Strip(QWidget):
     def __init__(self, owner, parent=None):
         super().__init__(parent)
         self.owner = owner
-        self.setMinimumWidth(48)
+        self.setMinimumWidth(TRACK_MIN)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._dragging = False
 
@@ -314,13 +355,6 @@ class _Strip(QWidget):
         painter.setPen(QPen(QColor(_theme().accent), 2.))
         x = self.x_of(stamp)
         painter.drawLine(QPointF(x, top), QPointF(x, bottom))
-
-
-def short_time(ms):
-    """m:ss.s — two of them fit over a narrow strip."""
-    ms = max(0, int(ms))
-    minutes, rest = divmod(ms, 60_000)
-    return f'{minutes}:{rest / 1000:04.1f}'
 
 
 LANE_RADIUS = 8
@@ -385,41 +419,41 @@ def ruler_text(ms, step):
     return f'{minutes}:{rest / 1000:04.1f}'
 
 
-class TimeRuler(_Strip):
-    def __init__(self, owner, parent=None):
-        super().__init__(owner, parent)
-        self.setFixedHeight(24)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip('点或拖动移动播放头')
+RULER_H = 24
 
-    def label_font(self):
-        font = QFont(self.font())
-        font.setPixelSize(10)
-        return font
+
+def ruler_font(strip):
+    font = QFont(strip.font())
+    font.setPixelSize(10)
+    return font
+
+
+class RulerMarks:
+    """The ticks, labels and playhead knob of a list's ruler (the clip's and the caption's). The
+    strip gives ``project_span()`` (its two ends in project ms, or None), ``x_at(project ms)``
+    (None: not on the strip) and ``INSET``."""
 
     def marks(self):
-        """(x, label, left / centre / right, major) of the ruler's ticks: the clip's two ends and
-        round project times between them, labelled where a label fits."""
-        clip = self.owner.clip
-        if clip is None or clip.timeline_out_ms <= clip.timeline_in_ms:
+        """(x, label, left / centre / right, major) of the ruler's ticks: the two ends and round
+        project times between them, labelled where a label fits."""
+        start, end = self.project_span() or (0, 0)
+        if end <= start:
             return []
-        start, end = int(clip.timeline_in_ms), int(clip.timeline_out_ms)
-        metrics = QFontMetrics(self.label_font())
+        metrics = QFontMetrics(ruler_font(self))
         usable = max(1., self.width() - 2 * self.INSET)
         step = next((value for value in RULER_STEPS if usable * value / (end - start)
                      >= metrics.horizontalAdvance('0:00' if value >= 1000 else '0:00.0') + 12), RULER_STEPS[-1])
-        low, high = self.span()
-        ends = [(self.x_of(low), ruler_text(start, step), 'left'), (self.x_of(high), ruler_text(end, step), 'right')]
+        ends = [(float(self.INSET), ruler_text(start, step), 'left'),
+                (float(self.width() - self.INSET), ruler_text(end, step), 'right')]
         taken = [(0., metrics.horizontalAdvance(ends[0][1]) + self.INSET),
                  (self.width() - self.INSET - metrics.horizontalAdvance(ends[1][1]), float(self.width()))]
         result = [(x, text, side, True) for x, text, side in ends]
         half = step // 2
         first = (start // half + 1) * half if half else end
         for ms in range(first, end, half or end):
-            source = project_to_source(clip, ms)
-            if source is None:
+            x = self.x_at(ms)
+            if x is None:
                 continue
-            x = self.x_of(source)
             text = ''
             if ms % step == 0:
                 text = ruler_text(ms, step)
@@ -432,7 +466,8 @@ class TimeRuler(_Strip):
             result.append((x, text, 'centre', ms % step == 0))
         return result
 
-    def paintEvent(self, _event):
+    def paint_ruler(self, knob):
+        """``knob``: the playhead's x, or None."""
         theme = _theme()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -440,9 +475,7 @@ class TimeRuler(_Strip):
         base = self.height() - .5
         painter.setPen(QPen(QColor(theme.border_strong), 1.))
         painter.drawLine(QPointF(0, base), QPointF(self.width(), base))
-        if self.owner.clip is None:
-            return
-        font = self.label_font()
+        font = ruler_font(self)
         painter.setFont(font)
         metrics = QFontMetrics(font)
         for x, text, side, major in self.marks():
@@ -454,15 +487,33 @@ class TimeRuler(_Strip):
             left = {'left': x - 3, 'right': x - wide + 3}.get(side, x - wide / 2)
             painter.setPen(QColor(theme.text_muted))
             painter.drawText(QRectF(left, 2, wide + 2, 12), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
-        stamp = self.owner.stamp
-        low, high = self.span()
-        if stamp is not None and low <= stamp <= high:
-            x = self.x_of(stamp)
+        if knob is not None:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(theme.accent))
             marker = QPainterPath()
-            marker.addRoundedRect(QRectF(x - 5, base - 9, 10, 10), 3, 3)
+            marker.addRoundedRect(QRectF(knob - 5, base - 9, 10, 10), 3, 3)
             painter.drawPath(marker)
+
+
+class TimeRuler(_Strip, RulerMarks):
+    def __init__(self, owner, parent=None):
+        super().__init__(owner, parent)
+        self.setFixedHeight(RULER_H)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip('点或拖动移动播放头')
+
+    def project_span(self):
+        clip = self.owner.clip
+        return (int(clip.timeline_in_ms), int(clip.timeline_out_ms)) if clip is not None else None
+
+    def x_at(self, project_ms):
+        source = project_to_source(self.owner.clip, project_ms)
+        return self.x_of(source) if source is not None else None
+
+    def paintEvent(self, _event):
+        stamp = self.owner.stamp
+        low, high = self.span()
+        self.paint_ruler(self.x_of(stamp) if stamp is not None and low <= stamp <= high else None)
 
 
 class TransformKeys:
@@ -672,123 +723,6 @@ def style_number(spin, name):
     spin.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
     spin.setMinimumWidth(30)
     spin.setFixedHeight(26)
-    if getattr(spin, '_motion_underline', None) is None:
-        spin._motion_underline = _Underline(spin)
-
-
-# 2026-12-09 (user): the numbers of every row start at the same x, and the second number of
-# 位置 / 缩放 too; a wide column no longer spreads (or centres) them.
-NUMBER_IDEAL, NUMBER_LEAST, NUMBER_GAP, EXTRA_ROOM = 72, 40, 8, 34
-
-
-def value_slots(width):
-    """(number width, x of the second number) for a numbers column ``width`` wide.
-
-    The same for every row of a list, so the columns line up; room for the 缩放 row's link
-    button (``EXTRA_ROOM``) is kept on every row."""
-    slot = max(NUMBER_LEAST, min(NUMBER_IDEAL, (int(width) - EXTRA_ROOM - 2 * NUMBER_GAP) // 2))
-    return slot, slot + NUMBER_GAP
-
-
-class _Underline(QWidget):
-    """The dotted line under a number, as long as the number's text (it was the field's border)."""
-
-    def __init__(self, spin):
-        super().__init__(spin)
-        self.spin, self.shown = spin, None
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        line = spin.lineEdit()
-        line.textChanged.connect(self.place)
-        line.installEventFilter(self)
-        spin.installEventFilter(self)
-        self.place()
-
-    def eventFilter(self, watched, event):
-        kind = event.type()
-        if kind in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.FontChange, QEvent.Type.StyleChange,
-                    QEvent.Type.Show, QEvent.Type.EnabledChange, QEvent.Type.Polish):
-            QTimer.singleShot(0, self.place)
-        elif kind == QEvent.Type.Paint and watched is not self.spin and self.spin.lineEdit().text() != self.shown:
-            # A spin box sets its text with the signals blocked: a new value only shows up here,
-            # before the number is drawn (the line is drawn after it, in the same pass).
-            self.place()
-        return False
-
-    def text_rect(self):
-        """Where the number's text is drawn, in the spin box (left aligned, see ``style_number``)."""
-        line = self.spin.lineEdit()
-        inner = line.contentsRect()
-        left = line.x() + inner.left() + line.textMargins().left() + 2      # QLineEdit's own side margin
-        width = QFontMetrics(line.font()).horizontalAdvance(line.text())
-        return QRectF(left, line.y(), max(8, min(width, self.spin.width() - left - 1)), line.height())
-
-    def place(self):
-        try:
-            rect = self.text_rect()
-        except RuntimeError:            # the spin box is gone
-            return
-        self.shown = self.spin.lineEdit().text()
-        self.setGeometry(round(rect.left()), self.spin.height() - 2, round(rect.width()), 2)
-        self.raise_()
-        self.update()
-
-    def paintEvent(self, _event):
-        name = self.spin.property('motionNumber')
-        tint = colour(name) if name in COLORS else QColor(_theme().text)
-        if not self.spin.isEnabled():
-            tint = QColor(_theme().border)
-        painter = QPainter(self)
-        painter.setPen(QPen(tint, 1, Qt.PenStyle.DotLine))
-        painter.drawLine(0, 0, self.width(), 0)
-
-
-class ValueGrid(QWidget):
-    """One row's numbers in fixed columns; other controls (link, blend chip) after them."""
-
-    def __init__(self, widgets, parent=None):
-        super().__init__(parent)
-        self.numbers = [widget for widget in widgets if hasattr(widget, 'value')]
-        self.extras = [widget for widget in widgets if not hasattr(widget, 'value')]
-        for widget in widgets:
-            widget.setParent(self)
-
-    @staticmethod
-    def _size(widget):
-        hint = widget.sizeHint()
-        return (max(widget.minimumWidth(), min(widget.maximumWidth(), hint.width())),
-                max(widget.minimumHeight(), min(widget.maximumHeight(), hint.height())))
-
-    def place(self):
-        width, height = self.width(), self.height()
-        slot, second = value_slots(width)
-        for index, spin in enumerate(self.numbers[:2]):
-            if spin.minimumWidth() > slot:          # the page asks 80 px of its boxes elsewhere
-                spin.setMinimumWidth(NUMBER_LEAST)
-            tall = self._size(spin)[1]
-            spin.setGeometry(index * second, (height - tall) // 2, slot, tall)
-        # Extras start in a third column (the link under nothing, the blend chip under it) and
-        # move left when the column is too narrow, never over a number.
-        x, low = 2 * second, second * min(2, len(self.numbers))
-        for widget in self.extras:
-            if widget.isHidden():
-                continue
-            wide, tall = self._size(widget)
-            left = max(low, min(x, width - wide))
-            widget.setGeometry(left, (height - tall) // 2, wide, tall)
-            x = low = left + wide + 4
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self.place()
-
-    def event(self, event):
-        if event.type() == QEvent.Type.LayoutRequest:     # a chip's text (and width) changed
-            self.place()
-        return super().event(event)
-
-    def sizeHint(self):
-        return QSize(VALUE_W, 42)
 
 
 class TrimmedSpin(ScrubDoubleSpinBox):
@@ -804,24 +738,25 @@ class TrimmedSpin(ScrubDoubleSpinBox):
 
 
 def text_offset(spin):
-    """Where a styled number's text starts inside its box (``_Underline`` knows)."""
-    underline = getattr(spin, '_motion_underline', None)
-    try:
-        return max(0, round(underline.text_rect().left())) if underline is not None else 0
-    except RuntimeError:
-        return 0
+    """Where a styled number's text starts inside its box (left aligned, see ``style_number``)."""
+    line = spin.lineEdit()
+    return max(0, round(line.x() + line.contentsRect().left() + line.textMargins().left() + 2))   # 2: QLineEdit's own
+
+
+def _widget_size(widget):
+    hint = widget.sizeHint()
+    return (max(widget.minimumWidth(), min(widget.maximumWidth(), hint.width())),
+            max(widget.minimumHeight(), min(widget.maximumHeight(), hint.height())))
 
 
 class NumberLine(QWidget):
-    """A row's numbers placed by hand (A3). Under a two-line row's name they start at ``indent``
-    in equal slots, so 位置 and 缩放 share their columns and 不透明度 starts with them; the blend
-    chip takes the next slot and moves left when the column is narrow, never over the number. A
-    one-line row (``indent`` 0) gives a single number the whole room, two numbers a slot each."""
+    """A row's numbers placed by hand (A3), in equal slots, so every row's first and second number
+    share their columns. A single number may run on into the second slot; the blend chip takes it
+    and moves left when the column is narrow, never over the number."""
 
-    def __init__(self, widgets, indent=0, parent=None):
+    def __init__(self, widgets, parent=None):
         super().__init__(parent)
-        self.indent = indent
-        self.font_px = TEXT_PX                           # the row's number size (``restyle`` sets it)
+        self.font_px = TEXT_PX                           # the row's number size (``dress_row`` sets it)
         self.numbers = [widget for widget in widgets if hasattr(widget, 'value')]
         self.extras = [widget for widget in widgets if not hasattr(widget, 'value')]
         for widget in widgets:
@@ -833,43 +768,30 @@ class NumberLine(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(NUMBER_H)
 
-    def gap(self):
-        return SLOT_GAP if self.indent else INLINE_GAP
-
     def slot(self):
-        room = self.width() - self.indent
-        columns = max(len(self.numbers), 2 if self.extras else 1)
-        if columns == 1 and not self.indent:
-            # 2026-12-10: a single number takes the first column of the two every row shares
-            # (its text may run on into the second: nothing stands there).
-            return max(NUMBER_LEAST, (room - self.gap()) // 2)
-        if columns == 1:
-            return max(NUMBER_LEAST, room)
-        # Three short numbers (0° 0° 0°) under a name, or two beside one (锚点 50 50), may be narrower.
-        least = NUMBER_LEAST if columns < 3 and self.indent else 30
-        return max(least, min(SLOT_MAX, (room - self.gap() * (columns - 1)) // columns))
+        columns = max(2, len(self.numbers))
+        return max(SLOT_LEAST, min(SLOT_MAX, (self.width() - SLOT_GAP * (columns - 1)) // columns))
 
     def place(self):
-        height, slot, gap = self.height(), self.slot(), self.gap()
-        end = self.indent
+        height, slot = self.height(), self.slot()
+        end = 0
         for index, spin in enumerate(self.numbers):
             spin.setFixedHeight(NUMBER_H)                   # the page's field height is taller
-            if spin.minimumWidth() > min(slot, NUMBER_LEAST):   # the page asks 80 px of its boxes elsewhere
-                spin.setMinimumWidth(min(slot, NUMBER_LEAST))
-            left = self.indent + index * (slot + gap)
-            shift = min(text_offset(spin), left) if self.indent else 0   # the text starts under the name
-            wide = slot + shift
+            if spin.minimumWidth() > SLOT_LEAST:            # the page asks 80 px of its boxes elsewhere
+                spin.setMinimumWidth(SLOT_LEAST)
+            left = index * (slot + SLOT_GAP)
+            wide = slot
             if len(self.numbers) == 1 and not self.extras:
-                wide = max(wide, self.width() - left)       # a long single number (-180.0°) is not cut
-            spin.setGeometry(left - shift, (height - spin.height()) // 2, wide, spin.height())
+                wide = max(wide, self.width())              # a long single number (-180.0°) is not cut
+            spin.setGeometry(left, (height - spin.height()) // 2, wide, spin.height())
             self.fit(spin)
-            underline = getattr(spin, '_motion_underline', None)
-            end = max(end, left - shift + (underline.text_rect().right() if underline is not None else slot))
-        x, low = self.indent + max(1, len(self.numbers)) * (slot + gap), end + 4
+            line = spin.lineEdit()
+            end = max(end, left + min(wide, text_offset(spin) + line.fontMetrics().horizontalAdvance(line.text())))
+        x, low = max(1, len(self.numbers)) * (slot + SLOT_GAP), end + 4
         for widget in self.extras:
             if widget.isHidden():
                 continue
-            wide, tall = ValueGrid._size(widget)
+            wide, tall = _widget_size(widget)
             left = max(low, min(x, self.width() - wide))
             wide = max(16, min(wide, self.width() - round(left)))     # a long blend name stops at ‹ ◇ ›
             widget.setGeometry(round(left), (height - tall) // 2, wide, tall)
@@ -886,7 +808,7 @@ class NumberLine(QWidget):
 
     def _fits(self, spin):
         font = QFont(spin.lineEdit().font())
-        room = spin.width() - text_offset(spin) - 3
+        room = spin.width() - text_offset(spin) - 2
         size = self.font_px
         while size > FIT_LEAST:
             font.setPixelSize(size)
@@ -909,7 +831,8 @@ class NumberLine(QWidget):
 
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.Paint:
-            # A value loaded with the spin box's signals blocked shows up first here (see _Underline).
+            # A spin box sets its text with the signals blocked: a new value only shows up here,
+            # before the number is drawn.
             spin = next((s for s in self.numbers if s.lineEdit() is watched), None)
             if spin is not None and watched.text() != getattr(spin, '_fit_text', None):
                 spin._fit_text = watched.text()
@@ -923,7 +846,7 @@ class NumberLine(QWidget):
             pass
 
     def sizeHint(self):
-        return QSize(LEFT_W - 6, NUMBER_H)
+        return QSize(NUMBERS_W[max(2, len(self.numbers))][1], NUMBER_H)
 
 
 def _bold_width(label):
@@ -935,33 +858,69 @@ def _bold_width(label):
 
 
 def _head(name, title):
-    """The left column (``LEFT_W``): the row's icon and a name cell as wide as the list's longest
-    name (``MotionList.restyle``), so every row's numbers start at one x; the caller adds the rest."""
+    """The left column: the row's icon and a name cell as wide as every other row's
+    (``LaneSplit.set_left``), so the numbers start at one x; the caller adds the rest."""
+    from ..design.elided_label import ElidedLabel
     head = QWidget()
-    head.setFixedWidth(LEFT_W)
     line = QHBoxLayout(head)
-    line.setContentsMargins(4, 0, 2, 0)
+    line.setContentsMargins(HEAD_LEFT, 0, HEAD_RIGHT, 0)
     line.setSpacing(0)                     # gaps are explicit: the numbers need every pixel
-    icon = _Icon(name, size=ICON_PX, block=False)
-    label = QLabel(title)
+    icon = _Icon(name)
+    label = ElidedLabel(title, mode=Qt.TextElideMode.ElideRight, minimum=1)
     label.setObjectName('motionRowName')
     cell = QWidget()
     cell.setObjectName('motionNameCell')
     inside = QHBoxLayout(cell)
     inside.setContentsMargins(0, 0, 0, 0)
-    inside.setSpacing(3)
+    inside.setSpacing(LINK_GAP)
     inside.addWidget(label)
     inside.addStretch(1)
     line.addWidget(icon)
-    line.addSpacing(6)
+    line.addSpacing(ICON_GAP)
     line.addWidget(cell)
     line.addSpacing(NAME_GAP)
     return head, icon, label, line, cell
 
 
+def compact_keys(property_keys):
+    """‹ ◆ › in 36 px, as in the draft."""
+    property_keys.layout().setSpacing(0)
+    property_keys.prev.setFixedSize(9, 22)
+    property_keys.next.setFixedSize(9, 22)
+    property_keys.diamond.setFixedSize(18, 18)
+
+
+def dress_row(row, on=False):
+    """A row's colours and text sizes; ``on``: the chosen row."""
+    theme, tint = _theme(), colour(row.kind)
+    back = row_wash(tint) if on else row_wash(row.wash, faint=True)
+    row.setStyleSheet(
+        f"QFrame#motionRow {{ background: {back.name(QColor.NameFormat.HexArgb) if back else 'transparent'};"
+        f" border-radius: 8px; }}"
+        f" QLabel#motionRowName {{ color: {theme.text if on else theme.text_secondary}; font-size: {TEXT_PX}px;"
+        f" font-weight: {700 if on else 500}; }}"
+        f" QAbstractSpinBox {{ background: transparent; border: 0; color: {tint.name()};"
+        f" font-size: {TEXT_PX}px; font-weight: 700; padding: 0; border-radius: 4px;"
+        f" min-height: {NUMBER_H}px; max-height: {NUMBER_H}px; }}"
+        f" QAbstractSpinBox:hover {{ background: {theme.surface_elevated}; }}"
+        f" QAbstractSpinBox:disabled {{ color: {theme.disabled}; }}")
+    for widget in row.beside:                   # the 等比 link: icon-sized, in the name cell
+        widget.setFixedSize(LINK_PX, LINK_PX)
+        widget.setIconSize(QSize(LINK_PX - 6, LINK_PX - 6))
+        widget.setStyleSheet(
+            f"QToolButton {{ background: transparent; border: 0; border-radius: 5px; min-width: {LINK_PX}px;"
+            f" max-width: {LINK_PX}px; min-height: {LINK_PX}px; max-height: {LINK_PX}px; padding: 0; }}"
+            f" QToolButton:checked {{ background: {row_wash(tint).name(QColor.NameFormat.HexArgb)}; }}"
+            f" QToolButton:hover {{ background: {theme.surface_elevated}; }}")
+    row.box.font_px = TEXT_PX
+    row.icon.update()
+    row.track.update()
+    row.box.place()
+
+
 def _assemble(row, head, track):
     layout = QHBoxLayout(row)
-    layout.setContentsMargins(0, 0, 2, 0)
+    layout.setContentsMargins(0, 0, ROW_RIGHT, 0)
     layout.setSpacing(0)
     layout.addWidget(head)
     layout.addSpacing(LANE_GAP)
@@ -969,8 +928,7 @@ def _assemble(row, head, track):
 
 
 class MotionRow(QFrame):
-    """One property. Two lines when it has two or three numbers or a blend chip (icon, name, the
-    等比 link and ‹ ◆ › above, the numbers below), otherwise one; its lane is as tall as the row.
+    """One property on one line: icon, name (with the 等比 link), numbers, ‹ ◆ › × and its lane.
     ``kind`` picks the icon and colour (default: ``name``), ``data`` what the lane draws (default:
     ``TransformKeys``), ``wash`` an optional faint background colour for the row."""
 
@@ -989,20 +947,13 @@ class MotionRow(QFrame):
         self.beside, self.below = beside, below
         for widget in beside:                   # the 等比 link: in the name cell, after 缩放
             self.cell.layout().insertWidget(1, widget)
-        for spin in numbers:                    # the ↔ pointer says it drags; no dotted line
-            underline = getattr(spin, '_motion_underline', None)
-            if underline is not None:
-                underline.hide()
-        property_keys.layout().setSpacing(0)
-        property_keys.prev.setFixedSize(9, 22)             # ‹ ◆ › in 36 px, as in the draft
-        property_keys.next.setFixedSize(9, 22)
-        property_keys.diamond.setFixedSize(18, 18)
+        compact_keys(property_keys)
         drop = property_keys.add_drop() if callable(getattr(property_keys, 'add_drop', None)) else None
         if drop is not None:
             drop.setFixedSize(DROP_W, 22)
         self.box = NumberLine(numbers + below)
         line.addWidget(self.box, 1)
-        line.addSpacing(2)
+        line.addSpacing(KEYS_GAP)
         line.addWidget(property_keys)
         self.track = KeyTrack(owner, name, tall=self.curve, data=data, kind=self.kind)
         self.track.wash = wash
@@ -1038,7 +989,7 @@ class AnchorRow(QFrame):
     picture — the values the grid wrote, ``transform.anchor_x / anchor_y`` × 100 — and a change
     moves the anchor with the picture held still (the page commits it through ``apply_anchor``,
     one undo step). The anchor has no keys: no ‹ ◆ ›, a hatched lane."""
-    name, kind, tall, wash = 'anchor', 'anchor', False, None
+    name, kind, tall, wash, beside = 'anchor', 'anchor', False, None, ()
 
     def __init__(self, owner, values):
         super().__init__()
@@ -1047,12 +998,8 @@ class AnchorRow(QFrame):
         self.setFixedHeight(LINE_H)
         self.head, self.icon, self.label, line, self.cell = _head('anchor', '锚点')
         self.box = NumberLine(self.values)
-        for spin in self.values:
-            underline = getattr(spin, '_motion_underline', None)
-            if underline is not None:
-                underline.hide()
         line.addWidget(self.box, 1)
-        line.addSpacing(2 + KEYS_COLUMN)          # no keys: the numbers keep the other rows' columns
+        line.addSpacing(KEYS_GAP + KEYS_COLUMN)   # no keys: the numbers keep the other rows' columns
         for widget in (self.head, self.icon, self.label):
             widget.setToolTip(ANCHOR_TIP)
         self.track = AnchorLane(owner)
@@ -1072,8 +1019,8 @@ class _Picker(QObject):
         return False
 
 
-class MotionList(QWidget):
-    """Header (hint + ruler), the property rows and 锚点, in the order they were added."""
+class MotionList(LaneSplit, QWidget):
+    """Header (corner + ruler), the property rows and 锚点, in the order they were added."""
     selected = Signal(str)
     # 2026-12-06 (user): the easing editor opens when a diamond is clicked, and closes on a click
     # on an empty part of a key track.
@@ -1093,18 +1040,17 @@ class MotionList(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)                          # the lanes touch: one band, one playhead line
         header = QHBoxLayout()
-        header.setContentsMargins(0, 0, 2, 0)
+        header.setContentsMargins(0, 0, ROW_RIGHT, 0)
         header.setSpacing(0)
         # 2026-12-10 (user): the hint line is gone (a tooltip here and on each name); its place
         # holds 清除全部关键帧 while the clip has any keys.
-        self.hint = QWidget()
-        self.hint.setObjectName('motionListCorner')
-        self.hint.setFixedWidth(LEFT_W)
-        self.hint.setToolTip(self.HINT)
-        corner = QHBoxLayout(self.hint)
+        self.corner = QWidget()
+        self.corner.setObjectName('motionListCorner')
+        self.corner.setToolTip(self.HINT)
+        corner = QHBoxLayout(self.corner)
         corner.setContentsMargins(2, 0, 0, 2)
         corner.setSpacing(0)
-        self.clear_button = QToolButton(self.hint)
+        self.clear_button = QToolButton(self.corner)
         self.clear_button.setObjectName('motionClearAll')
         self.clear_button.setText('清除全部关键帧')
         self.clear_button.setToolTip('清除这个片段全部变换和 3D 值的关键帧，各自保留播放头处的值（一步撤销）')
@@ -1117,12 +1063,13 @@ class MotionList(QWidget):
         self.clear_button.hide()
         corner.addWidget(self.clear_button, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
         corner.addStretch(1)
-        header.addWidget(self.hint)
+        header.addWidget(self.corner)
         header.addSpacing(LANE_GAP)
         self.ruler = TimeRuler(self)
         header.addWidget(self.ruler, 1)
         layout.addLayout(header)
         self.body = layout
+        self._init_split()
         self.timer = QTimer(self, interval=90)
         self.timer.timeout.connect(self.follow_clock)
         if hasattr(page, 'undo_stack'):
@@ -1136,9 +1083,19 @@ class MotionList(QWidget):
         done = keys.clear_all_keys(self.page)
         self.refresh(force=True)
         return done
-        for row in self.rows.values():
-            if row.keys.isVisible():
-                row.keys.refresh()
+
+    def split_rows(self):
+        return self.order
+
+    def set_left(self, left):
+        shown = self.numbers_shown
+        super().set_left(left)
+        if shown != self.numbers_shown:            # no room for 清除全部关键帧 beside the bare column
+            self._show_clear_button()
+
+    def _show_clear_button(self):
+        self.clear_button.setVisible(self.numbers_shown and keys.keyed_anything(self.clip)
+                                     and not self._locked(self.clip))
 
     def _append(self, row, after=None):
         above = next((each for each in self.order if each.name == after), None)
@@ -1156,6 +1113,7 @@ class MotionList(QWidget):
         for each in self.order:
             each.track.last = bool(shown) and each is shown[-1]     # the band's round corners end at the last lane
             each.track.update()
+        self.apply_split()                        # three numbers (方向) need more room than two
 
     def set_row_visible(self, name, shown):
         """Show or hide a row (the 3D rows of a flat layer are hidden); the band closes at the last one shown."""
@@ -1169,9 +1127,8 @@ class MotionList(QWidget):
         under the row named ``after``.
 
         ``values``: the row's number boxes (styled with ``style_number(box, kind)``) and at most one
-        other control beside the name (the 等比 link) or a ``motionBlendChip`` under the numbers.
-        One number makes a one-line row, two or three numbers (or the chip) a two-line row with a
-        taller lane that draws the value. ``property_keys``: the ‹ ◆ › widget — ``prev``,
+        other control beside the name (the 等比 link) or a ``motionBlendChip`` after the numbers.
+        With two or three numbers (or the chip) the lane draws the value. ``property_keys``: the ‹ ◆ › widget — ``prev``,
         ``diamond``, ``next`` buttons and ``refresh()`` (``video_property_keys.PropertyKeys`` or
         one that writes keys somewhere else). ``data``: what the lane shows, an object with
         ``times(clip)``, ``points(clip)`` and ``value_at(clip, ms)`` (default ``TransformKeys`` over
@@ -1243,7 +1200,7 @@ class MotionList(QWidget):
         previous = self._state
         self._state = state
         self.clip, self.stamp = clip, stamp
-        self.clear_button.setVisible(keys.keyed_anything(clip) and not self._locked(clip))
+        self._show_clear_button()
         if previous and previous[:2] == state[:2] and previous[3:] == state[3:] and getattr(page.video, 'playback_intended', False):
             prior_stamp = previous[2]
             for strip in self.strips():
@@ -1273,40 +1230,14 @@ class MotionList(QWidget):
             f"QToolButton#motionClearAll {{ background: transparent; border: 0; border-radius: 6px; padding: 1px 4px;"
             f" color: {theme.text_secondary}; font-size: 12px; font-weight: 600; }}"
             f" QToolButton#motionClearAll:hover {{ background: {theme.surface_elevated}; color: {theme.warning}; }}")
-        # One name column for every row: the longest name (in its chosen weight) and, for 缩放, the link.
-        cell = max((_bold_width(row.label) + sum(3 + LINK_PX for _ in getattr(row, 'beside', ())) for row in self.order),
-                   default=0)
         for row in self.order:
-            on = row.name == active
-            tint = colour(row.kind)
-            back = row_wash(tint) if on else row_wash(row.wash, faint=True)
-            row.setStyleSheet(
-                f"QFrame#motionRow {{ background: {back.name(QColor.NameFormat.HexArgb) if back else 'transparent'};"
-                f" border-radius: 8px; }}"
-                f" QLabel#motionRowName {{ color: {theme.text if on else theme.text_secondary}; font-size: {TEXT_PX}px;"
-                f" font-weight: {700 if on else 500}; }}"
-                f" QAbstractSpinBox {{ background: transparent; border: 0; color: {tint.name()};"
-                f" font-size: {TEXT_PX}px; font-weight: 700; padding: 0 1px; border-radius: 4px;"
-                f" min-height: {NUMBER_H}px; max-height: {NUMBER_H}px; }}"
-                f" QAbstractSpinBox:hover {{ background: {theme.surface_elevated}; }}"
-                f" QAbstractSpinBox:disabled {{ color: {theme.disabled}; }}")
             for chip in getattr(row, 'below', ()):
                 style_blend_chip(chip)
-            for widget in getattr(row, 'beside', ()):      # the 等比 link: icon-sized, in the name cell
-                widget.setFixedSize(LINK_PX, LINK_PX)
-                widget.setIconSize(QSize(LINK_PX - 6, LINK_PX - 6))
-                widget.setStyleSheet(
-                    f"QToolButton {{ background: transparent; border: 0; border-radius: 5px; min-width: {LINK_PX}px;"
-                    f" max-width: {LINK_PX}px; min-height: {LINK_PX}px; max-height: {LINK_PX}px; padding: 0; }}"
-                    f" QToolButton:checked {{ background: {row_wash(tint).name(QColor.NameFormat.HexArgb)}; }}"
-                    f" QToolButton:hover {{ background: {theme.surface_elevated}; }}")
-            row.label.setFixedWidth(_bold_width(row.label))
-            row.label.setToolTip(self.HINT)
-            row.cell.setFixedWidth(cell)
-            row.box.font_px = TEXT_PX
-            row.icon.update()
-            row.track.update()
-            row.box.place()
+            if row is not self.anchor_row:              # 锚点 says what it is for itself
+                row.label.setToolTip(self.HINT)
+                row.icon.setToolTip(row.label.text())       # the name, also when only the icon is left
+            dress_row(row, row.name == active)
+        self.apply_split()
 
     refresh_theme_palette = restyle
 
@@ -1319,7 +1250,7 @@ def style_blend_chip(chip):
     theme = _theme()
     chip.setStyleSheet(f"QToolButton#motionBlendChip {{ font-size: 11px; color: {theme.text_secondary};"
                        f" border: 1px solid {theme.border}; background: {theme.input_surface}; border-radius: 6px;"
-                       f" padding: 0 4px; min-width: 0px; }}"
+                       f" padding: 0 2px; min-width: 0px; }}"
                        f" QToolButton#motionBlendChip::menu-indicator {{ image: none; width: 0; }}")
 
 

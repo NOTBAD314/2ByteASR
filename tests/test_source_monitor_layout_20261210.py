@@ -129,17 +129,64 @@ def test_a_click_on_a_point_timecode_goes_to_that_point(app, workbench, monkeypa
 
 
 # ---------------------------------------------------------------- the preview's size
-def test_default_size_is_smaller_and_the_desk_follows(app, workbench, monkeypatch):
-    monitor, _asset_ = _open(workbench, monkeypatch)
-    _column(workbench, 520)
-    row, visual = monitor.picture_row, monitor.visual
-    assert row.height() == visual.height() and abs(visual.width() / visual.height() - 16 / 9) < .02
-    assert visual.height() <= round(source_view_size.SHARE * monitor.height()) + 1
-    assert visual.width() <= row.width()
+def _bottom_room(monitor):
+    """The height under the message line, which closes the panel."""
+    return monitor.height() - 1 - monitor.status.geometry().bottom()
+
+
+@pytest.mark.parametrize("column, height, lane_shown", [(380, 980, False), (380, 1300, True), (520, 980, False), (900, 980, False)])
+def test_the_preview_fills_the_panel_by_default(app, workbench, monkeypatch, column, height, lane_shown):
+    """2026-12-17 (user: far too much empty room, it should fill by default)."""
+    monitor, asset = _open(workbench, monkeypatch)
+    workbench.resize(1500, height); QApplication.processEvents()
+    _column(workbench, column)
+    assert monitor.sound_lane.isVisible() == lane_shown, (monitor.size(), monitor.view_room(), monitor.view_plan())
+    row, visual, bezel = monitor.picture_row, monitor.visual, studio_source_monitor.SourcePictureRow.BEZEL
+    assert abs(visual.width() / visual.height() - 16 / 9) < .02
+    touches = visual.width() >= row.width() - 2 * bezel - 1, visual.height() >= row.height() - 2 * bezel - 1
+    assert any(touches), (visual.size(), row.size())
+    assert 0 <= _bottom_room(monitor) <= 4                  # nothing empty under the controls
+    # Room a wide picture cannot use shows the source's sound, not emptiness.
+    lane = monitor.sound_lane
+    if lane.isVisible():
+        assert all(touches) and lane.height() >= monitor.LANE_MIN
+        assert lane.geometry().top() - monitor.size_grip.geometry().bottom() <= 8
+        assert monitor.content.geometry().top() - lane.geometry().bottom() <= 8
+    else:
+        assert monitor.content.geometry().top() - monitor.size_grip.geometry().bottom() <= 8
     _open(workbench, monkeypatch, "song.wav")
-    assert monitor.view_kind() == "audio"
-    assert visual.height() == min(source_view_size.AUDIO_HEIGHT, round(source_view_size.SHARE * monitor.height()))
-    assert visual.width() == row.width() and row.height() == visual.height()
+    assert monitor.view_kind() == "audio" and not lane.isVisible()
+    assert (visual.width(), visual.height()) == (row.width() - 2 * bezel, row.height() - 2 * bezel)
+    assert 0 <= _bottom_room(monitor) <= 4
+
+
+def test_a_silent_picture_gets_the_whole_stage(app, workbench, monkeypatch):
+    monitor, asset = _open(workbench, monkeypatch)
+    asset.audio_metadata["has_audio"] = False
+    monitor._fit_picture(); _column(workbench, 380)
+    assert not monitor.sound_lane.isVisible() and 0 <= _bottom_room(monitor) <= 4
+    assert monitor.content.geometry().top() - monitor.size_grip.geometry().bottom() <= 8
+
+
+def test_a_message_does_not_move_the_preview(app, workbench, monkeypatch):
+    monitor, _asset_ = _open(workbench, monkeypatch)
+    monitor.status.setText(""); QApplication.processEvents()
+    before = monitor.picture_row.geometry(), monitor.content.geometry()
+    monitor.status.setText("已设出点"); QApplication.processEvents()
+    assert (monitor.picture_row.geometry(), monitor.content.geometry()) == before
+
+
+def test_one_time_is_at_one_place_in_the_picture_the_lane_and_the_bar(app, workbench, monkeypatch):
+    monitor, _asset_ = _open(workbench, monkeypatch)
+    workbench.resize(1500, 1300); QApplication.processEvents()
+    _column(workbench, 380)
+    for waves, shown in ((False, monitor.sound_lane), (True, monitor.waveform)):
+        monitor.wave_view.setChecked(waves); QApplication.processEvents()
+        assert shown.isVisible()
+        for at in (0, monitor.asset.duration_ms // 2, monitor.asset.duration_ms):
+            places = [w.mapTo(monitor, QPoint(0, 0)).x() + w.x_for(at) for w in (shown, monitor.ruler)]
+            assert abs(places[0] - places[1]) <= 1.01, (waves, at, places)
+    monitor.wave_view.setChecked(False)
 
 
 def test_the_grip_resizes_each_kind_and_the_size_is_kept(app, workbench, monkeypatch):
@@ -148,11 +195,11 @@ def test_the_grip_resizes_each_kind_and_the_size_is_kept(app, workbench, monkeyp
     monitor, _asset_ = _open(workbench, monkeypatch)
     _column(workbench, 520)
     grip, visual, row = monitor.size_grip, monitor.visual, monitor.picture_row
-    start = visual.height()
+    start, bezel = visual.height(), studio_source_monitor.SourcePictureRow.BEZEL
     middle = QPointF(grip.width() / 2, grip.height() / 2)
     _drag(grip, middle, 0, -60)
     assert abs(visual.height() - (start - 60)) <= 2 and abs(visual.width() / visual.height() - 16 / 9) < .03
-    assert row.height() == visual.height() and grip.geometry().top() == row.geometry().bottom() + 1
+    assert row.height() == visual.height() + 2 * bezel and grip.geometry().top() == row.geometry().bottom() + 1
     assert source_view_size.saved_sizes() == {"video": {"height": visual.height()}}
     # The right end of the grip narrows the picture (and so, keeping its shape, makes it shorter).
     narrow = visual.width()
@@ -163,9 +210,9 @@ def test_the_grip_resizes_each_kind_and_the_size_is_kept(app, workbench, monkeyp
     _open(workbench, monkeypatch, "song.wav")
     monitor.view_sizes.update(source_view_size.saved_sizes())
     monitor._fit_picture(); QApplication.processEvents()
-    full = row.width()
+    full = row.width() - 2 * bezel
     assert visual.width() == full
-    _drag(grip, middle, 0, 40)
+    _drag(grip, middle, 0, -40)
     _drag(grip, grip.corner_rects()[1].center(), -50, 0)
     assert abs(visual.width() - (full - 100)) <= 3
     saved = source_view_size.saved_sizes()
@@ -191,22 +238,28 @@ def test_the_grip_resizes_each_kind_and_the_size_is_kept(app, workbench, monkeyp
                           (QEvent.Type.MouseButtonDblClick, Qt.MouseButton.LeftButton),
                           (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
         _mouse(grip, kind, middle, buttons)
-    assert visual.width() == row.width() and "audio" not in source_view_size.saved_sizes()
+    assert visual.width() == full and "audio" not in source_view_size.saved_sizes()
     assert source_view_size.saved_sizes()["video"] == {"height": video}
+    # Dragged back to all the room there is, it fills again and nothing is kept.
+    _open(workbench, monkeypatch)
+    monitor.view_sizes.update(source_view_size.saved_sizes()); monitor._fit_picture(); QApplication.processEvents()
+    _drag(grip, middle, 0, 600)
+    assert abs(visual.height() - start) <= 1 and "video" not in source_view_size.saved_sizes()
 
 
 def test_size_rules():
     box = source_view_size.box
-    # A picture keeps its shape inside the row, under the chosen height or the default share.
-    assert box("video", 16 / 9, 400, 1000, None, 1000) == (400, 225)
-    assert box("video", 16 / 9, 400, 1000, None, 400) == (299, 168)
-    assert box("video", 16 / 9, 400, 1000, {"height": 120}, 1000) == (213, 120)
-    assert box("video", 16 / 9, 400, 100, {"height": 300}, 1000) == (178, 100)
-    assert box("video", 9 / 16, 400, 1000, {"height": 300}, 1000) == (169, 300)
-    # A waveform: its height, its width (never wider than the row).
-    assert box("audio", 1.7, 400, 1000, None, 1000) == (400, source_view_size.AUDIO_HEIGHT)
-    assert box("audio", 1.7, 400, 1000, {"height": 200, "width": 300}, 1000) == (300, 200)
-    assert box("audio", 1.7, 250, 1000, {"height": 200, "width": 300}, 1000) == (250, 200)
+    # A picture keeps its shape: as large as the room, or the chosen height.
+    assert box("video", 16 / 9, 400, 1000, None) == (400, 225)
+    assert box("video", 16 / 9, 400, 168, None) == (299, 168)
+    assert box("video", 9 / 16, 400, 1000, None) == (400, 711)
+    assert box("video", 16 / 9, 400, 1000, {"height": 120}) == (213, 120)
+    assert box("video", 16 / 9, 400, 100, {"height": 300}) == (178, 100)
+    assert box("video", 9 / 16, 400, 1000, {"height": 300}) == (169, 300)
+    # A waveform: all the room, or its own height and width (never more than the room).
+    assert box("audio", 1.7, 400, 1000, None) == (400, 1000)
+    assert box("audio", 1.7, 400, 1000, {"height": 200, "width": 300}) == (300, 200)
+    assert box("audio", 1.7, 250, 1000, {"height": 200, "width": 300}) == (250, 200)
     resized = source_view_size.resized
     assert resized("audio", 1.7, (300, 150), 10, 20, 0, 500) == {"height": 170}
     assert resized("audio", 1.7, (300, 150), -10, 0, 1, 500) == {"height": 150, "width": 280}
@@ -216,9 +269,12 @@ def test_size_rules():
     assert resized("video", 2., (300, 150), 0, -500, 0, 500) == {"height": source_view_size.MIN_HEIGHT}
     # Only sensible numbers are read back.
     assert source_view_size.sizes_from({source_view_size.KEY: {
-        "video": {"height": True}, "audio": {"height": "200", "width": 50}, "other": {"height": 200}}}) == {}
-    assert source_view_size.sizes_from({source_view_size.KEY: {"audio": {"height": 200, "width": 9000}}}) == \
+        "video": {"height": True, "fill": 1}, "audio": {"height": "200", "width": 50, "fill": 1},
+        "other": {"height": 200, "fill": 1}}}) == {}
+    assert source_view_size.sizes_from({source_view_size.KEY: {"audio": {"height": 200, "width": 9000, "fill": 1}}}) == \
         {"audio": {"height": 200}}
+    # A size dragged against the small default of before 2026-12-17 does not keep the preview small.
+    assert source_view_size.sizes_from({source_view_size.KEY: {"video": {"height": 210}}}) == {}
     source_view_size.save_size("audio", {"height": 180, "width": 260})
     source_view_size.save_size("video", {"height": 140})
     assert source_view_size.saved_sizes() == {"audio": {"height": 180, "width": 260}, "video": {"height": 140}}
@@ -333,4 +389,66 @@ def test_the_waveform_is_drawn_once_per_size_and_window(app, workbench, monkeypa
     second = wave._wave_pixmap
     monitor.view_sizes["audio"] = {"height": 220}
     monitor.picture_row.updateGeometry(); monitor.layout().activate(); monitor._fit_picture(); wave.repaint()
-    assert wave._wave_pixmap is not second and wave._wave_pixmap.height() >= 200
+    assert wave._wave_pixmap is not second
+
+
+# ---------------------------------------------------------------- J / K / L
+class _Player:
+    running = True
+
+    def __init__(self):
+        self.calls = []
+
+    def post_set_paused(self, value): self.calls.append(("paused", value))
+    def post_set_speed(self, value): self.calls.append(("speed", value))
+    def post_seek(self, *args, **kwargs): self.calls.append(("seek", args))
+    def __getattr__(self, name): return lambda *args, **kwargs: None
+
+
+@pytest.fixture
+def player(workbench, monkeypatch):
+    monitor, _asset_ = _open(workbench, monkeypatch)
+    player = _Player()
+    monitor.timer.stop()
+    real, monitor.controller, monitor.loading = monitor.controller, player, False
+    workbench.window().activateWindow(); QApplication.processEvents()
+    assert monitor.isActiveWindow()
+    shuttled = []
+    monkeypatch.setattr(workbench.editor_shuttle, "run", shuttled.append)
+    player.shuttled = shuttled
+    yield player
+    monitor.pause()
+    monitor.controller = real
+
+
+def test_l_speeds_up_the_source_and_not_the_timeline(app, workbench, player, monkeypatch):
+    """User, 2026-12-17: with a source playing, L sped up the video on the timeline."""
+    monitor = workbench.source_monitor
+    monkeypatch.setattr(monitor, "owns_focus", lambda: True)
+    for rate in (1, 2, 4, 8, 8):
+        workbench._dispatch_shortcut_sequence("L")
+        assert monitor.shuttle_rate == rate and player.calls[-1] == ("speed", rate) and not monitor.paused
+    workbench._dispatch_shortcut_sequence("K")
+    assert monitor.paused and monitor.shuttle_rate == 0 and ("speed", 1) in player.calls[-2:]
+    monitor.seek(2000)
+    workbench._dispatch_shortcut_sequence("J")
+    assert monitor.shuttle_rate == -1 and monitor.paused and monitor.reverse_timer.isActive()
+    workbench._dispatch_shortcut_sequence("J")
+    assert monitor.shuttle_rate == -2
+    start, since = monitor._reverse_from
+    monitor._reverse_from = start, since - .5          # half a second later, at 2×
+    monitor._reverse_step()
+    assert 0 <= start - 1000 - monitor.position_ms <= 200
+    workbench._dispatch_shortcut_sequence("Space")
+    assert monitor.shuttle_rate == 0 and not monitor.reverse_timer.isActive()
+    assert player.shuttled == []
+
+
+def test_l_follows_what_plays_not_only_the_focus(app, workbench, player, monkeypatch):
+    monitor = workbench.source_monitor
+    monkeypatch.setattr(monitor, "owns_focus", lambda: False)
+    workbench._dispatch_shortcut_sequence("L")
+    assert len(player.shuttled) == 1 and monitor.shuttle_rate == 0     # nothing plays here: the timeline's key
+    monitor.paused = False
+    workbench._dispatch_shortcut_sequence("L")
+    assert len(player.shuttled) == 1 and monitor.shuttle_rate == 2

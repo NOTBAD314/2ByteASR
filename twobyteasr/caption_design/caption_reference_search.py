@@ -10,7 +10,7 @@ import time
 from urllib.parse import urlencode, urlparse
 from xml.etree import ElementTree
 
-VERSION='caption-reference-search-5'
+VERSION='caption-reference-search-7'
 
 
 def is_zelda(prompt):
@@ -25,13 +25,26 @@ def queries_for(prompt):
         return ['Noita official screenshots alchemy wands spells UI', 'Noita wand inventory potion pixel magic']
     from .caption_style_reference import is_balatro
     from .caption_reference_catalog import is_ice
+    from .visual_research import indexed_queries
+    indexed = indexed_queries(prompt)
+    if indexed:
+        return indexed
     if is_ice(prompt):
         return ['animated captions kinetic typography open source projects', 'ice frost text effect SVG blend material animation']
     if is_balatro(prompt):
         return ['Balatro press kit game UI animation', 'Boris FX Damaged TV Dissolve split video transition plugins']
-    if re.search(r'CRT|扫描|像素|glitch|noise|foil|neon|霓虹|振动|翻倍|杂色|动态字|字效',prompt,re.I):
+    if is_balatro(prompt) or re.search(r'明确使用信号干扰|使用故障动效',prompt):
         return ['Boris FX Damaged TV Dissolve split video transition plugins']
     return ['animated captions kinetic typography open source projects']
+
+
+def has_curated_pages(prompt):
+    """Subjects whose official pages and observations this module already carries."""
+    from .caption_noita import is_noita
+    from .caption_style_reference import is_balatro
+    from .caption_reference_catalog import is_ice
+    from .visual_research import indexed_queries
+    return bool(indexed_queries(prompt)) or is_zelda(prompt) or is_noita(prompt) or is_balatro(prompt) or is_ice(prompt)
 
 
 def _download(url, timeout):
@@ -63,6 +76,15 @@ def search_references(ledger, *, progress=lambda _:None, cancel_check=lambda:Fal
     result=dict(version=VERSION,provider='Bing public RSS + official page',started_at=time.time(),
                 queries=queries,sources=[],attempts=[],errors=[],new_web_search_this_request=False,
                 pixels_seen=False,user_text_sent=False,model_calls=0)
+    from .visual_research import indexed_queries, research
+    if queries == indexed_queries(ledger.value['raw_user_prompt']):
+        evidence = research(ledger.value['raw_user_prompt'],progress=progress,cancel_check=cancel_check,seconds=14)
+        result.update(evidence, provider='official_public_pages', elapsed_seconds=round(time.monotonic()-start,3),
+                      status='published_pages_only' if evidence['sources'] else 'unavailable')
+        ledger.value['reference_search']=result
+        (folder/'receipt.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),'utf8')
+        ledger.save()
+        return result
     for index,query in enumerate(queries):
         if cancel_check():raise InterruptedError('参考搜索已取消')
         remaining=deadline-time.monotonic()
@@ -125,7 +147,8 @@ def search_references(ledger, *, progress=lambda _:None, cancel_check=lambda:Fal
                 excerpt='官方目录含 Jokers、Hand Levels、Decks、Combo、游戏UI与GIF。目录验证不代表本次看过全部图片。'))
         except Exception as exc:result['errors'].append('official_page:'+type(exc).__name__)
     from .caption_reference_catalog import is_ice,PROJECTS,TRANSLATION,HYPERFRAMES_REFERENCES,HYPERFRAMES_COMMIT
-    material_request=not noita_request and (is_ice(ledger.value['raw_user_prompt']) or queries[0].startswith('animated'))
+    from .material_intent import requested
+    material_request = not noita_request and bool(requested(ledger.value['raw_user_prompt']))
     if material_request and deadline-time.monotonic()>.1:
         url='https://raw.githubusercontent.com/codrops/KineticTypePageTransition/main/README.md'
         try:
@@ -135,7 +158,7 @@ def search_references(ledger, *, progress=lambda _:None, cancel_check=lambda:Fal
             result['sources'].append(dict(title='Codrops Kinetic Typography Page Transition',url=PROJECTS[1]['url'],
                 kind='page_verified',sha256=hashlib.sha256(body).hexdigest(),excerpt='作者项目说明：背景字进入前景并显露内容层。仅正文核验，不冒充本次观看演示。'))
         except Exception as exc:result['errors'].append('caption_project:'+type(exc).__name__)
-    if not material_request and not noita_request and not zelda_request and deadline-time.monotonic()>.1:
+    if ('screen' in requested(ledger.value['raw_user_prompt']) or is_balatro(ledger.value['raw_user_prompt'])) and deadline-time.monotonic()>.1:
         try:
             body=fetch('https://docs.libretro.com/shader/crt/',min(4,deadline-time.monotonic()))
             if b'phosphor' not in body or b'scanline' not in body:raise ValueError('CRT来源未含预期内容')
@@ -157,7 +180,7 @@ def search_references(ledger, *, progress=lambda _:None, cancel_check=lambda:Fal
         dict(title='Lightspeed Transitions V2',url='https://www.lookae.com/lightspeed-transitions-v2/',kind='bundled_author_reviewed_catalog',observation='流畅运动、遮罩高光、缩放/方向模糊等可组合控制；字幕采用短冲击与回弹，不给正文添加全屏模糊。')]
     result['translation_basis']='随包已审阅图像与作者设计转译；联网摘要只作补充资料，不是已看图回执'
     if material_request:
-        result['translation']=TRANSLATION
+        result['translation']=['只有用户明确指定的材质可作为局部光影参考；不要求复制参考造型。']
         result['curated_motion_references']=[dict(row,kind='bundled_author_read_project') for row in PROJECTS]
         result['translation_basis']='2026-09-25作者在线项目检索与源码/README阅读的转译；本次搜索/读取状态独立记录，未声称观看外部动画。'
     if not noita_request and is_ice(ledger.value['raw_user_prompt']):
@@ -176,7 +199,7 @@ def search_references(ledger, *, progress=lambda _:None, cancel_check=lambda:Fal
             '文字主导；默认不画角色。轮廓与局部能量可有清楚节奏；入场/阅读/退场按主题事件设计，不套CRT/卡牌动作。']
         result['curated_motion_references']=[]
         result['translation_basis']='2026-09-27作者浏览官方主页并实际查看动画背景、青绿断环字标；观察文字供模型参考，不代表当前模型收到图片。'
-    elif not noita_request and not material_request and not is_balatro(ledger.value['raw_user_prompt']) and not re.search(r'CRT|扫描|glitch',ledger.value['raw_user_prompt'],re.I):
+    elif not noita_request and not material_request and not is_balatro(ledger.value['raw_user_prompt']):
         result['translation']=[]
         result['curated_motion_references']=[]
     ledger.value['reference_search']=result
@@ -188,11 +211,11 @@ def search_references(ledger, *, progress=lambda _:None, cancel_check=lambda:Fal
 def prompt_evidence(ledger):
     value=ledger.value.get('reference_search')
     if not value:return None
-    result={key:value[key] for key in ('status','provider','new_web_search_this_request','pixels_seen','translation','translation_basis') if key in value}
+    result={key:value[key] for key in ('status','provider','new_web_search_this_request','pixels_seen','translation','translation_basis','notes','confidence','scope','missing') if key in value}
     # Old searches are retained as receipts, but their cross-theme art advice
     # cannot become current instructions when resuming a saved direction.
     if value.get('version')!=VERSION:
         result.pop('translation',None);result.pop('translation_basis',None)
-    result['sources']=[dict(row,excerpt=row.get('excerpt','')[:160]) for row in value['sources'][:6]]
+    result['sources']=[dict(row,excerpt=row.get('excerpt','')[:160]) for row in value.get('sources',[])[:6]]
     result['project_adaptations']=value.get('curated_motion_references',[])[:4] if value.get('version')==VERSION else []
     return result

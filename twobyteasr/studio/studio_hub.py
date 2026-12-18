@@ -15,7 +15,7 @@ from time import perf_counter
 from pathlib import Path
 
 import qtawesome as qta
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -84,30 +84,11 @@ _GRID_MAX_CARD_WIDTH = 380
 # Decoded library covers are cached by bytes, not count: a card view and a
 # list view of ~120 projects need two sizes each, which thrashed a 128-entry
 # cache on every view switch (2026-10-12).
+from ..projects.project_paths import _INTERNAL_PROJECT_DIRS, _internal_project_snapshot
+
 _COVER_CACHE_BYTES = 64 * 1024 * 1024
 _COVER_CACHE_ENTRIES = 600
 _HERO_COVER_MAX_WIDTH = 1280
-_INTERNAL_PROJECT_DIRS = {
-    "autosave", "autosaves", "backup", "backups", "recovery",
-    "recoveries", "checkpoint", "checkpoints", "temp", "tmp",
-}
-
-
-def _internal_project_snapshot(path: Path, library_root: Path) -> bool:
-    """Autosave/backup/recovery copies inside the library are not projects."""
-    try:
-        parts = path.relative_to(library_root).parts if path.is_relative_to(library_root) else path.parts
-    except ValueError:
-        parts = path.parts
-    lowered_parts = {part.lower() for part in parts}
-    name = path.name.lower()
-    return bool(
-        lowered_parts & _INTERNAL_PROJECT_DIRS
-        or any(marker in name for marker in (".previous", ".autosave", ".backup", ".recovery", ".checkpoint", ".tmp"))
-        or re.fullmatch(r"[0-9a-f]{24,64}\.2byteproj", name)
-    )
-
-
 def _dedupe_library_records(merged: list[dict[str, object]]) -> list[dict[str, object]]:
     """Formal project entries win. A project id is canonical; legacy projects
     without a stable id fall back to their normalized source-media path."""
@@ -1145,6 +1126,7 @@ class StudioHubMixin:
     def _set_library_cover(self, label, image):
         pixmap=QPixmap.fromImage(image)
         pixmap.setDevicePixelRatio(getattr(label, '_library_cover_dpr', 1.0))
+        label._project_cover=image
         if label is getattr(self, 'resume_preview_image', None):
             self._resume_has_cover=True
             self._resume_cover_aspect=max(.5,image.width()/max(1,image.height()))
@@ -1750,7 +1732,15 @@ class StudioHubMixin:
     def _open_recent_project_card(self, target: str, source_widget=None) -> None:
         """Card-level entry point; keeps the canonical path and reports progress."""
         from ..design.transitions import visible_global_rect
-        origin = visible_global_rect(source_widget) if source_widget is not None else None
+        # The opening starts from the project's own picture: the clicked card's, or the one at the top.
+        cover = (source_widget.findChild(QLabel, 'projectCardCover') if source_widget is not None
+                 else getattr(self, 'resume_preview_image', None))
+        origin = visible_global_rect(cover) if cover is not None else QRect()
+        if origin.isEmpty():
+            origin = visible_global_rect(source_widget) if source_widget is not None else None
+        loading = getattr(self.window(), '_studio_loading_session', None)
+        if loading is not None:
+            loading.view.clicked_cover = str(target), getattr(cover, '_project_cover', None)
         project_path = Path(str(target)).expanduser()
         self._studio_trace("RECENT_CLICK", card_id=str(project_path.stem), project_path=str(project_path))
         self._studio_trace("OPEN_REQUEST", project_path=str(project_path))
@@ -1770,19 +1760,17 @@ class StudioHubMixin:
             elif box.clickedButton() is remove:
                 self._remove_recent_project_metadata(str(project_path))
             return
-        self._project_opening_path = str(project_path.resolve())
-        self._project_view_state = "loading"
-        bind_text(self.save_state, '正在打开…')
-        bind_text(self.hub_loading_label, '正在打开工程…')
-        self.hub_loading_label.show()
-        self.studio_empty.setEnabled(False)
-        # Paint the existing, stable Hub. Never drain an event loop between
-        # changing toolbar visibility and restoring the destination layout.
-        self.hub_loading_label.repaint()
+        # 2026-12-18 (user: nothing could be clicked after opening a project and closing it at once):
+        # the library used to be disabled here until an opening succeeded or failed, and one that was
+        # cancelled, declined or left waiting for a save never enabled it again. The loading cover
+        # already takes every click while a project opens, so the library keeps its own state.
         host = self.window()
         if host is not self and hasattr(host, "open_studio_project"):
             host.open_studio_project(str(project_path), mode="edit", source="recent_card", motion_origin=origin)
         else:
+            bind_text(self.hub_loading_label, '正在打开工程…')
+            self.hub_loading_label.show()
+            self.hub_loading_label.repaint()
             self.open_project(project_path)
 
     def _remove_recent_project_metadata(self, target: str) -> None:
@@ -1800,7 +1788,20 @@ class StudioHubMixin:
                 listen(self,self._APP_EVENT_TYPES);self._event_filter_installed=True
         layers = getattr(self, "workspace_layers", None)
         if layers is not None:
-            layers.setCurrentWidget(self.studio_empty if hub else self.workspace_splitter)
+            owner = self.window()
+            target = self.studio_empty if hub else self.workspace_splitter
+            host = getattr(self, 'workspace_host', None)
+            cover = getattr(getattr(owner, '_studio_loading_session', None), 'view', None)
+            if (host is not None and host.isVisible() and layers.currentWidget() is not target
+                    and not (cover is not None and cover.isVisible())):
+                from ..design.transitions import content_change
+                with content_change(host):
+                    layers.setCurrentWidget(target)
+            else:
+                layers.setCurrentWidget(target)
+            if getattr(owner, '_studio_page_instance', None) is self:
+                from ..app.bunny_resident import refresh_visibility
+                refresh_visibility(owner, navigation=True)
         video = getattr(self, "video", None)
         if video is not None:
             video.set_navigation_visible(not hub and self.isVisible())
@@ -1883,6 +1884,7 @@ class StudioHubMixin:
 
         def mutate(payload):
             payload["recent_projects"] = []
+            payload["recent_projects_cleared"] = True
 
         update_settings(path, mutate)
         self._refresh_studio_empty_state()

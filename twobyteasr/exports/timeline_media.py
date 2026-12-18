@@ -23,6 +23,25 @@ def export_range_graph(graph, start_seconds=0, duration_seconds=None):
     start = Fraction(str(start_seconds or 0)) * 1000
     end = start + Fraction(str(duration_seconds))*1000 if duration_seconds else float('inf')
     windows = transition_windows(graph, 'video')
+    # Use the same validated envelopes as the compositor, not stored start/end
+    # values that can precede a clip trim. A nonintersecting seam must not force
+    # an otherwise clean interval through the effects painter.
+    spans = {
+        (envelope['transition_id'], window['track_id'], envelope['start_ms'], envelope['end_ms'])
+        for window in windows.values() for envelope in window.get('envelopes', ())
+    }
+    known = {(key, track) for key, track, _, _ in spans}
+    active = {(key, track) for key, track, first, last in spans if first < end and last > start}
+    if 'clip_transitions' in graph:
+        original = graph['clip_transitions']
+        graph['clip_transitions'] = [
+            row for row in original
+            if not isinstance(row, dict) or row.get('media') != 'video'
+            or (row.get('id'), row.get('track_id')) not in known
+            or (row.get('id'), row.get('track_id')) in active
+        ]
+        if len(graph['clip_transitions']) < len(original):
+            graph['_out_of_range_video_transition'] = True
     tracks = []
     for track in graph.get('video_tracks', []):
         if not track.get('enabled', True):

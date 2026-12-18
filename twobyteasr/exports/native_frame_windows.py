@@ -14,24 +14,31 @@ from .export_filtergraph import _DEFAULTS, _transform
 
 
 @lru_cache(maxsize=32)
-def _stream_shape(path, size, mtime, *, infer_matrix=True):
+def _stream_shape(path, size, mtime, *, infer_matrix=True, recording=False):
     import av
     with av.open(path,timeout=4) as mux:
         video = mux.streams.video[0]
-        if (video.codec_context.name not in {'h264','hevc'} or video.start_time != 0 or mux.start_time != 0
+        if (video.codec_context.name not in {'h264','hevc'}
+                or (not recording and (video.start_time != 0 or mux.start_time != 0))
                 or not video.duration or not video.frames or not video.time_base
                 or (video.sample_aspect_ratio or 1) != 1):
             return None
         frame = next(mux.decode(video))
-        if (frame.pts != 0 or frame.format.name != 'yuv420p' or frame.color_range not in (0,1)
+        if (frame.pts is None or (not recording and frame.pts != 0) or frame.format.name != 'yuv420p' or frame.color_range not in (0,1)
                 or any(side.type.name == 'DISPLAYMATRIX' for side in frame.side_data)):
             return None
-        from .mp4_frame_clock import regular_video_samples
-        regular = bool(video.average_rate and video.duration*video.time_base*video.average_rate==video.frames and regular_video_samples(path,size,video.average_rate,video.frames))
+        from .mp4_frame_clock import sample_grid
+        rate = video.average_rate
+        grid = sample_grid(path,size,rate,video.frames,recording=recording)
+        regular = bool(grid is not None and (recording or video.duration*video.time_base*rate==video.frames))
+        if recording and regular:
+            from .static_caption_clock import Presentation
+            grid = Presentation(*grid, frame.pts*frame.time_base, Fraction(mux.start_time or 0, 1_000_000))
         from ..playback.video_decode_worker import sdr_matrix
         matrix = sdr_matrix(frame.colorspace, frame.height) if infer_matrix else frame.colorspace
         signature = (frame.color_range, matrix, video.codec_context.color_primaries, video.codec_context.color_trc)
-        return frame.width, frame.height, video.duration*video.time_base, frame.color_range, video.average_rate, regular, signature
+        shape = frame.width, frame.height, video.duration*video.time_base, frame.color_range, rate, regular, signature
+        return (*shape, grid) if recording else shape
 
 
 OPENCL_DEVICE = 'opencl=geom:,platform_vendor=NVIDIA'
@@ -80,7 +87,7 @@ def legacy_device_spec(spec):
     return dict(spec,shader_gpu=False,device_key=key)
 
 
-def candidate(job, graph, ffmpeg):
+def candidate(job, graph, ffmpeg, *, static_clock=None):
     fps = job.settings.fps or graph.get('fps')
     if (job.export_context.get('native_windows_disabled') or job.export_context.get('effects_prepared')
             or job.export_context.get('decode_backend') == 'software' or job.settings.pixel_format != 'yuv420p'
@@ -176,11 +183,14 @@ def candidate(job, graph, ffmpeg):
         if index and index['identity'] != (stat.st_size,stat.st_mtime_ns):
             return None
         indexed_stat = decode_path.stat()
-        shape = _stream_shape(str(decode_path), indexed_stat.st_size, indexed_stat.st_mtime_ns)
+        shape = _stream_shape(str(decode_path), indexed_stat.st_size, indexed_stat.st_mtime_ns,
+                              **({'recording': True, 'infer_matrix': False} if static_clock else {}))
     except (ImportError, OSError, ValueError, StopIteration, IndexError):
         return None
     offset = Fraction(clip['source_in_ms']-clip['timeline_in_ms'],1000)
-    if (not shape or shape[:2] != (width,height) or end+offset > shape[2]+(index['delay'] if index else 0) or start+offset < 0
+    if static_clock is not None:
+        static_clock(shape, start + offset, end - start)
+    elif (not shape or shape[:2] != (width,height) or end+offset > shape[2]+(index['delay'] if index else 0) or start+offset < 0
             or shape[4] != Fraction(str(fps)).limit_denominator(100100)):
         return None
     if shader_gpu and (shape[6][1] not in (1,2,5,6) or shape[6][3] not in (1,2,5,6,13)):

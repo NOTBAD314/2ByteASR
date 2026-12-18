@@ -83,7 +83,8 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('merge_tool', '合并工具（点选字幕后拖动方向合并）', 'B', category='时间轴'),
     _a('object_mask_tool', '对象蒙版工具（在画面上框选，Alt 换形状）', 'P', category='时间轴'),
     _a('toggle_snap', '切换时间轴吸附', 'S', category='时间轴'),
-    _a('track_gain', '轨道音量（分贝）', 'G', category='时间轴'),
+    _a('track_gain', '音量（选中的片段，没选就是整条音轨）', 'G', category='时间轴'),
+    _a('track_mixer', '轨道音量调音台', 'Shift+G', category='时间轴'),
     _a('timeline_zoom_in', '放大时间轴', '=', category='时间轴'),
     _a('timeline_zoom_out', '缩小时间轴', '-', category='时间轴'),
     _a('timeline_fit', '时间轴显示全部', 'Shift+Z', category='时间轴'),
@@ -104,7 +105,8 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('merge', '与下一条合并', 'Ctrl+Shift+M'),
     _a('translate_selected', '翻译所选字幕 / 更新所选翻译', 'Ctrl+Alt+T'),
     _a('merge_translate', '合并并更新翻译（发送翻译请求）', ''),
-    _a('delete', '删除当前字幕', 'Delete'),
+    _a('delete', '删除选中内容', 'Delete'),
+    _a('ripple_delete', '波纹删除', 'Shift+Del'),
     _a('select_all', '全选（时间轴或字幕列表）', 'Ctrl+A'),
     _a('copy_style', '复制字幕样式', 'Ctrl+Shift+C'),
     _a('paste_style', '粘贴字幕样式', 'Ctrl+Shift+V'),
@@ -118,13 +120,20 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('smart_align', '智能对齐当前字幕', ''),
     _a('reasr_current', '重新识别当前字幕', ''),
     # Studio — video edit
+    _a('match_frame', '匹配帧，定位源素材', 'F', category='剪辑'),
+    _a('audio_transition_quick', '快速添加默认音频转场', 'Shift+D', category='剪辑'),
     _a('video_transition', '应用默认视频转场', 'Ctrl+D', category='剪辑'),
     _a('audio_transition', '应用默认音频转场', 'Ctrl+Shift+D', category='剪辑'),
-    # 2026-12-04 (user): Ctrl+K cuts at the playhead as in Premiere; the search moved to Ctrl+P.
+    # 2026-12-04 (user): Ctrl+K cuts at the playhead as in Premiere; the search moved away (Ctrl+Space since 2026-12-16).
     _a('split_at_playhead', '在播放头分割所有未锁视频轨', 'Ctrl+K', category='剪辑'),
     # 2026-12-08 (user): hold the picture under the playhead as its own clip, to mask or cut out.
     _a('freeze_frame', '在播放头生成静止帧', 'Ctrl+Shift+K', category='剪辑',
        note='把播放头这一帧定住，放到上方轨道，默认 5 秒，可拖长'),
+    # 2026-12-16 (user): the two frame holds Premiere has, and its Paste Attributes.
+    _a('frame_hold', '从播放头开始定住画面，直到片段结束', '', category='剪辑', note='后面的片段不动，声音照常播放'),
+    _a('insert_frame_hold', '在播放头插入 2 秒定格，后面往后移', '', category='剪辑', note='后面的片段、字幕和标记一起往后移'),
+    _a('paste_attributes', '粘贴属性…', 'Ctrl+Alt+V', category='剪辑',
+       note='先在一个片段或字幕上复制，再选中别的片段或字幕；可以勾选要贴哪几项'),
     _a('key_toggle', '在播放头给当前属性打 / 删关键帧', 'Alt+K', category='剪辑',
        note='当前属性是视频页最后点过的那一行（位置 / 缩放 / 旋转 / 不透明度），默认位置'),
     _a('key_all', '在播放头给位置、缩放、旋转、不透明度一起打关键帧', 'Ctrl+Alt+K', category='剪辑'),
@@ -135,7 +144,8 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('add_marker', '添加或编辑彩色标记', 'M', category='剪辑'),
     _a('previous_marker', '上一个标记', '', category='剪辑'),
     _a('next_marker', '下一个标记', '', category='剪辑'),
-    _a('quick_palette', '万能秒搜', 'Ctrl+P', category='工作台', note='窗口内双击 Ctrl 也能打开（剪辑与桌面工具菜单里开启）'),
+    _a('quick_palette', '万能秒搜', 'Ctrl+Space', category='工作台',
+       note='打字时这个键留给输入法切换中英文；窗口内双击 Ctrl 也能打开（剪辑与桌面工具菜单里开启）'),
     _a('ai_palette', 'AI 指令框', 'Ctrl+/', category='工作台', note='搜 AI 功能并选范围运行；打字时也能用'),
     _a('screen_pin', '框选屏幕并贴图', 'Ctrl+Shift+A', category='工作台'),
     _a('screen_translate', '框选屏幕并翻译', 'Ctrl+Shift+T', category='工作台',
@@ -165,7 +175,7 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('export_video', '导出视频', 'Ctrl+Shift+E', category='文件'),
     _a('save_current_frame', '保存当前帧', 'Ctrl+Alt+F', category='文件'),
     _a('toggle_cue_list', '显示 / 隐藏字幕列表', '', category='窗口'),
-    _a('toggle_tool_panel', '显示 / 隐藏右侧面板', '', category='窗口'),
+    _a('toggle_tool_panel', '显示 / 隐藏工具面板', '', category='窗口'),
     _a('fullscreen', '全屏 / 退出全屏', 'F11', category='窗口'),
     _a('speaker_manager', '说话人管理', '', category='窗口'),
     _a('performance_panel', '播放性能面板', 'Ctrl+Shift+P', category='窗口'),
@@ -250,6 +260,7 @@ def platform_defaults(platform: str | None = None) -> dict[str, str]:
         values['proofread.redo'] = 'Ctrl+Shift+Z'
         values['proofread.redo_alt'] = ''
         values['fullscreen'] = 'Ctrl+Meta+F'  # F11 shows the desktop on macOS
+        values['quick_palette'] = 'Ctrl+P'  # Command+Space is Spotlight's
     return values
 
 
@@ -294,7 +305,11 @@ CTRL_K_PREVIOUS = (('split_at_playhead', 'Ctrl+Alt+K'), ('quick_palette', 'Ctrl+
 # 2026-12-05: Shift+← / → became 5 frames; stored copies of the old 1 s defaults move to Ctrl.
 FIVE_FRAME_MIGRATION = '_migrated_five_frame_step'
 FIVE_FRAME_PREVIOUS = (('seek_back', 'Shift+Left'), ('seek_forward', 'Shift+Right'))
-MIGRATION_MARKERS = (CTRL_K_MIGRATION, FIVE_FRAME_MIGRATION)
+# 2026-12-16 (user): the search opens with one hand, Ctrl+Space; stored copies of Ctrl+P follow (not on macOS).
+CTRL_SPACE_MIGRATION = '_migrated_ctrl_space_search'
+MIGRATION_MARKERS = (CTRL_K_MIGRATION, FIVE_FRAME_MIGRATION, CTRL_SPACE_MIGRATION)
+# Where a default goes when the user already put another command on its key; without a free one it stays unbound.
+FALLBACK_KEYS = {'jump_cue_boundary': ('Alt+Shift+J', 'Ctrl+Shift+J', 'Alt+Shift+K'), 'quick_palette': ('Ctrl+P',)}
 
 
 def _migrate_review_pronoun(stored):
@@ -332,6 +347,9 @@ def load_values(stored: dict | None, platform: str | None = None) -> tuple[dict[
         for action_id, previous in FIVE_FRAME_PREVIOUS:
             if action_id in stored and normalize(stored[action_id]) == previous:
                 stored.pop(action_id)
+    if (CTRL_SPACE_MIGRATION not in stored and defaults['quick_palette'] != 'Ctrl+P'
+            and normalize(stored.get('quick_palette', '')) == 'Ctrl+P'):
+        stored.pop('quick_palette')
     values = {}
     for action_id, default in defaults.items():
         values[action_id] = normalize(stored[action_id]) if action_id in stored else default
@@ -375,16 +393,15 @@ def load_values(stored: dict | None, platform: str | None = None) -> tuple[dict[
         owners = [other for other, key in custom.items()
                   if key.casefold() == value.casefold() and scopes_overlap(scope, BY_ID[other].scope)]
         if owners:
-            if action_id == 'jump_cue_boundary':
-                # A newly added default must not displace an older custom key.
-                fallback = next((candidate for candidate in ('Alt+Shift+J', 'Ctrl+Shift+J', 'Alt+Shift+K')
-                                 if not any(key.casefold() == candidate.casefold()
-                                            and (scopes_overlap(scope, BY_ID[other].scope)
-                                                 or shadows(scope, BY_ID[other].scope))
-                                            for other, key in values.items() if other != action_id)), '')
-                if fallback:
-                    values[action_id] = fallback
-                    continue
+            # A newly added default must not displace an older custom key.
+            fallback = next((candidate for candidate in FALLBACK_KEYS.get(action_id, ())
+                             if not any(key.casefold() == candidate.casefold()
+                                        and (scopes_overlap(scope, BY_ID[other].scope)
+                                             or shadows(scope, BY_ID[other].scope))
+                                        for other, key in values.items() if other != action_id)), '')
+            if fallback:
+                values[action_id] = fallback
+                continue
             values[action_id] = ''
             unbound.append(action_id)
     return values, unbound

@@ -162,3 +162,74 @@ def test_return_preserves_style_target_scope_while_restoring_selection(mode):
     SubtitleStudioPage._close_export_workspace(page)
     assert page.selection_model.scope==desired and combo.currentData()==mode
     combo.deleteLater()
+
+
+def test_release_to_viewport_outside_overlay_grid(tmp_path, monkeypatch):
+    from twobyteasr.studio.video_viewport import VideoViewportHost
+    monkeypatch.setattr(StudioExportWorkspace, '_populate_encoders', lambda self: None)
+    parent = VideoViewportHost()
+    grid = QGridLayout(parent)
+    preview = Preview(parent)
+    parent.set_canvas(preview)
+    project = SubtitleProject(media=StudioMedia(path=str(tmp_path/'fixture.mp4'), duration_ms=60000))
+    workspace = StudioExportWorkspace(project, '', parent=parent, preview_widget=preview)
+    workspace.attach_preview()
+    workspace.release_preview()
+    assert preview.parentWidget() is parent and grid.indexOf(preview) == -1
+    parent.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+@pytest.mark.parametrize('grid', [False, True])
+def test_borrowed_canvas_has_only_one_geometry_owner(tmp_path, monkeypatch, grid):
+    from twobyteasr.studio.video_viewport import VideoViewportHost, native_video_rect
+    monkeypatch.setattr(StudioExportWorkspace, '_populate_encoders', lambda self: None)
+    origin = VideoViewportHost()
+    if grid:
+        QGridLayout(origin)
+    origin.resize(1600, 920)
+    preview = Preview(origin)
+    origin.set_canvas(preview)
+    project = SubtitleProject(media=StudioMedia(path=str(tmp_path/'fixture.mp4'), duration_ms=60000))
+    workspace = StudioExportWorkspace(project, '', preview_widget=preview)
+    workspace.attach_preview()
+    workspace.show()
+    preview.show()
+    APP.processEvents()
+    assert origin._video_canvas is None
+    for width, height in [(1540, 920), (1100, 660), (1280, 730)]:
+        workspace.resize(width, height)
+        APP.processEvents()
+        origin.set_video_size(1080, 1920)
+        origin._fit_video()
+        assert preview.geometry() == workspace.preview_host.rect()
+    preview.controller.get_property = lambda key, default: default
+    workspace._move_preview_to_render()
+    workspace._move_preview_to_setup()
+    APP.processEvents()
+    assert preview.geometry() == workspace.preview_host.rect()
+    workspace.release_preview()
+    assert origin._video_canvas is preview and preview.parentWidget() is origin
+    assert preview.geometry() == native_video_rect(origin.size(), 16 / 9)
+    workspace.deleteLater()
+    origin.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+def test_reparent_without_suspend_cannot_write_and_identical_size_is_a_noop(monkeypatch):
+    from twobyteasr.studio.video_viewport import VideoViewportHost
+    origin = VideoViewportHost()
+    preview = Preview(origin)
+    origin.set_canvas(preview)
+    writes = []
+    monkeypatch.setattr(preview, "setGeometry", writes.append)
+    origin.set_video_size(1920, 1080)
+    destination = QWidget()
+    preview.setParent(destination)
+    origin.set_video_size(1080, 1920)
+    origin._fit_video()
+    assert not writes
+    assert origin._video_aspect == 16 / 9
+    destination.deleteLater()
+    origin.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)

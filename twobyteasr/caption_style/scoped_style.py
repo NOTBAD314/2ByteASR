@@ -151,6 +151,7 @@ def style_patch_command(project, cue_ids, fields, *, recipe_patch=None, layer='o
             if base_recipe:
                 names = {'font_family':'fontFamily', 'font_size':'fontSize', 'font_weight':'fontWeight',
                     'font_style_name':'fontStyleName', 'font_file':'fontFile', 'font_face_index':'fontFaceIndex',
+                         'latin_font_family':'latinFontFamily',
                     'bold':'bold', 'italic':'italic', 'spacing':'spacing'}
                 typed = {names[k]:v for k,v in fields.items() if k in names}
                 if typed: effective_patch['typography'] = merge_patch(effective_patch.get('typography', {}), typed)

@@ -20,6 +20,34 @@ def bundled_browser(root: Path, *, platform: str | None = None, machine: str | N
     return Path(root) / "node_modules" / ".remotion" / "chrome-headless-shell" / tag / ("chrome-headless-shell-" + tag) / executable
 
 
+# Windows will not start a program whose path is this long or longer (MAX_PATH, counting the final NUL).
+WINDOWS_PATH_LIMIT = 260
+
+
+def dependency_root(root: Path) -> Path:
+    """The folder whose ``node_modules`` really holds ``root``'s packages.
+
+    A renderer view in the user-data cache links its ``node_modules`` to the shared dependencies. Through that
+    link the browser's path is about 300 characters on Windows, more than Windows starts a program from; the
+    link's target names the same files with a shorter path."""
+    modules = Path(root) / "node_modules"
+    try:
+        target = os.readlink(modules)
+    except (OSError, ValueError):
+        return Path(root)
+    if target.startswith("\\\\?\\UNC\\"):
+        target = "\\\\" + target[8:]
+    elif target.startswith("\\\\?\\"):
+        target = target[4:]
+    linked = Path(target)
+    return (linked if linked.is_absolute() else modules.parent / linked).parent
+
+
+def launchable(path: Path, *, platform: str | None = None) -> bool:
+    """False for a path Windows cannot start a program from."""
+    return (platform or sys.platform) != "win32" or len(str(path)) < WINDOWS_PATH_LIMIT
+
+
 def system_browser(*, platform: str | None = None) -> Path:
     configured = os.environ.get("TWOBYTEASR_RENDERER_CHROME", "")
     if configured:

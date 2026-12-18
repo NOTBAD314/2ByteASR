@@ -111,7 +111,15 @@ def _call(method: str, ctx=None, **params) -> dict:
     return reply.get("result") or {}
 
 
-def build_server():
+def build_server(call=None):
+    server = _registered_server(call or _call)
+    if call is None:  # Bunny's internal server has its own chat permissions and preview controls.
+        from .huazi_tools import register_huazi_tools
+        register_huazi_tools(server, _call)
+    return server
+
+
+def _registered_server(_call):
     from mcp.server.mcpserver import MCPServer
     from mcp.types import ToolAnnotations
     from ..diagnostics.build_identity import load_build_identity
@@ -257,6 +265,10 @@ def build_server():
     register_puppet_tools(server, _call)
     from .production_cut_tools import register_cut_tools
     register_cut_tools(server, _call)
+    from .production_handoff_tools import register_handoff_tools
+    register_handoff_tools(server, _call)
+    from .production_chapter_tools import register_chapter_tools
+    register_chapter_tools(server, _call)
     return server
 
 

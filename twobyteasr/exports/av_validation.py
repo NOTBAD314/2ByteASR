@@ -239,7 +239,17 @@ def decode_indexed_anchors(mux, keys, windows, pool, cancelled):
         return [float(f.pts*time_base-origin) for f in frames[:2]]
 
     def read_anchor(key):
-        mux.seek(key,stream=video,backward=True)
+        # The MP4 index uses DTS. With B frames a backward seek at the
+        # exact DTS can land a whole GOP early. Ask for the next access
+        # point instead, accepting only the original indexed DTS below.
+        forward = reordered and key > 0
+        if forward:
+            try:
+                mux.seek(key, stream=video, backward=False)
+            except av.FFmpegError:
+                return None
+        else:
+            mux.seek(key, stream=video, backward=True)
         packets=[]
         for packet in mux.demux(video):
             _check_cancelled(cancelled)
@@ -252,6 +262,8 @@ def decode_indexed_anchors(mux, keys, windows, pool, cancelled):
             packets.append(packet)
             if len(packets)>=(6 if reordered else 2):
                 break
+        if forward and not packets:
+            return None  # no forward match: run the ordinary window decoder
         return packets
 
     pending={}

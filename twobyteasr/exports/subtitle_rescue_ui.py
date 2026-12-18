@@ -38,6 +38,7 @@ class RescueWorker(QThread):
 class SubtitleRescueDialog(QDialog):
     def __init__(self, source=""):
         super().__init__()
+        self.setProperty("nativeFrame", True)  # a light tool of its own: the title row of the app is dark
         self.setWindowTitle("兔白字幕 · 字幕救援测试版")
         self.resize(800, 600)
         self.setMinimumSize(620, 480)

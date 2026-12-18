@@ -27,7 +27,7 @@ _SECTION_CONTROLS = {
     '工程与保存': ('tray_residency_box', 'startup_page', 'root_edit', 'frame_directory', 'auto_save', 'interval', 'recovery_policy', 'completion_format', 'completion_labels'),
     'Studio 与维护': ('cover', 'restore_layout_box', 'speaker_tracks', 'caption_pause_on_edit', 'caption_default_layer'),
     '存储与缓存': ('model_root_edit', 'model_root_browse', 'model_root_scan', 'storage_panel'),
-    '外观': ('theme_gallery', 'theme_preview_hint', 'reduce_motion_box'),
+    '外观': ('theme_gallery', 'theme_preview_hint', 'reduce_motion_box', 'ui_font_choice', 'accent_font_choice'),
     '高级设置': ('advanced_controls',),
     '快捷键': ('shortcut_panel', '_shortcut_saved'),
     '外部 AI（MCP）': ('mcp_enabled', 'mcp_scope', 'mcp_allow_edits', 'mcp_allow_export', 'mcp_allow_glossary',
@@ -317,6 +317,16 @@ class ApplicationSettingsDialog(SpringDialog):
             self._update_theme_hint()
             self.reduce_motion_box=toggle(preferences.get('reduce_motion',False));bind_text(self.reduce_motion_box, '减少界面动画', property='accessibleName')
             row(appearance_rows,'减少动态效果',self.reduce_motion_box,'保留状态反馈，关闭进入与展开动画')
+            # 2026-12-18 (user): the software's own faces can be chosen; they show at the next start.
+            from .interface_font_picker import font_choice_box, preview_label
+            fonts=section(appearance,'界面用什么字？')
+            self.ui_font_choice=font_choice_box(preferences.get('ui_font_family',''),accent=False)
+            row(fonts,'界面字体',self.ui_font_choice,'菜单、按钮、列表和说明用的字')
+            self.accent_font_choice=font_choice_box(preferences.get('accent_font_family',''),accent=True)
+            row(fonts,'点缀字体',self.accent_font_choice,'侧栏「识别记录」这类导航、页标题、顶栏按钮和「兔白字幕」用的字')
+            fonts.addWidget(preview_label(self.ui_font_choice,self.accent_font_choice))
+            restart=QLabel();bind_text(restart,'保存后重启兔白字幕，整个界面才会换上新字体。字幕本身的字体在字幕样式里选。')
+            restart.setObjectName('settingsDescription');restart.setWordWrap(True);fonts.addWidget(restart)
             appearance.addStretch()
 
         def build_advanced():
@@ -432,15 +442,19 @@ class ApplicationSettingsDialog(SpringDialog):
             from .bunny_chat import REASONING_CHIPS, REASONING_KEY, REASONING_LEVELS
             from .onboarding import load_state
             values = bunny_permissions.load()
-            bunny = page('兔白权限', '决定「问问兔白」能帮你做多少、能看哪些东西。上传、删除、开始识别或导出视频，兔白都不会替你按；会计费的 AI 补救默认也先问你。')
-            doing = section(bunny)
+            bunny = page('兔白权限', '显示和声音随时可调，改完立即保存。权限与其他选项要按「保存更改」才生效。')
+            from . import bunny_events
+            from .bunny_preference_controls import add_live_controls
+            hints = bunny_events.load()
+            add_live_controls(self, bunny, section, row, toggle, hints)
+            doing = section(bunny, '权限与性格')
             self.bunny_level = field_width(StudioComboBox(), 'preferred')
             for value in bunny_permissions.LEVELS:
                 self.bunny_level.addItem(bunny_permissions.CHIP_LABELS[value], value)
             self.bunny_level.setCurrentIndex(max(0, self.bunny_level.findData(values['level'])))
             stacked(doing, '兔白能做多少', ChoiceChips(self.bunny_level),
-                    '只指路：只看、只讲，不动手。修改先问我：换页面、跳播放头、选字幕、设入出点、开面板和窗口直接做，'
-                    '整体偏移、改说话人名字、改样式、首页语言设置要你按「帮我做」。能撤销的直接做：这些修改也直接做，事后可以一键撤销。')
+                    '只指路：只看、只讲，不动手。修改先问我：换页面、跳播放头、选字幕、开面板和窗口直接做，'
+                    '设入出点、整体偏移、改说话人名字、改样式、首页语言设置要你按「帮我做」。能撤销的直接做：这些修改也直接做，事后可以一键撤销。')
             self.bunny_style = field_width(StudioComboBox(), 'preferred')
             self.bunny_style.setObjectName('bunnyStyleSetting')
             for value in bunny_permissions.STYLES:
@@ -458,7 +472,11 @@ class ApplicationSettingsDialog(SpringDialog):
             self.bunny_sound_style.setCurrentIndex(
                 max(0, self.bunny_sound_style.findData(values.get('sound_style', 'bunny'))))
             bind_text(self.bunny_sound_style, '兔白声音风格', property='accessibleName')
-            row(doing, '兔白声音风格', self.bunny_sound_style,
+            def save_sound_style():
+                bunny_permissions.save({'sound_style': self.bunny_sound_style.currentData()})
+                self.accept_external_value(self.bunny_sound_style)
+            self.bunny_sound_style.currentIndexChanged.connect(save_sound_style)
+            row(self.bunny_sound_rows, '兔白声音风格', self.bunny_sound_style,
                 '她跳、被抓、被摸时的音效，被摸时三种都会打呼噜。「小猫」会喵喵叫；「安静」不出人声，音量也低一些。'
                 '聊天框里的声音开关关掉后，哪种风格都不响')
             reading = section(bunny)
@@ -481,14 +499,6 @@ class ApplicationSettingsDialog(SpringDialog):
             bind_text(self.bunny_idle_tips, '兔白不定期说小窍门', property='accessibleName')
             row(reading, '兔白不定期说小窍门', self.bunny_idle_tips,
                 '聊天框开着、你一阵子没动时，兔白偶尔冒个小气泡教你一招（几分钟最多一次，不会盖掉要你按的按钮）；点兔白也会说')
-            # 2026-11-18 (user): she is in the window by default and speaks up; both can be turned off.
-            from . import bunny_events
-            hints = bunny_events.load()
-            self.bunny_resident = toggle(hints['resident'])
-            self.bunny_resident.setObjectName('bunnyResidentSetting')
-            bind_text(self.bunny_resident, '启动时让兔白待在窗口里', property='accessibleName')
-            row(reading, '启动时让兔白待在窗口里', self.bunny_resident,
-                '窗口右下角的小兔白：点一下聊天，可以拖到别处，右键能让她今天先别出来。关掉后顶栏「问问兔白」照常能用')
             self.bunny_hint_mode = field_width(StudioComboBox(), 'preferred')
             self.bunny_hint_mode.setObjectName('bunnyHintModeSetting')
             for value in bunny_events.MODES:
@@ -764,6 +774,11 @@ class ApplicationSettingsDialog(SpringDialog):
         notice.setWordWrap(True)
         notice.setTextFormat(Qt.TextFormat.RichText)
         lay.addWidget(notice)
+        from .settings_external_mcp import ExternalServersDialog
+        external = button_role(bind_text(QPushButton(), '管理外部服务'), 'ghost')
+        external.setObjectName('mcpManageExternal')
+        external.clicked.connect(lambda: ExternalServersDialog(self).exec())
+        row(section(lay), '兔白调用外部 MCP', external, '按需连接，每次调用都要你确认')
         access = section(lay)
         self.mcp_enabled = toggle(values['enabled'])
         bind_text(self.mcp_enabled, '开启本机 MCP 访问', property='accessibleName')
@@ -1536,14 +1551,8 @@ class ApplicationSettingsDialog(SpringDialog):
         set_idle_allowed(self.bunny_idle_tips.isChecked())
         from .bunny_chat import set_click_lines
         set_click_lines(self.bunny_click_lines.isChecked())
-        from . import bunny_events, bunny_resident
-        hints = {'resident': self.bunny_resident.isChecked(), 'mode': self.bunny_hint_mode.currentData() or 'all'}
-        if hints['resident'] and not bunny_events.load()['resident']:
-            hints['quiet_day'] = ''                      # asked back: today's 「今天先别出来」 is over too
-        bunny_events.save(hints)
-        owner = self.parentWidget().window() if self.parentWidget() else None
-        if owner is not None and bunny_resident.auto_start_allowed():
-            bunny_resident.refresh(owner)
+        from . import bunny_events
+        bunny_events.save({'mode': self.bunny_hint_mode.currentData() or 'all'})
         reasoning = self.bunny_reasoning.currentData()
         if reasoning:
             save_state(dict(load_state(), **{REASONING_KEY: reasoning}))

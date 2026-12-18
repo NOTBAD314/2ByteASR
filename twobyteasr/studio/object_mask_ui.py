@@ -1077,21 +1077,24 @@ class MaskController(QObject):
         sync_mask_card(self.page)
 
     # ---- SAM 2.1 process
-    def model_selects(self):
-        """SAM 2.1 will answer the next selection. Asked at most once a second: it looks at files."""
+    def _engine_status(self):
+        # Panel labels and warm-up ask the same question during one open.
         now = monotonic()
-        if now-self._model_checked[0] > 1:
+        if now - self._model_checked[0] > 1 or not hasattr(self, '_engine_status_text'):
             from ..media import sam2_engine
-            self._model_checked = (now, sam2_engine.status() == 'ready')
-        return self._model_checked[1]
+            self._engine_status_text = sam2_engine.status()
+            self._model_checked = (now, self._engine_status_text == 'ready')
+        return self._engine_status_text
+
+    def model_selects(self):
+        return self._engine_status() == 'ready'
 
     def engine_loaded(self):
         from ..media import sam2_engine
         return sam2_engine.loaded()
 
     def engine_label(self, short=False):
-        from ..media import sam2_engine
-        status = sam2_engine.status()
+        status = self._engine_status()
         if self.engine_loaded():
             return 'SAM 2.1 · GPU'
         if status == 'ready':

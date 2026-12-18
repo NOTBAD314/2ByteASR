@@ -5,7 +5,7 @@ def _open(window, args):
     from .bunny_tools import _studio
     from ..studio.effects_library_ui import open_library
     browser = open_library(_studio(window), str(args.get('query') or ''))
-    return f'已打开效果与过渡，显示 {browser.cards.count()} 项。'
+    return f'已打开效果与过渡，显示 {browser.shown()} 项。'
 
 
 def _search(window, args):

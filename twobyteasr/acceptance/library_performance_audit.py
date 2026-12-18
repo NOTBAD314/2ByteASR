@@ -14,10 +14,11 @@ def start(window,output):
     active={};gaps=[];last=[clock()];proc=psutil.Process();animation=[]
     if os.environ.get('LIBRARY_PAINT_PROFILE')=='1':
         from ..design.bunny_mascot import BunnyMascot
-        from ..studio.loading_faces import CoverPane,RecentFan,ReadinessSteps
+        from ..studio.loading_faces import RecentFan,ReadinessSteps
+        from ..studio.loading_workbench import MonitorCover
         from ..studio.studio_loading import StudioLoadingView
         result['paint_costs']={}
-        for cls,method in [(BunnyMascot,'paintEvent'),(CoverPane,'paintEvent'),(RecentFan,'paintEvent'),
+        for cls,method in [(BunnyMascot,'paintEvent'),(MonitorCover,'paintEvent'),(RecentFan,'paintEvent'),
                 (ReadinessSteps,'paintEvent'),(StudioLoadingView,'paintEvent'),(StudioLoadingView,'fit_card')]:
             original=getattr(cls,method);key=cls.__name__+'.'+method
             def measured(self,*a,_original=original,_key=key,**kw):

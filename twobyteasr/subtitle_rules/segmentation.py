@@ -1954,9 +1954,16 @@ def locally_repair_resegmented_cue(
         for end_index in range(start_index + 1, count + 1):
             length = end_index - start_index
             duration = units[end_index - 1].end - units[start_index].start
-            # 成片严格执行 16 字上限，同时避免切出“的｜启动资金”残尾。
-            if length > _current_language_profile().hard_max or duration > _current_language_profile().max_seconds + 0.05:
+            profile = _current_language_profile()
+            if duration > profile.max_seconds + .05:
                 break
+            if length > profile.hard_max:
+                # A repeated call can finish one character late. Never force a
+                # split through its last repetition just to save one character.
+                if (profile.code != "zh" or length != profile.hard_max + 1
+                        or not re.search(r"([一-鿿]{1,4})\1{2,}$", source_chars[start_index:end_index])
+                        or inside_repeat_run(text, end_index)):
+                    break
             if any(start_index < boundary < end_index for boundary in forced_boundaries):
                 continue
             if (

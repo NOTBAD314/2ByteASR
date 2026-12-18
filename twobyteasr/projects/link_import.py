@@ -271,6 +271,32 @@ def prepare_import(project, bundle, media_result=None, *, position_ms=0, clip_id
     return _snapshot(working), result
 
 
+def pool_command(project, bundle):
+    """A finished download that stays off the timeline: its file goes to 素材, nothing else changes.
+
+    (2026-12-17, user: declining the import left the file to be found by hand.) None when there is no
+    media or it is there already; a later import to the timeline uses this same asset."""
+    result, manifest = bundle.get("media_result"), bundle["manifest"]
+    if result is None:
+        return None
+    from ..studio.studio_media_drop import _pool_asset
+    from ..timeline.studio_media_commands import media_pool_import_command
+    from ..timeline.studio_media_pool import MediaAssetLookup
+
+    def add(working):
+        known = {asset.asset_id for asset in working.media_pool}
+        asset = _pool_asset(working, result, MediaAssetLookup(working.media_pool), materialize_audio=False)
+        if asset.asset_id not in known:
+            asset.video_metadata["link_source"] = dict(platform=manifest["platform"], video_id=manifest["video_id"],
+                task_id=manifest["task_id"], source_url=manifest.get("source_url", ""),
+                manifest_name=Path(bundle["manifest_path"]).name,
+                media_sha256=(manifest.get("media") or {}).get("sha256", ""))
+    command = media_pool_import_command(project, add)
+    if command is not None:
+        command.setText("下载的文件放进素材")
+    return command
+
+
 class LinkImportCommand(QUndoCommand):
     def __init__(self, project, bundle, media_result=None, *, prepared=None, **options):
         super().__init__("导入下载视频与字幕")

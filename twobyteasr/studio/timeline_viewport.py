@@ -148,7 +148,7 @@ class TimelineViewportMixin:
             or getattr(self, '_marquee_origin', None) is not None
             or any(getattr(self, attr, None) for attr in ('_drag', '_clip_drag', '_segment_drag',
                 '_track_reorder_drag', '_speaker_reorder_drag', '_track_resize_drag', '_razor_drag', '_merge_drag',
-                '_range_drag', '_group_drag'))
+                '_range_drag', '_group_drag', '_transition_drag'))
             or self.puppet_rows is not None and self.puppet_rows.drag is not None
             or self.horizontal_scrollbar.isSliderDown()
             or editor is not None and editor.isVisible())

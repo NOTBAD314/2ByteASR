@@ -112,7 +112,8 @@ def test_successful_install_asks_the_main_window_to_maintain_now():
     from twobyteasr.local_models.model_workshop import ModelWorkshopPage
     requests = []
     window = SimpleNamespace(_storage_maintenance=SimpleNamespace(request_soon=lambda: requests.append(True)))
-    page = SimpleNamespace(refresh=lambda: None, _sync_download_activity=lambda: None, window=lambda: window)
+    page = SimpleNamespace(refresh=lambda **kwargs: None, _sync_download_activity=lambda: None,
+                           _check_registry_in_background=lambda **kwargs: None, _registry={}, window=lambda: window)
     ModelWorkshopPage._download_completed(page, None, False, 'failed')
     assert not requests
     ModelWorkshopPage._download_completed(page, None, True, 'done')

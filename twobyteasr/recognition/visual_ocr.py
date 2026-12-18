@@ -455,6 +455,12 @@ def _location(cache, identity):
     return Path(cache) / hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
 
 
+def _register_scan(root, identity, frames):
+    from ..storage.storage_service import register_cache
+    for path in {root / 'index.json', *(root / Path(f.thumbnail).name for f in frames)}:
+        register_cache(path, 'thumbnail', producer='visual_ocr', source=str(identity[1]))
+
+
 def load_cached(cache, identity):
     root = _location(cache, identity)
     try:
@@ -489,6 +495,7 @@ def scan_video(source, start_ms, end_ms, *, cache, step_ms=2000, backend=None, c
     cancel = cancel or threading.Event()
     existing = load_cached(cache, identity)
     if existing is not None and (not require_boxes or has_boxes(existing)):
+        _register_scan(_location(cache, identity), identity, existing.frames)
         return existing
     cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
@@ -533,5 +540,6 @@ def scan_video(source, start_ms, end_ms, *, cache, step_ms=2000, backend=None, c
         for thumb in staging.glob('*.jpg'):
             os.replace(thumb, root/thumb.name)
         os.replace(manifest, root/'index.json')
+    _register_scan(root, identity, frames)
     return ScanResult(tuple(replace(frame, thumbnail=str(root/frame.thumbnail)) for frame in frames),
                       count, backend.name, tuple(backend.languages))

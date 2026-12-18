@@ -54,6 +54,8 @@ def _prepare_document(project):
     if not first.ok:raise SubtitleConsistencyError(first)
     migrated = ensure_independent_captions(project)
     recovered = recover_caption_sources(project)
+    from .caption_canvas import fit_design_canvas
+    migrated |= fit_design_canvas(project)      # the captions' canvas takes the picture's shape
     words=recover_caption_words(project,allow_realign=False)
     refresh_automatic_roles(project,speaker_track_preference())
     from ..subtitle_rules.current_issues import prepare_legacy_scopes

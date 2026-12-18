@@ -176,10 +176,12 @@ def app_state(window, ready: bool) -> dict:
 def vision_state(settings) -> tuple[bool, str]:
     """(may she call look_screen now, the words for her state) — bunny_vision + 「兔白权限」."""
     from . import bunny_permissions, bunny_vision
+    able, advice = bunny_vision.support(settings)
+    if not able:
+        return False, '不能：' + ('' if bunny_permissions.load().get('see_screen') else '截图权限没打开。') + advice
     if not bunny_permissions.load().get('see_screen'):
         return False, '没打开（小兔纸可以在「设置 → 兔白权限」打开“让兔白截图看 2ByteASR 的画面”）'
-    able, advice = bunny_vision.support(settings)
-    return (True, '能（用 look_screen 截 2ByteASR 的窗口）') if able else (False, '不能：' + advice)
+    return True, '能（用 look_screen 截 2ByteASR 的窗口）'
 
 
 def _visible(widget):
@@ -236,25 +238,32 @@ def _floating() -> bool:
     return sys.platform == 'win32' if BunnyChat.FLOATING is None else bool(BunnyChat.FLOATING)
 
 
-# 2026-11-15 (user): she reasons before answering, "high" by default; "max" for the hard ones (she
-# asks for it herself with think_harder, or the user picks it); "off" is the fastest. Thinking
-# tokens count against the output budget, so the budget grows with the depth.
-REASONING_LEVELS = ('off', 'high', 'max')
+# Only automatic mode can escalate. Manual choices also apply to retries.
+def route_effort(level, question):
+    if level != 'auto':
+        return level
+    import re
+    if re.search(r'工程|排查|故障|错误|报错|崩溃|失败|为什么|分析|代码|特效|主题|动效|设计|分章|章节|剪辑|规划|策划|JSON|MCP', question, re.I):
+        return 'high'
+    return 'low'
+
+
+REASONING_LEVELS = ('auto', 'off', 'low', 'medium', 'high', 'max')
 REASONING_KEY = 'bunny_chat_reasoning'
-REASONING_BUDGET = {'off': (1400, 90), 'high': (8000, 180), 'max': (16000, 300)}
+REASONING_BUDGET = {'low': (3400, 100), 'medium': (6000, 150), 'off': (1400, 90), 'high': (8000, 180), 'max': (16000, 300)}
 # 2026-11-15 (user): a brain icon lit for two levels and grey for one was hard to read; the chip
-# says the level in a word, and a click lists all three with what each means.
-REASONING_CHIPS = {'off': '快速', 'high': '深思', 'max': '最深'}
-REASONING_LABELS = {'off': '快速：不思考，回得最快', 'high': '深思：先想再答（默认）', 'max': '最深：难题用，会慢一点'}
+# says the level in a word, and a click lists all levels with what each means.
+REASONING_CHIPS = {'auto': '自动', 'low': '低', 'medium': '中', 'off': '快速', 'high': '深思', 'max': '最深'}
+REASONING_LABELS = {'auto': '自动：简单问题快答，复杂问题深思', 'low': '低', 'medium': '中', 'off': '快速：不思考，回得最快', 'high': '深思：先想再答', 'max': '最深：难题用，会慢一点'}
 EMPTY_ANSWER = {'reasoning_only', 'empty_content', 'provider_no_body', 'empty_response',
                 'output_truncated', 'structured_output_truncated', 'structured_output_truncated_before_answer'}
 MAX_SHOTS = 2                    # look_screen pictures per question (2026-11-16)
 # 2026-11-17: windows and places that open mid-turn, so her next round can work inside them.
 OPEN_MID_TURN = frozenset({'open_place', 'open_window', 'open_project'})
 UI_TOOLS = frozenset({'ui_snapshot', 'ui_press', 'ui_set', 'run_command'})
-UI_ROUNDS = 10                   # rounds for a question worked through the screen (look → act → verify)
+from .bunny_progress import LIMIT as UI_ROUNDS, SECONDS as MODEL_SECONDS
 # 2026-11-22: once this many seconds have gone, she stops calling tools and answers from what she has.
-QUESTION_SECONDS = {'plain': 120.0, 'ui': 240.0, 'task': 480.0}
+QUESTION_SECONDS = dict.fromkeys(('plain','ui','task'),MODEL_SECONDS)
 # What her tools are doing, in words beside the thinking dots (instead of dots alone for minutes).
 TOOL_WORDS = {'look_screen': '看画面', 'ui_snapshot': '看窗口里的按钮', 'search_knowledge': '翻资料',
               'last_task': '查上次识别', 'history': '查识别记录', 'diagnostics': '查诊断', 'hardware': '查电脑配置',
@@ -265,16 +274,23 @@ TOOL_WORDS = {'look_screen': '看画面', 'ui_snapshot': '看窗口里的按钮'
 class BunnyChatWorker(QThread):
     """One answer from the user's text AI; the result comes back on the GUI thread."""
 
+    gui_call = Signal(object)
+    batch_done = Signal(object)
+    progress = Signal(str)
+    stalled = Signal()
+    sentence = Signal(str)
     answered = Signal(str)
     failed = Signal(str)
     looked_up = Signal(dict)     # the lookup turn handed to the AI (kept in the chat history)
 
     def __init__(self, settings: dict, messages: list[dict], parent=None, *, lookup: str = '', ai_ready=None,
                  receipts=None, background=(), state_text: str = '', effort: str = 'high', images=(),
-                 recognition_job_id: str = ''):
+                 recognition_job_id: str = '', session=None):
         super().__init__(parent)
         self._settings = settings
         self._messages = messages
+        from .bunny_native import Session
+        self.session = session or Session('')
         self._images = tuple(images)         # bunny_vision.Capture: sent with this request only
         self._lookup = lookup
         self._ai_ready = ai_ready
@@ -282,7 +298,7 @@ class BunnyChatWorker(QThread):
         self._receipts = receipts            # tool receipts from the GUI thread, sent with the background reads
         self._background = tuple(background)
         self._state_text = state_text
-        self.effort = effort if effort in REASONING_LEVELS else 'high'
+        self.effort = effort if effort in REASONING_BUDGET else 'high'
 
     def run(self):  # noqa: D401 - QThread override
         from ..providers.ai_providers import AIProviderError, provider_for_stage
@@ -294,7 +310,18 @@ class BunnyChatWorker(QThread):
                 from .bunny_tools import run_background
                 receipts = [*(self._receipts or []), *run_background(self._background, ai_ready=self._ai_ready,
                                                                      settings=self._settings,
-                                                                     recognition_job_id=self._recognition_job_id)]
+                                                                     recognition_job_id=self._recognition_job_id, worker=self)]
+                if getattr(self,'_hands_only',False):
+                    self.batch_done.emit(receipts)
+                    return
+                if any(isinstance(item, tuple) and item[0] == 'local_mcp' for item in self._background):
+                    from .bunny_mcp import on_gui
+                    self._state_text = on_gui(self, '_state')
+                tracker=getattr(self,'_clock',None)
+                if tracker and not tracker.observe(receipts, tracker.state):
+                    self.stalled.emit()
+                    return
+                self.session.receipts = list(receipts)
                 turn = bunny_persona.tool_results_message(receipts, self._state_text)
                 from .bunny_vision import with_images
                 self._messages = [*self._messages, with_images(turn, self._images)]
@@ -327,30 +354,50 @@ class BunnyChatWorker(QThread):
             provider = provider_for_stage(self._settings, AI_STAGE)
             # A thinking model now and then puts everything in its reasoning and leaves no answer
             # The retry keeps the level explicitly chosen for this conversation.
-            efforts = [self.effort, self.effort]
+            quick = (getattr(self,'auto_quick',False) and getattr(provider,'provider_id','')=='deepseek'
+                     and getattr(provider,'model','')=='deepseek-flash' and getattr(provider,'native_chat_tools',False))
+            efforts = ['off' if quick else self.effort, self.effort]
+            from .bunny_native import BadCall, correction
+            messages = self._messages
             for attempt, effort in enumerate(efforts):
                 budget, read_s = REASONING_BUDGET[effort]
+                if quick:
+                    budget = max(budget,REASONING_BUDGET['low'][0])
                 if attempt:
                     budget = max(budget, 12000)
                 diagnostics = {}
                 try:
-                    text = provider.complete(self._messages, max_tokens=budget, temperature=0.8, timeout=(15, read_s),
-                                             cancel_check=self.isInterruptionRequested, stage='bunny_chat',
-                                             enable_thinking=False if effort == 'off' else effort, reasoning_user_override=True,
-                                             operation_kind='bunny_chat', request_diagnostics=diagnostics)
+                    from .bunny_progress import Progress
+                    clock = getattr(self,'_clock',None) or Progress()
+                    from .bunny_lines import Reader
+                    reader = Reader(self.sentence.emit)
+                    self.session.stream_event = reader.event
+                    clock.begin()
+                    try:
+                        text = self.session.complete(provider, messages, max_tokens=budget, temperature=0.8,
+                            timeout=(15, min(read_s, max(1,clock.left()))),
+                            cancel_check=lambda:self.isInterruptionRequested() or clock.left()<=0, stage='bunny_chat',
+                            enable_thinking=False if effort == 'off' else effort, reasoning_user_override=True,
+                            operation_kind='bunny_chat', request_diagnostics=diagnostics)
+                    finally:
+                        self.session.stream_event = None
+                        clock.end()
                     if diagnostics.get('finish_reason') in {'length', 'max_tokens'} or not str(text or '').strip():
                         if attempt < len(efforts) - 1:
                             continue
                         raise ValueError('模型连续返回空正文或截断结果；没有执行不完整的动作')
                     break
                 except Exception as exc:  # noqa: BLE001 - LLMRequestError or AIProviderError, both carry a category
-                    if (getattr(exc, 'category', '') not in EMPTY_ANSWER or attempt == len(efforts) - 1
-                            or self.isInterruptionRequested()):
+                    if (getattr(exc, 'category', '') not in EMPTY_ANSWER | {BadCall.category}
+                            or attempt == len(efforts) - 1 or self.isInterruptionRequested()):
                         raise
-        except AIProviderError as exc:
-            self.failed.emit(' '.join(str(exc).split())[:200])
+                    if getattr(exc, 'category', '') == BadCall.category:     # 2026-12-15: a wrong tool name used to end the question
+                        messages = [*self._messages, correction(exc)]
         except Exception as exc:  # noqa: BLE001 - any provider surprise is a readable failure
-            self.failed.emit(' '.join(f'{type(exc).__name__}: {exc}'.split())[:200])
+            from .bunny_native import BAD_CALL_SAID, BadCall
+            said = str(exc) if isinstance(exc, AIProviderError) else f'{type(exc).__name__}: {exc}'
+            self.failed.emit(BAD_CALL_SAID if getattr(exc, 'category', '') == BadCall.category else
+                             ' '.join(said.split())[:200])
         else:
             self.answered.emit(str(text or ''))
 
@@ -410,8 +457,7 @@ def _words(content) -> str:
 def compact_messages(messages: list[dict]) -> list[dict]:
     """2026-11-16 (harness plan P4): in a long task (up to 20 rounds of web pages and files) the
     request would outgrow her input budget; older tool results keep their first lines only."""
-    def size(rows):       # words only: a picture's data is not text she has to read (2026-11-17)
-        return sum(len(_words(row.get('content'))) for row in rows)
+    from .bunny_context import talk_size as size     # her fixed instructions are not the conversation
     if size(messages) <= COMPACT_CHARS:
         return messages
     results = [index for index, row in enumerate(messages)
@@ -514,61 +560,61 @@ CHAT_MODES = ('dialog', 'thread')
 # the mood her voice takes. 2026-11-16 (user): a click now mostly brings a tip (bunny_tips,
 # POKE_TIP_SHARE); these jokes are the rest. 2026-11-28: split into soft/lively pools and expanded.
 SOFT_POKE_LINES = (
-    ('嘿嘿，被你发现我啦～', 'happy'),
-    ('别戳啦，耳朵会痒的！', 'teasing'),
+    ('被你发现了～', 'happy'),
+    ('别戳了，耳朵会痒。', 'teasing'),
     ('%%呜哇%%，吓我一跳……', 'surprised'),
-    ('我的眼镜好看吧？', 'shy'),
-    ('再戳我就要收费了哦，__一次一根胡萝卜__', 'teasing'),
-    ('钥匙扣叮当叮当～', 'happy'),
-    ('干嘛干嘛，想我了吗？', 'teasing'),
-    ('摸摸头可以，戳脸不行！', 'shy'),
-    ('累了就休息一下嘛，喝口水。', 'comfort'),
-    ('^^哇^^！我在这儿～', 'excited'),
-    ('偷偷啃了一口 Token，__嘘__～', 'teasing'),
-    ('__地球占领计划进度 0.01%__……啊，你什么都没看到！', 'teasing'),
-    ('今天也要顺顺利利出片呀～', 'happy'),
-    ('兔白就在旁边守着呢，有事直接叫我。', 'comfort'),
-    ('耳朵稍微垂下来一点点，说明现在很放松。', 'happy'),
+    ('眼镜……没歪吧？', 'shy'),
+    ('再戳要收费的，一次一根胡萝卜。', 'teasing'),
+    ('钥匙扣响了一下。', 'happy'),
+    ('怎么了，找我？', 'teasing'),
+    ('摸头可以，别戳脸。', 'shy'),
+    ('累了就歇一会，喝口水。', 'comfort'),
+    ('^^哇^^，我在这儿。', 'excited'),
+    ('刚啃了一口 Token，嘘～', 'teasing'),
+    ('地球占领计划 0.01%……你什么都没看见！', 'teasing'),
+    ('今天也要顺顺利利。', 'happy'),
+    ('我就在旁边，有事叫我。', 'comfort'),
+    ('耳朵垂下来了，现在很放松～', 'happy'),
     # 2026-12-08 (user: more preset lines, more natural)
-    ('在呢在呢，怎么啦？', 'happy'),
-    ('轻一点嘛，耳朵很软的。', 'shy'),
-    ('想聊天的话，我随时都有空哦。', 'comfort'),
-    ('嘿嘿，再摸一下也可以。', 'shy'),
-    ('坐久了就站起来动一动吧。', 'comfort'),
-    ('我刚刚在数窗口上有几个按钮呢。', 'thinking'),
+    ('在呢，怎么了？', 'happy'),
+    ('轻一点，耳朵软。', 'shy'),
+    ('想聊天的话，我有空。', 'comfort'),
+    ('再摸一下也行……', 'shy'),
+    ('坐久了起来走两步吧。', 'comfort'),
+    ('刚在数窗口上有几个按钮。', 'thinking'),
 )
 LIVELY_POKE_LINES = (
-    ('哎呀，干嘛突然戳我呀！', 'teasing'),
-    ('再拿光标点我，我就抱住你的鼠标不还咯！', 'teasing'),
-    ('哇啊！吓我一跳……戳人前先打个招呼嘛！', 'surprised'),
-    ('怎么光戳着看呀，想找兔白一起玩吗？', 'happy'),
-    ('好痒呀，别拿小箭头一直点来点去的～', 'teasing'),
-    ('哎哟！差点把刚找到的好位置踩空啦！', 'surprised'),
-    ('哼，再点两下我就躲到窗口最角落去咯！', 'teasing'),
-    ('你是不是也无聊了，拿小兔子当玩具戳呀？', 'teasing'),
-    ('嘿嘿，怎么了嘛，找兔白有什么好玩的？', 'happy'),
-    ('别戳眼镜框啦，歪掉就看不清哪儿有错字了！', 'happy'),
-    ('刚在发呆想事情就被你戳醒了！', 'surprised'),
-    ('摸摸头还差不多，光用指头戳算怎么回事嘛！', 'happy'),
-    ('一直在点点点，是不是想让兔白陪你聊天啦？', 'teasing'),
-    ('有正事叫我就行，我在旁边蹦跶归蹦跶，肯定听得到！', 'comfort'),
-    ('只准戳一下下，再戳我可要反击去抓你光标咯～', 'teasing'),
+    ('干嘛突然戳我。', 'teasing'),
+    ('再拿光标点我，我抱住鼠标不还了啊！', 'teasing'),
+    ('哇！戳人前好歹打声招呼。', 'surprised'),
+    ('光戳不说话，想玩会儿？', 'happy'),
+    ('痒，别拿箭头一直点～', 'teasing'),
+    ('哎哟，差点把刚踩稳的地方蹬空了。', 'surprised'),
+    ('再点两下我就躲角落去了。', 'teasing'),
+    ('活干完了？拿我当开关按呢。', 'teasing'),
+    ('在呢，啥事？', 'happy'),
+    ('别戳镜框，歪了看不清错字。', 'happy'),
+    ('刚发会儿呆就被你戳醒了。', 'surprised'),
+    ('摸头还行，光拿指头戳算怎么回事。', 'happy'),
+    ('点点点，想让我陪你聊两句直说嘛。', 'teasing'),
+    ('有正事喊我，我晃归晃，听得见。', 'comfort'),
+    ('只准戳一下，再戳我抓你光标咯！', 'teasing'),
     # 2026-12-08 (user: more preset lines, more natural)
-    ('在！有事说事，没事……那就陪我玩会儿。', 'happy'),
-    ('戳一下一根胡萝卜，先记账上。', 'teasing'),
-    ('干嘛，我脸上有东西吗？', 'teasing'),
-    ('别闹别闹，我正盯着你的进度呢。', 'happy'),
-    ('手这么闲，不如去喝口水。', 'comfort'),
+    ('到！有事说事，没事……陪我待会儿。', 'happy'),
+    ('戳一下一根胡萝卜，记账上了。', 'teasing'),
+    ('怎么，我脸上有灰？', 'teasing'),
+    ('别闹，正帮你盯着进度呢。', 'happy'),
+    ('手这么闲，倒杯水去。', 'comfort'),
     ('再戳耳朵要打结了！', 'surprised'),
-    ('行吧行吧，给你戳，就三下。', 'shy'),
+    ('行吧，就三下，多了不干。', 'shy'),
 )
 POKE_LINES = (*SOFT_POKE_LINES, *LIVELY_POKE_LINES)
 _ORIG_POKE_LINES = POKE_LINES
 # 2026-11-17 (user): still uneasy after frightening words — a poke gets a wary answer until they make up.
 UNEASY_POKE_LINES = (
-    ('%%呜%%……别、别突然戳兔白……', 'scared'),
-    ('……兔白还在躲着呢。', 'scared'),
-    ('要先说对不起……兔白才出来。', 'scared'),
+    ('%%呜%%……别突然戳我……', 'scared'),
+    ('……我还在躲着呢。', 'scared'),
+    ('先说对不起……我才出来。', 'scared'),
 )
 MODE_KEY = 'bunny_chat_mode'
 LINE_PAUSE_MS = 300          # the breath between two of her sentences
@@ -1141,7 +1187,7 @@ class ThreadView(QFrame):
         self.scroll_to_end()
         return row
 
-    def add_picture(self, pixmap, caption: str):
+    def add_picture(self, pixmap, caption: str, *, footer=None):
         """The picture 兔白 took and sent (2026-11-16), small, on her side of the thread."""
         frame = QFrame()
         frame.setObjectName('bunnyBubble')
@@ -1150,6 +1196,10 @@ class ThreadView(QFrame):
         inner.setContentsMargins(8, 6, 8, 8)
         inner.setSpacing(4)
         note = QLabel(caption)
+        if footer is not None:
+            note.setTextFormat(Qt.TextFormat.PlainText)
+            note.setWordWrap(True)
+            note.setFixedWidth(footer.width())
         note.setObjectName('bunnyThreadHint')
         note.setStyleSheet(self.sheet)
         picture = QLabel()
@@ -1159,6 +1209,10 @@ class ThreadView(QFrame):
         picture.setToolTip(str(tr('这张图只发给你设置的 AI，没有存到电脑上')))
         inner.addWidget(note)
         inner.addWidget(picture)
+        if footer is not None:
+            picture.setToolTip(caption)
+            note.setFixedHeight(note.heightForWidth(note.width()))
+            inner.addWidget(footer)
         frame.setFixedHeight(inner.sizeHint().height())     # like the bubbles' explicit minimum
         row = QHBoxLayout()
         row.addWidget(frame)
@@ -1322,7 +1376,7 @@ class BunnyChat(QWidget):
         from .onboarding import load_state
         mode = load_state().get(MODE_KEY, 'dialog')
         self.mode = mode if mode in CHAT_MODES else 'dialog'
-        reasoning = load_state().get(REASONING_KEY, 'high')
+        reasoning = load_state().get(REASONING_KEY, 'auto')
         self.reasoning = reasoning if reasoning in REASONING_LEVELS else 'high'
         self._escalated = False          # she asked for the deepest thinking once for this question
         self.settings = runtime_settings(window)
@@ -1361,6 +1415,9 @@ class BunnyChat(QWidget):
             self._start_chat_events()
 
     def _start_chat_events(self):
+        if self.ready and getattr(self,'settings',None):
+            from .bunny_native import warm_catalog
+            warm_catalog()
         self.window_.installEventFilter(self)
         self._beat.start()
         self.input.textEdited.connect(self._typing)
@@ -1509,7 +1566,7 @@ class BunnyChat(QWidget):
         self.resize_handle.installEventFilter(self)
         bar.addWidget(self.resize_handle)
         yield from budget.checkpoint()
-        self.cancel_button = self._icon_button(self._cancel_reply)
+        self.cancel_button = self._icon_button(self._stop_question)
         self.cancel_button.setIcon(themed_icon('fa5s.stop', 'muted'))
         self.cancel_button.setToolTip(str(tr('取消本轮任务')))
         self.cancel_button.hide()
@@ -1568,6 +1625,7 @@ class BunnyChat(QWidget):
                        self.suggest_row):
             widget.setStyleSheet(self.sheet)
             yield from budget.checkpoint()
+        self.voice.settings_changed.connect(self._sync_voice_button)
         self._sync_voice_button()
         self._sync_reasoning_button()
         self._sync_hint()
@@ -1656,7 +1714,7 @@ class BunnyChat(QWidget):
         menu.popup(self.reasoning_button.mapToGlobal(above))
 
     def cycle_reasoning(self):
-        """思考：高 → 最强 → 关 → 高 (2026-11-15, user: let people decide how hard she thinks)."""
+        """按菜单顺序切换思考强度。"""
         self.set_reasoning(REASONING_LEVELS[(REASONING_LEVELS.index(self.reasoning) + 1) % len(REASONING_LEVELS)])
 
     def set_reasoning(self, level: str):
@@ -1668,12 +1726,7 @@ class BunnyChat(QWidget):
         self._sync_reasoning_button()
 
     def _toggle_voice(self):
-        from .tour_mascot import set_voice_enabled
         self.voice.set_enabled(not self.voice.enabled)
-        if not self.voice.enabled:
-            self.voice.close()
-        set_voice_enabled(self.voice.enabled)
-        self._sync_voice_button()
 
     # ------------------------------------------------------------ the two views
     def toggle_mode(self):
@@ -1762,6 +1815,9 @@ class BunnyChat(QWidget):
                     continue
                 self.thread.add_bubble(who, self._user_html(bubble_text(text)) if who == 'user'
                                        else marked_html(text, self._colors, keep_words=True))
+            if getattr(self, '_huazi', None):
+                from . import bunny_huazi
+                bunny_huazi.restore_cards(self)
         # Moving to the other view reparents these, and Qt hides a reparented widget: show them again.
         self.steps_label.setVisible(bool(self.steps))
         yield True
@@ -1798,10 +1854,17 @@ class BunnyChat(QWidget):
             self.toggle_mode()
         self.relayout()
 
+    def _stop_question(self):
+        from .bunny_progress import status
+        self._cancel_reply()
+        status(self,'好，停下了。')
+
     def _cancel_reply(self):
         self._generation += 1
         if self._worker is not None:
-            self._worker.requestInterruption()
+            from shiboken6 import isValid
+            if isValid(self._worker):
+                self._worker.requestInterruption()
         task = getattr(self, '_following_subtitle_task', None)
         if task is not None and task.ended is None and callable(task.cancel_action):
             task.cancel_action()
@@ -1947,7 +2010,15 @@ class BunnyChat(QWidget):
             return
         puck = self.puck
         if puck.docked:
-            puck.undock()                  # she steps off the card where she stands beside it
+            from . import bunny_events
+            self._resident_suppressed = not bunny_events.auto_visible(self.window_)
+            if self._resident_suppressed:
+                from .bunny_visibility_motion import depart
+                depart(self.window_, self.mascot)
+            try:
+                puck.undock()
+            finally:
+                self._resident_suppressed = False
             puck.mode = 'rest'
             puck.carrier.rest()
         self.collapsed = True
@@ -1960,6 +2031,7 @@ class BunnyChat(QWidget):
             self.mascot.setToolTip(str(tr('点一下打开对话框；也可以拖着她、摸摸头，或看她自己玩')))
         if self.errands is not None and reason != 'carry':
             self.errands.postpone(random_first_errand())
+        self._sync_owner_visibility()
 
     def expand(self, dock: bool = True):
         """The card back, beside her where she is now; she floats onto it once she is not flying."""
@@ -1969,6 +2041,7 @@ class BunnyChat(QWidget):
             self._expand_after_layout = dock
             return
         self.collapsed = False
+        self._sync_owner_visibility()
         self.fold_reason = ''
         if self.errands is not None:
             self.errands.interrupt()
@@ -2014,8 +2087,7 @@ class BunnyChat(QWidget):
         yield
         # 2026-11-27 (user: she popped in two or three seconds after the window): she fades in
         # rising a little into place, then waves; calm, no hop (motion_tokens, 「A 沉穩」).
-        from . import ui_zoom
-        from ..design import motion_tokens
+        from .bunny_visibility_motion import arrive
         mascot = self.mascot
         mascot._resident_requested_at = getattr(self, '_resident_requested_at', None)
         still = self._resident_still
@@ -2026,9 +2098,7 @@ class BunnyChat(QWidget):
             start = QPointF(self.window_.mapFromGlobal(still.mapToGlobal(QPoint())))
         if still is not None:
             mascot._on_resident_frame = self._remove_resident_still
-        mascot.enter(motion_tokens.BUNNY_ENTER, ui_zoom.px(motion_tokens.BUNNY_ENTER_RISE_PX),
-                     cue_ms=motion_tokens.BUNNY_ENTER_WAVE_DELAY_MS, cue=lambda: mascot.act('hello'),
-                     still_visible=start is not None)
+        arrive(self.window_, mascot, greet=True, still=still if start is not None else None)
         yield from self.puck.undock_steps(start)
         self.puck.mode = 'rest'
         self.puck.carrier.rest()
@@ -2076,15 +2146,25 @@ class BunnyChat(QWidget):
     def _sync_owner_visibility(self):
         """The chat and its separate native carrier follow the main window."""
         owner = self.window_
-        suspended = not owner.isVisible() or owner.isMinimized()
+        from . import bunny_events
+        suspended = (not owner.isVisible() or owner.isMinimized()
+                     or (self.collapsed and not bunny_events.auto_visible(owner)))
+        from . import bunny_visibility_motion as motion
+        if not owner.isVisible() or owner.isMinimized() or not motion.enabled():
+            motion.cancel(owner)
+            if self.mascot is not None:
+                self.mascot.cancel_entrance()
         if suspended == self._owner_suspended:
             return
         self._owner_suspended = suspended
+        if self.errands is not None:
+            self.errands._sync_activity()
         if suspended:
             self._card_visible_before_suspend = not self.isHidden()
             if self.errands is not None:
                 self.errands.interrupt()
             if self.puck is not None:
+                motion.depart(owner, self.mascot)
                 self.puck.suspend()
             self.spotlight.hide()
             self.hide()
@@ -2093,6 +2173,7 @@ class BunnyChat(QWidget):
             self.place()
             self.show()
         if self.puck is not None:
+            motion.arrive(owner, self.mascot)
             self.puck.resume()
 
     def eventFilter(self, watched, event):  # noqa: N802 - Qt override
@@ -2293,6 +2374,10 @@ class BunnyChat(QWidget):
         return ('（这是小兔纸拖进来的识别原始 JSON，程序已经读完整个文件并按步骤分析好了，下面是分析结果；'
                 '照它回答，不用再叫他找文件）\n' + found)
 
+    def _offer_ocr(self):
+        from .bunny_vision import OCR_HINT
+        self.say(bunny_persona.BunnyReply(lines=OCR_HINT.split('。')[:2], mood='idle', offer_open='video_ocr'))
+
     def attach_picture(self, image) -> bool:
         """A pasted or dropped picture waits as an attachment and goes with the next question.
 
@@ -2304,7 +2389,10 @@ class BunnyChat(QWidget):
         self._sync_chat_context()
         able, advice = bunny_vision.support(self.settings) if self.ready else (False, '')
         if not able:
-            lines = ['呜……兔白现在看不了图。', advice[:80]] if advice else ['先在「AI 设置」设好文字 AI，兔白才看得了图～']
+            if advice:
+                self._offer_ocr()
+                return False
+            lines = ['先在「AI 设置」设好文字 AI，兔白才看得了图～']
             self.say(bunny_persona.BunnyReply(lines=lines, mood='sorry',
                                               offer_open='text_ai' if 'text_ai' in self.keys else ''))
             return False
@@ -2513,7 +2601,7 @@ class BunnyChat(QWidget):
         self._set_offer('')
         self._click_lines = click_lines()
         self._drop_detail()
-        self._said_now = []
+        self._said_now = list(self.__dict__.pop('_keep_prefix',()))
         self._detail_after = tuple(reply.detail or ())
         self._pending = [line for line in reply.lines if line]
         self._line_total = len(self._pending)
@@ -2545,6 +2633,7 @@ class BunnyChat(QWidget):
         self._awake()
         missed = self._apply_point(reply)
         if missed:
+            self._pending=[line for line in self._pending if not re.search(r'框住|框出|指好|指给你|圈出|看这里',line)]
             self._pending.append(missed)
             self._line_total += 1
         if self.collapsed and self.puck is not None:
@@ -2614,6 +2703,15 @@ class BunnyChat(QWidget):
                 return '' if self.point_target(target) else self._point_missed([self.last_point['detail']])
             return self._point_missed(problems)
         if not reply.point_to:
+            # When a user asks where a control is, the verified live widget
+            # remains useful even if the model provides only directions.
+            question=getattr(self.window_,'_bunny_question','')
+            if self.busy or not getattr(self,'_answering',False) or not bunny_pointing.HINT_INTENT.search(question):
+                return ''
+            for name,_quoted in reversed(bunny_pointing.hint_names(question)):
+                target,_,_=bunny_pointing.resolve_text(self.window_,name)
+                if target and self.point_target(target):
+                    break
             return ''
         entry = next((item for item in self.feature_entries if item.key == reply.point_to), None)
         if entry is not None:            # the place itself on screen by its own name (a settings section, a tab)
@@ -2623,7 +2721,8 @@ class BunnyChat(QWidget):
                 if self.point_target(target):
                     return ''
         widget = target_widget(self.window_, reply.point_to)
-        if widget is not None and self.spotlight_for(widget).show_on(widget):
+        if (widget is not None and bunny_pointing.matches_intent(self.window_,widget)
+                and self.spotlight_for(widget).show_on(widget)):
             spot = self.spotlight_for(widget)
             ok, detail = bunny_pointing.covered(spot.global_target(), bunny_pointing.Target(widget, 'button', ''))
             self.last_point = {'label': reply.point_to, 'kind': 'feature', 'where': '', 'ok': ok, 'detail': detail,
@@ -2946,7 +3045,9 @@ class BunnyChat(QWidget):
         status = getattr(self, '_sub_status', '') or getattr(self, '_work_status', '')
         started = getattr(self, '_asked_at', None)
         waited = int(time.monotonic() - started) if started is not None else 0
-        if waited >= 15:                             # 2026-11-22: a long wait says how long, not just dots
+        if getattr(self, '_work_status', ''):
+            waited = int(time.monotonic() - getattr(self, '_tool_started', started or time.monotonic()))
+        if waited >= 15 or (waited >= 1 and getattr(self, '_work_status', '')):                             # 2026-11-22: a long wait says how long, not just dots
             status = f'{status}（{waited} 秒）' if status else f'还在想（{waited} 秒）'
         if status:                                   # 2026-11-22: which subtask, which round
             dots = f'{status}  {dots}'
@@ -2956,7 +3057,9 @@ class BunnyChat(QWidget):
             frame = self._dots_row.itemAt(0 if self._dots_row.itemAt(0).widget() else 1).widget()
             label = frame.findChild(MarkedLabel) if frame is not None else None
             if label is not None:
-                label.setText(dots)
+                from html import escape
+                label.setFixedWidth(min(self.thread.bubble_width()-24,max(32,label.fontMetrics().horizontalAdvance(dots)+14)))
+                label.setText(escape(dots))
 
     def _clear_thinking(self):
         self._think.stop()
@@ -3077,7 +3180,7 @@ class BunnyChat(QWidget):
 
     def task_finished(self, successes: int):
         """C11: a recognition finished while she is open: she pops out and cheers."""
-        if successes <= 0 or self.busy:
+        if self._owner_suspended or successes <= 0 or self.busy:
             return
         self._asked = False
         self._awake()
@@ -3129,6 +3232,12 @@ class BunnyChat(QWidget):
             run()
 
     def _set_offer(self, key: str):
+        if key == 'video_ocr':
+            self._offer_key = key
+            self.go_button.setText(str(tr('打开画面文字识别（OCR）')))
+            self.go_button.setToolTip(str(tr('打开当前视频的画面文字工具，选择区域试跑')))
+            self.go_button.show()
+            return
         entry = next((item for item in self.feature_entries if item.key == key), None) if key else None
         self._offer_key = entry.key if entry is not None else ''
         if entry is None:
@@ -3141,6 +3250,14 @@ class BunnyChat(QWidget):
         self.go_button.show()
 
     def _take_me_there(self):
+        if self._offer_key == 'video_ocr':
+            from ..studio.onscreen_text_ui import open_onscreen_text
+            page = getattr(self.window_, 'built_page', lambda _: None)('studio')
+            if getattr(page, 'project', None) is None:
+                self.say(bunny_persona.BunnyReply(lines=['先在工作台打开视频工程，再来识别画面文字。']))
+            else:
+                self._ocr_dialog = open_onscreen_text(page)
+            return
         entry = next((item for item in self.feature_entries if item.key == self._offer_key), None)
         if entry is None:
             return
@@ -3153,7 +3270,7 @@ class BunnyChat(QWidget):
             self.say(bunny_persona.BunnyReply(lines=['呜哇，那里现在打不开……', str(exc)[:60]], mood='sorry'))
 
     def _spoke(self, char: str, mood: str = ''):
-        if self.voice.say(char, mood) and self.mascot is not None:
+        if not self._owner_suspended and self.voice.say(char, mood) and self.mascot is not None:
             self.mascot.open_mouth(0.075)
 
     def _spoke_marked(self, char: str, style: str):
@@ -3221,11 +3338,13 @@ class BunnyChat(QWidget):
 
     @property
     def busy(self) -> bool:
-        return self._worker is not None
+        return self._worker is not None or getattr(self,'_waiting_tools',False)
 
     def send(self):
         self._awake()
         if self.busy:
+            from .bunny_progress import steer
+            steer(self,self.input.text().strip())
             return
         # A project may have changed before the once-a-second watcher runs.
         # Restore its context before taking a reference to a waiting picture.
@@ -3241,7 +3360,12 @@ class BunnyChat(QWidget):
             if not able:
                 self._drop_attached()
                 self.shot_label.hide()
-                self.say(bunny_persona.BunnyReply(lines=['兔白现在看不了图。', advice[:80]], mood='sorry'))
+                self._offer_ocr()
+                return
+        if self.ready and any(word in question for word in ('看看画面', '看画面', '看看截图', '看一下画面', '看看这张图', '看一下截图', '看图识字')):
+            from . import bunny_vision
+            if not bunny_vision.support(self.settings)[0]:
+                self._offer_ocr()
                 return
         if not question and attachments:
             question = str(tr('你看看这些附件') if files or len(pictures) > 1 else tr('你看看这张图'))
@@ -3290,10 +3414,21 @@ class BunnyChat(QWidget):
         permissions = bunny_permissions.load()
         history = self._history[-2 * HISTORY_TURNS:] if (
             permissions['read_subtitles'] and permissions['read_diagnostics'] and permissions['remember']) else []
+        state = app_state(self.window_, self.ready)
         sees = vision_state(self.settings)[0]
+        if getattr(self, '_native_session', None) is not None:
+            self._native_session.sees = sees
+            if getattr(self, '_native_puppets', None) is None:
+                from .bunny_tools import _built
+                project = getattr(_built(self.window_, 'studio'), 'project', None)
+                self._native_puppets = any((getattr(clip,'effects',{}) or {}).get('puppet')
+                    for track in getattr(project,'video_tracks',()) for clip in track.clips)
+            self._native_session.puppets = self._native_puppets
+            self._native_session.traces = self.__dict__.setdefault('_native_traces', {})
+            self._last_tool_state = state
         return bunny_persona.build_messages(
             question, features=self.features, core=bunny_lore.CORE,
-            entries=self._knowledge_for(question), state=app_state(self.window_, self.ready),
+            entries=self._knowledge_for(question), state=state,
             history=history, hidden_tools=() if sees else ('look_screen',), inner=self.inner_state(question))
 
     def inner_state(self, question: str = '') -> dict:
@@ -3341,7 +3476,13 @@ class BunnyChat(QWidget):
     def _ask(self, question: str, pictures=(), files=()):
         self._generation += 1
         self._question = question
+        from .bunny_progress import Progress, relative_target
+        previous = getattr(self, '_progress', None) if self._history else None
+        self._progress = Progress(relative=relative_target(question, previous))
+        self._waiting_tools = False
+        self.set_steps((),0)
         from . import bunny_audit
+        self.window_._bunny_question = question
         bunny_audit.current_question = question      # her action log says what each call answered
         if getattr(self, 'stand_in', None) is None:  # (the tutorial's demo talk is not theirs)
             from . import bunny_bond
@@ -3350,6 +3491,8 @@ class BunnyChat(QWidget):
         self._ai_suggest = ()            # last answer's next steps are spent; the new answer brings its own
         self._since_meme = getattr(self, '_since_meme', 0) + 1
         self.suggest_row.hide()
+        from .bunny_native import Session
+        self._native_session = Session(question)
         self._turn_messages = self.messages_for(question)
         self._question_at = len(self._turn_messages) - 1     # the user's words: never folded away (2026-11-22)
         try:                                                 # "where is X": the live widget tree was searched first
@@ -3372,10 +3515,13 @@ class BunnyChat(QWidget):
         self._looked = False             # one lookup per question at most
         self._tool_rounds = 0            # rounds of tools she ran for this question
         self._later = []                 # windows her tools open once she has answered
+        self._thin_nudged = False  # legacy text-only providers
         self._format_retried = False     # one more chance for a reply that was not the JSON object
         self._escalated = False          # think_harder used for this question
         self._rounds_closed = False      # the out-of-rounds last request was made
         self._pending_edits = []
+        self._hands_pending = None
+        self._approved_background = None
         self._pending_context = None
         self._undo_batch = []
         self._show_pending = self._show_undo = False
@@ -3387,7 +3533,6 @@ class BunnyChat(QWidget):
         self._names_nudged = False       # a made-up 「name」 was pointed out once (2026-11-18)
         self._claim_nudged = False       # 「写好了」 with nothing written was pointed out once (2026-11-20)
         self._log_mark = len(self.action_log)    # this question's receipts start here
-        self._thin_nudged = False        # a how-to that stopped at step one was pointed out once
         self._web_calls = 0              # web_search / read_page for this question
         if self.shot_label.isVisible():
             self.shot_label.hide()
@@ -3437,7 +3582,11 @@ class BunnyChat(QWidget):
     def _start_worker(self, messages, lookup: str = '', **extra):
         generation = self._generation
         from .bunny_tools import edit_context
-        from . import bunny_context
+        from . import bunny_context,bunny_progress
+        tracker=getattr(self,'_progress',None)
+        if tracker and (tracker.calls>=bunny_progress.LIMIT or tracker.left()<=0):
+            bunny_progress.status(self,'这题我想太久了，先停在这。')
+            return
         self._request_context = edit_context(self.window_)
         # 2026-11-22: a long task's older rounds fold into a progress note; the request stays bounded.
         start = getattr(self, '_question_at', -1)
@@ -3453,13 +3602,34 @@ class BunnyChat(QWidget):
                 QTimer.singleShot(0, self, lambda g=generation: g == self._generation and self._finish_subtask())
                 return
             sub.requests += 1
-            sub.sent_chars += bunny_context.size(messages)
+            sub.sent_chars += bunny_context.talk_size(messages)
             self._sub_status = sub.status()
-        extra.setdefault('effort', 'max' if getattr(self, '_escalated', False) else self.reasoning)
+        extra.setdefault('effort', 'max' if getattr(self, '_escalated', False) else route_effort(self.reasoning, self._question))
         from .bunny_report import project_job_id
+        if sub is None:
+            extra['session'] = getattr(self, '_native_session', None)
+            if extra['session'] and len(messages) >= 2 and messages[-2].get('role') == 'assistant' and (
+                    len(messages) > start + 2 and messages[-1].get('role') == 'user'):
+                extra['session'].remember(messages[-2].get('content'))
         worker = BunnyChatWorker(self.settings, messages, lookup=lookup, ai_ready=self.ready,
                                  recognition_job_id=project_job_id(self.window_), **extra)
+        worker.auto_quick = self.reasoning=='auto' and extra['effort']=='low'
         self._worker = worker
+        self._spoken_prefix = []
+        self._stream_held = False
+        if sub is None:
+            worker.sentence.connect(lambda line,g=generation,w=worker:self._stream_sentence(g,w,line))
+        worker._clock = getattr(self,'_progress',None)
+        worker.stalled.connect(lambda g=generation:g==self._generation and
+                               bunny_progress.stalled(self))
+        worker.progress.connect(lambda text,g=generation: self._set_work_status(g,text))
+        background = extra.get('background')
+        approved = getattr(self, '_approved_background', None)
+        worker._hands_confirmed = bool(background and approved == (generation, background))
+        if worker._hands_confirmed:
+            self._approved_background = None
+        from .bunny_mcp import GuiCalls
+        worker._gui = GuiCalls(self, worker)
         _LIVE_WORKERS.add(worker)
         worker.answered.connect(lambda text, g=generation: self._answered(g, text))
         worker.failed.connect(lambda message, g=generation: self._failed(g, message))
@@ -3483,38 +3653,73 @@ class BunnyChat(QWidget):
 
     def _set_busy(self, busy: bool):
         self._worker = self._worker if busy else None
-        self.send_button.setEnabled(not busy)
+        self._waiting_tools = busy
+        self.send_button.setEnabled(True)
         self.cancel_button.setVisible(busy)
         if not busy:
             self.input.setFocus()
 
+    def _set_work_status(self,generation,text):
+        if self._generation==generation and self.busy:
+            self._work_status=text
+
+    def _stream_sentence(self,generation,worker,line):
+        from . import bunny_lines
+        if (generation != self._generation or worker is not self._worker or self._stream_held
+                or self._progress.queued or len(self._spoken_prefix)+self._progress.bubbles>=2):
+            return
+        if line in self._spoken_prefix:              # the second try of one answer starts with the same words
+            return
+        if line in self._progress.tool_lines or not bunny_lines.safe(self,line):
+            self._stream_held=True
+            return
+        if not self._spoken_prefix:
+            self.say(bunny_persona.BunnyReply(lines=[line]))
+        else:
+            self._pending.append(line)
+            self._line_total += 1
+            if not self.typer.running and not self._click_lines:
+                self._next_line()
+        self._spoken_prefix.append(line)
+
     def _answered(self, generation: int, text: str):
         if generation != self._generation:
+            return
+        from . import bunny_progress
+        if bunny_progress.redirect(self):
             return
         reply = bunny_persona.parse_reply(text, self.keys, pending_edits=bool(self._pending_edits))
         if getattr(self, '_sub', None) is not None:
             self._sub_answered(reply, text)
             return
-        if not reply.structured and not getattr(self, '_format_retried', False):
+        from . import bunny_lines
+        prefix = getattr(self,'_spoken_prefix',[])
+        if self._progress.bubbles:
+            reply.lines=[s for s in reply.lines if s not in self._progress.tool_lines]
+        if not reply.tools and any(bunny_lines.guide_promise(line) for line in reply.lines):
+            from . import bunny_permissions,bunny_tools
+            reply=bunny_persona.BunnyReply(lines=[bunny_permissions.refusal(
+                bunny_tools.TOOLS['open_page'],bunny_permissions.load())])
+        if not prefix and not reply.structured and not getattr(self, '_format_retried', False):
             # Plain text instead of the JSON object: whatever she meant to do never ran. Ask once more.
             self._format_retried = True
             self._turn_messages = [*self._turn_messages, *bunny_persona.format_retry_messages(text)]
             self._start_worker(self._turn_messages)
             return
-        if (not getattr(self, '_promise_nudged', False)
-                and bunny_persona.promised_without_doing(getattr(self, '_question', ''), reply)):
+        if (not prefix and not getattr(self, '_promise_nudged', False)
+                and bunny_lines.promise(getattr(self, '_question', ''),reply)):
             # 2026-11-17 eval: she said "我先去打开…" and asked for no tool; once per question, ask again.
             self._promise_nudged = True
             self._turn_messages = [*self._turn_messages, *bunny_persona.promise_retry_messages(text)]
             self._start_worker(self._turn_messages)
             return
-        if (not getattr(self, '_thin_nudged', False)
-                and bunny_persona.thin_how_to(getattr(self, '_question', ''), reply)):
-            self._thin_nudged = True
-            self._turn_messages = [*self._turn_messages, *bunny_persona.thin_retry_messages(text)]
+        if (not prefix and getattr(self._native_session,'disabled',False) and not self._thin_nudged
+                and bunny_persona.thin_how_to(self._question,reply)):
+            self._thin_nudged=True
+            self._turn_messages=[*self._turn_messages,*bunny_persona.thin_retry_messages(text)]
             self._start_worker(self._turn_messages)
             return
-        if not getattr(self, '_names_nudged', False) and not reply.tools and reply.structured:
+        if not prefix and not getattr(self, '_names_nudged', False) and not reply.tools and reply.structured:
             # 2026-11-18: a 「name」 that is nowhere in what she was given is made up; once, ask again.
             given = '\n'.join(str(message.get('content') or '') if isinstance(message.get('content'), str)
                               else json.dumps(message.get('content'), ensure_ascii=False)
@@ -3525,17 +3730,17 @@ class BunnyChat(QWidget):
                 self._turn_messages = [*self._turn_messages, *bunny_persona.names_retry_messages(text, made_up)]
                 self._start_worker(self._turn_messages)
                 return
-        if reply.structured and bunny_persona.unbacked_claim(
-                reply, self.action_log[getattr(self, '_log_mark', 0):], self._pending_edits):
+        if not reply.tools and bunny_lines.unsupported(self,reply):
             # 2026-11-20 (live run): 「脚本写好了，已经存进我的改动」 without any writing tool: once, ask again.
-            if not getattr(self, '_claim_nudged', False):
+            if not prefix and not getattr(self, '_claim_nudged', False):
                 self._claim_nudged = True
                 self._turn_messages = [*self._turn_messages, *bunny_persona.claim_retry_messages(text)]
                 self._start_worker(self._turn_messages)
                 return
-            receipts = self.action_log[getattr(self, '_log_mark', 0):]
-            reply = bunny_persona.BunnyReply(lines=['操作尚未核验完成。'], detail=tuple(receipts), mood='sorry')
-        if (reply.think_harder and self.reasoning != 'off' and not getattr(self, '_escalated', False)
+            reply = bunny_persona.BunnyReply(lines=[*prefix, '核对过的在下面，别的我还没确认。' if self._progress.completed
+                                                   else '这一步我还没核对完，先别当它做好了。'],
+                                            detail=tuple(self._progress.completed), mood='sorry')
+        if (not prefix and reply.think_harder and self.reasoning == 'auto' and not getattr(self, '_escalated', False)
                 and self._time_left() > self._time_budget() / 2):
             # She judged this one hard: the same question again with the deepest thinking (once).
             self._escalated = True
@@ -3543,16 +3748,65 @@ class BunnyChat(QWidget):
                 self.mascot.play('think')
             self._start_worker(self._turn_messages)
             return
+        if not reply.tools and self._progress.steps:
+            reply.steps = None
+            if self._progress.completed and not self._progress.failed:
+                reply.lines = reply.lines[:2]
         turn = self._reply_turn(reply)
+        if getattr(self, '_native_session', None):
+            self._native_session.remember(turn['content'])
         self._history.append(turn)
         self._note_mood(reply)
         from .bunny_tools import TOOLS, edit_context
-        if (any(TOOLS[name].acts or TOOLS[name].edit for name, _args in reply.tools)
-                and self._request_context != edit_context(self.window_)):
+        current_context = edit_context(self.window_) if reply.tools else self._request_context
+        # A playback-driven selection change does not retarget a numbered request.
+        explicit = all(n in ('edit_cue','replace_text','shift_timing','apply_style','select_cue')
+                       and type(a.get('number')) is int for n,a in reply.tools)
+        changed = self._request_context!=current_context
+        if changed and explicit:
+            changed = (self._request_context[:2]!=current_context[:2] or self._request_context[3:]!=current_context[3:])
+        if changed and any(TOOLS[name].acts or TOOLS[name].edit or name=='local_mcp' for name, _ in reply.tools):
             self._set_busy(False)
             self.say(bunny_persona.BunnyReply(lines=['等待回答时工程、选中字幕、设置或术语库变了，请重新告诉兔白要操作什么。'], mood='sorry'))
             return
+        if reply.tools:
+            if prefix:
+                self._progress.tool_lines.update(prefix)
+                self._progress.bubbles+=len(prefix)
+            elif (reply.lines and self._progress.bubbles<2 and self._native_session.turns and
+                  bunny_lines.safe(self,reply.lines[0],tool=True)):
+                self.say(bunny_persona.BunnyReply(lines=[reply.lines[0][:90]]))
+                self._progress.tool_lines.add(reply.lines[0][:90])
+                self._progress.bubbles+=1
+            if prefix or self._progress.bubbles:
+                self.reveal_all()
+                self._show_thinking()
+        for name, args in reply.tools:
+            if name == 'huazi':
+                from . import bunny_huazi
+                bunny_huazi.start(self, args.get('action', 'plan'))
+                return
+        if self._progress.draft and not reply.tools:
+            from .bunny_hands import review
+            review(self,reply,turn)
+            return
         if reply.tools and getattr(self, '_tool_rounds', 0) < self._round_limit() and self._time_left() > 0:
+            unique=[]
+            seen=set(self._progress.done_keys)
+            saved=bunny_progress.saved_already(self._progress,self.window_,reply.tools)
+            for n,a in reply.tools:
+                if (n,a) in saved:
+                    continue
+                ident=bunny_progress.key(n,a)
+                if ident in seen and (TOOLS[n].edit or TOOLS[n].paid or n in ('local_mcp','external_call','run_command')):
+                    continue
+                seen.add(ident)
+                unique.append((n,a))
+            if not unique:
+                self._tool_rounds += 1
+                self._continue_tool_turn(turn,['- '+n+'：这一步已有回执，不重复执行' for n,_ in reply.tools],[],[])
+                return
+            reply.tools=tuple(sorted(unique,key=lambda item:item[0]=='save_project'))
             self._run_tools(reply, turn)
             return
         if reply.tools and not getattr(self, '_rounds_closed', False):
@@ -3577,7 +3831,13 @@ class BunnyChat(QWidget):
         if self._undo_batch:
             self._last_undo, self._undo_batch = list(self._undo_batch), []
             self._show_undo = True
+        if prefix and reply.lines[:len(prefix)]==prefix:
+            self.reveal_all()
+            reply.lines=reply.lines[len(prefix):]
+            self._keep_prefix=prefix
         self.say(reply)
+        if not reply.lines and not self._pending:
+            self._reply_done()
         self._open_later()
         if not reply.suggest:
             self._fetch_suggestions(text)
@@ -3613,11 +3873,13 @@ class BunnyChat(QWidget):
     def _apply_agent_buttons(self):
         from .bunny_tools import pending_summary, pending_details
         if self._show_pending and self._pending_edits:
-            label = str(tr('帮我做：{what}')).format(what=pending_summary(self._pending_edits, self.window_))
-            self.do_button.setText(self.do_button.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight,
-                                                                         max(180, self.width()-90)))
+            review = getattr(self, '_hands_pending', None)
+            label = str(tr('帮我做：{what}')).format(what=review[3] if review else pending_summary(self._pending_edits, self.window_))
+            shown = str(tr('帮我做')) if review and len(self._pending_edits)>1 else label
+            self.do_button.setText(self.do_button.fontMetrics().elidedText(shown, Qt.TextElideMode.ElideRight,
+                                                                         max(160, self.width()-180)))
             self.do_button.setAccessibleName(label)
-            self.do_button.setToolTip(pending_details(self._pending_edits, self.window_))
+            self.do_button.setToolTip(review[3] if review else pending_details(self._pending_edits, self.window_))
             self.do_button.show()
         self.undo_button.setVisible(bool(self._show_undo and self._last_undo))
 
@@ -3631,6 +3893,12 @@ class BunnyChat(QWidget):
                 lines.append(said if len(said) <= 60 else said[:59] + '…')
         return lines[:3]
 
+    def _hands_record(self, record, receipt):
+        if record is not None:
+            self._undo_batch.append(record)
+        self.action_log.append(receipt)
+        self._log([receipt], [record] if record is not None else [])
+
     def _run_pending(self):
         """The user pressed 「帮我做」 on edits she proposed: they run now, one undo batch."""
         from . import bunny_permissions
@@ -3638,12 +3906,21 @@ class BunnyChat(QWidget):
         pending, self._pending_edits = list(self._pending_edits), []
         self._show_pending = False
         self.do_button.hide()
-        if self._pending_context != edit_context(self.window_):
+        review = getattr(self, '_hands_pending', None)
+        self._hands_pending = None
+        if self._pending_context != edit_context(self.window_) or (review and (
+                review[2] != bunny_permissions.load() or review[4] != self._generation or
+                tuple(pending) != review[0].tools)):
             self.say(bunny_persona.BunnyReply(lines=['工程、选中字幕、设置或术语库已经变了，请重新告诉兔白要改什么。'], mood='sorry'))
             return
         if self.mascot is not None:
             self.mascot.play('push')
             self.mascot.stick('wrench')
+        if review:
+            self._set_busy(True)
+            self._show_thinking()
+            self._run_tools(review[0], review[1], confirmed=True)
+            return
         result = run_turn(self.window_, pending, bunny_permissions.load(), confirmed=True)
         self.action_log.extend(result.receipts)
         self._log(result.receipts, result.undo, pressed=True)
@@ -3669,6 +3946,8 @@ class BunnyChat(QWidget):
             undone, why = 0, '原来的工程已经关闭，请在当前工程用 Ctrl+Z 检查修改。'
         if why:
             self.say(bunny_persona.BunnyReply(lines=[f'撤回了 {undone} 步，后面的兔白不敢动～', why], mood='sorry'))
+        elif any(getattr(record,'after_undo',None) for record in records):
+            self.say(bunny_persona.BunnyReply(lines=['工作台已撤销，磁盘上仍是上次保存的版本。']))
         else:
             self.say(bunny_persona.BunnyReply(lines=['都撤回去啦，跟兔白动手之前一样～'], mood='happy'))
         self._history.append({'role': 'user', 'content': f'（小兔纸按了「撤销兔白刚才做的」：撤回了 {undone} 步）'})
@@ -3779,23 +4058,16 @@ class BunnyChat(QWidget):
         User report: she "kept thinking" on a question she could not crack; rounds were bounded but a
         round at deep thinking takes minutes, so the user waited with nothing but dots.
         """
-        if getattr(self, '_sub', None) is not None or getattr(self, '_task_mode', False):
-            return QUESTION_SECONDS['task']
-        return QUESTION_SECONDS['ui' if getattr(self, '_ui_mode', False) else 'plain']
+        from .bunny_progress import SECONDS
+        return SECONDS
 
     def _time_left(self) -> float:
-        started = getattr(self, '_asked_at', None)
-        return self._time_budget() if started is None else self._time_budget() - (time.monotonic() - started)
+        progress=getattr(self,'_progress',None)
+        return progress.left() if progress else self._time_budget()
 
     def _round_limit(self) -> int:
-        from .bunny_harness_tools import TASK_ROUNDS
-        from .bunny_tools import MAX_ROUNDS
-        if getattr(self, '_sub', None) is not None:
-            return self._sub.max_rounds + 1          # its own bound is checked in _sub_answered
-        if getattr(self, '_task_mode', False):
-            return TASK_ROUNDS
-        # 2026-11-17 eval: "open settings, change X, save" with look → act → verify needs more than 5 rounds
-        return UI_ROUNDS if getattr(self, '_ui_mode', False) else MAX_ROUNDS
+        from .bunny_progress import LIMIT
+        return LIMIT
 
     def _web_budget(self, calls):
         """2026-11-16: at most WEB_PER_QUESTION web_search / read_page per question; (kept calls, receipts)."""
@@ -3810,13 +4082,27 @@ class BunnyChat(QWidget):
             kept.append((name, args))
         return kept, refused
 
-    def _run_tools(self, reply, turn):
+    def _run_tools(self, reply, turn, *, confirmed=False, prior_receipts=(), prior_images=()):
         """Agent step 1 (2026-11-15): her 🟢 tools run now; the receipts and the new moment go back to her."""
         from . import bunny_permissions
         from .bunny_tools import edit_context, run_turn, split_calls
-        self._tool_rounds = getattr(self, '_tool_rounds', 0) + 1
-        words = list(dict.fromkeys(TOOL_WORDS.get(name, '动手') for name, _args in reply.tools))
-        self._work_status = '正在' + '、'.join(words[:3]) if words else ''
+        from . import bunny_hands,bunny_progress
+        if not prior_receipts and not confirmed:
+            self._progress.executing = None
+            bunny_progress.plan_steps(self,reply.tools)
+        if not prior_receipts and not confirmed and getattr(self, '_sub', None) is None and bunny_hands.review(self,reply,turn):
+            return
+        if not prior_receipts:
+            self._progress.executing = reply.tools
+            self._tool_rounds = getattr(self, '_tool_rounds', 0) + 1
+        self._tool_started = time.monotonic()
+        words = list(dict.fromkeys(TOOL_WORDS.get(name, str(args.get('name') or name)[:30]) for name, args in reply.tools))
+        planned = bunny_progress.labels(self.window_,reply.tools)
+        if planned:
+            words = [v[2] for v in planned]
+        elif any(n=='local_mcp' for n,_ in reply.tools):
+            words = ['读取工作台']
+        self._work_status = '正在' + '、'.join(words[:3])[:48] if words else ''
         if any(name == 'start_task' for name, _args in reply.tools):
             self._task_mode = True                   # 2026-11-16: a bigger job, more rounds for this question
         if any(name in UI_TOOLS for name, _args in reply.tools):
@@ -3825,7 +4111,19 @@ class BunnyChat(QWidget):
         calls, web_refused = self._web_budget(reply.tools)
         web_refused += self._queue_subtasks([call for call in calls if call[0] == 'run_subtask'])
         calls = [call for call in calls if call[0] != 'run_subtask']
-        now, background = split_calls(calls, permissions)
+        # A later disk save must observe any earlier MCP edit, not race ahead of the worker.
+        rest = []
+        background_seen = False
+        for i,call in enumerate(calls):
+            if split_calls([call], None if confirmed else permissions)[1]:
+                background_seen = True
+            elif background_seen:
+                rest, calls = calls[i:], calls[:i]
+                break
+        now, background = split_calls(calls, None if confirmed else permissions)
+        if confirmed and background:
+            from copy import deepcopy
+            self._approved_background = self._generation, deepcopy(background)
         # 2026-11-16: at most MAX_SHOTS pictures per question (each one is sent to her AI).
         over, kept = 0, []
         for call in now:
@@ -3843,7 +4141,9 @@ class BunnyChat(QWidget):
         studio = self.window_.built_page('studio') if hasattr(self.window_, 'built_page') else None
         prior = getattr(studio, '_refine_task', None)
         prior_save = getattr(studio, '_bunny_formal_save', None)
-        result = run_turn(self.window_, now, permissions)
+        result = run_turn(self.window_, now, permissions, confirmed=confirmed)
+        from .bunny_ui_control import take_press
+        press = take_press(self.window_)
         result.receipts += [f'- look_screen()：没截。一轮只截一张、一题最多 {MAX_SHOTS} 张，照已经看到的回答'] * over
         result.receipts += web_refused
         images = result.images
@@ -3866,6 +4166,14 @@ class BunnyChat(QWidget):
             self._open_later(soon)
         self.action_log.extend(line for line in receipts)
         self._log([line for line in receipts if '还没做' not in line], result.undo)
+        receipts = [*prior_receipts, *receipts]
+        images = [*prior_images, *images]
+        if any('：没做成。' in line for line in receipts):
+            receipts.extend(f'- {n}：前一步失败，未执行' for n,_ in rest)
+            background, rest = [], []
+        if rest:
+            from .bunny_hands import continue_mixed
+            return continue_mixed(self,reply,turn,background,rest,receipts,images,confirmed)
         task = getattr(studio, '_refine_task', None)
         save = getattr(studio, '_bunny_formal_save', None)
         if save is not None and save is not prior_save and any(name == 'save_project' for name, _ in now):
@@ -3881,7 +4189,11 @@ class BunnyChat(QWidget):
                 if save['state'] == 'pending' and time.monotonic() < deadline:
                     QTimer.singleShot(250, self, after_save)
                     return
-                report = ('- save_project：正式保存完成。' if save['state'] == 'saved' else
+                verified = save['state'] == 'saved' and bunny_progress.saved_matches(studio)
+                if verified:
+                    from .bunny_readback import bind_save_undo
+                    bind_save_undo(studio,save,self._undo_batch)
+                report = ('- save_project：正式保存完成。' if verified else
                           '- save_project：没有确认保存成功。' + (save['error'] or '等待超时。'))
                 self.action_log.append(report)
                 self._continue_tool_turn(turn, [*receipts, report], background, images)
@@ -3914,22 +4226,28 @@ class BunnyChat(QWidget):
                     self.action_log.append(report)
                     self._continue_tool_turn(turn, [*receipts, report], background, images)
 
-                if (not task.cancelled and task.project is studio.project
-                        and getattr(studio.session, 'project_path', None) is not None
-                        and task.counts()['applied']):
-                    called = False
-                    def saved(_path, error):
-                        nonlocal called
-                        called = True
-                        if generation == self._generation:
-                            if error:
-                                receipts.append(f'- 保存工程失败：{error}')
-                            resume()
-                    if studio.project_controller.save(on_finished=saved) is not None or called:
-                        return
+                # A paid inference grant never grants a file write.
                 resume()
 
             QTimer.singleShot(0, self, after_refine)
+            return
+        if press is not None:                        # 2026-12-15: she re-opened the settings and saved twice
+            generation = self._generation
+
+            def after_press():
+                if generation != self._generation:
+                    return
+                if press.waiting():
+                    QTimer.singleShot(30, self, after_press)
+                    return
+                if press.accepted:
+                    if press.saves:
+                        self._progress.saved.add(press.place)
+                    last = max((i for i, line in enumerate(receipts) if line.startswith('- ui_press(')), default=-1)
+                    receipts[last] += press.outcome()
+                self._continue_tool_turn(turn, receipts, background, images)
+
+            QTimer.singleShot(0, self, after_press)
             return
         self._continue_tool_turn(turn, receipts, background, images)
 
@@ -3943,17 +4261,49 @@ class BunnyChat(QWidget):
                                 'rounds_closed': getattr(self, '_rounds_closed', False)}
             self._start_next_subtask()
             return
-        state_text = bunny_persona.format_state(app_state(self.window_, self.ready))
+        from .bunny_native import state_delta
+        state_text = ''
+        if not any(isinstance(item, tuple) and item[0] == 'local_mcp' for item in background):
+            current = app_state(self.window_, self.ready)
+            state_text = state_delta(getattr(self, '_last_tool_state', {}), current)
+            self._last_tool_state = current
+        told = getattr(getattr(self, '_progress', None), 'tool_lines', ())
+        if told and getattr(self, '_sub', None) is None:
+            state_text += '\n你这一题已经说过、对方也看到了：' + ' / '.join(sorted(told)) + '。接着往下说，不要换个说法再讲一遍。'
+        if background and getattr(self,'_sub',None) is None and any(
+                isinstance(item,tuple) and item[0] in ('local_mcp','external_call') or
+                bool(receipts) and self._undo_batch for item in background):
+            from .bunny_hands import continue_mixed
+            approved = getattr(self,'_approved_background',None)==(self._generation,background)
+            return continue_mixed(self,None,turn,background,[],receipts,images,approved)
         if background:
             # The slow reads run on the worker beside the next request; it hands back one result turn.
             self._turn_messages = [*self._turn_messages, turn]
             self._start_worker(self._turn_messages, receipts=receipts, background=background, state_text=state_text,
                                images=images)
             return
+        if getattr(self, '_native_session', None) is not None:
+            self._native_session.receipts = list(receipts)
+        from .bunny_progress import FAIL
+        if any(FAIL.search(r) for r in receipts):
+            state_text += '\n有步骤失败。核对已做的部分，只对失败步骤换一种合法做法，不能绕过权限。'
         result = bunny_persona.tool_results_message(receipts, state_text)
         if getattr(self, '_sub', None) is None:      # a subtask's rounds stay out of the saved chat
             self._history.append(result)
         self._turn_messages = [*self._turn_messages, turn, result]
+        from . import bunny_progress
+        if getattr(self,'_progress',None) and not getattr(self,'_sub',None):
+            import json
+            payload = json.loads(turn['content'])
+            calls = getattr(self._progress,'executing',None) or [
+                (item['name'],item.get('args',{})) for item in payload.get('tools',[])]
+            self._progress.executing = None
+            bunny_progress.confirm_steps(self,calls,receipts)
+            if bunny_progress.redirect(self):
+                return
+            if not self._progress.observe(receipts,repr(current)):
+                bunny_progress.stalled(self)
+                return
         from .bunny_vision import with_images
         # The picture goes with this one request; later rounds and the saved chat keep only the words.
         self._start_worker([*self._turn_messages[:-1], with_images(result, images)] if images else self._turn_messages)
@@ -4007,11 +4357,21 @@ class BunnyChat(QWidget):
             self._sub.stopped = 'AI 请求失败：' + ' '.join(str(message).split())[:60]
             self._finish_subtask()
             return
+        progress = getattr(self, '_progress', None)
+        from .bunny_native import BAD_CALL_SAID
+        if progress and progress.completed:
+            from . import bunny_progress
+            bunny_progress.status(self, '后面那步我没弄对，先停在这。' if message == BAD_CALL_SAID else
+                                  '后面的请求没接通，我没再往下做。')
+            return
         self._set_busy(False)
         if self._undo_batch:
             self._last_undo, self._undo_batch = list(self._undo_batch), []
             self._show_undo = True
         del self._history[getattr(self, '_turn_start', len(self._history)):]   # the whole unanswered question
+        if message == BAD_CALL_SAID:                 # her AI answered; only the step was wrong
+            self.say(bunny_persona.BunnyReply(lines=[message], mood='sorry'))
+            return
         short = message if len(message) <= 60 else message[:59] + '…'
         self.say(bunny_persona.BunnyReply(lines=['呜哇，兔白没连上 AI 脑袋……', short or '等一下再问问看？'],
                                           offer_open='text_ai' if 'text_ai' in self.keys else '', mood='sorry'))
@@ -4054,7 +4414,7 @@ class BunnyChat(QWidget):
                 item.widget().deleteLater()
         # 2026-11-17 (user): after every answer, like a galgame's choices — they stay beside 「帮我做」 /
         # 「带我去」 too; typing her anything else in the input works as always.
-        shown = [] if (self.busy or self._pending or not self.ready) else (
+        shown = [] if (self.busy or self._pending or self._pending_edits or not self.ready) else (
             list(getattr(self, '_ai_suggest', ())) or suggestions(self.window_))
         for words in shown:
             value = str(tr(words))
@@ -4227,6 +4587,12 @@ class BunnyChat(QWidget):
         self._transient_rows = set()
         self._persist_current = True
         self._history = history_from(items)
+        if getattr(self, '_progress', None):
+            self._progress.cue_anchor = None
+        self._hands_pending = None
+        self._native_traces = {}
+        self._native_puppets = None
+        self._huazi = None
         self._tricked = False                        # a new chat: the cat-girl act works once more
         self._uneasy = 0
         self._since_meme = bunny_persona.MEME_GAP
@@ -4269,9 +4635,8 @@ class BunnyChat(QWidget):
         self._asked = False
         self._answer_shown_at = None                 # no answer on screen to keep any more
         self._generation += 1                        # an answer still on its way is ignored
-        if self._worker is not None:
-            self._worker.requestInterruption()
-            self._set_busy(False)
+        if self.busy:
+            self._cancel_reply()
         self.typer.stop()
         self._clear_thinking()
         key = self._project_key()
@@ -4296,15 +4661,18 @@ class BunnyChat(QWidget):
         self.input.end(False)
 
     def close_chat(self):
+        if self.isVisible():
+            from . import bunny_events, bunny_visibility_motion as motion
+            if not bunny_events.auto_visible(self.window_):
+                motion.depart(self.window_, self.mascot)
         self._remove_resident_still()
         if self._report_attachment is not None:
             self._report_attachment.set()
             self._report_attachment = None
         self._save_chat()
         self._generation += 1
-        if self._worker is not None:
-            self._worker.requestInterruption()
-            self._worker = None
+        if self.busy:
+            self._cancel_reply()
         self.typer.stop()
         self._think.stop()
         self._beat.stop()
@@ -4442,6 +4810,12 @@ def _publish_resident(window, chat, started, on_ready=None):
     chat._startup_steps = None
     if started:
         window._bunny_chat = chat
+        chat._resident_suppressed = False
+        chat._sync_owner_visibility()
+        # The project may have opened and closed between the two undock yields.
+        if (chat.collapsed and not chat._owner_suspended and chat.puck is not None
+                and not chat.puck.docked and not chat.puck.carrier.isVisible()):
+            chat.puck.resume()
         if chat._initial_mode_steps is not None:
             QTimer.singleShot(0, chat, chat._advance_initial_mode)
         from ..design import frame_clock
@@ -4462,6 +4836,8 @@ def _advance_resident(window, chat, on_ready):
     began = time.perf_counter()
     try:
         next(chat._startup_steps)
+        if getattr(chat, '_resident_suppressed', False) and chat.puck is not None:
+            chat.puck.carrier.hide()
     except StopIteration as ready:
         _publish_resident(window, chat, ready.value, on_ready)
         return
@@ -4503,14 +4879,19 @@ def show_bunny(window, *, defer_panel=False, on_ready=None) -> BunnyChat | None:
     requested = time.perf_counter()
     chat = BunnyChat(window, defer_panel=defer_panel)
     chat._resident_requested_at = requested
+    from . import bunny_events
+    chat._resident_suppressed = not bunny_events.auto_visible(window)
     if defer_panel:
         page = window.pages.currentWidget() if hasattr(window, 'pages') else None
-        if page is not None and page.isVisible():
+        if not chat._resident_suppressed and page is not None and page.isVisible():
             from . import ui_zoom
             from ..design.bunny_mascot import ResidentStill
             picture = chat._resident_still = ResidentStill(window, page, ui_zoom.px(chat.MASCOT_HEIGHT),
                                                           ui_zoom.px(chat.MARGIN), requested)
             if not picture.art.isNull():
+                from .bunny_visibility_motion import enabled
+                if enabled():
+                    picture.start_entrance(ui_zoom.px(18))
                 picture.show()
                 picture.raise_()
         chat._resident_ready_callback = on_ready
@@ -4522,6 +4903,8 @@ def show_bunny(window, *, defer_panel=False, on_ready=None) -> BunnyChat | None:
 
 def open_bunny_chat(window) -> BunnyChat:
     """Bring 兔白's chat up over ``window`` (the one already open, if any)."""
+    from . import bunny_visibility_motion as motion
+    motion.cancel(window)
     chat = getattr(window, '_bunny_chat', None)
     if chat is None and window.__dict__.get('_bunny_chat_pending') is not None:
         chat = show_bunny(window)
@@ -4542,7 +4925,11 @@ def open_bunny_chat(window) -> BunnyChat:
             pass
     chat = BunnyChat(window)
     window._bunny_chat = chat
+    motion.arrive(window, chat.mascot)
     chat.open()
+    resident = getattr(window, '_bunny_resident', None)
+    if resident is not None:
+        resident.sync()
     return chat
 
 

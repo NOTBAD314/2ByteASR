@@ -14,6 +14,7 @@ def scope(command):
         from ..timeline.caption_copy_command import PasteCaptionsCommand
     from ..timeline.managed_caption_splice import ManagedSplice,ManagedIntervals
     from ..timeline.managed_caption_split import CaptionSplitCommand
+    from ..timeline.studio_commands import SetCuesPresentationCommand
     cls = type(command)
     state, meta = 'studio_state','generation_metadata'
     paths = {(state,'current_issue_legacy_inputs')}
@@ -23,6 +24,19 @@ def scope(command):
         ids, fields = own()
         paths.update(fields)
         return set(ids), {path for path in paths if not any(path[:i] in paths for i in range(1,len(path)))}
+    if cls.__module__.endswith('.source_selection'):
+        from ..timeline.source_selection import SourceInsertCommand
+        # First-track and primary-clock edits still use full capture.
+        if (cls is SourceInsertCommand and command.caption_after is None
+                and command.before[3] == command.after[3]):
+            # Transaction validation also normalizes the media assets.
+            paths.update({('media_pool',), ('video_tracks',), ('audio_tracks',), ('av_track_groups',)})
+            return set(), paths
+    if cls is SetCuesPresentationCommand and len(command.before) < 128:
+        # This command edits only the named cues and the shared style tables.
+        # Own the IDs before QUndoStack can merge and clear the incoming command.
+        paths.update({('styles',), ('effects',), ('style_recipes',)})
+        return set(command.before), paths
     if cls is SetCueFieldsCommand:
         ids = {command.source_cue_id}
     elif cls.__name__ == 'ManualTranslationCommand':

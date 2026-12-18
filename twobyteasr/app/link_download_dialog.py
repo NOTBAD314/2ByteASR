@@ -711,7 +711,9 @@ class LinkDownloadDialog(QDialog):
         install_themed_icon(self.details_toggle, "fa5s.chevron-up" if shown else "fa5s.chevron-down", "accent")
 
     def _update_add_text(self, *_):
-        bind_text(self.add_button, "下载并导入" if self.auto_import.isChecked() else "开始下载")
+        pooled = self.controller.context()["project_id"]      # with a project open the file goes to 素材 anyway
+        bind_text(self.add_button, "下载并导入" if self.auto_import.isChecked() else "下载到素材" if pooled else "开始下载")
+        self.auto_import.setToolTip(tr("不勾选时只进素材，不动时间轴") if pooled else "")
 
     def _url_changed(self, text):
         self._auto_parse.stop()

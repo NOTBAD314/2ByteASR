@@ -25,10 +25,11 @@ V3_CONCEPT_RULES = """
 DesignSpec V3：design.visual_contract_version=3，保留metaphor/silhouette/hierarchy/font/colors/material/rhythm/forbidden/content_relevance，
 并给出canvas_transparent、local_backplate、text_fill_layers、gradient_stops、outline_layers、shadow_layers、
 material_stack、palette_roles、motif_asset、asset_source、asset_min_display_size、composition_silhouette、semantic_integration、motion_beats、safe_area。
-透明画布允许、且本次要求字幕簇的局部冰雪底板。text_fill_layers明确渐变，gradient_stops引用颜色职责；至少两层非单黑描边。
+按明确需求保留局部冰雪底板与材质。无框可填 local_backplate={"enabled":false}、material_stack=[]，描边按需。
+纯色可填 text_fill_layers=[{"kind":"solid","role":"颜色职责"}]、gradient_stops=[]。渐变实际引用颜色职责。
 角色仅在有清楚可辨的合格PNG/WebP时使用。图像工具404/超时/不可用后，记录实际错误，motif_asset=null、asset_source.kind=omitted，立即生成无角色方案，不阻断排版、底板、材质和构图。
 不得用inline SVG、CSS图形、emoji、抽象白块代替关键吉祥物，不允许捏造资产路径或已通过的视觉检查。
-三稿轮廓、底板、主题元素、字体材质和密度不同；同句同背景同1920x1080及底部安全区。无角色稿不保留空的角色占位区。
+三稿构图各有辨识度；同句同背景同1920x1080及底部安全区。无角色稿不保留空的角色占位区。
 motion_beats此时只写动作隐喻说明，禁止MotionSpec、GSAP代码或任何动画。输出结构化设计，不输出HTML。
 """
 
@@ -65,25 +66,36 @@ def validate_design_spec(spec):
     def role_in(layer):
         if not isinstance(layer, dict) or layer.get("role") not in roles:
             raise DesignSpecError("视觉图层必须引用palette_roles中的角色")
+    plate = spec["local_backplate"]
+    if not isinstance(plate, dict) or type(plate.get("enabled")) is not bool:
+        raise DesignSpecError("local_backplate.enabled需要布尔值")
+    framed = plate["enabled"]
+    if not framed and (plate.get("structure") or spec["material_stack"]):
+        raise DesignSpecError("本设计已指定局部冰雪底板结构或材质，不能仅关闭开关")
     stops = spec["gradient_stops"]
-    if not isinstance(stops, list) or not 2 <= len(stops) <= 5:
+    if not isinstance(stops, list) or (stops and not 2 <= len(stops) <= 5):
         raise DesignSpecError("文字渐变至少需要两个gradient_stops")
     positions = []
     for stop in stops:
         role_in(stop)
         positions.append(_number(stop.get("offset"), 0, 1, "gradient_stops.offset"))
-    if positions != sorted(positions) or positions[0] != 0 or positions[-1] != 1 or len({roles[x["role"]].lower() for x in stops}) < 2:
+    if stops and (positions != sorted(positions) or positions[0] != 0 or positions[-1] != 1
+                  or len({roles[x["role"]].lower() for x in stops}) < 2):
         raise DesignSpecError("gradient_stops必须从0到1按顺序且包含不同颜色，不能以纯色冒充渐变")
     fills = spec["text_fill_layers"]
     if not isinstance(fills, list) or not 1 <= len(fills) <= 3:
         raise DesignSpecError("text_fill_layers需要1–3层")
     for fill in fills:
-        if not isinstance(fill,dict) or fill.get("kind") != "linear_gradient" or fill.get("stops") != "gradient_stops":
-            raise DesignSpecError("文字填充必须实际引用gradient_stops")
-        _number(fill.get("angle"), 0, 360, "fill.angle")
+        if isinstance(fill,dict) and fill.get("kind") == "solid" and not stops and not fill.get("stops"):
+            role_in(fill)
+        elif (isinstance(fill,dict) and fill.get("kind") == "linear_gradient"
+              and fill.get("stops") == "gradient_stops" and stops):
+            _number(fill.get("angle"), 0, 360, "fill.angle")
+        else:
+            raise DesignSpecError("渐变填充必须实际引用gradient_stops，纯色填充需清空色标")
         _number(fill.get("opacity", 1), 0.1, 1, "fill.opacity")
     outlines = spec["outline_layers"]
-    if not isinstance(outlines, list) or not 2 <= len(outlines) <= 4:
+    if not isinstance(outlines, list) or not (2 if framed else 0) <= len(outlines) <= 4:
         raise DesignSpecError("必须使用2–4层边缘，不能只有单层纯黑描边")
     widths = []
     for layer in outlines:
@@ -91,7 +103,7 @@ def validate_design_spec(spec):
         widths.append(_number(layer.get("width"), .5, 16, "outline.width"))
     if widths != sorted(widths, reverse=True) or len(set(widths)) != len(widths):
         raise DesignSpecError("描边按外到内递减，否则后层会覆盖前层")
-    if len({roles[x["role"]].lower() for x in outlines}) < 2:
+    if len(outlines) > 1 and len({roles[x["role"]].lower() for x in outlines}) < 2:
         raise DesignSpecError("多层边缘必须有不同色阶")
     if not isinstance(spec["shadow_layers"], list) or len(spec["shadow_layers"]) > 2:
         raise DesignSpecError("shadow_layers最多2层")
@@ -99,16 +111,14 @@ def validate_design_spec(spec):
         role_in(shadow)
         for key, lo, hi in (("x",-12,12),("y",-12,12),("blur",0,16),("opacity",0,1)):
             _number(shadow.get(key),lo,hi,"shadow."+key)
-    plate = spec["local_backplate"]
-    if not isinstance(plate, dict) or plate.get("enabled") is not True:
-        raise DesignSpecError("本设计需要围绕字幕簇的局部冰雪底板")
-    for key in ("role", "edge_role"):
-        role_in({"role":plate.get(key)})
-    if plate.get("structure") not in {"ice-ledge", "split-slab", "snow-crest", "glacier-window", "frost-ticket"}:
-        raise DesignSpecError("local_backplate.structure不受支持")
+    if framed:
+        for key in ("role", "edge_role"):
+            role_in({"role":plate.get(key)})
+        if plate.get("structure") not in {"ice-ledge", "split-slab", "snow-crest", "glacier-window", "frost-ticket"}:
+            raise DesignSpecError("local_backplate.structure不受支持")
     materials = spec["material_stack"]
-    if not isinstance(materials, list) or not 1 <= len(materials) <= 3:
-        raise DesignSpecError("material_stack需要1–3层")
+    if not isinstance(materials, list) or len(materials) > 3:
+        raise DesignSpecError("material_stack最多3层")
     for layer in materials:
         role_in(layer)
         if layer.get("kind") not in {"frost_grain", "ice_strata", "etched_lines"}:
@@ -118,13 +128,13 @@ def validate_design_spec(spec):
     if not isinstance(layout,dict) or layout.get("motif_position") not in {"left", "right", "center", "none"} or not layout.get("description"):
         raise DesignSpecError("composition_silhouette需要轮廓说明和熊的位置")
     _number(layout.get("width"), 700, 1500, "silhouette.width")
-    _number(layout.get("font_size"), 60, 100, "silhouette.font_size")
+    _number(layout.get("font_size"), 32, 100, "silhouette.font_size")
     size = spec["asset_min_display_size"]
     if not isinstance(size,dict):
         raise DesignSpecError("asset_min_display_size需要width和height")
     _number(size.get("width"),140,240,"asset_min_display_size.width")
     _number(size.get("height"),140,198,"asset_min_display_size.height")
-    if layout["motif_position"] == "center" and size["height"] + layout["font_size"]*1.03 + max(widths)/2 > 216:
+    if layout["motif_position"] == "center" and size["height"] + layout["font_size"]*1.03 + max(widths, default=0)/2 > 216:
         raise DesignSpecError("中央熊与正文的实际尺寸超出216px底部安全区")
     safe = spec["safe_area"]
     if not isinstance(safe,dict) or safe.get("canvas") != [1920,1080]:
@@ -198,23 +208,28 @@ def compile_static_html(spec, text, *, asset_root, background_data=""):
         raise DesignSpecError("font_family必须是已注入的本地字体")
     if background_data and not re.fullmatch(r"data:image/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+",background_data):
         raise DesignSpecError("背景必须为调用者冻结的本地图像数据")
-    aliases={'ice_white':spec['gradient_stops'][0]['role'],'ice_blue':spec['gradient_stops'][-1]['role'],
-             'blue_grey':spec['local_backplate']['edge_role'],'deep_blue':spec['local_backplate']['role'],
-             'glacier':spec['gradient_stops'][-1]['role']}
+    plate = spec["local_backplate"]
+    endpoints = spec["gradient_stops"] or spec["text_fill_layers"]
+    aliases={'ice_white':endpoints[0]['role'], 'ice_blue':endpoints[-1]['role'],
+             'blue_grey':plate.get('edge_role') if plate['enabled'] else '',
+             'deep_blue':plate.get('role') if plate['enabled'] else '', 'glacier':endpoints[-1]['role']}
     def color(role): return spec["palette_roles"].get(role,spec['palette_roles'].get(aliases.get(role,''),next(iter(spec['palette_roles'].values()))))
     def rgba(role,opacity):
         rgb = color(role)
         return f"rgba({int(rgb[1:3],16)},{int(rgb[3:5],16)},{int(rgb[5:7],16)},{opacity})"
     stops = ",".join(f"{color(s['role'])} {s['offset']*100:g}%" for s in spec["gradient_stops"])
-    plate = spec["local_backplate"]
     layout = spec["composition_silhouette"]
-    shape = plate["structure"]
+    shape = plate["structure"] if plate["enabled"] else "unframed"
     shadows = ",".join(f"{s['x']}px {s['y']}px {s['blur']}px {rgba(s['role'],s['opacity'])}" for s in spec["shadow_layers"]) or "none"
     layers=[]
     for index, layer in enumerate(spec["outline_layers"]):
         layers.append(f'<span class="v3-letter outline" aria-hidden="true" style="-webkit-text-stroke:{layer["width"]}px {color(layer["role"])};color:{color(layer["role"])};text-shadow:{shadows if index==0 else "none"}">{escape(text)}</span>')
-    for layer in spec["text_fill_layers"]:
-        layers.append(f'<span class="v3-letter fill" style="background-image:linear-gradient({layer["angle"]}deg,{stops});opacity:{layer.get("opacity",1)}">{escape(text)}</span>')
+    for index, layer in enumerate(spec["text_fill_layers"]):
+        fill = (f"color:{color(layer['role'])}" if layer['kind'] == 'solid' else
+                f"background-image:linear-gradient({layer['angle']}deg,{stops})")
+        if not spec['outline_layers'] and index == 0:
+            fill += f";text-shadow:{shadows}"
+        layers.append(f'<span class="v3-letter fill" style="{fill};opacity:{layer.get("opacity",1)}">{escape(text)}</span>')
     materials=[]
     for layer in spec["material_stack"]:
         c=rgba(layer["role"],layer["opacity"])
@@ -251,17 +266,21 @@ def compile_static_html(spec, text, *, asset_root, background_data=""):
 .frost-ticket .edge-rail{{left:239px;right:65px;top:79px;height:3px;background:linear-gradient(90deg,{color('blue_grey')} 0 35%,transparent 35% 38%,{color('blue_grey')} 38% 100%)}}
 .frost-ticket .joint-right{{right:42px;bottom:25px;width:43px;height:11px;background:repeating-linear-gradient(90deg,{color('deep_blue')} 0 2px,transparent 2px 5px)}}
 '''
+    plate_markup = f"""<div class="v3-backplate">{''.join(materials)}</div>{decoration}""" if plate['enabled'] else ''
+    plate_css = f""".v3-backplate{{position:absolute;inset:74px 0 0;background:linear-gradient(150deg,{color(plate['edge_role'])},{color(plate['role'])} 35%,{color(plate['role'])} 75%,{color(plate['edge_role'])});border:3px solid {color(plate['edge_role'])};box-shadow:0 4px 0 {color(plate['role'])};overflow:hidden}}
+.ice-ledge .v3-backplate{{clip-path:polygon(2% 0,98% 0,100% 16%,98% 88%,86% 100%,8% 94%,0 77%,0 12%)}}
+.split-slab .v3-backplate{{clip-path:polygon(3% 0,90% 0,94% 15%,100% 15%,97% 91%,58% 100%,55% 91%,0 100%)}}
+.snow-crest .v3-backplate{{inset:82px 8% 0;clip-path:polygon(0 8%,18% 8%,23% 0,77% 0,82% 8%,100% 8%,96% 84%,50% 100%,4% 84%)}}
+.v3-material{{position:absolute;inset:0;pointer-events:none}}""" if plate['enabled'] else ''
+    if not plate['enabled']:
+        extra_css = '.without-motif .v3-type{left:0;right:0;top:97px}'
     return f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>{escape(spec.get("name","V3 static"))}</title>
 <style>{font_css}
 html,body{{margin:0;width:1920px;height:1080px;overflow:hidden;background:transparent}}
 .frame{{position:relative;width:1920px;height:1080px;{variables}}}.game{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}}
 .subtitle-placement{{position:absolute;left:96px;top:810px;width:1728px;height:216px}}
 .v3-cluster{{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:{layout['width']}px;height:216px}}
-.v3-backplate{{position:absolute;inset:74px 0 0;background:linear-gradient(150deg,{color(plate['edge_role'])},{color(plate['role'])} 35%,{color(plate['role'])} 75%,{color(plate['edge_role'])});border:3px solid {color(plate['edge_role'])};box-shadow:0 4px 0 {color(plate['role'])};overflow:hidden}}
-.ice-ledge .v3-backplate{{clip-path:polygon(2% 0,98% 0,100% 16%,98% 88%,86% 100%,8% 94%,0 77%,0 12%)}}
-.split-slab .v3-backplate{{clip-path:polygon(3% 0,90% 0,94% 15%,100% 15%,97% 91%,58% 100%,55% 91%,0 100%)}}
-.snow-crest .v3-backplate{{inset:82px 8% 0;clip-path:polygon(0 8%,18% 8%,23% 0,77% 0,82% 8%,100% 8%,96% 84%,50% 100%,4% 84%)}}
-.v3-material{{position:absolute;inset:0;pointer-events:none}}.v3-type{{position:absolute;top:96px;left:220px;right:36px;display:grid}}
+{plate_css}.v3-type{{position:absolute;top:96px;left:220px;right:36px;display:grid}}
 .v3-letter{{grid-area:1/1;font:900 {layout['font_size']}px/1.03 "{family}";text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:.015em}}
 .fill{{background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-stroke:0;text-shadow:none}}
 .v3-motif{{position:absolute;bottom:12px;left:12px;width:{asset_size['width']}px;height:{asset_size['height']}px;object-fit:contain}}
@@ -269,14 +288,20 @@ html,body{{margin:0;width:1920px;height:1080px;overflow:hidden;background:transp
 .center .v3-motif{{left:50%;transform:translateX(-50%);bottom:auto;top:0}}.center .v3-type{{top:{asset_size['height']}px;left:110px;right:110px}}
 {extra_css}</style><div class="frame">{f'<img class="game" src="{background_data}" alt="">' if background_data else ''}<div class="subtitle-placement">
 <div class="v3-cluster {shape} {layout['motif_position'] if motif else 'without-motif'}" data-character-status="{asset_status['status']}" data-semantic-integration="{escape(spec['semantic_integration'],quote=True)}">
-<div class="v3-backplate">{''.join(materials)}</div>{decoration}{f'<img class="v3-motif" src="{motif}" alt="戴滑雪镜的北极熊">' if motif else ''}
+{plate_markup}{f'<img class="v3-motif" src="{motif}" alt="戴滑雪镜的北极熊">' if motif else ''}
 <div class="v3-type">{''.join(layers)}</div></div></div></div></html>'''
 
 
-def validate_static_visual_evidence(evidence):
+def validate_static_visual_evidence(evidence, *, spec=None):
     """A technical render or checked=0 can never satisfy the human selection gate."""
-    required = ("gradient_visible","layered_edges","local_backplate","integrated_silhouette","readable_actual_size",
-                "palette_consumed","safe_area","reference_completeness")
+    design = validate_design_spec(spec) if spec is not None else None
+    required = ("integrated_silhouette","readable_actual_size","palette_consumed","safe_area","reference_completeness")
+    if design is None or design['gradient_stops']:
+        required += ('gradient_visible',)
+    if design is None or len(design['outline_layers']) > 1:
+        required += ('layered_edges',)
+    if design is None or design['local_backplate']['enabled']:
+        required += ('local_backplate',)
     if isinstance(evidence,dict) and evidence.get('character_present'):
         required += ('bear_recognizable','goggles_recognizable')
     checked = evidence.get("checked",0) if isinstance(evidence,dict) else 0

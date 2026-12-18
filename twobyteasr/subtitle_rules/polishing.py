@@ -145,6 +145,34 @@ def structured_split_limit():
 TRUNCATION_SPLIT_CATEGORIES = frozenset({'structured_output_truncated', 'structured_output_truncated_before_answer'})
 FORMAT_SPLIT_CATEGORIES = frozenset({'structured_schema_error', 'structured_json_parse_error',
                                      'structured_output_schema', 'structured_output', 'structured_empty_response'})
+
+
+def _polish_format_retry_instruction(category):
+    if category == "structured_json_parse_error":
+        return ("上次正文不是单个完整的 JSON 对象。只返回一个以 { 开头、以 } 结尾的完整对象；"
+                "不要数组外壳、代码围栏或解释。字段、字幕 ID 和原文约束保持不变。")
+    if category in FORMAT_SPLIT_CATEGORIES:
+        return ("上次正文未通过 JSON 结构校验。按要求写 checked_ids 和 cues；"
+                "必须覆盖原批所有 ID。不需要改字时不要编造编辑。只返回完整 JSON 对象。")
+    return ""
+
+
+def _polish_fallback_message(category, error):
+    if category == "response_json_error":
+        return "校对接口返回的整个 HTTP 响应不是 JSON。请检查服务地址、接口协议和中转配置。"
+    if category == "response_schema_error":
+        return "校对接口 JSON 缺少该协议需要的字段。请检查所选接口协议是否与服务一致。"
+    if category == "conflicting_final":
+        return "校对接口的流式终态不一致。若该服务支持，关闭流式后只重试失败批次。"
+    if category in TRUNCATION_SPLIT_CATEGORIES:
+        return "校对正文在生成完之前被截断。可用短样本或更小的批次重试。"
+    if category == "structured_empty_response":
+        return "校对接口返回了空正文。请先在模型设置里测试该模型。"
+    if category == "structured_json_parse_error":
+        return "校对模型正文不是单个合法的 JSON 对象。可先测试该接口的结构化输出，再重试失败批次。"
+    if category in FORMAT_SPLIT_CATEGORIES:
+        return "校对正文未通过字段或字幕 ID 校验。可只重试失败批次。"
+    return f"云端校对批次失败：{redact_runtime_secrets(error)[:120]}"
 FORMAT_SPLIT_MAX_DEPTH = 1
 POLISH_SCHEMA = {
     'type': 'object',
@@ -1802,23 +1830,18 @@ def call_correction_api(
             if attempt < API_RETRIES:
                 if not _retry_budget.take():
                     break
-                if content:
-                    working_messages = messages + [
-                        {
-                            "role": "user",
-                            "content": (
-                                f"上一次输出未通过本地 JSON/schema 校验：{exc}。"
-                                "只修正格式与契约，重新返回完整 JSON 对象；不要解释。"
-                            ),
-                        },
-                    ]
+                instruction = _polish_format_retry_instruction(last_category)
+                if instruction:
+                    # Structured providers raise before assigning content.
+                    # Only a fixed instruction is appended; do not replay malformed output.
+                    working_messages = messages + [{"role": "user", "content": instruction}]
                 record_run_event(
                     "llm_request_retry",
                     stage="polished",
                     batch_index=batch_index,
                     batch_total=batch_total,
                     attempt=attempt + 1,
-                    category=(category if content else getattr(exc, "category", "request_error")),
+                    category=last_category,
                 )
                 print(f"   [重试] 云端校对暂未成功，{delay} 秒后重试（{attempt}/{API_RETRIES}）")
                 if not _retry_budget.wait(delay,cancelled):
@@ -1913,7 +1936,7 @@ def call_correction_api(
     add_review_item(
         segment_batch[0].start,
         "校对回退",
-        f"云端校对批次失败：{str(last_error)[:120]}",
+        _polish_fallback_message(last_category, last_error),
         segment_batch[0].text,
         priority=3,
         severity="warning",

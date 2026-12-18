@@ -187,3 +187,43 @@ def test_the_receipt_names_the_format_not_the_decoder(tmp_path):
         purpose='validation fixture', check=True, capture_output=True, timeout=60)
     streams = read_metadata(output)['streams']
     assert [row['codec_name'] for row in streams] == ['av1', 'mp3']
+
+
+def test_reordered_mp4_uses_exact_indexed_anchors(media):
+    import av
+    ffmpeg, path = media
+    with av.open(str(path)) as source:
+        video = source.streams.video[0]
+        assert video.codec_context.has_b_frames
+        anchors = {p.dts: float(p.pts * p.time_base)
+                   for p in source.demux(video) if p.is_keyframe and p.size}
+    checked = validate_output(ffmpeg, path, duration=8, fps=30, expected_audio=True)
+    validation = checked['validation']
+    assert validation['sample_method'] == 'covering_keyframe_and_successor'
+    assert len(validation['windows']) == 5
+    for row in validation['windows']:
+        assert row['decoded_video_frames'] >= 2
+        assert row['first_video_seconds'] == anchors[row['anchor_dts']]
+        assert row['first_video_seconds'] <= row['start_seconds']
+    assert len({row['anchor_dts'] for row in validation['windows']}) >= 4
+
+
+def test_empty_forward_seek_falls_back_to_window_decode(media, monkeypatch):
+    from twobyteasr.exports import av_validation
+    original = av_validation.decode_indexed_anchors
+    class EmptyForward:
+        empty = False
+        def __init__(self, mux):
+            self.mux = mux
+        def __getattr__(self, name):
+            return getattr(self.mux, name)
+        def seek(self, *args, **kw):
+            self.empty = not kw['backward']
+            return self.mux.seek(*args, **kw)
+        def demux(self, stream):
+            return iter(()) if self.empty else self.mux.demux(stream)
+    monkeypatch.setattr(av_validation, 'decode_indexed_anchors',
+                        lambda mux, *args: original(EmptyForward(mux), *args))
+    ffmpeg, path = media
+    result = validate_output(ffmpeg, path, duration=8, fps=30, expected_audio=True)
+    assert result['validation']['sample_method'] == 'interval_decode'

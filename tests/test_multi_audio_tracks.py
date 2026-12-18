@@ -237,8 +237,11 @@ def test_export_mix_reuses_exact_input_windows_without_merging_lanes():
     job = SimpleNamespace(start_seconds=0., duration_seconds=1.)
     inputs, filters, label = compile_audio_mix('ffmpeg', job, layers, input_offset=3,
                                                audio_only=True, audio_verified=True)
-    assert inputs == ['-ss', '1.000000', '-t', '0.500000', '-i', 'clip.mp4',
-                      '-ss', '2.000000', '-t', '0.500000', '-i', 'clip.mp4']
+    # Each input starts 100 ms early and trims it by timestamp (a seek that lands
+    # inside an AAC frame otherwise loses that frame, 2026-12-18).
+    assert inputs == ['-ss', '0.900000', '-t', '0.600000', '-i', 'clip.mp4',
+                      '-ss', '1.900000', '-t', '0.600000', '-i', 'clip.mp4']
+    assert all(item.split(']', 1)[1].startswith('atrim=start=0.100000,') for item in filters[:4])
     assert [item.split(']', 1)[0] for item in filters[:4]] == ['[3:a:0', '[3:a:1', '[3:a:0', '[4:a:0']
     assert 'adelay=24000S' in filters[2]
     assert 'volume=0.501187234' in filters[1]

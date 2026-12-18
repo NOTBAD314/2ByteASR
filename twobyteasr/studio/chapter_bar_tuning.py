@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFontComboBox,
 
 from ..i18n import bind_text, tr
 from ..playback import chapter_progress_bar as bar
+from .chapter_bar_art import is_art
 from .chapter_bar_ui import FILL_LABELS, FIT_LABELS, PLATE_LABELS, SHAPE_LABELS
 
 GROUP_LABEL = 52        # the group's name column
@@ -243,8 +244,9 @@ class LookTuning(QWidget):
                                         name='chapter_bar_track_image', tip='PNG / WebP / GIF：画在还没播到的部分')
         self.played_pick = wizard_button('已播部分…', lambda: self._pick_skin('played_image'), 'cwSm', icon='picture',
                                          name='chapter_bar_played_image', tip='PNG / WebP / GIF：画在已经播过的部分')
-        self.skin_clear = wizard_button('清除', lambda: self.apply('清除章节进度条图片', track_image='', played_image=''),
-                                        'cwSmGhost', name='chapter_bar_clear_images', tip='去掉两张图片，回到颜色')
+        self.skin_clear = wizard_button('清除', lambda: self.apply('清除章节进度条图片', track_image='', played_image='',
+                                                                 plate_image=''),
+                                        'cwSmGhost', name='chapter_bar_clear_images', tip='去掉条和底板上的图片，回到颜色')
         self.fit = self._combo('chapter_bar_image_fit', FIT_LABELS, 'image_fit')
         self.fit.setFixedHeight(30)
         for widget in (self.track_pick, self.played_pick, self.skin_clear, self.fit):
@@ -413,8 +415,9 @@ class LookTuning(QWidget):
         plate = setting['plate'] != 'none'
         self.plate_row.spin.setEnabled(plate)
         self.swatches['plate_color'].setEnabled(plate)
-        skins = [(key, setting[key]) for key in ('track_image', 'played_image') if setting[key]]
-        names = [tr('{part}：{name}', part=tr('未播' if key == 'track_image' else '已播'), name=Path(path).name)
+        parts = dict(track_image='未播', played_image='已播', plate_image='底板')
+        skins = [(key, setting[key]) for key in parts if setting[key]]
+        names = [tr('{part}：{name}', part=tr(parts[key]), name=tr('AI 画的') if is_art(path) else Path(path).name)
                  + (tr('（找不到）') if bar.image_missing(path) else '') for key, path in skins]
         self.skin_name.setText('；'.join(names + [tr('没选图片的部分用上面的颜色画')]))
         self.fit.setEnabled(bool(skins))
@@ -422,7 +425,8 @@ class LookTuning(QWidget):
         kind, image = setting['playhead'], setting['playhead_image']
         self.playhead_text.setVisible(kind == 'text')
         self.image_name.setVisible(kind == 'image')
-        name = tr('兔白头像') if image in bar.BUILTIN_IMAGES else (Path(image).name if image else '')
+        name = (tr('兔白头像') if image in bar.BUILTIN_IMAGES else tr('AI 画的') if is_art(image)
+                else Path(image).name if image else '')
         bind_text(self.image_name, '找不到 {name}' if bar.image_missing(image) else ('图片：{name}' if name else '还没有选图片'),
                   name=name)
         self.image_name.setToolTip('' if image in bar.BUILTIN_IMAGES else image)

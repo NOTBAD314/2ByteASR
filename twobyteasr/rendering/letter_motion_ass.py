@@ -34,9 +34,9 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
     style = caption.style
     from ..projects.studio_revisions import thaw_json
     transform = thaw_json(getattr(cue, 'transform', {}))
-    from ..caption_style.text_marks import layer_marks, remap_caption_marks
+    from ..caption_style.caption_font_faces import effective_text_marks
     from .marked_glyphs import marked_ass_text
-    marks = remap_caption_marks(cue.text, caption, layer_marks(cue))
+    marks = effective_text_marks(cue, caption)
     face,_ = resolve_local_face(style.font_family,style.font_weight,style.font_style_name,style.bold,style.font_file,style.font_face_index)
     font = ImageFont.truetype(face.file,1000,index=face.index)
     em = style.font_size

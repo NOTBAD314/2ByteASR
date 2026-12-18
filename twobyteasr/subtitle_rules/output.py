@@ -501,7 +501,7 @@ def write_all_outputs_transactional(
     （剪映文稿 txt、分主播 SRT）；默认仅直接调用方保持旧行为，识别管线
     依据设置传入（用户默认：只写合并 SRT，同目录不再堆额外文件）。
     """
-    from .punctuation_style import MODES, style_text
+    from .punctuation_style import MODES, MODE_ADD, recognition_continuation_rows, style_text
     context = get_runtime_context()
     if punctuation_mode is None:
         punctuation_mode = ((context.asr_settings_snapshot or {}).get("switches") or {}).get("subtitle_punctuation")
@@ -510,6 +510,23 @@ def write_all_outputs_transactional(
         terms = getattr(context.glossary_snapshot, "canonical_terms", ())
         def format_text(text):
             return style_text(text, punctuation_mode, language=context.task_language, protected_terms=terms).text
+    review_format_text = format_text
+    if punctuation_mode == MODE_ADD:
+        from copy import copy
+        source = list(cues)
+        continuations = recognition_continuation_rows(source, language=context.task_language)
+        if continuations:
+            cues = []
+            for i, item in enumerate(source):
+                cue = copy(item)
+                cue.text = style_text(item.text, MODE_ADD, language=context.task_language,
+                                      protected_terms=terms, end_mark=i not in continuations).text
+                cues.append(cue)
+            # A second style pass would put the suppressed mark back.
+            def format_text(text):
+                return text
+        else:
+            cues = source
     speaker_order = []
     for cue in cues:
         speaker = cue.speaker or "S00"
@@ -543,7 +560,7 @@ def write_all_outputs_transactional(
     review_path = os.path.abspath(os.path.join(review_root, review_name))
     review_cues = build_review_track_cues() if include_srt and include_review_track else []
     if review_cues:
-        payloads[review_path] = (render_srt(review_cues, format_text=format_text), "utf-8-sig")
+        payloads[review_path] = (render_srt(review_cues, format_text=review_format_text), "utf-8-sig")
 
     transaction_id = uuid.uuid4().hex
     temporary_paths = {}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 
@@ -209,12 +210,14 @@ def discover_companions(media: Path) -> dict:
     result = dict(automatic="", candidates=[], error="")
     files = []
     # Avoid a recursive search or enumerating a user's entire large directory.
-    for i, entry in enumerate(media.parent.iterdir()):
-        if i >= 2048:
-            result["error"] = "同目录文件过多，请从链接下载窗口选择任务清单。"
-            break
-        if entry.is_file():
-            files.append(entry)
+    with os.scandir(media.parent) as entries:
+        for i, entry in enumerate(entries):
+            if i >= 2048:
+                result["error"] = "同目录文件过多，请从链接下载窗口选择任务清单。"
+                break
+            if (entry.name.endswith(".2byte-download.json") or
+                    entry.name.lower().endswith((".json3", ".vtt", ".srt"))) and entry.is_file():
+                files.append(Path(entry.path))
     manifests = [p for p in files if p.name.endswith(".2byte-download.json")]
     for manifest in manifests[:64]:
         try:

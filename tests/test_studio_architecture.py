@@ -61,12 +61,13 @@ def test_workspace_builder_retains_page_fields_and_qt_parent_hierarchy():
     assert [
         page.upper_splitter.widget(index)
         for index in range(page.upper_splitter.count())
-    ] == [page.cue_list_panel, page.center_splitter, page.context_panel]
+    ] == [page.source_tabs, page.center_splitter, page.context_panel]
     assert page.video.parentWidget().objectName() == "studioVideoOverlayHost"
-    assert page.video.parentWidget().parentWidget().parentWidget() is page.center_splitter
+    assert page.center_splitter.isAncestorOf(page.video)
     assert page.position_overlay.parentWidget() is page.video
     assert not page.position_overlay.testAttribute(Qt.WidgetAttribute.WA_NativeWindow)
-    assert page.timeline.parentWidget().parentWidget() is page.workspace_splitter
+    assert page.timeline.parentWidget().parentWidget() is page.lower_splitter
+    assert page.lower_splitter is page.workspace_splitter.widget(1) and page.lower_splitter.widget(1) is page.timeline_host
     assert all(
         not splitter.childrenCollapsible()
         for splitter in (

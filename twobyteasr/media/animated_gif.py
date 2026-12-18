@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 from math import gcd
+from functools import lru_cache
 import os
 from pathlib import Path
 import sqlite3
@@ -26,7 +27,10 @@ MEMORY_BYTES = 16 * 1024 * 1024
 DISK_BYTES = 1024 * 1024 * 1024
 MAX_ASSET_BYTES = 512 * 1024 * 1024
 MAX_FRAME_PIXELS = 16_777_216
-_build_lock = threading.Lock()
+# Bound simultaneous 4K conversions, including distinct source files.
+_build_slots = threading.BoundedSemaphore(2)
+_build_locks = tuple(threading.Lock() for _ in range(64))
+_prune_lock = threading.Lock()
 
 
 # 2026-11-18 (user: adding pictures should be as easy as in Premiere / 剪映):
@@ -95,6 +99,113 @@ def _manifest(path):
         return data
 
 
+def _gif_delays(source):
+    """Read graphic control delays, skipping palettes and LZW sub-blocks."""
+    with source.open('rb', buffering=256 * 1024) as stream:
+        def take(n):
+            data = stream.read(n)
+            if len(data) != n:
+                raise ValueError(f'GIF 数据不完整：{source.name}')
+            return data
+
+        def palette(flags):
+            if flags & 128:
+                take(6 << (flags & 7))
+
+        def blocks():
+            while size := take(1)[0]:
+                take(size)
+
+        palette(take(13)[10])
+        delay = 100
+        durations = []
+        while True:
+            marker = take(1)
+            if marker == b';' and durations:
+                return durations
+            if marker == b'!':
+                if take(1) == b'\xf9':
+                    control = take(6)
+                    if control[0] != 4 or control[-1]:
+                        raise ValueError(f'GIF 数据不完整：{source.name}')
+                    delay = int.from_bytes(control[2:4], 'little') * 10 or 100
+                else:
+                    blocks()
+            elif marker == b',' and len(durations) < 100_000:
+                palette(take(9)[8])
+                if not 1 <= take(1)[0] <= 8:
+                    raise ValueError(f'GIF 数据不完整：{source.name}')
+                first = take(1)[0]
+                if not first:
+                    raise ValueError(f'GIF 数据不完整：{source.name}')
+                take(first)
+                blocks()
+                durations.append(delay)
+                delay = 100
+            else:
+                raise ValueError(f'GIF 数据不完整：{source.name}')
+
+
+def still_tile(path):
+    """One filmstrip tile per version of a still. Animated formats return None."""
+    source = Path(path).resolve()
+    stat = source.stat()
+    with _build_locks[hash(source) % len(_build_locks)]:
+        return _still_tile(source, stat.st_size, stat.st_mtime_ns)[0]
+
+
+@lru_cache(maxsize=128)  # <= 4.5 MiB of BGRA bytes, never a full-resolution image
+def _still_tile(source, size, modified):
+    from PIL import Image, ImageOps
+    with _build_slots, Image.open(source) as image:
+        if image.format == 'GIF' or getattr(image, 'is_animated', False):
+            return None, False
+        image.draft('RGB', (256, 144))
+        image.load()  # PNG orientation can follow IDAT
+        rotated = image.getexif().get(274) in (5, 6, 7, 8)
+        tile = ImageOps.exif_transpose(image)
+        if tile.mode in ('1', 'P'):
+            tile = tile.convert('RGBA')
+        tile.thumbnail((128, 72), Image.Resampling.LANCZOS)
+        tile = tile.convert('RGBA')
+        return (tile.width, tile.height, tile.tobytes('raw', 'BGRA')), rotated
+
+
+def frame_metadata(source):
+    """Final placement dimensions and timing. Never publish a partial frame cache."""
+    from PIL import Image
+    from math import floor, ceil
+    identity = _identity(source)
+    with Image.open(source) as image:
+        width, height = image.size
+        if is_gif(source):
+            if image.format != 'GIF' or width * height > MAX_FRAME_PIXELS:
+                return prepare_gif(source)[1]
+            durations = _gif_delays(source)
+        elif image.format not in _FRAME_FORMATS or getattr(image, 'is_animated', False):
+            # Animated WebP and APNG require per-frame decoding for exact delays.
+            return prepare_gif(source)[1]
+        else:
+            durations = [STILL_IMAGE_DURATION_MS]
+            with _build_locks[hash(source) % len(_build_locks)]:
+                _, rotated = _still_tile(source, identity['size'], identity['mtime_ns'])
+            if rotated:
+                width, height = height, width
+            if max(width, height) > STILL_IMAGE_MAX_SIDE:
+                # Same aspect rounding as the full-resolution Pillow thumbnail.
+                side, ratio = STILL_IMAGE_MAX_SIDE, width / height
+                if width > height:
+                    y = side / ratio
+                    width, height = side, min(max(1, floor(y)), ceil(y), key=lambda n: abs(ratio - side / n))
+                else:
+                    x = side * ratio
+                    width, height = min(max(1, floor(x)), ceil(x), key=lambda n: abs(ratio - n / side)), side
+    if _identity(source) != identity:
+        raise ValueError(f'文件在解析期间发生变化：{source.name}')
+    return dict(identity=identity, width=width, height=height, duration_ms=sum(durations),
+                frame_durations_ms=durations)
+
+
 def prepare_gif(path, *, cancelled=None):
     """Background-only on a cache miss; no decoded animation is held in RAM."""
     from PIL import Image
@@ -106,7 +217,7 @@ def prepare_gif(path, *, cancelled=None):
     _cancel(cancelled)
     # SQLite commit + replace publishes only complete animations. Multiple
     # processes may build the same identity; each owns its temporary file.
-    with _build_lock:
+    with _build_locks[int(key[:4], 16) % len(_build_locks)]:
         if target.is_file():
             try:
                 data = _manifest(target)
@@ -118,7 +229,7 @@ def prepare_gif(path, *, cancelled=None):
         temporary = root / f'{key}.{uuid.uuid4().hex}.building'
         started = time.perf_counter()
         try:
-            with Image.open(source) as gif, closing(sqlite3.connect(temporary)) as db:
+            with _build_slots, Image.open(source) as gif, closing(sqlite3.connect(temporary)) as db:
                 picture = not is_gif(source)
                 if gif.format != 'GIF' if not picture else gif.format not in _FRAME_FORMATS:
                     raise ValueError('文件内容不是有效图片' if picture else '文件内容不是有效 GIF')
@@ -184,7 +295,8 @@ def prepare_gif(path, *, cancelled=None):
                 # An identical complete cache can already be open on Windows.
                 if not target.is_file() or _manifest(target)['identity'] != identity:
                     raise
-            _prune(root, target)
+            with _prune_lock:
+                _prune(root, target)
             return target, data
         finally:
             temporary.unlink(missing_ok=True)

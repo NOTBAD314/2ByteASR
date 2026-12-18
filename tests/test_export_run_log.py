@@ -208,33 +208,51 @@ def test_parallel_overlay_segment_launches_inherit_distinct_contexts(tmp_path, m
     monkeypatch.setattr(renderer, '_copy_verified_overlay', lambda *args:False)
     monkeypatch.setattr(renderer, '_segment_cache_store', lambda *args:None)
     monkeypatch.setattr(renderer, '_web_theme_composition', lambda *args:False)
-    monkeypatch.setattr(renderer, 'renderer_node_command', lambda *args:['fake-node'])
-    job = RenderJob('', '', str(tmp_path/'final.mp4'))
-    logger, token = export_run_log.begin_export_log(tmp_path/'ffmpeg.exe', job)
+    monkeypatch.setattr(renderer, '_export_browser', lambda *a, **kw: 'test-browser')
+    monkeypatch.setattr(renderer, 'renderer_node_command', lambda root, script, manifest: ['fake-node', str(manifest)])
     barrier = threading.Barrier(2)
+
     def launch(command, **kwargs):
-        assert export_run_log.current_export_log() is logger
+        manifest = Path(command[-1])
+        logger = export_run_log.current_export_log()
+        assert logger.job.export_context['job_id'] == manifest.parent.name
         env = processes.renderer_child_environment()
-        assert env['TWOBYTEASR_EXPORT_JOB_ID'] == job.export_context['job_id']
+        assert env['TWOBYTEASR_EXPORT_JOB_ID'] == manifest.parent.name
         barrier.wait(timeout=5)
         process = processes.popen_hidden_subprocess(command, purpose='fake overlay segment launch',
             process_factory=FakeProcess, text=True)
         process.communicate()
-        Path(command[command.index('SubtitleOverlay') + 1]).write_bytes(b'fake segment')
+        for segment in json.loads(manifest.read_text('utf8'))['segments']:
+            Path(segment['output']).write_bytes(b'fake segment')
         return 0, 'done'
+
     monkeypatch.setattr(renderer, '_run_streaming_process', launch)
-    try:
-        result = renderer.AdvancedRendererBackend()._render_overlay_segments(props={},
-            props_path=tmp_path/'props.json', temp=tmp_path, windows=[(0,1),(3,4)],
-            cli=tmp_path/'cli', chrome=tmp_path/'chrome', fps=60, progress=None,
-            cancelled=None, trace=None, timings={})
-        assert len(result) == 2
-        records = [json.loads(x) for x in (logger.path/'processes.jsonl').read_text().splitlines()]
+
+    def run(identity):
+        # One browser now renders both segments. Launch two concurrent jobs
+        # to keep checking process/log isolation under the current protocol.
+        work = tmp_path / identity
+        work.mkdir()
+        job = RenderJob('', '', str(work/'final.mp4'), export_context={'job_id': identity})
+        logger, token = export_run_log.begin_export_log(tmp_path/'ffmpeg.exe', job)
+        try:
+            result = renderer.AdvancedRendererBackend()._render_overlay_segments(props={},
+                props_path=work/'props.json', temp=work, windows=[(0,1),(3,4)],
+                cli=work/'cli', chrome=work/'chrome', fps=60, progress=None,
+                cancelled=None, trace=None, timings={})
+            assert len(result) == 2
+        finally:
+            export_run_log.end_export_log(logger, token)
+        records = [json.loads(x) for x in (logger.path/'processes.jsonl').read_text('utf8').splitlines()]
         starts = [x['payload'] for x in records if x['event']=='process_started']
-        assert len(starts) == 2
-        assert {x['process_id'] for x in starts} == {'001','002'}
-    finally:
-        export_run_log.end_export_log(logger, token)
+        assert len(starts) == 1
+        assert starts[0]['argv'][-1] == str(work / 'html-segments.json')
+        assert {x['job_id'] for x in records} == {identity}
+        return logger.path
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert len(set(pool.map(run, ['job-one', 'job-two']))) == 2
 
 
 def test_cleanup_error_cannot_replace_original_encoder_evidence(tmp_path,monkeypatch):

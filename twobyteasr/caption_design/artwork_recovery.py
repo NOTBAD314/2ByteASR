@@ -13,6 +13,9 @@ def inspect_source(raw, identity):
         return result
     if len(raw.encode('utf8')) > MAX_BYTES:
         return dict(result, reason='响应超过资源上限，需要重新完成此实现')
+    from .material_intent import runaway_markup
+    if runaway_markup(raw) and '===END ' not in raw:
+        return dict(result, reason='装饰节点异常重复，保留方向并重新实现，不再沿用残缺前缀')
     lines = raw.removeprefix('\ufeff').splitlines(keepends=True)
     if not lines or lines[0].rstrip('\r\n') != VERSION + ' ' + token(identity):
         return dict(result, reason='源码请求身份或外层边界不匹配，需要重新完成此实现')

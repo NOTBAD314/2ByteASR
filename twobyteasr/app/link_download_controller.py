@@ -645,6 +645,36 @@ class LinkDownloadController(QObject):
         finally:
             self._preparing.discard(task_id)
 
+    def _keep_in_pool(self, task_id, bundle):
+        """A download that is not placed on the timeline still lands in 素材 of the project it was for."""
+        page, task = self.page(), self.task(task_id)
+        if not bundle.get("media_result") or not target_matches(page, task.get("target") or {}):
+            return
+        try:
+            from ..projects.link_import import pool_command
+            command = pool_command(page.project, bundle)
+            if command is None:
+                return
+            page.undo_stack.push(command)
+            panel = getattr(page, "media_pool_panel", None)
+            if panel is not None and not hasattr(page, "_dispatch_state_delta"):
+                panel.refresh(page.project)
+            if task["state"] == "pending_import":
+                self.queue.pending(task_id, tr("已放进素材，没有放上时间轴"))
+                self._states[task_id] = "pending_import"      # nothing to decide: no attention mark
+            if page.isVisible():
+                self._import_toast(page).show_pooled(task)
+        except Exception as exc:      # the file stays where it was downloaded
+            self._show_error(redact(exc))
+
+    def _import_toast(self, page):
+        from .link_quick_card import ImportToast
+        if self.toast is None or self.toast.page is not page:
+            if self.toast is not None:
+                self.toast.deleteLater()
+            self.toast = ImportToast(self, page)
+        return self.toast
+
     def _notify_imported(self, page, task_id):
         if not page.isVisible():
             return
@@ -653,12 +683,7 @@ class LinkDownloadController(QObject):
             project = page.project
             if task.get("recognize") and hasattr(page, "_open_recognition_sheet"):
                 QTimer.singleShot(0, page, lambda: page._open_recognition_sheet() if page.project is project else None)
-            from .link_quick_card import ImportToast
-            if self.toast is None or self.toast.page is not page:
-                if self.toast is not None:
-                    self.toast.deleteLater()
-                self.toast = ImportToast(self, page)
-            self.toast.show_task(task)
+            self._import_toast(page).show_task(task)
         except Exception as exc:  # the notice is a courtesy; the import already happened
             from ..diagnostics.event_log import emit
             emit("link.import.notice", result="failed", error=redact(exc))
@@ -738,10 +763,11 @@ class LinkDownloadController(QObject):
         for event in self.queue.events():
             task_id = event["task_id"]
             self._event_details[task_id] = {k: v for k, v in event.items() if k != "bundle"}
-            if event.get("terminal") and event.get("state") == "pending_import":
-                task = self.task(task_id)
-                if task.get("auto_import"):
+            if event.get("terminal") and event.get("state") in {"pending_import", "partial"}:
+                if event["state"] == "pending_import" and self.task(task_id).get("auto_import"):
                     self.request_import(task_id, automatic=True, bundle=event.get("bundle"))
+                elif event.get("bundle"):
+                    self._keep_in_pool(task_id, event["bundle"])
             if event.get("terminal") and task_id in self._browser_tasks:
                 self._browser_tasks.discard(task_id)
                 if event.get("state") in {"failed", "partial"}:

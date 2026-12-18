@@ -28,6 +28,10 @@ SAMPLE_RATE = 16_000
 WINDOW_SAMPLES = 256
 LOD_FACTOR = 4
 MAX_LOD_LEVELS = 8
+# ``sample_timeline_origin_ms`` was measured from the stream's own start minus
+# the container start (2026-12-18). Caches without this mark kept the stream's
+# absolute start and drew an MP3 25 ms, a transport stream 1.4 s late.
+ORIGIN_BASIS = "container"
 
 _RETIRED_LEASES = queue.SimpleQueue()
 _LEASE_REAPER_LOCK = threading.Lock()
@@ -89,6 +93,9 @@ class WaveformMetadata:
     incomplete: bool = False
     # Relative audio stream (``0:a:N``) this cache describes (2026-10-24).
     audio_stream: int = 0
+    # How ``sample_timeline_origin_ms`` was found: ORIGIN_BASIS, "mapping"
+    # (the file could not be probed) or "" (an older cache, corrected on reuse).
+    origin_basis: str = ""
 
     @classmethod
     def from_dict(cls, payload: dict) -> "WaveformMetadata":
@@ -109,6 +116,7 @@ class WaveformMetadata:
             coverage_end_ms=int(payload.get("coverage_end_ms", payload.get("duration_ms", 0)) or 0),
             incomplete=bool(payload.get("incomplete", False)),
             audio_stream=max(0, int(payload.get("audio_stream", 0) or 0)),
+            origin_basis=str(payload.get("origin_basis", "") or ""),
         )
 
     def to_dict(self) -> dict:
@@ -130,6 +138,8 @@ class WaveformMetadata:
             payload["incomplete"] = True
         if self.audio_stream:
             payload["audio_stream"] = int(self.audio_stream)
+        if self.origin_basis:
+            payload["origin_basis"] = self.origin_basis
         return payload
 
 
@@ -140,17 +150,121 @@ def media_cache_key(media_path: str | os.PathLike[str]) -> str:
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
 
 
-def _stream_origin_ok(metadata: "WaveformMetadata", audio_stream: int, time_mapping) -> bool:
-    """A further stream's cache must start where that stream starts.
+def probe_stream_origin_ms(
+    media_path: str | os.PathLike[str],
+    ffmpeg_path: str | os.PathLike[str],
+    audio_stream: int = 0,
+) -> float | None:
+    """Source time of the first sample FFmpeg decodes from audio stream N.
 
-    The first stream keeps its earlier reuse rule; a later stream's origin
-    (its late start) is part of what the cache draws, so a different one
-    means the cache was made from another mapping and is rebuilt.
+    Source time is the packet timestamp minus the container start: what mpv,
+    FFmpeg input seeks, the audio endpoint and export all use. The stream's
+    own start is not: an MP3 starts at its 25 ms encoder delay, a transport
+    stream at 1.4 s, a downloaded clip whose picture starts at -4.775 s has
+    its sound at +4.86 s; in each the first sample plays at start - container.
     """
-    if int(audio_stream or 0) <= 0 or time_mapping is None:
-        return True
-    wanted = float(time_mapping.get("sample_timeline_origin_ms", time_mapping.get("audio_start_ms", 0.0)) or 0.0)
-    return abs(float(metadata.sample_timeline_origin_ms or 0.0) - wanted) <= 1.0
+    ffmpeg = Path(ffmpeg_path)
+    probe = ffmpeg.with_name("ffprobe.exe" if ffmpeg.suffix.lower() == ".exe" else "ffprobe")
+    if not probe.is_file():
+        return None
+    try:
+        result = run_hidden_subprocess(
+            [str(probe), "-v", "error", "-show_entries", "format=start_time:stream=codec_type,start_time",
+             "-of", "json", str(media_path)],
+            purpose="waveform stream origin", capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30, check=False,
+        )
+        if int(result.returncode) != 0:
+            return None
+        payload = json.loads(result.stdout or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+    def seconds(value) -> float | None:
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    streams = [item for item in payload.get("streams") or () if isinstance(item, Mapping)]
+    audio = [item for item in streams if item.get("codec_type") == "audio"]
+    if int(audio_stream or 0) >= len(audio):
+        return None
+    start = seconds(audio[int(audio_stream or 0)].get("start_time"))
+    if start is None:
+        return 0.0
+    container = seconds((payload.get("format") or {}).get("start_time"))
+    if container is None:
+        container = min((value for value in map(lambda item: seconds(item.get("start_time")), streams)
+                         if value is not None), default=start)
+    return round(max(0.0, (start - container) * 1000.0), 3)
+
+
+def _mapping_origin_ms(time_mapping: Mapping[str, object] | None) -> float:
+    """The caller's origin, made container-relative (an older mapping kept the absolute start)."""
+    mapping = time_mapping or {}
+    origin = float(mapping.get("sample_timeline_origin_ms", mapping.get("audio_start_ms", 0.0)) or 0.0)
+    if mapping.get("origin_basis"):
+        return origin
+    container = mapping.get("container_start_ms", mapping.get("source_start_ms", 0.0))
+    try:
+        return max(0.0, origin - float(container or 0.0))
+    except (TypeError, ValueError):
+        return max(0.0, origin)
+
+
+def container_time_mapping(
+    media_path: str | os.PathLike[str],
+    ffmpeg_path: str | os.PathLike[str],
+    time_mapping: Mapping[str, object] | None = None,
+    audio_stream: int = 0,
+) -> dict:
+    """``time_mapping`` with the waveform origin measured from this file itself.
+
+    The project keeps one mapping (its first media's); a second video or a
+    music file on A2 must not borrow that origin. Probed once per caller:
+    a mapping that already says how its origin was found is returned as is.
+    """
+    mapping = dict(time_mapping or {})
+    if mapping.get("origin_basis"):
+        return mapping
+    probed = probe_stream_origin_ms(media_path, ffmpeg_path, audio_stream)
+    if probed is None:
+        mapping["sample_timeline_origin_ms"] = _mapping_origin_ms(mapping)
+        mapping["origin_basis"] = "mapping"
+    else:
+        mapping["sample_timeline_origin_ms"] = probed
+        mapping["origin_basis"] = ORIGIN_BASIS
+    return mapping
+
+
+def _settle_origin(
+    cache_dir: Path,
+    metadata: "WaveformMetadata",
+    media_path: str | os.PathLike[str],
+    ffmpeg_path: str | os.PathLike[str],
+    time_mapping: Mapping[str, object] | None,
+    audio_stream: int,
+) -> "WaveformMetadata":
+    """Correct the origin an older cache recorded, keeping its decoded buckets.
+
+    The buckets always started at the stream's first decoded sample; only
+    where that sample was placed on the timeline was wrong.
+    """
+    if metadata.origin_basis == ORIGIN_BASIS:
+        return metadata
+    mapping = container_time_mapping(media_path, ffmpeg_path, time_mapping, audio_stream)
+    basis = str(mapping.get("origin_basis") or "")
+    if metadata.origin_basis and basis != ORIGIN_BASIS:
+        return metadata
+    wanted = float(mapping.get("sample_timeline_origin_ms") or 0.0)
+    from dataclasses import replace
+    updated = replace(metadata, sample_timeline_origin_ms=wanted, origin_basis=basis)
+    try:
+        _write_metadata(cache_dir / "metadata.json", updated)
+    except OSError:
+        return metadata
+    return updated
 
 
 def stream_suffix(audio_stream: int = 0) -> str:
@@ -505,6 +619,7 @@ def append_outline_level(
         coverage_end_ms=metadata.coverage_end_ms,
         incomplete=metadata.incomplete,
         audio_stream=metadata.audio_stream,
+        origin_basis=metadata.origin_basis,
     )
     _write_metadata(metadata_path, updated)
     return outline
@@ -559,9 +674,9 @@ def generate_waveform_cache_incremental(
                     and existing.sample_rate == SAMPLE_RATE
                     and existing.window_samples == WINDOW_SAMPLES
                     and str(Path(existing.source_path).resolve()) == str(media)
-                    and _stream_origin_ok(existing, audio_stream, time_mapping)
                 )
                 if identity_ok and not existing.incomplete and _cached_levels_valid(target, existing):
+                    _settle_origin(target, existing, media, ffmpeg, time_mapping, audio_stream)
                     return target
                 if (
                     identity_ok
@@ -579,6 +694,7 @@ def generate_waveform_cache_incremental(
             except (OSError, ValueError, KeyError, TypeError, WaveformGenerationError):
                 shutil.rmtree(target, ignore_errors=True)
         target.mkdir(parents=True, exist_ok=True)
+        time_mapping = container_time_mapping(media, ffmpeg, time_mapping, audio_stream)
 
         outline: WaveformLevel | None = None
         if outline_pairs is not None and len(outline_pairs) and outline_ms_per_frame > 0.0:
@@ -670,10 +786,11 @@ def _publish_snapshot(
         levels=pyramid.levels(outline=outline),
         source_start_ms=float((time_mapping or {}).get("source_start_ms", 0.0) or 0.0),
         stream_start_ms=float((time_mapping or {}).get("audio_start_ms", (time_mapping or {}).get("stream_start_ms", 0.0)) or 0.0),
-        sample_timeline_origin_ms=float((time_mapping or {}).get("sample_timeline_origin_ms", (time_mapping or {}).get("audio_start_ms", 0.0)) or 0.0),
+        sample_timeline_origin_ms=_mapping_origin_ms(time_mapping),
         coverage_end_ms=int(round(coverage_ms)),
         incomplete=incomplete,
         audio_stream=int(audio_stream or 0),
+        origin_basis=str((time_mapping or {}).get("origin_basis") or ""),
     )
     if not metadata.levels:
         raise WaveformGenerationError("media contains no decodable audio waveform")
@@ -904,12 +1021,13 @@ def _generate_waveform_variant(
                 and all(key in json.loads(metadata_path.read_text(encoding="utf-8"))
                         for key in ("source_start_ms", "stream_start_ms", "sample_timeline_origin_ms"))
                 and _cached_levels_valid(target, metadata)
-                and _stream_origin_ok(metadata, audio_stream, time_mapping)
             ):
+                _settle_origin(target, metadata, media, ffmpeg, time_mapping, audio_stream)
                 return target
         except (OSError, ValueError, KeyError, TypeError, WaveformGenerationError):
             pass
 
+    time_mapping = container_time_mapping(media, ffmpeg, time_mapping, audio_stream)
     root.mkdir(parents=True, exist_ok=True)
     staging = root / f".{target.name}.{uuid.uuid4().hex}.new"
     staging.mkdir(parents=True)
@@ -943,9 +1061,10 @@ def _generate_waveform_variant(
             levels=levels,
             source_start_ms=float((time_mapping or {}).get("source_start_ms", 0.0) or 0.0),
             stream_start_ms=float((time_mapping or {}).get("audio_start_ms", (time_mapping or {}).get("stream_start_ms", 0.0)) or 0.0),
-            sample_timeline_origin_ms=float((time_mapping or {}).get("sample_timeline_origin_ms", (time_mapping or {}).get("audio_start_ms", 0.0)) or 0.0),
+            sample_timeline_origin_ms=_mapping_origin_ms(time_mapping),
             coverage_end_ms=round(float(start_seconds) * 1000.0 + samples * 1000.0 / sample_rate),
             audio_stream=int(audio_stream or 0),
+            origin_basis=str((time_mapping or {}).get("origin_basis") or ""),
         )
         _write_metadata(staging / "metadata.json", metadata)
         if target.exists():
@@ -999,6 +1118,9 @@ def generate_progressive_waveform_cache(
             return warm
         except (OSError, ValueError, KeyError, TypeError, WaveformGenerationError):
             pass
+
+    # The origin of a new cache is measured from this file once, for every stage.
+    time_mapping = container_time_mapping(media, ffmpeg_path, time_mapping, audio_stream)
 
     # 2) Coarse head straight from the original: first visible waveform.
     coarse_started = perf_counter()
@@ -1194,6 +1316,20 @@ class WaveformCache:
                 return level
         return candidates[-1]
 
+    def _first_bucket(self, level: WaveformLevel, start_ms: float) -> int:
+        origin_ms = float(self.metadata.sample_timeline_origin_ms or 0.0)
+        return max(0, int((float(start_ms) - origin_ms) / level.milliseconds_per_frame))
+
+    def window_first_ms(self, level: WaveformLevel, start_ms: float) -> float:
+        """Source time where the first bucket ``read_window(start_ms, ...)`` returns begins.
+
+        It is at or before ``start_ms`` (up to one bucket) or at the stream's
+        origin; drawing that bucket at ``start_ms`` put every peak up to one
+        bucket late, by a different amount in each tile.
+        """
+        origin_ms = float(self.metadata.sample_timeline_origin_ms or 0.0)
+        return origin_ms + self._first_bucket(level, start_ms) * level.milliseconds_per_frame
+
     def read_window(
         self, start_ms: int, end_ms: int, pixel_width: int
     ) -> tuple[WaveformLevel, np.ndarray]:
@@ -1203,7 +1339,7 @@ class WaveformCache:
         # persisted sample origin so waveform clicks address the same source
         # time as live playback.
         origin_ms = float(self.metadata.sample_timeline_origin_ms or 0.0)
-        first = max(0, int((float(start_ms) - origin_ms) / level.milliseconds_per_frame))
+        first = self._first_bucket(level, start_ms)
         last = min(
             level.frames,
             int(np.ceil((float(end_ms) - origin_ms) / level.milliseconds_per_frame)),

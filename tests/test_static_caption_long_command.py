@@ -50,7 +50,8 @@ def test_static_captions_encode_beyond_old_windows_limit(tmp_path, monkeypatch, 
     from tests.test_export_special_paths import REPORTED_NAME
     app = QApplication.instance() or QApplication([])
     monkeypatch.setenv('LOCALAPPDATA', str(tmp_path/'local'))
-    ffmpeg = Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'
+    from twobyteasr.system.platform_media import ffmpeg_tool
+    ffmpeg = ffmpeg_tool()
     source = tmp_path/(REPORTED_NAME if count == 1736 else 'source.mp4')
     run_hidden_subprocess([ffmpeg, '-v','error','-f','lavfi','-i',
         'color=c=0x202020:s=320x180:r=30:d=12','-c:v','libx264','-threads','2',source],

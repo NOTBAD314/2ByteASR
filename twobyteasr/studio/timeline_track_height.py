@@ -6,9 +6,11 @@ to see what they do." The grips in the scroll-bar column are gone. Heights are s
 kind (every video lane, every audio lane, every subtitle row), kept in the project's view state
 under ``timeline_track_heights`` as before. They are set two ways:
 
-- drag a lane's lower edge, in the track header or on the lanes (timeline_geometry.py): the
-  resize cursor, the edge in the accent with the other edges of that kind faint, and a label
-  with the height; a double click restores the default;
+- drag a lane's lower edge in the track header, or the small up / down handle at the right end
+  of that edge (timeline_geometry.py; since 2026-12-17 the edge is no handle in between, where
+  its hint kept coming up during ordinary work): the resize cursor at once, and after a short
+  rest the edge in the accent with the other edges of that kind faint and a label with the
+  height; a double click restores the default;
 - this button, next to "+" above the track names: 默认 / 小 / 中 / 大 for each kind, the current
   height, 全部恢复默认, and a line that teaches the edge drag.
 """
@@ -34,9 +36,6 @@ PRESETS = {
 }
 DEFAULT_TIPS = {"video": "默认高度（58 px）", "audio": "默认：跟着时间轴的高度自动调整",
                 "subtitle": "默认：跟着时间轴的高度自动调整"}
-EDGE_TOOLTIPS = {"video": "拖动可调整所有视频轨的高度 · 双击恢复默认",
-                 "audio": "拖动可调整所有音频轨的高度 · 双击恢复默认",
-                 "subtitle": "拖动可调整所有字幕轨的高度 · 双击恢复默认"}
 _EDGE_HEIGHTS = {"video": "视频轨高度 {height} px", "audio": "音频轨高度 {height} px",
                  "subtitle": "字幕轨高度 {height} px"}
 _TOGETHER = {"video": "所有视频轨一起调整", "audio": "所有音频轨一起调整", "subtitle": "所有字幕轨一起调整"}
@@ -152,7 +151,7 @@ class TrackHeightPanel(QWidget):
         hint = QLabel(self)
         hint.setProperty("muted", True)
         hint.setWordWrap(True)
-        bind_text(hint, "也可以直接拖：把鼠标移到轨道的下边缘，出现上下箭头时拖动；双击边缘恢复默认。")
+        bind_text(hint, "也可以直接拖：时间轴最右边每条轨道都有一个上下箭头把手，轨道名的下边缘也行；双击恢复默认。")
         teach.addWidget(hint, 1)
         layout.addLayout(teach)
         bottom = QHBoxLayout()
@@ -230,7 +229,7 @@ def install_track_height_button(page) -> QToolButton:
     button.setIconSize(QSize(12, 12))
     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
     bind_text(button, "轨道高度")
-    bind_text(button, "轨道高度：一次调整所有视频轨、音频轨或字幕轨；也可以直接拖动轨道的下边缘", property="toolTip")
+    bind_text(button, "轨道高度：一次调整所有视频轨、音频轨或字幕轨；也可以拖时间轴最右边的上下箭头把手", property="toolTip")
     button.setAccessibleName(tr("轨道高度"))
     button.setFixedHeight(24)
     menu = create_studio_menu(button, theme_on_show=True)

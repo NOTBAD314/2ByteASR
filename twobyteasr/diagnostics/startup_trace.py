@@ -39,7 +39,9 @@ def _process_created_ms() -> float:
             exited = wintypes.FILETIME()
             kernel = wintypes.FILETIME()
             user = wintypes.FILETIME()
-            handle = ctypes.windll.kernel32.GetCurrentProcess()
+            # GetCurrentProcess is a pointer-sized pseudo handle (-1). Passing
+            # it through ctypes' default c_int loses the high bits on Win64.
+            handle = wintypes.HANDLE(ctypes.windll.kernel32.GetCurrentProcess())
             if ctypes.windll.kernel32.GetProcessTimes(
                 handle,
                 ctypes.byref(created),

@@ -201,8 +201,8 @@ def test_double_control_only_in_focused_workbench(app, workbench):
         QTest.keyClick(page.timeline, Qt.Key.Key_Control)
         assert app.activeModalWidget() is None
         QTest.keyClick(page.timeline, Qt.Key.Key_Control)
-        assert isinstance(app.activeModalWidget(), QuickPalette)
-        app.activeModalWidget().reject()
+        assert isinstance(page._quick_palette, QuickPalette)
+        page._quick_palette.reject()
     finally:
         other.close(); gesture.set_enabled(False)
 
@@ -211,9 +211,9 @@ def test_workbench_key_focus_dialogs_and_marker_history(app, workbench):
     from twobyteasr.timeline.studio_edit_sequence import sequence_of
     page = workbench
     page.cue_text.setFocus(); app.processEvents()
-    QTest.keyClick(page.cue_text, Qt.Key.Key_P, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(page.cue_text, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
     app.processEvents()
-    palette = app.activeModalWidget()
+    palette = page._quick_palette
     assert isinstance(palette, QuickPalette)
     palette.query.setText('烟花验收'); QTest.keyClick(palette.query, Qt.Key.Key_Space)
     assert '1.200' in palette.details.text()
@@ -268,7 +268,8 @@ def test_workbench_six_search_sources_preview_and_insert(app, workbench, tmp_pat
     assert image.save(str(path))
     panel = page.media_pool_panel.ensure_vault(); panel.vault.mount(directory); panel.refresh()
     catalog = studio_catalog(page)
-    assert {'字幕', '术语', '工程', '字效', '命令'} == {hit.kind for hit in catalog.hits}
+    assert {'术语', '工程', '字效', '命令', '功能', 'AI', '字幕动效', '画面效果', '过渡'} == {hit.kind for hit in catalog.hits}
+    assert catalog.search('烟花验收')[0].kind == '字幕'
     assert catalog.search('兔子')[0].title == '兔白验收'
     assert catalog.search('历史验收')[0].kind == '工程'
     count = len(page.project.media_pool); index = page.undo_stack.index()

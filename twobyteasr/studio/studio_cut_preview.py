@@ -8,9 +8,10 @@ from threading import Event, Thread
 
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
+from ..playback import project_edl
 from ..playback.audio_engine import studio_ffmpeg_path
 from ..playback.cut_preview import (
-    describe_primary_cut_preview, eligible_automatic_cut_preview, prepare_primary_cut_preview,
+    describe_primary_cut_preview, prepare_primary_cut_preview,
 )
 from ..playback.transport_coordinator import transport_of
 from ..playback.playback_plan import playback_plan
@@ -29,18 +30,21 @@ class StudioCutPreview(QObject):
         self.ready = None
         self.worker = None
         self.cancel = None
+        self.pending_start = None
         self.completed.connect(self._completed, Qt.ConnectionType.QueuedConnection)
         self.destroyed.connect(lambda: self.cancel.set() if self.cancel is not None else None)
 
     def _describe(self, project, plan):
-        spec = describe_primary_cut_preview(project, plan)
-        return spec if not self.automatic or eligible_automatic_cut_preview(project, plan, spec) else None
+        if self.automatic:
+            return project_edl.describe(project, plan)
+        return describe_primary_cut_preview(project, plan)
 
     def refresh(self, project):
         plan = playback_plan(project)
         if self.requested is not None and self.requested[0] is plan:
             return
         spec = self._describe(project, plan)
+        self.pending_start = None
         self.requested = (plan, spec)
         if spec is not None and self.ready is not None and self.ready[1] == spec:
             self.ready = (plan, spec, self.ready[2])
@@ -67,14 +71,17 @@ class StudioCutPreview(QObject):
                 return
         self.worker = request
         cancel = self.cancel = Event()
-        ffmpeg = studio_ffmpeg_path()
+        edl = isinstance(request[1], project_edl.EditList)
+        ffmpeg = None if edl else studio_ffmpeg_path()
         retain = (self.bound[2],) if self.bound else ()
         temp = self.temp
         automatic = self.automatic
 
         def prepare():
             try:
-                path = prepare_primary_cut_preview(
+                if cancel.is_set():
+                    raise InterruptedError
+                path = project_edl.prepare(request[1], Path(temp.name), retain, cancelled=cancel.is_set) if edl else prepare_primary_cut_preview(
                     request[1], ffmpeg, Path(temp.name), cancel, retain=retain, automatic=automatic,
                 )
                 outcome = (request, str(path), '')
@@ -110,8 +117,52 @@ class StudioCutPreview(QObject):
             return
         if path:
             self.ready = (*current, path)
+        elif isinstance(request[1], project_edl.EditList):
+            self.retry_plan = plan
         page._studio_trace('PLAYBACK_CUT_PREVIEW_PREPARED', ready=bool(path), detail=error,
                            revision=plan.revision, runs=len(request[1].runs))
+        pending, self.pending_start = self.pending_start, None
+        if (pending is not None and pending[0] is plan and pending[1] == page.video._play_intent_owner()
+                and page.video._paused and page.video._navigation_visible):
+            if path:
+                page._toggle_playback()
+            else:
+                page._show_studio_hint(error or '录播索引未就绪，请重试。')
+                page._sync_play_button(True)
+
+    def wait_for_edit_list(self):
+        """An immediate Play after an edit may precede the worker's completion signal."""
+        if not self.automatic or self.bound is not None or self.page.project is None:
+            return False
+        self.refresh(self.page.project)
+        if self.worker is None and self.ready is None and getattr(self, 'retry_plan', None) is self.requested[0]:
+            self.retry_plan = None
+            self._start()
+        if self.worker and self.requested[1] is not None:
+            self.pending_start = (self.requested[0], self.page.video._play_intent_owner())
+            spec = self.requested[1]
+            if any(r.path.lower().endswith('.flv') for r in spec.runs) or any(
+                    r[4].lower().endswith('.flv') for r in spec.sound or ()):
+                self.page._show_studio_hint('正在为录播剪辑准备播放索引，再按播放可取消等待。')
+            return True
+        return False
+
+    def recover_original(self):
+        """If mpv rejects the EDL, return to the original decoder once for this revision."""
+        if not self.bound or not isinstance(self.bound[1], project_edl.EditList):
+            return False
+        page = self.page
+        if page.project is None or self.bound[0] is not playback_plan(page.project):
+            return False
+        point = int(page.timeline.playhead_ms)
+        intended = page.video.playback_intended
+        self.ready = None
+        self.abandon()
+        page._studio_trace('PLAYBACK_EDL_REJECTED', project_ms=point)
+        page._seek(point/1000, cut_jump=True)
+        if intended:
+            page.video.set_paused(False)
+        return True
 
     def current(self):
         if self.bound is None or self.page.project is None:
@@ -122,6 +173,8 @@ class StudioCutPreview(QObject):
         return self.bound if self.bound[0] is plan else None
 
     def bind(self, project_ms):
+        if self.page.project is not None:
+            self.refresh(self.page.project)
         if self.ready is None or self.page.project is None:
             return False
         plan, spec, path = self.ready
@@ -129,8 +182,14 @@ class StudioCutPreview(QObject):
             return False
         page = self.page
         video = page.video
-        if project_ms >= spec.duration_ms or not video._paused or not video._media_attached:
+        if project_ms >= spec.duration_ms or not video._paused:
             return False
+        if not video._media_attached and not (isinstance(spec, project_edl.EditList)
+                                              and getattr(video, '_clock_only', False)):
+            return False
+        sync = getattr(video, '_av_sync_map', None)
+        if sync is not None and not sync.is_identity:
+            return False  # never reinterpret a known timestamp hole as content
         if (getattr(page, '_gain_preview_values', None) or getattr(page, '_project_gain_preview', None) is not None
                 or getattr(page, '_video_transform_preview_overrides', None)
                 or getattr(page, '_video_effects_preview_overrides', None)):
@@ -160,13 +219,19 @@ class StudioCutPreview(QObject):
     def close(self):
         if self.cancel is not None:
             self.cancel.set()
+        self.pending_start = None
         self.requested = self.ready = self.bound = None
+        self.worker = None
+        temp, self.temp = self.temp, None
+        if temp is not None:
+            Thread(target=temp.cleanup, name='studio-cut-retire', daemon=True).start()
 
     def audio_layers(self, project_ms):
         _, spec, path = self.bound
         if not spec.audible or project_ms >= spec.duration_ms:
             return []
         return [dict(track_id=spec.track_id, source_path=path, clip_id='project-time-cut-preview',
+                     project_pcm=isinstance(spec, project_edl.EditList),
                      source_ms=project_ms, project_ms=project_ms, source_in_ms=0,
                      source_out_ms=spec.duration_ms, timeline_in_ms=0, timeline_out_ms=spec.duration_ms,
                      playback_rate=1., stream_index=0, audio_enabled=True, track_muted=False,

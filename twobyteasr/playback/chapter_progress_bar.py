@@ -14,6 +14,10 @@ the same project time, so a frame shows the same picture in the preview and in t
 outline fills, a glow, a plate colour, pictures for the unplayed and played parts, a text or emoji
 playhead and the app's own 兔白 picture (``builtin:bunny``). Every new key has a default that
 draws exactly what the bar drew before, so a project saved earlier looks the same.
+
+2026-12-15 (user): an AI design draws its own track, played side, playhead and plate
+(``studio/chapter_bar_art``). They are ordinary picture settings here; ``plate_image`` and
+``title_outline`` are new, and an app that does not know them draws the rest of the look.
 """
 from __future__ import annotations
 
@@ -37,6 +41,8 @@ PLAYHEADS = ('dot', 'line', 'capsule', 'triangle', 'image', 'text', 'none')
 SHAPES = ('round', 'slant', 'arrow', 'beads')
 FILLS = ('solid', 'stripes', 'outline')
 IMAGE_FITS = ('stretch', 'tile')
+IMAGE_KEYS = ('playhead_image', 'track_image', 'played_image', 'plate_image')
+DRAWN = 'art-'          # how the pictures an AI design drew are named (``studio/chapter_bar_art``)
 # Pictures that come with the app: stored by name, so a project opens the same on any machine.
 BUILTIN_IMAGES = {'builtin:bunny': ('assets', 'mascot', 'bunny', 'bunny_face.png')}
 PLATES = ('none', 'tint', 'glass')
@@ -51,6 +57,7 @@ DEFAULT = dict(
     playhead='dot', playhead_color='#ffffff', playhead_size=22, playhead_offset=0, playhead_image='',
     shape='round', fill='solid', outline='', outline_width=2, glow=0, plate_color='#000000',
     track_image='', played_image='', image_fit='stretch', playhead_text='★', look='',
+    plate_image='', title_outline='',
     avoid_captions=False,
 )
 # What a look sets; where the bar sits (and its chapters) stays the user's.
@@ -130,10 +137,11 @@ def normalized(value) -> dict:
         setting[name] = _colour(value.get(name), DEFAULT[name])
     setting['played_end'] = _colour(value.get('played_end'), '')
     setting['outline'] = _colour(value.get('outline'), '')
+    setting['title_outline'] = _colour(value.get('title_outline'), '')
     setting['shadow'] = bool(value.get('shadow', DEFAULT['shadow']))
     setting['avoid_captions'] = bool(value.get('avoid_captions', False))
     setting['title_font'] = str(value.get('title_font') or '')
-    for name in ('playhead_image', 'track_image', 'played_image'):
+    for name in IMAGE_KEYS:
         setting[name] = str(value.get(name) or '')
     text = str(value.get('playhead_text') if value.get('playhead_text') is not None else DEFAULT['playhead_text'])
     setting['playhead_text'] = text.strip()[:8] or DEFAULT['playhead_text']
@@ -225,6 +233,11 @@ def main_track_cuts(project) -> list[int]:
 
 # ---- geometry
 
+def has_skin(setting) -> bool:
+    """The bar itself is a picture (not only its playhead or its plate)."""
+    return bool(setting.get('track_image') or setting.get('played_image'))
+
+
 class Layout:
     """Where every part goes on a ``width`` x ``height`` picture (also used for hit testing)."""
 
@@ -240,6 +253,9 @@ class Layout:
         mode = setting['title_mode']
         self.font_px = max(6., setting['title_size'] * scale)
         title_room = self.font_px * 1.5 if mode in ('above', 'current') else 0.
+        # The chapter playing is a fifth taller each way; on a thick drawn bar that reached into the titles.
+        self.title_lift = max(0., self.thickness * .2 - 4 * scale) if title_room and has_skin(setting) else 0.
+        title_room += self.title_lift
         if setting['position'] == 'top':
             top = setting['edge'] * scale + title_room
         elif setting['position'] == 'custom':
@@ -481,6 +497,29 @@ def _plate_face(painter, layout, setting, shadow):
         painter.fillPath(path, tint)
 
 
+def _plate_art(painter, layout, setting):
+    """A drawn plate: its two ends (each as wide as the picture is tall) keep their shape, the middle stretches."""
+    picture = _picture_of(setting['plate_image'])
+    if picture is None or picture.width() <= 0 or picture.height() <= 0:
+        return
+    rect, _path = _plate_path(layout, setting)
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+    unit = rect.height() / picture.height()
+    if picture.width() <= 2 * picture.height() or rect.width() <= 2 * rect.height():
+        painter.drawImage(rect, _scaled(picture, rect.width(), rect.height()))
+    else:
+        whole = _scaled(picture, picture.width() * unit, rect.height())
+        end, tall = min(whole.height(), whole.width() // 2 - 1), whole.height()
+        left, right = round(rect.left()), round(rect.right())
+        top, height = round(rect.top()), round(rect.height())
+        for at, wide, source in ((left, height, QRectF(0, 0, end, tall)),
+                                 (left + height, right - left - 2 * height, QRectF(end, 0, whole.width() - 2 * end, tall)),
+                                 (right - height, height, QRectF(whole.width() - end, 0, end, tall))):
+            painter.drawImage(QRectF(at, top, wide, height), whole, source)
+    painter.restore()
+
+
 def _played_brush(setting, layout, chapter):
     if chapter.get('color'):
         return QBrush(QColor(chapter['color']))
@@ -492,7 +531,7 @@ def _played_brush(setting, layout, chapter):
     return QBrush(QColor(setting['played']))
 
 
-def _text(painter, rect: QRectF, text, font, colour, align, scale, opacity=1.):
+def _text(painter, rect: QRectF, text, font, colour, align, scale, opacity=1., outline=''):
     metrics = QFontMetricsF(font)
     shown = metrics.elidedText(text, Qt.TextElideMode.ElideRight, max(0., rect.width()))
     if not shown:
@@ -500,6 +539,19 @@ def _text(painter, rect: QRectF, text, font, colour, align, scale, opacity=1.):
     painter.save()
     painter.setFont(font)
     painter.setOpacity(opacity)
+    if outline:
+        centred = bool(align & Qt.AlignmentFlag.AlignHCenter)
+        x = rect.center().x() - metrics.horizontalAdvance(shown) / 2 if centred else rect.left()
+        y = (rect.center().y() + (metrics.ascent() - metrics.descent()) / 2 if centred
+             else rect.bottom() - metrics.descent())
+        letters = QPainterPath()
+        letters.addText(QPointF(x, y), font, shown)
+        edge = QPen(QColor(outline), max(1.5, font.pixelSize() * .18))
+        edge.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.strokePath(letters, edge)
+        painter.fillPath(letters, QColor(colour))
+        painter.restore()
+        return
     painter.setPen(QColor(0, 0, 0, 150))
     painter.drawText(rect.translated(0, max(1., 1.4 * scale)), align, shown)
     painter.setPen(QColor(colour))
@@ -513,15 +565,15 @@ def _titles(painter, layout, setting, current):
         return
     scale = layout.scale
     font = _font(setting, layout.font_px)
-    colour = setting['title_color']
+    colour, edge = setting['title_color'], setting['title_outline']
     if mode == 'inside':
         inside = QFont(font)
         inside.setPixelSize(max(6, round(min(layout.font_px, layout.thickness * .78))))
         for index, (chapter, left, right) in enumerate(layout.segments):
             box = QRectF(left + 6 * scale, layout.top, right - left - 12 * scale, layout.thickness)
-            _text(painter, box, chapter['title'], inside, colour, Qt.AlignmentFlag.AlignCenter, scale)
+            _text(painter, box, chapter['title'], inside, colour, Qt.AlignmentFlag.AlignCenter, scale, outline=edge)
         return
-    line = QRectF(0, layout.top - layout.title_room, 0, layout.title_room - 4 * scale)
+    line = QRectF(0, layout.top - layout.title_room, 0, layout.title_room - layout.title_lift - 4 * scale)
     if mode == 'current':
         if current is None:
             return
@@ -531,12 +583,12 @@ def _titles(painter, layout, setting, current):
         middle = (left + right) / 2
         left = max(layout.x0, min(layout.x1 - width, middle - width / 2))
         _text(painter, QRectF(left, line.top(), width, line.height()), chapter['title'], font, colour,
-              Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, scale)
+              Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, scale, outline=edge)
         return
     for index, (chapter, left, right) in enumerate(layout.segments):
         box = QRectF(left, line.top(), right - left, line.height())
         _text(painter, box, chapter['title'], font, colour, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
-              scale, 1. if index == current else .72)
+              scale, 1. if index == current else .72, edge)
 
 
 def _playhead(painter, layout, setting, x, time_ms):
@@ -622,9 +674,9 @@ def _track(painter, layout, setting, current):
         path = _segment(layout, setting, index, current)
         colour = highlight if index == current else track
         if picture is not None:
-            _fill_picture(painter, path, picture, layout, setting)
-            if index == current:
-                painter.fillPath(path, _with_alpha(setting['current'], 35))
+            _fill_picture(painter, path, picture, layout, setting,
+                          _with_alpha(setting['current'], 35) if index == current else None,
+                          layout.segments[index][1:] if _drawn(setting['track_image']) else None)
         elif setting['fill'] == 'outline':
             strong = _with_alpha(setting['current'] if index == current else setting['track'],
                                  max(70, setting['track_opacity']))
@@ -657,7 +709,8 @@ def _segment(layout, setting, index, current) -> QPainterPath:
         points = ((left, top), (right - tip, top), (right, middle), (right - tip, bottom), (left, bottom),
                   (left + notch, middle))
     else:
-        return _rounded(QRectF(left, top, right - left, tall), setting['radius'] * layout.scale + grow)
+        sharp = not setting['radius'] and has_skin(setting)     # a drawing with square corners keeps them
+        return _rounded(QRectF(left, top, right - left, tall), 0. if sharp else setting['radius'] * layout.scale + grow)
     path = QPainterPath()
     path.addPolygon(QPolygonF([QPointF(x, y) for x, y in points]))
     path.closeSubpath()
@@ -680,10 +733,29 @@ def _picture_of(value):
     return frames[0][1] if frames else None
 
 
-def _fill_picture(painter, path, picture, layout, setting):
+def _drawn(value) -> bool:
+    return Path(str(value or '')).name.startswith(DRAWN)
+
+
+def _fill_picture(painter, path, picture, layout, setting, tint=None, whole=None):
     """``picture`` inside ``path``: stretched over the whole bar (one strip cut into the chapters) or
-    repeated at the bar's height."""
+    repeated at the bar's height. ``tint`` colours the picture only, not the see-through parts of it;
+    ``whole`` (left, right) of the chapter: its tiles begin there, and none is cut in two when a
+    stretch of at most an eighth does it."""
     if picture.width() <= 0 or picture.height() <= 0:
+        return
+    if tint is not None:
+        area = path.boundingRect().toAlignedRect()
+        layer = QImage(area.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        layer.fill(Qt.GlobalColor.transparent)
+        inner = QPainter(layer)
+        inner.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        inner.translate(-area.left(), -area.top())
+        _fill_picture(inner, path, picture, layout, setting, whole=whole)
+        inner.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceAtop)
+        inner.fillRect(area, tint)
+        inner.end()
+        painter.drawImage(area.topLeft(), layer)
         return
     painter.save()
     painter.setClipPath(path, Qt.ClipOperation.IntersectClip)
@@ -691,12 +763,21 @@ def _fill_picture(painter, path, picture, layout, setting):
     top, tall = layout.top - layout.thickness * .2, layout.thickness * 1.4
     if setting['image_fit'] == 'tile':
         wide = max(2. * layout.scale, tall * picture.width() / picture.height())
-        x, drawn = layout.x0, 0
-        while x < layout.x1 and drawn < 4000:
-            painter.drawImage(QRectF(x, top, wide, tall), picture)
+        x, end, drawn = layout.x0, layout.x1, 0
+        if whole is not None:
+            x, end = whole
+            fitted = (end - x) / max(1, round((end - x) / wide))
+            if abs(fitted / wide - 1) <= .125:
+                wide = fitted
+            end -= .01
+        tile = _scaled(picture, wide, tall)
+        while x < end and drawn < 4000:
+            # On whole pixels: tiles that meet inside a pixel showed the picture behind as a thin line.
+            painter.drawImage(QRectF(round(x), round(top), round(x + wide) - round(x), round(tall)), tile)
             x, drawn = x + wide, drawn + 1
     else:
-        painter.drawImage(QRectF(layout.x0, top, layout.x1 - layout.x0, tall), picture)
+        wide = layout.x1 - layout.x0
+        painter.drawImage(QRectF(layout.x0, top, wide, tall), _scaled(picture, wide, tall))
     painter.restore()
 
 
@@ -740,7 +821,8 @@ def _played(painter, layout, setting, current):
         if setting.get('glow', 0) > 0:
             _glow(painter, path, QColor(chapter.get('color') or setting['played']), scale, setting['glow'] / 100.)
         if picture is not None:
-            _fill_picture(painter, path, picture, layout, setting)
+            _fill_picture(painter, path, picture, layout, setting,
+                          whole=(left, right) if _drawn(setting['played_image']) else None)
         else:
             painter.fillPath(path, _played_brush(setting, layout, chapter))
         if setting.get('fill') == 'stripes':
@@ -789,6 +871,8 @@ class _Bar:
                 _plate_face(painter, layout, setting, shadow=True)
             if plate != 'none':
                 _plate_face(painter, layout, setting, shadow=False)
+            if setting['plate_image']:
+                _plate_art(painter, layout, setting)
             _track(painter, layout, setting, current)
             if not inside:
                 _titles(painter, layout, setting, current)

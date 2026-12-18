@@ -47,10 +47,13 @@ def test_material_search_and_prompt_route_preserve_user_theme():
     from twobyteasr.caption_design.caption_components import capability_text
     from twobyteasr.caption_design.design_guidance import load_design_guidance
     assert 'animated captions' in queries_for('冰河世纪主题')[0]
-    assert component_style('冰河世纪主题')=='ice'
+    assert component_style('冰河世纪主题') is None
+    assert component_style('冰雕字')=='ice'
     assert 'version:7' in capability_text('ice')
     guidance,receipt=load_design_guidance('冰河世纪主题')
-    assert '材料如何形成' in guidance and 'Captioneer' in guidance
+    assert not any(row['path'].endswith('material-caption.md') for row in receipt['files'])
+    guidance,receipt=load_design_guidance('字面用冰晶材质')
+    assert '仅供选用的材质参考' in guidance
     assert any(row['path'].endswith('material-caption.md') for row in receipt['files'])
 
 

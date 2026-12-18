@@ -64,13 +64,14 @@ def _rows(store):
 def test_record_runs_no_pattern_and_no_json_on_the_caller(tmp_path):
     store = EventStore(tmp_path/'logs')
     try:
+        store.set_detailed(60)  # Exercise full-rate enqueue/rotation without normal playback sampling.
         store.record('warm', dict(value=1))
         with CallerWork() as work:
             for index in range(400):
                 kind, fields = PLAYBACK[index % len(PLAYBACK)]
                 store.record(kind, fields)
         assert (work.patterns, work.json) == (0, 0), work.names
-        rows = [r for r in _rows(store) if r['kind'] != 'warm']
+        rows = [r for r in _rows(store) if r['kind'] not in ('warm', 'diagnostics.mode')]
         assert len(rows) == 400 and [r['sequence'] for r in rows] == sorted(r['sequence'] for r in rows)
         blob = json.dumps(rows)
         assert 'Secret Movie' not in blob and 'Private Person' not in blob
@@ -134,6 +135,7 @@ def test_fields_changed_after_the_call_do_not_change_the_row(tmp_path, monkeypat
 
 def test_only_events_jsonl_is_written_and_the_report_still_has_a_readable_log(tmp_path):
     store = EventStore(tmp_path/'logs', file_bytes=4000)
+    store.set_detailed(60)  # Exercise full-rate enqueue/rotation without normal playback sampling.
     for index in range(120):
         store.record('MEDIA_CLOCK_POSITION', dict(owner='mpv', position_ms=index*16.7))
     store.record('data.commit', dict(action='cue.edit', operation_id='op-one', duration_ms=12, result='completed'))

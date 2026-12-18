@@ -151,6 +151,9 @@ def test_toolbar_range_binding_ducking_and_drag_undo(project, app, monkeypatch, 
     page.project_path = tmp_path / 'mix.2byteproj'
     runtime = bridge.Runtime(tmp_path, tmp_path, tmp_path, {'extract': 'vocal-studio'}, {}, {'extract': 'local-fixture'})
     monkeypatch.setattr(bridge, 'discover', lambda **kwargs: runtime)
+    from twobyteasr.media import vocal_model_download, vocal_studio_install
+    monkeypatch.setattr(vocal_studio_install, 'offered', lambda: False)        # nothing to download on any computer
+    monkeypatch.setattr(vocal_model_download, 'offered', lambda: False)
     monkeypatch.setattr(bridge, 'separate_pcm', lambda runtime, source, frames, mode, output, work, control:
                         shutil.copyfile(source, output / 'input_audio.wav'))
     button = LoudnessButton(page, page); actions = button.menu().actions()
@@ -162,7 +165,7 @@ def test_toolbar_range_binding_ducking_and_drag_undo(project, app, monkeypatch, 
     try:
         actions[0].trigger(); panel = page._vocal_mix_dialog; app.processEvents()
         assert panel.tabs.currentIndex() == 0 and panel.mode.count() == 6 and panel.mode.currentData() == 'extract'
-        panel.scope.setCurrentIndex(1); panel.start.setValue(200); panel.end.setValue(800)
+        panel.set_range(200, 800)
         panel.separate_button.click(); finish(panel)
         assert panel.bind_button.isEnabled(), panel.status.text()
         panel.bind_button.click(); finish(panel)

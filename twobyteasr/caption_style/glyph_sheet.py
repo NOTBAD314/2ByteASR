@@ -99,12 +99,10 @@ class GlyphSheet:
 
 
 def _font(face, style_name, weight, italic, spacing):
-    from PySide6.QtGui import QFont, QFontDatabase
-    # A caption names its face in full (Arial Bold). Qt knows many faces only as family and weight and
-    # measures another font for a name it does not know.
-    face = json.loads(face)
-    names = (face['full_name'], face['display_family'], face['family'], *face['aliases'])
-    font = QFont(next((name for name in names if name and QFontDatabase.hasFamily(name)), face['full_name']))
+    from PySide6.QtGui import QFont
+    from .caption_font_faces import qt_family
+    from .font_metadata import FontMetadata
+    font = QFont(qt_family(FontMetadata(**json.loads(face))))
     font.setPixelSize(EM)
     font.setWeight(QFont.Weight(weight))
     font.setStyleName(style_name)

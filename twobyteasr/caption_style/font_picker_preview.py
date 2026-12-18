@@ -110,7 +110,8 @@ def _identity_tables(filename,index):
 
 def _registered_face(face,pixels):
     if QGuiApplication.platformName()in {'offscreen','minimal'}:return None
-    font=QFont(face.full_name);font.setPixelSize(round(pixels));font.setWeight(QFont.Weight(face.weight))
+    from .caption_font_faces import qt_family
+    font=QFont(qt_family(face, register_if_missing=False));font.setPixelSize(round(pixels));font.setWeight(QFont.Weight(face.weight))
     font.setStyleName(face.style);font.setStyleStrategy(QFont.StyleStrategy.NoFontMerging)
     raw=QRawFont.fromFont(font)
     if not raw.isValid():return None

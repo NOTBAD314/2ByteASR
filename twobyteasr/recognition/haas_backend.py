@@ -197,6 +197,8 @@ def _decode_or_resume(audio, batch, config, executable, model, cancel, cache_dir
     try:
         saved = json.loads(target.read_bytes())
         if saved['key'] == key and isinstance(saved['rows'], list):
+            from ..storage.storage_service import register_cache
+            register_cache(target, 'evidence', producer='haas_batch', rebuild='recognition')
             record_run_event('haas_batch', windows=len(batch), cache_hit=True, key=key)
             return saved['rows']
     except (OSError, ValueError, TypeError, KeyError):
@@ -205,7 +207,7 @@ def _decode_or_resume(audio, batch, config, executable, model, cancel, cache_dir
     target.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_json(target, dict(key=key, rows=rows))
     from ..storage.storage_service import register_cache
-    register_cache(target, 'asr', producer='haas_batch')
+    register_cache(target, 'evidence', producer='haas_batch', rebuild='recognition')
     record_run_event('haas_batch', windows=len(batch), cache_hit=False, key=key)
     return rows
 

@@ -113,17 +113,20 @@ def test_unified_strip_scrollbar_always_visible_single_track(timeline):
 def test_boundary_drag_resizes_track_live(timeline):
     timeline._reset_track_height_kind("")
     bottom = round(timeline._video_track_rects()["V1"].bottom())
-    hit = timeline._track_resize_boundary_at(QPoint(800, bottom))
+    # 2026-12-17: on the lanes only the handle at the right end drags; passing the edge elsewhere does nothing.
+    assert timeline._track_resize_boundary_at(QPoint(800, bottom)) is None
+    grip = round(timeline._track_resize_grip(bottom).center().x())
+    hit = timeline._track_resize_boundary_at(QPoint(grip, bottom))
     assert hit is not None and hit[0] == "video"
     # 2026-12-10: the track header's edge is a handle too (Premiere / Resolve);
     # a few px away from it the header still reorders tracks.
     assert timeline._track_resize_boundary_at(QPoint(100, bottom))[0] == "video"
     assert timeline._track_resize_boundary_at(QPoint(100, bottom - 12)) is None
-    timeline.mousePressEvent(_mouse(QEvent.Type.MouseButtonPress, 800, bottom))
+    timeline.mousePressEvent(_mouse(QEvent.Type.MouseButtonPress, grip, bottom))
     assert timeline._track_resize_drag is not None
-    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, 800, bottom + 44))
+    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, grip, bottom + 44))
     assert timeline._video_track_height() == 58 + 44  # 下边下拖=调高（轨道自上而下排列），实时反馈
-    timeline.mouseReleaseEvent(_mouse(QEvent.Type.MouseButtonRelease, 800, bottom + 44))
+    timeline.mouseReleaseEvent(_mouse(QEvent.Type.MouseButtonRelease, grip, bottom + 44))
     assert timeline._track_resize_drag is None
     assert timeline._video_track_rects()["V1"].height() == 102
 
@@ -142,7 +145,8 @@ def _mouse(event_type, local_x, local_y):
 def test_double_click_on_boundary_resets_kind(timeline):
     timeline.set_track_height("video", 150)
     bottom = round(timeline._video_track_rects()["V1"].bottom())
-    timeline.mouseDoubleClickEvent(_mouse(QEvent.Type.MouseButtonDblClick, 800, bottom))
+    grip = round(timeline._track_resize_grip(bottom).center().x())
+    timeline.mouseDoubleClickEvent(_mouse(QEvent.Type.MouseButtonDblClick, grip, bottom))
     assert timeline._video_track_height() == 58
     # The same edge in the track header restores too (2026-12-10).
     timeline.set_track_height("audio", 90)

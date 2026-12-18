@@ -12,9 +12,10 @@ import re
 import time
 import uuid
 
-from .theme_motion import MotionRangeError, validate_motion_spec
+from .theme_motion import MotionRangeError, validate_motion_spec, V3_VARIABLES, CAPTION_VARIABLES
 
-LEAF = re.compile(r'^motionSpec\.tracks\[(\d+)\]\.(from|to)\.([A-Za-z]+)$')
+_VARIABLES = '|'.join(re.escape(name) for name in (*V3_VARIABLES, *CAPTION_VARIABLES))
+LEAF = re.compile(r'^motionSpec\.tracks\[(\d+)\]\.(from|to)\.([A-Za-z]+|' + _VARIABLES + r')$')
 
 
 def request_motion_patch(client, issues, repair_id, schema, *, parent_request_id='', cancel_check=None):
@@ -52,6 +53,7 @@ def collect_range_issues(payload):
     for index, row in enumerate(witness['candidates']):
         spec = row['generated_source'].get('motionSpec')
         if not spec: continue
+        # Do not submit unbounded repairs, or accept a partially validated witness.
         for _ in range(32 * 2 * 14 + 1):
             try:
                 validate_motion_spec(spec)
@@ -64,6 +66,8 @@ def collect_range_issues(payload):
                 issues.append(dict(candidate_index=index, path=path, original_value=exc.value,
                                    original_type=type(exc.value).__name__, minimum=exc.low, maximum=exc.high))
                 spec['tracks'][int(track)][state][prop] = (exc.low + exc.high) / 2
+        else:
+            raise ValueError('MotionSpec 数值问题过多，请重新生成此稿')
     return issues, witness
 
 

@@ -222,6 +222,7 @@ def _materialize_recipe_appearance(
         "fontSize": style.font_size,
         "bold": style.bold,
         "fontWeight": style.font_weight, "fontStyleName": style.font_style_name,
+        "latinFontFamily": style.latin_font_family,
         "italic": style.italic,
         "spacing": style.spacing,
         "scaleX": style.scale_x,
@@ -456,9 +457,9 @@ def build_visual_cue_snapshot(
     from .motion_application import native_motion_graph
     from .word_animation import WORD_MODES, build_word_animation, needs_word_plan
     from .glyph_sheet import caption_sheet
-    from .text_marks import remap_caption_marks, layer_marks
+    from .caption_font_faces import effective_text_marks
     effect = validate_effect(project.effects.get(cue.effect_id, {}))
-    text_marks = remap_caption_marks(cue.text, caption, layer_marks(cue)) if not recipe.web_theme else []
+    text_marks = effective_text_marks(cue, caption) if not recipe.web_theme else []
     word_animation = build_word_animation(project, cue, caption.text, effect=effect,
         sheet=caption_sheet(caption, text_marks) if needs_word_plan(effect) else None)
     # Cue effects are the inspector's explicit motion choice. The raster

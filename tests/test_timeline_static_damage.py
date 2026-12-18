@@ -342,3 +342,68 @@ def test_caption_only_patch_does_not_visit_filmstrip(monkeypatch, dpr, height):
         assert patched == _full(timeline, dpr)
     finally:
         timeline.close()
+
+
+@pytest.mark.parametrize('dpr', (1., 1.5, 1.75))
+@pytest.mark.parametrize('light', (True, False))
+def test_thumbnail_batch_matches_full_paint(monkeypatch, dpr, light, tmp_path):
+    from PySide6.QtGui import QPixmap, QColor
+    from twobyteasr.design.timeline_theme import timeline_palette
+    from twobyteasr.design.ui_theme import THEMES
+    project = _project()
+    project.validate()
+    project.media_pool[0].offline = False
+    from twobyteasr.timeline.studio_media_pool import add_media_asset, add_video_clip, create_video_track
+    source = tmp_path / 'overlay.jpg'
+    source.write_bytes(b'x')  # decode is replaced with a controlled tile
+    asset = add_media_asset(project, source, duration_ms=5000, video_metadata={'has_video': True},
+                            audio_metadata={'has_audio': False}, materialize_audio=False)
+    for at in (9400, 15500):
+        track = create_video_track(project, locked=False, synchronize=False)
+        add_video_clip(project, track.id, asset.asset_id, timeline_in_ms=at, audio_enabled=False)
+    timeline = _timeline(project, (1180, 640))
+    try:
+        palette = timeline_palette(next(k for k, v in THEMES.items() if v.is_light == light))
+        monkeypatch.setattr(timeline, '_timeline_palette', lambda: palette)
+        cache = timeline._thumbnails
+        cache.set_paused(True)
+        before = _full(timeline, dpr)
+        tile = QPixmap(128, 72)
+        tile.fill(QColor('#19ca37'))
+        monkeypatch.setattr(cache, 'get', lambda path, *args, **kwargs: tile if path == asset.canonical_source else None)
+        key = cache.identity(asset.canonical_source)
+        assert len(timeline._filmstrip_damage[key]) == 2
+        cache.changed_sources.add(key)
+        timeline._thumbnail_refinement_ready()
+        patched = timeline._static_timeline_cache[1].toImage().copy()
+        assert patched != before
+        assert patched == _full(timeline, dpr)
+    finally:
+        timeline.close()
+
+
+def test_hidden_caption_rows_cannot_take_ruler_or_pinned_media_clicks(monkeypatch):
+    from PySide6.QtCore import QPoint
+    timeline = _timeline(_project())
+    try:
+        def forbidden(point):
+            pytest.fail("must not search caption rows outside their viewport")
+        monkeypatch.setattr(timeline, '_speaker_at', forbidden)
+        assert timeline._caption_seam_at(QPoint(420, 10)) is None
+        assert timeline._caption_seam_at(QPoint(420, timeline.height()-2)) is None
+    finally:
+        timeline.close()
+
+
+def test_moving_file_ghost_keeps_the_static_picture():
+    timeline = _timeline(_project())
+    try:
+        _full(timeline, 1.5)
+        timeline.set_file_drop_preview(dict(ghosts=[(8000, 9000, 'photo')]))
+        assert not timeline._static_timeline_dirty
+        timeline.set_file_drop_preview(None)
+        assert not timeline._static_timeline_dirty
+        timeline.set_media_drop_preview(dict(timeline_in_ms=9000, timeline_out_ms=12000))
+        assert not timeline._static_timeline_dirty
+    finally:
+        timeline.close()

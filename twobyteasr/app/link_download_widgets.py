@@ -101,14 +101,17 @@ QPushButton#linkLink {{
 }}
 QPushButton#linkLink:hover {{ color: {t.text}; }}
 QPushButton#linkLink:disabled {{ color: {t.disabled}; }}
-QFrame#linkSegmented {{ background: {k.fill}; border: 0; border-radius: 18px; }}
-QFrame#linkSegmented[collapsed="true"] {{ background: transparent; }}
+QFrame#linkSegmented {{ background: {t.input_surface}; border: 1px solid {t.border}; border-radius: 18px; }}
+QFrame#linkSegmented[collapsed="true"] {{ background: transparent; border-color: transparent; }}
 QFrame#linkSegmented QPushButton {{
     background: transparent; color: {t.text_secondary}; border: 0; border-radius: 15px;
     min-height: 32px; max-height: 32px; padding: 0 14px; font-size: 13px; font-weight: 500;
 }}
 QFrame#linkSegmented QPushButton:hover {{ background: {k.fill_hover}; color: {t.text}; }}
-QFrame#linkSegmented QPushButton:checked {{ background: {k.raised}; color: {t.text}; font-weight: 700; }}
+QFrame#linkSegmented QPushButton:checked {{
+    background: {k.chip}; color: {t.accent_text}; border: 1px solid {t.accent}; font-weight: 700; padding: 0 13px;
+    min-height: 30px; max-height: 30px;
+}}
 QFrame#linkSegmented QPushButton:disabled {{ background: transparent; color: {t.disabled}; }}
 QPushButton#linkChip {{
     background: {k.fill}; color: {t.text_secondary}; border: 1px solid transparent; border-radius: 15px;
@@ -116,7 +119,7 @@ QPushButton#linkChip {{
 }}
 QPushButton#linkChip:hover {{ background: {k.fill_hover}; color: {t.text}; }}
 QPushButton#linkChip:checked {{ background: {k.chip}; color: {t.accent_text}; border-color: {t.accent}; }}
-QPushButton#linkChip:disabled {{ color: {t.disabled}; }}
+QPushButton#linkChip:disabled {{ background: transparent; color: {t.disabled}; border-color: {t.border}; }}
 QFrame#linkCard, QFrame#linkTaskCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 16px; }}
 QFrame#linkTaskCard {{ border-radius: 14px; }}
 QFrame#linkTaskCard[compact="true"] {{ background: transparent; border: 0; border-top: 1px solid {t.border}; border-radius: 0; }}
@@ -168,7 +171,11 @@ QFrame#linkPopover {{ border-radius: 16px; }}
 QFrame#linkToast {{ border-radius: 14px; }}
 QLabel#linkCardIcon {{ background: {k.chip}; border-radius: 9px; }}
 QLabel#linkOkIcon {{ background: {k.ok_tint}; border-radius: 14px; }}
-QFrame#linkSummaryBox {{ border: 1px solid {t.border}; border-radius: 12px; background: transparent; }}
+QFrame#linkSummaryBox {{ border: 1px solid {t.border}; border-radius: 12px; background: {t.surface}; }}
+QFrame#linkCardHead {{ background: {t.panel}; border: 0; border-bottom: 1px solid {t.border};
+    border-top-left-radius: 17px; border-top-right-radius: 17px; }}
+QFrame#linkCardFoot {{ background: {t.panel}; border: 0; border-top: 1px solid {t.border};
+    border-bottom-left-radius: 17px; border-bottom-right-radius: 17px; }}
 QFrame#linkPopoverFooter {{ background: {t.panel}; border: 0; border-top: 1px solid {t.border};
     border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }}
 QPushButton#linkCapsule {{

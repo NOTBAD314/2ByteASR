@@ -95,6 +95,9 @@ class StudioProjectFlowMixin:
         from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 
         close_t0 = perf_counter()
+        if getattr(self, '_shot_review', None) is not None:
+            from .shot_review_ui import dispose
+            dispose(self)
         cache = getattr(self, '_render_work_area', None)
         if cache is not None:
             cache.invalidate()
@@ -205,8 +208,7 @@ class StudioProjectFlowMixin:
         self._pending_suggestion = None
         self._ai_request_active = False
         self._ai_cancel_event = None
-        self._loop_enabled = False
-        self._loop_region_ms = None
+        self._stop_current_cue_loop('project_closed')
         self._audio_playback_graph = AudioPlaybackGraph()
         self._audio_playback_decision = self._audio_playback_graph.last_decision
         t_timers = perf_counter()

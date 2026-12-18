@@ -85,11 +85,12 @@ def _bound_text_phases(details, gsap, duration_ms=3000):
 
 def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Callable[[], bool],
                           progress=lambda stage: None, deadline_seconds=35., service=None,
-                          exact_html_path=None,placement=None):
+                          exact_html_path=None,placement=None,read_picture=False):
     """Six real Chromium frames, computed geometry and premultiplied pixels.
 
     This runs off the GUI on a private page lease. It doesn't call a provider
     or mutate a project. Failed evidence remains available for diagnostics.
+    ``read_picture`` also measures what covers the words and how far they stand off (picture_check).
     """
     from ..rendering.renderer_service import GLOBAL_RENDERER_SERVICE, LiveRendererSession
     from .web_theme import theme_archive_html
@@ -151,8 +152,28 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         from .composed_text_probe import composed_text_probe
         session.live_pause(cue_ms=3000,stage_ms=3000)
         result['composed_text']=composed_text_probe(session,Path(result['frames'][3]['path']).read_bytes(),middle)
-        if not result['composed_text']['passed']:
-            result['errors'].append('保持段正文在最终合成中没有可见像素贡献（检查父容器、遮罩、clip与遮挡）')
+        lines=[]
+        def read(name,png,again=None):
+            """None when it is not asked for or could not be measured: that never costs a design."""
+            if not read_picture:return None
+            from .picture_check import read_line
+            try:lines.append((name,read_line(session,png,again=again)))
+            except Exception as exc:
+                check();result.setdefault('picture_errors',[]).append(f'{name}: {type(exc).__name__}: {exc}'[:300])
+                return None
+            return lines[-1][1]
+        def seen(line,composed,png=None):
+            """The words are all there for the viewer, whichever copy of the line paints them."""
+            if composed['passed']:return True
+            if line is None and png is not None and read_picture:
+                from .picture_check import read_line
+                try:line=read_line(session,png)
+                except Exception:check()
+            return bool(line and line['characters'] and not line['missing'] and not composed.get('too_tall'))
+        sample=read('样例',Path(result['frames'][3]['path']).read_bytes(),
+            lambda:session.live_pause(cue_ms=3900,stage_ms=3900,timeout=4.))
+        if not seen(sample,result['composed_text']):
+            result['errors'].append('保持段正文在最终合成中没有可见像素贡献（检查父容器、遮罩、clip与遮挡；材质用background-clip:text写在外层而.wt-w又逐字移动或淡入时，正文会整句消失，改成把材质写在.wt-w自己身上；把字切成两半分给副本时，副本不算正文，data-semantic-text那一份保持段必须自己完整）')
         roots = {r['selector']:r for r in middle['roots']}
         cue = roots.get('.wt-cue',{})
         if cue.get('missing') or not cue.get('rect'):
@@ -232,14 +253,18 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
             invalid=[r for r in runs if r['opacity']<.5 or r['rect'][2]<=0 or r['rect'][0]<1280*.03
                 or r['rect'][0]+r['rect'][2]>1280*.97 or r['rect'][1]<720*.03 or r['rect'][1]+r['rect'][3]>720*.98]
             composed=composed_text_probe(session,png,details)
-            passed=bool(runs) and not invalid and text.replace('\n','') in details.get('cue_text','').replace('\n','') and composed['passed']
+            # A short line, a two-line one and a long one, each while it stands still.
+            line=read({500:'短句'}.get(duration,'两行' if '\n' in text else '长句'),png,
+                lambda:session.live_pause(cue_ms=duration*.65,stage_ms=duration*.65,timeout=4.)) if duration>=500 else None
+            visible=seen(line,composed,png)
+            passed=bool(runs) and not invalid and text.replace('\n','') in details.get('cue_text','').replace('\n','') and visible
             result['text_cases'].append(dict(duration_ms=duration,text=text,speaker=speaker,path=str(path),
                 passed=passed,invalid_runs=invalid,diagnostics=details,composed_text=composed))
             if not passed:
                 reasons=[]
                 if invalid:reasons.append('正文位置超出安全边距或尺寸/不透明度无效')
                 if not runs or text.replace('\n','') not in details.get('cue_text','').replace('\n',''):reasons.append('正文DOM不完整')
-                if not composed['passed']:reasons.append('合成正文不可见')
+                if not visible:reasons.append('合成正文不可见')
                 result['errors'].append(f'{duration}ms中文案例：'+ '；'.join(reasons))
             phases=[]
             for fraction in ((0.,(duration-1)/duration) if duration<=100 else (.15,.95)):
@@ -251,18 +276,29 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
                 phases.append(dict(fraction=fraction,path=str(path),diagnostics=diagnostics))
                 if duration<=100:
                     phases[-1]['composed_text']=composed_text_probe(session,png,diagnostics)
-                    if not phases[-1]['composed_text']['passed']:result['errors'].append(f'{duration}ms字幕首尾合成正文不可见')
+                    if not seen(None,phases[-1]['composed_text'],png):result['errors'].append(f'{duration}ms字幕首尾合成正文不可见')
                 if diagnostics.get('script_errors'):
                     result['errors'].append(f'{duration}ms字幕动画页面错误')
             result['text_cases'][-1]['entry_exit_frames']=phases
+        if lines:
+            from .picture_check import lost,plain_notes,problems,weight
+            result['errors'].extend(lost(lines))
+            if read_picture=='scene':                   # asked to fill the frame: how much it hides is the point
+                for _name,line in lines:line['board']=0.
+            result['picture']=dict(lines=lines,problems=problems(lines),weight=weight(lines),notes=plain_notes(lines))
         result['elapsed_seconds'] = time.monotonic()-started
         check()
         if result['errors']: raise DraftValidationError('；'.join(result['errors']))
         result['passed'] = True
         return result
     except Exception as exc:
+        # A movement the page refuses is the author's to correct, not a browser to start again.
+        refused = 'MotionSpec' in str(exc)
         category = getattr(exc, 'category', None) or (
+            'render_validation' if refused else
             'render_timeout' if any(word in str(exc).lower() for word in ('timeout','timed out')) else 'render_error')
+        if refused and not result['errors']:
+            result['errors'].append(str(exc).splitlines()[0][:900]+'。动作选择器要在任何句子上都找得到节点：逐字写 .层 .wt-w 加 stagger，不写 > .wt-w，也不写第几个字')
         result.update(passed=False,error=f'{type(exc).__name__}: {exc}',
                       category=category)
         if isinstance(exc, DraftValidationError):

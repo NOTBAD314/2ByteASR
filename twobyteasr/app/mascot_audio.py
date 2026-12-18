@@ -25,6 +25,12 @@ class MascotAudio(QObject):
         self.device_status = None
         self.last_pcm = None
         self.last_fade = None
+        self._levels = (100, 100)
+
+    def set_levels(self, effects, voice):
+        if self._levels != (effects, voice):
+            self._levels = (effects, voice)
+            self.send(b'M' + bytes(self._levels), start=False)
 
     def warm(self):
         from PySide6.QtGui import QGuiApplication
@@ -59,8 +65,10 @@ class MascotAudio(QObject):
         process.started.connect(lambda: record('bunny.audio.process.started',
             duration_ms=round((time.perf_counter() - requested) * 1000, 3), worker_pid=process.processId()))
 
+        from shiboken6 import isValid
+
         def diagnostics():
-            while process.canReadLine():
+            while isValid(process) and process.canReadLine():
                 try:
                     status = json.loads(bytes(process.readLine(512)))
                 except (ValueError, TypeError):
@@ -81,12 +89,14 @@ class MascotAudio(QObject):
                 self._process = None
                 self._failed = not self._stopping
                 self._stopping = False
-            process.deleteLater()
+            if isValid(process):
+                process.deleteLater()
 
         process.finished.connect(retire)
         process.errorOccurred.connect(lambda error: retire() if error == QProcess.ProcessError.FailedToStart else None)
         app.aboutToQuit.connect(process.kill)
         process.start()
+        self.send(b'M' + bytes(self._levels), start=False)
         return process
 
     def send(self, packet: bytes, start: bool = True) -> bool:
@@ -94,7 +104,9 @@ class MascotAudio(QObject):
         if len(packet) > MAX_PACKET:
             return False
         process = self.warm() if start else self._process
-        if process is None or process.bytesToWrite() + len(packet) + 4 > MAX_PACKET:
+        if process is None or self._stopping:
+            return False
+        if packet[:1] != b'M' and process.bytesToWrite() + len(packet) + 4 > MAX_PACKET:
             return False
         return process.write(struct.pack('<I', len(packet)) + packet) > 0
 
@@ -154,6 +166,7 @@ def child_main() -> int:
             pass
 
     def read():
+        levels = (100, 100)
         try:
             with _standard_pipe(sys.stdin, -10, 0, 'rb') as stream:
                 while (header := stream.read(4)) and len(header) == 4:
@@ -163,7 +176,10 @@ def child_main() -> int:
                     packet = stream.read(size)
                     if len(packet) != size:
                         break
-                    queue.append((time.monotonic(), packet))
+                    # Keep the latest level even if a burst evicts its control packet.
+                    if packet[:1] == b'M' and len(packet) == 3 and max(packet[1:]) <= 100:
+                        levels = tuple(packet[1:])
+                    queue.append((time.monotonic(), packet, levels))
         finally:
             ended.set()
 
@@ -194,7 +210,11 @@ def child_main() -> int:
         for _ in range(MAX_PENDING):
             if not queue:
                 break
-            issued, packet = queue.popleft()
+            issued, packet, levels = queue.popleft()
+            if levels != stream._levels:
+                stream.set_levels(*levels)
+                if audit_receipts:
+                    report(result='faded', channel='mixer', effects=levels[0], voice=levels[1])
             if time.monotonic() - issued > .3:
                 continue
             try:
@@ -203,12 +223,15 @@ def child_main() -> int:
                 if code == b'P':
                     pcm = body
                 elif code == b'V':
+                    channel = 'voice'
                     pcm = syllable_pcm(*json.loads(body))
                 elif code == b'E':
                     # (name, variant, pitch, volume[, style[, channel]]) — 2026-12-11: sound styles, her purr
                     effect, variant, pitch, volume, *rest = json.loads(body)
                     style = str(rest[0]) if rest else 'bunny'
                     channel = str(rest[1]) if len(rest) > 1 else ''
+                    if channel == 'voice':
+                        channel = ''
                     pcm = sound_pcm(effect, variant, pitch, style)
                     if volume != 1.0:
                         pcm = _scaled(pcm, volume)
@@ -225,7 +248,8 @@ def child_main() -> int:
                     if not pcm_reported or audit_receipts:
                         pcm_reported = True
                         report(result='pcm_queued', effect=effect, style=style, channel=channel, pcm_bytes=len(pcm),
-                               sample_rate=RATE, channels=2, sink_processed_us=sink.processedUSecs())
+                               sample_rate=RATE, channels=2, sink_processed_us=sink.processedUSecs(),
+                               level=levels[int(channel == 'voice')])
             except (ValueError, TypeError, KeyError, OSError):
                 continue
 

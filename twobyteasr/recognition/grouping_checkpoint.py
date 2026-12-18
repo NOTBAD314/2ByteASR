@@ -126,6 +126,19 @@ def resume(payload, *, context, legacy, cache_context, file_index, file_total, s
             rows, tokens, regions, cache_context=cache_context, use_ai=use_ai,
             provider_snapshot=snapshot, **({"packing_segments": packing_segments} if packing_segments else {})),
             rows, legacy, context, use_ai))
+    from . import mai_boundaries
+    if context.task_language == 'zh' and mai_boundaries.enabled(context, legacy):
+        def repair_long_pauses():
+            audio = None
+            if any(c.end - c.start > 5.05 for c in cues) and context.media_path:
+                try:
+                    audio = legacy.load_shared_audio(context.media_path, cache_context)
+                except (OSError, RuntimeError, ValueError) as error:
+                    if last_good_result.cancelled(error):
+                        raise
+                    legacy.record_run_event('mai_pause_audio_unavailable', reason=type(error).__name__)
+            mai_boundaries.repair_pauses(cues, rows, audio, legacy)
+        last_good_result.optional(repair_long_pauses, cues, legacy, step='mai_pauses')
     checkpoint(context.speech_coverage, "segmentation", cues)
     cues = legacy.run_timed_stage(stage + 1, stage + 2, "锁定最终字幕时间轴", "CPU+帧量化",
         lambda: last_good_result.finalized(lambda: finalize_cues(list(cues), rows, tokens, regions, seconds, fps, legacy),
@@ -147,6 +160,6 @@ def resume(payload, *, context, legacy, cache_context, file_index, file_total, s
     txt_path, srt_path = legacy.output_paths_for_media(context.media_path) if options else ("", "")
     options.setdefault("include_srt", False)
     return complete_media_run(cues=cues, segments=rows, file_index=file_index, file_total=file_total,
-        started=started if started is not None else time.perf_counter(), audio_seconds=seconds,
+        started=started if started is not None else time.perf_counter(), audio_seconds=seconds, timeline_fps=fps,
         txt_path=txt_path, srt_path=srt_path, stage_index=stage + 2, stage_total=stage + 2,
         legacy=legacy, runtime_context=context, **options)

@@ -90,7 +90,9 @@ class CaptionKeyframeEditor(QWidget):
                             ('缓入缓出','ease-in-out'), ('定格','hold'), ('贝塞尔','bezier:0.25,0.1,0.25,1')]:
             self.ease.addItem(name, value)
         self.ease.activated.connect(lambda _: self.change('ease'))
-        row.addWidget(self.ease)
+        from ..design.soft_widgets import flexible_combo
+        flexible_combo(self.ease).setMaximumWidth(180)      # in the narrowest panel 复制 lay over it
+        row.addWidget(self.ease, 1)
         for title, action in [('复制','copy'), ('粘贴','paste'), ('删除','delete')]:
             button = QPushButton(title)
             button.setObjectName('studioButton')

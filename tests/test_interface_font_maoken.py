@@ -31,7 +31,7 @@ def test_body_and_titles_are_source_han_and_maoken_is_only_the_accent_stack():
 
 def test_no_hand_written_style_sheet_puts_maoken_on_content():
     allowed = {"design/typography.py", "design/loading_font.py", "diagnostics/build_identity.py",
-               "caption_style/font_picker_preview.py"}
+               "caption_style/font_picker_preview.py", "design/interface_fonts.py"}
     found = []
     for path in (ROOT / "twobyteasr").rglob("*.py"):
         rel = path.relative_to(ROOT / "twobyteasr").as_posix()

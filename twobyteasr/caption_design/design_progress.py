@@ -3,12 +3,16 @@ import json
 import re
 import time
 
+from .design_stream import StreamPreview, append_summary, receipt_state
+
 
 class PublicProgress:
     """Shared progress for generation children, repairs and explicit resumes."""
     def __init__(self,request_id,label,seconds,*,event_callback=None,stage_callback=None,path=None):
         self.event_callback,self.stage_callback,self.path=event_callback,stage_callback,path
         self.last_emit=0.;self.parts=[];self.persisted_chars=0;self.sequence=0;self.last_receipt_emit=0.
+        self.preview = StreamPreview()
+        self.last_checkpoint = self.last_ui_chars = 0
         self.phase=dict(name='design_child',label=label,request_id=request_id,status='running',
             started_monotonic=time.monotonic(),last_output_monotonic=None,last_response_monotonic=None,
             timeout_seconds=seconds,output_chars=0,completed_candidates=0,warning_seconds=120,provider_state='starting',
@@ -17,9 +21,13 @@ class PublicProgress:
             complete_sections=0,artifact_revision=None,production_state='尚未开始校验/渲染',remote_progress=None,
             public_summary='',summary_capability='not_provided',recent_events=[])
         self.emit()
-    def emit(self):
+    def emit(self, *, checkpoint=True):
         self.last_emit=time.monotonic()
-        if self.path and self.phase['output_chars']!=self.persisted_chars:
+        if self.last_ui_chars != self.phase['output_chars'] or 'raw_tail' not in self.phase:
+            self.phase.update(self.preview.snapshot())
+            self.last_ui_chars = self.phase['output_chars']
+        if self.path and checkpoint and self.phase['output_chars']!=self.persisted_chars:
+            self.last_checkpoint = self.last_emit
             from ..storage.atomic_files import write_text_atomic
             body=''.join(self.parts)
             write_text_atomic(self.path,body)
@@ -31,22 +39,35 @@ class PublicProgress:
         if self.event_callback:self.event_callback(dict(self.phase))
         elif self.stage_callback:self.stage_callback(self.phase['label']+' · '+status_text(self.phase,self.last_emit))
     def stream(self,kind,detail):
-        now=time.monotonic();update_phase(self.phase,kind,detail,now)
-        if kind=='delta':self.parts.append(str(detail))
+        now = time.monotonic()
+        first_summary = kind == 'reasoning_summary' and not self.phase['public_summary']
+        update_phase(self.phase,kind,detail,now)
+        if kind == 'delta' and detail:
+            self.preview.add(str(detail))
+            if self.path:
+                self.parts.append(str(detail))
         # Keep a public receipt, not private thinking or credentials. Body is
         # already saved separately; batching never drops the final partial chunk.
-        from ..providers.provider_diagnostics import redact_diagnostics
-        public = str(redact_diagnostics(detail))[:1000] if kind in {'reasoning_summary','stage','provider_event','request_identity'} else ''
-        self.sequence+=1
-        event=dict(sequence=self.sequence,kind=kind,elapsed_seconds=now-self.phase['started_monotonic'],
-                   detail=public,characters=len(str(detail)) if kind=='delta' else None)
-        retain=kind not in {'delta','thinking','transport','heartbeat'} or now-self.last_receipt_emit>=1
-        if retain:self.phase['recent_events']=(self.phase['recent_events']+[event])[-12:]
-        if self.path and retain:
-            self.last_receipt_emit=now
-            with self.path.with_name('public-events.jsonl').open('a',encoding='utf8') as handle:
-                handle.write(json.dumps(event,ensure_ascii=False)+'\n')
-        if now-self.last_emit>=1 or kind=='final':self.emit()
+        self.sequence += 1
+        retain = kind not in {'delta','thinking','transport','heartbeat','reasoning_summary'} or now-self.last_receipt_emit >= 1
+        if retain:
+            from ..providers.provider_diagnostics import redact_diagnostics
+            self.last_receipt_emit = now
+            public = ''
+            if kind == 'request_identity':
+                public = str(self.phase.get('request_identity', {}))[:1000]
+            elif kind in ('stage','provider_event'):
+                public = str(redact_diagnostics(detail))[:1000]
+            event = dict(sequence=self.sequence, kind=kind, elapsed_seconds=now-self.phase['started_monotonic'],
+                         detail=public, characters=len(str(detail)) if kind == 'delta' else None)
+            self.phase['recent_events'] = (self.phase['recent_events']+[event])[-12:]
+            if self.path:
+                with self.path.with_name('public-events.jsonl').open('a',encoding='utf8') as handle:
+                    handle.write(json.dumps(event,ensure_ascii=False)+'\n')
+        first = kind == 'delta' and detail and not self.last_ui_chars
+        interval = .15 if self.event_callback and kind in ('delta', 'reasoning_summary') else 1.
+        if first or first_summary or now - self.last_emit >= interval or kind == 'final':
+            self.emit(checkpoint=kind == 'final' or now - self.last_checkpoint >= 1.)
     def finish(self,status):
         self.phase.update(status=status,finished_monotonic=time.monotonic(),local_state='worker步骤已'+status,
                           last_local_monotonic=time.monotonic());self.emit()
@@ -92,14 +113,16 @@ def update_phase(phase,kind,detail,now):
         phase['last_output_monotonic']=now
         phase['output_chars']=phase.get('output_chars',0)+len(str(detail))
     if kind=='reasoning_summary' and detail:
-        from ..providers.provider_diagnostics import redact_diagnostics
-        phase['public_summary']=(phase.get('public_summary','')+str(redact_diagnostics(detail)))[-12000:]
+        phase['public_summary'] = append_summary(phase.get('public_summary', ''), detail)
         phase['summary_capability']='provided'
         phase['last_summary_monotonic']=now
     if kind=='request_identity':
         try:identity=json.loads(detail) if isinstance(detail,str) else detail
         except ValueError:identity={}
-        if isinstance(identity,dict):phase['request_identity']=identity
+        if isinstance(identity,dict):
+            from ..providers.provider_diagnostics import redact_diagnostics
+            phase['request_identity'] = redact_diagnostics({k: identity[k] for k in
+                ('provider_request_id','attempt','transport') if k in identity})
 
 
 def status_text(phase,now):
@@ -116,7 +139,7 @@ def status_text(phase,now):
     if phase.get('last_byte_monotonic') is not None:transport+=f'，最后字节 {max(0,now-phase["last_byte_monotonic"]):.0f}s前'
     if phase.get('last_event_type'):transport+='，事件 '+phase['last_event_type']
     transport=phase.get('transport_summary') or transport
-    warning=(f' · 长时间未收到新内容（{now-recent:.0f}s）；可继续等待或停止并保留'
+    warning=(f' · 长时间未收到新内容（{now-recent:.0f}s），远端进度未知。可继续等待或停止并保留'
              if phase.get('status','running')=='running' and now-recent>=phase.get('warning_seconds',120) else '')
     elapsed=max(0.,now-phase.get('started_monotonic',now))
     local=phase.get('local_state','本地任务等待响应')
@@ -153,7 +176,7 @@ def compact_status(phase, now, *, state=None):
     label=state.get('detail') or state.get('stage') or phase.get('label') or '准备任务'
     labels={'implementation':'接收作品','application_queue':'排队','technical_validation':'检查源码',
             'rendering':'渲染预览','render_pending':'等待预览','render_validation':'预览检查失败',
-            'ready':'可采用','terminal':'已结束','auto_completing':'补全实现','render_repair':'修复渲染'}
+            'ready':'可采用','terminal':'已结束','auto_completing':'补全实现','lettering_review':'检查没过，退回重做一次','render_repair':'修复渲染'}
     label=labels.get(label,label)
     repairs=f' · 恢复 {budget.get("repairs_used",0)}/{budget.get("max_repairs",2)}' if budget else ''
     remaining=f' · 剩余 {max(0.,budget["total_seconds"]-elapsed):.0f}s' if 'total_seconds' in budget else ''

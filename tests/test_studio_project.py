@@ -509,13 +509,14 @@ def test_p74c_linked_av_edits_move_trim_and_remove_in_lockstep(tmp_path):
     assert linked[v2_clip.id].source_out_ms == 10_000
     assert linked[v2_clip.id].timeline_out_ms == v2_clip.timeline_out_ms
 
-    # Removing the video clip drops its linked audio clip, never the whole A2.
+    # Removing the last clip recycles the newly empty linked pair.
     remove_video_clip(project, "V2", v2_clip.id)
     from twobyteasr.projects.studio_project import sync_linked_av_contract
 
     sync_linked_av_contract(project)
     assert a2.clips == []
-    assert any(track.id == "A2" for track in project.audio_tracks)
+    assert all(track.id != "A2" for track in project.audio_tracks)
+    assert all(track.id != "V2" for track in project.video_tracks)
 
 
 def test_p74c_pure_audio_asset_gets_standalone_lane_without_fake_video(tmp_path):

@@ -350,3 +350,41 @@ def test_unused_offline_pool_asset_does_not_block_parallel_export(tmp_path,fixtu
         duration_seconds=6,direct_video_graph=graph,export_context={'parallel_segments':2})
     run_render_job(ffmpeg,job)
     assert Path(job.output_path).is_file()
+
+
+@pytest.mark.parametrize('static, expected', [(False, [4, 3, 2, 1]), (True, [4, 3, 2, 1])])
+def test_4k_pressure_reduces_one_worker_per_attempt(monkeypatch, static, expected):
+    from twobyteasr.exports import parallel_video_export as module
+    job = RenderJob('a.mp4', '', 'b.mp4', RenderSettings(width=3840, height=2160, encoder='h264_nvenc'),
+                    export_context={'parallel_decision': {'segments': 4}})
+    if static:
+        job.export_context['static_cuda'] = {'workers': 4}
+        job.completion_metadata['caption_route'] = {'segments': 4}
+    calls = []
+    def render(ffmpeg, current, **kwargs):
+        lanes = current.export_context['parallel_decision']['segments']
+        calls.append(lanes)
+        if lanes > expected[-1]:
+            raise RuntimeError('cuMemAlloc: CUDA_ERROR_OUT_OF_MEMORY')
+        return current.output_path
+    monkeypatch.setattr(module, '_render_segments', render)
+    assert module.render_parallel_native('ffmpeg', job) == 'b.mp4'
+    assert calls == expected
+    assert job.completion_metadata['parallel_segments'] == expected[-1]
+    if static:
+        assert job.completion_metadata['caption_route']['segments'] == expected[-1]
+
+
+@pytest.mark.parametrize('reason, cancelled', [('disk full', False), ('invalid data', False),
+                                                ('OpenEncodeSessionEx failed: unsupported device', False),
+                                                ('CUDA_ERROR_OUT_OF_MEMORY', True)])
+def test_4k_retry_never_masks_cancel_io_or_media_errors(monkeypatch, reason, cancelled):
+    from twobyteasr.exports import parallel_video_export as module
+    job = RenderJob('a.mp4', '', 'b.mp4', RenderSettings(width=3840, height=2160, encoder='h264_nvenc'),
+                    export_context={'parallel_decision': {'segments': 4}})
+    def fail(*args, **kwargs):
+        raise RuntimeError(reason)
+    monkeypatch.setattr(module, '_render_segments', fail)
+    with pytest.raises(RuntimeError, match=reason):
+        module.render_parallel_native('ffmpeg', job, cancelled=lambda: cancelled)
+    assert job.export_context['parallel_decision']['segments'] == 4

@@ -12,6 +12,8 @@ REPLY = os.environ.get('FAKE_REPLY', 'ok')
 HELP = {
     'claude': 'Usage: claude [options] [prompt]\n  -p, --print\n  --output-format <format>\n  --json-schema <schema>\n'
               '  --tools <tools...>\n  --disallowedTools <tools...>\n  --strict-mcp-config\n  --model <model>\n',
+    'claude-effort': 'Usage: claude [options] [prompt]\n  -p, --print\n  --output-format <format>\n'
+                     '  --effort <level>  Effort level for this session (low, medium, high, max)\n  --model <model>\n',
     'gemini': 'Usage: gemini [options]\n  -m, --model\n  -p, --prompt\n  --output-format\n  --approval-mode\n'
               '  -e, --extensions\n',
     'codebuddy-old': 'Usage: codebuddy [options]\n  -p, --print\n  --model <model>\n  --disallowedTools <tools>\n',
@@ -42,7 +44,7 @@ def main():
         else:
             print('Please set an Auth method in your settings or run gemini to log in.', file=sys.stderr)
         return 1
-    if FLAVOR == 'claude':
+    if FLAVOR.startswith('claude'):
         payload = {'type': 'result', 'subtype': 'success', 'is_error': False,
                    'result': '好的' if '--json-schema' in args else json.dumps(answer, ensure_ascii=False)}
         if '--json-schema' in args:

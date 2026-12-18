@@ -1,7 +1,7 @@
 """AI 指令框: the centered AI command palette (2026-12-03, user approved 合并版 ③).
 
 Opened anywhere in Studio with its own key (``ai_palette`` in the shortcut registry,
-default Ctrl+/; Ctrl+P is 万能秒搜 since 2026-12-04). A search box (「想让 AI 做什么？」, pinyin and aliases
+default Ctrl+/; 万能秒搜 is another window, Ctrl+Space). A search box (「想让 AI 做什么？」, pinyin and aliases
 match), the scope chip (Tab / Shift+Tab switch it), 最近使用 and the same grouped actions
 as the left AI page; ↑ ↓ choose, Enter runs, Esc or a click outside closes. Running an
 action closes the palette first, then calls the same handler the left page calls.

@@ -41,6 +41,14 @@ def unframe(raw, identity, names=SECTIONS, *, kind=VERSION):
     if not lines or lines[0].rstrip('\r\n') != kind + ' ' + token(identity):
         raise ValueError('源码工件版本或本次请求身份不匹配')
     markers = ['===' + name + '===' for name in names] + ['===END ' + token(identity) + '===']
+    # A section's own marker repeated right before the next one, with nothing in between, is a closing
+    # tag: one exact meaning, and the author need not write the whole work again for it (2026-12-15).
+    for marker, following in zip(markers, markers[1:]):
+        found = [i for i, line in enumerate(lines) if line.rstrip('\r\n') == marker]
+        after = next((line.rstrip('\r\n') for line in lines[found[-1]+1:] if line.strip()), '') if len(found) == 2 else ''
+        if after == following:
+            del lines[found[-1]]
+            wrappers.append('closing_marker')
     positions = []
     for marker in markers:
         found = [i for i, line in enumerate(lines) if line.rstrip('\r\n') == marker]
@@ -61,7 +69,7 @@ def unframe(raw, identity, names=SECTIONS, *, kind=VERSION):
 def contract(identity):
     return ('返回单个完整UTF-8源码工件，严格按以下顺序和独占一行的分隔符。'
             'HTML/CSS原样写入，不转义为JSON，不编码Base64，不加解释或Shell命令。'
-            'PARAMETERS使用components组合（其它分节留空），或motionSpec及可选palette/appearance配完整源码；不要重复候选ID、名称、正文或资源归属。'
+            'PARAMETERS写motionSpec及可选palette/appearance；不要重复候选ID、名称、正文或资源归属。'
             'stageHtml由宿主提供；STAGE_CSS可以为空。{{text}}/{{words}}由工程动态绑定。'
             '动画仅用motionSpec由宿主时间驱动，不能用脚本/墙钟/CSS animation。\n'
             + frame(dict(HTML='完整作者HTML片段', CSS='完整静态CSS', STAGE_CSS='',
@@ -110,15 +118,16 @@ def from_theme(theme, identity):
 def technical_contract():
     from .web_theme import _ALLOWED_TAG_NAMES, _ALLOWED_ATTRS, _MAX_HTML_CHARS, _MAX_CSS_CHARS, _MAX_HTML_NODES
     return (f'HTML片段最多{_MAX_HTML_CHARS}字符/{_MAX_HTML_NODES}节点；CSS最多{_MAX_CSS_CHARS}字符。'
-        '宿主已提供舞台，所有图层在HTML分节，不重建宿主、不覆盖整屏。'
+        '宿主已提供舞台，所有图层在HTML分节，不得自行创建宿主或覆盖整屏。'
         '宿主.wt-cue覆盖整幅1920×1080，并不会自动把作者节点放到底部；position:relative会从左上角开始。'
         '作者须在自己的静态布局层明确位置，例如position:absolute;left:6%;right:6%;bottom:10%;display:flex;justify-content:center，内层再承载局部字幕与动作。此例仅说明坐标，不限定构图。静态定位与动作层分开。'
-        '标签白名单：'+','.join(sorted(_ALLOWED_TAG_NAMES))+'。属性白名单：'+','.join(sorted(_ALLOWED_ATTRS))+'。'
-        '属性双引号、完整闭合；禁止style属性/事件/脚本/注释/外部资源，SVG几何空元素自闭合。'
+        'HTML 白名单：'+','.join(sorted(_ALLOWED_TAG_NAMES))+'。属性白名单：'+','.join(sorted(_ALLOWED_ATTRS))+'。'
+        '属性双引号、完整闭合；禁止 style 属性、事件、脚本、HTML 注释及外部资源。SVG几何空元素自闭合，use 仅引用同图 defs 的 path 或 g，内嵌纹理解码最多4096字节。'
         '正文用{{text}}或{{words}}，后者宿主展开.wt-w，不再包入.wt-w；唯一主体data-semantic-text="true"，副本aria-hidden="true"。'
         '正文CSS必须用var(--wt-font)、var(--wt-size)，可用var(--wt-weight)。所选字体写入PARAMETERS.appearance.fontFamily/fontWeight；var(--wt-font)的fallback不会覆盖宿主默认字体。不要@font-face。'
-        '尺寸用em/%/vh，固定参考像素用calc(N * var(--wt-u))，1080高时1u=12px。'
+        'PARAMETERS.appearance 中 fontSize、fontWeight、letterSpacing 都是 JSON 数字；如 "fontSize":72，不能写单位、字符串或 calc。'
+        'CSS 尺寸优先用 em/%/vh。--wt-u 是 12 个参考像素，1080 高时 1u=12px，60px 写 calc(5 * var(--wt-u))，不要写成 60 倍。'
         'CSS禁止animation/transition/@keyframes/@import/expression/behavior/脚本与网络URL；内部SVG引用须存在。'
-        '默认字幕外透明；正文保持段不透明度≥0.5，左右安全区3%..97%、上下3%..98%；整体覆盖≤40%。'
+        '默认字幕外透明；正文保持段不透明度≥0.5，归一化左右安全区0.03..0.97、上下0.03..0.98；整体覆盖≤40%。'
         '长句换行，短句收紧，允许多层边框、渐变、纹理、局部遮罩与高光。'
-        '实际绑定正文的层必须参与build/resolve；终点前完成可见退出。安全检查保留原稿，不靠清理改写通过。')
+        '主字幕必须绑定 build 和 resolve；终点前完成可见退出。安全检查保留原稿，不靠清理改写通过。')

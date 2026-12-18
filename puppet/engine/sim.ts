@@ -5,17 +5,20 @@
 // A sim ({key, fps, frame, from, poses, off?}, read by readSim) brings the poses of frames from..frame.
 // Per frame n and simulated chain (render.ts: kind 'pins' on a visible part), node i's animated
 // position a_i is pose_n's (x, y) for the pin, or the pin's rest position when the pose does not name
-// it (always for a fixed root: a fixed pin's pose is not read). Its target is T_i = rootPoint(a_i)
-// under pose_n's root, the transform drawFrame applies after the deformation, so moving the root
-// handle or the root pin makes the chain lag and swing. The chain's state is physics.ts's
+// it (always for a fixed root: a fixed pin's pose is not read). Its target is T_i = A_i(a_i), A_i what
+// drawFrame applies to the node's vertex after the deformation: its bones' blended matrix, its part's m,
+// then the root, each as pose_n gives it. So moving the root handle or the root pin, or turning the head
+// a hair part hangs on, makes the chain lag and swing. A pose's warp and shapes are not in it: they are
+// added to the drawn vertices only, and the poses of earlier frames may leave them out. The chain's
+// state is physics.ts's
 // initial(spec, T) at frame 0 and step(spec, state, T, fps) at each frame after it. A chain named in
 // off is stepped all the same, so that a state does not depend on off; it is only drawn as its pose.
 //
 // Drawing frame n (drawnPose): pose_n with node i >= 1 of every simulated chain that is not off moved
-// to rootInverse(x_i), x_i its simulated world position. A node exactly on its target (x_i == T_i, as
-// every node of a chain asleep on its targets is) is drawn at a_i itself and never turned through the
+// to the point A_i takes to x_i, its simulated world position. A node exactly on its target (x_i == T_i,
+// as every node of a chain asleep on its targets is) is drawn at a_i itself and never turned through the
 // inverse, which is not bitwise exact, so a chain at rest draws the very bytes of its pose without
-// sim; so is a node whose inverse is not a finite point (a root scaled to nothing). A bend pin keeps
+// sim; so is a node whose inverse is not a finite point (a root or part scaled to nothing). A bend pin keeps
 // the pose's rotation and scale; a pin the pose did not name is named now. Node 0 is never moved.
 //
 // Held states. A Simulation is kept per (key, fps): the caller promises that one key means the same
@@ -38,7 +41,7 @@
 import { codeOf, engineError, messageOf, needPoses } from './errors.ts';
 import { copyState, initial, step } from './physics.ts';
 import type { ChainState } from './physics.ts';
-import { readPose, rootInverse, rootPoint } from './render.ts';
+import { affineInverse, affinePoint, carriers, readPose, rootInverse, rootPoint } from './render.ts';
 import type { BoundPin, Chain, OpenDocument, Posed, Target } from './render.ts';
 
 export const MAX_SIM_POSES = 4096;
@@ -119,9 +122,35 @@ export function readSim(open: OpenDocument, value: unknown): SimRequest {
 
 // ---------------------------------------------------------------- positions
 
+// Only the two time-varying excitations are replaced. Do not mutate shared presets or
+// chain specifications: a seek may reuse an earlier checkpoint on the same open document.
+function drivenSpec(chain: Chain, posed: Posed) {
+  const drive = posed.chains?.get(chain.id);
+  const spec = chain.spec;
+  if (!drive) return spec;
+  const params = { ...spec.params };
+  if (drive.wind !== undefined) params.wind = { ...params.wind, strength: 40 * drive.wind ** 2 };
+  if (drive.depth !== undefined) params.breath = { ...params.breath, amplitude: drive.depth };
+  return { ...spec, params };
+}
+
 function animated(pin: BoundPin, posed: Posed): [number, number] {
   const target = pin.kind === 'fixed' ? undefined : posed.targets.get(pin.id);
   return target === undefined ? [pin.x, pin.y] : [target.x, target.y];
+}
+
+// Where the node is drawn, at (x, y) in its part's own space: A_i of the header.
+function worldPoint(open: OpenDocument, chain: Chain, posed: Posed, pin: BoundPin, x: number, y: number): [number, number] {
+  let at: [number, number] = [x, y];
+  for (const m of carriers(chain, posed, pin)) at = affinePoint(m, at[0], at[1]);
+  return rootPoint(open, posed.root, at[0], at[1]);
+}
+
+// The inverse of worldPoint, or null when that is not a finite point.
+function partPoint(open: OpenDocument, chain: Chain, posed: Posed, pin: BoundPin, x: number, y: number): [number, number] | null {
+  let at = rootInverse(open, posed.root, x, y);
+  for (const m of carriers(chain, posed, pin).reverse()) if (at !== null) at = affineInverse(m, at[0], at[1]);
+  return at;
 }
 
 // The chain's targets for this frame's pose: 2 numbers per node, world coordinates.
@@ -129,7 +158,7 @@ function targetsOf(open: OpenDocument, chain: Chain, posed: Posed, frame: number
   const out = new Float64Array(2 * chain.nodes.length);
   chain.nodes.forEach((pin, i) => {
     const [ax, ay] = animated(pin, posed);
-    const [tx, ty] = rootPoint(open, posed.root, ax, ay);
+    const [tx, ty] = worldPoint(open, chain, posed, pin, ax, ay);
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) {
       throw engineError('bad_pose', `the pose of frame ${frame} puts the pin ${quote(pin.id)} of chain ${quote(chain.id)} beyond the finite numbers`);
     }
@@ -139,12 +168,13 @@ function targetsOf(open: OpenDocument, chain: Chain, posed: Posed, frame: number
   return out;
 }
 
-// Where a simulated node at world (x, y) is drawn for this pose, in canvas pixels.
-function drawnAt(open: OpenDocument, posed: Posed, pin: BoundPin, x: number, y: number): [number, number] {
+// Where the pose must put a simulated node for it to be drawn at world (x, y), in canvas pixels of its
+// part's own space.
+function drawnAt(open: OpenDocument, chain: Chain, posed: Posed, pin: BoundPin, x: number, y: number): [number, number] {
   const [ax, ay] = animated(pin, posed);
-  const [tx, ty] = rootPoint(open, posed.root, ax, ay);
+  const [tx, ty] = worldPoint(open, chain, posed, pin, ax, ay);
   if (x === tx && y === ty) return [ax, ay];
-  const back = rootInverse(open, posed.root, x, y);
+  const back = partPoint(open, chain, posed, pin, x, y);
   return back === null ? [ax, ay] : back;
 }
 
@@ -159,12 +189,12 @@ export function drawnPose(open: OpenDocument, posed: Posed, states: States, off:
     if (targets === null) targets = new Map(posed.targets);
     for (let i = 1; i < chain.nodes.length; i++) {
       const pin = chain.nodes[i];
-      const [x, y] = drawnAt(open, posed, pin, state.x[2 * i], state.x[2 * i + 1]);
+      const [x, y] = drawnAt(open, chain, posed, pin, state.x[2 * i], state.x[2 * i + 1]);
       const given = posed.targets.get(pin.id);
       targets.set(pin.id, { x, y, rotation: given === undefined ? 0 : given.rotation, scale: given === undefined ? 1 : given.scale });
     }
   }
-  return targets === null ? posed : { root: posed.root, targets };
+  return targets === null ? posed : { ...posed, targets };
 }
 
 // ---------------------------------------------------------------- held states
@@ -285,7 +315,7 @@ function run(store: Simulations, open: OpenDocument, request: SimRequest, latest
     const before = states;
     states = open.chains.map((chain, k) => {
       const state = before[k];
-      return state === null ? null : step(chain.spec, state, targetsOf(open, chain, posed, n), request.fps);
+      return state === null ? null : step(drivenSpec(chain, posed), state, targetsOf(open, chain, posed, n), request.fps);
     });
     if (n % simulation.interval === 0) simulation.keep(n, states);
     if (visit !== null) visit(n, states);
@@ -299,8 +329,9 @@ export function advance(store: Simulations, open: OpenDocument, request: SimRequ
   return run(store, open, request, request.frame, null);
 }
 
-// simulate: for every simulated pin of every chain that is on, where it is drawn at each frame of the
-// request (canvas pixels, x and y per frame), keyed by pin id in chain and node order.
+// simulate: for every simulated pin of every chain that is on, where the pose of each frame of the
+// request must put it (canvas pixels of its part's own space, x and y per frame, what a "pin:" key
+// means), keyed by pin id in chain and node order.
 export function simulateNodes(store: Simulations, open: OpenDocument, request: SimRequest): Record<string, number[]> {
   const paths = new Map<string, number[]>();
   const shown = open.chains.map((chain) => chain.simulated && !request.off.has(chain.id));
@@ -314,7 +345,7 @@ export function simulateNodes(store: Simulations, open: OpenDocument, request: S
       if (!shown[k] || state === null) return;
       for (let i = 1; i < chain.nodes.length; i++) {
         const pin = chain.nodes[i];
-        const [x, y] = drawnAt(open, posed, pin, state.x[2 * i], state.x[2 * i + 1]);
+        const [x, y] = drawnAt(open, chain, posed, pin, state.x[2 * i], state.x[2 * i + 1]);
         (paths.get(pin.id) as number[]).push(x, y);
       }
     });

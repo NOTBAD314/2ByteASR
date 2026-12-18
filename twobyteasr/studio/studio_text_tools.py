@@ -120,10 +120,20 @@ def _body_text(text: str) -> str:
     return re.sub(r"\{[^}]*\}", "", str(text or ""))
 
 
+STANDALONE_SEARCH_PUNCTUATION = frozenset({",", "，", "、", "､", ".", "．", "。", "｡"})
+
+
 def _compile_needle(needle: str, *, case_sensitive: bool, whole_word: bool, regex: bool) -> re.Pattern[str]:
     flags = 0 if case_sensitive else re.IGNORECASE
     if regex:
         pattern = needle
+    elif needle in STANDALONE_SEARCH_PUNCTUATION:
+        # A single keyboard comma finds punctuation across scripts. A glyph
+        # pasted from the caption stays exact. A period is not a comma.
+        # Do not turn 1,000 / 1，000 / 3.14 into 1000 / 314 accidentally.
+        symbol = "[,，、､]" if needle == "," else re.escape(needle)
+        pattern = (rf"{symbol}(?!\d)" if needle in {".", "．"} else
+                   rf"(?!(?<=\d)[,，]\d){symbol}")
     else:
         pattern = re.escape(needle)
         if whole_word:

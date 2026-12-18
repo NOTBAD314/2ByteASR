@@ -2,8 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSignalBlocker, QTimer
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QToolButton
-from ..studio.studio_widgets import ScrubDoubleSpinBox
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QToolButton
 from ..design.studio_theme import StudioComboBox
 from ..design.soft_widgets import FoldCard, SegmentedControl, UnitField
 from ..design.themed_icons import install_themed_icon
@@ -17,8 +16,11 @@ class CaptionTransformPanel(FoldCard):
     # 2026-10-24 (user): captions move where video clips move. This card is
     # the 视频 tab's 运动 card for a selected caption (the tab shows it instead
     # of the clip cards); it left the 样式 tab. Same parts as the clip card:
-    # 原文 | 译文, the small canvas with a dot, X / Y boxes with the unit
-    # inside, the link icon at the end of 缩放 and a small 重设变换.
+    # 原文 | 译文 and the keyframe list, 锚点 under it. 2026-12-15 (user): the
+    # hint, 重设变换, 全局联动 and 套用至全部字幕 under the list are gone: 应用到
+    # on the 样式 page says how many captions an edit changes. A project whose
+    # positions were linked stays linked (``linked``) until 应用到 or the layer
+    # there leaves 全部 / 双语.
     def __init__(self, page):
         super().__init__(tr('位置与变换'), expanded=True)
         self.setProperty('summaryWhenOpen', True)
@@ -65,10 +67,11 @@ class CaptionTransformPanel(FoldCard):
                 ('不透明度','opacity',None,0,100,'%'),
                 ('锚点','anchor_x','anchor_y',0,100,'%')]
         boxes={}
+        from ..studio.video_motion_list import TrimmedSpin
         for label,x,y,low,high,suffix in fields:
             for column,key in enumerate((x,y),1):
                 if key is None:continue
-                control=ScrubDoubleSpinBox();control.setObjectName('caption_'+key)
+                control=TrimmedSpin();control.setObjectName('caption_'+key)
                 control.setRange(low,high);control.setDecimals(2);control.setSuffix(suffix)
                 control.setKeyboardTracking(False)
                 control.setAccessibleName(tr(label)+(' X' if column==1 and y else ' Y' if y else ''))
@@ -104,29 +107,6 @@ class CaptionTransformPanel(FoldCard):
         body.addWidget(self.key_editor)
         anchor_row=field_row('锚点',(boxes['anchor_x'],1),(boxes['anchor_y'],1))
         body.addLayout(anchor_row)
-        hint=QLabel(tr('也可以在画面里直接拖动、缩放字幕。'))
-        hint.setObjectName('softMeta');hint.setWordWrap(True)
-        body.addWidget(hint)
-        self.reset=QPushButton(tr('重设变换'));self.reset.setObjectName('studioButton')
-        self.reset.setProperty('softRole','ghost');self.reset.setProperty('softSize','sm')
-        self.reset.setProperty('flexibleWidth',True)
-        self.reset.clicked.connect(lambda:self.apply({},reset=True))
-        actions=QHBoxLayout();actions.addStretch(1);actions.addWidget(self.reset)
-        body.addLayout(actions)
-        note=QLabel(tr('位置以工程画布为准；锚点相对本行文字。只修改输入的属性，动效保留基础位置。'))
-        note.setObjectName('softMeta');note.setWordWrap(True);body.addWidget(note)
-        # Codex 10-23: one switch links position/scale edits across the whole
-        # project; one button applies the current values to every caption.
-        self.global_link=QCheckBox(tr('全局联动位置与缩放'))
-        self.global_link.setObjectName('captionGlobalLink')
-        self.global_link.setToolTip(tr('开启后，后续位置与缩放修改作用于全工程所有原文和译文，保留双语间距与说话人避让。'))
-        self.global_link.toggled.connect(self.link_changed)
-        body.addWidget(self.global_link)
-        self.apply_all=QPushButton(tr('将当前位置与缩放套用至全部字幕'))
-        self.apply_all.setObjectName('captionApplyAllGeometry')
-        self.apply_all.clicked.connect(self.apply_to_all)
-        self.apply_all.setProperty('softRole','ghost');self.apply_all.setProperty('softSize','sm')
-        body.addWidget(self.apply_all)
         self.language.currentIndexChanged.connect(self.language_changed)
         self.refresh()
 
@@ -157,35 +137,24 @@ class CaptionTransformPanel(FoldCard):
         lookup=getattr(page,'_cue_lookup',{})
         return [lookup[key] for key in ids if key in lookup] if lookup else [cue for cue in page.project.cues if cue.id in ids]
 
-    def link_changed(self,enabled):
-        if self._updating or not self.page.project:return
+    def linked(self):
+        """The project links position and scale over every caption and both languages (a switch of
+        this card until 2026-12-15; projects that had it on keep working that way)."""
+        from .caption_group_transform import LINK_KEY
+        project=self.page.project
+        return bool(project and project.studio_state.get(LINK_KEY,False))
+
+    def unlink(self):
+        if self._updating or not self.linked():return
         self.end_gesture(cancel=True)
         self.flush_commit()
-        if enabled:
-            for selector,value in ((self.page.style_scope,'all'),(self.page.style_layer,'group'),(self.language,'linked')):
-                with QSignalBlocker(selector):selector.setCurrentIndex(selector.findData(value))
         from ..timeline.studio_commands import _commit_mutation
         from ..projects.studio_runtime_state import DirtyDomain
         from .caption_group_transform import LINK_KEY
         _commit_mutation(self.page.project,action_id='字幕全局联动开关',
             dirty=DirtyDomain.AUTOSAVE,cue_ids=(),
-            mutate=lambda:self.page.project.studio_state.__setitem__(LINK_KEY,bool(enabled)),changed=self.page._changed)
+            mutate=lambda:self.page.project.studio_state.__setitem__(LINK_KEY,False),changed=self.page._changed)
         self.refresh()
-
-    def apply_to_all(self):
-        self.end_gesture(cancel=True)
-        self.flush_commit()
-        self.page.style_scope.setCurrentIndex(self.page.style_scope.findData('all'))
-        targets=self.targets()
-        if not targets:return
-        cue=next((c for c in targets if c.id==self.page.selected_cue_id),targets[0])
-        layer='original' if self._scope_snapshot.layer=='group' else self._scope_snapshot.layer
-        value=resolved_values(self.page.project,cue,layer)
-        if value is None:return
-        changes={key:value[key] for key in ('position_x','position_y','scale_x','scale_y')}
-        queued = self._commit(changes, [c.id for c in targets], self._scope_snapshot.layer, False, cue)
-        if not queued:
-            self.refresh()
 
     def begin_gesture(self):
         if self.gesture is not None:return
@@ -193,7 +162,7 @@ class CaptionTransformPanel(FoldCard):
         targets=self.targets()
         if not targets:return
         locked=getattr(self.page.timeline,'locked_speakers',set())
-        affected=self.page.project.cues if self.global_link.isChecked() else targets
+        affected=self.page.project.cues if self.linked() else targets
         if locked and any(c.speaker_id in locked for c in affected):
             self.target.setText(tr('工程有锁定的字幕轨，请先解锁再套用全部'));return
         from .caption_group_transform import values,anchor
@@ -208,7 +177,7 @@ class CaptionTransformPanel(FoldCard):
         self._gesture_scope=self._scope_snapshot
         self._gesture_mode='absolute'
         self._gesture_reference_language='original' if self._gesture_language=='linked' else self._gesture_language
-        self._gesture_global=self.global_link.isChecked() and self._scope_snapshot.scope=='all' and self._scope_snapshot.layer=='group'
+        self._gesture_global=self.linked() and self._scope_snapshot.scope=='all' and self._scope_snapshot.layer=='group'
         self._gesture_reference=next((c for c in targets if c.id==self.page.selected_cue_id),targets[0])
         self._gesture_current=self.current_values(self._gesture_reference,self._gesture_reference_language)
         self._gesture_pivot=anchor(self.page.project,self._gesture_reference)
@@ -303,10 +272,10 @@ class CaptionTransformPanel(FoldCard):
         self._preview_painted=present
         if present:self.page._present_caption_scene()
 
-    def _commit(self,changes,ids,language,global_mode,reference,*,reset=False):
+    def _commit(self,changes,ids,language,global_mode,reference):
         from .caption_keyframes import layer, put, write
         from copy import deepcopy
-        if len(ids) == 1 and language in ('original','translation') and not reset:
+        if len(ids) == 1 and language in ('original','translation'):
             row = layer(reference, language)
             keys = row.get('keyframes', {})
             stamp = int(self.page.timeline.playhead_ms) - reference.start_ms
@@ -328,30 +297,27 @@ class CaptionTransformPanel(FoldCard):
         bulk=getattr(getattr(self.page,'style_controller',None),'_bulk_application',None)
         if getattr(self.page,'_style_application_busy',False) and bulk is not None:
             mode=getattr(self,'_gesture_mode','absolute') if self._gesture_project is not None else 'absolute'
-            if bulk.defer_geometry(ids,language,changes,mode=mode,reference_id=reference.id,reset=reset,global_mode=global_mode):
+            if bulk.defer_geometry(ids,language,changes,mode=mode,reference_id=reference.id,reset=False,global_mode=global_mode):
                 return True
-        if global_mode and reset:
-            from .caption_group_transform import reset_group_command
-            command=reset_group_command(self.page.project,self.page._changed)
-        elif global_mode and {'position_x','position_y','scale_x','scale_y'} & changes.keys():
+        if global_mode and {'position_x','position_y','scale_x','scale_y'} & changes.keys():
             from .caption_group_transform import GroupTransformCommand,shared_after
             command=GroupTransformCommand(self.page.project,
-                shared_after(self.page.project,reference,language,changes,reset=reset),self.page._changed)
+                shared_after(self.page.project,reference,language,changes),self.page._changed)
         else:
             mode=getattr(self,'_gesture_mode','absolute') if self._gesture_project is not None else 'absolute'
             from .bulk_transform_preparation import BULK_THRESHOLD
             if len(ids)>=BULK_THRESHOLD:
                 scope = self._gesture_scope if self._gesture_project is not None else self._scope_snapshot
-                return self._defer(ids,language,changes,mode,reference.id,reset,scope)
+                return self._defer(ids,language,changes,mode,reference.id,scope)
             else:
-                command=transform_command(self.page.project,ids,language,changes,reset=reset,changed=self.page._changed,
+                command=transform_command(self.page.project,ids,language,changes,changed=self.page._changed,
                     reference_id=reference.id,mode=mode)
         if command is not None:self.page.undo_stack.push(command)
         report_scope(self.page,getattr(self,'_gesture_scope',None) if self._gesture_project is not None else self._scope_snapshot,
                      applied=len(ids) if command is not None else 0)
 
     # --- large edits: shown at once, published on the next turn, never behind a window ---------
-    def _defer(self,ids,language,changes,mode,reference_id,reset,scope):
+    def _defer(self,ids,language,changes,mode,reference_id,scope):
         """Publish one undo step on the next turn of the event loop.
 
         The canvas already shows the result on the captions in view (the
@@ -364,7 +330,7 @@ class CaptionTransformPanel(FoldCard):
         self.flush_commit()
         page=self.page;render=page._revision_store.render
         edit=dict(ids=tuple(ids),language=language,changes=dict(changes),mode=mode,reference_id=reference_id,
-                  reset=reset,scope=scope,project=page.project,preparation=None,submitted=perf_counter(),
+                  scope=scope,project=page.project,preparation=None,submitted=perf_counter(),
                   revision=(render.visual_revision,render.mapping_revision))
         self._deferred=edit
         QTimer.singleShot(0,self,lambda:self._land(edit))
@@ -393,7 +359,7 @@ class CaptionTransformPanel(FoldCard):
         render=page._revision_store.render if page._revision_store is not None else None
         if project is not edit['project'] or render is None or (render.visual_revision,render.mapping_revision)!=edit['revision']:
             return self._settle(edit,None,hint='工程已变化，这次批量修改未提交，请重新操作')
-        options=dict(mode=edit['mode'],reference_id=edit['reference_id'],reset=edit['reset'])
+        options=dict(mode=edit['mode'],reference_id=edit['reference_id'])
         cache=geometry_of(page)
         try:
             transforms=cache.plan(project,edit['ids'],edit['language'],edit['changes'],**options)
@@ -577,9 +543,7 @@ class CaptionTransformPanel(FoldCard):
                 with QSignalBlocker(self.language):self.language.setCurrentIndex(self.language.findData(language))
                 self.language_segments.sync()  # set with signals blocked
             language=self.language.currentData()
-            from .caption_group_transform import LINK_KEY
-            with QSignalBlocker(self.global_link):
-                self.global_link.setChecked(bool(self.page.project and self.page.project.studio_state.get(LINK_KEY,False)))
+            linked=self.linked()
             from .bulk_transform_preparation import BULK_THRESHOLD, summarize_geometry
 
             summary_state = "ready"
@@ -600,11 +564,11 @@ class CaptionTransformPanel(FoldCard):
                 else:
                     available, mixed = None, set()
             locked=bool(targets and any(c.speaker_id in getattr(self.page.timeline,'locked_speakers',set()) for c in targets))
-            if self.global_link.isChecked() and self.page.project:
+            if linked:
                 locked=locked or any(c.speaker_id in getattr(self.page.timeline,'locked_speakers',set()) for c in self.page.project.cues)
             editable=bool(available) and not locked
             message=''
-            if self.global_link.isChecked() and self.page.project:
+            if linked:
                 message=tr('全工程原文与译文 · {count} 条字幕',count=len(self.page.project.cues))
             if targets and not available:message=tr('所选字幕尚无译文')
             if not targets:message=tr('当前范围没有可编辑字幕')
@@ -635,11 +599,9 @@ class CaptionTransformPanel(FoldCard):
             for buttons in self.key_buttons.values():
                 buttons.refresh()
             with QSignalBlocker(self.link):self.link.setChecked(available['scale_link'] if available else True)
-            linked=self.link.isChecked()
-            install_themed_icon(self.link,'fa5s.link' if linked else 'fa5s.unlink','accent' if linked else 'secondary')
-            self.link.setEnabled(editable);self.reset.setEnabled(editable)
-            self.reset.setText(tr('重设全部位置与缩放' if self.global_link.isChecked() else '重设变换'))
-            self.apply_all.setEnabled(editable)
+            together=self.link.isChecked()
+            install_themed_icon(self.link,'fa5s.link' if together else 'fa5s.unlink','accent' if together else 'secondary')
+            self.link.setEnabled(editable)
             self.pad.update()
             self.motion_list.refresh()
             self._refresh_summary()
@@ -698,23 +660,23 @@ class CaptionTransformPanel(FoldCard):
         if self.gesture is None and control is not None and (control.hasFocus() or control.lineEdit().hasFocus()):self.begin_gesture()
         self.apply({key:float(value)*factor})
 
-    def apply(self,changes,*,reset=False):
+    def apply(self,changes):
         if self._updating:return
-        if self.gesture is not None and not reset:
+        if self.gesture is not None:
             if self.page.project is self._gesture_project:self._preview(changes)
             return
         self.flush_commit()
         targets=self.targets()
-        affected=self.page.project.cues if self.global_link.isChecked() and self.page.project else targets
+        affected=self.page.project.cues if self.linked() else targets
         if not targets or any(c.speaker_id in getattr(self.page.timeline,'locked_speakers',set()) for c in affected):
             report_scope(self.page,self._scope_snapshot,applied=0)
             self.refresh();return
         reference=next((c for c in targets if c.id==self.page.selected_cue_id),targets[0])
         language='linked' if self._scope_snapshot.layer=='group' else self._scope_snapshot.layer
         self._gesture_project=None
-        global_mode=self.global_link.isChecked() and self._scope_snapshot.scope=='all' and language=='linked'
+        global_mode=self.linked() and self._scope_snapshot.scope=='all' and language=='linked'
         from .bulk_transform_preparation import BULK_THRESHOLD
-        if (not reset and not global_mode and len(targets)>=BULK_THRESHOLD
+        if (not global_mode and len(targets)>=BULK_THRESHOLD
                 and not getattr(self.page,'_style_application_busy',False)):
             # Shown on the captions in view at once; the project follows (_defer).
             self.begin_gesture()
@@ -722,7 +684,7 @@ class CaptionTransformPanel(FoldCard):
                 self._preview(changes,present=False)      # end_gesture paints it
                 self.end_gesture()
                 return
-        pending=self._commit(changes,[c.id for c in targets],language,global_mode,reference,reset=reset)
+        pending=self._commit(changes,[c.id for c in targets],language,global_mode,reference)
         if not pending:self.refresh()
 
     def sync_overlay(self, *, scope=None):

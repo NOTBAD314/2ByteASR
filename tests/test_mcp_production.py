@@ -58,7 +58,8 @@ def test_discovery_adds_the_production_and_layer_tools_without_replacing_legacy_
     from twobyteasr.local_mcp.mcp_stdio import build_server
     tools = asyncio.run(build_server().list_tools())
     names = [t.name for t in tools]
-    assert len(names) == len(set(names)) == 59     # 18 legacy, 13 production, 13 layer, 12 puppet, 3 cut tools (2026-12-13)
+    # 18 legacy, 13 production, 13 layer, 12 puppet, 3 cut tools (2026-12-13), 3 handoff tools (2026-12-14)
+    assert len(names) == len(set(names)) == 62
     assert OPERATIONS <= set(names)
     schemas = {t.name: t.input_schema for t in tools}
     assert set(schemas["apply_plan"]["properties"]) == {"plan_id", "wait_seconds"}

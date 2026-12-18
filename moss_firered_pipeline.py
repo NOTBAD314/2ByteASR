@@ -3323,6 +3323,13 @@ def attach_qwen_review_evidence(segments, qwen_chunks, legacy):
     return segments
 
 
+def _alternate_bounds(row):
+    """Keep measured short words intact. Only repair empty/reversed spans."""
+    start = max(0.0, float(row.get("start", 0.0)))
+    end = float(row.get("end", start))
+    return start, end if end > start else start + 0.04
+
+
 def build_alternate_primary_segments(references, timeline_tokens, legacy, backend):
     """Convert any non-MOSS recognizer into the pipeline's primary segment contract."""
     # 三十八轮：API diarization 的 file-local speaker（S00/S01…）经
@@ -3344,10 +3351,7 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
     speakers = TemporalIntervalIndex((round(float(row['start']) * 1000), round(float(row['end']) * 1000),
                                       str(row.get('speaker') or 'S00')) for row in rows)
     for row in rows:
-        start = max(0.0, float(row.get("start", 0.0)))
-        end = float(row.get("end", start))
-        if not end > start:
-            end = start + 0.04
+        start, end = _alternate_bounds(row)
         text = legacy.clean_subtitle_text(row.get("text", ""))
         if not legacy.content_only(text):
             continue
@@ -3552,8 +3556,7 @@ def apply_alternate_dialogue_coverage(
         raise RuntimeError("独立主稿覆盖筛选的原始证据数量不一致；未猜测说话人或复制字幕。")
     pairs = []
     for segment, source_row in zip(segments, rows):
-        expected_start = max(0.0, float(source_row.get("start", 0.0)))
-        expected_end = max(expected_start + 0.04, float(source_row.get("end", expected_start)))
+        expected_start, expected_end = _alternate_bounds(source_row)
         receipt = (segment.caption_arbitration or {}).get('source_window_timing') or {}
         if source_row.get('source') == 'qwen_local_language_recovery' and receipt:
             own = [t for t in timeline_tokens if t.get('source')=='qwen-forced-aligner'
@@ -5340,12 +5343,19 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             include_srt=str(legacy.FIRERED_ASR_BACKEND) != 'off', model_statuses=model_statuses,
             cache_owners={'firered_primary': primary_backend.upper(), 'final_timing': str(legacy.FIRERED_ASR_BACKEND)})
 
+    from twobyteasr.recognition.model_execution import review_model_id, text_review_status
+    review_backend = str(legacy.QWEN_ASR_BACKEND)
+    review_model = (review_model_id(review_backend) if review_backend != "api" else
+                    "asr-api:" + str(getattr(legacy, "QWEN_ASR_API_MODEL", "") or "unrecorded"))
+    equivalent_primary = "local" if primary_backend == "qwen_local" else primary_backend
+    same_review_as_primary = review_backend == equivalent_primary
+
     def run_qwen_stage():
         audit_branch("qwen_review")
         if analysis_transcript:
             return _run_audited_model_stage(
                 legacy,
-                model_id="qwen3-asr",
+                model_id=review_model,
                 role="text_verification",
                 backend="off",
                 media_path=media_path,
@@ -5355,13 +5365,11 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 selected=False,
                 skip_reason="analysis_transcript",
             )
-        review_backend = str(legacy.QWEN_ASR_BACKEND)
-        equivalent_primary = "local" if primary_backend == "qwen_local" else primary_backend
-        if review_backend == equivalent_primary:
+        if same_review_as_primary:
             print("   [复用] 文字复核模型与主力模型相同，不重复加载。")
             return _run_audited_model_stage(
                 legacy,
-                model_id="qwen3-asr",
+                model_id=review_model,
                 role="text_verification",
                 backend=review_backend,
                 media_path=media_path,
@@ -5427,7 +5435,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 })
         return _run_audited_model_stage(
             legacy,
-            model_id=review_backend if review_backend in {"firered", "firered_llm", "haas_ja", "cohere_transcribe", "cohere_transcribe_nano"} else "qwen3-asr",
+            model_id=review_model,
             role="text_verification",
             backend=review_backend,
             media_path=media_path,
@@ -5688,7 +5696,6 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     stage_index = 6
     from twobyteasr.recognition.independent_review import reading_run
     from twobyteasr.recognition.independent_review import firered_source_run
-    from twobyteasr.recognition.model_execution import review_model_id
     model_receipts = _model_stage_summary(legacy)
     audio_identity = dict(runtime_context.media_identity)
     audio_identity['stream'] = dict(audio_stream or {})
@@ -5699,16 +5706,24 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     runtime_context.independent_asr_runs.append(reading_run(primary_model, primary_backend,
         'primary_transcription', moss_payload['segments'], job_id=runtime_context.job_id,
         language=run_language, coverage=coverage, input_identity=audio_identity))
-    review_backend = str(legacy.QWEN_ASR_BACKEND)
-    if qwen_selected:
-        model = review_model_id(review_backend) if review_backend != 'api' else (
-            'asr-api:' + str(getattr(legacy, 'QWEN_ASR_API_MODEL', '') or 'unrecorded'))
-        receipt = model_receipts.get(model, {}) or model_receipts.get('qwen3-asr', {})
-        if not receipt.get('skipped') and (qwen_chunks or receipt.get('role') == 'text_verification'):
-            runtime_context.independent_asr_runs.append(reading_run(model, review_backend, 'text_verification',
-                qwen_chunks, job_id=runtime_context.job_id, language=run_language, coverage=coverage,
-                status='failed' if receipt.get('failed') and receipt.get('failure_reason') != 'empty_result' else 'completed',
-                reason=receipt.get('failure_reason', ''), input_identity=audio_identity))
+    review_receipt = model_receipts.get(review_model, {})
+    if review_receipt.get('role') != 'text_verification':
+        review_receipt = {}
+    review_skip = ("same_as_primary" if same_review_as_primary else
+                   "same_execution_already_used_for_timeline" if acoustic_already_used else "")
+    review_status, review_reason = text_review_status(
+        selected=qwen_selected, skipped_reason=review_skip,
+        has_text=any(str(chunk.get('text') or '').strip() for chunk in qwen_chunks),
+        receipt=review_receipt)
+    if review_status in {'completed', 'empty', 'failed'}:
+        review_run = reading_run(review_model, review_backend, 'text_verification',
+            qwen_chunks, job_id=runtime_context.job_id, language=run_language, coverage=coverage,
+            status=review_status, reason=review_reason, input_identity=audio_identity)
+        # reading_run also rejects candidates with unusable timing.
+        review_status = review_run['status']
+        if review_status == 'empty' and not review_run['reason']:
+            review_run['reason'] = 'empty_result'
+        runtime_context.independent_asr_runs.append(review_run)
     firered_receipt = model_receipts.get('firered', {})
     if (firered_receipt.get('role') == 'independent_text_and_timing' and primary_backend != 'firered'
             and legacy.FIRERED_ASR_BACKEND == 'local'):
@@ -5751,25 +5766,25 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     )
     segments = reconcile_firered_moss_qwen(segments, legacy)
     segments = protect_fusion(before_fusion, segments, guard_policy, legacy.record_run_event)
-    duplicate_reference = (primary_backend == "api" and str(getattr(legacy,"QWEN_ASR_BACKEND","")) == "api")
-    reference_has_text = any(str(chunk.get('text') or '').strip() for chunk in qwen_chunks)
-    qwen_failed = bool(qwen_selected and not reference_has_text and not duplicate_reference
-                       and not acoustic_already_used)
+    qwen_failed = review_status in {"empty", "failed"}
     if qwen_failed:
+        detail = ("没有返回可用候选" if review_status == "empty" else "未完成")
         legacy.add_review_item(
             0.0,
-            "文字复核模型 Qwen3 未完成",
-            f"独立文字复核未完成，当前保留 {primary_backend.upper()} 主稿及已获得的时间轴证据",
+            "文字复核无可用候选" if review_status == "empty" else "文字复核模型未完成",
+            f"独立文字复核（{review_model}）{detail}，当前保留 {primary_backend.upper()} 主稿及已获得的时间轴证据",
             priority=3,
             severity="warning",
-            model_id="qwen3-asr",
+            model_id=review_model,
         )
         legacy.record_run_event(
             "model_degraded",
-            model_id="qwen3-asr",
+            model_id=review_model,
             role="text_verification",
-            fallback_owner="moss",
-            reason="no_qwen_text_output",
+            backend=review_backend,
+            status=review_status,
+            fallback_owner=primary_model,
+            reason="empty_result" if review_status == "empty" else "review_failed",
         )
     for segment in segments:
         # Preserve each model's own evidence.  ``reference_consensus`` is a
@@ -6131,7 +6146,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     if mai_independent_cache:
         from twobyteasr.recognition.mai_boundaries import repair_compressed
         last_good_result.optional(
-            lambda: repair_compressed(cues, shared_audio, audio_seconds, legacy, runtime_context),
+            lambda: repair_compressed(cues, shared_audio, audio_seconds, legacy, runtime_context, segments=segments),
             cues, legacy, step='compressed_cue_repair')
     last_good_result.optional(lambda: audit_cues(
         cues, segments, guard_policy, 'ai_grouping' if grouping_uses_ai else 'local_grouping', legacy.record_run_event),
@@ -6291,6 +6306,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     return complete_media_run(
         cues=cues,
         segments=segments,
+        timeline_fps=timeline_fps,
         file_index=file_index,
         file_total=file_total,
         started=started,

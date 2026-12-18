@@ -269,3 +269,20 @@ def test_empty_unpainted_caption_does_not_reserve_space():
     ss = snapshots(project())
     blank = replace(ss[0],text='  ',shadow={},glow={},style_recipe={})
     assert solve_layout([blank,ss[1]]).offsets.get('b',0) == 0
+
+
+def test_media_mapping_does_not_invalidate_independent_caption_components():
+    from types import SimpleNamespace
+    from twobyteasr.caption_style.collision_layout import component_index_key
+    p = project()
+    def key(mapping, visual):
+        return component_index_key(p, SimpleNamespace(mapping_revision=mapping, visual_revision=visual))
+    p.render_settings['_cue_domain'] = 'timeline'
+    assert key(1, 1) == key(2, 1)
+    assert key(1, 1) != key(1, 2)
+    p.studio_state['subtitle_track_visibility'] = {'S0': False}
+    hidden = key(1, 1)
+    p.studio_state['subtitle_track_visibility'] = {}
+    assert key(1, 1) != hidden
+    p.render_settings['_cue_domain'] = 'source'
+    assert key(1, 1) != key(2, 1)

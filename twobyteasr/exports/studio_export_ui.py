@@ -228,6 +228,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QFrame#exportPreviewHost, QFrame#renderPreviewHost {{
             background: {theme.media}; border: 1px solid {theme.border}; border-radius: 10px;
         }}
+        QFrame#exportPreviewHost {{ border: none; }}
         QLabel#exportPreviewFallback {{ color: {theme.text}; }}
         QLabel#renderPreviewFallback {{ color: rgba(255, 255, 255, 170); }}
         QLabel#exportPreviewTime {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
@@ -2171,6 +2172,13 @@ class StudioExportWorkspace(QWidget):
         self.preview_scroll = QScrollArea()
         self.preview_scroll.setObjectName("exportPreviewScroll")
         self.preview_scroll.viewport().setObjectName("exportPreviewViewport")
+        if os.name == 'nt' and self._preview_widget is not None:
+            # Clip mpv both at the picture and at the visible scroll area.
+            # Qt sizes the canvas to the frame; mpv letterboxes inside it.
+            # The moving panel must itself move a HWND during scroll.
+            for clip in (self.preview_scroll.viewport(), panel, self.preview_host):
+                clip.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
+                clip.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
         self.preview_scroll.setWidgetResizable(True)
         self.preview_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.preview_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -3016,6 +3024,7 @@ class StudioExportWorkspace(QWidget):
         self._move_preview_to_render(); self.pages.setCurrentWidget(self.exporting_page)
         if self._preview_widget and callable(getattr(self._preview_widget, "set_paused", None)): self._preview_widget.set_paused(True)
         self._confirm_export_preferences()
+        self._export_preview_visible = self.isVisible() and not self.window().isMinimized()
         submitted_project=self._export_project
         submitted_job=job
         submitted_advanced=self._advanced_route
@@ -3142,6 +3151,7 @@ class StudioExportWorkspace(QWidget):
         self._tick_progress()
 
     def _tick_progress(self) -> None:
+        self._export_preview_visible = self.isVisible() and not self.window().isMinimized()
         if self.progress.maximum() != 100:
             self.progress.setRange(0, 100)
         self._progress_display = float(self._progress_target)
@@ -3620,7 +3630,11 @@ class StudioExportWorkspace(QWidget):
         if preview is None or self._released or self._preview_signals_connected:
             return
         preview.hide()
+        suspend = getattr(self._preview_origin_parent, 'suspend_canvas', None)
+        if callable(suspend):
+            suspend(preview)
         self.preview_host_layout.addWidget(preview)
+        self.preview_host_layout.activate()
         preview.position_changed.connect(self._preview_position_changed)
         preview.playback_state_changed.connect(self._preview_state_changed)
         self._preview_signals_connected = True
@@ -3666,12 +3680,18 @@ class StudioExportWorkspace(QWidget):
         if preview.parentWidget() is self._preview_origin_parent:
             return
         preview.hide()
+        restore = getattr(self._preview_origin_parent, 'set_canvas', None)
+        if self._preview_origin_index < 0 and callable(restore):
+            restore(preview)
+            return
         if self._preview_origin_layout is not None and self._preview_origin_layout.indexOf(preview) < 0:
             current_parent = preview.parentWidget()
             if current_parent is not None and current_parent.layout() is not None:
                 current_parent.layout().removeWidget(preview)
             if self._preview_origin_cell is not None:
                 self._preview_origin_layout.addWidget(preview, *self._preview_origin_cell)
+            elif self._preview_origin_index < 0:
+                preview.setParent(self._preview_origin_parent)
             else:
                 self._preview_origin_layout.insertWidget(max(0, self._preview_origin_index), preview, 1)
         elif self._preview_origin_layout is None:

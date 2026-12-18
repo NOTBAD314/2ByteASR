@@ -37,6 +37,15 @@ def font_asset(snapshot):
     face=json.loads(resolved.font_face_json)
     path=Path(face.get('file') or '')
     bundled=Path(__file__).resolve().parents[2]/'assets/fonts'
+    if snapshot.font_family in ('Source Han Serif SC','Source Han Serif SC Medium') and path.is_file():
+        # Qt names the single-weight OTF "Medium". Remotion serves the same
+        # face under both names, so avoid serializing 33 MB into every frame.
+        from .renderer_environment import shipped_renderer
+        from .caption_asset_identity import file_digest
+        static=shipped_renderer()/'public/fonts/SourceHanSerifSC-Medium.otf'
+        if (face.get('weight',snapshot.font_weight)==500 and not getattr(snapshot,'italic',False)
+                and static.is_file() and file_digest(static)==file_digest(path)):
+            return None
     if snapshot.font_family in _BUNDLED and path.resolve().is_relative_to(bundled):return None
     if path.suffix.lower() not in {'.ttf','.otf'}:return None
     stat=path.stat();key=(str(path),stat.st_mtime_ns,stat.st_size)

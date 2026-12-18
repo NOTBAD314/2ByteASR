@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 MAX_PER_ROUND = 4
-MAX_ROUNDS = 5                 # per question; ``start_task`` raises it (bunny_harness_tools.TASK_ROUNDS)
+from .bunny_progress import LIMIT as MAX_ROUNDS
 
 
 class ToolError(Exception):
@@ -55,6 +55,9 @@ class Tool:
 
 def resolve(tool, window, args):
     """The tool as this call needs it judged (``Tool.variant``), or the tool itself."""
+    if tool.name=='replace_text' and not str(args.get('replace') or '').strip():
+        from dataclasses import replace
+        return replace(tool,persistent=True)
     if tool.variant is None:
         return tool
     try:
@@ -273,8 +276,15 @@ def _open_page(window, args) -> str:
 
 
 def _place_entries(window):
-    from .feature_search import entries
-    return {entry.key: entry for entry in entries(window) if entry.key and entry.key not in OPEN_PLACE_SKIP}
+    from .feature_search import Entry, entries
+    places={entry.key: entry for entry in entries(window) if entry.key and entry.key not in OPEN_PLACE_SKIP}
+    if callable(getattr(window,'_open_application_settings',None)):
+        def settings(section=None):
+            return lambda: window._open_application_settings(initial_section=section)
+        places['settings']=Entry('应用设置',(),'设置',settings(),key='settings')
+        places['permissions']=Entry('兔白权限',(),'应用设置 → 兔白权限',settings('兔白权限'),key='permissions')
+        places['bunny_permissions']=places['permissions']
+    return places
 
 
 def _open_place(window, args) -> str:
@@ -292,7 +302,8 @@ def _seek(window, args) -> str:
     if getattr(page, '_empty_playback_state', False) or not getattr(getattr(page, 'video', None), 'controller', None):
         raise ToolError('现在没有能播放的素材，播放头跳不过去')
     page._seek(ms / 1000.0)
-    return f'播放头到 {clock(ms)} 了'
+    from .bunny_readback import playhead
+    return f'播放头到 {clock(playhead(page, ms))} 了'
 
 
 def _select_cue(window, args) -> str:
@@ -307,17 +318,26 @@ def _select_cue(window, args) -> str:
     cue = cues[number - 1]
     page.select_cue(cue.id)
     page._seek(cue.start_ms / 1000.0)
+    from .bunny_readback import playhead
+    if page.selected_cue_id != cue.id:
+        raise ToolError('未核实选中目标字幕。')
+    playhead(page, cue.start_ms)
     return f'选中了第 {number} 条（{clock(cue.start_ms)}–{clock(cue.end_ms)}），播放头也到了那里'
 
 
-def _set_in_out(window, args) -> str:
+def _set_in_out(window, args):
     page = _studio(window)
     start = _within(page, parse_time(args.get('start')), '入点')
     end = _within(page, parse_time(args.get('end')), '出点')
     if start >= end:
         raise ToolError('入点要早于出点')
-    from ..projects.project_range import range_problem, set_range
+    from ..projects.project_range import range_problem, set_range, range_points
+    from .bunny_readback import capture, checked
+    before = page.undo_stack.index()
+    restore = capture(page)
     set_range(page.project, start, end, page.undo_stack)
+    record = checked(page, before, '设置范围', lambda: range_points(page.project) == (start, end))
+    record.restore = restore
     page.timeline.update()
     from ..studio.studio_range_recognition import range_state
     problem, _ = range_state(page)
@@ -325,13 +345,24 @@ def _set_in_out(window, args) -> str:
     export = range_problem(page.project)          # 2026-11-22: say so when this range cannot be exported
     if export:
         tail += f'；这个范围导不出视频：{export}'
-    return f'入点 {clock(start)}、出点 {clock(end)} 设好了（Ctrl+Z 可以撤销）{tail}'
+    return f'入点 {clock(start)}、出点 {clock(end)} 设好了（Ctrl+Z 可以撤销）{tail}', record
 
 
-def _clear_in_out(window, _args) -> str:
+def _cut_range(window, args):
+    from .bunny_readback import cut
+    return cut(_studio(window), args)
+
+
+def _clear_in_out(window, _args):
     page = _studio(window)
+    from ..projects.project_range import range_points
+    from .bunny_readback import capture, checked
+    before = page.undo_stack.index()
+    restore = capture(page)
     page._clear_range()
-    return '入点和出点都清掉了（Ctrl+Z 可以撤销）'
+    record = checked(page, before, '清除范围', lambda: range_points(page.project) == (None, None))
+    record.restore = restore
+    return '入点和出点都清掉了（Ctrl+Z 可以撤销）', record
 
 
 def _play_pause(window, _args) -> str:
@@ -369,7 +400,7 @@ def _show_panel(window, args) -> str:
         return '字幕列表打开了'
     page._show_context_panel()
     if name == 'tool_panel':
-        return '右边的工具面板打开了'
+        return '工具面板打开了'
     drawer = page.context_drawer
     index = next((i for i in range(drawer.count()) if drawer.tabText(i) == name), -1)
     if index < 0:
@@ -597,15 +628,20 @@ def _save_active_project(window, _args):
     prior = getattr(page, '_bunny_formal_save', None)
     if prior and prior['state'] == 'pending':
         raise ToolError('工程正在保存')
-    receipt = dict(project=page.project, state='pending', error='')
+    from .bunny_readback import save_view
+    receipt = dict(project=page.project, state='pending', error='', index=page.undo_stack.index(),
+                   before_view=save_view(page.project), before_stamp=page.project.updated_at)
     page._bunny_formal_save = receipt
 
     def finished(path, error):
         receipt.update(state='failed' if error or not path else 'saved', error=str(error or ''))
+        if receipt['state'] == 'saved' and page.project is receipt['project']:
+            receipt.update(stamp=page.project.updated_at, version=getattr(page.project, '_studio_disk_version', None))
 
     if page.project_controller.save(on_finished=finished) is None and receipt['state'] == 'pending':
         receipt.update(state='failed', error='当前编辑状态尚不能保存')
         raise ToolError(receipt['error'])
+    receipt['saved_view'] = save_view(receipt['project'])
     return '已提交正式保存，等到写入完成才算成功。'
 
 
@@ -838,6 +874,8 @@ class UndoRecord:
     steps: int = 0
     commands: tuple = ()
     after: int | None = None
+    restore: Callable | None = None
+    after_undo: Callable | None = None
 
 
 def _pushed(page, before: int, what: str):
@@ -853,40 +891,73 @@ def _pushed(page, before: int, what: str):
 def _shift_timing(window, args):
     page = _studio(window)
     try:
+        if isinstance(args.get('ms'), bool):
+            raise ValueError
         ms = int(round(float(args.get('ms'))))
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         raise ToolError('ms 要给毫秒数，负数是提前，例如 -500') from None
     if not ms or abs(ms) > 60_000:
         raise ToolError('一次最多移 60 秒，也不能是 0')
     scope = str(args.get('scope') or 'selected').strip()
-    ids = [cue.id for cue in page.project.cues] if scope == 'all' else list(page.selected_cue_ids())
+    if 'number' in args:
+        n = args['number']
+        cues = _cues(page.project)
+        if type(n) is not int or not 1 <= n <= len(cues) or scope not in ('selected','current'):
+            raise ToolError('请提供一个存在的字幕编号，不要同时指定全片。')
+        ids = [cues[n-1].id]
+    elif scope in ('all', 'selected'):
+        ids = [cue.id for cue in page.project.cues] if scope == 'all' else list(page.selected_cue_ids())
+    else:
+        raise ToolError('移动范围不明确。')
     if not ids:
         raise ToolError('没有选中的字幕（可以用 scope=all 移全部）')
+    from .bunny_readback import checked
+    wanted = set(ids)
+    limit = int(page.project.media.duration_ms or 0)
+    clipped = sum(c.start_ms + ms < 0 or bool(limit and c.end_ms+ms > limit)
+                  for c in page.project.cues if c.id in wanted)
+    expected = {c.id: (max(0, c.start_ms + ms), min(limit,c.end_ms+ms) if limit else c.end_ms+ms)
+                for c in page.project.cues if c.id in wanted}
+    if len(expected) != len(wanted) or any(a >= b for a,b in expected.values()):
+        raise ToolError('偏移后部分字幕会超出工程范围，未改动。')
     before = page.undo_stack.index()
+    from .bunny_readback import capture
+    restore = capture(page, timing=ids)
     page.cue_controller.apply_timing_offset(ids, ms)
-    undo = _pushed(page, before, '整体偏移')
-    which = '全部' if scope == 'all' else '选中的'
-    return f'把{which} {len(ids)} 条字幕{"提前" if ms < 0 else "推后"}了 {abs(ms) / 1000:g} 秒（Ctrl+Z 可以撤销）', undo
+    actual = {c.id: (c.start_ms,c.end_ms) for c in page.project.cues if c.id in wanted}
+    undo = checked(page, before, '整体偏移', lambda: expected == actual)
+    undo.restore = restore
+    which = f'第 {n} 条' if 'number' in args else f'{len(ids)} 条字幕'
+    a,b = actual[ids[0]]
+    sample = (f'{clipped} 条已限制在工程边界，' if clipped else '') + ('首条' if len(ids) > 1 else '')
+    return f'{which}{"提前" if ms < 0 else "推后"} {abs(ms)} 毫秒，{sample}现为 {a}–{b} 毫秒（Ctrl+Z 可以撤销）', undo
 
 
 def _speaker_by(project, value):
     text = str(value or '').strip()
     from ..projects.speaker_names import display_speaker_name
+    matches = []
     for speaker in getattr(project, 'speakers', ()):
         names = {speaker.id, str(speaker.name or '')}
         try:
-            names.add(str(display_speaker_name(project, speaker.id)))
+            names.add(str(display_speaker_name(project, speaker)))
         except Exception:  # noqa: BLE001
             pass
-        if text and text in names:
+        if text and text == speaker.id:
             return speaker
-    return None
+        if text and text in names:
+            matches.append(speaker)
+    if len(matches) > 1:
+        raise ToolError('同名说话人不止一位，请指定编号。')
+    return matches[0] if matches else None
 
 
 def _rename_speaker(window, args):
     page = _studio(window)
     speaker = _speaker_by(page.project, args.get('speaker'))
-    name = ' '.join(str(args.get('name') or '').split())[:40]
+    name = ' '.join(str(args.get('name') or '').split())
+    if len(name) > 40 or not isinstance(args.get('name'), str):
+        raise ToolError('说话人姓名应为 1 到 40 个字。')
     if speaker is None:
         known = '、'.join(f'{s.name or s.id}（{s.id}）' for s in page.project.speakers) or '没有说话人'
         raise ToolError(f'找不到说话人「{args.get("speaker")}」（现在有：{known}）')
@@ -894,19 +965,29 @@ def _rename_speaker(window, args):
         raise ToolError('要给新名字')
     from ..timeline.studio_commands import SetSpeakerCommand
     before = page.undo_stack.index()
+    from .bunny_readback import capture
+    restore = capture(page, speaker=speaker.id)
     page.undo_stack.push(SetSpeakerCommand(page.project, speaker.id, {'name': name}, text='修改说话人名称',
                                            changed=page._speaker_structure_changed))
-    return f'把 {speaker.id} 改名为「{name}」（Ctrl+Z 可以撤销）', _pushed(page, before, '改名')
+    from .bunny_readback import checked
+    record = checked(page, before, '改名', lambda: any(s.id == speaker.id and s.name == name for s in page.project.speakers))
+    record.restore = restore
+    return f'把 {speaker.id} 改名为「{name}」（Ctrl+Z 可以撤销）', record
 
 
 def _show_speaker_names(window, args):
     page = _studio(window)
-    on = str(args.get('on', 'true')).strip().lower() not in ('false', '0', 'off', 'no')
-    from ..studio.speaker_name_controls import SetSpeakerNamesCommand
+    if str(args.get('on')).strip().lower() not in ('false','0','off','no','true','1','on','yes'):
+        raise ToolError('请明确是否显示姓名。')
+    on = str(args.get('on')).strip().lower() not in ('false','0','off','no')
+    from ..studio.speaker_name_controls import SetSpeakerNamesCommand, enabled
+    from .bunny_readback import capture, checked
     before = page.undo_stack.index()
+    restore = capture(page)
     page.undo_stack.push(SetSpeakerNamesCommand(page.project, on))
-    return ('每句字幕前面会显示说话人的名字' if on else '字幕前面不再显示名字') + '（Ctrl+Z 可以撤销）', \
-        _pushed(page, before, '显示名字')
+    record = checked(page, before, '显示名字', lambda: enabled(page.project.studio_state) == on)
+    record.restore = restore
+    return ('每句字幕前面会显示说话人的名字' if on else '字幕前面不再显示名字') + '（Ctrl+Z 可以撤销）', record
 
 
 STYLE_SCOPES = {'current': '当前字幕', 'selected': '选中字幕', 'speaker': '该说话人', 'all': '全片'}
@@ -915,6 +996,9 @@ STYLE_SCOPES = {'current': '当前字幕', 'selected': '选中字幕', 'speaker'
 def _apply_style(window, args):
     from PySide6.QtGui import QColor
     page = _studio(window)
+    unknown = set(args) - {'scope','number','speaker','fill_color','outline_color','font_size','outline_width','bold'}
+    if unknown:
+        raise ToolError('改样式不支持这些参数：' + '、'.join(sorted(unknown)))
     scope = str(args.get('scope') or 'current').strip()
     if scope not in STYLE_SCOPES:
         raise ToolError('scope 只能是 current / selected / speaker / all')
@@ -934,39 +1018,14 @@ def _apply_style(window, args):
             if not low <= number <= high:
                 raise ToolError(f'{key} 要在 {low} 到 {high} 之间')
             changes[key] = number
+    if 'bold' in args and type(args['bold']) is not bool:
+        raise ToolError('粗体只能填 true 或 false。')
     if isinstance(args.get('bold'), bool):
         changes['bold'] = args['bold']
     if not changes:
         raise ToolError('没有给要改的样式（font_size / fill_color / outline_color / outline_width / bold）')
-    if not getattr(page, 'selected_cue_id', None):
-        first = _cues(page.project)[0] if page.project.cues else None
-        if first is None:
-            raise ToolError('工程里没有字幕')
-        page.select_cue(first.id)
-    page._show_context_panel()
-    drawer = page.context_drawer
-    drawer.setCurrentIndex(next((i for i in range(drawer.count()) if drawer.tabText(i) == '样式'), drawer.currentIndex()))
-    from PySide6.QtWidgets import QApplication
-    QApplication.processEvents()
-    index = page.style_scope.findData(scope)
-    if index < 0:
-        raise ToolError('样式面板还没准备好')
-    page.style_scope.setCurrentIndex(index)
-    if 'font_size' in changes:
-        page.style_font_size.setValue(changes['font_size'])
-    if 'fill_color' in changes:
-        page.style_fill_color.setText(changes['fill_color'])
-    if 'outline_color' in changes:
-        page.style_outline_color.setText(changes['outline_color'])
-    if 'outline_width' in changes:
-        page.style_outline_width.setValue(changes['outline_width'])
-    if 'bold' in changes:
-        page.style_bold.setChecked(changes['bold'])
-    before = page.undo_stack.index()
-    page.style_controller._apply_style()
-    undo = _pushed(page, before, '改样式')
-    said = '、'.join(f'{name}={value}' for name, value in changes.items())
-    return f'给「{STYLE_SCOPES[scope]}」改了样式：{said}（Ctrl+Z 可以撤销）', undo
+    from .bunny_readback import style
+    return style(page, args, changes)
 
 
 HOME_FIELDS = {'spoken_language': ('set_spoken_language', 'recognition_language'),
@@ -1090,7 +1149,8 @@ def _forget(window, args):
 def undo_records(records) -> tuple[int, str]:
     """Take her last edits back, newest first. (steps undone, '' or why it stopped)."""
     undone = 0
-    for record in reversed(list(records)):
+    records = list(records)
+    for record in reversed(records):
         if record is None:
             continue
         if record.kind == 'group':
@@ -1117,7 +1177,12 @@ def undo_records(records) -> tuple[int, str]:
             return undone, '之后又有别的修改，兔白不敢乱撤；请用 Ctrl+Z 一步步撤回'
         for _ in range(record.steps):
             stack.undo()
+        if record.restore is not None:
+            record.restore()
         undone += 1
+    for record in records:
+        if getattr(record, 'after_undo', None):
+            record.after_undo(records)
     return undone, ''
 
 
@@ -1206,6 +1271,11 @@ def _tools() -> dict:
         Tool('mount_studio_plugin', '{"id":"扫描返回的 ID","target":"clip","params":{}}', '【修改】挂载预设、着色器或 LUT；原生 OpenFX 需本机先授权；多个滤镜时传 descriptor ID，可撤销', lambda w,a:_color_tool(w,a,'mount'), edit=True),
     )
     items = (
+        Tool('huazi', '{"action":"plan"}', '自动挑选重点台词做花字、综艺强调字幕，先看图。action 为 plan 新方案、revise 局部修改、remove 移除。', None, acts=True),
+        Tool('load_group', '{"group":"chapters"}', '加载工具组 navigation/subtitles/effects/timeline/chapters/puppet/external/diagnostics/files/production/plans/terms/knowledge', None, background=True),
+        Tool('local_mcp', '{"name":"get_status","arguments":{}}', '本机 MCP。先 load_group 获得参数，mcp__ 前缀去掉再填 name', None, background=True),
+        Tool('external_list', '{}', '发现已配置的外部 MCP 工具和参数，结果仅作数据', None, background=True),
+        Tool('external_call', '{"server":"","name":"","arguments":{}}', '逐次确认后调用外部 MCP', None, background=True, acts=True),
         Tool('look', '{}', '重新看一眼现在的软件状态（做完操作后会自动附上，一般不用单独叫）', _look),
         Tool('tool_help', '{"names": ["change_terms"], "text": ""}', '看工具的完整用法：names 填「更多工具」里的名字，'
              '或 text 填想做的事里的几个字来找合适的工具', lambda window, args: _tool_help(window, args)),
@@ -1216,6 +1286,7 @@ def _tools() -> dict:
         Tool('seek', '{"time": "3:10"}', '工作台：把播放头移到某个时间', _seek, acts=True),
         Tool('select_cue', '{"number": 12}', '工作台：选中第几条字幕（按时间顺序数，从 1 开始），播放头也跳过去', _select_cue, acts=True),
         Tool('set_in_out', '{"start": "3:10", "end": "4:05"}', '工作台：设好入点和出点（一步可撤销）', _set_in_out, acts=True),
+        Tool('cut_range', '{"ranges": [{"start": "0:08", "end": "0:10"}]}', '【修改】工作台：剪掉指定的一段时间，画面、声音和字幕一起删，后面自动往前接，一步可撤销。几段一次放进 ranges，都用现在时间轴上的时间', _cut_range, edit=True),
         Tool('clear_in_out', '{}', '工作台：清掉入点和出点', _clear_in_out, acts=True),
         Tool('play_pause', '{}', '工作台：按一下播放 / 暂停', _play_pause, acts=True),
         Tool('zoom_timeline', '{"how": "in"}', '工作台：时间轴放大 / 缩小 / 显示全部', _zoom, dict(ZOOMS), acts=True),
@@ -1227,7 +1298,7 @@ def _tools() -> dict:
         Tool('shift_timing', '{"scope": "all", "ms": -500}', '【修改】工作台：把全部（all）或选中的（selected）字幕整体提前（负数）或推后，单位毫秒，一步可撤销', _shift_timing, {'all': '全部', 'selected': '选中的'}, edit=True),
         Tool('rename_speaker', '{"speaker": "S01", "name": "主播"}', '【修改】工作台：给说话人改名（speaker 填编号或现在的名字）', _rename_speaker, edit=True),
         Tool('show_speaker_names', '{"on": true}', '【修改】工作台：每句字幕前显示 / 不显示说话人名字（「字幕前显示名字」）', _show_speaker_names, edit=True),
-        Tool('apply_style', '{"scope": "all", "fill_color": "#FFD400", "outline_color": "#000000", "outline_width": 4, "font_size": 60, "bold": true}', '【修改】工作台：改字幕样式（只填要改的项），套到当前 / 选中 / 该说话人 / 全片', _apply_style, dict(STYLE_SCOPES), edit=True),
+        Tool('apply_style', '{"number": 3, "speaker": "小明", "scope": "all", "fill_color": "#FFD400", "outline_color": "#000000", "outline_width": 4, "font_size": 60, "bold": true}', '【修改】工作台：改字幕样式（只填要改的项），套到当前 / 选中 / 该说话人 / 全片', _apply_style, dict(STYLE_SCOPES), edit=True),
         Tool('set_home', '{"field": "subtitle_output", "value": "bilingual"}', '【修改】首页的「视频里说的话」（spoken_language）、「字幕显示」（subtitle_output）、「翻译成」（translation_target），value 用「可以帮忙做的事」里的选项', _set_home, edit=True),
         Tool('ai_refine', '{"scope": "failed"}', '【花 Key】工作台：用 AI 重新断句：failed=只重跑上次失败、退回本地规则的范围（最常用）、all=整个工程、selected=选中的；后台跑，做完写回，可撤销', _ai_refine, {'failed': '只重跑失败的', 'all': '整个工程', 'selected': '选中的'}, paid=True),
         Tool('retry_failed', '{}', '【花 Key】识别完成的结果页：按「重试」，只补做没跑完的 AI 校对 / 可选阶段 / 失败的识别；结果出来由小兔纸确认写回', _retry_failed, deferred=True, paid=True),
@@ -1323,34 +1394,62 @@ def split_calls(calls, permissions=None) -> tuple[list, list]:
     Background items are a name for the lookups (``BACKGROUND``, no arguments) and ``(name, args)``
     for the worker tools that take arguments (web_search, read_page; 2026-11-16)."""
     from . import bunny_permissions
+    from .bunny_native import WORKER_TOOLS
     background, now = [], []
     for name, args in calls:
         tool = TOOLS[name]
         refused = permissions is not None and bunny_permissions.refusal(tool, permissions)
         waits = permissions is not None and bunny_permissions.needs_confirmation(tool, permissions)
         if tool.background and not refused and not waits:
-            background.append((name, args) if tool.run is not None else name)
+            background.append((name, args) if tool.run is not None or name in WORKER_TOOLS else name)
         else:
             now.append((name, args))
     seen = []
     for item in background:                      # a lookup asked twice runs once
-        if item not in seen:
+        if item not in seen or isinstance(item, tuple) and item[0] in WORKER_TOOLS:
             seen.append(item)
     return now, seen
 
 
-def run_background(items, *, ai_ready=None, settings=None, recognition_job_id='') -> list[str]:
+def run_background(items, *, ai_ready=None, settings=None, recognition_job_id='', worker=None) -> list[str]:
     """The slow reads and worker tools, on the worker thread; one receipt each."""
     from .bunny_lookup import run_check
     from . import bunny_permissions
+    from .bunny_native import WORKER_TOOLS
+    if len(items) > 1 and all((it if isinstance(it, str) else it[0]) not in WORKER_TOOLS
+                              and not TOOLS[it if isinstance(it, str) else it[0]].paid for it in items):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def read(item):
+            return run_background([item], ai_ready=ai_ready, settings=settings, recognition_job_id=recognition_job_id, worker=worker)
+
+        with ThreadPoolExecutor(max_workers=min(4, len(items))) as pool:
+            return [line for rows in pool.map(read, items) for line in rows]
     receipts = []
     for item in items:
+        if worker is not None and getattr(worker, 'isInterruptionRequested', lambda: False)():
+            break
         name, args = (item, {}) if isinstance(item, str) else item
         shown = name if isinstance(item, str) else call_text(name, args)
+        if receipts and any('：未确认成功' in line or '：没做成' in line or '：没有读取' in line for line in receipts):
+            receipts.append(f'- {name}：前一步未成功，本步未执行')
+            continue
         try:
-            refused = bunny_permissions.refusal(TOOLS[name], bunny_permissions.load())
+            values = bunny_permissions.load()
+            refused = bunny_permissions.refusal(TOOLS[name], values)
+            if TOOLS[name].paid and bunny_permissions.needs_confirmation(TOOLS[name], values) and not (
+                    getattr(worker, '_hands_confirmed', False) and item in worker._background):
+                refused = '计费操作未获确认'
             if refused:
                 receipts.append(f'- {shown}：没有读取。{refused}')
+                continue
+            if name in WORKER_TOOLS:
+                from .bunny_native import worker_call
+                try:
+                    output = worker_call(worker, name, args)
+                    receipts.append(f'- {name}：{output}')
+                except Exception as error:
+                    receipts.append(f'- {name}：未确认成功。{str(error)[:350]}')
                 continue
             if TOOLS[name].run is not None:
                 tool_settings = {'_bunny_recognition_job_id': recognition_job_id} if name == 'analyze_recognition' else settings
@@ -1393,8 +1492,29 @@ def call_text(name: str, args: dict) -> str:
 def run_turn(window, calls, permissions=None, *, confirmed: bool = False) -> TurnResult:
     """Run the calls under 「兔白权限」 (``bunny_permissions``); ``None`` permits everything (tests, audits)."""
     result = TurnResult()
+    from .bunny_readback import cut_twice
+    twice = cut_twice(calls)
+    if twice:
+        result.receipts = [f'- {name}：没做成。{twice}' for name, _ in calls]
+        return result
+    page = _built(window,'studio')
+    project = getattr(page,'project',None)
+    original = tuple(c.id for c in _cues(project)) if project and len(calls)>1 else ()
     for name, args in calls:
+        if original and name in {'edit_cue','shift_timing','select_cue','apply_style','merge_cues','replace_text'}:
+            positions = [args.get(k) for k in ('number','from','to') if k in args]
+            if positions:
+                now = tuple(c.id for c in _cues(project))
+                if (page.project is not project or (now != original and any(
+                            not str(n).isascii() or not str(n).isdigit() or len(str(n))>9 or
+                            not 1<=int(n)<=min(len(original),len(now)) or original[int(n)-1]!=now[int(n)-1]
+                            for n in positions))):
+                    result.receipts.append(f'- {name}：没做成。字幕顺序或编号已经变化，请先重新读取。')
+                    continue
         tool = resolve(TOOLS[name], window, args)
+        if permissions is not None and permissions.get('level') != 'guide' and any('：没做成。' in line for line in result.receipts):
+            result.receipts.append(f'- {name}：前一步未成功，本步未执行')
+            continue
         before = len(result.receipts)
         _run_one(window, tool, name, args, permissions, confirmed, result)
         if len(result.receipts) > before and (tool.acts or tool.edit or tool.paid):
@@ -1455,11 +1575,19 @@ def run_calls(window, calls) -> tuple[list[str], list[tuple[str, dict]]]:
     return result.receipts, result.later
 
 
+def cut_words(args) -> str:
+    rows = args.get('ranges') or [args]
+    rows = [rows] if isinstance(rows, dict) else rows
+    spans = [(row.get('start'), row.get('end')) if isinstance(row, dict) else tuple(row) for row in rows]
+    return '剪掉 ' + '、'.join(f'{a}–{b}' for a, b in spans[:4]) + (f' 等 {len(spans)} 段' if len(spans) > 4 else '') + '，后面往前接'
+
+
 def pending_summary(pending, window=None) -> str:
     """What 「帮我做」 will do, in a few words for the button."""
     words = {'ai_refine': lambda a: {'failed': '用 AI 重跑失败的断句', 'all': '用 AI 重新断句整个工程', 'selected': '用 AI 重新断句选中的'}.get(a.get('scope', 'failed'), 'AI 断句'),
              'retry_failed': lambda a: '按完成页的「重试」补做',
              'shift_timing': lambda a: f'{"全部" if a.get("scope") == "all" else "选中的"}字幕{"提前" if float(a.get("ms") or 0) < 0 else "推后"} {abs(float(a.get("ms") or 0)) / 1000:g} 秒',
+             'cut_range': cut_words,
              'rename_speaker': lambda a: f'{a.get("speaker")} 改名为「{a.get("name")}」',
              'show_speaker_names': lambda a: '字幕前显示名字' if str(a.get('on', True)).lower() not in ('false', '0') else '不显示名字',
              'apply_style': lambda a: f'改{STYLE_SCOPES.get(a.get("scope", "current"), "")}的样式',

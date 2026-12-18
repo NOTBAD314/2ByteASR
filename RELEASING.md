@@ -22,8 +22,28 @@ Release 说明按下方“发布说明写法”。已有功能不能重复说成
 2. `### 下载`：表格“你的电脑 / 下载 / 说明”，写文件名和大小；没有某平台时写“请继续用 X”并链接。下方一行中国大陆镜像（GitCode → gh-proxy）。
 3. `### 有什么变化（相对 <上一正式版>）`：`#### 新增`、`#### 改进`、`#### 修正`。
 4. `### 已经装过旧版本`：按起始版本分行，写更新方式和下载量；最后一行说明会保留什么。
+5. `### 加入群聊`（2026-12-10 起，所有者要求：想让所有人都加群一起优化）：每一版都放在最后，内容照下方“加入群聊（固定写法）”抄。群号和链接与程序内「加入群聊」窗口（`twobyteasr/app/community_links.py`）一致；换群号或链接时两处一起改，`tests/test_community_links.py` 会核对。
 
-只有这四部分。不写开头总结句、“发布前实际检查了什么”、“已知限制”和“源码与校验”。验证记录写在交付计划和 `docs/PROJECT_STATE.md`，已知问题写在 `docs/KNOWN_ISSUES.md`；源码、许可和 `SHA256SUMS.txt` 照常作为附件上传。
+只有这五部分。不写开头总结句、“发布前实际检查了什么”、“已知限制”和“源码与校验”。验证记录写在交付计划和 `docs/PROJECT_STATE.md`，已知问题写在 `docs/KNOWN_ISSUES.md`；源码、许可和 `SHA256SUMS.txt` 照常作为附件上传。
+
+**加入群聊（固定写法）**
+
+简体中文：
+
+```markdown
+### 加入群聊
+
+加群第一时间知道新版，遇到问题直接找我，也欢迎一起优化兔白字幕！程序里「说明」「设置」「支持我！」「回报问题」都能打开「加入群聊」。
+
+- QQ 群：1124254900
+- Discord：https://discord.gg/CkfEB5sTRF
+- B 站：https://space.bilibili.com/3546811079854617
+- YouTube：https://www.youtube.com/@2byte314
+- GitHub：https://github.com/NOTBAD314/2ByteASR
+- GitCode（国内镜像）：https://gitcode.com/Notbad314/2ByteASR
+```
+
+English 写 `### Join the community`（第一句：Join to hear about new versions first, report problems directly and help make 2ByteASR better.），日本語写 `### コミュニティに参加`，한국어写 `### 커뮤니티 참여`；四种语言都放这一节，列表同上，名称可译（QQ group、Bilibili）。
 
 **每条变化怎么写**
 
@@ -35,7 +55,7 @@ Release 说明按下方“发布说明写法”。已有功能不能重复说成
 
 **其他语言**
 
-English 保留“下载 / 变化 / 升级”，改进和修正可以压成更少条；日本語、한국어 只保留“下载 / 变化（新增·改进·修正各一段）”。
+English 保留“下载 / 变化 / 升级 / 加入群聊”，改进和修正可以压成更少条；日本語、한국어 只保留“下载 / 变化（新增·改进·修正各一段）/ 加入群聊”。
 
 **程序内更新说明（`X.Y.Z.in-app.json`）**
 

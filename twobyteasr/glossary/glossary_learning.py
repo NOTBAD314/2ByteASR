@@ -219,8 +219,9 @@ def dirty_term_pair(source: str, target: str, contexts=()) -> bool:
     Rows learned before 2026-12-09 can hold a cut word with a particle or a
     pronoun tail (个武系技, 们的萌系技) or a multiplier spelling (奖金x3).
     ``contexts`` are caption texts that contain the corrected form."""
+    from .glossary_autosave import noisy_source
     source, target = _clean_term(source), _clean_term(target)
-    if not source or not target or source == target or multiplier_tweak(source, target):
+    if not source or not target or source == target or multiplier_tweak(source, target) or noisy_source(source, target):
         return True
     if len(target) > 1 and (target[0] in EDGE_PARTICLES or target[-1] in EDGE_PARTICLES):
         return True
@@ -252,7 +253,7 @@ def extract_term_replacements(before: str, after: str, *, canonical_terms=()) ->
     # Formatting changes do not become rules. Keep symbols in names such as C++.
     if "".join(before.split()) == "".join(after.split()):
         return []
-    from .glossary_autosave import glossary_pairs, _ordinary_language, _contains_ordinary_word, _posseg
+    from .glossary_autosave import glossary_pairs, noisy_source, _ordinary_language, _contains_ordinary_word, _posseg
     from ..subtitle_rules.stutter_cleanup import _tokens, word_frequency, word_tag, NOUN_TAGS, ORDINARY_WORD_FREQ
     anchored = glossary_pairs(before, after, canonical_terms)
     if anchored:
@@ -329,6 +330,9 @@ def extract_term_replacements(before: str, after: str, *, canonical_terms=()) ->
                     continue
                 replacements.append((_clean_term(source), _clean_term(target)))
     if len(replacements) != 1:
+        return []
+    source, target = replacements[0]
+    if noisy_source(source, target) or after.count(target) <= before.count(target):
         return []
     return replacements
 
@@ -483,6 +487,9 @@ class GlossaryLearningStore:
             if compact_existing is not None:
                 source = str(compact_existing["original_term"])
                 target = str(compact_existing["corrected_term"])
+            hits = after.count(target) - before.count(target)
+            if hits <= 0:
+                continue
             binding = glossary_id or (json.dumps(sorted(glossary_ids)) if glossary_ids else "")
             if not glossary_id and (evidence_details or {}).get('project_id'):
                 binding += '\0project:' + evidence_details['project_id']
@@ -533,9 +540,8 @@ class GlossaryLearningStore:
                 evidences[evidence_token].update(evidence_details, source=source_label,
                     phonetic=term_sound_score(source, target), known_canonical=target in canonical_terms,
                     after_hash=hashlib.sha256(after.encode('utf-8')).hexdigest())
-                if origin in ('user_edit', 'visual_adopted'):
-                    evidences[evidence_token]['hits'] = max(1, after.casefold().count(target.casefold())
-                                                            - before.casefold().count(target.casefold()))
+                if origin != 'search_replace':  # batch capture supplies its own per-cue count
+                    evidences[evidence_token]['hits'] = hits
             if entry.get("status") in {"ignored"}:
                 pass  # keep ignored entries ignored; evidence still tracked
             entry["last_seen"] = now

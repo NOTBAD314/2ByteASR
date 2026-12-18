@@ -24,8 +24,9 @@ from typing import Any, Sequence
 
 import jsonschema
 
-from .ai_providers import (AIProviderError, AITransport, CLIProvider, ProviderStatus, StructuredOutputMode,
-                           _extract_json_object, _messages_prompt)
+from .ai_providers import (AIProviderError, AITransport, CLIProvider, EFFORT_PREFERENCE, ProviderStatus,
+                           StructuredOutputMode, _extract_json_object, _messages_prompt, cli_effort_choices,
+                           cli_effort_value)
 from .provider_diagnostics import redact_diagnostics
 
 PROMPT_PREAMBLE = ('Answer the request below directly. Do not use tools, run commands, read or write files, '
@@ -156,7 +157,8 @@ class AgentCLIProvider(CLIProvider):
             return evidence
         native = self.native_schema(text)
         return {**evidence, 'state': 'supported_unverified' if native else 'unsupported',
-                'outer_json': self._has(text, '--output-format'), 'native_schema': native}
+                'outer_json': self._has(text, '--output-format'), 'native_schema': native,
+                'reasoning_effort_argument': self.effort_flag(text) or None}
 
     def runtime_capabilities(self):
         return {'vision': False, 'structured_output': True, 'streaming': False,
@@ -220,6 +222,14 @@ class AgentCLIProvider(CLIProvider):
         return self.validate(timeout=12, use_cache=False)
 
     # ------------------------------------------------------------ requests
+    def effort_flag(self, help_text: str) -> str:
+        """The installed CLI's own flag for how hard to think, or '' when it has none."""
+        return next((flag for flag in ('--reasoning-effort', '--effort') if self._has(help_text, flag)), '')
+
+    def _effort_arguments(self, help_text: str, level) -> list[str]:
+        flag = self.effort_flag(help_text) if level in EFFORT_PREFERENCE else ''
+        return [flag, cli_effort_value(cli_effort_choices(help_text, flag), level)] if flag else []
+
     def _argv_safe(self) -> bool:
         """A batch shim goes through cmd.exe, which re-parses quotes: keep its argv plain."""
         return Path(self._launch_prefix()[0]).suffix.lower() not in {'.cmd', '.bat'}
@@ -319,6 +329,8 @@ class AgentCLIProvider(CLIProvider):
         seconds = max(timeout) if isinstance(timeout, tuple) else float(timeout)
         with tempfile.TemporaryDirectory(prefix='2byte-agent-cli-') as directory:
             command = self._request_command(help_text, schema_text, argv_safe=self._argv_safe())
+            if kwargs.get('reasoning_user_override'):
+                command += self._effort_arguments(help_text, kwargs.get('enable_thinking'))
             if on_stream_event:
                 on_stream_event('stage', 'request')
             started = time.perf_counter()

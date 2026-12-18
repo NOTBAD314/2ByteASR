@@ -128,7 +128,9 @@ def test_a_page_change_behind_the_card_does_not_move_her(app, window, tmp_path):
     assert chat.puck.pos == here and chat.mascot.held_still and errands.name == ''
 
 
-def test_the_loading_view_hides_its_bunny_only_while_she_sits_there(app):
+def test_the_loading_view_hides_its_bunny_only_while_she_sits_there(app, monkeypatch):
+    from twobyteasr.app import bunny_events
+    monkeypatch.setattr(bunny_events, 'load', lambda: dict(bunny_events.DEFAULTS, hide_in_studio=False))
     from PySide6.QtWidgets import QWidget
     from twobyteasr.studio.studio_loading import StudioLoadingSession
     host = QWidget()

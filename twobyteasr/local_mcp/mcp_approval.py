@@ -44,6 +44,9 @@ def describe(plan) -> str:
     for change in plan.changes[:200]:
         if plan.kind == "glossary":
             lines.extend(_glossary_lines(change))
+        elif plan.kind == "huazi":
+            lines.append(f"#{change['id']} 【{change['word']}】 {change['look']} · {change['size']} · "
+                         f"{change['position']} · {change['strength']}  {change['reason']}")
         elif plan.kind == "text":
             for name, title in (("text", tr("原文")), ("translation", tr("译文"))):
                 if name in change:

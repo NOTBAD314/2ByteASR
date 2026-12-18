@@ -28,7 +28,7 @@ def occupied(setting, width, height) -> QRectF:
     top, bottom = layout.top - layout.title_room, layout.top + layout.thickness
     if setting['title_mode'] == 'inside':
         top = layout.top
-    if setting['plate'] != 'none':
+    if setting['plate'] != 'none' or setting.get('plate_image'):
         plate, _path = bar._plate_path(layout, setting)
         left, right = min(left, plate.left()), max(right, plate.right())
         top, bottom = min(top, plate.top()), max(bottom, plate.bottom())

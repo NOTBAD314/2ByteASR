@@ -16,10 +16,10 @@ import functools
 import re
 
 from ..caption_style.font_system import SOURCE_HAN_FAMILY_ALIASES
+from .interface_fonts import chosen_families
 
 MAOKEN_FAMILY = "MaokenAssortedSans"      # assets/fonts/MaokenAssortedSans.otf
-# Typed and user content (links, file names, subtitles in input boxes): case must read.
-CONTENT_FONT_FAMILIES = (
+DEFAULT_FONT_FAMILIES = (
     "Source Han Sans SC Medium",
     "思源黑体 Medium",
     "Microsoft YaHei UI",
@@ -29,8 +29,14 @@ CONTENT_FONT_FAMILIES = (
     "Noto Sans CJK SC",
     "PingFang SC",
 )
+# 2026-12-18: the faces the user picked in 设置 → 外观 lead the stacks (interface_fonts.py; read
+# once, shown at the next start). () keeps 思源黑体 and 猫啃什锦黑.
+BODY_CHOICE, ACCENT_CHOICE = chosen_families()
+# Typed and user content (links, file names, subtitles in input boxes): case must read, so
+# 猫啃什锦黑 (small capitals for lower case) stays out of input boxes.
+CONTENT_FONT_FAMILIES = (() if MAOKEN_FAMILY in BODY_CHOICE else BODY_CHOICE) + DEFAULT_FONT_FAMILIES
 CONTENT_FONT_STACK = ", ".join(f'"{name}"' for name in CONTENT_FONT_FAMILIES) + ", sans-serif"
-UI_FONT_FAMILIES = CONTENT_FONT_FAMILIES
+UI_FONT_FAMILIES = BODY_CHOICE + DEFAULT_FONT_FAMILIES
 UI_FONT_STACK = ", ".join(f'"{name}"' for name in UI_FONT_FAMILIES) + ", sans-serif"
 
 # 时间码/数值等宽栈：编辑器高频读数必须 tabular（数字跳动不位移）。
@@ -48,12 +54,14 @@ MONO_FONT_FAMILIES = (
 )
 MONO_FONT_STACK = ", ".join(f'"{name}"' for name in MONO_FONT_FAMILIES) + ", monospace"
 
-TITLE_FONT_FAMILIES = SOURCE_HAN_FAMILY_ALIASES + UI_FONT_FAMILIES
+# Emphasis: 思源黑体 Heavy, or the user's body face drawn heavy.
+TITLE_FONT_FAMILIES = BODY_CHOICE + SOURCE_HAN_FAMILY_ALIASES + UI_FONT_FAMILIES
 TITLE_FONT_STACK = ", ".join(f'"{name}"' for name in TITLE_FONT_FAMILIES) + ", sans-serif"
 
-# The playful accent: the header's row of buttons, 问问兔白, the 「兔白字幕」 name. Never body
-# text, settings, model or AI content. Its ~13 missing Traditional glyphs fall to 思源黑体 Heavy.
-PLAYFUL_FONT_FAMILIES = (MAOKEN_FAMILY,) + SOURCE_HAN_FAMILY_ALIASES + CONTENT_FONT_FAMILIES
+# The playful accent: the header's row of buttons, 问问兔白, the 「兔白字幕」 name, the navigation
+# (识别记录 …) and page titles. Never body text, settings, model or AI content. Its ~13 missing
+# Traditional glyphs fall to 思源黑体 Heavy. The user can pick another accent face.
+PLAYFUL_FONT_FAMILIES = (ACCENT_CHOICE or (MAOKEN_FAMILY,)) + SOURCE_HAN_FAMILY_ALIASES + CONTENT_FONT_FAMILIES
 PLAYFUL_FONT_STACK = ", ".join(f'"{name}"' for name in PLAYFUL_FONT_FAMILIES) + ", sans-serif"
 
 
@@ -181,7 +189,8 @@ _RULE = re.compile(r"([^{}]*)\{([^{}]*)\}")
 _COMMENT = re.compile(r"/\*.*?\*/", re.S)
 _WEIGHT = re.compile(r"(?<![\w-])font-weight\s*:\s*([0-9]+|bold|bolder|normal|lighter)\b", re.I)
 _FAMILY = re.compile(r"(?<![\w-])font-family\s*:\s*([^;{}]*)", re.I)
-_BODY_FAMILIES = {name.casefold() for name in UI_FONT_FAMILIES[:2]} | {"source han sans sc", "思源黑体"}
+_BODY_FAMILIES = ({name.casefold() for name in BODY_CHOICE + DEFAULT_FONT_FAMILIES[:2]}
+                  | {"source han sans sc", "思源黑体"})
 _WEIGHT_WORDS = {"bold": 700, "bolder": 700, "normal": 400, "lighter": 400}
 _EMPHASIS_CACHE: dict[str, str] = {}
 
@@ -294,7 +303,15 @@ def emphasized(build):
 # font-weight 600+ and never passed them through emphasis_qss, so their "bold" was Medium drawn
 # thicker. Rather than wrap each call, every widget sheet goes through it on the way in. A widget
 # given its own non-interface font (a caption or font preview) keeps its sheet as written.
-_SHEET_HOOKED = False
+_ORIGINAL_SET_SHEET = None
+
+
+def set_prepared_sheet(widget, sheet: str) -> None:
+    """Write final QSS verbatim. Qt can deliver StyleChange before the setter returns."""
+    if _ORIGINAL_SET_SHEET is None:
+        widget.setStyleSheet(sheet)
+    else:
+        _ORIGINAL_SET_SHEET(widget, sheet)
 
 
 def _keeps_own_font(widget) -> bool:
@@ -307,11 +324,11 @@ def _keeps_own_font(widget) -> bool:
 
 def install_emphasis_hook() -> None:
     """Route every ``QWidget.setStyleSheet`` through emphasis_qss (once per process)."""
-    global _SHEET_HOOKED
-    if _SHEET_HOOKED:
+    global _ORIGINAL_SET_SHEET
+    if _ORIGINAL_SET_SHEET is not None:
         return
     from PySide6.QtWidgets import QWidget
-    original = QWidget.setStyleSheet
+    original = _ORIGINAL_SET_SHEET = QWidget.setStyleSheet
 
     def set_style_sheet(widget, sheet):
         if sheet and "font-weight" in sheet and not _keeps_own_font(widget):
@@ -319,7 +336,6 @@ def install_emphasis_hook() -> None:
         original(widget, sheet)
 
     QWidget.setStyleSheet = set_style_sheet
-    _SHEET_HOOKED = True
 
 
 def heavy_font(font):
@@ -336,8 +352,10 @@ def _weight_value(weight) -> int:
 
 # Families a painted font may carry when it means "the interface face": the
 # bundled faces and the system UI fonts older code named directly.
-_PAINT_BODY = ({name.casefold() for name in UI_FONT_FAMILIES[:6]}
+_PAINT_BODY = ({name.casefold() for name in BODY_CHOICE + DEFAULT_FONT_FAMILIES[:6]}
                | {name.casefold() for name in TITLE_FONT_FAMILIES})
+# The faces ``weighted_font`` turns back to the body face below emphasis weight.
+_HEAVY_FACES = {name.casefold() for name in BODY_CHOICE + SOURCE_HAN_FAMILY_ALIASES[:5]}
 
 
 def weighted_font(font, weight):
@@ -357,7 +375,7 @@ def weighted_font(font, weight):
         return font
     if value >= EMPHASIS_WEIGHT:
         return heavy_font(font)
-    if not first or first in {name.casefold() for name in TITLE_FONT_FAMILIES[:5]}:
+    if not first or first in _HEAVY_FACES:
         font.setFamilies(list(UI_FONT_FAMILIES))
     font.setWeight(qt_weight)
     return font

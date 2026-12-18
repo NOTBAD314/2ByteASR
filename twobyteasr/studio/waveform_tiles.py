@@ -26,6 +26,32 @@ def window_complete(cache, level, start, end, count):
     return count >= expected*.98
 
 
+def bucket_geometry(cache, level, start, end, width, count, indices):
+    """x of each bucket group's middle and of the window's outer bucket edges, in [0, width].
+
+    Buckets sit at their own source time (2026-12-18): the first one read starts at
+    ``window_first_ms``, up to one bucket before ``start`` or at a late stream's
+    origin. Drawing it at ``start`` and each value at its bucket's start put peaks
+    up to a bucket (16 ms at the finest level) away from where they are heard.
+    """
+    import numpy as np
+    span = max(1e-6, float(end) - float(start))
+    px_per_ms = max(1.0, width) / span
+    first_ms = getattr(cache, 'window_first_ms', None)
+    if callable(first_ms):
+        first = float(first_ms(level, start))
+    else:
+        origin = float(getattr(getattr(cache, 'metadata', None), 'sample_timeline_origin_ms', 0.0) or 0.0)
+        first = max(float(start), origin)
+    bucket = float(level.milliseconds_per_frame)
+    offset = first - float(start)
+    stops = np.append(indices[1:], count)
+    xs = np.clip((offset + (indices + stops) * 0.5 * bucket) * px_per_ms, 0.0, max(1.0, width))
+    left = min(max(1.0, width), max(0.0, offset * px_per_ms))
+    right = min(max(1.0, width), max(0.0, (offset + count * bucket) * px_per_ms))
+    return xs, left, right
+
+
 def build_envelope(cache, start, end, pixels, width):
     """No widgets or pixmaps; a path is private to this job until publication."""
     import numpy as np
@@ -42,17 +68,14 @@ def build_envelope(cache, start, end, pixels, width):
         value=np.abs(values)
         return np.clip((20.0*np.log10(np.maximum(value,1e-5))+48.0)/48.0,0.0,1.0)
     stride=max(1,int(np.ceil(len(pairs)/max(1,pixels/2))))
-    span=max(1e-6,float(end)-float(start))
-    expected=max(1.0,span/level.milliseconds_per_frame)
-    x_scale=max(1.0,width)/expected
-    origin=float(getattr(getattr(cache,'metadata',None),'sample_timeline_origin_ms',0.0) or 0.0)
-    lead=max(0.0,origin-float(start))*max(1.0,width)/span
-    if lead:
-        expected=max(1.0,(float(end)-origin)/level.milliseconds_per_frame)
     indices=np.arange(0,len(pairs),stride)
     highs=heights(np.maximum.reduceat(pairs[:,1],indices)).tolist()
     lows=heights(np.minimum.reduceat(pairs[:,0],indices)).tolist()
-    xs=(lead+indices*x_scale).tolist()
+    middles,first,last=bucket_geometry(cache,level,start,end,width,len(pairs),indices)
+    # The outer buckets have edges too; without them every tile stopped short and the gap to the next
+    # one looked like a cut in the sound (2026-12-18).
+    xs=[first,*middles.tolist(),last]
+    highs=[highs[0],*highs,highs[-1]];lows=[lows[0],*lows,lows[-1]]
     points=[QPointF(x,-v) for x,v in zip(xs,highs)]
     points.extend(QPointF(x,v) for x,v in reversed(list(zip(xs,lows))))
     path=QPainterPath();path.addPolygon(QPolygonF(points));path.closeSubpath()

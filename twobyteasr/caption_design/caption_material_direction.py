@@ -5,7 +5,7 @@ MATERIAL_DIRECTION = {
     'composition': '真实文字、支撑结构与主题元素共同构图，短句收紧长句换行；自由选择非矩形、开放构图、器物或角色，不强塞也不预先禁止具象元素。',
     'typography': '按真实中文字体与字重设计正文和关键词层级，有方向的描边、轻压印、双色套印、局部渐变与关键词底纹独立组合；实际字幕占比下可读、有效。',
     'color': '先定专属轮廓、纹样与主题事件，再选配色；如Balatro的筹码倍率/卡牌、塞尔达的纹环/古代能量/遗迹关系，不能只换色套框。',
-    'motion': '按题材设计凝结/扣合/压印/贴签等主题事件→正文落位→关键词响应→可读的主题运动→主题消散。固定材料纹理不滑动；冰字/壳/框成型后联合微颤，CRT可持续扫描，其他主题可选逐字波动/词组震动/弹性回落。opacity配合真实动作，不只整板展开或淡入淡出。',
+    'motion': '用有辨识度的动作建立字形和空间关系。停留时以稳定阅读为先，退出前清场。',
     'timing': 'cue终点硬清场必须保留，视觉退出须在终点前完成。不延长cue，不借下一句。v2短cue采用稳定阅读或轻量动作；错峰总窗口有上限，不伪装音频字戳。',
     'restraint': '不以层数、错峰或回弹次数评审；去掉名称后检查主题是否仍可辨。简洁不等于素条幅，具象不等于堆贴图，材料和动效按主题取舍。',
     'review': '技术通过可预览保存采用；审美建议不强制收费修复。真实比例视频叠加、细节与完整正常速度动画分别检查，用户满意后才标审美签收。',
@@ -30,7 +30,7 @@ selector只支持单class（如.subject）、class后代链（.subject .detail�
 数值范围：opacity 0..1；x/backgroundPositionX -1920..1920；y/backgroundPositionY -1080..1080；xPercent/yPercent -100..100；rotation -180..180；rotationX/rotationY -80..80（不能用180度翻面）；scaleX/scaleY 0..3；strokeDashoffset -10000..10000。全部为JSON数字；clipPath只用数字组成的inset()/polygon()，transformOrigin形如50% 50%。start必须小于end，实际同一节点同一属性的时间区间不可重叠，顺序相位合法；不同selector可能匹配同一节点。创作时在这些有限范围内设计动作，不假定适配器会重写超界值。
 breathe最多8条，允许repeat整数0..24和yoyo布尔值；start/end包含全部重复的总窗口，并非单次长度。分层组织环境、装置或材质动作；阅读期按主题选择整组/词组/单字/材质运动，不给宿主动作；结束硬清场，至少65%稳定阅读段。固定材料纹理不要在字形内滑动；动态显像等发光材质可分层处理。breathe可选durationMs=120..30000，表示每次变化的真实毫秒时长；start/end仍限制可用窗口，repeat仍有界，窗口不足仅播放动作前缀，不能假定短句已到末态。不填durationMs保留旧的整窗口均分行为。扫描副本文案必须aria-hidden并与正文共用字体尺寸。'''
 
-MOTION_DELIVERY += "\nversion=2新增stagger:{amountMs:0..240,groupSize:1..8,order:forward|reverse|center}，只用于build/resolve，宿主按真实目标展开，总错峰最多占该track窗口40%。不要为每个字复制track。{{words}}生成.wt-w；data-emphasis可同时包裹匹配字组.wt-focus，optional:true仅允许重点词轨道，无匹配正常跳过。受控变量--caption-reveal(0..1)、--caption-sheen(0..100)。顺序关键帧用不重叠track，不支持任意keyframes字段。v2<=700ms稳定阅读，700..1600ms轻量动作，至少65%阅读；v1保持兼容。"
+MOTION_DELIVERY += "\nversion=2新增stagger:{amountMs:0..240,groupSize:1..8,order:forward|reverse|center}，只用于build/resolve，宿主按真实目标展开，总错峰最多占该track窗口40%。错峰按匹配到的节点从头数到尾，所以每一层副本各写一条track（.face .wt-w、.depth .wt-w），不要一条选中所有副本。不要为每个字复制track，也不要用.wt-w:nth-child指定第几个字：字幕长短会变，找不到节点整个作品就不能播放。{{words}}展开成<span data-caption-text><span class=\"wt-w\">字</span>…</span>，中间隔着一层，CSS和动作都写后代.layer .wt-w，不写.layer > .wt-w；data-emphasis可同时包裹匹配字组.wt-focus，optional:true仅允许重点词轨道，无匹配正常跳过。受控变量--caption-reveal(0..1)、--caption-sheen(0..100)。顺序关键帧用不重叠track，不支持任意keyframes字段。v2<=700ms稳定阅读，700..1600ms轻量动作，至少65%阅读；v1保持兼容。"
 MOTION_DELIVERY += "\n阅读期持续材质用v2的sustain:true、durationMs:真实毫秒周期、start:0/end:1，不同时指定repeat；循环次数由当前cue窗口决定，窗口结束即停止，暂停/seek/导出使用同一时钟。CRT扫描、颗粒/foil和轻微游戏wiggle应覆盖阅读期，局部微动可约0.2度/0.7像素，不把整句大幅抖动当生命力。微动容器与进退容器分开，退场接纳最后保持姿态，不能复位跳变。"
 TEXT_EMPHASIS_DELIVERY += "\nMotionSpec v2允许给.wt-focus轨道显式optional:true；{{words}}也支持data-emphasis，宿主保留字符拓扑。"
 # 2026-11-20: a caption's own marks (Markdown / AI 生动标记) reach the theme as classes.

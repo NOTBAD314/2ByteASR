@@ -38,3 +38,16 @@ def outlives(thread, owner):
         else:
             thread.deleteLater()
     thread.finished.connect(ended, Qt.ConnectionType.QueuedConnection)
+
+
+def native_action(context, callback):
+    """OLE cannot call out from an unreplied, synchronous SendMessage."""
+    import sys
+    if sys.platform == 'win32':
+        import ctypes
+        flags = ctypes.windll.user32.InSendMessageEx(None)
+        if flags & 1 and not flags & 8:  # ISMEX_SEND, not ISMEX_REPLIED
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, context, callback)
+            return
+    callback()

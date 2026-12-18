@@ -34,6 +34,30 @@ def selected_clip(page):
     return matches[0]
 
 
+def color_target(page):
+    """The clip the colour page and the Looks studio work on: the selected one, else the main picture at the playhead.
+
+    2026-12-15 (user): the page is opened to grade what is on the monitor. With nothing selected its
+    controls stood dead and "打开 Looks 工作室" did nothing at all. Films go before pictures, and made
+    layers (text, shapes, adjustment) are graded only when they are selected.
+    """
+    try:
+        return selected_clip(page)
+    except ValueError as refusal:
+        if not getattr(page, 'project', None): raise
+        reason = refusal
+    from ..media.animated_gif import is_frame_image
+    from ..playback.playback_plan import playback_plan
+    from ..timeline.studio_media_pool import asset_has_video
+    plan = playback_plan(page.project)
+    shown = [(track, clip, asset) for track, clip in plan.video_at(int(getattr(page.timeline, 'playhead_ms', 0)))
+             if (asset := plan.assets.get(clip.asset_id)) is not None and asset_has_video(asset)
+             and not (asset.video_metadata or {}).get('generator')]
+    if not shown: raise reason
+    track, clip, _ = next((row for row in shown if not is_frame_image(row[2].canonical_source)), shown[0])
+    return track, clip
+
+
 def _clip_by_identity(page, identity):
     project = getattr(page, 'project', None)
     if not project or id(project) != identity[0]: return None
@@ -461,8 +485,10 @@ class GradingPanel(QWidget):
         # 2026-12-05 (user): 基础校正 first, then 色轮, both open; Looks right after them.
         for key,title,body,expanded in (('basic','基础校正',self._build_basic(),True),('wheels','色轮',self._build_wheels(),True),
                                          ('looks','Looks',self._build_looks(),True),('curves','RGB 曲线',self._build_curves(),False),
-                                         ('hsl','六色 HSL',self._build_hsl(),False),('lut','3D LUT',self._build_lut(),False)):
+                                         ('hsl','六色 HSL',QWidget(),False),('lut','3D LUT',self._build_lut(),False)):
             section=self.sections[key]=Section(key,title,body,expanded);self.content_layout.addWidget(section)
+        self._hues = None
+        self.sections['hsl'].toggled.connect(lambda shown: shown and self._ensure_hsl())
         self.content_layout.addStretch(1)
         outer.addWidget(self._build_footer())
         self.timer=QTimer(self);self.timer.setInterval(110);self.timer.timeout.connect(self.tick)
@@ -526,8 +552,30 @@ class GradingPanel(QWidget):
         self.looks.import_wanted.connect(self.choose_lut);self.looks.studio_wanted.connect(self.open_studio)
         return self.looks
 
+    @property
+    def hues(self):
+        self._ensure_hsl()
+        return self._hues
+
+    def _ensure_hsl(self):
+        if self._hues is not None:
+            return
+        body = self.sections['hsl'].body
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        editor = self._build_hsl()
+        layout.addWidget(editor)
+        busy, self.busy = self.busy, True
+        try:
+            for hue, spins in self._hues.items():
+                for spin, value in zip(spins, self.draft.get('hsl', {}).get(hue, [0]*3)):
+                    spin.installEventFilter(self.wheel_guard)
+                    spin.setValue(value)
+        finally:
+            self.busy = busy
+
     def _build_hsl(self):
-        body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(12,2,12,12);grid.setHorizontalSpacing(6);grid.setVerticalSpacing(5);self.hues={}
+        body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(12,2,12,12);grid.setHorizontalSpacing(6);grid.setVerticalSpacing(5);self._hues={}
         for j,name in enumerate(('色相 °','饱和度','亮度')):
             caption=QLabel(name);caption.setObjectName('colorMuted');grid.addWidget(caption,0,j+1,alignment=Qt.AlignCenter);grid.setColumnStretch(j+1,1)
         for i,(hue,label) in enumerate(zip(color.HUES,HUE_NAMES),1):
@@ -720,7 +768,7 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
             for key,(_,spin) in self.basic.items():spin.setValue(spec.get(key,0.))
             for key,(wheel,spin) in self.wheels.items():
                 values=spec.get(key,[wheel.neutral]*3);wheel.set_values(values);spin.setValue(sum(values)/3)
-            for hue,spins in self.hues.items():
+            for hue,spins in (self._hues or {}).items():
                 for spin,value in zip(spins,spec.get('hsl',{}).get(hue,[0]*3)):spin.setValue(value)
             self.curve.curves=deepcopy(spec.get('curves',{}));self.curve.update();lut=spec.get('lut') or {}
             self.lut_label.setText(Path(lut['path']).name if lut else '未加载');self.strength.setValue(round(lut.get('strength',1)*100))
@@ -736,7 +784,7 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         name=(asset and (asset.display_name or Path(asset.canonical_source or '').name)) or clip.id[:18]
         return f'{track.name}  ·  {name}'
     def refresh_target(self):
-        try:track,clip=selected_clip(self.page)
+        try:track,clip=color_target(self.page)
         except ValueError as exc:
             self.target.setText(str(exc));self.target.setToolTip('');self.identity=None;return ''
         identity=(id(self.page.project),track.id,clip.id)
@@ -752,10 +800,10 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         self.target.setText(self.target.fontMetrics().elidedText(text,Qt.ElideMiddle,max(80,self.target.maximumWidth()-24)));return clip.id
     def apply(self,target):
         if target=='clip':
-            if not self.identity:self.status.setText('请选中一个视频片段');return
+            if not self.identity:self.status.setText('播放头处没有画面，请在时间线上选择一个视频片段');return
             self.commit_timer.stop();self.commit_live();return
         try:
-            if not self.identity:raise ValueError('请选中一个视频片段')
+            if not self.identity:raise ValueError('播放头处没有画面，请在时间线上选择一个视频片段')
             self.commit_timer.stop();values={key:value for key,value in self.stored().items() if value}
             if not values:raise ValueError('草稿没有调色变化')
             # The grade was already written to the clip as it was made: move it onto the new layer.

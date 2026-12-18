@@ -833,12 +833,13 @@ def _draw_graph_backdrop(
 
 def caption_ink_layout(snapshot, type_scale=1.0, *, marked_pieces=None, diagnostics=None):
     """The glyph path/anchors shared by drawing and collision measurement."""
-    font = QFont(snapshot.font_family)
+    from ..caption_style.caption_font_faces import font_metadata_from_snapshot, qt_family
+    face = font_metadata_from_snapshot(snapshot)
+    font = QFont(qt_family(face) if face else snapshot.font_family)
     font.setPixelSize(max(1, round(float(snapshot.font_size) * type_scale)))
     font.setWeight(QFont.Weight(max(1, min(1000, int(snapshot.font_weight)))))
-    face = getattr(snapshot,'resolved_caption',None)
-    if face is not None:
-        font.setStyleName(face.style.font_style_name)
+    if face:
+        font.setStyleName(face.style)
     font.setItalic(bool(snapshot.italic))
     font.setLetterSpacing(
         QFont.SpacingType.AbsoluteSpacing,

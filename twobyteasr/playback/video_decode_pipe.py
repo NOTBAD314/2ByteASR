@@ -51,8 +51,15 @@ def _read_exact(stream, length):
     return payload
 
 
+def bounded_size(width, height):
+    """Fit a physical viewport into one 64 MiB BGRA message, preserving aspect."""
+    w, h = max(2, int(width)), max(2, int(height))
+    factor = min(1., (16*1024*1024 / (w*h)) ** .5)
+    return max(2, int(w*factor)), max(2, int(h*factor))
+
+
 class VideoDecodePipe:
-    def __init__(self, ffmpeg: Path | None = None, *, max_size=(1920, 1080), sample_fps=None):
+    def __init__(self, ffmpeg: Path | None = None, *, max_size=(3840, 2160), sample_fps=None):
         # Compatibility constructor; the child now carries FFmpeg via PyAV.
         self.max_size = max_size
         self._condition = threading.Condition()

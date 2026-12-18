@@ -74,6 +74,9 @@ class StudioThemeDraftController(QObject):
         self.concepts_rendered.connect(self._concepts_ready)
         self.candidate_finished.connect(self._candidate_finished)
         self.candidate_attempt = None
+        self._concept_dialog = None
+        self._planning = []
+        self._last_checkpoint = 0.
         self.timer = QTimer(self)
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self._tick)
@@ -83,6 +86,7 @@ class StudioThemeDraftController(QObject):
         from ..timeline.studio_design_target import DesignTarget
         from ..projects.studio_project import studio_data_root
         self.cancel_event.set()
+        self._retire_workbench()
         self._finish_candidate_attempt('stale','已开始新的字幕任务；旧恢复结果保留但不替换当前候选')
         self.page._stop_storyboard_animation()
         self.cancel_event = threading.Event()
@@ -121,7 +125,8 @@ class StudioThemeDraftController(QObject):
         self.instruction = str(getattr(self.page, '_ai_last_instruction', ''))
         self.request_project = copy.deepcopy(target.project_snapshot)
         from ..providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
-        self.settings = copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
+        from . import design_effort
+        self.settings = design_effort.settle(GLOBAL_PROVIDER_REGISTRY.settings(), design_effort.current('caption'))
         models=self.settings.get('models',{})
         from .theme_generation_policy import ThemeGenerationLimits
         self.provider_budget=ThemeGenerationLimits.from_settings(models).theme
@@ -134,38 +139,89 @@ class StudioThemeDraftController(QObject):
         self.task_started=self.started
         return self.current
 
+    def _retire_workbench(self):
+        old, self._concept_dialog = self._concept_dialog, None
+        self._planning = []
+        if old is not None:
+            old.reject()
+            old.deleteLater()
+        button = getattr(self.page, 'ai_open_workbench', None)
+        if button is not None:
+            button.hide()
+
+    def open_planning(self, count):
+        """The first screen belongs to this generation, never to the last draft."""
+        self._planning = [dict(id=f'planning-{i}', name=tr('方向 {n}', n=i), pending=True,
+                               planning=True, technical_status='pending', composition='')
+                          for i in range(1, count+1)]
+        self._present_workbench(self._planning, {})
+        self._show_planning_activity(dict(started_monotonic=self.started, provider_state='starting'))
+
+    def _show_planning_activity(self, event):
+        if not self._planning or self._concept_dialog is None:
+            return
+        previews = event.get('previews') or ([event['preview']] if event.get('preview') else [])
+        from .candidate_words import PRECISION_PHASES
+        precision = (self.settings.get('models') or {}).get('ai_design_detail') == 'precision'
+        phase = event.get('stage')
+        stage = (phase if phase in PRECISION_PHASES else 'direction') if precision else 'planning'
+        states = {}
+        for index, concept in enumerate(self._planning):
+            fields = previews[index] if index < len(previews) else {}
+            if fields.get('name'):
+                concept['name'] = fields['name'][:48]
+            states[concept['id']] = dict(status='running', stage=stage,
+                started_monotonic=self.task_started, activity=dict(event, preview=fields, model=self.current.model))
+        self._concept_dialog.set_task_states(states)
+
+    def reopen_workbench(self):
+        dialog = self._concept_dialog
+        if dialog is not None and self._accept_target():
+            dialog.show()
+            dialog.raise_()
+            dialog.activateWindow()
+
     def _compiler_event(self, operation, event):
         if (operation != self.provider_operation or self.cancel_event.is_set()
                 or not self.generation_running or self.page.project is not self.project):return
         if not self._accept_target():return
-        event = copy.deepcopy(event)
+        event = dict(event)
         self.compiler_phases[event['request_id']] = event
         self.active_stage = event
+        changed = False
+        if 'partial_concepts' not in event:
+            self._show_planning_activity(event)
         if 'partial_concepts' in event:
             self.staged_generation=True
-            completed=event['partial_concepts']
+            completed=copy.deepcopy(event['partial_concepts'])
             old_signature=[(c['id'],c.get('technical_status'),c.get('preview_picture')) for c in self.design.get('concepts',[])]
-            pending=[dict(id=r['id'],name=r['name'],composition=r['composition_family'],
+            pending=[dict(id=r['id'],name=r['name'],composition=r.get('design') or r.get('composition_family',''),
                 preview_picture=r.get('preview_picture'),technical_status='pending',pending=True) for r in event.get('pending_directions',[])]
             selected=self.design.get('selected_concept_id','')
-            self.design=dict(schema_version=4,brief=event['brief'],concepts=completed+pending,selected_concept_id=selected)
+            order = {key: i for i, key in enumerate(event.get('candidate_states', {}))}
+            rows = sorted(completed+pending, key=lambda c: order.get(c['id'], len(order)))
+            self.design=dict(schema_version=4,brief=event['brief'],concepts=rows,selected_concept_id=selected)
             previews={c['id']:c['preview_picture'] for c in completed+pending if c.get('preview_picture')}
             signature=[(c['id'],c.get('technical_status'),c.get('preview_picture')) for c in self.design['concepts']]
             if not self.current.theme_json and signature!=old_signature:self._concepts_ready(self.operation,previews)
             dialog=getattr(self,'_concept_dialog',None)
-            if dialog is not None:dialog.set_task_states(event.get('candidate_states',{}))
-            self._save_state()
+            if dialog is not None:
+                states = {key: dict(row, activity=dict(row.get('activity') or {}, model=self.current.model))
+                          for key, row in event.get('candidate_states', {}).items()}
+                dialog.set_task_states(states)
+            changed = signature != old_signature
             states=event.get('candidate_states',{})
             active=next((s for s in states.values() if s.get('status') in {'running','repairing'}),{})
             if active:
                 self.active_stage=dict(active.get('activity') or event,label=active.get('stage',event['label']),
                     task_budget=event.get('task_budget',{}),task_started_monotonic=event['started_monotonic'])
+                self.active_stage.setdefault('started_monotonic',active.get('started_monotonic') or event['started_monotonic'])
         self.last_output = event.get('last_output_monotonic') or self.started
         attempt=self.candidate_attempt
         dialog=getattr(self,'_concept_dialog',None)
         if attempt and dialog is not None:
             dialog.set_task_states({attempt.value['candidate_id']:dict(status='running',activity=event)})
-        self.detail = event['label'] + (' · 此步骤完成' if event['status']=='complete' else '')
+        self.detail = event['label'] + (' · 此步骤完成' if event.get('status')=='complete' else '')
         if event.get('design'):
             self.design = event['design']
             self.page.ai_suggestion_card.show()
@@ -173,7 +229,10 @@ class StudioThemeDraftController(QObject):
             self.page.ai_concept_details.setPlainText(json.dumps(self.design,ensure_ascii=False,indent=2))
             self.page.ai_concept_details.show()
             self._refresh_concept_choice()
-        self._save_state()
+        now = time.monotonic()
+        if changed or event.get('status') != 'running' or now-self._last_checkpoint >= 2:
+            self._save_state()
+            self._last_checkpoint = now
         self._tick()
 
     def provider_request_current(self, operation, generation, cancel):
@@ -317,29 +376,46 @@ class StudioThemeDraftController(QObject):
                   or not c.get('creative_version') and c['id'] in previews)
                   for c in self.design.get('concepts',[]))
         total=len(self.design.get('concepts',[]))
-        modern=any(c.get('creative_version') for c in self.design.get('concepts',[]))
+        modern=self.design.get('schema_version') == 4 or any(c.get('creative_version') for c in self.design.get('concepts',[]))
         summary=f'{ready}/{total} 稿完整动画可预览' if modern else f'{ready}/{total} 稿旧版方向图可预览'
-        (bind_text(self.page.ai_suggestion_title, summary) if ready else bind_text(self.page.ai_suggestion_title, '暂无可用预览 · 原稿已保存'))
-        self.page.ai_preview.setPlainText(summary+'。'+('查看画面后可主动采用；语义视觉审查状态单独显示。' if ready
-            else '请展开候选详情，修复此稿或重做该方向；已有工程样式不变。'))
+        if running and not ready:
+            bind_text(self.page.ai_suggestion_title, '正在制作候选字幕')
+            self.page.ai_preview.setPlainText(tr('方向已确定。打开候选工作台可查看每稿的进度和实时输出。'))
+        else:
+            (bind_text(self.page.ai_suggestion_title, summary) if ready else bind_text(self.page.ai_suggestion_title, '暂无可用预览 · 原稿已保存'))
+            self.page.ai_preview.setPlainText(summary+'。'+('查看画面后可主动采用；语义视觉审查状态单独显示。' if ready
+                else '请展开候选详情，修复此稿或重做该方向；已有工程样式不变。'))
         if ready:self._set_phase('CHOOSING',summary+(' · 其余方向继续生成' if running else ' · 等待选择'))
         elif running:self._set_phase('PROVIDER','候选正在生成 · 可分别取消')
         elif self.phase!='VISUAL_REVIEW':self._set_phase('VISUAL_REVIEW','候选预览未完成 · 可分别重试')
         self.page.ai_suggestion_card.show();self._refresh_concept_choice()
+        self._planning = []
+        self._present_workbench(self.design['concepts'], previews)
+
+    def _present_workbench(self, concepts, previews):
         from .theme_concept_dialog import ThemeConceptDialog
+        button = getattr(self.page, 'ai_open_workbench', None)
+        if button is not None:
+            button.show()
+        # CandidateScene takes an export snapshot, which materializes the
+        # timeline on its input. Never do this to the live project or to
+        # DesignTarget's comparison copy while the provider is running.
+        scene = getattr(self, 'request_project', None)
         old=getattr(self,'_concept_dialog',None)
         if old is not None:
-            old.update_concepts(self.design['concepts'],previews)
-            if not old.isVisible():old.show()
+            old.update_concepts(concepts,previews)
+            old.set_task(self.page.ai_prompt.toPlainText(),scene,self.current.cue_id)
             return
-        dialog=ThemeConceptDialog(self.design['concepts'],previews,self.page)
+        dialog=ThemeConceptDialog(concepts,previews,self.page)
+        dialog.set_task(self.page.ai_prompt.toPlainText(),scene,self.current.cue_id)
         self._concept_dialog=dialog
-        dialog.retry_requested.connect(self.retry_technical_candidate)
         dialog.recovery_requested.connect(lambda key,mode:self.retry_technical_candidate(key,recovery_mode=mode))
         dialog.refine_requested.connect(self.refine_candidate)
         dialog.redo_requested.connect(self.redo_candidate)
         dialog.cancel_requested.connect(self.cancel_candidate)
         def accept():
+            if self._concept_dialog is not dialog or self._planning or not self._accept_target():
+                return
             selected=next(c for c in self.design['concepts'] if c['id']==dialog.selected_id)
             from .candidate_attempt import revision
             if getattr(dialog,'selected_revision','')!=revision(selected):
@@ -382,17 +458,16 @@ class StudioThemeDraftController(QObject):
                 self.retry_theme_code()
         dialog.accepted.connect(accept);dialog.show()
 
-    def refine_candidate(self,candidate_id):
-        from PySide6.QtWidgets import QInputDialog
-        feedback,ok=QInputDialog.getMultiLineText(self.page,'美术改版字幕方向',
-            '保留当前框体、角色、构图和动效，说明要增强的框体及文字表面质感（如显像、阴刻或霜面）。动作或比例需要改变时使用“重做这个方向”并写明保护项；已采用稿也可用“修复动画”。原稿保留：')
-        if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip(),art_revision=True)
+    def refine_candidate(self,candidate_id,wanted):
+        """「改这一稿」: looks only, movement only, or both, after what the user wrote (candidate_advice)."""
+        from .candidate_advice import revision_request
+        candidate=next((c for c in self.design.get('concepts',[]) if c['id']==candidate_id),{})
+        feedback,route=revision_request(candidate,wanted)
+        return self.retry_technical_candidate(candidate_id,feedback,**route)
 
-    def redo_candidate(self,candidate_id):
-        from PySide6.QtWidgets import QInputDialog
-        feedback,ok=QInputDialog.getMultiLineText(self.page,'重做这个方向',
-            '说明要改变的创作方向，以及必须保留的结构和动作。默认设计有背景框、字面材质和主题动作的抽象字幕；历史角色仅按本次明确保护项保留。其他候选与原稿保留：')
-        if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip(),full_redo=True)
+    def redo_candidate(self,candidate_id,wanted):
+        """「换个方向重做」: the whole candidate anew; its peers and its present version stay."""
+        return self.retry_technical_candidate(candidate_id,wanted.strip(),full_redo=True)
 
     def retry_technical_candidate(self,candidate_id,feedback=None,*,full_redo=False,art_revision=False,recovery_mode='continue'):
         from .candidate_attempt import CandidateAttempt
@@ -524,6 +599,9 @@ class StudioThemeDraftController(QObject):
         self.receive(self.current.generation,self.current.cue_id,suggestion)
 
     def cancel_candidate(self,key):
+        if self._planning and any(item['id']==key for item in self._planning):
+            self.cancel()
+            return
         if self.candidate_attempt and self.candidate_attempt.value['candidate_id']==key:
             self.cancel()
         elif self.generation_running:
@@ -781,15 +859,31 @@ class StudioThemeDraftController(QObject):
             return
         state = f'{self.detail} · {elapsed:.0f}s' if limit or self.phase=='PROVIDER' else self.detail
         if self.phase=='PROVIDER' or self.generation_running:
-            active=self.active_stage or {}
-            from .design_progress import compact_status
-            active=dict(active)
-            active.setdefault('task_started_monotonic',getattr(self,'task_started',self.started))
-            state+=' · '+compact_status(active,time.monotonic())
-            state+='\n'+(active.get('public_summary','')[-240:] or '当前接口未提供可展示的推理摘要')
-            state+=f'\n{self.current.provider} / {self.current.model} · 请求 {active.get("request_id",self.current.request_id)}'
+            active = self.active_stage or {}
+            seconds = max(0, int(time.monotonic() - getattr(self, 'task_started', self.started)))
+            state = tr('{model} · 已用 {minutes} 分 {seconds} 秒', model=self.current.model or self.current.provider,
+                       minutes=seconds//60, seconds=seconds%60)
+            console = getattr(self.page, 'ai_stream_console', None)
+            if console is not None:
+                tail = active.get('raw_tail', '')
+                label = tr('请求 {request}', request=active.get('request_id', self.current.request_id))
+                content = label + '\n' + tail
+                if content != getattr(self, '_last_tail', None):
+                    self._last_tail = content
+                    scroll = console.verticalScrollBar()
+                    pos, follow = scroll.value(), scroll.value() >= scroll.maximum()-2
+                    console.setPlainText(content)
+                    scroll.setValue(scroll.maximum() if follow else pos)
+            if self._planning:
+                preview = active.get('preview') or next(iter(active.get('previews') or []), {})
+                from .generation_stage import prose
+                text = prose(preview.get('text') or active.get('public_summary') or preview.get('name') or '')
+                if not text:
+                    text = tr('已收到模型响应，正在等待设计正文。') if active.get('last_response_monotonic') else tr('等待模型返回第一个设计方向…')
+                if self.page.ai_preview.toPlainText() != text[-300:]:
+                    self.page.ai_preview.setPlainText(text[-300:])
         metrics = self.animation_metrics
-        if metrics:
+        if metrics and not self.generation_running:
             state += f" · 动画 {metrics['fps']:.1f}fps / p95 {metrics['p95_ms']:.0f}ms"
         self.page.ai_confidence.setText(state)
 
@@ -959,6 +1053,7 @@ class StudioThemeDraftController(QObject):
         self._failed(self.operation,'当前请求已取消；已应用的主题保留','cancelled')
 
     def invalidate(self):
+        self._retire_workbench()
         self._finish_candidate_attempt('stale','当前草稿已关闭；已完成产物保留')
         self.generation_running=False
         self.cancel_event.set()
@@ -980,9 +1075,9 @@ class StudioThemeDraftController(QObject):
         if theme is not None:
             from ..timeline.studio_commands import cue_by_id
             from ..providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
-            import copy
             cue=cue_by_id(self.page.project,cue_id)
-            settings=copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
+            from . import design_effort
+            settings=design_effort.settle(GLOBAL_PROVIDER_REGISTRY.settings(), design_effort.current('caption'))
             selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
             speaker=next((s.name for s in self.page.project.speakers if s.id==cue.speaker_id),'')
             previous=ThemeDraft('',0,cue_id,cue.text,speaker,'fullscreen',selection.provider,selection.model).with_theme(theme)
@@ -1017,7 +1112,8 @@ class StudioThemeDraftController(QObject):
         def work():
             try:
                 result=refine_web_theme_design(previous.theme,instruction,cue_text=previous.text,
-                    speaker_name=previous.speaker,runtime_settings=settings,deadline_seconds=None if art_revision else 180,
+                    speaker_name=previous.speaker,runtime_settings=settings,
+                    deadline_seconds=None if art_revision or settings.get('models',{}).get('ai_design_effort_sent') else 180,
                     reference_frames=reference_frames,design_version=design_version,
                     art_revision=art_revision,baseline_theme=baseline,locked_paths=locked_paths,
                     cancel_check=cancel.is_set,stage_callback=lambda value:self.stage.emit(operation,value))
@@ -1058,7 +1154,15 @@ class StudioThemeDraftController(QObject):
         self.page._stop_storyboard_animation()
         self._finish_candidate_attempt('cancelled' if category=='cancelled' else 'failed',message)
         dialog=getattr(self,'_concept_dialog',None)
-        if dialog is not None:dialog.update_concepts(self.design.get('concepts',[]),getattr(self,'concept_previews',{}))
+        if dialog is not None:
+            if self._planning:
+                self._retire_workbench()
+            else:
+                dialog.update_concepts(self.design.get('concepts',[]),getattr(self,'concept_previews',{}))
+                terminal = {c['id']: dict(status='cancelled' if category=='cancelled' else 'failed',
+                            stage='terminal') for c in self.design.get('concepts',[]) if c.get('pending')}
+                if terminal:
+                    dialog.set_task_states({**dialog.task_states, **terminal})
         self.error,self.category = message,category
         self.page._ai_request_active = False
         self.page._ai_cancel_event = None
@@ -1090,7 +1194,8 @@ class StudioThemeDraftController(QObject):
         demo = getattr(self.page,'ai_web_theme_demo_label',None)
         if demo is not None: bind_text(demo, '{value0}\n可重试对应阶段或复制诊断', value0=summary)
         recovery = '\n候选方案已保留，可点击“重试主题代码”。' if self.design.get('concepts') else ''
-        self.page.ai_preview.setPlainText(summary+'\n请求：'+self.current.request_id+recovery)
+        if getattr(self.page, 'ai_preview', None) is not None:
+            self.page.ai_preview.setPlainText(summary+recovery)
         if not self.current.theme_json:
             storyboard=getattr(self.page,'ai_web_theme_storyboard_wrap',None)
             if storyboard is not None:storyboard.hide()
@@ -1144,13 +1249,14 @@ class StudioThemeDraftController(QObject):
         self._save_state()
 
     def diagnostics(self):
+        from .design_progress import receipt_state
         return dict(request_id=self.current.request_id if self.current else '',phase=self.phase,
             provider=self.current.provider if self.current else '',model=self.current.model if self.current else '',
             scope=self.current.scope if self.current else '',content_hash=self.current.content_hash if self.current else '',
             error=self.error,category=self.category,events=self.events,evidence=self.evidence,
             failure_diagnostics=getattr(self,'failure_diagnostics',{}),
             animation_error=self.animation_error,animation_metrics=self.animation_metrics,
-            design=self.design,compiler_phases=list(self.compiler_phases.values()),
+            design=self.design,compiler_phases=receipt_state(list(self.compiler_phases.values())),
             operation_id=self.operation,started_monotonic=self.started,last_output_monotonic=self.last_output,
             provider_operation_id=getattr(self,'provider_operation',''),
             output_source=self.output_source,cue_id=self.current.cue_id if self.current else '',

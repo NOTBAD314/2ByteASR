@@ -19,17 +19,18 @@ def test_unique_preview_fixed_footer_and_candidate_selection_survive_updates(app
     dialog=ThemeConceptDialog(concepts,{})
     dialog.show();app.processEvents()
     assert len(dialog.findChildren(FittedPicture))==1 and dialog.candidate_list.count()==3
-    dialog.candidate_list.setCurrentRow(2);assert dialog.primary.text()=='采用这个方向'
+    dialog.candidate_list.setCurrentRow(2);assert dialog.primary.text()=='采用这个字幕'
     dialog.update_concepts(copy.deepcopy(concepts),{})
     assert dialog.current_concept()['id']=='C'
-    for width,height in [(1120,760),(820,620),(660,500)]:
+    for width,height in [(1432,892),(1120,760),(852,592)]:
         dialog.resize(width,height);app.processEvents()
-        assert dialog.rect().contains(dialog.primary.geometry()),(width,height,dialog.primary.geometry())
+        button=dialog.primary.rect().translated(dialog.primary.mapTo(dialog,dialog.primary.rect().topLeft()))
+        assert dialog.rect().contains(button),(width,height,button)
         assert dialog.primary.isVisible() and dialog.picture.width()>100
     dialog.candidate_list.setCurrentRow(0)
     signals=[];dialog.recovery_requested.connect(lambda *args:signals.append(args))
     QTest.mouseClick(dialog.primary,Qt.LeftButton)
-    assert signals==[('A','continue')] and '建立任务' in dialog.action_feedback.text()
+    assert signals==[('A','continue')] and '正在开始' in dialog.action_feedback.text()
     dialog.close()
 
 def test_controller_rejection_is_immediate_durable_and_never_silent(app,tmp_path):
@@ -40,12 +41,12 @@ def test_controller_rejection_is_immediate_durable_and_never_silent(app,tmp_path
     dialog.recovery_requested.connect(lambda key,mode:controller.retry_technical_candidate(key,recovery_mode=mode))
     controller.generation_running=True
     started=time.perf_counter();QTest.mouseClick(dialog.primary,Qt.LeftButton);elapsed=time.perf_counter()-started
-    assert elapsed<.2 and '未重复发送' in dialog.action_feedback.text()
+    assert elapsed<.2 and '没有重复发送' in dialog.action_feedback.text() and '已有生成/恢复任务在运行' in dialog.action_feedback.toolTip()
     receipt=json.loads(next((tmp_path/'candidate-actions').glob('*.json')).read_text('utf8'))
     assert receipt['status']=='rejected' and receipt['candidate_id']=='A'
     controller.generation_running=False;controller.phase='CHOOSING';controller._target_current=lambda:False
     controller.retry_technical_candidate('A')
-    assert '字幕或工程对象已改变' in dialog.action_feedback.text()
+    assert '字幕换了' in dialog.action_feedback.text() and '字幕或工程对象已改变' in dialog.action_feedback.toolTip()
     dialog.close();page.close()
 
 def test_primary_adopt_needs_verified_exact_version(app):
@@ -67,7 +68,7 @@ def test_exit_segment_uses_coalesced_gif_timestamps(app,tmp_path):
     c=dict(id='A',name='时序测试',authored_theme={'motionSpec':{'buildMs':100,'resolveMs':100}},
         motion_preview={'status':'motion_ready','gif':str(path),'duration_ms':5200},preview_integrity_verified=True)
     dialog=ThemeConceptDialog([c],{})
-    dialog.segment.setCurrentIndex(2)
+    dialog.show_part(2)
     assert dialog.movie.currentFrameNumber()==2
     dialog.close()
 

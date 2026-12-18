@@ -271,7 +271,7 @@ def test_cancelled_geometry_plan_does_not_publish(tmp_path, monkeypatch):
         close(page)
 
 
-def test_apply_all_button_prepares_without_blocking(tmp_path, monkeypatch):
+def test_an_edit_of_every_caption_prepares_without_blocking(tmp_path, monkeypatch):
     from tests.test_motion_workflow_ui import make_page, close
     from twobyteasr.caption_style import bulk_transform_preparation as bulk
     from twobyteasr.timeline.studio_commands import SetCueFieldsCommand
@@ -301,7 +301,7 @@ def test_apply_all_button_prepares_without_blocking(tmp_path, monkeypatch):
         stack_index = page.undo_stack.index()
         panel = page.caption_transform_panel
         panel._stop_warming()                                # these layouts were never measured
-        panel.apply_to_all()
+        panel.apply(dict(position_x=750., position_y=900., scale_x=110., scale_y=110.))
         assert panel._deferred is not None and page.undo_stack.index() == stack_index     # returned at once
         for _ in range(100):
             if entered.is_set():

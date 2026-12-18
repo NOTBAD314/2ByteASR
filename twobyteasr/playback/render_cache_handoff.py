@@ -27,8 +27,8 @@ class FrameHandoff:
         wanted={r['clip_id'] for r in scene._layers}|scene._warm_ids|{key}
         runtime=scene._player_for(key,layer['source_path'],wanted)
         scene._warm_ids.add(key)
-        runtime.set_preview_size(min(1920,scene.width()*1.25)*scene._preview_scale,
-                                 min(1080,scene.height()*1.25)*scene._preview_scale)
+        density = getattr(scene, 'devicePixelRatioF', lambda: 1.)() * scene._preview_scale
+        runtime.set_preview_size(round(scene.width()*density), round(scene.height()*density))
         runtime.prepare(layer['source_path'])
         # Decode a short lookahead only while staging. Never present a future frame.
         # The old paused still can be timestamp-correct but hundreds of ms old.

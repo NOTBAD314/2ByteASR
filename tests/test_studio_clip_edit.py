@@ -369,10 +369,15 @@ def test_gap_local_scope_and_nonripple_delete(tmp_path):
         edit(p,'V1','gap',start=0,end=1800000)
     assert p.to_dict() == before
     from twobyteasr.timeline.studio_selection import ClipSelection, delete_selection_command
-    delete_selection_command(p, ClipSelection(video_ids={clip(p,lane).id})).redo()
+    delete = delete_selection_command(p, ClipSelection(video_ids={clip(p,lane).id}))
+    delete.redo()
+    assert len(p.video_tracks) == 1
+    delete.undo()
+    assert p.video_tracks[1] == overlay_before
+    delete.redo()
     command = edit(p,'V1','gap',start=0,end=1800000)
     assert (clip(p).timeline_in_ms,clip(p).source_in_ms) == (0,1800000)
-    assert not p.video_tracks[1].clips
+    assert [t.id for t in p.video_tracks] == ["V1"]
     command.undo()
     assert clip(p).timeline_in_ms == 1800000
     command.redo()

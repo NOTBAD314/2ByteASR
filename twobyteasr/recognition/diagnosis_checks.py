@@ -470,16 +470,21 @@ def _alignment_degraded(facts: RunFacts):
 
 @check("review_model_failed")
 def _review_model_failed(facts: RunFacts):
-    rows = [row for row in facts.events_named("model_degraded") if row.get("model_id") in {"qwen3-asr", "qwen"}]
+    rows = [row for row in facts.events_named("model_degraded")
+            if row.get("role") == "text_verification" and row.get("status") != "skipped"
+            or (not row.get("role") and row.get("model_id") in {"qwen3-asr", "qwen"})]
     items = sum(count for category, count in facts.review_categories.items()
-                if category in {"文字复核模型 Qwen3 未完成", "Qwen3失败", "API复核失败", "FireRed-LLM跳过", "FireRed LLM失败",
-                                "Whisper失败"})
+                if category in {"文字复核模型未完成", "文字复核无可用候选", "文字复核模型 Qwen3 未完成",
+                                "Qwen3失败", "API复核失败", "FireRed-LLM跳过", "FireRed LLM失败", "Whisper失败"})
     failed = [row for row in facts.failed_stages if "复核" in str(row.get("label") or "")]
     if rows or items or failed:
-        evidence = [_event_line(row, "model_id", "reason") for row in rows[:1]]
+        evidence = [_event_line(row, "model_id", "status", "reason") for row in rows[:1]]
         evidence += [f"stages[{row.get('label')}] = failed · {clip(row.get('error'), 140)}" for row in failed[:1]]
         if items:
-            evidence.append(f"review_items: 文字复核未完成 × {items}")
+            evidence.append(f"review_items: 文字复核未获得可用候选 × {items}")
+        if rows and all(row.get("status") == "empty" for row in rows) and not failed:
+            return found("review_model_failed", "certain", evidence,
+                         specific="所选文字复核已执行，但没有返回可用候选；当前保留主稿。")
         return found("review_model_failed", "certain", evidence)
 
 

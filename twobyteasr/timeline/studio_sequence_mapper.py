@@ -197,30 +197,16 @@ def export_source_slices(
     return slices
 
 
-def _edl_path(path: str) -> str:
-    # mpv 0.41 on Windows accepts POSIX drive paths in edl:// without percent-encoding.
-    return Path(path).resolve().as_posix()
-
-
 def write_mpv_edl(sequence: EditSequence, dest: str | Path) -> Path:
-    """Write an mpv EDL v0 file. Timeline time == EDL playback time."""
+    """Write mpv EDL v0. The length escape counts UTF-8 bytes, even on Windows."""
     target = Path(dest)
     target.parent.mkdir(parents=True, exist_ok=True)
     lines = ["# mpv EDL v0"]
     for segment in sequence.segments:
         length = max(0.001, segment.duration_ms / 1000.0)
         start = segment.source_in_ms / 1000.0
-        path = _edl_path(segment.source_path or sequence.source_path)
-        lines.append(f"{path},{start:.6f},{length:.6f}")
-    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        path = Path(segment.source_path or sequence.source_path).resolve().as_posix()
+        lines.append(f"%{len(path.encode('utf-8'))}%{path},{start:.6f},{length:.6f}")
+    # CRLF in the signature makes the Windows mpv demuxer reject the file.
+    target.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     return target
-
-
-def edl_protocol_url(sequence: EditSequence) -> str:
-    parts: list[str] = []
-    for segment in sequence.segments:
-        length = max(0.001, segment.duration_ms / 1000.0)
-        start = segment.source_in_ms / 1000.0
-        path = _edl_path(segment.source_path or sequence.source_path)
-        parts.append(f"{path},{start:.6f},{length:.6f}")
-    return "edl://" + ";".join(parts)

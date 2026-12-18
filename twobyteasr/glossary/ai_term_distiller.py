@@ -72,7 +72,8 @@ def _noise(old, new, known):
     clean = lambda text: ''.join(char for char in text if char.isalnum()).casefold()
     if not clean(new) or (clean(old) == clean(new) and not any(char in '+#' for char in old+new)):
         return True
-    if new in _COMMON or any(word in new or word in old for word in _FILLERS):
+    from .glossary_autosave import noisy_source
+    if noisy_source(old, new) or old in _COMMON or new in _COMMON or any(word in new or word in old for word in _FILLERS):
         return True
     if not known:
         from .glossary_autosave import _ordinary_language
@@ -153,10 +154,12 @@ def local_harvest(rows, project_id):
             examples = [item['text'] for event in events for item in event.get('contexts', ()) if item.get('text')]
             seen = [event['visual'] for event in events if event.get('visual') and term in event['visual'].get('text', '')]
             sound = term_sound_score(row['original_term'], term)
+            # Glossary membership proves the spelling, not the relationship.
+            supported = bool(row.get('edited_at') or seen or (known and sound >= .86))
             # One unproven edit (no glossary or picture support) waits for a
             # second one unless it is an identifier; a cue word in the sentence
             # such as 技能 no longer lets it through (2026-12-09).
-            if not (known or seen or (sound >= .75 and (total >= 2 or _identifier(term)))):
+            if not (supported or (sound >= .75 and (known or total >= 2 or _identifier(term)))):
                 continue
             contexts.extend(examples)
             refs.extend((str(item.get('cue') or ''), item['text']) for event in events
@@ -164,7 +167,7 @@ def local_harvest(rows, project_id):
             for event in events:
                 origins[ORIGIN_KINDS.get(str(event.get('origin') or ''), '手改')] += int(event.get('hits', 1) or 1)
             visuals.extend(f"{item['source']} · {item['time_ms']/1000:g}s · {item['text']}" for item in seen)
-            strong.append((row, tokens, hits, sound, bool(known or seen)))
+            strong.append((row, tokens, hits, sound, supported))
         if not strong:
             continue
         contexts = tuple(dict.fromkeys(contexts))[:4]

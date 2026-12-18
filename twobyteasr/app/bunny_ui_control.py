@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import time
 import weakref
 
 SNAPSHOT_LIMIT = 70
@@ -33,12 +34,12 @@ LIST_ROWS = 30           # rows of one list shown in a snapshot
 OPTION_LIMIT = 10
 TEXT_LIMIT = 40
 SKIP_NAMES = ('bunny',)                  # her own card, carrier, log, mascot
-_REFS: dict[str, weakref.ref] = {}
+_REFS: dict[str, tuple] = {}
 _NEXT_REF = 0
 
 # What a control's words tell about pressing it (checked in this order).
 DANGER = re.compile(r'删除|删掉|清空|清除全部|全部清除|移除|卸载|重置|恢复默认|覆盖|全部替换|替换全部|不保存|放弃|丢弃|'
-                    r'退出|关闭软件|注销|开始识别|开始生成|生成字幕|开始导出|导出|加入队列|上传|发送|提交|充值|购买|付费|'
+                    r'退出|关闭软件|注销|保存|另存|写入|save|开始识别|开始生成|生成字幕|开始导出|导出|加入队列|上传|发送|提交|充值|购买|付费|'
                     r'登录|授权|安装|下载|重新识别|重新开始|格式化|清理|delete|remove|reset|uninstall|install|'
                     r'download|upload|export|overwrite|discard', re.I)
 PAID = re.compile(r'AI|翻译|校对|润色|断句|术语更新|补新词|智能', re.I)
@@ -87,7 +88,13 @@ def _label_for(widget) -> str:
     """The words that name a control: its own text, accessible name, the form label beside it, tooltip."""
     from PySide6.QtWidgets import QAbstractButton, QFormLayout, QGroupBox, QLabel
     if isinstance(widget, QAbstractButton) and _plain(widget.text()):
-        return _plain(widget.text())
+        text = _plain(widget.text())
+        if widget.objectName() == 'settingsChip':
+            combo = getattr(widget.parentWidget(), 'combo', None)
+            group = _plain(combo.accessibleName()) if combo else ''
+            if group:
+                return f'{group} · {text}'[:TEXT_LIMIT]
+        return text
     if _plain(widget.accessibleName()):
         return _plain(widget.accessibleName())
     parent = widget.parentWidget()
@@ -208,7 +215,10 @@ def elements(window, *, want: str = '', where: str = '') -> list[Element]:
                 continue
             if widget.window() is not top:              # a dialog parented to the main window is listed once, as itself
                 continue
-            if widget.visibleRegion().isEmpty():
+            # Some settings are represented by chips inside a scroll area.
+            # They are on the current page even when below its visible fold.
+            chip = widget.objectName() == 'settingsChip'
+            if widget.visibleRegion().isEmpty() and not chip:
                 continue
             kind = _kind(widget)
             if not kind:
@@ -269,7 +279,16 @@ def _ui_snapshot(window, args) -> str:
         value = ('' if item.value.startswith('（') else ' ') + item.value if item.value else ''
         rows.append(f'{_ref(item)} {KIND_WORDS[item.kind]}「{item.label[:TEXT_LIMIT]}」{value}{state}')
     more = f'\n（还有 {len(items) - SNAPSHOT_LIMIT} 个没列，用 text 或 window 缩小范围）' if len(items) > SNAPSHOT_LIMIT else ''
-    return ('能操作的控件（编号只在这次快照有效，操作后要再快照）：\n' + '\n'.join(rows) + more)
+    # Count the complete matched set, including rows beyond the text cap.
+    counts = {}
+    for item in items:
+        bucket = counts.setdefault(item.window,[0,0])
+        if item.kind == 'button':
+            bucket[0]+=1
+        if item.kind == 'toggle':
+            bucket[1]+=1
+    totals = '；'.join(f'{title} 按钮 {a} 个，另有开关按钮 {b} 个' for title,(a,b) in counts.items())
+    return ('能操作的控件（编号只在这次快照有效，操作后要再快照）：\n' + totals + '\n'+'\n'.join(rows) + more)
 
 
 def _resolve(window, args, kinds) -> Element:
@@ -288,6 +307,11 @@ def _resolve(window, args, kinds) -> Element:
         if not visible:
             raise ToolError(f'编号 {ref} 的控件现在不在屏幕上了，先 ui_snapshot')
         element = Element(widget, held[2], held[3], tab=held[1])
+        if len(held) > 4:
+            live = next((item for item in elements(window) if item.widget is widget and
+                         item.kind == element.kind and item.tab == element.tab), None)
+            if not live or not live.enabled or _words(live) != held[4]:
+                raise ToolError('确认后控件的名称、用途或可用状态改变，未执行。')
     else:
         text = _plain(args.get('text'))
         if not text:
@@ -321,7 +345,12 @@ def bind_confirmation(window, name, args):
     if not kinds:
         return args
     element = _resolve(window, args, kinds)
-    return dict(args, ref=_ref(element))
+    if not element.enabled:
+        from .bunny_tools import ToolError
+        raise ToolError(f'「{element.label}」是灰的，未授权执行。')
+    ref = _ref(element)
+    _REFS[ref] += (_words(element),)
+    return dict(args, ref=ref)
 
 
 def _reveal(widget) -> None:
@@ -334,6 +363,48 @@ def _reveal(widget) -> None:
 
 # ------------------------------------------------------------------ press
 PRESS_KINDS = ('button', 'toggle', 'checkbox', 'radio', 'tab', 'item')
+
+
+class Press:
+    """What became of the window after a 「保存」 in it: the click itself only runs after this round."""
+
+    def __init__(self, element):
+        top = element.widget.window()
+        self.place = _plain(top.windowTitle()), element.label
+        self.saves = bool(re.search('保存|save', element.label, re.I))
+        self.accepted = False
+        self.until = time.monotonic() + .6
+        top.accepted.connect(self._accept)
+
+    def _accept(self):
+        self.accepted = True
+
+    def waiting(self) -> bool:
+        return not self.accepted and time.monotonic() < self.until
+
+    def outcome(self) -> str:
+        if not self.accepted:
+            return ''
+        return f'。「{self.place[0]}」已经关上，没有报错，' + ('改动存好了' if self.saves else '这一步做完了') + '，不用再打开按一次'
+
+
+def _commits(element) -> bool:
+    return bool(element.kind == 'button' and COMMIT.search(element.label)
+                and hasattr(element.widget.window(), 'accepted'))
+
+
+def take_press(window):
+    press, window._bunny_press = getattr(window, '_bunny_press', None), None
+    return press
+
+
+def place(window, args):
+    """(window title, words) of a 「保存」-like button in a dialog, else None."""
+    try:
+        element = _resolve(window, args, PRESS_KINDS)
+        return (_plain(element.widget.window().windowTitle()), element.label) if _commits(element) else None
+    except Exception:  # noqa: BLE001 - the press itself reports what is wrong
+        return None
 
 
 def _press(window, args) -> str:
@@ -357,6 +428,8 @@ def _press(window, args) -> str:
         widget.scrollToItem(item)
         widget.itemClicked.emit(item)                # … and for lists that act on a click
         return f'选中了列表里的「{element.label}」'
+    if _commits(element):
+        window._bunny_press = Press(element)
     # A moment later: a dialog it opens runs its own loop and must not block this turn.
     QTimer.singleShot(0, widget, widget.click)
     return (f'按下了{KIND_WORDS[element.kind]}「{element.label}」（马上生效；要确认结果，下一轮用 ui_snapshot 或 look_screen 看，'
@@ -368,9 +441,13 @@ def _press_variant(tool, window, args):
         element = _resolve(window, args, PRESS_KINDS)
     except Exception:  # noqa: BLE001 - the run itself reports what is wrong
         return tool
+    if element.widget is getattr(window,'app_settings_button',None):
+        return tool
     if element.kind in ('tab', 'item') or not element.enabled:     # moving around; a grey one is reported as grey
         return tool
     words = _words(element)
+    if element.widget.objectName()=='settingsChip':
+        return dataclasses.replace(tool, edit=True)
     if DANGER.search(words):
         return dataclasses.replace(tool, persistent=True, edit=True)
     if PAID.search(element.label):
@@ -468,6 +545,12 @@ def _set(window, args):
     if 'value' not in args:
         raise ToolError('要给 value（要改成什么）')
     wanted = _wanted(element, args.get('value'))
+    if element.kind=='dropdown' and HARMLESS_INPUT.search(_words(element)):
+        from ..subtitle_rules.chinese_script import to_simplified
+        request=to_simplified(getattr(window,'_bunny_question',''))
+        if request and not re.search('筛选|范围|过滤|限定|scope|filter',request,re.I) and (
+                to_simplified(_plain(args['value'])) not in request):
+            raise ToolError('没有要求更改筛选范围，保留原选项。')
     before = _current(element)
     if before == wanted:
         return f'「{element.label}」本来就是 {_shown(element, before)}，没动'
@@ -510,6 +593,8 @@ def _set_variant(tool, window, args):
         return tool
     words = _words(element)
     if not element.enabled:
+        return tool
+    if element.widget.objectName()=='settingsChip':
         return tool
     if DANGER.search(words):
         return dataclasses.replace(tool, persistent=True, edit=True)
@@ -606,6 +691,37 @@ def _run_command(window, args):
     callback, owner = _command_owner(window, action)
     if callback is None:
         raise ToolError(owner)
+    if action.id in ('trim_start','trim_end','split','split_at_playhead','delete','merge','merge_next','merge_previous'):
+        # Q/W and the caption edit shortcuts resolve a *different* target when
+        # the timeline is in caption mode. Never guess the user's media type.
+        from ..subtitle_rules.chinese_script import to_simplified
+        request = to_simplified(getattr(window,'_bunny_question','')).casefold()
+        controller=getattr(owner,'cue_controller',None)
+        video_mode=bool(controller and controller.explicit_edit_target() is None and controller._video_edit_mode())
+        if action.id=='split_at_playhead':
+            if (not re.search(r'分割|拆分|切开|split|ctrl\s*\+\s*k',request)
+                    or not re.search(r'(?:所有|全部|全|各)(?:未锁定?)?(?:视频)?轨|all (?:unlocked )?(?:video )?tracks|ctrl\s*\+\s*k',request)
+                    or re.search(r'不要|别|不准|取消|不能|do not|don.t',request)):
+                raise ToolError('分割所有轨道不能代替剪掉指定时间段，未执行。请用 cut_range。')
+        elif re.search(r'视频|影片|画面|音画|空白|停顿|静音|片段|video|clip|silence|映像|動画',request):
+            if action.id not in ('trim_start','trim_end') or not video_mode:
+                raise ToolError('这个快捷键现在会改字幕，不能用来剪视频。剪掉一段时间请用 cut_range。')
+        elif video_mode or not re.search(r'字幕|句|条|caption|cue|subtitle|行',request):
+            raise ToolError('未确认当前修剪对象，未执行。')
+    if action.id.startswith('app.zoom_'):
+        from . import ui_zoom
+        from PySide6.QtWidgets import QApplication
+        controller = getattr(QApplication.instance(),'_ui_zoom_controller',None)
+        if controller is None:
+            raise ToolError('没有界面缩放控制器')
+        expected = (ui_zoom.DEFAULT_PERCENT if action.id=='app.zoom_reset' else
+                    ui_zoom.step(-1 if action.id=='app.zoom_out' else 1))
+        callback()
+        controller._commit()
+        actual = ui_zoom.zoom_percent()
+        if actual != expected:
+            raise ToolError(f'界面缩放未生效，读回 {actual}%')
+        return f'界面缩放已核对为 {actual}%'
     if action.id in MODAL_COMMANDS or not action.scope.startswith('studio'):
         QTimer.singleShot(0, callback)
         if action.id in MODAL_COMMANDS:
@@ -629,6 +745,9 @@ def _command_variant(tool, _window, args):
         action = _action(args)
     except Exception:  # noqa: BLE001
         return tool
+    if action.id in {'trim_start','trim_end','reasr_current','reasr_review','save','save_project','save_as','save_current_frame'} or (
+            action.id not in MODAL_COMMANDS and re.search(r'删除|清空|保存|开始识别|开始导出', action.label)):
+        return dataclasses.replace(tool, persistent=True, edit=True)
     if action.id in PAID_COMMANDS:
         return dataclasses.replace(tool, paid=True)
     if action.id in ASK_COMMANDS:

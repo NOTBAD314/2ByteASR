@@ -209,6 +209,7 @@ def test_start_button_tooltip_keeps_the_rebound_key(qapp, store):
     window.media_paths = ["clip.mp4"]
     window._choose_media = lambda: None
     window._home_page_active = lambda: True
+    window._refresh_start_tooltip = app_ui.MainWindow._refresh_start_tooltip.__get__(window)
     window._refresh_readiness_bar = lambda items: app_ui.MainWindow._refresh_readiness_bar(window, items)
     app_ui._bind_home_shortcuts(window, window)
     window._refresh_readiness_bar([])
@@ -259,7 +260,8 @@ def _review_page(tmp_path, monkeypatch, cues):
     from tests.test_review_replay_and_window_bounds import _page
     from twobyteasr.studio import studio_review_ui
     app, page = _page(tmp_path, monkeypatch, cues)
-    monkeypatch.setattr(studio_review_ui, "review_candidates", _fake_candidates({}))
+    candidates = _fake_candidates({})
+    monkeypatch.setattr(studio_review_ui, "review_candidates", lambda p, c, **kw: candidates(p, c))
     return app, page
 
 
@@ -401,17 +403,18 @@ def test_audio_track_menu_names_the_gain_and_delete_keys(qapp, store, tmp_path, 
         page.project.audio_tracks.append(AudioTrack("AX", "独立音频", []))
         track_menu(page, "audio", "AX", QPoint())
         default = [action.text() for action in menus[-1].actions() if action.text()]
-        reg.save_values({"track_gain": "Shift+G", "delete": "Backspace"})
+        reg.save_values({"track_mixer": "Ctrl+Shift+G", "delete": "Backspace"})
         track_menu(page, "audio", "AX", QPoint())
         rebound = [action.text() for action in menus[-1].actions() if action.text()]
-        reg.save_values({"track_gain": ""})
+        reg.save_values({"track_mixer": ""})
         track_menu(page, "audio", "AX", QPoint())
         unbound = [action.text() for action in menus[-1].actions() if action.text()]
     finally:
         page.close_page()
         page.deleteLater()
-    assert default[0] == "轨道音量…    G" and default[-1].endswith("    Delete")
-    assert rebound[0] == "轨道音量…    Shift+G" and rebound[-1].endswith("    Backspace")
+    # G is the volume of the chosen clip since 2026-12-16; the mixer moved to Shift+G
+    assert default[0] == "轨道音量…    Shift+G" and default[-1].endswith("    Delete")
+    assert rebound[0] == "轨道音量…    Ctrl+Shift+G" and rebound[-1].endswith("    Backspace")
     assert unbound[0] == "轨道音量…    未绑定"
 
 

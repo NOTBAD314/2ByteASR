@@ -130,6 +130,8 @@ def test_settings_save_roundtrips_existing_preferences(app,monkeypatch,tmp_path)
     assert prefs['recent_project_count'] == 17
     assert prefs['recovery_policy'] == 'official'
     assert prefs['reduce_motion'] is True
+    from twobyteasr.storage.settings import project_settings_path
+    assert json.loads(project_settings_path().read_text(encoding='utf-8'))['ui']['reduce_motion'] is True
     assert prefs['caption_default_layer'] == 'original'
     assert motion_duration(180)==0
     app.setProperty('reduceMotion',False)

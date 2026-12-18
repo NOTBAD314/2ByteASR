@@ -14,7 +14,7 @@ more versions, and sound styles to choose): every sound comes in the style picke
 versions; the purr (``Purr``) goes breath by breath while she is petted and fades out once she is not.
 
 Sounds go out through her chat's ``MascotVoice`` (one audio output for voice and effects) and
-follow its on/off switch: muting her voice in the chat mutes these too. Without an audio device,
+use their own gain and mute setting under the chat's master speaker switch. Without an audio device,
 under the offscreen platform (tests, audits) or without numpy, nothing plays and nothing fails.
 
 The shipped bank (``assets/mascot/bunny/sounds.pcm.zip``, built by ``scripts/build_bunny_sound_bank.py``)
@@ -108,6 +108,10 @@ def sound_pcm(name: str, variant: int = 0, pitch: float = 1.0, style: str = DEFA
 
 
 # ---------------------------------------------------------------- playing
+def _audible(voice):
+    return getattr(voice, 'enabled', False) and getattr(voice, 'effects_audible', True)
+
+
 class BunnySfx:
     """Plays the effects through ``voice`` (a ``tour_mascot.MascotVoice``), rate-limited per name."""
 
@@ -117,7 +121,7 @@ class BunnySfx:
         self._last: dict[str, float] = {}
         self._rng = random.Random()
         self.purr = Purr(self)
-        if warm and getattr(voice, 'enabled', False) and not hasattr(voice, 'play_effect') and not _bank_path().is_file():
+        if warm and _audible(voice) and not hasattr(voice, 'play_effect') and not _bank_path().is_file():
             import threading
             timer = threading.Timer(WARM_AFTER_S, warm_up)
             timer.daemon = True
@@ -141,7 +145,7 @@ class BunnySfx:
         def warm():
             voice = self.voice
             try:
-                if voice is None or not getattr(voice, 'enabled', False):
+                if voice is None or not _audible(voice):
                     return
                 from ..design.frame_clock import motion_active
                 if motion_active() and tries > 1:
@@ -157,7 +161,7 @@ class BunnySfx:
         """Sound ``name`` (False when muted, unknown, or the same sound played too recently — ``paced``
         False skips that check for a caller that paces itself, such as ``Purr``)."""
         voice = self.voice
-        if voice is None or not getattr(voice, 'enabled', False) or name not in NAMES:
+        if voice is None or not _audible(voice) or name not in NAMES:
             return False
         now = time.perf_counter()
         if paced and now - self._last.get(name, -9.0) < GAPS.get(name, DEFAULT_GAP_S):
@@ -234,7 +238,7 @@ class Purr:
     def keep(self, strength: float = 1.0, *, sleepy: bool = True) -> bool:
         """Purr on (start if quiet). True when a breath is sounding or was just sent."""
         voice = getattr(self.sfx, 'voice', None)
-        if voice is None or not getattr(voice, 'enabled', False):
+        if voice is None or not _audible(voice):
             self.since = None
             return False
         now = self.clock()
@@ -272,7 +276,8 @@ class Purr:
         self.last = f'{name}/{variant}'
 
     def tick(self) -> None:
-        if self.since is None:
+        if self.since is None or not _audible(self.sfx.voice):
+            self.since = None
             self._stop_timer()
             return
         now = self.clock()

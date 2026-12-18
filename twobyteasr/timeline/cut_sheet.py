@@ -74,6 +74,28 @@ class CutSheetError(ValueError):
 
 # ---------------------------------------------------------------- time
 
+def _preset(name, table):
+    from . import text_presets
+    text = str(name or '').strip()
+    entries = getattr(text_presets, table)
+    return next((key for key, entry in entries.items() if text.casefold() == key or text == entry[0]), '') if text else ''
+
+
+def title_look(name) -> str:
+    """A title's ``style``: a text look's key (``variety``) or its name (综艺); '' when it is neither."""
+    return _preset(name, 'LOOKS')
+
+
+def title_anim(name) -> str:
+    """A title's ``anim``: a one-click entrance's key (``rise``) or its name (逐字上浮); '' when it is neither."""
+    return _preset(name, 'ANIMS')
+
+
+def preset_names(table) -> str:
+    from . import text_presets
+    return '、'.join(f'{key}（{entry[0]}）' for key, entry in getattr(text_presets, table).items())
+
+
 def parse_time(value, fps=None, *, name='时间') -> int:
     """Milliseconds from seconds (number) or a timecode string; ``CutSheetError`` when it is not one."""
     if isinstance(value, bool):
@@ -378,6 +400,8 @@ def clean(sheet, *, base_dir=None) -> dict:
                 layer.update(text=text[:500], size=_number(item.get('size'), f'{where} 的 size', problems, 8., 600.,
                                                            None),
                              color=str(item.get('color') or ''), style=str(item.get('style') or ''))
+                if kind == 'title':
+                    layer['anim'] = str(item.get('anim') or '')
             if kind == 'image':
                 layer['media'] = _media_key(item.get('media'), media, where, problems)
                 layer['fallback'] = str(item.get('fallback') or '')
@@ -577,6 +601,11 @@ def layout(sheet, cues, *, durations, narration_end_ms) -> Layout:
                 what = layer.get('fallback') or (sheet['media'].get(layer.get('media') or '', {}).get('note')
                                                  or layer.get('media') or '图片')
                 item = dict(layer, kind='placeholder', text=f'待替换：{what}')
+            if item['kind'] == 'title':
+                for name, known, table in (('style', title_look, 'LOOKS'), ('anim', title_anim, 'ANIMS')):
+                    if item.get(name) and not known(item[name]):
+                        warnings.append(f'镜头 {shot_id} 图层 {index + 1} 的 {name}「{item[name]}」不认识，按默认字卡做；'
+                                        f'能用的：{preset_names(table)}')
             if item['kind'] == 'placeholder':
                 missing.append((shot_id, item['text'].removeprefix('待替换：')))
             source_in = item.get('in', 0) if item['kind'] == 'image' else 0

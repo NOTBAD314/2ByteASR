@@ -4,7 +4,11 @@ import json
 from functools import lru_cache
 from ..runtime_paths import detect_install_root
 
-FONT_FILES={'Cubic 11':('Cubic11.ttf','truetype'),
+from .title_fonts import BUNDLED, WENKAI, OPTIONAL, wenkai_path, wenkai_installed
+
+FONT_FILES={**BUNDLED, WENKAI:(OPTIONAL,"truetype"),
+            'Cubic 11':('Cubic11.ttf','truetype'),
+            'Source Han Serif SC':('SourceHanSerifSC-Medium.otf','opentype'),
             'Source Han Sans SC':('SourceHanSansSC-Medium.woff2','woff2'),
             'Source Han Sans SC Heavy':('SourceHanSansSC-Heavy.otf','opentype'),
             '思源黑体 Heavy':('SourceHanSansSC-Heavy.otf','opentype'),
@@ -24,6 +28,8 @@ def font_use_receipt(family,diagnostics):
     aliases={'思源黑体 Heavy':'Source Han Sans SC Heavy','Source Han Sans SC':'Source Han Sans SC Medium'}
     expected=aliases.get(declared,declared)
     matched=any(name.casefold()==expected.casefold() or name.casefold().startswith(expected.casefold()+' ') for name in actual)
+    if expected == WENKAI:
+        matched = matched or bool({'霞鹜文楷','霞鶩文楷'}.intersection(actual))
     warning=('请求字体“'+declared+'”未用于此正文；实际替代为'+ '、'.join(actual)) if actual and not matched else ''
     if not actual:warning='浏览器未返回实际字形字体，不能确认请求字体已使用。'
     return dict(requested=declared,actual=actual,warning=warning)
@@ -49,7 +55,12 @@ def offline_font_css(family):
             continue
         if name not in FONT_FILES:continue
         filename,format_name=FONT_FILES[name]
-        path=detect_install_root()/'assets/fonts'/filename
+        if name == WENKAI:
+            if not wenkai_installed():
+                raise ValueError('霞鹜文楷未安装或校验失败')
+            path=wenkai_path()
+        else:
+            path=detect_install_root()/'assets/fonts'/filename
         stat=path.stat()  # Missing bundled faces are explicit errors, not silent claims.
         sources.append((name,str(path),format_name,stat.st_mtime_ns,stat.st_size))
     return _offline_font_css(tuple(sources))
@@ -62,5 +73,6 @@ def _offline_font_css(sources):
     for name,path,format_name,mtime,size in sources:
         data=Path(path).read_bytes()
         encoded=base64.b64encode(data).decode('ascii')
-        faces.append(f'@font-face{{font-family:"{name}";src:url(data:font/{format_name};base64,{encoded}) format("{format_name}");font-weight:100 900;font-style:normal;font-display:block;}}')
+        weight = '500' if name == 'Source Han Serif SC' else '100 900'
+        faces.append(f'@font-face{{font-family:"{name}";src:url(data:font/{format_name};base64,{encoded}) format("{format_name}");font-weight:{weight};font-style:normal;font-display:block;}}')
     return '\n'.join(faces)

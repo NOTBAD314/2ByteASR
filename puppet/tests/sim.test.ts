@@ -11,7 +11,7 @@ import { PRESET_IDS } from '../engine/presets.ts';
 import { encodePng, posesOf, startEngine, STRIP, swayPose, swayPuppet, twoChainPose, twoChainPuppet } from './helpers.ts';
 import type { Fields } from './helpers.ts';
 
-// Protocol 3: chains simulated over the frames of a clip, states kept with checkpoints, a frame asked
+// Chains simulated over the frames of a clip, states kept with checkpoints, a frame asked
 // for by its number with the poses that lead to it. The puppets and their motion are in helpers.ts:
 // both still up to frame 5, swinging to frame 41, still after.
 

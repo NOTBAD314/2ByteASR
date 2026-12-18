@@ -335,7 +335,13 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
     from .native_mask_mattes import prepared_mattes
     if not spans:
         with prepared_mattes(clean,Fraction(str(start)),Fraction(str(fps)),count,cancelled) as mattes:
-            yield replace(job,video_graph=clean,export_context=dict(job.export_context,_native_mask_mattes=mattes))
+            context = dict(job.export_context, _native_mask_mattes=mattes)
+            # No painter frames or mattes and no residual effect means the
+            # unchanged clean graph is eligible for the normal GPU paths.
+            # Retain the recursion guard for still-active native effects.
+            if not mattes and not has_video_effects(clean) and not clean.get('clip_transitions'):
+                context.pop('effects_prepared', None)
+            yield replace(job, video_graph=clean, export_context=context)
         return
     if progress:
         progress(export_progress(STAGE_COMPOSE_VIDEO,message='准备合成蒙版、关键帧与画面效果…', concurrent_encode='1'))
@@ -379,6 +385,12 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
             plan['indexes'][path] = probe_media(ffmpeg,path,cancelled=cancelled)
     token = uuid4().hex
     info = dict(token=token, spans=spans, width=plan['width'],height=plan['height'],fps=fps,shield=shield)
+    # Only use the recording sample clock for plain two-sided edits. A
+    # virtual handle at the source boundary may intentionally hold a frame.
+    info['plain_transition'] = (
+        any(c.get('envelopes') for c in plan['clips'])
+        and not any(c.get('hold_tail') or c['source_in_ms'] < 0 for c in plan['clips'])
+        and not has_video_effects(dict(graph, clip_transitions=[])))
     color = _source_color(plan)
     total = sum(b-a for a,b in spans)
     def feed(stdin, *, section=None, stop=None, metadata=None, sharing=1):
@@ -394,7 +406,7 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
         def puppet_missed():
             nonlocal puppet_count
             puppet_count += 1
-        with closing(ordered_frames(dict(plan, picture_fallback=missed, puppet_fallback=puppet_missed, crew=sharing),
+        with closing(ordered_frames(dict(plan, source_clocks=info.get('_sample_clocks'), picture_fallback=missed, puppet_fallback=puppet_missed, crew=sharing),
                                     graph,shield,stopped,selected)) as frames:
             for done,(picture,guard) in enumerate(frames,1):
                 if cancelled and cancelled():

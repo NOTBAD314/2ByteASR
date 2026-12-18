@@ -307,9 +307,10 @@ def test_window_carries_the_reference_and_a_kept_note_is_not_asked_again():
         provider=SimpleNamespace(complete=complete), snapshot=snapshot(), schema=GROUPING_SCHEMA,
         budget=QualityRetryBudget(), record=lambda name,**p:events.append((name,p)))
     assert bodies[0]['windows'][0]['reference_answer']['texts'] == ['现在终于轮到', '无敌的飞飞狐登场啦！']
-    # 2026-12-07: the line is over the limit, so it is asked once more with the
-    # refusal; the AI's own cut then stands instead of a 15-character line.
+    # Repeating a broken attributive is no longer sufficient to override the gate.
     assert len(bodies)==2 and bodies[1]['windows'][0]['previous_rejections']
-    assert result==[9, quality.total]
+    assert result==[6, quality.total]
     assert any(p.get('reason')=='new_structural_damage' for _,p in events)
-    assert any(name=='grouping_gate_overruled' for name,_ in events)
+    assert any(name=='grouping_phrase_alignment' and p['rejected']==[9, quality.total]
+               for name,p in events)
+    assert not any(name=='grouping_gate_overruled' for name,_ in events)

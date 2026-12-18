@@ -54,7 +54,7 @@ def candidates(paths, files):
     def add(path,category,producer,source='',protected='',warning=''):
         if str(path) not in by_path:return
         item=by_path[str(path)]
-        if item.producer or '链接' in item.reason or '共享硬链接' in item.reason or '索引读取失败' in item.reason or item.reason.startswith(('正在生成','扫描期间')):return
+        if item.producer or item.reason not in ('', '无法确认生成归属'):return
         if source and not Path(source).is_file() and category in {'waveform','thumbnail'}:
             warning='原素材未恢复前无法重新生成这些预览'
             protected='原素材不可访问；辅助预览仅可手动确认清理'
@@ -140,6 +140,25 @@ def candidates(paths, files):
                 if re.match(r'\[\s*[\d.]+\]\[v\]\[cplayer\] mpv v',first):add(path,'log','mpv_diagnostic_log_legacy')
             except OSError:pass
         # IndexedMediaCache v2's required source identity and codec/length receipt.
+        if (path.name == 'manifest.json' and path.parent.parent == paths.cache_root/'media'/'proxy'
+                and re.fullmatch('[a-f0-9]{64}', path.parent.name)):
+            # Old proxies recorded completion but not subsequent reads. Leave
+            # last_used unset and require manual confirmation or a new hit.
+            from .runtime_cache import CacheIdentity
+            data = load(path)
+            try:
+                source = Path(data['source']['source_path'])
+                proxy = path.with_name('proxy.mp4')
+                identity = CacheIdentity.for_file('media-proxy', source, schema=1,
+                    settings=data['settings'], renderer='ffmpeg-proxy-v1')
+                if (source.is_absolute() and data['state'] == 'READY' and data['schema_version'] == 1
+                        and identity.key == data['identity_key'] == path.parent.name
+                        and data['proxy_path'] == str(proxy) and str(proxy) in by_path
+                        and by_path[str(proxy)].size > 0):
+                    add(proxy, 'media', 'media_proxy_legacy', str(source))
+                    add(path, 'media', 'media_proxy_legacy', str(source))
+            except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+                pass
         if path.name in {'ready.json','origin.json'} and path.parent.parent.name=='v2' and path.parent.parent.parent==paths.cache_root/'media'/'seek':
             data=load(path);source=str(data.get('source') or '')
             if source and isinstance(data.get('size'),int) and isinstance(data.get('mtime_ns'),int):

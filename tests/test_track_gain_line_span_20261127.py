@@ -5,8 +5,9 @@ the audio clip to the timeline's right edge. It is drawn only within each clip's
 only grabbed there.
 """
 import pytest
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QImage
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from twobyteasr.projects.studio_project import AudioClip, AudioTrack, StudioCue, StudioMedia, StudioSpeaker, SubtitleProject
@@ -57,6 +58,7 @@ def test_painted_line_stays_within_the_clips(timeline):
     spans = _clip_spans(timeline)
     image = QImage(timeline.size(), QImage.Format.Format_ARGB32)
     image.fill(Qt.GlobalColor.black)
+    timeline._track_gain_row = 'AX'                    # the pointer is on this lane (2026-12-17)
     timeline.render(image)
     line_y = round(timeline_track_gain.geometry(timeline, 'AX', row).center().y())
     yellow = []
@@ -69,6 +71,23 @@ def test_painted_line_stays_within_the_clips(timeline):
     assert yellow, 'the volume line was not painted'
     assert all(any(left - 1 <= x <= right + 1 for left, right in spans) for x in yellow), \
         (min(yellow), max(yellow), spans)
+
+
+def test_line_leaves_the_name_of_the_sound_readable(timeline):
+    row = timeline._audio_track_rects()['AX']
+    handle_top = timeline_track_gain.geometry(timeline, 'AX', row, 0.).top()
+    assert handle_top >= row.top() + 15                    # the name has the first 14 px of the card
+
+
+def test_a_click_on_the_line_selects_the_sound_under_it(timeline):
+    row = timeline._audio_track_rects()['AX']
+    y = round(timeline_track_gain.geometry(timeline, 'AX', row).center().y())
+    (left, right), _second = _clip_spans(timeline)
+    sent = []
+    timeline.track_gain_committed.connect(lambda *change: sent.append(change))
+    QTest.mouseClick(timeline, Qt.LeftButton, Qt.NoModifier, QPoint(round((left + right) / 2), y))
+    assert timeline.selected_audio_clip_ids == {'ax-1'} and not sent
+    assert timeline._track_gain_drag is None and timeline._clip_drag is None
 
 
 def test_line_is_only_grabbed_on_a_clip(timeline):

@@ -17,7 +17,7 @@ import sys
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton, QStackedWidget, QToolButton,
-                               QVBoxLayout, QWidget)
+                               QToolTip, QVBoxLayout, QWidget)
 
 from ..app.rounded_window import SHADOW, RoundedWindow, WindowButtons
 from ..design.studio_theme import apply_secondary_surface_theme, create_studio_menu
@@ -25,7 +25,7 @@ from ..i18n import bind_text, tr
 from ..playback import color_grading_engine as color
 from ..playback import looks_catalog, looks_engine as looks
 from ..playback import looks_variations as variations
-from .color_grading_ui import apply_effects, look_picture, selected_clip
+from .color_grading_ui import apply_effects, color_target, look_picture
 from .looks_drawer import ToolLibrary, ToolList
 from .looks_icons import STAGE_COLOURS, look_icon, stage_ink
 from .looks_panel import GROUPS, stored_look
@@ -224,12 +224,18 @@ class LooksStudioDialog(QDialog):
         self.tools.add_wanted.connect(self.show_library)
         self.tools.opened.connect(lambda *_: self._show_ring())
         self.drawer.addWidget(self.tools)
-        self.tool_library = ToolLibrary()
-        self.tool_library.back.connect(self.show_tools)
-        self.tool_library.hovered.connect(lambda tool: self._hover('tool', tool))
-        self.tool_library.picked.connect(self.add_tool)
-        self.drawer.addWidget(self.tool_library)
+        self._tool_library = None
         return self.drawer
+
+    @property
+    def tool_library(self):
+        if self._tool_library is None:
+            library = self._tool_library = ToolLibrary()
+            library.back.connect(self.show_tools)
+            library.hovered.connect(lambda tool: self._hover('tool', tool))
+            library.picked.connect(self.add_tool)
+            self.drawer.addWidget(library)
+        return self._tool_library
 
     @property
     def pinned(self):
@@ -511,7 +517,7 @@ QDialog#looksStudio QDoubleSpinBox:focus {{border-color:{theme.accent}}}
     # ---- the tools
     def show_library(self, stage=''):
         """The tool library, at ``stage``'s tools (from that stage's +) or at the top."""
-        self.drawer.setCurrentIndex(1)
+        self.drawer.setCurrentWidget(self.tool_library)
         self.tool_library.refresh(self.draft.spec['tools'])
         self.tool_library.show_stage(stage)
 
@@ -537,7 +543,8 @@ QDialog#looksStudio QDoubleSpinBox:focus {{border-color:{theme.accent}}}
         self.strength.update()
         self.stage.pill.value.setText(f'{strength}%')
         self.save_button.setEnabled(looks.active(self.draft.stored()))
-        self.tool_library.refresh(self.draft.spec['tools'])
+        if self._tool_library is not None:
+            self._tool_library.refresh(self.draft.spec['tools'])
         self._mark_current()
         self._show_title()
         self._show_ring()
@@ -606,19 +613,30 @@ QDialog#looksStudio QDoubleSpinBox:focus {{border-color:{theme.accent}}}
 
 
 def open_looks_studio(page):
-    """The studio for the selected video layer; None (with the reason in the status line) without one."""
+    """The studio for the colour page's clip (``color_target``); None, with the reason at the button, without one."""
     if (current := getattr(page, '_looks_studio', None)) is not None:
         current.raise_()
         current.activateWindow()
         return current
+    from .color_grading_ui import selected_clip
+    caption = _caption_chosen(page)
     try:
-        track, clip = selected_clip(page)
+        track, clip = color_target(page)
     except ValueError as exc:
-        _say(page, str(exc))
+        _say(page, tr('选中的是字幕，播放头处也没有视频。Looks 只能调视频：先点一个视频片段，再打开。') if caption else str(exc))
         return None
+    try:
+        picked = selected_clip(page)[1] is clip
+    except ValueError:
+        picked = False
+    if not picked:
+        # 2026-12-16 (user: 「我选到字幕了而非视频，最好有相应的提醒」): say which clip is open, and why that one
+        name = next((asset.display_name for asset in page.project.media_pool if asset.asset_id == clip.asset_id), track.name)
+        text = tr('选中的是字幕，Looks 只能调视频：现在打开的是播放头处的「{name}」', name=name) if caption else \
+            tr('没有选中视频，现在打开的是播放头处的「{name}」', name=name)
     from ..timeline.studio_clip_edit import video_track_locked
     if video_track_locked(page.project, track):
-        _say(page, tr('视频轨道已锁定'))
+        _say(page, tr('{value0} 已锁定：点轨道左侧的锁解锁后再打开', value0=track.name))
         return None
     from .legacy_source_monitor import _pause_project
     _pause_project(page)
@@ -628,8 +646,21 @@ def open_looks_studio(page):
     dialog = page._looks_studio = LooksStudioDialog(page, (id(page.project), track.id, clip.id), clip.effects.get(looks.KEY),
                                                     deepcopy(page._multitrack_preview_layers(stamp)), stamp, aspect,
                                                     masks=clip.effects.get('object_masks'))
+    if not picked:
+        dialog.say(str(text))
+        if callable(hint := getattr(page, '_show_studio_hint', None)):
+            hint(str(text))
     dialog.open()
     return dialog
+
+
+def _caption_chosen(page):
+    """Whether what is selected on the timeline is a caption and no clip."""
+    selection = getattr(page.timeline, 'clip_selection', None)
+    if selection is None:
+        return False
+    chosen = selection()
+    return bool(chosen.cue_ids) and not chosen.video_ids
 
 
 def _record(exc):
@@ -641,4 +672,10 @@ def _record(exc):
 def _say(page, text):
     panel = getattr(page, '_color_panel', None)
     if panel is not None:
-        panel.status.setText(text)
+        panel.status.setText(text)          # at the foot of a long page: the button says it too
+        button = panel.looks.open_button
+        if button.isVisible():
+            QToolTip.showText(button.mapToGlobal(button.rect().bottomLeft()), text, button, button.rect(), 5000)
+            return
+    if callable(hint := getattr(page, '_show_studio_hint', None)):      # opened by a key or the quick search
+        hint(str(text))

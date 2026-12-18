@@ -28,6 +28,13 @@ const assetsRoot = path.resolve(rendererRoot, '..', 'assets', 'fonts');
 const publicFonts = path.join(rendererRoot, 'public', 'fonts');
 const BUNDLED_FONTS = [
   'Cubic11.ttf', 'SmileySans-Oblique.woff2',
+  'SourceHanSerifSC-Medium.otf', 'SourceHanSerifSC-OFL.txt',
+  'ZhuqueFangsong-Regular.woff2', 'ZhuqueFangsong-OFL.txt',
+  'ZCOOLXiaoWei-Regular.woff2', 'ZCOOLXiaoWei-OFL.txt',
+  'MaShanZheng-Regular.woff2', 'MaShanZheng-OFL.txt',
+  'ZhiMangXing-Regular.woff2', 'ZhiMangXing-OFL.txt',
+  'Orbitron-Variable.ttf', 'Orbitron-OFL.txt',
+  'Oxanium-Variable.ttf', 'Oxanium-OFL.txt',
   'SourceHanSansSC-Heavy.otf', 'SourceHanSansSC-Medium.otf',
   'SourceHanSansSC-Medium.woff2', 'ZCOOLKuaiLe-Regular.ttf',
   'ZCOOLQingKeHuangYou-Regular.ttf', 'JetBrainsMono-Regular.ttf',
@@ -679,6 +686,57 @@ const handleLiveFrame = async (message) => {
 };
 
 const handleMessage = async (message) => {
+  if (message.type === 'live_letter_frame') {
+    // What lies over the caption's letters? 'text' keeps every copy of the line and drops all that is
+    // not text; 'glyphs' is the body's bare letter shapes, no ancestor fading, clipping or masking them.
+    const page=liveState().page;if(!page)throw new Error('live page not configured');
+    const characters=await page.evaluate((glyphs)=>{
+      const cue=document.querySelector('.wt-cue');if(!cue)return [];
+      const explicit=cue.querySelector('[data-semantic-text="true"]');
+      const lines=Array.from(cue.querySelectorAll('[data-caption-text]'));
+      const body=lines.filter(n=>!n.closest('[aria-hidden="true"]')&&(!explicit||n.closest('[data-semantic-text="true"]')));
+      const shown=new Set();
+      for(const line of glyphs?body:lines){
+        for(const n of [line,...line.querySelectorAll('*')])shown.add(n);
+        // The box that holds nothing but this line may carry its material.
+        if(!glyphs)for(let p=line.parentElement;p&&p!==cue&&p.childElementCount===1;p=p.parentElement)shown.add(p);
+      }
+      const all=[cue,...cue.querySelectorAll('*')];
+      window.__2byteProbeRestore=all.map(n=>[n,n.getAttribute('style')]);
+      const put=(n,rows)=>{for(const [k,v] of rows)n.style.setProperty(k,v,'important');};
+      for(const n of all){
+        put(n,[['visibility',shown.has(n)?'visible':'hidden']]);
+        if(glyphs)put(n,[['opacity','1'],['filter','none'],['clip-path','none'],['mask','none'],['-webkit-mask','none'],['overflow','visible'],['mix-blend-mode','normal']]);
+        if(glyphs&&shown.has(n))put(n,[['color','#fff'],['-webkit-text-fill-color','#fff'],['-webkit-text-stroke','0'],['text-shadow','none'],['background','none'],['border-color','transparent'],['box-shadow','none']]);
+      }
+      const sheet=document.createElement('style');sheet.id='__2byte-letter-probe';
+      sheet.textContent='.wt-cue *::before,.wt-cue *::after,.wt-cue::before,.wt-cue::after{visibility:hidden!important}';
+      document.head.appendChild(sheet);
+      const found=[],range=document.createRange();
+      for(const line of body){
+        const walker=document.createTreeWalker(line,NodeFilter.SHOW_TEXT);
+        while(walker.nextNode()){
+          const node=walker.currentNode;let at=0;
+          for(const char of node.textContent){
+            range.setStart(node,at);range.setEnd(node,at+=char.length);
+            const r=range.getBoundingClientRect();
+            if(char.trim())found.push({text:char,rect:[r.x,r.y,r.width,r.height]});
+          }
+        }
+      }
+      return found;
+    },message.keep==='glyphs');
+    let png;
+    try {png=await captureLivePng();}
+    finally {await page.evaluate(()=>{
+      document.getElementById('__2byte-letter-probe')?.remove();
+      for(const [n,style] of window.__2byteProbeRestore||[]){
+        if(style===null)n.removeAttribute('style');else n.setAttribute('style',style);
+      }
+      delete window.__2byteProbeRestore;
+    });}
+    send({type:'result',request_id:message.request_id,status:'OK',png_base64:png,characters});return;
+  }
   if (message.type === 'live_material_frame') {
     const page=liveState().page;if(!page)throw new Error('live page not configured');
     await page.evaluate((semanticOnly)=>{
@@ -830,6 +888,28 @@ const handleMessage = async (message) => {
           animation:c.animation,display:c.display,overflow:c.overflow};
       })
     }), message.selectors || []);
+    if (message.check_glyphs) {
+      diagnostics.missing_caption_glyphs = await liveState().page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 64;
+        const ctx = canvas.getContext('2d', {willReadFrequently:true});
+        const missing = new Set(), seen = new Set();
+        function glyph(char) {
+          ctx.clearRect(0,0,64,64); ctx.fillText(char,4,46);
+          return canvas.toDataURL();
+        }
+        for (const node of document.querySelectorAll('.wt-cue [data-caption-text] .wt-w')) {
+          const style = getComputedStyle(node);
+          ctx.font = style.fontWeight+' 38px '+style.fontFamily;
+          for (const ch of node.textContent.trim()) {
+            if (seen.has(ctx.font+ch) || /[\p{M}\p{Cf}]/u.test(ch)) continue;
+            seen.add(ctx.font+ch);
+            if (glyph(ch) === glyph('\u{10ffff}')) missing.add(ch);
+          }
+        }
+        return [...missing];
+      });
+    }
     if (message.include_fonts) {
       const probe = liveState().page._client();
       try {

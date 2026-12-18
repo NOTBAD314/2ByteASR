@@ -15,7 +15,7 @@ from time import perf_counter, perf_counter_ns
 from typing import Any, Mapping
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
@@ -595,6 +595,8 @@ class VideoCompositionScene(QWidget):
         for layer in upcoming:
             clip_id = str(layer['clip_id'])
             runtime = self._player_for(clip_id, str(layer['source_path']), wanted)
+            size = self.raster_size()
+            runtime.set_preview_size(size.width(), size.height())
             runtime.prepare(str(layer['source_path']))
             runtime.request_frame(int(layer['source_ms']), paused=True, seek=True,
                                   seek_token=layer.get('seek_token'),
@@ -658,7 +660,15 @@ class VideoCompositionScene(QWidget):
                           not enabled or not bool(self._selected_clip_id))
 
     def set_preview_scale(self, scale: float) -> None:
-        self._preview_scale = max(0.25, min(1.0, float(scale)))
+        scale = max(0.25, min(1.0, float(scale)))
+        if scale != self._preview_scale:
+            self._preview_scale = scale
+            if self._paused:
+                self._redraw_now()
+
+    def raster_size(self):
+        density = self.devicePixelRatioF() * self._preview_scale
+        return QSize(max(1, round(self.width()*density)), max(1, round(self.height()*density)))
 
     def retain_clip_ids(self, clip_ids) -> None:
         """Edits retire deleted clips immediately; only live clips are seek-cached."""
@@ -889,7 +899,9 @@ class VideoCompositionScene(QWidget):
             # 叠加层顶替成为 base，被误判"mpv 正在承载它"而直接跳过，叠加轨
             # 永不渲染。改为只认显式 primary_media 标记或源路径与 mpv 相等。
             served_by_mpv = bool(layer.get("primary_media"))
-            animated = is_frame_image(source)
+            # A made picture (text, shape, paint, adjustment: ``one_frame``) is drawn here as a photo is;
+            # its file holds one transparent or empty frame, so the player has nothing of it to show.
+            animated = is_frame_image(source) or bool(layer.get("one_frame"))
             if animated:
                 served_by_mpv = False
             if mpv_binding is not None:
@@ -897,7 +909,8 @@ class VideoCompositionScene(QWidget):
                 served_by_mpv = bool(bound_path and source and
                     str(layer.get('track_id') or '') == track_id and
                     str(layer.get('clip_id') or '') == clip_id and
-                    _resolved(source) == _resolved(bound_path) == _resolved(mpv_source))
+                    (layer.get('edl_base') or _resolved(source) == _resolved(bound_path)) and
+                    _resolved(bound_path) == _resolved(mpv_source))
             elif "primary_media" not in layer and not served_by_mpv and mpv_source and source:
                 try:
                     served_by_mpv = _resolved(source) == _resolved(mpv_source)
@@ -961,14 +974,11 @@ class VideoCompositionScene(QWidget):
             clip_id = str(layer["clip_id"])
             runtime = self._player_for(clip_id, str(layer.get("source_path") or ""), active_ids | self._warm_ids)
             transform = _transform_dict(layer.get('transform'))
-            # 1.25x screen sampling retains detail through rotation/resizing
-            # without piping two full-HD rasters for tiny picture-in-picture.
+            # Match physical pixels once. The decoder limits this to the source size.
             scale = max(abs(float(transform.get('scale_x',1))),abs(float(transform.get('scale_y',1))))
             if not paused and (layer.get('effects') or {}).get('video_keyframes'):
                 scale = 1.0
-            # The worker paints the composed base in logical canvas pixels;
-            # high-DPI upscaling happens on mpv's output quad.
-            density = 1. if self._composes_base and not paused else self.devicePixelRatioF()
+            density = self.devicePixelRatioF()
             # A crop that fills the canvas enlarges the picture: decode that much more of it.
             scale *= layer_crop.magnification(layer.get('effects'), self.width(), self.height(),
                                               float(layer.get('source_w') or 0.), float(layer.get('source_h') or 0.))
@@ -982,12 +992,8 @@ class VideoCompositionScene(QWidget):
                     projected=math.ceil(max(footprint[2:])*8)/8
                     # Keep the original sampling floor when a camera/parent is in motion.
                     scale=max(scale,projected)
-            has_mask = bool((layer.get('effects') or {}).get('object_masks'))
-            sampling = density*scale*(1.0 if has_mask and (not paused or seeking) else 1.25)
-            # A reduced preview shrinks what full preview would decode (after
-            # the follower's 1920x1080 transport cap), like the main track.
-            runtime.set_preview_size(min(1920., self.width()*sampling)*self._preview_scale,
-                                     min(1080., self.height()*sampling)*self._preview_scale)
+            sampling = density * scale * self._preview_scale
+            runtime.set_preview_size(round(self.width()*sampling), round(self.height()*sampling))
             source_path = str(layer.get("source_path") or "")
             if source_path and runtime.state in {SourceState.IDLE, SourceState.FAILED, SourceState.RELEASED}:
                 runtime.prepare(source_path)
@@ -1012,7 +1018,7 @@ class VideoCompositionScene(QWidget):
                 self._async_compositor=VideoCompositionWorker(owner.queue_video_raster)
             owner._ensure_video_overlay_publisher()
             dpr=owner.devicePixelRatioF();rect=self.geometry()
-            state=dict(size=(self.width(),self.height()),base=self._composes_base,project_ms=self._project_ms,
+            state=dict(size=self.raster_size().toTuple(),base=self._composes_base,project_ms=self._project_ms,
                 model_epoch=getattr(self,'_render_model_epoch',None),verify_block=getattr(self,'_verify_block',None),
                 background=self._backdrop, full_preview=self._preview_scale == 1.,
                 chapter_bar=self._chapter_bar if self._composes_base else None,
@@ -1167,12 +1173,7 @@ class VideoCompositionScene(QWidget):
         render_start = perf_counter()
         # Native --wid video bypasses Qt's backing store. Render once into
         # shared rasters, then mirror them to mpv at a bounded cadence.
-        # Do not rasterize a 1080p overlay into a 4K bitmap only to write it to
-        # disk sixty times a second. mpv scales the preview to the viewport;
-        # editing coordinates and export resolution remain unchanged.
-        raster_size = self.size()
-        if raster_size.width() > 1920 or raster_size.height() > 1080:
-            raster_size = raster_size.scaled(1920, 1080, Qt.AspectRatioMode.KeepAspectRatio)
+        raster_size = self.raster_size()
         raster_scale = QTransform.fromScale(raster_size.width()/max(1, self.width()),
                                            raster_size.height()/max(1, self.height()))
         frame = QImage(raster_size, QImage.Format.Format_ARGB32_Premultiplied)

@@ -26,6 +26,7 @@ class BusyDialog(QDialog):
         from .rounded_dialog import RoundedDialogShell
         self._cancelled = False
         self._auto_close = True
+        self._held = False
         self.setObjectName('busyDialog')
         content = QWidget()
         column = QVBoxLayout(content)
@@ -82,6 +83,15 @@ class BusyDialog(QDialog):
     def labelText(self):  # noqa: N802
         return self.label.text()
 
+    def setCancelButton(self, button):  # noqa: N802
+        """Only ``None``, as ``QProgressDialog`` takes it: work that cannot be called off. Neither × nor Esc
+        takes the window away then; the code that waits hides it."""
+        if button is not None:
+            raise ValueError('BusyDialog has its own button')
+        self._held = True
+        self.cancel_button.hide()
+        self.shell.close_button.hide()
+
     def setCancelButtonText(self, text):  # noqa: N802
         self.cancel_button.setText(str(text))
 
@@ -129,6 +139,8 @@ class BusyDialog(QDialog):
         return self._cancelled
 
     def cancel(self):
+        if self._held:
+            return
         if not self._cancelled:
             self._cancelled = True
             self.cancel_button.setEnabled(False)
@@ -147,6 +159,9 @@ class BusyDialog(QDialog):
         self.cancel()
 
     def closeEvent(self, event):
+        if self._held:
+            event.ignore()
+            return
         self._due.stop()
         super().closeEvent(event)
 

@@ -148,7 +148,7 @@ def start_feedback_acceptance(window, output):
             # A real key event opens the gain dialog, and typing G stays text.
             page._video_clip_selected(track.id, clip.id)
             page.setFocus()
-            QTest.keyClick(page, Qt.Key.Key_G)
+            QTest.keyClick(page, Qt.Key.Key_G, Qt.KeyboardModifier.ShiftModifier)
             yield lambda: getattr(page, '_track_gain_dialog', None) is not None
             dialog = page._track_gain_dialog
             gain = dialog.findChild(QDoubleSpinBox, 'trackGainDb')

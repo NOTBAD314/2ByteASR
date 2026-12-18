@@ -70,11 +70,28 @@ def test_audio_equal_power_and_single_fades():
     assert transition_windows(p,'video')['v2a']['envelopes'][0]['end_ms']==5000
     assert p.cues[1].start_ms==15000
 
-def test_short_handles_constrain_or_prompt():
+def test_short_handles_constrain_or_hold():
     p=project();p.video_tracks[1].clips[1].source_in_ms=20;p.video_tracks[1].clips[1].source_out_ms=4020
     item=set_transition(p,'video','V2','v2a','v2b',duration_ms=1000);assert item['duration_ms']==40
     p.video_tracks[1].clips[1].source_in_ms=0;p.video_tracks[1].clips[1].source_out_ms=4000
-    with pytest.raises(ValueError,match='余量不足'):set_transition(p,'video','V2','v2a','v2b')
+    notices = []
+    item = set_transition(p, 'video', 'V2', 'v2a', 'v2b', notices=notices)
+    assert item['edge'] == 'seam' and '首尾帧' in notices[0]
+    w = transition_windows(p, 'video')
+    from twobyteasr.timeline.clip_time_mapper import project_to_source, project_to_source_exact
+    from fractions import Fraction
+    assert project_to_source(w['v2b'], 4900) == 0
+    assert project_to_source_exact(w['v2b'], Fraction(49,10)) == 0
+    assert project_to_source(w['v2b'], 5100) == 100
+    sync_linked_av_contract(p)
+    a = next(t for t in p.audio_tracks if t.linked_video_track_id == 'V2')
+    l, r = a.clips[:2]
+    set_transition(p, 'audio', a.id, l.id, r.id, notices=notices)
+    assert '淡出' in notices[-1]
+    w = transition_windows(p, 'audio')
+    assert w[r.id]['source_in_ms'] == 0 and w[l.id]['timeline_out_ms'] == 5000
+    assert transition_gain(w[l.id]['envelopes'], 5000) == pytest.approx(0.)
+    assert transition_gain(w[r.id]['envelopes'], 5000) == pytest.approx(0.)
 
 def test_real_qt_forward_and_marquee_match_move(app,tmp_path):
     p=project();t=WaveformTimeline();t.thumbnail_requests_enabled=False;t.resize(1200,500);t.set_project(p);t.set_visible_window(0,10000);t.show();app.processEvents()
@@ -199,9 +216,59 @@ def test_escape_cancels_group_before_shortcut_dispatch_and_preserves_forward_cur
     t.set_tool_mode('track_forward');row=t._video_track_rect('V2');point=QPoint(round(t._time_to_x(2000)),round(row.center().y()))
     state=[];commits=[];t.interaction_changed.connect(state.append);t.group_move_committed.connect(lambda *_:commits.append(True))
     QTest.mousePress(t,Qt.LeftButton,Qt.NoModifier,point);QTest.mouseMove(t,point+QPoint(35,0))
-    dummy=SimpleNamespace(project=None,timeline=t,_editing_has_focus=lambda:False)
+    dummy=SimpleNamespace(project=None,timeline=t,_editing_has_focus=lambda:False, _focus_owns_key=lambda seq:False)
     assert SubtitleStudioPage._dispatch_shortcut_sequence(dummy,'Esc')
     QTest.mouseRelease(t,Qt.LeftButton,Qt.NoModifier,point+QPoint(35,0))
     assert t._group_drag is None and not commits and state[-1] is False
     assert t.tool_mode=='track_forward' and not t.cursor().pixmap().isNull()
     t.close();t.deleteLater();app.processEvents()
+
+
+def test_linked_seam_click_hover_and_snap(app, tmp_path):
+    from types import SimpleNamespace
+    from twobyteasr.studio.studio_transition_ui import targets
+    p = project()
+    t = WaveformTimeline()
+    page = SimpleNamespace(project=p, timeline=t)
+    t.thumbnail_requests_enabled = False
+    t.resize(1200, 560)
+    t.set_project(p)
+    t.set_visible_window(0, 10000)
+    t.show()
+    try:
+        app.processEvents()
+        row = t._video_track_rect('V2')
+        point = QPoint(round(t._time_to_x(5000)) + 2, round(row.center().y()))
+        QTest.mouseClick(t, Qt.LeftButton, Qt.NoModifier, point)
+        seam = [('V2', 'v2a', 'v2b', 'seam')]
+        assert targets(page, 'video') == seam
+        audio = next(a for a in p.audio_tracks if a.linked_video_track_id == 'V2')
+        left, right = audio.clips[:2]
+        assert targets(page, 'audio') == [(audio.id, left.id, right.id, 'seam')]
+        t.selected_clip_edge = ('audio', audio.id, left.id, 'out')
+        assert targets(page, 'video') == seam
+        t.selected_clip_edge = ('video', 'V2', 'v2b', 'out')
+        assert targets(page, 'video') == [('V2', 'v2b', '', 'out')]
+        t.selected_clip_edge = None
+        t.playhead_ms = 5033
+        assert targets(page, 'video') == seam
+        item = set_transition(p, 'video', 'V2', 'v2a', 'v2b', duration_ms=30)
+        t.update()
+        app.processEvents()
+        rect = t._transition_rects()[0][1]
+        assert rect.width() >= 20 and rect.height() > 14
+        assert row.top() + 2 < rect.top() and rect.bottom() < row.bottom() - 2
+        point = rect.center().toPoint()
+        assert t._transition_at(QPoint(round(rect.left()) - 2, point.y())) == item
+        QTest.mouseMove(t, point + QPoint(45, 0))
+        QTest.mouseMove(t, point)
+        QTest.qWait(40)
+        assert t.cursor().shape() == Qt.PointingHandCursor
+        QTest.mouseClick(t, Qt.LeftButton, Qt.NoModifier, point)
+        assert t.selected_transition_id == item['id']
+        assert targets(page, 'audio') == [(audio.id, left.id, right.id, 'seam')]
+        assert t.grab().save(str(tmp_path / 'seam.png'))
+    finally:
+        t.close()
+        t.deleteLater()
+        app.processEvents()

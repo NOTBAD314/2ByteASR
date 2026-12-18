@@ -1521,6 +1521,7 @@ class SetCuesPresentationCommand(QUndoCommand):
         # transform 里的几何键，否则旧 \pos/\fscx 逐事件覆盖压住新样式。
         transform_overrides: Mapping[str, Mapping[str, object] | None] | None = None,
         merge_enabled: bool = True,
+        restore_generation: bool = False,
         text: str,
         changed: ChangedCallback | None = None,
     ) -> None:
@@ -1595,7 +1596,9 @@ class SetCuesPresentationCommand(QUndoCommand):
         )
         self.changed = changed
 
-        self.merge_enabled = bool(merge_enabled)
+        self.merge_enabled = bool(merge_enabled and not restore_generation)
+        self.saved_generations = ({c.id: c.appearance_generation for c in project.cues if c.id in selected}
+                                  if restore_generation else {})
 
     def _apply(self, values, styles, effects, style_recipes) -> None:
         def mutate() -> None:
@@ -1615,7 +1618,16 @@ class SetCuesPresentationCommand(QUndoCommand):
                         copy.deepcopy(presentation[3]),
                         copy.deepcopy(presentation[4]) if presentation[4] else {},
                     )
-                    cue.appearance_generation = int(cue.appearance_generation) + 1
+                    if self.saved_generations and values is self.before:
+                        cue.appearance_generation = self.saved_generations[cue.id]
+                    elif self.saved_generations:
+                        # Undo restores the exact saved record. Keep a runtime-only high-water
+                        # mark so new highlight edits and redo never reuse a preview epoch.
+                        epoch = max(getattr(self.project, '_presentation_epoch', 0),
+                                    int(cue.appearance_generation)) + 1
+                        self.project._presentation_epoch = cue.appearance_generation = epoch
+                    else:
+                        cue.appearance_generation = int(cue.appearance_generation) + 1
             self.project.styles = copy.deepcopy(styles)
             self.project.effects = copy.deepcopy(effects)
             self.project.style_recipes = copy.deepcopy(style_recipes)

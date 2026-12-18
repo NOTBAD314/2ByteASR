@@ -19,7 +19,7 @@ def controller():
         selected_track_header=None,selected_video_clip_id='',locked_speakers=set()),
         save_state=SimpleNamespace(setText=messages.append),
         selection_model=SimpleNamespace(scope=SelectionScope.explicit(['a'],'a')),
-        _ripple_video_to_playhead=ripple.append)
+        _ripple_video_to_playhead=ripple.append, _trim_audio_to_playhead=lambda edge: False)
     class Controller(StudioCueController):
         def cue_changed(self,*a,**k): pass
     c=Controller(page,session)
@@ -52,14 +52,15 @@ def test_video_context_is_not_hijacked_by_cue_highlight(controller,context):
     c.trim_to_playhead('start'); assert ripple==['start'] and c.session.undo_stack.count()==0
 
 
-def test_clock_highlight_inside_a_caption_is_the_qw_target(controller):
-    # ADR 0104 (2026-10-11): without an explicit click, Q/W edit the caption
-    # under the playhead in one press (it supersedes ADR 0077's video default).
+def test_clock_highlight_is_not_a_manual_subtitle_target(controller, monkeypatch):
     c,p,messages,ripple=controller
     c.page._manual_selection_hold=False
-    type(c)._mirror_clock_selection=lambda self,cue_id:None
+    monkeypatch.setattr(c, '_mirror_clock_selection', lambda cue_id: None)
     c.trim_to_playhead('start')
-    assert not ripple and c.session.undo_stack.count()==1 and p.cues[0].start_ms==11000
+    assert ripple==['start'] and c.session.undo_stack.count()==0 and p.cues[0].start_ms==10000
+    c.page.timeline.selected_track_header=('subtitle','S01')
+    c.trim_to_playhead('start')
+    assert ripple==['start'] and c.session.undo_stack.count()==1 and p.cues[0].start_ms==11000
 
 
 def test_locked_and_multi_selection_refused(controller):

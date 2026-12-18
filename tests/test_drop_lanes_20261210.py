@@ -51,9 +51,30 @@ def project_with_pool(tmp_path):
     return project
 
 
+@pytest.fixture(autouse=True)
+def close_test_timelines(app):
+    # Each timeline owns a decoder thread and queued Qt callbacks. Close
+    # these before the next synthetic drag starts its event loop.
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from shiboken6 import isValid
+    yield
+    while _timelines:
+        timeline = _timelines.pop()
+        if isValid(timeline):
+            owner = timeline.window()
+            timeline.close()
+            owner.close()
+            owner.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+_timelines = []
+
+
 def timeline_for(project):
     from twobyteasr.studio.studio_timeline import WaveformTimeline
     timeline = WaveformTimeline()
+    _timelines.append(timeline)
     timeline.resize(1200, 620)
     timeline.set_project(project)
     timeline.set_visible_window(0, 30_000)
@@ -88,16 +109,20 @@ def drag(timeline, start, *moves, release=True):
 
 # ---------------------------------------------------------------- which lane a point means
 
-def test_generated_layers_prefer_canvas_then_film_over_opening_picture(tmp_path):
+def test_generated_layers_are_made_in_the_size_of_the_canvas(tmp_path):
     from types import SimpleNamespace
     from twobyteasr.studio.studio_media_pool_ui import generator_size
     project = project_with_pool(tmp_path)
     page = SimpleNamespace(project=project)
     assert generator_size(page) == (1920, 1080)
-    project.media.path, project.media.width, project.media.height = 'photo.png', 300, 300
+    project.media.path = str(tmp_path / 'mark.png')          # an opening still gives way to the film
+    project.media.width, project.media.height = 480, 320
     project.media_pool[0].video_metadata.update(width=1280, height=720)
+    project.validate()
     assert generator_size(page) == (1280, 720)
     page.position_overlay = SimpleNamespace(video_width=1080, video_height=1920)
+    assert generator_size(page) == (1280, 720)
+    project.media.width = project.media.height = 0           # nothing says: what the monitor shows
     assert generator_size(page) == (1080, 1920)
 
 
@@ -587,3 +612,119 @@ def test_marked_sound_from_the_source_monitor_goes_to_an_audio_lane_of_its_own(t
     clip, = [c for t in project.audio_tracks for c in t.clips if c.source_in_ms == 200]
     assert clip.timeline_out_ms - clip.timeline_in_ms == 1_000 and abs(clip.timeline_in_ms - 20_000) <= 40
     assert [len(t.clips) for t in project.video_tracks] == [1, 1, 1]
+
+
+@pytest.mark.parametrize("placed", [False, True])
+def test_drop_journal_is_full_diff_and_does_not_borrow_the_live_sequence(tmp_path, placed):
+    from twobyteasr.studio.history_drawer_ui import _capture, _diff, _changes
+    from twobyteasr.studio.studio_media_drop import MediaDropCommand
+
+    project = project_with_pool(tmp_path)
+    project.studio_state.pop("selected_video_track_id", None)
+    before = _capture(project)
+    files = [result(tmp_path / "clip.mp4", 4000, video=True, sound=True)]
+    command = (PlacedMediaDropCommand(project, files, 30000, new_track_index=2)
+               if placed else MediaDropCommand(project, files, 30000, "V2"))
+    assert not _diff(before, _capture(project))
+    command.redo()
+    after = _capture(project)
+    delta = command.journal_delta(project, _changes)
+    project.media_pool[-1].video_metadata["later"] = True
+    assert delta == _diff(before, after)
+    command.undo()
+    assert not _diff(before, _capture(project))
+    command.redo()
+    assert not _diff(after, _capture(project))
+
+
+@pytest.mark.parametrize("field", ["enabled", "locked", "muted", "soloed"])
+def test_track_state_delta_round_trip(tmp_path, field):
+    from twobyteasr.studio.history_drawer_ui import _capture, _diff, _changes
+    from twobyteasr.timeline.studio_media_commands import TrackStateCommand
+    from twobyteasr.timeline.studio_media_pool import set_video_track_state
+
+    project = project_with_pool(tmp_path)
+    project.video_tracks[0].locked = False
+    project.studio_state["audio_solo_track_ids"] = ["V1", "A1", "V3"]
+    before = _capture(project)
+    command = TrackStateCommand(project, field, lambda p: set_video_track_state(
+        p, "V1", **{field: field != "enabled"}))
+    command.redo()
+    after = _capture(project)
+    assert sorted(command.journal_delta(project, _changes)) == sorted(_diff(before, after))
+    command.undo()
+    assert not _diff(before, _capture(project))
+    command.redo()
+    assert not _diff(after, _capture(project))
+
+
+def test_media_pool_import_journal_matches_all_fields(tmp_path):
+    from twobyteasr.studio.history_drawer_ui import _capture, _diff, _changes
+    from twobyteasr.timeline.studio_media_commands import media_pool_import_command
+    project = project_with_pool(tmp_path)
+    before = _capture(project)
+    command = media_pool_import_command(project, lambda p: add_media_asset(
+        p, tmp_path / "card.png", duration_ms=5000, materialize_audio=False))
+    command.redo()
+    assert command.journal_delta(project, _changes) == _diff(before, _capture(project))
+    command.undo()
+    assert not _diff(before, _capture(project))
+
+
+def test_drop_honours_configured_primary_instead_of_v1(tmp_path):
+    from twobyteasr.timeline.studio_edit_sequence import sequence_of
+    project = project_with_pool(tmp_path)
+    project.studio_state["primary_video_track_id"] = "V2"
+    before = sequence_of(project).to_dict()
+    command = PlacedMediaDropCommand(project, [result(tmp_path / "clip.mp4", 4000)],
+                                     31000, track_id="V2")
+    assert sequence_of(project).to_dict() == before
+    command.redo()
+    assert sequence_of(project).segments[-1].id == clip_at(project, "V2", 31000).id
+    command.undo()
+    assert sequence_of(project).to_dict() == before
+
+
+def test_picture_drop_fork_checkout_and_immediate_save(tmp_path):
+    from twobyteasr.projects.studio_project import save_project, load_project
+    from twobyteasr.studio.history_drawer_ui import HistoryStack, journal
+    page = QWidget()
+    project = page.project = project_with_pool(tmp_path)
+    stack = page.undo_stack = HistoryStack(page)
+    photo = result(tmp_path / "card.png", 5000, width=200, height=100)
+    stack.push(PlacedMediaDropCommand(project, [photo], 14000, new_track_index=3))
+    first = journal(project)["head"]
+    stack.undo()
+    stack.push(PlacedMediaDropCommand(project, [photo], 18000, new_track_index=3))
+    second = journal(project)["head"]
+    assert stack.checkout(first)
+    assert clip_at(project, "V4", 14000).timeline_out_ms == 19000
+    saved = save_project(project, tmp_path / "branch.2byteproj")
+    page.project = load_project(saved)
+    stack.clear()
+    assert stack.checkout(second)
+    assert clip_at(page.project, "V4", 18000).timeline_out_ms == 23000
+    stack.undo()
+    assert clip_at(page.project, "V4", 14000).timeline_out_ms == 19000
+    page.close()
+
+
+def test_pool_import_keeps_published_caption_rows(tmp_path):
+    from twobyteasr.projects.document_read import published_root
+    from twobyteasr.projects.save_ownership import bind_studio_reader
+    from twobyteasr.projects.studio_project import save_project, load_project
+    from twobyteasr.timeline.studio_caption_timeline import ensure_independent_captions
+    from twobyteasr.timeline.studio_media_commands import media_pool_import_command
+    original = project_with_pool(tmp_path)
+    original.cues = [StudioCue(f"cue{i}", i*250, i*250+150, "测试") for i in range(100)]
+    ensure_independent_captions(original)
+    project = load_project(save_project(original, tmp_path / 'managed.2byteproj'))
+    bind_studio_reader(project)
+    root = published_root(project)
+    assert root is not None
+    command = media_pool_import_command(project, lambda p: add_media_asset(
+        p, tmp_path / "card.png", duration_ms=5000, materialize_audio=False))
+    command.redo()
+    assert published_root(project) is root
+    command.undo()
+    assert published_root(project) is root

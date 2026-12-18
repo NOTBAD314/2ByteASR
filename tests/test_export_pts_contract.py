@@ -23,8 +23,15 @@ def test_cfr_fractional_frames_eof_and_duration(fps,tmp_path):
             _,receipt=decoder.read(index.last+index.interval)
             assert receipt['frame_pts']==index.pts[-1]
         assert receipt['request_id']==6
-        with pytest.raises(ExportMediaError,match='FRAME_REQUEST'):
-            decoder.read(index.last+index.interval*3)
+        # The container clock can exceed the video stream. Hold its final
+        # decoded picture, without silently shifting the recorded request.
+        tail = index.last + index.interval * 3
+        (_, _, held), receipt = decoder.read(tail)
+        assert held == pixels and receipt['frame_pts'] == index.pts[-1]
+        assert receipt['state'] == 'FRAME' and receipt['boundary_clamped']
+        assert receipt['source_ms'] == pytest.approx(float(tail) * 1000)
+        with pytest.raises(ExportMediaError, match='FRAME_REQUEST'):
+            decoder.read(float('nan'))
     finally:decoder.close()
     fresh = SequentialExportDecoder(index)
     try:

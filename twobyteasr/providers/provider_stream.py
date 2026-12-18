@@ -93,9 +93,73 @@ def _tool_arguments(calls, tool_name):
     return ''.join(text)
 
 
-def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool_name=None):
+class _NativeCalls:
+    """Only for Bunny chat, separate from single-function strict output."""
+
+    def __init__(self):
+        self.calls = {}
+        self.traces = []
+        self.length = 0
+
+    def add(self, pieces, *, whole=False):
+        if not isinstance(pieces, list):
+            raise StreamProtocolError('工具片段必须为数组')
+        for position, piece in enumerate(pieces):
+            if not isinstance(piece, dict) or piece.get('type') not in ('function', None):
+                raise StreamProtocolError('无效的工具类型')
+            index = piece.get('index', position if whole else None)
+            if type(index) is not int or not 0 <= index < 4:
+                # A fifth call in one round is the model's slip, not a broken stream: the chat asks again.
+                raise StreamProtocolError('一轮只能有一到四个工具调用', 'bad_tool_call')
+            fn = piece.get('function')
+            if not isinstance(fn, dict):
+                raise StreamProtocolError('工具片段缺少 function')
+            part = self.calls.setdefault(index, dict(arguments=[]))
+            for key, value in (('name', fn.get('name')), ('id', piece.get('id')), ('type', piece.get('type'))):
+                if value is None or value == '':
+                    continue
+                if not isinstance(value, str) or not value.strip() or part.get(key, value) != value:
+                    raise StreamProtocolError('同一工具编号的身份冲突', 'conflicting_final')
+                part[key] = value
+            arg = fn.get('arguments')
+            if arg is not None:
+                if not isinstance(arg, str):
+                    raise StreamProtocolError('工具参数片段必须为字符串')
+                self.length += len(arg)
+                if self.length > 1024 * 1024:
+                    raise StreamProtocolError('工具参数过大', 'response_too_large')
+                part['arguments'].append(arg)
+
+    def finish(self, reason, content):
+        result = {}
+        if self.traces:
+            result['reasoning_content'] = ''.join(self.traces)
+        if not self.calls and reason == 'stop':
+            return result
+        if not self.calls or reason != 'tool_calls':
+            raise StreamProtocolError('工具调用缺少完整终态', 'structured_output_truncated')
+        ids, calls = set(), []
+        for index in range(len(self.calls)):
+            part = self.calls.get(index, {})
+            if (not part.get('id') or part['id'] in ids or not part.get('name')
+                    or part.get('type') != 'function'):
+                raise StreamProtocolError('工具编号、名称或标识缺失或重复')
+            ids.add(part['id'])
+            arguments = ''.join(part['arguments'])
+            try:
+                if not isinstance(json.loads(arguments), dict):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise StreamProtocolError('工具参数没有形成完整对象', 'bad_tool_call') from None
+            calls.append(dict(id=part['id'], type='function', function=dict(name=part['name'], arguments=arguments)))
+        result.update(tool_calls=calls, content=content)
+        return result
+
+
+def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool_name=None, *, native_reply=None):
     """``tool_name``: the answer arrives as that strict function's arguments (strict_tool_output)."""
-    finals = {'stop', 'tool_calls'} if tool_name else {'stop'}
+    native = _NativeCalls() if native_reply is not None and not tool_name else None
+    finals = {'stop', 'tool_calls'} if tool_name or native else {'stop'}
     parts = []
     finish = None
     done = False
@@ -144,7 +208,11 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool
             raise StreamProtocolError('SSE delta必须为对象')
         if delta.get('refusal'):
             raise StreamProtocolError('Provider拒绝生成业务正文', 'provider_refusal')
-        if delta.get('tool_calls') and not tool_name:
+        if native and delta.get('tool_calls') is not None:
+            if finish is not None and delta['tool_calls']:
+                raise StreamProtocolError('终态之后仍有工具参数', 'conflicting_final')
+            native.add(delta['tool_calls'])
+        elif delta.get('tool_calls') and not tool_name:
             raise StreamProtocolError('主题请求返回工具调用，缺少最终正文', 'provider_tool_request')
         for field in ('content', 'reasoning_content', 'reasoning'):
             if delta.get(field) is not None and not isinstance(delta[field], str):
@@ -166,7 +234,10 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool
         if reasoning:
             thinking = True
             diagnostics['reasoning_chars'] = diagnostics.get('reasoning_chars', 0) + len(reasoning)
-            emit('thinking', reasoning)
+            if native:
+                native.traces.append(reasoning)
+            else:
+                emit('thinking', reasoning)
         if text:
             if thinking:
                 emit('thinking_end', '')
@@ -189,11 +260,16 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool
     if not done or finish not in finals:
         raise StreamProtocolError('Provider连接结束但未收到完整终态', 'structured_output_truncated')
     body = ''.join(parts)
+    reply = native.finish(finish, body or None) if native else None
+    if reply and reply.get('tool_calls'):
+        body = '[tool_calls]'
     if not body.strip():
         diagnostics['body_empty'] = True
         raise StreamProtocolError('Provider已结束但没有正文', 'reasoning_only' if diagnostics.get('reasoning_chars') else 'provider_no_body')
     diagnostics.update(completed=True, body_empty=False, content_sha256=hashlib.sha256(body.encode('utf-8')).hexdigest())
     emit('final', '')
+    if reply:
+        native_reply.update(reply)
     return body
 
 
@@ -316,7 +392,7 @@ from .usage_ledger import tracked_diagnostics, dispatch
 
 
 @tracked_diagnostics('diagnostics')
-def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=None, *, protocol='chat', total_deadline=None, input_budget=None, tool_name=None):
+def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=None, *, protocol='chat', total_deadline=None, input_budget=None, tool_name=None, native_reply=None):
     """One cancellable request; never retries a partially received response."""
     import requests
     # Match requests' JSON encoding at the final transport boundary. Only
@@ -338,6 +414,7 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
             error=StreamProtocolError('最终序列化请求体超过本操作字节限额；请求未发送。','request_too_large')
             error.report=input_budget
             raise error
+    staged = {} if protocol == 'chat' and native_reply is not None and not tool_name else None
     events = queue.Queue(maxsize=128)
     stop = threading.Event()
     holder = {}
@@ -451,7 +528,7 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                         raise StreamProtocolError('单候选请求收到多个choice', 'conflicting_final')
                     else:
                         choice = choices[0]
-                        content = choice['message']['content']
+                        content = choice['message'].get('content')
                         reason = choice['finish_reason']
                         if tool_name:
                             content = _tool_arguments(choice['message'].get('tool_calls') or [], tool_name)
@@ -459,8 +536,17 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                         from .reasoning_adapter import has_reasoning
                         diagnostics['reasoning_content_present'] = has_reasoning(choice['message'])
                         reasoning = choice['message'].get('reasoning_content') or choice['message'].get('reasoning')
-                        if isinstance(reasoning,str) and reasoning:send('thinking',reasoning)
-                        public_summary = choice['message'].get('reasoning_summary')
+                        if staged is not None:
+                            if choice['message'].get('refusal'):
+                                raise StreamProtocolError('Provider拒绝生成业务正文', 'provider_refusal')
+                            native = _NativeCalls()
+                            if isinstance(reasoning, str) and reasoning:
+                                native.traces.append(reasoning)
+                            native.add(choice['message'].get('tool_calls') or [], whole=True)
+                            staged.update(native.finish(reason, content))
+                        elif isinstance(reasoning,str) and reasoning:
+                            send('thinking',reasoning)
+                        public_summary = choice['message'].get('reasoning_summary') if staged is None else None
                         if isinstance(public_summary,str) and public_summary:send('reasoning_summary',public_summary)
                         if isinstance(packet.get('model'),str):diagnostics['response_model']=packet['model']
                         usage=packet.get('usage') or {}
@@ -474,19 +560,25 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                         raise
                     raise StreamProtocolError('Provider返回无效的JSON协议对象') from None
                 diagnostics.update(protocol=f'{protocol if protocol in ("responses", "anthropic") else "chat_completions"}_json', finish_reason=reason, request_id=packet.get('id'), content_chars=len(content) if isinstance(content, str) else 0)
-                if reason != 'stop':
+                if staged and staged.get('tool_calls'):
+                    if content:
+                        send('delta', content)
+                    content = '[tool_calls]'
+                elif reason != 'stop':
                     raise StreamProtocolError(f'Provider未完整生成正文（finish_reason={reason}）', 'structured_output_truncated' if reason == 'length' else 'provider_terminal_error')
                 if not isinstance(content, str) or not content.strip():
                     raise StreamProtocolError('Provider没有字符串正文', 'provider_no_body')
                 diagnostics.update(completed=True, body_empty=False, content_sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
-                send('delta', content)
+                if not (staged and staged.get('tool_calls')):
+                    send('delta', content)
             else:
                 if protocol == 'anthropic':
                     from .anthropic_messages import messages_body as parser
                 else:
                     parser = responses_body if protocol == 'responses' else chat_body
-                if parser is chat_body and tool_name:
-                    content = chat_body(chunks(1024), diagnostics, send, stop.is_set, tool_name=tool_name)
+                if parser is chat_body and (tool_name or staged is not None):
+                    content = chat_body(chunks(1024), diagnostics, send, stop.is_set,
+                                        tool_name=tool_name, native_reply=staged)
                 else:
                     content = parser(chunks(1024), diagnostics, send, stop.is_set)
             send('complete', content)
@@ -511,6 +603,10 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
             if kind == 'error':
                 raise value
             if kind == 'complete':
+                if staged:
+                    if cancel_check and cancel_check():
+                        raise StreamProtocolError('流式请求已取消', 'cancelled')
+                    native_reply.update(staged)
                 return value
             emit(kind, value)
     finally:

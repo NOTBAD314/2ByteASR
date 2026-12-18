@@ -262,6 +262,48 @@ class StudioPlaybackFlowMixin:
         self.video._eof_reached = True
         self._sync_play_button(True)
 
+    def _stop_current_cue_loop(self, reason, *, target_ms=None):
+        if not getattr(self, '_loop_enabled', False):
+            return
+        region = self._loop_region_ms
+        self._loop_enabled = False
+        self._loop_region_ms = None
+        self._loop_cue_id = ''
+        self._cue_loop_entered = False
+        button = getattr(self, 'loop_cue_button', None)
+        if button is not None:
+            button.setChecked(False)
+        self._studio_trace('CUE_LOOP_STOPPED', reason=reason, target_ms=target_ms, region_ms=region)
+
+    def _exit_cue_loop_for_navigation(self, target_ms):
+        region = getattr(self, '_loop_region_ms', None)
+        if region and not region[0] <= target_ms < region[1]:
+            self._stop_current_cue_loop('navigate_outside', target_ms=target_ms)
+
+    def _restart_cue_loop_at(self, milliseconds, *, resume=False):
+        # Only real, advancing project-time playback owns a loop boundary.
+        # Seek feedback, scrubbing, pause and stale decoder events do not.
+        region = getattr(self, '_loop_region_ms', None)
+        if (not getattr(self, '_loop_enabled', False) or not region
+                or self.video._paused or getattr(self, '_timeline_scrub_active', False)
+                or getattr(self, '_dispatching_project_seek', False)
+                or getattr(self.video, '_seek_hold_active', False)
+                or getattr(self.video, '_seek_hold_entering', False)
+                or getattr(getattr(self.video, '_playback_clock', None), 'exact_seek_pending', False)
+                or getattr(getattr(self, '_caption_seek_preparation', None), 'pending', None) is not None):
+            return False
+        if milliseconds < region[1]:
+            self._cue_loop_entered = milliseconds >= region[0]
+            return False
+        if not getattr(self, '_cue_loop_entered', False):
+            return False  # A stale position on the far side cannot start a loop.
+        self._cue_loop_entered = False
+        self._studio_trace('CUE_LOOP_WRAP', boundary_ms=int(milliseconds), region_ms=region)
+        self._seek(region[0] / 1000.0)
+        if resume:
+            self.video.set_paused(False)
+        return True
+
     def _advance_project_boundary(self, boundary_ms):
         end = timeline_duration_ms(self.project)
         point = min(end, max(0, int(boundary_ms)))
@@ -276,9 +318,8 @@ class StudioPlaybackFlowMixin:
                     self.video.set_paused(False)
                 finally:
                     self._review_seeking = False
-        elif self._loop_enabled and self._loop_region_ms and point >= self._loop_region_ms[1]:
-            self._seek(self._loop_region_ms[0] / 1000.0)
-            self.video.set_paused(False)
+        elif self._restart_cue_loop_at(point, resume=True):
+            return
         elif point < end:
             self._seek(point / 1000.0, cut_jump=True)
             self.video.set_paused(False)
@@ -317,6 +358,14 @@ class StudioPlaybackFlowMixin:
         active = getattr(self, '_active_video_preview_clip_id', '')
         clip = next((c for t in self.project.video_tracks for c in t.clips if c.id == active), None)
         boundary = clip.timeline_out_ms if clip else timeline_duration_ms(self.project)
+        # A held outgoing frame can report EOF after the actual edit. Never
+        # rewind a running project clock to that edit or skip its next clip.
+        if clip is not None:
+            from ..playback.playback_plan import playback_plan
+            window = playback_plan(self.project).window_clips.get(clip.id)
+            if window is not None:
+                point = int(self.timeline.playhead_ms)
+                boundary = max(boundary, min(point, window.timeline_out_ms))
         self._advance_project_boundary(boundary)
         return True
 
@@ -523,6 +572,8 @@ class StudioPlaybackFlowMixin:
             if clock is not None and not self.video._paused:
                 self._arm_predicted_cut_jump(sequence, mapped, milliseconds)
             milliseconds = mapped.timeline_ms
+        if not defer_follow and self._restart_cue_loop_at(milliseconds):
+            return
         self._apply_project_playhead(milliseconds, defer_follow=defer_follow)
 
     def _corrective_seek_allowed(self, target_ms: int) -> bool:
@@ -619,7 +670,7 @@ class StudioPlaybackFlowMixin:
             return
         from ..playback.playback_plan import playback_plan
         duration = playback_plan(self.project).duration_ms if self.project else 0
-        if duration and milliseconds >= duration and not self.video._paused and not self._loop_enabled:
+        if duration and milliseconds >= duration and not self.video._paused:
             milliseconds = duration
             self._finish_project_playback()
         # Queue the cursor's minimal damage before caption/list work. This
@@ -679,9 +730,6 @@ class StudioPlaybackFlowMixin:
         if not (getattr(getattr(self, '_caption_scene', None), 'active', False)
                 and callable(present_scene) and present_scene()):
             self.ensure_active_subtitle_renderer(reason="seek_playhead" if deferred_follow else "playhead")
-        if self._loop_enabled and self._loop_region_ms and milliseconds >= self._loop_region_ms[1]:
-            self._seek(self._loop_region_ms[0] / 1000.0)
-            return
         # Follow moves only the timeline's view. A focused field elsewhere
         # (字号, the timecode box, the AI prompt) used to switch it off
         # (2026-10-27, user: follow is on but does nothing); only the
@@ -866,11 +914,8 @@ class StudioPlaybackFlowMixin:
         if self.project is not None and runtime is None:
             runtime = session.runtime = state_for(self.project)
         candidates = runtime.cues_at(milliseconds) if runtime is not None else ()
-        candidates = [
-            cue for cue in candidates
-            if self._subtitle_track_visibility.get(cue.speaker_id, True)
-            and cue.speaker_id not in getattr(self.timeline, "hidden_speakers", set())
-        ]
+        from ..subtitle_rules.display_continuity import visible_display_cues
+        candidates = visible_display_cues(self.project, candidates) if self.project is not None else ()
         ids = frozenset(cue.id for cue in candidates)
         previous = self._cue_lookup.get(session.active_cue_id)
         active = next((cue for cue in candidates if previous and cue.speaker_id == previous.speaker_id), None)
@@ -917,10 +962,19 @@ class StudioPlaybackFlowMixin:
         and picture on one anchor still applies.
         """
         cut_preview = getattr(self, '_cut_preview', None)
+        if getattr(cut_preview, 'pending_start', None) is not None:
+            cut_preview.pending_start = None
+            self._sync_play_button(True)
         if hasattr(cut_preview, 'request_play') and cut_preview.session is not None:
             cut_preview.abandon()
         transport_of(self).cancel_cut()
-        seconds = self.timeline._bounded_time_ms(round(seconds * 1000)) / 1000.0
+        target_ms = self.timeline._bounded_time_ms(round(seconds * 1000))
+        seconds = target_ms / 1000.0
+        if not cut_jump and accurate and getattr(self, '_loop_enabled', False):
+            self._cue_loop_entered = False
+            # Retire the loop on committed navigation only. An intermediate
+            # scrub sample can leave the range and then end back inside it.
+            self._exit_cue_loop_for_navigation(target_ms)
         # 2026-12-10: an edit or its undo seeks again, paused, to the time already shown, to show the new
         # frame. That is not navigation: the view stays where the user left it (with 播放头居中 it was
         # centred on the playhead by force, "the view starts at -14 s"). A ruler click paints the playhead
@@ -1192,11 +1246,8 @@ class StudioPlaybackFlowMixin:
             cue for cue in project.cues
             if cue.start_ms <= target_ms < cue.end_ms
         ]
-        candidates = [
-            cue for cue in candidates
-            if self._subtitle_track_visibility.get(cue.speaker_id, True)
-            and cue.speaker_id not in getattr(self.timeline, "hidden_speakers", set())
-        ]
+        from ..subtitle_rules.display_continuity import visible_display_cues
+        candidates = visible_display_cues(project, candidates)
         selected = next(
             (cue for cue in candidates if cue.id == self.selected_cue_id), None
         )
@@ -1277,6 +1328,8 @@ class StudioPlaybackFlowMixin:
                 self._show_video_error("播放器已停止且自动恢复失败，请重新打开工程。")
             return
         try:
+            if getattr(self, '_loop_enabled', False) and self.video._paused:
+                self._exit_cue_loop_for_navigation(int(self.timeline.playhead_ms))
             duration = timeline_duration_ms(self.project) if self.project else 0
             if self.video.at_eof and duration and int(self.timeline.playhead_ms) >= duration - 1:
                 # Timeline 0, not source 0: a head-trimmed sequence must
@@ -1291,6 +1344,13 @@ class StudioPlaybackFlowMixin:
             paused = bool(self.video.playback_position_snapshot().paused)
             cut = getattr(self, '_cut_preview', None)
             if paused and cut is not None:
+                if getattr(cut, 'pending_start', None) is not None:
+                    cut.pending_start = None
+                    self._sync_play_button(True)
+                    return
+                if getattr(cut, 'wait_for_edit_list', lambda: False)():
+                    self._sync_play_button(False)
+                    return
                 point = int(self.timeline.playhead_ms)
                 if hasattr(cut, 'request_play'):
                     if cut.request_play(point):
@@ -1402,6 +1462,13 @@ class StudioPlaybackFlowMixin:
     def _playback_buffers_ready(self, *, include_seek=True, include_audio=True, include_overlays=True) -> bool:
         seek=getattr(self,'_caption_seek_preparation',None)
         if include_seek and seek is not None and seek.pending is not None:return False
+        if include_seek and getattr(self, '_playback_mode', '') == 'cut_preview':
+            # The new file may still be opening when the first PCM is ready.
+            # Starting the sink then permanently advances sound by the load time.
+            from ..playback.frame_readiness import video_frame_witness
+            if (getattr(self.video.controller, 'observed_frame', None) and
+                    not video_frame_witness(self.video, settling_seek=True)['ready']):
+                return False
         if include_audio and not getattr(self, '_silent_preview_selected', False) and not self.audio_engine.ready_for_playback():
             return False
         if not include_overlays:return True
@@ -1421,6 +1488,12 @@ class StudioPlaybackFlowMixin:
         return True
 
     def _audio_output_state_changed(self, state):
+        if isinstance(state, dict) and state.get('state') == 'PROJECT_PCM_REFUSED':
+            cut = getattr(self, '_cut_preview', None)
+            if cut is not None and cut.bound and state.get('source_path') == cut.bound[2]:
+                cut.refused_audio_path = cut.bound[2]
+                self._sync_video_compositor(int(self.timeline.playhead_ms))
+            return
         self.video._advance_buffered_play()
         readiness = self.audio_engine.playback_readiness()
         failed = readiness.failed
@@ -1624,6 +1697,8 @@ class StudioPlaybackFlowMixin:
         compositor = getattr(self, "video_compositor", None)
         if compositor is not None:
             compositor.set_preview_scale(scale)
+            if remember and getattr(self, 'project', None) is not None and self.video._paused:
+                self._sync_video_compositor(int(self.timeline.playhead_ms))
         if remember:
             QSettings("2ByteASR", "2ByteASR").setValue("studio/preview_scale", scale)
 
@@ -1636,7 +1711,12 @@ class StudioPlaybackFlowMixin:
         try:
             resume = bool(resume_playback and self.video.controller and not getattr(self.video, "_paused", True))
             if resume:
-                self.video.set_paused(True)
+                # A speed change immediately resumes. Do not issue a second
+                # exact seek to align the transient paused frame.
+                if getattr(self, '_playback_mode', '') == 'cut_preview':
+                    self.video.set_paused(True, align_position=False)
+                else:
+                    self.video.set_paused(True)
             self._shuttle_speed = float(value)  # compatibility: effective transport rate
             if hasattr(self, "speed_box"):
                 index = self.speed_box.findData(float(value))
@@ -1670,6 +1750,9 @@ class StudioPlaybackFlowMixin:
             self._reverse_timer = reverse_timer
         reverse_timer.stop()
         try:
+            cut = getattr(self, '_cut_preview', None)
+            if direction <= 0 and getattr(cut, 'pending_start', None) is not None:
+                cut.pending_start = None
             if direction < 0:
                 self.video.set_paused(True)
                 self._sync_play_button(True)
@@ -1683,6 +1766,12 @@ class StudioPlaybackFlowMixin:
                 speed = 1.0 if current not in (1.0, 2.0, 4.0) else current * 2.0
                 self._shuttle_rate = min(8.0, speed)
                 self._apply_transport_rate(self._shuttle_rate)
+                if self.video._paused and getattr(cut, 'automatic', False) and cut.bound is None:
+                    # L from a paused source uses the same edit-list binding
+                    # as Space. Repeated L while preparing only changes speed.
+                    if getattr(cut, 'pending_start', None) is None:
+                        self._toggle_playback()
+                    return
                 self.video.set_paused(False)
                 self._sync_play_button(False)
         except RuntimeError as exc:

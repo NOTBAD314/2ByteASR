@@ -19,7 +19,19 @@ def _boxes(file, start, end):
 
 
 def regular_video_samples(path, byte_size, rate, frames):
-    """One video track, constant sample duration and a gapless presentation grid."""
+    """Strict grid for effect routes which do not resample timestamps."""
+    return sample_grid(path, byte_size, rate, frames) is not None
+
+
+def sample_grid(path, byte_size, rate, frames, *, recording=False):
+    """Return sorted presentation ticks relative to the first displayed sample.
+
+    Validate table bounds and total run lengths before expanding. Bound working
+    memory by samples (over 18 hours at 60 Hz), independently of B-frame runs.
+    """
+    import numpy as np
+    if not rate or not 0 < frames <= min(byte_size, 4_000_000):
+        return None
     try:
         with open(path,'rb') as file:
             def children(parent, kind):
@@ -39,45 +51,58 @@ def regular_video_samples(path, byte_size, rate, frames):
                 elst,_=one(edts,b'elst')
                 file.seek(elst)
                 version=file.read(4)[0]
-                if struct.unpack('>I',file.read(4))[0]!=1 or version not in (0,1):
-                    return False
-                span=20 if version else 12
-                entry=file.read(span)
-                if len(entry)!=span or entry[-4:]!=struct.pack('>hh',1,0):
-                    return False
+                edits, = struct.unpack('>I',file.read(4))
+                if edits not in ((1,2) if recording else (1,)) or version not in (0,1):
+                    return None
+                for i in range(edits):
+                    fmt = '>Qqhh' if version else '>Iihh'
+                    _, media, speed, frac = struct.unpack(fmt,file.read(struct.calcsize(fmt)))
+                    if (speed,frac) != (1,0) or (media != -1 if i+1 < edits else media < 0):
+                        return None
             mdhd,_ = one(mdia,b'mdhd')
             file.seek(mdhd)
             version=file.read(1)
             file.seek(mdhd+(20 if version==b'\x01' else 12))
             timescale, = struct.unpack('>I',file.read(4))
             stbl = one(one(mdia,b'minf'),b'stbl')
-            begin,end = one(stbl,b'stts')
-            if end-begin!=16:
-                return False
-            file.seek(begin+4)
-            entries,count,delta=struct.unpack('>III',file.read(12))
-            if entries!=1 or count!=frames or delta*rate!=timescale:
-                return False
+            def expand(box, composition=False):
+                begin,end = box
+                file.seek(begin)
+                version, runs = struct.unpack('>II', file.read(8))
+                if (version not in ((0, 1<<24) if composition else (0,)) or
+                        not 0 < runs <= frames or end-begin != 8+8*runs):
+                    raise ValueError('invalid timing table')
+                data = np.frombuffer(file.read(8*runs), dtype='>u4').reshape(runs,2)
+                lengths = data[:,0].astype(np.int64)
+                if lengths.sum() != frames or not lengths.all():
+                    raise ValueError('invalid sample count')
+                values = data[:,1].view('>i4') if version else data[:,1]
+                if not composition and not values.all():
+                    raise ValueError('invalid duration')
+                return np.repeat(values.astype(np.int64), lengths)
+
+            if not timescale:
+                return None
+            duration = expand(one(stbl,b'stts'))
+            if not recording and (duration.min()!=duration.max() or int(duration[0])*rate!=timescale):
+                return None
+            pts = duration.cumsum() - duration
             ctts = children(stbl,b'ctts')
-            if not ctts:
-                return True
-            # An average frame rate cannot distinguish duplicate/hollow PTS.
-            # Composition offset runs only translate contiguous DTS intervals.
-            (begin,end), = ctts
-            file.seek(begin)
-            signed = file.read(4)[0] == 1
-            runs, = struct.unpack('>I',file.read(4))
-            if runs>100000 or 8+runs*8!=end-begin:
-                return False
-            spans=[]
-            index=0
-            for length,offset in struct.iter_unpack('>Ii' if signed else '>II',file.read(runs*8)):
-                if not length or offset % delta:
-                    return False
-                first=index+offset//delta
-                spans.append((first,first+length))
-                index+=length
-            spans.sort()
-            return index==frames and all(a[1]==b[0] for a,b in zip(spans,spans[1:]))
-    except (OSError,ValueError,struct.error,IndexError,ZeroDivisionError):
-        return False
+            if ctts:
+                table, = ctts
+                pts += expand(table, True)
+                pts.sort()
+            pts -= pts[0]
+            gaps = np.diff(pts)
+            if not recording:
+                if np.any(gaps != duration[0]):
+                    return None
+            else:
+                # Real gaps and duplicate PTS are not encoder rounding noise.
+                period = timescale / float(rate)
+                if np.any(gaps < period*.5) or np.any(gaps > period*1.5):
+                    return None
+            pts.flags.writeable = False
+            return timescale, pts
+    except (OSError,ValueError,struct.error,IndexError,ZeroDivisionError,OverflowError):
+        return None

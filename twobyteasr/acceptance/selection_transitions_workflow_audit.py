@@ -176,7 +176,7 @@ def start(window,output):
             vr=next(rect for item,rect in t._transition_rects() if item['id']==first_id)
             QTest.mouseClick(t,Qt.LeftButton,Qt.NoModifier,vr.center().toPoint());yield .2
             self.check('transition selection opens parameter inspector',page.transition_properties.isVisible() and t.selected_transition_id==first_id)
-            edit=page.transition_duration;edit.setFocus();QTest.keyClick(edit,Qt.Key_A,Qt.ControlModifier);QTest.keyClicks(edit,'600');QTest.keyClick(edit,Qt.Key_Return);yield .3
+            strip=page.transition_length.strip;strip.setFocus();QTest.keyClick(strip,Qt.Key_6);QTest.keyClicks(strip._editor,'00');QTest.keyClick(strip._editor,Qt.Key_Return);yield .3
             self.check('duration control commits real saved object',transition_records(p,'video')[0]['duration_ms']==600)
             self.shot('05-transition-properties')
             from ..i18n import translate

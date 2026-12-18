@@ -690,6 +690,7 @@ class _Decoder:
         self.error = None
         self.thread = threading.Thread(target=self._run, name='cuda-effect-decode', daemon=True)
         self.thread.start()
+        self.eof = False
         self.current = self.future = None
 
     def _run(self):
@@ -716,6 +717,8 @@ class _Decoder:
 
     def _next(self):
         from queue import Empty
+        if self.eof:
+            return None
         while True:
             if self.cancelled and self.cancelled():
                 raise InterruptedError('已取消画面合成')
@@ -723,7 +726,8 @@ class _Decoder:
                 frame = self.queue.get(timeout=.2)
             except Empty:
                 continue
-            if frame is None and self.error is not None:
+            self.eof = frame is None
+            if self.eof and self.error is not None:
                 raise self.error
             return frame
 
@@ -1147,8 +1151,12 @@ def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, prog
             openers = [threading.Thread(target=lane.open_decoder, args=(halted,), daemon=True) for lane in runs]
             for opener in openers:
                 opener.start()
-            for opener in openers:
-                opener.join()
+            try:
+                if hasattr(lane_type, 'prepare_assets'):
+                    lane_type.prepare_assets(pump, halted)
+            finally:
+                for opener in openers:
+                    opener.join()
             for lane in runs:
                 if lane.failure:
                     raise lane.failure[0]
@@ -1183,10 +1191,12 @@ def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, prog
         return stats
     finally:
         stop.set()
-        for lane in runs:
-            lane.close()
-        gc.collect()        # the encoders and their frames let go of the pools before they are freed
-        pump.close()
+        from contextlib import ExitStack
+        with ExitStack() as cleanup:
+            cleanup.callback(pump.close)
+            cleanup.callback(gc.collect)  # release references before freeing the pools
+            for lane in reversed(runs):
+                cleanup.callback(lane.close)
 
 
 def _compose(lanes, halted, dump):
@@ -1234,7 +1244,7 @@ def prepared(ffmpeg, job, graph, spec, folder, cancelled=None, progress=None):
 
     def feed(stdin):
         try:
-            info['stats'] = pump_frames(spec, job, captions, stdin, folder, lanes=lane_count(spec),
+            info['stats'] = pump_frames(spec, job, captions, stdin, folder, lanes=spec.get('retry_lanes') or lane_count(spec),
                                         cancelled=cancelled, progress=progress, warming=warming)
         except BaseException as error:
             errors.append(error)
@@ -1295,19 +1305,39 @@ def attempt(ffmpeg_path, job, graph, *, progress=None, cancelled=None, trace=Non
     output_dir = Path(job.output_path).resolve().parent
     output_dir.mkdir(parents=True, exist_ok=True)
     feed_errors = []
+    lanes = lane_count(spec)
+    source_changed = False
     try:
-        with tempfile.TemporaryDirectory(prefix='.cuda-effects-', dir=output_dir) as folder:
-            with prepared(ffmpeg_path, job, graph, spec, folder, cancelled, progress) as ready:
-                feed_errors = ready.export_context['cuda_effects_stream']['errors']
-                note_export('cuda_effects', dict(frames=spec['count'], masks=len(spec['masks']),
-                                                 captions=bool(job.ass_path), prepare_seconds=round(time.perf_counter() - began, 3)))
-                result = _run_render_attempt(ffmpeg_path, ready, progress=progress, cancelled=cancelled, trace=trace)
-                stats = ready.export_context['cuda_effects_stream'].get('stats') or {}
-                note_export('cuda_effects_done', {key: round(value, 3) for key, value in stats.items()})
-                job.completion_metadata['effects_route'] = dict(route='cuda')
-                if job.ass_path:
-                    job.completion_metadata['caption_route'] = dict(route='card')
-                return result
+        while True:
+            feed_errors = []
+            try:
+                with tempfile.TemporaryDirectory(prefix='.cuda-effects-', dir=output_dir) as folder:
+                    with prepared(ffmpeg_path, job, graph, spec, folder, cancelled, progress) as ready:
+                        feed_errors = ready.export_context['cuda_effects_stream']['errors']
+                        note_export('cuda_effects', dict(frames=spec['count'], masks=len(spec['masks']),
+                                                         captions=bool(job.ass_path), prepare_seconds=round(time.perf_counter() - began, 3)))
+                        result = _run_render_attempt(ffmpeg_path, ready, progress=progress, cancelled=cancelled, trace=trace)
+                        stats = ready.export_context['cuda_effects_stream'].get('stats') or {}
+                        note_export('cuda_effects_done', {key: round(value, 3) for key, value in stats.items()})
+                        job.completion_metadata['effects_route'] = dict(route='cuda')
+                        if job.ass_path:
+                            job.completion_metadata['caption_route'] = dict(route='card')
+                        return result
+            except Exception as failure:
+                from .parallel_video_export import session_exhausted
+                if (lanes <= 1 or spec['width'] * spec['height'] < 3840 * 2160
+                        or job.completion_metadata.get('published_monotonic') or (cancelled and cancelled())
+                        or isinstance(failure, (Unsupported, InterruptedError))
+                        or any(isinstance(e, (Unsupported, InterruptedError)) for e in feed_errors)
+                        or not any(session_exhausted(e) for e in [failure, *feed_errors])):
+                    raise
+                stat = Path(spec['path']).stat()
+                if (stat.st_size, stat.st_mtime_ns) != spec['identity']:
+                    source_changed = True
+                    raise RuntimeError('导出期间源媒体已改变，已停止发布') from failure
+                lanes -= 1
+                spec = dict(spec, retry_lanes=lanes)
+                note_export('parallel_retry', dict(segments=lanes, reason='CUDA device memory pressure'))
     except InterruptedError:
         raise
     except Unsupported as reason:
@@ -1316,7 +1346,7 @@ def attempt(ffmpeg_path, job, graph, *, progress=None, cancelled=None, trace=Non
     except BaseException as error:          # noqa: BLE001 - every other failure: the CPU route, unchanged
         if cancelled and cancelled():
             raise InterruptedError('render cancelled') from error
-        if isinstance(error, (KeyboardInterrupt, SystemExit)):
+        if source_changed or isinstance(error, (KeyboardInterrupt, SystemExit)):
             raise
         reason = next((e for e in feed_errors if isinstance(e, Unsupported)), None)
         if reason is not None:          # a frame this route does not draw (e.g. Qt's floating-point fetch)

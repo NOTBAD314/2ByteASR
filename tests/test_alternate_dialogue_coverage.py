@@ -4,7 +4,7 @@ from types import SimpleNamespace
 BASE=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(BASE))
 text=(BASE/'moss_firered_pipeline.py').read_text('utf8')
-names={'apply_alternate_dialogue_coverage','_note_unchecked_other_speakers','select_host_speakers','_dialogue_coverage_mode','_trustworthy_dialogue_text','_time_overlap','alternate_dialogue_coverage_signature'}
+names={'_alternate_bounds','apply_alternate_dialogue_coverage','_note_unchecked_other_speakers','select_host_speakers','_dialogue_coverage_mode','_trustworthy_dialogue_text','_time_overlap','alternate_dialogue_coverage_signature'}
 nodes=[n for n in ast.parse(text).body if isinstance(n,ast.FunctionDef) and n.name in names]
 constants={'_NON_SPEECH_ONLY_RE','MOSS_SPEAKER_PAD_SECONDS','MOSS_AUTO_MAX_HOST_SPEAKERS','MOSS_HOST_MIN_SPAN_RATIO','MOSS_HOST_MIN_ACTIVE_BIN_RATIO'}
 constant_nodes=[n for n in ast.parse(text).body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id in constants for t in n.targets)]
@@ -20,6 +20,28 @@ class Legacy:
     def record_run_event(self,e,**kw):self.events.append(dict(event=e,**kw))
     def add_review_item(self,*a,**kw):self.review.append((a,kw))
 class Guards(unittest.TestCase):
+    def test_actual_short_words_keep_exact_bounds(self):
+        import moss_firered_pipeline as pipeline
+        import subtitle_core as core
+        for mode in ('all_dialogue', 'host_priority', 'host_only'):
+            for end in (809.677, 809.697, 809.701):
+                with self.subTest(mode=mode, end=end):
+                    rows = [dict(start=809.658, end=end, text='看', speaker='D01')]
+                    *_, legacy, context = self.fixture(mode)
+                    segments = pipeline.build_alternate_primary_segments(rows, [], core, 'api')
+                    result = pipeline.apply_alternate_dialogue_coverage(
+                        segments, rows, [], [dict(start=809., end=810.)], 811., legacy, 'api', context)
+                    self.assertEqual(len(result), 1)
+                    self.assertEqual(result[0].end, end)
+                    result[0].end += .001
+                    with self.assertRaisesRegex(RuntimeError, '时间证据不一致'):
+                        pipeline.apply_alternate_dialogue_coverage(
+                            segments, rows, [], [], 811., legacy, 'api', context)
+
+    def test_repair_only_invalid_spans(self):
+        for end in (1., 0.):
+            self.assertEqual(ns['_alternate_bounds'](dict(start=1., end=end)), (1., 1.04))
+
     def fixture(self,mode='host_priority'):
         l=Legacy();context=SimpleNamespace(dialogue_coverage_mode=mode,expected_speakers=1,
             speaker_recovery={'candidates':['D01','D02']},asr_settings_snapshot={})
@@ -79,8 +101,9 @@ class Guards(unittest.TestCase):
         self.assertIn('primary_dependency.update(alternate_coverage_signature)',text)
         cached_stages=set()
         for node in ast.walk(ast.parse(text)):
-            if not (isinstance(node,ast.Call) and isinstance(node.func,ast.Attribute)
-                    and node.func.attr=='run_cached_stage' and node.args):
+            if not (isinstance(node, ast.Call) and node.args and (
+                    isinstance(node.func, ast.Attribute) and node.func.attr == 'run_cached_stage'
+                    or isinstance(node.func, ast.Name) and node.func.id == 'grouped_stage')):
                 continue
             signature=next((arg.value for arg in node.keywords if arg.arg=='extra_signature'),None)
             if (isinstance(signature,ast.Dict) and any(key is None and isinstance(value,ast.Name)

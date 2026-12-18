@@ -150,6 +150,9 @@ class StudioProjectController:
         )
         project.studio_state["project_name_origin"] = {"kind": "unnamed", "number": index - 1 if name != base else None}
         target = save_project(project, project_dir / f"{name}{PROJECT_SUFFIX}")
+        loading = getattr(page.window(), '_studio_loading_session', None)
+        if loading is not None:
+            loading.view.fresh_path = str(Path(target).resolve())
         page.open_project(target, skip_dirty_guard=True, on_ready=on_ready)
         if focus_clip_assistant and page.project is not None:
             page._open_clip_assistant()
@@ -670,6 +673,10 @@ class StudioProjectController:
                 from ..timeline.caption_source_receipts import recover_caption_sources
                 ensure_independent_captions(project)
                 recover_caption_sources(project)
+                from .caption_canvas import fit_design_canvas
+                if fit_design_canvas(project):
+                    page._studio_trace("CAPTION_CANVAS_FITTED", play_res=[project.render_settings["play_res_x"],
+                                                                         project.render_settings["play_res_y"]])
                 recovered_words = recover_caption_words(project, allow_realign=False)
                 # 2026-10-22: automatic speaker groups follow the current rule and
                 # the 「默认独立字幕轨」 preference (a cap the user picked is kept).
@@ -743,7 +750,6 @@ class StudioProjectController:
                 page._project_view_state = previous_view_state if self.session.project is not None else 'hub'
                 page._project_opening_path = ''
                 page._set_hub_toolbar_mode(self.session.project is None)
-                page.studio_empty.setEnabled(True)
                 page.hub_loading_label.hide()
                 return
             # Record the cause first: 2026-10-22 the process died natively in
@@ -752,7 +758,6 @@ class StudioProjectController:
             page._project_view_state = previous_view_state if self.session.project is not None else "hub"
             page._project_opening_path = ""
             page._set_hub_toolbar_mode(self.session.project is None)
-            page.studio_empty.setEnabled(True)
             page.hub_loading_label.hide()
             if disk_reload and async_recovery:
                 raise  # let the loading screen fail instead of declaring the old document ready
@@ -855,7 +860,6 @@ class StudioProjectController:
         from ..design.theme_scopes import prepare_steps
         yield from prepare_steps(page, branch=page.workspace_splitter)
         page._set_hub_toolbar_mode(False)
-        page.studio_empty.setEnabled(True)
         page.hub_loading_label.hide()
         yield from _gui_slice.checkpoint()
         page.studio_empty.hide()
@@ -865,6 +869,8 @@ class StudioProjectController:
             project.media.width,
             project.media.height,
         )
+        from ..studio import project_canvas
+        project_canvas.refresh(page)
         yield from _gui_slice.checkpoint()
         mark_hydration("project_assignment")
         # The rebuildable library index is merged and written on a worker
@@ -967,8 +973,8 @@ class StudioProjectController:
             # context_collapsed / cue_list_visible / context_visible keys are
             # still written (older readers) but no longer hide a panel on open;
             # 字幕列表 / 工具面板 hide them for the session.
-            page._set_major_panel_visible("cue_list", True)
-            page._set_major_panel_visible("context", True)
+            # 2026-12-16: unless the user has arranged the panels; then that arrangement comes back.
+            page.panel_layout.open_for_project()
             # Compatibility: deprecated editor_visible state is deliberately ignored.
             editor_fields = layout_state.get("editor_fields", {})
             if isinstance(editor_fields, dict):
@@ -1015,6 +1021,7 @@ class StudioProjectController:
             upper='upper_sizes' not in restored and not squeezed,
             timeline='workspace_sizes' not in restored,
         )
+        page.panel_layout.project_opened()
         from ..diagnostics.editor_diagnostics import record
         record('studio.layout.restored', reason='project_open', restored=sorted(restored),
                upper=page.upper_splitter.sizes(), workspace=page.workspace_splitter.sizes(),

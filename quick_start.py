@@ -411,21 +411,22 @@ def main() -> int:
     _startup_mark("EARLY_QT_READY")
     instance_guard = SingleInstanceGuard(SingleInstanceGuard.application_name(application_root()))
     _startup_mark("EARLY_INSTANCE_GUARD_CREATED")
-    if not instance_guard.acquire():
-        forwarded = (instance_guard.forward_browser(browser_request, timeout_ms=30000) if browser_request
-                     else instance_guard.forward(media_arguments, timeout_ms=30000))
-        _startup_mark("EARLY_INSTANCE_FORWARDED", acknowledged=bool(forwarded), media_count=len(media_arguments))
-        if forwarded:
-            if diagnostic_session is not None:
-                diagnostic_session.finish(clean=True)
-            return 0
-        # A crashed owner releases the OS mutex. A hung live owner is not safe to steal.
-        if not instance_guard.acquire():
-            _show_error("2ByteASR 暂时无法接收文件",
-                        "现有实例未确认接收。请稍后重试；如窗口无响应，请关闭该实例后重开。文件没有被修改。")
-            if diagnostic_session is not None:
-                diagnostic_session.finish(clean=False)
-            return 2
+    launch = instance_guard.route_launch(media_arguments, browser_request)
+    if launch != "owner":
+        _startup_mark("EARLY_INSTANCE_FORWARDED", acknowledged=launch == "forwarded",
+                      media_count=len(media_arguments), browser_link=browser_request is not None,
+                      outcome=launch)
+        clean = launch in {"forwarded", "duplicate_activation"}
+        if not clean:
+            if media_arguments or browser_request is not None:
+                _show_error("2ByteASR 暂时无法接收文件",
+                            "现有实例未确认接收。请稍后重试；如窗口无响应，请关闭该实例后重开。文件没有被修改。")
+            else:
+                _show_error("2ByteASR 无法启动",
+                            "无法建立应用的本地通信，请重试。若问题持续，请查看启动日志。")
+        if diagnostic_session is not None:
+            diagnostic_session.finish(clean=clean)
+        return 0 if clean else 2
     _startup_mark("EARLY_INSTANCE_OWNER")
     # 2026-11-19 (user: opening takes five seconds, it should be under one): Home as it was last
     # time is on screen from here on, while the imports and the main window are done

@@ -3,11 +3,11 @@ from bisect import bisect_right
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
-import math
 import time
 
 from .cuda_effect_route import Lane, Unsupported, pump_frames
 from .cuda_driver import Launch, Pointer
+from .static_caption_clock import aligned_clock, windows
 
 
 class StaticLane(Lane):
@@ -17,10 +17,16 @@ class StaticLane(Lane):
         from .cuda_effect_route import _Decoder
         try:
             spec = self.pump.spec
-            self.origin = spec['start'] + spec['offset']
-            self.decoder = _Decoder(spec['path'], self.origin + self.first / spec['rate'], halted)
+            self.halted = halted
+            self.windows = spec['source_windows']
+            self.window = self._window(self.first)
+            self.decoder = _Decoder(self.window.path, self.window.stamp(self.first), halted)
+            self.active_decoder = self.decoder
         except BaseException as error:
             self.failure.append(error)
+
+    def _window(self, index):
+        return self.windows[bisect_right(self.windows, index, key=lambda item: item.first)-1]
 
     def close(self):
         # An error in a sibling lane can interrupt _compose before wait().
@@ -28,38 +34,56 @@ class StaticLane(Lane):
             if self.stream and self.prepared is not None:
                 self.pump.driver.synchronize(self.stream)
         finally:
-            super().close()
+            active = getattr(self, 'active_decoder', None)
+            try:
+                if active and active is not self.decoder:
+                    active.close()
+            finally:
+                super().close()
 
     def _png(self, index):
-        import numpy as np
-        from PIL import Image
         spans = self.pump.captions['spans']
         pos = bisect_right(spans, index, key=lambda span: span[0]) - 1
         if pos < 0 or index >= spans[pos][1]:
             return 0
-        path = spans[pos][2]
-        cache = self.pump.caption_memory
-        if path not in cache:
+        return self.pump.caption_memory[spans[pos][2]]
+
+    @staticmethod
+    def prepare_assets(pump, halted):
+        """Batch the bounded set while NVDEC opens. One barrier before any lane reads it."""
+        import numpy as np
+        from PIL import Image
+        x, y, right, bottom = pump.captions['bounds']
+        for _, _, path in pump.captions['spans']:
+            if halted():
+                raise InterruptedError('render cancelled')
+            if path in pump.caption_memory:
+                continue
             with Image.open(path) as image:
-                x, y, right, bottom = self.pump.captions['bounds']
                 if image.size != (right-x, bottom-y):
                     raise ValueError('invalid caption dimensions')
-                pointer = self.pump.buffers.upload(np.asarray(image.convert('RGBA')))
-                # Pageable host copies can return after staging, before the
-                # default stream has filled the device buffer. Non-blocking
-                # lane streams must not see it until that copy is complete.
-                self.pump.driver.synchronize()
-                cache[path] = pointer
-        return cache[path]
+                pump.caption_memory[path] = pump.buffers.upload(np.asarray(image.convert('RGBA')))
+        pump.driver.synchronize()
 
     def submit_next(self):
         began = time.perf_counter()
         index, pump = self.next, self.pump
         spec = pump.spec
-        stamp = self.origin + index / spec['rate']
-        frame = self.decoder.at(stamp)
+        window = self._window(index)
+        stamp = window.stamp(index)
+        if window is not self.window:
+            # Decode through short forward gaps only on the same media.
+            if (window.path != self.window.path or
+                    not 0 < stamp - self.window.stamp(index-1) <= 1):
+                from .cuda_effect_route import _Decoder
+                if self.active_decoder is not self.decoder:
+                    self.active_decoder.close()
+                    self.active_decoder = self.decoder
+                self.active_decoder = _Decoder(window.path, stamp, self.halted)
+            self.window = window
+        frame = self.active_decoder.at(stamp)
         w, h = spec['width'], spec['height']
-        if (frame.pts * frame.time_base != stamp or frame.format.name != 'cuda'
+        if (frame.pts * frame.time_base != stamp + self.active_decoder.origin or frame.format.name != 'cuda'
                 or (frame.width, frame.height) != (w, h) or len(frame.planes) != 2):
             raise ValueError('unexpected NVDEC frame or presentation time')
         self.prepared = frame
@@ -94,13 +118,17 @@ def capacity(frames, pixels, png_bytes, requested, device, available):
     """Reserve device space for PNGs, decoder surfaces and each NVENC pool."""
     gib = 1024**3
     budget = device.get('free_vram_bytes', 0) - png_bytes - gib//2
-    slots = min(4, budget // max(gib//2, pixels*256), (available-gib)//max(gib//2, pixels*128))
+    # 48 NV12 outputs plus decoder surfaces, scratch and driver headroom.
+    # Keep the larger reserve on automatic jobs.
+    surface_bytes = 192 if requested and pixels >= 3840*2160 else 256
+    slots = min(4, budget // max(gib//2, pixels*surface_bytes), (available-gib)//max(gib//2, pixels*128))
     if slots < 1:
         raise Unsupported('memory')
     busy = (device.get('encoder_percent', 100) >= 75 or device.get('decoder_percent', 100) >= 85
-            or device.get('gpu_percent', 100) >= 90)
-    # 3600 frames (5070 Ti): 2/3/4 sessions took 3.80/4.55/4.14 s including startup.
-    desired = requested or (2 if frames >= 1200 else 1)
+            or (not requested and device.get('gpu_percent', 100) >= 90))
+    # Use four sessions only on long HD jobs with a large free pool.
+    long_hd = frames >= 54000 and pixels <= 1920*1080 and budget >= 8*gib
+    desired = requested or (4 if long_hd else 2 if frames >= 1200 else 1)
     return min(1 if busy else slots, desired, frames)
 
 
@@ -108,7 +136,6 @@ def plan(job, binary, sparse):
     import psutil
     import shutil
     from .gpu_caption_layers import enabled, MAX_STATES, CROP_FILTERS
-    from .native_frame_windows import candidate, _stream_shape
     from .parallel_video_export import requested_segments
     from .parallel_export_policy import temporary_space_estimate
     from .export_acceleration import device_observation
@@ -121,48 +148,37 @@ def plan(job, binary, sparse):
     if (job.composition_resolved or job.video_graph or job.edit_segments or job.preview_url
             or any(job.export_context.get(k) for k in ('raw_video_input', 'effect_stream', 'effects_prepared'))):
         raise Unsupported('geometry')
+    if (job.direct_video_graph or {}).get('_out_of_range_video_transition'):
+        # This interval used the FFmpeg timeline clock before seam pruning.
+        # Do not silently exchange its source-frame selection for the CUDA
+        # nearest-sample clock until their pixels and seam frames agree.
+        raise Unsupported('range_clock')
     if not sparse['spans'] or sparse['scenes'] > MAX_STATES:
         raise Unsupported('pictures')
     w, h = settings.width, settings.height
     start = Fraction(str(job.start_seconds or 0))
-    duration = Fraction(str(job.duration_seconds))
     rate = Fraction(str(settings.fps)).limit_denominator(100100)
-    offset = Fraction(0)
-    path = Path(job.media_path).resolve()
-    if job.direct_video_graph:
-        clips = [c for track in job.direct_video_graph['video_tracks'] for c in track['clips']]
-        if len(clips) != 1 or not clips[0].get('enabled', True):
-            raise Unsupported('cut')
-        spec = candidate(job, job.direct_video_graph, binary)
-        if (not spec or 'windows' in spec or spec.get('geometry') or spec.get('mask')
-                or spec.get('shader_gpu') or spec.get('static_grade')):
-            raise Unsupported('geometry')
-        path, offset = Path(spec['path']), spec['offset']
-    from .cuda_effect_route import _fixed_disk
-    if path.suffix.lower() not in ('.mp4', '.mov') or not _fixed_disk(path):
-        raise Unsupported('source')
-    stat = path.stat()
-    # Unlike the playback renderer, swscale uses 601 for untagged input
-    # and leaves the output matrix unspecified. Do not infer 709 from height.
-    shape = _stream_shape(str(path), stat.st_size, stat.st_mtime_ns, infer_matrix=False)
-    if (not shape or shape[:2] != (w, h) or shape[4] != rate or not shape[5]
-            or w%2 or h%2 or max(w,h)>4096 or ((start+offset)*rate).denominator != 1
-            or start+offset < 0 or start+offset+duration > shape[2]):
-        raise Unsupported('clock')
-    signature = (1, *shape[6][1:])
-    if signature[1] not in (1,2,5,6) or signature[3] not in (1,2,5,6,13):
-        raise Unsupported('source')
+    cuts = windows(job, binary, rate)
+    path = cuts[0].path
+    origins = [(c.first, c.stamp(c.first) - c.first/rate) for c in cuts]
+    offset = origins[0][1] - start
+    count = cuts[-1].last
+    signature = (1, *cuts[0].shape[6][1:])
     x,y,right,bottom = sparse['bounds']
     png_bytes = 4*(right-x)*(bottom-y)*sparse['scenes']
     if png_bytes > 768*1024**2 or not (0 <= x < right <= w and 0 <= y < bottom <= h):
         raise Unsupported('pictures')
     if shutil.disk_usage(Path(job.output_path).parent).free < temporary_space_estimate(job)['required_bytes']:
         raise Unsupported('disk')
-    count = math.ceil(duration*rate)
+    device = device_observation()
     workers = capacity(count, w*h, png_bytes, requested_segments(job),
-                       device_observation(), psutil.virtual_memory().available)
+                       device, psutil.virtual_memory().available)
+    from .export_run_log import note_export
+    note_export('static_cuda_capacity', dict(workers=workers, png_bytes=png_bytes,
+                free_vram=device.get('free_vram_bytes'), gpu=device.get('gpu_percent'),
+                encoder=device.get('encoder_percent'), decoder=device.get('decoder_percent')))
     return dict(width=w, height=h, rate=rate, start=start, offset=offset, count=count,
-                path=str(path), masks=[], color_signature=signature, workers=workers,
+                path=path, source_windows=cuts, origins=origins, masks=[], color_signature=signature, workers=workers,
                 kernels=('static_rgba','static_uv'), sparse=sparse)
 
 
@@ -172,11 +188,12 @@ def encode(job, spec, files, cancelled, report):
     import av
     from PySide6.QtGui import QImage
     w, h = spec['width'], spec['height']
+    from .export_preview import preview_enabled
     observer = job.preview_callback
     last = -1.
     def sample(index, lane, pointer):
         nonlocal last, observer
-        if not observer or lane.first or time.monotonic()-last < .25:
+        if not observer or lane.first or time.monotonic()-last < .5 or not preview_enabled(job):
             return
         last = time.monotonic()
         try:
@@ -184,8 +201,10 @@ def encode(job, spec, files, cancelled, report):
             lane.pump.driver.download(pointer, pixels)
             frame = av.VideoFrame.from_ndarray(pixels[:, :w].copy(), format='nv12')
             frame.colorspace = spec['color_signature'][1]
-            bgra = frame.to_ndarray(format='bgra')
-            image = QImage(bgra.data, w, h, bgra.strides[0], QImage.Format.Format_ARGB32).copy()
+            scale = min(1., 960 / max(w, h))
+            w_out, h_out = (max(2, round(x*scale/2)*2) for x in (w,h))
+            bgra = frame.reformat(width=w_out, height=h_out, format='bgra').to_ndarray()
+            image = QImage(bgra.data, w_out, h_out, bgra.strides[0], QImage.Format.Format_ARGB32).copy()
             observer(image, float(spec['start'] + index/spec['rate'])*1000, '已烧录字幕')
         except Exception as exc:
             from .export_run_log import note_export
@@ -198,7 +217,7 @@ def encode(job, spec, files, cancelled, report):
 
 def attempt(job, binary, sparse, encoder, width, height, fps, duration, progress, cancelled, trace):
     from .export_run_log import note_export
-    from .parallel_video_export import render_parallel_native, requested_segments
+    from .parallel_video_export import SourceChanged, render_parallel_native, requested_segments
     from .export_acceleration import advanced_selection
     settings = replace(job.settings, width=width, height=height, fps=fps, encoder=encoder)
     # The bundled CLI defaults to H.264 High. PyAV's NVENC defaults to Main.
@@ -216,8 +235,10 @@ def attempt(job, binary, sparse, encoder, width, height, fps, duration, progress
         job.completion_metadata.update(caption_route=dict(route='card', static=True, segments=workers),
                                        parallel_selection=decision, parallel_segments=workers)
         note_export('parallel_selection', decision)
-        return render_parallel_native(binary, ready, progress=progress, cancelled=cancelled, trace=trace)
-    except InterruptedError:
+        result = render_parallel_native(binary, ready, progress=progress, cancelled=cancelled, trace=trace)
+        job.completion_metadata.update(actual_encoder=encoder, actual_rate_control=settings.quality_mode)
+        return result
+    except (InterruptedError, SourceChanged):
         raise
     except Exception as exc:
         if job.completion_metadata.get('published_monotonic'):
@@ -225,12 +246,23 @@ def attempt(job, binary, sparse, encoder, width, height, fps, duration, progress
         if cancelled and cancelled():
             raise InterruptedError('render cancelled') from exc
         reason = exc.code if isinstance(exc, Unsupported) else 'static_failed'
-        detail = dict(reason=reason, error=str(exc)[:800])
+        condition = str(exc).removeprefix('clock: ') if reason == 'clock' else reason
+        detail = dict(reason=reason, condition=condition, error=str(exc)[:800])
+        job.completion_metadata['static_cuda_failure'] = detail
         note_export('static_cuda_failure', detail)
         if trace:
             trace('static_cuda_failure', detail)
-        if progress and reason == 'static_failed':
+        if sparse.get('path') and (reason == 'clock' or
+                (reason == 'static_failed' and ready.export_context.get('static_cuda'))):
+            ready.export_context.pop('static_cuda', None)
+            job.completion_metadata.pop('static_ffmpeg_failure', None)
+            from .static_caption_ffmpeg import attempt as ffmpeg_cuda
+            result = ffmpeg_cuda(ready, binary, sparse, progress, cancelled, trace)
+            if result is not None:
+                return result
+            condition = job.completion_metadata.get('static_ffmpeg_failure', {}).get('condition', condition)
+        if progress and condition == 'static_failed':
             progress({'notice': '显卡合成静态字幕失败，已改用原路线重新压制。', 'fallback': '1'})
         advanced_selection(job)
-        job.completion_metadata['caption_route'] = dict(route='cpu', reason=reason)
+        job.completion_metadata['caption_route'] = dict(route='cpu', reason=condition)
         return None

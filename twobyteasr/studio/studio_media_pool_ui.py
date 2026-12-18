@@ -49,29 +49,11 @@ from ..i18n import tr
 
 
 def generator_size(page):
-    """Use the working canvas. An opening still may only be a placeholder for the first film."""
-    from ..media.animated_gif import is_frame_image
-    project = page.project
-    media = project.media
-    original = int(media.width or 0), int(media.height or 0)
+    """The canvas the project is seen in (project_canvas); what the monitor shows while nothing says."""
+    from .project_canvas import canvas_size
     overlay = getattr(page, 'position_overlay', None)
-    current = int(getattr(overlay, 'video_width', 0) or 0), int(getattr(overlay, 'video_height', 0) or 0)
-    if min(current) > 0 and current != original:
-        return current
-    if min(original) <= 0 or is_frame_image(media.path):
-        pool = {asset.asset_id: asset for asset in project.media_pool}
-        for track in project.video_tracks:
-            for clip in track.clips:
-                asset = pool.get(clip.asset_id)
-                if asset is None or not clip.enabled or not track.enabled or is_frame_image(asset.canonical_source):
-                    continue
-                info = asset.video_metadata or {}
-                if info.get('generator') or not info.get('has_video', True):
-                    continue
-                size = int(info.get('width') or 0), int(info.get('height') or 0)
-                if min(size) > 0:
-                    return size
-    return original if min(original) > 0 else (1920, 1080)
+    seen = int(getattr(overlay, 'video_width', 0) or 0), int(getattr(overlay, 'video_height', 0) or 0)
+    return canvas_size(page.project) or (seen if min(seen) > 0 else (1920, 1080))
 
 
 MEDIA_FILTER = (
@@ -184,6 +166,9 @@ class StudioMediaPoolPanel(QWidget):
         self._probed = set()
         self._condition = threading.Condition()
         self._closed = False
+        self._visible_metadata = []
+        self._metadata_timer = QTimer(self, singleShot=True, interval=16)
+        self._metadata_timer.timeout.connect(self._flush_visible_metadata)
         self.metadata_ready.connect(self._metadata_ready)
         self._worker = threading.Thread(target=self._metadata_work, name='pool-metadata', daemon=True)
         self._worker.start()
@@ -839,24 +824,48 @@ class StudioMediaPoolPanel(QWidget):
                 if command is not None:self.page.undo_stack.push(command)
             errors = [str(Path(path).name)+': '+error for path, _, error in results if error]
             self._notice('；'.join(errors) if errors else tr('已添加 {value0} 个素材；单击预览，双击或拖到时间线加入', value0=len(results)))
+            if not hasattr(self.page, '_dispatch_state_delta'):
+                self.refresh(project)
+            self.assets.timer.start()
         elif results:
+            self._visible_metadata.append(payload)
+            if not self._metadata_timer.isActive():
+                self._metadata_timer.start()
+
+    def _flush_visible_metadata(self):
+        batch, self._visible_metadata = self._visible_metadata, []
+        project = self.page.project
+        if self._closed or project is None:
+            return
+        assets = {(a.asset_id, a.canonical_source): a for a in project.media_pool}
+        updates = []
+        monitor = False
+        for epoch, owner, asset_id, results in batch:
+            if epoch != self._epoch or owner is not project:
+                continue
             path, identity, error = results[0]
-            asset = next((a for a in project.media_pool if a.asset_id == asset_id and a.canonical_source == path), None)
-            if asset and not error:
-                from ..projects.studio_runtime_state import state_for, DirtyDomain as D
-                video, audio = self._metadata_dicts(identity)
-                changed = (any(asset.video_metadata.get(k) != v for k, v in video.items()) or
-                           any(asset.audio_metadata.get(k) != v for k, v in audio.items()))
-                if changed:
-                    with state_for(project).transaction(project, action_id='source_metadata', dirty=D.MEDIA_POOL | D.AUTOSAVE):
-                        asset.video_metadata.update(video); asset.audio_metadata.update(audio)
-                        asset.duration_ms = int(identity.get('duration_ms') or asset.duration_ms)
-                if self.page.source_monitor.asset_id == asset_id:
-                    # Enrich stream choices without moving either playhead.
-                    self.page.source_monitor.refresh_metadata()
-            elif asset and error:
+            asset = assets.get((asset_id, path))
+            if not asset:
+                continue
+            if error:
                 self._notice(tr('素材信息读取失败：') + error + tr('；可右键重新定位'))
-        self.refresh(project)
+                continue
+            video, audio = self._metadata_dicts(identity)
+            if (any(asset.video_metadata.get(k) != v for k, v in video.items()) or
+                    any(asset.audio_metadata.get(k) != v for k, v in audio.items())):
+                updates.append((asset, video, audio, identity.get('duration_ms')))
+            monitor |= self.page.source_monitor.asset_id == asset_id
+        if updates:
+            from ..projects.studio_runtime_state import state_for, DirtyDomain as D
+            with state_for(project).transaction(project, action_id='source_metadata', dirty=D.MEDIA_POOL | D.AUTOSAVE):
+                for asset, video, audio, duration in updates:
+                    asset.video_metadata.update(video)
+                    asset.audio_metadata.update(audio)
+                    asset.duration_ms = int(duration or asset.duration_ms)
+            if not hasattr(self.page, '_dispatch_state_delta'):
+                self.refresh(project)
+        if monitor:
+            self.page.source_monitor.refresh_metadata()
         self.assets.timer.start()
 
     def ensure_vault(self):

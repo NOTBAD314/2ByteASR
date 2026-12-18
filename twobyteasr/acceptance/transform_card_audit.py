@@ -28,6 +28,7 @@ def start(window, output: Path):
     from PySide6.QtGui import QMouseEvent
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QApplication, QLabel, QWidget
+    from ..studio.video_motion_list import text_offset
     app = QApplication.instance()
     output.mkdir(parents=True, exist_ok=True)
     spec = json.loads((output / 'cases.json').read_text('utf-8'))
@@ -62,13 +63,12 @@ def start(window, output: Path):
             room = widget.contentsRect().width() - (8 if isinstance(widget, QAbstractButton) and not glyph else 0)
             if need > room + 1:
                 problems.append(f'{type(widget).__name__} "{widget.text()}" needs {need}px, has {room}px')
-        for spin in card.findChildren(QAbstractSpinBox):
-            underline = getattr(spin, '_motion_underline', None)
-            if not spin.isVisible() or underline is None:
+        for spin in (spin for row in page.video_motion_list.order for spin in row.box.numbers):
+            if not spin.isVisible():
                 continue
             line = spin.lineEdit()
             need = line.fontMetrics().horizontalAdvance(line.text())
-            room = spin.width() - underline.text_rect().left() - 1
+            room = spin.width() - text_offset(spin) - 1
             if need > room:
                 problems.append(f'number {spin.objectName()} "{line.text()}" needs {need}px, has {room:.0f}px')
         return problems
@@ -96,7 +96,7 @@ def start(window, output: Path):
             area.ensureWidgetVisible(card, 0, 0)
         settle(400)
         card.grab().save(str(output / f'{name}.png'))
-        rows = listing.order
+        rows = [row for row in listing.order if row.isVisible()]
         facts = dict(panel=page.context_panel.width(), card=card.width(), list=listing.width(),
                      left=max(row.head.width() for row in rows), lane=min(row.track.width() for row in rows),
                      clipped=clipped(card), overlaps=overlaps(card),
@@ -171,8 +171,8 @@ def start(window, output: Path):
             settle(8000, until=lambda: listing.isVisible() and listing.rows['opacity'].track.width() > 40)
             settle(800)
             check('rows top to bottom: 位置, 缩放, 锚点, 旋转, 不透明度',
-                  [row.name for row in listing.order] == ['position', 'scale', 'anchor', 'rotation', 'opacity'],
-                  [row.name for row in listing.order])
+                  [row.name for row in listing.order if row.isVisible()] == ['position', 'scale', 'anchor', 'rotation', 'opacity'],
+                  [row.name for row in listing.order if row.isVisible()])
             check('no 3×3 anchor grid on the card', getattr(page, 'video_anchor_grid', None) is None and not [
                 w for w in page.video_motion_card.findChildren(QWidget) if w.objectName() == 'videoAnchorGrid'])
             window.grab().save(str(output / 'window-dark.png'))
@@ -185,8 +185,8 @@ def start(window, output: Path):
                 wide = measure(f'{label}-normal')
                 set_panel(least)
                 narrow = measure(f'{label}-narrow')
-                check(f'{label}: left column ≤ 160 px and the lanes take the rest of the card at both widths',
-                      all(f['left'] <= 160 and f['lane'] >= f['list'] - f['left'] - 10 for f in (wide, narrow)),
+                check(f'{label}: left column ≤ 60% of the list and the lanes take the rest of it at both widths',
+                      all(f['left'] <= .6 * f['list'] and f['lane'] >= f['list'] - f['left'] - 10 for f in (wide, narrow)),
                       dict(normal=[wide['card'], wide['left'], wide['lane'], wide['lane_share']],
                            narrow=[narrow['card'], narrow['left'], narrow['lane'], narrow['lane_share']]))
                 check(f'{label}: no text cut and nothing overlapping', not (wide['clipped'] or wide['overlaps']

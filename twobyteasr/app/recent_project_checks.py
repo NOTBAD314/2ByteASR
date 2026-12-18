@@ -1,6 +1,8 @@
 """Probe recent project paths off the GUI thread, including disconnected shares."""
 from collections import deque
 from pathlib import Path
+import json
+import os
 import threading
 import time
 
@@ -28,7 +30,40 @@ def read_project_cover(project, cover=''):
     return str(candidate), reader.read()
 
 
+def library_recents(limit=12):
+    """Read summaries for the newest files only. Never open an editor or save a project."""
+    from ..projects.project_paths import _INTERNAL_PROJECT_DIRS, _internal_project_snapshot
+    from ..projects.project_summary import read_project_summary
+    from ..projects.studio_project import load_library_index, project_library_root
+
+    root = project_library_root()
+    candidates = {Path(key) for key in load_library_index() if Path(key).is_absolute()}
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d.casefold() not in _INTERNAL_PROJECT_DIRS]
+        candidates.update(Path(folder) / name for name in names if name.lower().endswith(".2byteproj"))
+    stamps = []
+    for path in candidates:
+        if path.suffix.lower() != ".2byteproj" or _internal_project_snapshot(
+                path, root if path.is_relative_to(root) else path.parent.parent):
+            continue
+        try:
+            if path.is_file():
+                stamps.append((path.stat().st_mtime_ns, path))
+        except (OSError, ValueError):
+            continue
+    records = []
+    for _, path in sorted(stamps, reverse=True):
+        try:
+            records.append(dict(read_project_summary(path), path=str(path)))
+        except (OSError, ValueError, TypeError, AttributeError, IndexError, RecursionError, OverflowError):
+            continue
+        if len(records) >= limit:
+            break
+    return records
+
+
 class RecentChecks(QObject):
+    recovered = Signal(object, object)
     done = Signal(object)
 
     def __init__(self, owner):
@@ -42,6 +77,49 @@ class RecentChecks(QObject):
         self._refresh_scheduled = False
         self.done.connect(self._received)
         self.owner = owner
+        self.recovered.connect(self._recovered)
+        self._library_key = None
+        self._library_rows = []
+        self._retry_at = 0.
+
+    def fallback(self):
+        from ..projects.studio_project import studio_settings_path
+        path = studio_settings_path()
+        try:
+            stamp = path.stat().st_mtime_ns
+        except FileNotFoundError:
+            stamp = None
+        except OSError:
+            return []
+        key = (path, stamp)
+        if key != self._library_key or time.monotonic() >= self._retry_at:
+            if key != self._library_key:
+                self._library_rows = []
+            self._library_key = key
+            self._retry_at = float("inf")
+            threading.Thread(target=self._scan, args=(key,), daemon=True,
+                             name="home-library-recovery").start()
+        return self._library_rows
+
+    def _scan(self, key):
+        path, stamp = key
+        rows = []
+        try:
+            payload = json.loads(path.read_text("utf-8-sig")) if stamp is not None else {}
+            if isinstance(payload, dict) and not payload.get("recent_projects_cleared"):
+                rows = library_recents()
+        except (OSError, ValueError, TypeError):
+            pass
+        try:
+            self.recovered.emit(key, rows)
+        except RuntimeError:
+            pass  # owner closed
+
+    def _recovered(self, key, rows):
+        if key == self._library_key:
+            self._library_rows = rows
+            self._retry_at = time.monotonic() + 60
+            self._refresh()
 
     def apply(self, entries):
         now = time.monotonic()
@@ -116,8 +194,25 @@ class RecentChecks(QObject):
                 session.view._fill_poster(session.path, entries)
 
 
-def checked_entries(owner, records):
-    from .home_studio_entry import recent_studio_entries
+def _checks(owner):
     if '_recent_file_checks' not in vars(owner):
         owner._recent_file_checks = RecentChecks(owner)
-    return owner._recent_file_checks.apply(recent_studio_entries(records, limit=50))
+    return owner._recent_file_checks
+
+
+def home_records(owner, studio):
+    if studio is not None:
+        records = studio._recent_records_unchecked()
+    else:
+        from ..projects.studio_project import studio_settings_path
+        try:
+            payload = json.loads(studio_settings_path().read_text("utf-8-sig"))
+        except FileNotFoundError:
+            payload = {}
+        records = payload.get("recent_projects", []) if isinstance(payload, dict) else []
+    return records or _checks(owner).fallback()
+
+
+def checked_entries(owner, records):
+    from .home_studio_entry import recent_studio_entries
+    return _checks(owner).apply(recent_studio_entries(records, limit=50))

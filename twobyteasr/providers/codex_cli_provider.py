@@ -73,6 +73,7 @@ class CodexCLIProvider(CLIProvider):
         if flags.returncode or "shell_tool" not in supported:
             raise AIProviderError("无法验证 Codex shell_tool 禁用能力；请更新官方 CLI。",category="unsupported_cli")
         value = {"version":getattr(self,"cli_version",""),"image_flag":"--image" in result.stdout,
+                 "config_flag":"--config" in result.stdout,
                  "disabled_features":tuple(x for x in self._disabled_features if x in supported)}
         with self._metadata_lock:self._capability_cache[key]=value
         return value
@@ -204,12 +205,21 @@ class CodexCLIProvider(CLIProvider):
         if result.returncode:raise AIProviderError(redact_diagnostics(result.stderr or result.stdout),category="logout_failed")
         return ProviderStatus(True,False,"Codex CLI 已退出登录。")
 
-    def _exec_command(self, directory, schema_path=None, images=()):
+    def _effort_value(self, level):
+        """Codex takes the level as a one-request config value; the model's own list wins when known."""
+        from .ai_providers import EFFORT_PREFERENCE, cli_effort_value
+        if level not in EFFORT_PREFERENCE or not self._capability_cache.get(self.executable,{}).get("config_flag"):return ""
+        listed=self._catalogue.get(self.model,{}).get("supportedReasoningEfforts") or ()
+        choices=[str(row.get("reasoningEffort","")) if isinstance(row,dict) else str(row) for row in listed]
+        return cli_effort_value(choices or ("low","medium","high"),level)
+
+    def _exec_command(self, directory, schema_path=None, images=(), effort=""):
         verified=self._capability_cache[self.executable]
         command=[self.executable,"--ask-for-approval","never","exec","--ignore-user-config","--ignore-rules",
                  "--ephemeral","--sandbox","read-only","--skip-git-repo-check","--json","--color","never","--cd",str(directory)]
         for feature in verified["disabled_features"]:command.extend(("--disable",feature))
         if self.model:command.extend(("--model",self.model))
+        if effort:command.extend(("--config",f'model_reasoning_effort="{effort}"'))
         if schema_path:command.extend(("--output-schema",str(schema_path)))
         for path in images:command.extend(("--image",str(path)))
         command.append("-")
@@ -267,7 +277,8 @@ class CodexCLIProvider(CLIProvider):
                     errors.append(redact_diagnostics(str(event.get('message') or event.get('error') or event)))
                 elif on_stream_event:on_stream_event('stage',str(kind))
             prompt="Return only the requested response. Do not use tools or inspect files.\n"+_messages_prompt(plain)
-            command=self._exec_command(root,schema_path,images)
+            command=self._exec_command(root,schema_path,images,
+                self._effort_value(kwargs.get('enable_thinking')) if kwargs.get('reasoning_user_override') else "")
             budget.update(launch_budget(command),transport='official_stdin',
                           transmitted_prompt_utf8_bytes=len(prompt.encode('utf8')))
             try:

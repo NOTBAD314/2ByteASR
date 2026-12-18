@@ -32,15 +32,19 @@ def spans(p, index):
     return [(c.timeline_in_ms, c.timeline_out_ms, c.source_in_ms, c.source_out_ms) for c in p.video_tracks[index].clips]
 
 
-@pytest.mark.parametrize('action,expected', [
-    ('ripple_start', [[(0,20000,0,20000),(20000,30000,30000,40000)], [(20000,50000,20000,50000)]]),
-    ('ripple_end', [[(0,30000,0,30000)], [(20000,30000,10000,20000),(30000,50000,30000,50000)]])])
-def test_shared_interval_retains_source_content(action, expected):
+@pytest.mark.parametrize('action,target,expected', [
+    # Without a focused lane the highest unlocked clip sets the range: here V2 ends at 60 s.
+    ('ripple_start', '', [[(0,20000,0,20000),(20000,30000,30000,40000)], [(20000,50000,20000,50000)]]),
+    ('ripple_end', '', [[(0,30000,0,30000)], [(20000,30000,10000,20000)]]),
+    ('ripple_end', 'V2', [[(0,30000,0,30000)], [(20000,30000,10000,20000)]]),
+    # V1 ends at 40 s. Its shorter W cut must preserve V2's final 20 seconds.
+    ('ripple_end', 'V1', [[(0,30000,0,30000)], [(20000,30000,10000,20000),(30000,50000,30000,50000)]])])
+def test_shared_interval_retains_source_content(action, target, expected):
     p = project()
     music = copy.deepcopy(p.audio_tracks[-1])
     before = p.to_dict()
     stack = QUndoStack()
-    stack.push(playhead_edit_command(p, action, 30000))
+    stack.push(playhead_edit_command(p, action, 30000, target_track_id=target))
     assert [spans(p, i) for i in range(2)] == expected
     assert p.audio_tracks[-1] == music
     for t in p.video_tracks:
@@ -91,13 +95,21 @@ def test_locked_v2_gap_and_all_edits_are_atomic():
     assert len(p.video_tracks[0].clips) == 2
 
 
-def test_linked_audio_conflict_refuses_entire_split_and_ripple():
+def test_locked_audio_refuses_multi_split_and_keeps_its_pair_fixed_during_qw():
     p = project()
     p.audio_tracks[1].locked = True
     before = p.to_dict()
-    for action in ('split','ripple_start','ripple_end'):
-        with pytest.raises(ValueError,match='音轨'):
-            playhead_edit_command(p,action,30000)
+    with pytest.raises(ValueError, match='音轨'):
+        playhead_edit_command(p, 'split', 30000)
+    assert p.to_dict() == before
+    locked_audio, linked_video = copy.deepcopy((p.audio_tracks[1], p.video_tracks[1]))
+    for action, expected in (('ripple_start', [(0,10000,30000,40000)]),
+                             ('ripple_end', [(0,30000,0,30000)])):
+        command = playhead_edit_command(p, action, 30000, target_track_id='V2')
+        command.redo()
+        assert spans(p, 0) == expected
+        assert p.audio_tracks[1] == locked_audio and p.video_tracks[1] == linked_video
+        command.undo()
         assert p.to_dict() == before
 
 
@@ -124,9 +136,13 @@ def test_move_to_primary_and_back_preserves_identity_settings_and_audio(tmp_path
     loaded=load_project(save_project(p,tmp_path/'multi.2byteproj'))
     assert loaded.video_tracks==p.video_tracks
     assert len(sequence_of(loaded).segments)==2
-    reassign_clips_command(p,'V1','V2',[moved.id],start=80000).redo()
+    assert [t.id for t in p.video_tracks] == ['V1']
+    assert all(t.id != 'A2' for t in p.audio_tracks)
+    back = reassign_clips_command(p,'V1','',[moved.id],start=80000,new_track_index=1)
+    back.redo()
     assert spans(p,0)==[(0,40000,0,40000)]
     assert spans(p,1)==[(80000,100000,10000,50000)]
+    back.undo()
     command.undo()
     assert p.video_tracks[1].clips[0]==source
 
@@ -169,9 +185,10 @@ def test_moved_caption_owner_survives_split_save_undo_without_guessing_v2(tmp_pa
 def test_empty_video_delete_preserves_independent_audio():
     from twobyteasr.timeline.studio_track_delete import DeleteTrackCommand
     p=project();c=p.video_tracks[1].clips[0]
-    reassign_clips_command(p,'V2','V1',[c.id],append=True).redo()
     audio=p.audio_tracks[1]
     audio.clips.append(AudioClip('independent',c.asset_id,0,4000,90000,94000))
+    reassign_clips_command(p,'V2','V1',[c.id],append=True).redo()
+    assert any(t.id == 'V2' for t in p.video_tracks)
     before=p.to_dict()
     command=DeleteTrackCommand(p,'video','V2');command.redo()
     assert len(p.video_tracks)==1

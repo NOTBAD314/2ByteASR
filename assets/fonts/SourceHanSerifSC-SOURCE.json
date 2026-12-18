@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/adobe-fonts/source-han-serif",
+  "tag": "2.003R",
+  "commit": "7889f11bf31170b5d092a083b357c8c8130f89e0",
+  "font_path": "OTF/SimplifiedChinese/SourceHanSerifSC-Medium.otf",
+  "family": "Source Han Serif SC",
+  "weight": 500,
+  "license": "OFL-1.1",
+  "license_file": "SourceHanSerifSC-OFL.txt",
+  "license_path": "LICENSE.txt",
+  "retrieved": "2026-12-16",
+  "usage": "Unmodified full OpenType face for offline Chinese subtitle rendering",
+  "git_blob": "7939c73931834bcccb4e3d8c28f807ad0811d569",
+  "sha256": "1d4dc4b757c07034e2412d6edf48f54f94ec7172d4deb3b90a3e4fc9dcb94f5d",
+  "license_git_blob": "07235a78b936958799812313565ba0d03e7cd7dd",
+  "license_sha256": "9ff5bb567e1b92c801fc1069e5fbf992ff8efccacb9db94e5959a5b3ba9bb903"
+}

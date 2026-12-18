@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import asdict, replace
 import json
 from pathlib import Path
+import subprocess
+import stat
 import threading
 import time
 from PySide6.QtCore import QObject, Qt, Signal, QUrl, QTimer
@@ -76,19 +78,49 @@ def maintain_registered_storage(service, cancel):
     from .storage_service import ScanResult, CacheItem, safe_path
     from ..local_models.model_download_cache import scan_download_transactions, cleanup_download_transaction
     if cancel.is_set() or service.busy() or not service.policy()['enabled']: return None
-    service.forget_missing(limit=256)
+    from .idle_inventory import adopt_verified_cache, cache_pressure
     registered, leases = service._registered()
+    adopted = adopt_verified_cache(service, cancel, registered)
+    if adopted:
+        registered, leases = service._registered()
     scan = ScanResult()
-    for path, row in registered.items():
-        if cancel.is_set() or service.busy() or not service.policy()['enabled']: break
-        if path in leases or not safe_path(path, service.roots): continue
+    missing = []
+    forgotten = 0
+    checked_parents = {}
+    read_errors = 0
+    for index, (path, row) in enumerate(registered.items()):
+        if cancel.is_set() or service.busy(): return None
+        if index % 256 == 0 and not service.policy()['enabled']: return None
+        if path in leases: continue
         try:
-            info = Path(path).stat()
+            leaf = Path(path)
+            info = leaf.lstat()
+            if not stat.S_ISREG(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
+                continue
+            # Only collect metadata here. clean() validates the full path and
+            # identity again for every deletion, including all ancestors.
+            parent = leaf.parent
+            if parent not in checked_parents:
+                checked_parents[parent] = safe_path(leaf, service.roots)
+            if not checked_parents[parent]: continue
             category, producer, source, rebuild, protected, used = row
             scan.items.append(CacheItem(path, category, info.st_size, used, producer, source,
                 protected, rebuild, (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)))
-        except OSError: continue
-    result = service.clean(service.recommended(scan), cancel, automatic=True) if scan.items else None
+        except FileNotFoundError:
+            missing.append(path)
+            if len(missing) >= 2048:
+                forgotten += service.forget_missing(cancel=cancel, missing_paths=missing)
+                missing.clear()
+        except OSError: read_errors += 1
+    if missing:
+        forgotten += service.forget_missing(cancel=cancel, missing_paths=missing)
+    if cancel.is_set() or service.busy() or not service.policy()['enabled']: return None
+    result = service.clean(service.recommended(scan), cancel, automatic=True)
+    if (cancel.is_set() or service.busy() or result.cancelled or
+            any(r.get('reason', '').startswith('应用正在') for r in result.skipped)):
+        return None
+    service.maintenance_stats = dict(adopted=adopted, forgotten=forgotten, read_errors=read_errors,
+                                     **cache_pressure(service, cancel))
     # The model tree itself is never scanned. The downloader alone owns these
     # receipts, and cleanup rechecks each receipt plus its model preparation lock.
     staging = service.paths.model_root / '.downloads'
@@ -132,7 +164,7 @@ def maintain_registered_storage(service, cancel):
     # for the retention days and maintains after that.
     if state in {'ready', 'installing', 'paused', 'failed'} and not cancel.is_set() and not service.busy() and service.policy()['enabled']:
         run_uv_maintenance(service, cancel)
-    return result
+    return None if cancel.is_set() or service.busy() or not service.policy()['enabled'] else result
 
 
 def run_runtime_maintenance(service, cancel):
@@ -397,7 +429,8 @@ class StoragePanel(QWidget):
             top.setFlags(top.flags()|Qt.ItemFlag.ItemIsUserCheckable);top.setCheckState(0,Qt.CheckState.Unchecked);self.tree.addTopLevelItem(top)
             for item in sorted(items,key=lambda i:i.size,reverse=True)[:100]:
                 state=item.reason or tr('手动可清理；自动期限／预算另行判断')
-                if item.cleanable:state=self.service.automatic_reason(item)
+                if item.cleanable or item.warning or item.category == 'audio':
+                    state=self.service.automatic_reason(item)
                 if item.warning:state+='；'+item.warning
                 child=QTreeWidgetItem([Path(item.path).name,format_bytes(item.size),state])
                 child.setToolTip(0,item.path);child.setToolTip(2,state+'\n'+item.producer);child.setData(0,Qt.ItemDataRole.UserRole,item.path);top.addChild(child)
@@ -492,6 +525,13 @@ class StoragePanel(QWidget):
     def _last_receipt(self):
         import datetime
         lines=[]
+        idle = _read_receipt(self.service, 'idle-maintenance.json')
+        if idle.get('status') in ('failed', 'partial', 'interrupted'):
+            lines.append(tr('上次自动维护未完成，空闲时会重试。') + str(idle.get('error', ''))[:80])
+        stats = _read_receipt(self.service, 'maintenance-result.json')
+        if stats.get('status') == 'completed' and (stats.get('forgotten') or stats.get('adopted')):
+            lines.append(tr('上次自动维护清除了 {missing} 条失效索引，登记了 {adopted} 个历史文件。',
+                            missing=stats.get('forgotten', 0), adopted=stats.get('adopted', 0)))
         receipt=_read_receipt(self.service,'last-cleanup.json')
         try:
             stamp=datetime.datetime.fromtimestamp(receipt['time']).strftime('%Y-%m-%d %H:%M')
@@ -515,6 +555,8 @@ class StoragePanel(QWidget):
         dialog=QDialog(self);dialog.setWindowTitle(tr('存储清理详情'));dialog.resize(760,520)
         layout=QVBoxLayout(dialog);text=QPlainTextEdit();text.setReadOnly(True)
         payload=dict(scan=asdict(self.scan_result) if self.scan_result else None,
+            idle_state=_read_receipt(self.service,'idle-maintenance.json'),
+            maintenance_result=_read_receipt(self.service,'maintenance-result.json'),
             last_cleanup=_read_receipt(self.service,'last-cleanup.json'),
             last_uv_cleanup=_read_receipt(self.service,'last-uv-cleanup.json'),
             last_runtime_cleanup=_read_receipt(self.service,'last-runtime-cleanup.json'),
@@ -578,9 +620,10 @@ class StorageMaintenanceProcess(QObject):
     def start(self):
         from .maintenance_process import start_helper
         self.process = start_helper()
+        self._deadline = time.monotonic() + 15 * 60
+        self._stopping = False
+        self.timer.start()
         self._poll()
-        if self.isRunning():
-            self.timer.start()
 
     def isRunning(self):
         return self.process is not None and self.process.poll() is None
@@ -596,13 +639,34 @@ class StorageMaintenanceProcess(QObject):
         if self.process is None:
             return
         if self.process.poll() is not None:
-            self.timer.stop(); self.finished.emit(); return
+            self.timer.stop()
+            try: self.process.stdin.close()
+            except (OSError, ValueError, AttributeError): pass
+            self.finished.emit(); return
         if self.cancel.is_set():
             self.stop(); return
+        if time.monotonic() >= self._deadline:
+            if not self._stopping:
+                self._send('stop')
+                self._stopping = True
+                self._deadline = time.monotonic() + 15
+            else:
+                try: self.process.kill()
+                except OSError: pass
+            return
+        if self._stopping:
+            return
         try: busy = bool(self.busy())
         except Exception: busy = True
-        if busy != self._sent and self._send('busy' if busy else 'idle'):
-            self._sent = busy
+        if busy != self._sent:
+            if self._send('busy' if busy else 'idle'):
+                self._sent = busy
+            else:
+                # EOF is a cancellation request. Keep polling until reaped.
+                try: self.process.stdin.close()
+                except (OSError, ValueError, AttributeError): pass
+                self._stopping = True
+                self._deadline = time.monotonic() + 15
 
     def stop(self):
         """Ask the helper to end; a closed pipe also cancels it. Never waits on the GUI thread."""
@@ -617,7 +681,8 @@ class StorageMaintenanceProcess(QObject):
         def reap():
             try: process.wait(timeout=10)
             except Exception:
-                try: process.kill()
+                try: process.kill(); process.wait(timeout=3)
+                except subprocess.TimeoutExpired: pass
                 except OSError: pass
         threading.Thread(target=reap, name='storage-maintenance-reap', daemon=True).start()
 
@@ -633,52 +698,108 @@ def _maintenance_busy(owner):
     return getattr(studio, 'project', None) is not None and not getattr(studio, '_close_requested', False)
 
 
-class IdleStorageMaintenance:
-    """Run only after UI readiness, then at most once each six hours, no exit scan.
 
-    2026-10-22: the six hours now hold across launches (``STATE``). Each start
-    used to run the whole pass a minute later: on the user's PC ~2 minutes of
-    one core inside the GUI process (cache 39 s, walking every runtime file
-    81 s, uv 8 s), competing with the window for the GIL.
-    2026-11-23: the pass runs in a helper process (``StorageMaintenanceProcess``).
-    """
-    STATE='idle-maintenance.json'
-    def __init__(self,owner):
-        self.owner=owner;self.worker=None;self.cancel=threading.Event()
-        self.timer=QTimer(owner);self.timer.setInterval(15*60*1000);self.timer.timeout.connect(self.check)
+class IdleStorageMaintenance:
+    """A successful pass buys six hours. Failed attempts get a short backoff."""
+    STATE = 'idle-maintenance.json'
+    INTERVAL = 6 * 3600
+    RETRY = 120
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.worker = None
+        self.cancel = threading.Event()
+        self.timer = QTimer(owner)
+        self.timer.timeout.connect(self.check)
         QApplication.instance().aboutToQuit.connect(self.stop)
-        QTimer.singleShot(60000,owner,self.check)
-        self.last_attempt=None
+        self.last_attempt = None
+        self.last_success = self.retry_after = 0
+        self.timer.start(60000)
+
     def stop(self):
-        self.cancel.set();self.timer.stop()
-        if self.worker:self.worker.stop()
-    def request_soon(self,delay_ms=5000):
-        """After a successful install, maintain now instead of within six hours (2026-10-16).
-        check() still waits until nothing else runs; the 15-minute timer retries until then."""
-        if self.cancel.is_set():return
-        self.last_attempt=0
-        QTimer.singleShot(delay_ms,self.owner,self.check)
+        self.cancel.set()
+        self.timer.stop()
+        if self.worker:
+            self.worker.stop()
+
+    def request_soon(self, delay_ms=5000):
+        if self.cancel.is_set():
+            return
+        self.last_attempt = self.last_success = self.retry_after = 0
+        QTimer.singleShot(delay_ms, self.owner, self.check)
+
+    @staticmethod
+    def _stamp(receipt, key):
+        try:
+            stamp = float(receipt.get(key, 0))
+            return stamp if 0 < stamp <= time.time() else 0
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
+    def _record(self, service, status, error=''):
+        try:
+            _write_maintenance_receipt(service, self.STATE, dict(
+                last_attempt=self.last_attempt, last_success=self.last_success,
+                status=status, error=error))
+        except (OSError, ValueError):
+            pass  # The in-memory retry clock still applies on a full disk.
+
     def check(self):
-        self.timer.start()
-        if self.cancel.is_set() or _maintenance_busy(self.owner):return
-        import time
-        if self.last_attempt is not None and time.time()-self.last_attempt<6*3600:return
-        if self.worker and self.worker.isRunning():return
-        service=StorageService()
+        if self.cancel.is_set() or self.worker:
+            return
+        self.timer.start(30000)
+        if _maintenance_busy(self.owner):
+            return
+        now = time.time()
+        if 0 <= now-self.last_success < self.INTERVAL:
+            return
+        service = StorageService()
         if self.last_attempt is None:
-            try:self.last_attempt=float(_read_receipt(service,self.STATE).get('last_attempt') or 0)
-            except (TypeError,ValueError,AttributeError):self.last_attempt=0
-            if self.last_attempt>time.time():self.last_attempt=0  # clock moved back
-            if time.time()-self.last_attempt<6*3600:return
-        if not service.policy()['enabled']:return
-        self.last_attempt=time.time()
-        try:_write_maintenance_receipt(service,self.STATE,dict(last_attempt=self.last_attempt))
-        except (OSError,ValueError):pass
-        worker=StorageMaintenanceProcess(lambda:self.cancel.is_set() or _maintenance_busy(self.owner),self.owner);self.worker=worker
-        def finish():
-            if self.worker is worker:self.worker=None
+            old = _read_receipt(service, self.STATE)
+            self.last_attempt = self._stamp(old, 'last_attempt')
+            self.last_success = self._stamp(old, 'last_success')
+            if old.get('status') != 'completed':
+                self.retry_after = self.last_attempt + self.RETRY
+        now = time.time()
+        if (0 <= now-self.last_success < self.INTERVAL or
+                0 < self.retry_after-now <= self.RETRY):
+            return
+        if not service.policy()['enabled']:
+            return
+        self.last_attempt = now
+        self._record(service, 'running')
+        worker = StorageMaintenanceProcess(lambda: self.cancel.is_set() or _maintenance_busy(self.owner), self.owner)
+        self.worker = worker
+
+        def finish(start_error=''):
+            if self.worker is not worker:
+                return
+            self.worker = None
             worker.deleteLater()
+            receipt = _read_receipt(service, 'maintenance-result.json')
+            if self._stamp(receipt, 'time') < now:
+                receipt = {}
+            code = worker.process.poll() if worker.process else None
+            status = receipt.get('status')
+            error = start_error or str(receipt.get('error', ''))[:80]
+            if code == 0 and status == 'completed':
+                self.last_success = time.time()
+                self.retry_after = 0
+            else:
+                if status not in ('interrupted', 'partial', 'failed'):
+                    status = 'interrupted' if code == 2 else 'failed'
+                error = error or f'worker exit={code}'
+                self.retry_after = time.time() + self.RETRY
+            self._record(service, status, error)
+            notice = getattr(self.owner, '_show_startup_notice', None)
+            if callable(notice) and not self.cancel.is_set() and not _maintenance_busy(self.owner):
+                if receipt.get('low_space'):
+                    notice(tr('缓存所在磁盘空间不足，请打开设置 → 存储与缓存查看占用。'))
+                elif receipt.get('over_budget'):
+                    notice(tr('清理后缓存仍超出预算，请到设置 → 存储与缓存查看受保护和未登记的文件。'))
+
         worker.finished.connect(finish)
-        try:worker.start()
-        except OSError:
-            self.worker=None;worker.deleteLater()
+        try:
+            worker.start()
+        except (OSError, RuntimeError, ValueError) as exc:
+            finish(type(exc).__name__)

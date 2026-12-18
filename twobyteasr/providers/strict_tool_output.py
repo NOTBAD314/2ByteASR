@@ -1,20 +1,8 @@
-"""Optional strict structured output for proofreading through DeepSeek's strict tool call.
-
-2026-11-18 (review of the 鳴潮 special): JSON mode lets the model answer in any shape; three
-batches used a flat ``edits`` list and fell back. DeepSeek's beta endpoint enforces a tool's
-JSON schema when the function has ``strict: true``
-(https://api-docs.deepseek.com/guides/tool_calls): every object lists all properties in
-``required``, ``additionalProperties`` is false, optional values are ``anyOf`` with null,
-``minLength``/``maxLength``/``minItems``/``maxItems`` are not supported.
-
-Off by default (``models.polish_strict_output``): third-party reports about the beta are mixed
-and it has not been measured on this pipeline. When on, only the official DeepSeek endpoint and
-streamed requests use it; any rejection or unusable answer sends the same request in JSON mode
-and that endpoint stays on JSON mode for the rest of the process. Local validation is unchanged.
-"""
+"""Strict tool schema for chat completions, with per-model JSON mode fallback."""
 from __future__ import annotations
 
 import copy
+import json
 import threading
 from urllib.parse import urlsplit, urlunsplit
 
@@ -28,7 +16,7 @@ FALLBACK_CATEGORIES = frozenset({
     'provider_no_body', 'provider_terminal_error', 'structured_json_parse_error', 'parse_failure',
     'format_mismatch', 'reasoning_only'})
 
-_REJECTED: set[tuple[str, str]] = set()
+_REJECTED: set[tuple[str, str, str]] = set()
 _LOCK = threading.Lock()
 
 
@@ -85,7 +73,7 @@ def beta_url(url):
     return urlunsplit(parts._replace(path='/beta/chat/completions', query='', fragment=''))
 
 
-def enabled_for_task(stage='polish'):
+def enabled_for_task(stage='polish', default=True):
     from ..recognition.run_context import get_runtime_context
     settings = getattr(get_runtime_context(), 'asr_settings_snapshot', None)
     if not settings:
@@ -93,19 +81,36 @@ def enabled_for_task(stage='polish'):
         settings = getattr(core, 'RUNTIME_SETTINGS', None) or {}
     models = (settings or {}).get('models', {}) or {}
     prefix = 'group' if stage != 'polish' or (settings or {}).get('switches', {}).get('unified_glm_processing') else 'polish'
-    return bool(models.get(f'{prefix}_strict_output', False))
+    return bool(models.get(f'{prefix}_strict_output', default))
 
 
 def _key(endpoint):
-    return (str(endpoint.get('provider') or ''), str(endpoint.get('url') or endpoint.get('base_url') or ''))
+    return (str(endpoint.get('provider') or ''), str(endpoint.get('model') or ''), str(endpoint.get('url') or endpoint.get('base_url') or ''))
 
 
 def request_for(endpoint, schema, *, streamed, stage='polish'):
     """The strict tool request to try first, or None to use JSON mode directly."""
-    if not streamed or str(endpoint.get('provider') or '').casefold() != 'deepseek':
+    if not schema or endpoint.get('protocol') not in (None, '', 'openai_compatible_chat', 'chat'):
         return None
-    url = beta_url(endpoint.get('url') or endpoint.get('base_url'))
-    if not url or not enabled_for_task(stage):
+    address = endpoint.get('url') or endpoint.get('base_url')
+    model = str(endpoint.get('model', '')).lower()
+    url = beta_url(address)
+    if url:
+        modern = model.startswith(('deepseek-v4', 'deepseek-flash', 'deepseek-v3.2'))
+        if not streamed and not modern:
+            return None
+    elif (urlsplit(address or '').hostname == 'api.openai.com' and model.startswith(('gpt-4o', 'gpt-4.1', 'gpt-5'))
+          or endpoint.get('strict_tools') is True):
+        modern = True
+        url = address
+    else:
+        return None
+    enabled = endpoint.get('strict_output')
+    if enabled is None:
+        enabled = enabled_for_task(stage, modern)
+    elif not modern:
+        return None
+    if not url or not enabled:
         return None
     with _LOCK:
         if _key(endpoint) in _REJECTED:
@@ -135,3 +140,31 @@ def remember_rejection(endpoint, error):
 def clear_rejections():
     with _LOCK:
         _REJECTED.clear()
+
+
+def fields(tool):
+    return dict(tools=[dict(type="function", function=dict(name=tool["name"], strict=True,
+                description=tool.get("description", ""), parameters=tool["schema"]))],
+                tool_choice=dict(type="function", function=dict(name=tool["name"])))
+
+
+def arguments(message):
+    from .llm_adapter import LLMRequestError
+    calls = message.get("tool_calls") or []
+    if len(calls) == 1 and isinstance(calls[0], dict):
+        fn = calls[0].get("function") or {}
+        if isinstance(fn, dict) and fn.get("name") == STRICT_TOOL_NAME and isinstance(fn.get("arguments"), str):
+            return fn["arguments"]
+    raise LLMRequestError("严格输出没有返回唯一的提交结果", category="format_mismatch")
+
+
+def checked(text, schema):
+    from jsonschema import Draft202012Validator
+    from .ai_providers import AIProviderError, _extract_json_object
+    answer = _extract_json_object(text)
+    if not Draft202012Validator(strict_schema(schema)).is_valid(answer):
+        raise AIProviderError("严格输出字段不完整", category="format_mismatch")
+    cleaned = drop_strict_nulls(answer, schema)
+    if not Draft202012Validator(schema).is_valid(cleaned):
+        raise AIProviderError("严格输出字段无效", category="format_mismatch")
+    return cleaned

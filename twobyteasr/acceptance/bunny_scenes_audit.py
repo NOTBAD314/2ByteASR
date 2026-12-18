@@ -196,15 +196,13 @@ def audit(window, output, checks):
 
         wait('the opening project shows its real loading view', loading_view)
         view = loading_view()
-        backdrop = view._ambient_pixmap()
-        check('the photographed loading cover has a full-resolution opaque blur',
-              backdrop is not None and backdrop.size() == view.size()
-              and backdrop.toImage().pixelColor(0, 0).alpha() == 255)
-        back_image = backdrop.toImage()
-        columns = [back_image.pixelColor(x, back_image.height() // 2).red()
-                   for x in range(back_image.width() // 4, 3 * back_image.width() // 4)]
-        check('the background blends the sharp source stripes',
-              max(columns) - min(columns) < 45 and max(columns) > 40)
+        wait('the cover is in the monitor place', lambda: not view.cover.cover.isNull())
+        box = view.cover.picture_rect()
+        check('the cover stands whole in the place of the preview, not blown up over the window',
+              view.cover.rect().adjusted(-1, -1, 1, 1).contains(box.toAlignedRect()) and box.width() < view.width() * .8)
+        shown = view.cover.picture().toImage()
+        columns = [shown.pixelColor(x, shown.height() // 2).red() for x in range(shown.width())]
+        check('the cover keeps its sharp stripes', max(columns) - min(columns) > 45)
         check('project loading screenshot saved', view.grab().save(str(output / 'entry-project-loading.png')))
     wait('Studio opens the demo project',
          lambda: (page := window.built_page('studio')) is not None and page._readiness.ready, 35)

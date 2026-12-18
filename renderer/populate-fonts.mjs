@@ -11,6 +11,13 @@ const dst = resolve(__dirname, 'public/fonts');
 
 const fonts = [
   'Cubic11.ttf', 'SmileySans-Oblique.woff2',
+  'SourceHanSerifSC-Medium.otf', 'SourceHanSerifSC-OFL.txt',
+  'ZhuqueFangsong-Regular.woff2', 'ZhuqueFangsong-OFL.txt',
+  'ZCOOLXiaoWei-Regular.woff2', 'ZCOOLXiaoWei-OFL.txt',
+  'MaShanZheng-Regular.woff2', 'MaShanZheng-OFL.txt',
+  'ZhiMangXing-Regular.woff2', 'ZhiMangXing-OFL.txt',
+  'Orbitron-Variable.ttf', 'Orbitron-OFL.txt',
+  'Oxanium-Variable.ttf', 'Oxanium-OFL.txt',
   'SourceHanSansSC-Heavy.otf', 'SourceHanSansSC-Medium.otf',
   'SourceHanSansSC-Medium.woff2', 'ZCOOLKuaiLe-Regular.ttf',
   'ZCOOLQingKeHuangYou-Regular.ttf', 'JetBrainsMono-Regular.ttf',

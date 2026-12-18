@@ -13,7 +13,13 @@ import pytest
 @pytest.fixture
 def app():
     from PySide6.QtWidgets import QApplication
-    return QApplication.instance() or QApplication([])
+    app = QApplication.instance() or QApplication([])
+    previous = app.property('reduceMotion')
+    app.setProperty('reduceMotion', False)
+    try:
+        yield app
+    finally:
+        app.setProperty('reduceMotion', previous)
 
 
 def _until(app, condition, seconds=6.0):
@@ -129,3 +135,58 @@ def test_explicit_open_reuses_startup_construction(app, window):
     assert window._bunny_chat is pending
     assert _until(app, lambda: pending.isVisible() and ready == [True])
     assert '_bunny_chat_pending' not in window.__dict__
+
+
+@pytest.mark.parametrize('animate,reduced', [(False, False), (True, True)])
+def test_quiet_appearance_is_immediate(app, window, monkeypatch, animate, reduced):
+    from twobyteasr.app import bunny_events
+    app.setProperty('reduceMotion', reduced)
+    prefs = dict(bunny_events.DEFAULTS, animate=animate)
+    monkeypatch.setattr(bunny_events, 'load', lambda: prefs)
+    chat = _folded(window)
+    assert not chat.mascot.entering()
+    prefs['resident'] = False
+    chat._sync_owner_visibility()
+    assert not chat.puck.carrier.isVisible() and not getattr(window, '_bunny_departure', None)
+    prefs['resident'] = True
+    chat._sync_owner_visibility()
+    assert chat.puck.carrier.isVisible() and not chat.mascot.entering()
+
+
+def test_studio_exit_is_interruptible_and_manual_chat_wins(app, window, monkeypatch):
+    from types import SimpleNamespace
+    from twobyteasr.app import bunny_chat, bunny_events, bunny_resident
+    from PySide6.QtCore import Qt
+    prefs = dict(bunny_events.DEFAULTS)
+    monkeypatch.setattr(bunny_events, 'load', lambda: prefs)
+    chat = _folded(window)
+    assert _until(app, lambda: not chat.mascot.entering())
+    window._studio_loading_session = SimpleNamespace(state='preparing', path='sample')
+    bunny_resident.refresh_visibility(window, navigation=True)
+    assert not chat.puck.carrier.isVisible()
+    image = window._bunny_departure
+    assert image.isVisible() and image.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    assert bunny_chat.open_bunny_chat(window) is chat
+    assert not image.isVisible() and chat.isVisible()
+    chat.collapse('user')
+    assert not chat.puck.carrier.isVisible()
+    window._studio_loading_session.state = 'cancelled'
+    bunny_resident.refresh_visibility(window, navigation=True)
+    assert chat.mascot.entering() and not window._bunny_departure
+    prefs['animate'] = False
+    bunny_resident.refresh_visibility(window, navigation=True)
+    assert not chat.mascot.entering()
+
+
+def test_small_resident_exit_stops_on_motion_change(app, window, monkeypatch):
+    from twobyteasr.app import bunny_events, bunny_resident
+    prefs = dict(bunny_events.DEFAULTS)
+    monkeypatch.setattr(bunny_events, 'load', lambda: prefs)
+    resident = bunny_resident.install(window, hello=False)
+    assert resident.mascot.entering()
+    assert _until(app, lambda: not resident.mascot.entering())
+    prefs['resident'] = False
+    resident.sync()
+    assert not resident.isVisible() and window._bunny_departure.isVisible()
+    app.setProperty('reduceMotion', True)
+    assert not window._bunny_departure

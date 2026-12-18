@@ -112,3 +112,12 @@ def test_expired_partial_is_drawn_while_refresh_is_queued():
     pieces=WaveformTimeline._waveform_envelope_tiles(page,cache,0,1024,0,1024,QRectF(0,0,1024,100),0,1024)
     assert len(pieces)==1 and not pieces[0][0].isEmpty()
     assert key in page._waveform_tile_jobs
+
+
+def test_a_tile_reaches_its_end_so_two_tiles_meet():
+    """2026-12-18: the polygon stopped at the start of its last bucket; the gap between two tiles looked like a cut."""
+    page = SimpleNamespace(_trace_waveform_lod=lambda *_: None)
+    for path in (WaveformTimeline._build_waveform_envelope(page, Cache(100), 0, 1600, 100, 100, 60)[0],
+                 build_envelope(Cache(100), 0, 1600, 100, 100)[0]):
+        assert path.boundingRect().right() == 100
+    assert build_envelope(Cache(50, incomplete=True), 0, 1600, 100, 100)[0].boundingRect().right() == 50    # no further than heard

@@ -321,12 +321,21 @@ class BunnyResident(QWidget):
         """Show or hide her for the user's choice, the window and the chat."""
         self.values = bunny_events.load()
         window = self.window_
-        wanted = (bunny_events.resident_wanted(self.values) and window.isVisible() and not window.isMinimized()
-                  and not self._chat_open() and not self._tour_open())
+        wanted = (bunny_events.auto_visible(window, self.values) and window.isVisible() and not window.isMinimized()
+                  and not self._chat_open() and not self._tour_open()
+                  and getattr(window, '_bunny_chat_pending', None) is None)
+        from . import bunny_visibility_motion as motion
+        if not window.isVisible() or window.isMinimized() or not motion.enabled(self.values):
+            motion.cancel(window)
+            if self.mascot is not None:
+                self.mascot.cancel_entrance()
         if wanted and not self.isVisible():
+            motion.arrive(window, self.mascot, values=self.values)
             self.place()
             self.show()
         elif not wanted and self.isVisible():
+            if not self._chat_open() and not self._tour_open():
+                motion.depart(window, self.mascot, self.values)
             self._hide_hint()
             self.hide()
 
@@ -335,6 +344,7 @@ class BunnyResident(QWidget):
         chat = getattr(self.window_, '_bunny_chat', None)
         try:
             if (chat is not None and getattr(chat, 'collapsed', False) and getattr(chat, 'puck', None) is not None
+                    and not getattr(chat, '_owner_suspended', False)
                     and getattr(chat, 'fold_reason', '') in ('user', 'start')):
                 return chat
         except RuntimeError:
@@ -708,12 +718,12 @@ class BunnyResident(QWidget):
 
     def away_today(self):
         bunny_events.save({'quiet_day': bunny_events.today()})
-        self.sync()
+        refresh_visibility(self.window_)
 
     def away_for_good(self):
         """She leaves; 「问问兔白」 in the top bar still opens her, the settings bring her back."""
         bunny_events.save({'resident': False})
-        self.sync()
+        refresh_visibility(self.window_)
 
     def closeEvent(self, event):  # noqa: N802 - Qt override
         self._timer.stop()
@@ -757,6 +767,34 @@ def _hello(resident):
             pass
 
 
+def refresh_visibility(window, *, navigation=False):
+    """Reconcile the folded carrier, startup still, hint widget and loading artwork."""
+    chat = getattr(window, '_bunny_chat', None)
+    pending = getattr(window, '_bunny_chat_pending', None)
+    resident = getattr(window, '_bunny_resident', None)
+    if navigation and chat is None and pending is None and resident is None:
+        return
+    visible = bunny_events.auto_visible(window)
+    if pending is not None:
+        pending._resident_suppressed = not visible
+        if not visible:
+            pending._remove_resident_still()
+            if pending.puck is not None:
+                pending.puck.carrier.hide()
+    if chat is not None:
+        if not visible:
+            chat._remove_resident_still()
+        chat._sync_owner_visibility()
+    if (resident is None and not navigation and pending is None
+            and auto_start_allowed() and bunny_events.resident_wanted()):
+        resident = install(window, hello=False)
+    if resident is not None:
+        resident.sync()
+    view = getattr(getattr(window, '_studio_loading_session', None), 'view', None)
+    if view is not None and view.isVisible():
+        view._show_perch()
+
+
 def refresh(window):
     """The settings changed: show, hide or re-read her."""
     resident = getattr(window, '_bunny_resident', None)
@@ -777,4 +815,4 @@ def notify(window, event: str, **facts):
             pass
 
 
-__all__ = ['BunnyResident', 'HintBubble', 'auto_start_allowed', 'install', 'notify', 'refresh']
+__all__ = ['BunnyResident', 'HintBubble', 'auto_start_allowed', 'install', 'notify', 'refresh', 'refresh_visibility']

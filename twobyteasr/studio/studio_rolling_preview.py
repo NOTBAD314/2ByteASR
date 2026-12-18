@@ -258,7 +258,15 @@ class StudioRollingPreview(QObject):
                 self.worker_event.emit(session, event)
             except RuntimeError:
                 pass
+        size = page.video_compositor.raster_size()
+        w, h = page.project.media.width, page.project.media.height
+        if w and h:
+            zoom = min(1., size.width()/w, size.height()/h)
+            w, h = round(w*zoom), round(h*zoom)
+        else:
+            w, h = size.width(), size.height()
         channel = session["channel"] = RollingProcess(dict(**payload(graph), protocol="rolling-revisions-v1",
+            width=max(2, w//2*2), height=max(2, h//2*2),
             start_ms=project_ms, serial=1, fps=fps, speed=page.video._playback_rate,
             audit=os.environ.get("TWOBYTEASR_ROLLING_TRACE") == "1", pcm_owner="application" if audio else "mpv"), publish)
         session["publish"] = publish
