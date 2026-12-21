@@ -1,0 +1,4 @@
+{
+  "zh": "· 译文一句对一句：模型并句后，后面的译文不再整串错位；已经错位的旧工程请重新翻一次。\n· 兔白陪你长聊：问问兔白变成窗口右边一栏，会把话画成能点的图。\n· 新首页和 31 套主题：推荐搭配一按换好三个模型，工程库变成书架。\n· 本机翻译：可以下载腾讯 Hy-MT3，或用自己的 GGUF 文件，不用文字 AI 服务。\n· 不再重复扣费：取消识别再开始，MOSS 云同一段录音只算一次。",
+  "en": "Translations no longer slip onto the wrong captions; please translate projects that already slipped once more. Ask Tubai is now a full column that can draw clickable charts, and the tutorial follows your own video. There is a new Home page with one-click model pairings, 31 themes and a project library laid out as a shelf. Translate on your own graphics card with Tencent Hy-MT3 or your own GGUF file. MOSS cloud no longer charges twice when you cancel and start again."
+}
